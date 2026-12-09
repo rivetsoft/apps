@@ -543,6 +543,42 @@ impl MediaText {
     }
 }
 
+/// What scrolling over the Now Playing item does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum MediaWheel {
+    /// The player's volume (the computer's, for a player without its own).
+    #[default]
+    Volume,
+    /// Back and forward in the track.
+    Seek,
+    /// The previous or next track.
+    Track,
+    Off,
+}
+
+impl MediaWheel {
+    pub const ALL: [MediaWheel; 4] = [MediaWheel::Volume, MediaWheel::Seek, MediaWheel::Track, MediaWheel::Off];
+    pub fn name(self) -> &'static str {
+        match self {
+            MediaWheel::Volume => "volume",
+            MediaWheel::Seek => "seek",
+            MediaWheel::Track => "track",
+            MediaWheel::Off => "off",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            MediaWheel::Volume => "Volume",
+            MediaWheel::Seek => "Seek",
+            MediaWheel::Track => "Track",
+            MediaWheel::Off => "Nothing",
+        }
+    }
+    pub fn from(v: &str) -> MediaWheel {
+        MediaWheel::ALL.into_iter().find(|w| w.name() == v).unwrap_or_default()
+    }
+}
+
 /// What a level item (volume, brightness, battery) shows in the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Show {
@@ -824,9 +860,11 @@ pub struct Settings {
     pub media_viz: bool,
     /// A click plays or pauses (else it opens the player's popup).
     pub media_click_plays: bool,
-    /// Scrolling over it changes track.
-    pub media_scroll: bool,
+    /// What scrolling over it does.
+    pub media_wheel: MediaWheel,
     pub media_hide_paused: bool,
+    /// A thin line under it, as far through the track as it is.
+    pub media_progress: bool,
     pub vol_show: Show,
     pub vol_scroll: bool,
     pub bright_show: Show,
@@ -1057,8 +1095,9 @@ impl Default for Settings {
             media_controls: false,
             media_viz: false,
             media_click_plays: false,
-            media_scroll: true,
+            media_wheel: MediaWheel::Volume,
             media_hide_paused: false,
+            media_progress: true,
             vol_show: Show::Both,
             vol_scroll: true,
             bright_show: Show::Both,
@@ -1263,6 +1302,7 @@ impl Settings {
             weather: (Option<bool>, Option<(f32, f32)>),
         }
         let mut was = Was::default();
+        let mut wheel_said = false;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let v = v.trim();
@@ -1382,8 +1422,14 @@ impl Settings {
                 "media_controls" => self.media_controls = b,
                 "media_viz" => self.media_viz = b,
                 "media_click_plays" => self.media_click_plays = b,
-                "media_scroll" => self.media_scroll = b,
+                "media_wheel" => {
+                    self.media_wheel = MediaWheel::from(v);
+                    wheel_said = true;
+                }
+                // Before media_wheel: scrolling changed track, or did nothing.
+                "media_scroll" if !wheel_said => self.media_wheel = if b { MediaWheel::Track } else { MediaWheel::Off },
                 "media_hide_paused" => self.media_hide_paused = b,
+                "media_progress" => self.media_progress = b,
                 "vol_show" => self.vol_show = Show::from(v),
                 "vol_scroll" => self.vol_scroll = b,
                 "bright_show" => self.bright_show = Show::from(v),
@@ -1641,8 +1687,8 @@ impl Settings {
             self.note_look.text('=', ';')
         ));
         t.push_str(&format!(
-            "media_text={}\nmedia_width={}\nmedia_art={}\nmedia_controls={}\nmedia_viz={}\nmedia_click_plays={}\nmedia_scroll={}\nmedia_hide_paused={}\n",
-            self.media_text.name(), self.media_width, self.media_art, self.media_controls, self.media_viz, self.media_click_plays, self.media_scroll, self.media_hide_paused
+            "media_text={}\nmedia_width={}\nmedia_art={}\nmedia_controls={}\nmedia_viz={}\nmedia_click_plays={}\nmedia_wheel={}\nmedia_hide_paused={}\nmedia_progress={}\n",
+            self.media_text.name(), self.media_width, self.media_art, self.media_controls, self.media_viz, self.media_click_plays, self.media_wheel.name(), self.media_hide_paused, self.media_progress
         ));
         t.push_str(&format!("dock_places={}\nblur={}\n", self.dock_places, self.blur));
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
@@ -1927,10 +1973,34 @@ mod tests {
 
     #[test]
     fn idle_round_trips() {
-        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_scroll: false, media_hide_paused: true, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_source: false, ..Settings::default() };
+        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_wheel: MediaWheel::Seek, media_hide_paused: true, media_progress: false, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_source: false, ..Settings::default() };
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);
+    }
+
+    #[test]
+    fn media_options_round_trip() {
+        for wheel in MediaWheel::ALL {
+            let s = Settings { media_text: MediaText::Title, media_width: 180, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_wheel: wheel, media_hide_paused: true, media_progress: false, ..Settings::default() };
+            let mut t = Settings::default();
+            t.parse(&s.text());
+            assert_eq!(s, t);
+        }
+        // Saved before scrolling had a choice: change track, or nothing.
+        let mut t = Settings::default();
+        t.parse("media_scroll=true\n");
+        assert_eq!(t.media_wheel, MediaWheel::Track);
+        t.parse("media_scroll=false\n");
+        assert_eq!(t.media_wheel, MediaWheel::Off);
+        // The new key wins over the old one, wherever it is.
+        let mut t = Settings::default();
+        t.parse("media_wheel=seek\nmedia_scroll=true\n");
+        assert_eq!(t.media_wheel, MediaWheel::Seek);
+        // Unknown words: the default.
+        let mut t = Settings::default();
+        t.parse("media_wheel=dance\n");
+        assert_eq!((t.media_wheel, t.media_progress), (MediaWheel::Volume, true));
     }
 
     #[test]

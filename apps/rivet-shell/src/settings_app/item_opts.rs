@@ -433,7 +433,8 @@ fn media(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
         });
     }
     ui.add_space(4.0);
-    toggle(ui, "Cover", Some("In place of the play symbol"), &mut s.media_art, accent);
+    toggle(ui, "Cover", Some("The player's icon when a track has none"), &mut s.media_art, accent);
+    toggle(ui, "Progress line", None, &mut s.media_progress, accent);
     toggle(ui, "Previous and next buttons", None, &mut s.media_controls, accent);
     if crate::sys::has("pw-record") {
         toggle(ui, "Visualizer", Some("Bars that move with the sound"), &mut s.media_viz, accent);
@@ -441,11 +442,12 @@ fn media(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
         note(ui, "Install pw-record (part of PipeWire) to show a visualizer.");
     }
     toggle(ui, "Hide while paused", None, &mut s.media_hide_paused, accent);
-    section(ui, "A click");
+    section(ui, "Click");
     segmented(ui, &mut s.media_click_plays, &[(false, "Opens the Player"), (true, "Plays or Pauses")]);
     note(ui, "A middle click always plays or pauses.");
-    section(ui, "Behavior");
-    toggle(ui, "Scroll to change track", Some("Up for the previous one, down for the next"), &mut s.media_scroll, accent);
+    section(ui, "Scroll");
+    let wheel: Vec<(crate::config::MediaWheel, &str)> = crate::config::MediaWheel::ALL.iter().map(|w| (*w, w.label())).collect();
+    segmented(ui, &mut s.media_wheel, &wheel);
 }
 
 fn workspaces(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {

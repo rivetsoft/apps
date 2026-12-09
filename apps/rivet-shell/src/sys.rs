@@ -6,7 +6,7 @@
 //! through their own tools; on other compositors the panel simply has no workspace buttons.
 //!
 //! Asking means running a program, so the thread asks only when something says there's news:
-//! the compositor's event stream, `pactl subscribe` and `playerctl --follow` are left running
+//! the compositor's event stream and `pactl subscribe` are left running
 //! and each line from one marks its part to be read again (`follow`). A part whose program
 //! isn't there, or has stopped, is read every second as before.
 
@@ -107,7 +107,7 @@ pub enum Net {
     Wifi(String),
 }
 
-/// What's playing (through MPRIS, by playerctl).
+/// What's playing (through MPRIS on the session bus, else through playerctl).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Media {
     pub player: String,
@@ -117,6 +117,68 @@ pub struct Media {
     pub album: String,
     /// The cover's picture file (empty: none, or not fetched yet).
     pub art: String,
+    /// The player's bus name (empty: read through playerctl) and its desktop entry.
+    pub bus: String,
+    pub app: String,
+    /// A browser tab's site.
+    pub site: String,
+    pub can_prev: bool,
+    pub can_next: bool,
+    pub can_seek: bool,
+    pub can_raise: bool,
+    /// None: the player doesn't offer it.
+    pub shuffle: Option<bool>,
+    pub repeat: Option<crate::mpris::Repeat>,
+    /// The player's own volume, 0 to 100.
+    pub volume: Option<u32>,
+}
+
+impl Media {
+    fn of(p: &crate::mpris::Player) -> Media {
+        Media {
+            player: p.label(),
+            title: p.title.clone(),
+            artist: p.artist.clone(),
+            playing: p.playing,
+            album: p.album.clone(),
+            art: p.art_url.clone(),
+            bus: p.bus.clone(),
+            app: p.app.clone(),
+            site: p.site(),
+            can_prev: p.can_prev,
+            can_next: p.can_next,
+            can_seek: p.can_seek && p.clock.len > 0.0,
+            can_raise: p.can_raise,
+            shuffle: p.shuffle,
+            repeat: p.repeat,
+            volume: p.volume.map(|v| (v * 100.0).round() as u32),
+        }
+    }
+}
+
+/// The switcher's players: each by its name, or by its track where two have the same name
+/// (two mpv windows).
+fn tabs(players: &[crate::mpris::Player]) -> Vec<PlayerTab> {
+    let live: Vec<_> = players.iter().filter(|p| p.has_track()).collect();
+    let names: Vec<String> = live.iter().map(|p| p.label()).collect();
+    live.iter()
+        .zip(&names)
+        .map(|(p, n)| {
+            let twice = names.iter().filter(|m| *m == n).count() > 1;
+            let name = if twice && !p.title.is_empty() { p.title.clone() } else { n.clone() };
+            PlayerTab { bus: p.bus.clone(), name, app: p.app.clone(), title: p.title.clone(), playing: p.playing }
+        })
+        .collect()
+}
+
+/// A player in the switcher.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct PlayerTab {
+    pub bus: String,
+    pub name: String,
+    pub app: String,
+    pub title: String,
+    pub playing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -143,6 +205,10 @@ pub struct Status {
     /// How far into it, and how long it is, in seconds (0 long: the player doesn't say). Kept
     /// apart from `media`, which changes only with the track.
     pub media_pos: (u32, u32),
+    /// The same, counted forward when drawn, for a smooth progress bar.
+    pub media_clock: crate::mpris::Clock,
+    /// Every player with something loaded, for switching between them.
+    pub players: Vec<PlayerTab>,
     pub net: Net,
     /// Wi-Fi radio on (when NetworkManager says).
     pub wifi_on: Option<bool>,
@@ -170,6 +236,8 @@ pub struct Live {
     force: Arc<AtomicBool>,
     /// A popup of the shell's has the keyboard: the window it came from keeps the focus.
     hold: Arc<AtomicBool>,
+    /// The players on the session bus (None: no bus, so playerctl is asked).
+    mpris: Option<crate::mpris::Mpris>,
 }
 
 impl Live {
@@ -181,6 +249,19 @@ impl Live {
     }
     pub fn hold_focus(&self, on: bool) {
         self.hold.store(on, Ordering::Relaxed);
+    }
+    /// Ask the player shown to do something.
+    pub fn media(&self, cmd: crate::mpris::Cmd) {
+        match &self.mpris {
+            Some(m) => m.run(cmd),
+            None => {
+                if let Some(args) = cmd.playerctl() {
+                    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                    spawn("playerctl", &args);
+                }
+                self.refresh(false);
+            }
+        }
     }
     /// Read again now (after the shell changed something), `all`: the slow parts too.
     pub fn refresh(&self, all: bool) {
@@ -303,7 +384,7 @@ fn pactl_wants(line: &str) -> bool {
     [" on sink #", " on source #", " on server"].iter().any(|k| line.contains(k))
 }
 
-fn follow_all(compositor: Compositor, told: &Arc<Told>, poke: &Sender<bool>) {
+fn follow_all(compositor: Compositor, told: &Arc<Told>, poke: &Sender<bool>, bus: bool) {
     let any = |_: &str| true;
     let comp = match compositor {
         Compositor::Niri | Compositor::Softcore => Some((Source::Program(compositor.msg(), vec!["msg", "-j", "event-stream"]), niri_wants as fn(&str) -> bool)),
@@ -325,15 +406,27 @@ fn follow_all(compositor: Compositor, told: &Arc<Told>, poke: &Sender<bool>) {
         });
     }
     follow("sound events", told.clone(), |t| &t.audio, poke.clone(), Source::Program("pactl", vec!["subscribe"]), pactl_wants);
-    follow("player events", told.clone(), |t| &t.media, poke.clone(), Source::Program("playerctl", vec!["metadata", "--follow", "--format", "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}"]), any);
+    if !bus {
+        follow("player events", told.clone(), |t| &t.media, poke.clone(), Source::Program("playerctl", vec!["metadata", "--follow", "--format", "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}"]), any);
+    }
 }
 
 /// Start reading the status on a thread; `wake` is called after each change.
 pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
     let (poke, poked) = channel::<bool>();
     let told = Arc::new(Told::default());
-    follow_all(compositor, &told, &poke);
-    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default(), hold: Arc::default() };
+    let mpris = {
+        let (told, poke) = (told.clone(), poke.clone());
+        crate::mpris::Mpris::start(move || {
+            told.media.news.store(true, Ordering::Relaxed);
+            let _ = poke.send(false);
+        })
+    };
+    if mpris.is_some() {
+        told.media.live.store(true, Ordering::Relaxed);
+    }
+    follow_all(compositor, &told, &poke, mpris.is_some());
+    let live = Live { status: Arc::new(Mutex::new(Status::default())), generation: Arc::new(AtomicU64::new(0)), poke: Arc::new(Mutex::new(poke)), force: Arc::default(), hold: Arc::default(), mpris };
     let l = live.clone();
     std::thread::Builder::new()
         .name("rivet-shell status".into())
@@ -365,13 +458,27 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                 // The player is asked when it has news, and every few seconds while it plays
                 // (a jump made in the player itself); between those the seconds are counted here.
                 let playing = s.media.as_ref().is_some_and(|m| m.playing);
-                if told.media.due(&mut media_at) || forced || (playing && media_at.elapsed() >= Duration::from_secs(4)) {
+                if let Some(mp) = &l.mpris {
+                    // Told of every change; the seconds are counted from the player's clock.
+                    if told.media.due(&mut media_at) || forced {
+                        let shown = mp.get();
+                        next.media = shown.player.as_ref().map(Media::of);
+                        next.media_clock = shown.player.as_ref().map(|p| p.clock).unwrap_or_default();
+                        next.players = tabs(&shown.players);
+                    }
+                    let c = next.media_clock;
+                    next.media_pos = if next.media.is_some() { (c.at(Instant::now()) as u32, c.len as u32) } else { (0, 0) };
+                } else if told.media.due(&mut media_at) || forced || (playing && media_at.elapsed() >= Duration::from_secs(4)) {
                     media_at = Instant::now();
                     (next.media, next.media_pos) = match read_media() {
                         Some((m, pos)) => (Some(m), pos),
                         None => (None, (0, 0)),
                     };
                     media_from = next.media_pos;
+                    let (at, len) = next.media_pos;
+                    let on = next.media.as_ref().is_some_and(|m| m.playing);
+                    next.media_clock = crate::mpris::Clock { at: at as f64, len: len as f64, rate: 1.0, since: on.then(Instant::now) };
+                    next.players = next.media.iter().map(|m| PlayerTab { bus: String::new(), name: m.player.clone(), app: m.player.clone(), title: m.title.clone(), playing: m.playing }).collect();
                 } else if playing {
                     let now = media_from.0 + media_at.elapsed().as_secs() as u32;
                     next.media_pos = (if media_from.1 > 0 { now.min(media_from.1) } else { now }, media_from.1);
@@ -578,17 +685,30 @@ fn parse_media(line: &str) -> Option<(Media, (u32, u32))> {
     // Both in millionths of a second.
     let secs = |i: usize| (field(i).parse::<u64>().unwrap_or(0) / 1_000_000) as u32;
     let (len, pos) = (secs(6), secs(7));
-    let md = Media { playing: f[0] == "Playing", player: f[1].to_string(), artist: f[2].trim().to_string(), title: f[3].trim().to_string(), album: field(4).to_string(), art: art_file(field(5)) };
+    let md = Media {
+        playing: f[0] == "Playing",
+        player: f[1].to_string(),
+        artist: f[2].trim().to_string(),
+        title: f[3].trim().to_string(),
+        album: field(4).to_string(),
+        art: art_file(field(5), Arc::new(|| {})),
+        app: f[1].to_string(),
+        can_prev: true,
+        can_next: true,
+        can_seek: len > 0,
+        ..Default::default()
+    };
     Some((md, (if len > 0 { pos.min(len) } else { pos }, len)))
 }
 
 /// The cover as a file on this computer: a player's own file as it is; one on the web
 /// fetched (with curl, where it's installed) into the cache, there from the next reading on.
-fn art_file(url: &str) -> String {
+pub fn art_file(url: &str, done: Arc<dyn Fn() + Send + Sync>) -> String {
     if let Some(path) = url.strip_prefix("file://") {
         return percent_decode(path);
     }
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
+    let data = url.starts_with("data:");
+    if !(url.starts_with("https://") || url.starts_with("http://") || data) {
         return String::new();
     }
     use std::hash::{Hash, Hasher};
@@ -598,6 +718,15 @@ fn art_file(url: &str) -> String {
     let file = dir.join(format!("{:016x}", h.finish()));
     if file.is_file() {
         return file.to_string_lossy().into_owned();
+    }
+    // A picture in the address itself (mpv's, for a cover inside the file): written out once.
+    if data {
+        let bytes = url.split_once(";base64,").and_then(|(_, b)| unbase64(b));
+        let saved = bytes.is_some_and(|b| std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, b).is_ok());
+        if saved {
+            trim_covers(&dir);
+        }
+        return if saved { file.to_string_lossy().into_owned() } else { String::new() };
     }
     // Asked for once (the part file marks one on its way), and moved into place when whole.
     let part = file.with_extension("part");
@@ -611,9 +740,38 @@ fn art_file(url: &str) -> String {
                 let _ = std::fs::remove_file(&part);
             }
             trim_covers(&dir);
+            if ok {
+                done();
+            }
         });
     }
     String::new()
+}
+
+/// Base64 (standard or URL-safe, padded or not, line breaks allowed) to bytes.
+pub fn unbase64(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+        acc = (acc << 6) | val(c)?;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
 }
 
 /// Keep the newest covers only.
@@ -626,7 +784,7 @@ fn trim_covers(dir: &std::path::Path) {
     }
 }
 
-fn percent_decode(s: &str) -> String {
+pub fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -844,6 +1002,28 @@ pub fn focus_workspace(c: Compositor, key: &str) {
     }
 }
 
+/// Bring an app's window to the front, by its app id.
+pub fn focus_app(c: Compositor, app: &str) {
+    let app = app.to_lowercase();
+    std::thread::spawn(move || match c {
+        Compositor::Niri | Compositor::Softcore => {
+            let id = json(c.msg(), &["msg", "-j", "windows"]).and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().find(|w| w.get("app_id").and_then(Value::as_str).is_some_and(|a| a.to_lowercase() == app)).and_then(|w| w.get("id").and_then(Value::as_u64));
+            if let Some(id) = id {
+                output(c.msg(), &["msg", "action", "focus-window", "--id", &id.to_string()]);
+            }
+        }
+        Compositor::Hyprland => {
+            let sel = format!("class:(?i)^{app}$");
+            let expr = format!("hl.dsp.focus({{ window = {} }})", lua_quote(&sel));
+            hypr_dispatch_wait(&["focuswindow", &sel], &expr);
+        }
+        Compositor::Sway => {
+            output("swaymsg", &[&format!("[app_id=\"(?i)^{app}$\"] focus")]);
+        }
+        _ => {}
+    });
+}
+
 /// Float the windows of the workspace with the focus, or put them back in columns.
 pub fn toggle_floating(c: Compositor) {
     if c == Compositor::Softcore {
@@ -909,16 +1089,6 @@ pub fn set_brightness(pct: u32) {
 
 pub fn change_brightness(up: bool) {
     spawn("brightnessctl", &["-q", "-n2", "set", if up { "5%+" } else { "5%-" }]);
-}
-
-/// playerctl: play-pause, next, previous.
-pub fn media(cmd: &str) {
-    spawn("playerctl", &[cmd]);
-}
-
-/// Jump to `secs` into what's playing.
-pub fn media_seek(secs: u32) {
-    spawn("playerctl", &["position", &secs.to_string()]);
 }
 
 pub fn set_wifi(on: bool) {
@@ -1145,6 +1315,32 @@ mod tests {
         eprintln!("programs run: {first} at the start, {later} in the next 6 s; {} workspaces, window {:?}, volume {:?}, media {:?} at {:?}", s.workspaces.len(), s.window, s.volume, s.media.as_ref().map(|m| &m.title), s.media_pos);
         assert!(s.mem.1 > 0);
         assert!(later < 20, "{later} programs in 6 s");
+    }
+
+    #[test]
+    fn players_with_one_name_go_by_their_tracks() {
+        use crate::mpris::Player;
+        let p = |bus: &str, name: &str, title: &str| Player { bus: bus.into(), name: name.into(), title: title.into(), ..Default::default() };
+        let t = tabs(&[p("a", "mpv", "Low Tide"), p("b", "mpv", "Lighthouse"), p("c", "Spotify", "Song"), p("d", "mpv", "")]);
+        let names: Vec<&str> = t.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Low Tide", "Lighthouse", "Spotify"]);
+    }
+
+    #[test]
+    fn covers_from_files_and_data() {
+        assert_eq!(unbase64("aGVsbG8gd29ybGQ=").unwrap(), b"hello world");
+        assert_eq!(unbase64("aGk").unwrap(), b"hi");
+        assert!(unbase64("a$b").is_none());
+        assert_eq!(art_file("file:///tmp/a%20b.png", Arc::new(|| {})), "/tmp/a b.png");
+        assert_eq!(art_file("", Arc::new(|| {})), "");
+        assert_eq!(art_file("ftp://x/y.png", Arc::new(|| {})), "");
+        // A data address is written out at once, and found again by name.
+        let url = "data:image/png;base64,aGVsbG8gcml2ZXQ=";
+        let f = art_file(url, Arc::new(|| {}));
+        assert!(!f.is_empty());
+        assert_eq!(std::fs::read(&f).unwrap(), b"hello rivet");
+        assert_eq!(art_file(url, Arc::new(|| {})), f);
+        let _ = std::fs::remove_file(f);
     }
 
     #[test]

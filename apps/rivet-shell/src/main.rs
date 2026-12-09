@@ -18,6 +18,7 @@ mod vpn;
 mod cc;
 mod clip;
 mod clip_pop;
+mod cover;
 mod comp;
 mod displays;
 mod config;
@@ -31,6 +32,7 @@ mod ipc;
 mod launcher;
 mod lock;
 mod media_pop;
+mod mpris;
 mod notes;
 mod notes_pop;
 mod panels;
@@ -83,7 +85,7 @@ Usage:
                                     power, network, bluetooth, ai, weather, sound, media,
                                     clipboard (each opens or closes it); clipboard N (copies
                                     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
-                                    mic mute, brightness up|down|N, media play-pause|next|previous,
+                                    mic mute, brightness up|down|N, media play-pause|next|previous|raise,
                                     dnd, night-light, keep-awake (each turns it on or off);
                                     subpanel NAME (opens or closes that sub panel; add open,
                                     close or stay); lock, unlock, settings,

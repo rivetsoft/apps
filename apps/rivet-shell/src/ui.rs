@@ -334,7 +334,10 @@ pub enum Act {
     MicMute,
     Brightness(bool),
     SetBrightness(u32),
-    Media(&'static str),
+    /// Something for the player shown (or, picking, another).
+    Media(crate::mpris::Cmd),
+    /// Bring the player shown to the front: raised, its window focused, or started.
+    MediaOpen,
     Wifi(bool),
     Bluetooth(bool),
     /// Turn a VPN (`vpn::Vpn::key`) on or off.
@@ -392,8 +395,6 @@ pub enum Act {
     Plugin(String, crate::plugins::Event),
     /// What was typed into the password dialog.
     Auth(String),
-    /// Jump to this many seconds into what's playing.
-    MediaSeek(u32),
     /// Put a copy back on the clipboard, pin it, remove it…
     Clip(crate::clip::Job),
     /// Open a copied picture in the program that marks pictures up.
@@ -461,11 +462,12 @@ pub struct Kit {
     live: bool,
     /// The person's picture, once looked for (None inside: they have none).
     avatar: Option<Option<egui::TextureHandle>>,
+    covers: crate::cover::Covers,
 }
 
 impl Kit {
     pub fn new(live: bool) -> Kit {
-        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None }
+        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default() }
     }
 
     /// The person's picture (as on the lock screen), read the first time it's asked for.
@@ -594,6 +596,21 @@ impl Kit {
     }
 
     /// An icon by its name in the icon theme, or a picture's path (a plugin's).
+    /// What's playing's cover, read off the frame thread (in screenshots, at once).
+    pub fn cover(&mut self, ctx: &egui::Context, path: &str) -> Option<crate::cover::Cover> {
+        self.covers.get(ctx, path, !self.live)
+    }
+
+    /// A player's icon: its app's, found by its desktop entry or its name.
+    pub fn player_icon(&mut self, ctx: &egui::Context, apps: &[DesktopApp], app: &str, px: f32) -> Option<egui::TextureHandle> {
+        if app.is_empty() {
+            return None;
+        }
+        let size = (px * ctx.pixels_per_point()).round() as u32;
+        let icon = find_app(apps, app).or_else(|| open_app(apps, &app.to_lowercase())).map(|a| a.icon.clone()).unwrap_or_else(|| app.to_lowercase());
+        self.own_icon(ctx, &icon, size)
+    }
+
     pub fn named_icon(&mut self, ctx: &egui::Context, icon: &str, px: f32) -> Option<egui::TextureHandle> {
         let size = (px * ctx.pixels_per_point()).round() as u32;
         self.own_icon(ctx, icon, size)
