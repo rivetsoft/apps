@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Tests for check-app's rules: each one finds what it's for and leaves the shared API alone.
+Run: python3 utilities/lib/check-app-test.py"""
+import importlib.util
+import io
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("check_app", os.path.join(HERE, "check-app.py"))
+ca = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ca)
+
+
+class Found:
+    def __init__(self):
+        self.findings = []
+
+    def add(self, path, line, rule, text):
+        self.findings.append((path, line, rule, text))
+
+
+def rules(code, path="src/gui.rs"):
+    app = Found()
+    ca.check_code(app, [(path, code)])
+    return [r for _, _, r, _ in app.findings]
+
+
+class SharedPieces(unittest.TestCase):
+    def finds(self, rule, code, path="src/gui.rs"):
+        self.assertIn(rule, rules(code, path), code)
+
+    def passes(self, rule, code, path="src/gui.rs"):
+        self.assertNotIn(rule, rules(code, path), code)
+
+    def test_every_rule_names_its_fix(self):
+        for rule, _ in ca.SHARED:
+            self.assertIn(rule, ca.FIX)
+        for rule in ("own-settings", "crash"):
+            self.assertIn(rule, ca.FIX)
+
+    def test_own_dialog(self):
+        self.finds("own-dialog", 'egui::Modal::new(egui::Id::new("ask")).show(ctx, |ui| {});')
+        self.passes("own-dialog", 'rivet_look::dialog::confirm(ctx, "delete", &q);')
+
+    def test_own_search(self):
+        self.finds("own-search", 'ui.add(egui::TextEdit::singleline(&mut q).hint_text("Search notes"));')
+        self.finds("own-search", 'ui.add(egui::TextEdit::singleline(&mut q).hint_text("Filter this folder"));')
+        self.passes("own-search", 'SearchBox::new(&mut q, "find", "Search notes").show(ui);')
+        self.passes("own-search", 'ui.add(egui::TextEdit::singleline(&mut n).hint_text("New name"));')
+
+    def test_own_drop(self):
+        self.finds("own-drop", "let files = ctx.input(|i| i.raw.dropped_files.clone());")
+        self.finds("own-drop", "let over = ctx.input(|i| !i.raw.hovered_files.is_empty());")
+        self.passes("own-drop", 'let files = rivet_kit::wldrop::show(ctx, area, "Open", "");')
+
+    def test_own_spinner(self):
+        self.finds("own-spinner", "ui.spinner();")
+        self.finds("own-spinner", "ui.add(egui::Spinner::new().size(14.0));")
+        self.passes("own-spinner", "rivet_look::widgets::spinner(ui);")
+        self.passes("own-spinner", "widgets::page_spinner(ui);")
+
+    def test_own_settings_only_in_the_settings_file(self):
+        line = "if let Some((k, v)) = line.split_once('=') {"
+        self.finds("own-settings", line, "apps/rivet-demo/src/settings.rs")
+        self.finds("own-settings", line, "apps/rivet-demo/src/store.rs")
+        self.passes("own-settings", line, "apps/rivet-demo/src/ics.rs")
+        self.passes("own-settings", "let s = rivet_xdg::settings::Settings::load(PROGRAM);", "apps/rivet-demo/src/settings.rs")
+
+    def test_own_context_menu(self):
+        self.finds("own-context-menu", "resp.context_menu(|ui| { ui.button(\"Copy\"); });")
+        self.passes("own-context-menu", "rivet_menu::context(&resp, |m| self.row_menu(m));")
+
+    def test_own_menu_style(self):
+        self.finds("own-menu-style", "fn menu_style(ui: &mut egui::Ui) {")
+        self.finds("own-menu-style", "fn comfy_menu(ui: &mut egui::Ui) {")
+        self.finds("own-menu-style", "menus.draw_styled(ui, style);")
+        self.passes("own-menu-style", "rivet_menu::menu_style(ui);")
+
+    def test_own_accent_but_not_a_settings_default(self):
+        choice = "let c = Choice { mode, accent: [0x35, 0x84, 0xe4], follow_desktop_colors: true, text_size: 0.0 };"
+        self.finds("own-accent", choice)
+        self.passes("own-accent", choice, "apps/rivet-demo/src/settings.rs")
+        self.passes("own-accent", "let c = self.s.look.choice();")
+
+    def test_own_on_color(self):
+        self.finds("own-on-color", "let ink = StatusColors::on(fill);")
+        self.finds("own-on-color", "let ink = rivet_look::ink::on(fill);")
+        self.finds("own-on-color", "fn ink_on(c: Color32) -> Color32 {")
+        self.passes("own-on-color", "let ink = rivet_look::theme::on(fill);")
+
+    def test_own_glyphs(self):
+        self.finds("own-glyphs", "enum Glyph { Play, Pause }")
+        self.finds("own-glyphs", "fn tool_glyph(p: &egui::Painter, r: Rect) {")
+        self.passes("own-glyphs", "glyphs::paint(p, r, Glyph::Play, ink);")
+
+    def test_own_retro_box(self):
+        self.finds("own-retro-box", "shadow: Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink },")
+        self.finds("own-retro-box", "fn retro_box(v: &Visuals) -> egui::Frame {")
+        self.passes("own-retro-box", "let f = rivet_look::ink::framed(frame, &v);")
+
+    def test_own_helper(self):
+        self.finds("own-helper", "fn human_size(n: u64) -> String {")
+        self.finds("own-helper", "fn tidy(file: &Path) -> String {")
+        self.finds("own-helper", "fn tilde(p: &std::path::Path) -> String {")
+        self.finds("own-helper", "fn fuzzy_score(name: &str, typed: &str) -> Option<i32> {")
+        self.passes("own-helper", "fn tidy(panels: &mut [PanelCfg]) {")
+        self.passes("own-helper", "let s = rivet_xdg::text::human_size(n);")
+
+    def test_a_line_can_be_allowed(self):
+        self.passes("own-spinner", "ui.spinner(); // check-app: allow (the shared spinner can't sit in a menu row)")
+
+    def test_comments_are_left_out(self):
+        self.passes("own-dialog", "// was an egui::Modal::new( before")
+
+
+class Structure(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.saved = ca.ROOT
+        ca.ROOT = self.root
+
+    def tearDown(self):
+        ca.ROOT = self.saved
+        self.tmp.cleanup()
+
+    def app(self, name, main, gui=""):
+        d = os.path.join(self.root, "apps", name)
+        os.makedirs(os.path.join(d, "src"))
+        os.makedirs(os.path.join(d, "data"))
+        with open(os.path.join(d, "Cargo.toml"), "w") as f:
+            f.write(f'[package]\nname = "{name}"\n\n[dependencies]\neframe = "0"\nrivet-kit = {{ path = "x" }}\n')
+        with open(os.path.join(d, "src", "main.rs"), "w") as f:
+            f.write(main)
+        with open(os.path.join(d, "src", "gui.rs"), "w") as f:
+            f.write(gui)
+        return name
+
+    def crash_findings(self, name):
+        return [t for _, _, r, t in ca.check(name).findings if r == "crash"]
+
+    def test_crash_reports_installed_and_shown(self):
+        name = self.app("rivet-good", "fn main() { alloc::setup(); rivet_xdg::crash::install(CRASH); }", "rivet_look::crash::show_unseen(&ctx, &crate::CRASH);")
+        self.assertEqual(self.crash_findings(name), [])
+
+    def test_no_crash_reports(self):
+        name = self.app("rivet-none", "fn main() { alloc::setup(); }")
+        self.assertEqual(len(self.crash_findings(name)), 1)
+        self.assertIn("never called", self.crash_findings(name)[0])
+
+    def test_crash_reports_never_shown(self):
+        name = self.app("rivet-unseen", "fn main() { alloc::setup(); rivet_xdg::crash::install(CRASH); }")
+        self.assertIn("never shown", self.crash_findings(name)[0])
+
+    def run_main(self, *args):
+        saved = sys.argv
+        sys.argv = ["check-app.py", *args]
+        try:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                return ca.main()
+        finally:
+            sys.argv = saved
+
+    def test_a_new_app_fails_and_a_listed_one_only_reports(self):
+        self.app("rivet-newcomer", "fn main() { alloc::setup(); }", "ui.spinner();")
+        self.assertEqual(self.run_main("newcomer"), 1)
+        self.app("rivet-snip", "fn main() { alloc::setup(); }", "ui.spinner();")
+        self.assertIn("snip", ca.REPORT_ONLY)
+        self.assertEqual(self.run_main("snip"), 0)
+        self.assertEqual(self.run_main("snip", "--strict"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

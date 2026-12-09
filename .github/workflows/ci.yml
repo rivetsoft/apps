@@ -61,6 +61,9 @@ jobs:
 
       # Each app against the shared crates and Rivet's words (docs/new-app.md). Apps on the
       # report-only list show their findings here; any other app fails on one.
+      - name: check-app's rules find what they're for
+        run: python3 utilities/lib/check-app-test.py
+
       - name: Apps match the shared crates (check-app)
         run: python3 utilities/lib/check-app.py all
 

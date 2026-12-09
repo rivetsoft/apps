@@ -60,6 +60,12 @@ one line each (`FILE:LINE: RULE: what`), then the fix for each rule:
 | `changelog`, `desktop`, `readme` | a missing "## Unreleased", launcher entry, icon or README |
 | `copy` | an exclamation mark; simply, just, easily, please or we; Title Case on a label |
 | `long` | a hint, tooltip or label over its length budget or longer than a sentence, and buttons of more than a few words |
+| `own-dialog`, `own-search`, `own-spinner`, `own-glyphs`, `own-retro-box`, `own-on-color`, `own-accent` | a dialog, search field, spinner, icon set, Retro box, text color on a fill or accent of the app's own |
+| `own-context-menu`, `own-menu-style` | a right-click menu or menu style not from `rivet-menu` |
+| `own-drop`, `own-settings`, `own-helper`, `crash` | drops read from egui, a settings file parsed by hand, `human_size` or a `~/` path written again, crash reports missing or never shown |
+
+[How the Rivet apps fit together](ecosystem.md#how-the-target-is-kept-check-app) lists the
+shared API each rule asks for.
 
 CI runs it for every app on every push. The apps that came before it are on its report-only list
 (`REPORT_ONLY` in `utilities/lib/check-app.py`): their findings show in the log and don't fail
