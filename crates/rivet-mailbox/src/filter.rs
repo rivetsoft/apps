@@ -36,6 +36,8 @@ pub enum Term {
     /// A folder by name or by what it's for (`inbox`, `sent`, `archive`…); `anywhere` is
     /// every folder, Trash and Junk too.
     In(String),
+    /// Sorted as a newsletter, a promotion, or either (`sort`).
+    Kind(Option<crate::sort::Kind>),
 }
 
 /// The keys the search bar suggests as a filter's key is typed, with what each takes.
@@ -47,6 +49,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("is:unread", "Unread messages"),
     ("is:read", "Read messages"),
     ("is:starred", "Starred messages"),
+    ("is:newsletter", "Newsletters"),
+    ("is:promotion", "Promotions"),
+    ("is:bulk", "Newsletters and promotions"),
     ("before:", "A date: 2026-05-01"),
     ("after:", "A date: 2026-05-01"),
     ("older_than:", "An age: 30d, 6w, 3m or 1y"),
@@ -55,6 +60,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("smaller:", "A size: 500K or 5M"),
     ("in:", "A folder: inbox, sent, archive or a name"),
 ];
+
+/// The subject words that make bulk mail on the server a promotion, for `UID SEARCH`.
+const SERVER_DEAL_WORDS: &[&str] = &["% off", "sale", "deal", "discount", "coupon", "offer", "free shipping", "last chance"];
 
 /// A search: every term must match.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -139,6 +147,9 @@ pub fn term(t: &str) -> Term {
                     "unread" => Some(Term::Unread),
                     "read" => Some(Term::Read),
                     "starred" | "flagged" => Some(Term::Starred),
+                    "newsletter" | "newsletters" => Some(Term::Kind(Some(crate::sort::Kind::Newsletter))),
+                    "promotion" | "promotions" => Some(Term::Kind(Some(crate::sort::Kind::Promotion))),
+                    "bulk" => Some(Term::Kind(None)),
                     _ => None,
                 },
                 "before" => date(&v).map(Term::Before),
@@ -197,6 +208,8 @@ impl Term {
             Term::Larger(n) => format!("Larger than {}", bytes(*n)),
             Term::Smaller(n) => format!("Smaller than {}", bytes(*n)),
             Term::In(f) => format!("In {f}"),
+            Term::Kind(Some(k)) => format!("{}s", k.label()),
+            Term::Kind(None) => "Newsletters and promotions".into(),
         }
     }
 }
@@ -234,8 +247,14 @@ impl Filter {
     }
 
     /// Whether a message matches. `text` gives its text, read only when a word isn't found in
-    /// its people, subject or first words.
+    /// its people, subject or first words. `is:newsletter` goes by its headers alone.
     pub fn matches(&self, m: &Summary, text: &mut dyn FnMut() -> String, today: NaiveDate) -> bool {
+        let headers = crate::sort::Sorter::default();
+        self.matches_with(m, text, today, &|m| headers.kind(m))
+    }
+
+    /// Whether a message matches, sorted by `kind` (an account's `sort::Sorter`).
+    pub fn matches_with(&self, m: &Summary, text: &mut dyn FnMut() -> String, today: NaiveDate, kind: &dyn Fn(&Summary) -> crate::sort::Kind) -> bool {
         let has = |hay: &str, needle: &str| hay.to_lowercase().contains(&needle.to_lowercase());
         let people = |l: &[crate::Addr]| l.iter().map(|a| format!("{} {}", a.name, a.email)).collect::<Vec<_>>().join(" ");
         let day = Local.timestamp_opt(m.date, 0).single().map(|d| d.date_naive()).unwrap_or_default();
@@ -259,6 +278,10 @@ impl Filter {
             Term::Larger(n) => m.size as u64 > *n,
             Term::Smaller(n) => (m.size as u64) < *n,
             Term::In(_) => true,
+            Term::Kind(want) => {
+                let k = kind(m);
+                want.map_or(k.bulk(), |w| k == w)
+            }
         })
     }
 
@@ -285,6 +308,17 @@ impl Filter {
                 Term::Larger(n) => format!("LARGER {n}"),
                 Term::Smaller(n) => format!("SMALLER {n}"),
                 Term::In(_) => continue,
+                // The server can't know whom this account writes to: the headers, and the words
+                // a promotion's subject has.
+                Term::Kind(k) => {
+                    let bulk = "OR HEADER List-Unsubscribe \"\" OR HEADER List-Id \"\" HEADER Precedence \"bulk\"";
+                    let deals = SERVER_DEAL_WORDS[1..].iter().fold(format!("SUBJECT {}", quote(SERVER_DEAL_WORDS[0])), |acc, w| format!("OR SUBJECT {} {acc}", quote(w)));
+                    match k {
+                        None => bulk.to_string(),
+                        Some(crate::sort::Kind::Promotion) => format!("{bulk} {deals}"),
+                        Some(_) => format!("{bulk} NOT {deals}"),
+                    }
+                }
             });
         }
         let joined = if parts.is_empty() { "ALL".to_string() } else { parts.join(" ") };
@@ -433,6 +467,34 @@ mod tests {
     }
 
     #[test]
+    fn newsletters_and_promotions() {
+        use crate::sort::{self, Kind};
+        let today = d("2026-12-09");
+        assert_eq!(Filter::parse("is:newsletter").terms, [Term::Kind(Some(Kind::Newsletter))]);
+        assert_eq!(Filter::parse("is:promotions").terms, [Term::Kind(Some(Kind::Promotion))]);
+        assert_eq!(Filter::parse("is:bulk").terms, [Term::Kind(None)]);
+        assert_eq!(Term::Kind(Some(Kind::Newsletter)).label(), "Newsletters");
+        let mut deals = msg("deals@pine.example", "Winter sale", "2026-12-01", &[], 4_000);
+        deals.signs = sort::READ | sort::UNSUBSCRIBE | sort::CAMPAIGN;
+        let mut weekly = msg("newsletter@weekly.example", "Issue 42", "2026-12-01", &[], 4_000);
+        weekly.signs = sort::READ | sort::UNSUBSCRIBE | sort::LIST;
+        let sam = msg("sam@example.org", "Lunch", "2026-12-08", &[], 4_000);
+        let m = |q: &str, s: &Summary| Filter::parse(q).matches(s, &mut String::new, today);
+        assert!(m("is:promotion", &deals) && !m("is:newsletter", &deals) && m("is:bulk", &deals));
+        assert!(m("is:newsletter", &weekly) && !m("is:promotion", &weekly));
+        assert!(!m("is:bulk", &sam));
+        // An account's sorter decides: a sender put in the inbox isn't bulk.
+        let mut s = sort::Sorter::default();
+        s.rules.set("newsletter@weekly.example", Some(sort::Place::Inbox));
+        assert!(!Filter::parse("is:bulk").matches_with(&weekly, &mut String::new, today, &|m| s.kind(m)));
+        let bulk = "OR HEADER List-Unsubscribe \"\" OR HEADER List-Id \"\" HEADER Precedence \"bulk\"";
+        assert_eq!(Filter::parse("is:bulk from:x@y.example").criteria(today), format!("{bulk} FROM \"x@y.example\""));
+        let promo = Filter::parse("is:promotion").criteria(today);
+        assert!(promo.starts_with(&format!("{bulk} OR SUBJECT \"last chance\"")) && promo.ends_with("SUBJECT \"% off\""), "{promo}");
+        assert!(Filter::parse("is:newsletter").criteria(today).starts_with(&format!("{bulk} NOT OR SUBJECT")));
+    }
+
+    #[test]
     fn folders_searched() {
         let k = |name: &str, role: Role| Kept { folder: Folder { name: name.into(), role, ..Default::default() }, ..Default::default() };
         let folders = vec![k("INBOX", Role::Inbox), k("Archive", Role::Archive), k("Trash", Role::Trash), k("Junk", Role::Junk), k("Receipts", Role::Other)];
@@ -449,7 +511,7 @@ mod tests {
         assert_eq!(typing_key("from:sam"), None);
         assert_eq!(typing_key("is:"), Some((0, "is:")));
         let keys: Vec<&str> = keys_for("is:").into_iter().map(|k| k.0).collect();
-        assert_eq!(keys, vec!["is:unread", "is:read", "is:starred"]);
+        assert_eq!(keys, vec!["is:unread", "is:read", "is:starred", "is:newsletter", "is:promotion", "is:bulk"]);
         assert_eq!(keys_for("o").into_iter().map(|k| k.0).collect::<Vec<_>>(), vec!["older_than:"]);
         assert_eq!(typing_person("older_than:30d from:sa"), Some((20, "sa")));
         assert_eq!(typing_person("subject:x"), None);

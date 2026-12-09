@@ -187,6 +187,8 @@ pub(super) struct Batch {
     pub running: bool,
     pub done: Vec<Done>,
     pub failed: Vec<Job>,
+    /// Started by Mail itself (`start_batch`).
+    pub quiet: bool,
 }
 
 #[derive(Default)]
@@ -481,7 +483,7 @@ impl MailApp {
     /// The batches a change to these conversations makes, with what's done here at once.
     pub(super) fn plan(&self, change: &Change, convs: &[Conv]) -> Plan {
         let Some(cache) = self.caches.get(self.acct) else { return Plan::default() };
-        let fi = cache.find(&self.folder);
+        let homes = self.homes();
         let hits: Option<HashSet<(usize, u32)>> = self.searched.as_ref().map(|(_, h)| h.iter().copied().collect());
         let flag = matches!(change, Change::Read(_) | Change::Star(_));
         let mut by: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
@@ -492,7 +494,7 @@ impl MailApp {
                 let take = flag
                     || match &hits {
                         Some(h) => h.contains(&(i, m.uid)),
-                        None => Some(i) == fi,
+                        None => homes.contains(&i),
                     };
                 if take && m.uid < LOCAL_UID {
                     by.entry(k.folder.name.clone()).or_default().insert(m.uid);
@@ -515,7 +517,7 @@ impl MailApp {
     }
 
     /// What a change does to messages in `folder`, or None when it leaves them as they are.
-    fn op_for(&self, change: &Change, folder: &str) -> Option<Op> {
+    pub(super) fn op_for(&self, change: &Change, folder: &str) -> Option<Op> {
         let cache = self.caches.get(self.acct)?;
         let role_name = |r: Role, or: &str| cache.by_role(r).map(|i| cache.folders[i].folder.name.clone()).unwrap_or_else(|| or.to_string());
         let to = |dest: String| (dest != folder).then_some(Op::Move(dest));
@@ -555,13 +557,19 @@ impl MailApp {
     }
 
     /// Start a batch: made here at once, then on the server.
-    fn run_plan(&mut self, change: Change, plan: Plan, what: String) {
-        if plan.jobs.is_empty() || self.accounts.get(self.acct).is_none() {
+    pub(super) fn run_plan(&mut self, change: Change, plan: Plan, what: String) {
+        self.start_batch(self.acct, change, plan, what, false);
+    }
+
+    /// Start a batch for an account. A quiet one (newsletters moved to their folder) leaves
+    /// what's picked and open as it is, has no Undo, and checks for mail when it's done.
+    pub(super) fn start_batch(&mut self, i: usize, change: Change, plan: Plan, what: String, quiet: bool) {
+        if plan.jobs.is_empty() || self.accounts.get(i).is_none() {
             return;
         }
-        let acct = self.accounts[self.acct].clone();
+        let acct = self.accounts[i].clone();
         let shown = match &change {
-            Change::Move(d) => self.caches[self.acct].find(d).map(|i| self.caches[self.acct].folders[i].folder.shown()).unwrap_or_else(|| d.clone()),
+            Change::Move(d) => self.caches[i].find(d).map(|f| self.caches[i].folders[f].folder.shown()).unwrap_or_else(|| d.clone()),
             _ => String::new(),
         };
         let (doing, done_word, missed_word) = change.words(&shown);
@@ -569,19 +577,20 @@ impl MailApp {
         self.bulk.next += 1;
         self.hide(&acct.id, &plan.hide, true);
         for a in &plan.local {
-            let _ = self.caches[self.acct].apply_here(a);
+            let _ = self.caches[i].apply_here(a);
         }
         let stop = Arc::new(AtomicBool::new(false));
         let total = bulk::total(&plan.jobs);
-        let fix = if bulk::undoable(&plan.jobs) { Fix::UndoBatch } else { Fix::None };
+        let fix = if bulk::undoable(&plan.jobs) && !quiet { Fix::UndoBatch } else { Fix::None };
         self.say("", Level::Working, format!("{doing} {what}…"), "", fix);
         if !self.checking {
             self.worker.bulk(acct.clone(), id, plan.jobs.clone(), stop.clone());
         }
         let removes = change.removes();
-        self.bulk.batches.retain(|b| b.running);
-        self.bulk.batches.push(Batch { id, acct: acct.id, change, what, doing, done_word, missed_word, plan, total, stop, running: true, done: Vec::new(), failed: Vec::new() });
-        if removes {
+        // A quiet batch leaves the person's last change there to undo.
+        self.bulk.batches.retain(|b| b.running || (quiet && !b.quiet));
+        self.bulk.batches.push(Batch { id, acct: acct.id, change, what, doing, done_word, missed_word, plan, total, stop, running: true, done: Vec::new(), failed: Vec::new(), quiet });
+        if removes && !quiet {
             self.clear_picks();
             self.bulk.matching = None;
             if self.open.is_some() || self.selected.is_some() {
@@ -673,11 +682,14 @@ impl MailApp {
                     Err(e) => (b.plan.jobs.clone(), e),
                 };
                 b.failed = failed.clone();
-                let (acct, what, done_word, missed_word, undoable) = (b.acct.clone(), b.what.clone(), b.done_word.clone(), b.missed_word.clone(), bulk::undoable(&b.plan.jobs));
+                let (acct, what, done_word, missed_word, undoable, quiet) = (b.acct.clone(), b.what.clone(), b.done_word.clone(), b.missed_word.clone(), bulk::undoable(&b.plan.jobs), b.quiet);
                 if failed.is_empty() {
                     let changed: usize = b.done.iter().map(|d| d.uids.len()).sum();
-                    let fix = if undoable && changed > 0 { Fix::UndoBatch } else { Fix::None };
+                    let fix = if undoable && changed > 0 && !quiet { Fix::UndoBatch } else { Fix::None };
                     self.say("", Level::Done, format!("{done_word} {what}."), "", fix);
+                    if quiet && let Some(i) = i {
+                        self.sync(i);
+                    }
                     return;
                 }
                 // What failed shows again, as it is on the server.
@@ -732,7 +744,7 @@ impl MailApp {
 
     /// Undo the newest batch: shown as it was here at once, then taken back on the server.
     pub(super) fn undo_batch(&mut self) {
-        let Some(bi) = self.bulk.batches.len().checked_sub(1) else { return };
+        let Some(bi) = self.bulk.batches.iter().rposition(|b| !b.quiet) else { return };
         let (acct, hide, local, running, id, done) = {
             let b = &self.bulk.batches[bi];
             (b.acct.clone(), b.plan.hide.clone(), b.plan.local.clone(), b.running, b.id, b.done.clone())
@@ -1154,7 +1166,7 @@ mod tests {
         let mut people = |t: &str| if "sam".starts_with(t) { vec![Addr::new("Sam Lee", "sam@example.org")] } else { vec![] };
         let people = &mut people;
         let s = suggestions("report is:", people);
-        assert_eq!(s.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["is:unread", "is:read", "is:starred"]);
+        assert_eq!(s.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["is:unread", "is:read", "is:starred", "is:newsletter", "is:promotion", "is:bulk"]);
         assert_eq!(complete("report is:", &s[0]), "report is:unread ");
         let s = suggestions("report o", people);
         assert_eq!(complete("report o", &s[0]), "report older_than:");
@@ -1216,6 +1228,10 @@ mod tests {
     #[test]
     fn marking_many_read_flips_here_and_undo_flips_back() {
         let mut app = app();
+        // Every message in the list: newsletters and promotions stay in the inbox.
+        app.accounts[0].no_sort = true;
+        app.changed();
+        app.refresh_convs();
         let unread = |app: &MailApp| app.caches[0].folders.iter().flat_map(|k| &k.messages).filter(|m| !m.seen()).count();
         let before = unread(&app);
         assert!(before > 0);

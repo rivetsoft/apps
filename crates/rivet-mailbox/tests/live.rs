@@ -423,3 +423,93 @@ fn archiving_500_by_filter_and_undoing_it() {
     imap.logout();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn newsletters_sorted_out_of_the_inbox_and_cleaned_up() {
+    use rivet_mailbox::bulk::{self, Job, Op};
+    use rivet_mailbox::filter::{self, Filter};
+    use rivet_mailbox::sort::{Kind, Rules, Sorter};
+    use rivet_mailbox::unsubscribe::{self, Method};
+    let Some((host, imap_port, smtp_port)) = server() else {
+        eprintln!("RIVET_MAIL_LIVE isn't set: skipped");
+        return;
+    };
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let email = format!("sort{stamp}@example.org");
+    let leave = format!("leave{stamp}@weekly.example");
+    let acct = Account { id: "sort".into(), email: email.clone(), name: "Rivet".into(), auth: Auth::Password(email.clone()), imap: Server::new(&host, imap_port, Security::Plain), smtp: Server::new(&host, smtp_port, Security::Plain), ..Default::default() };
+    let cred = Credential::Password { user: email.clone(), pass: "secret".into() };
+    let dir = std::env::temp_dir().join(format!("rivet-mail-live-sort-{stamp}"));
+    let mut cache = Cache::open_at(&dir);
+
+    // 30 issues of a newsletter and 20 promotions, each with a mailing service's headers, and 10
+    // letters from people.
+    let mut imap = Imap::connect(&acct.imap, &cred).expect("connect");
+    let now = chrono::Utc::now().to_rfc2822();
+    let put = |imap: &mut Imap, head: &str, n: usize| {
+        let message = format!("{head}To: {email}\r\nDate: {now}\r\nMessage-ID: <{n}.{stamp}@sort>\r\n\r\nThis week.\r\n");
+        imap.append_at("INBOX", &[], None, message.as_bytes()).expect("append");
+    };
+    for n in 0..30 {
+        put(&mut imap, &format!("From: The Weekly <newsletter@weekly.example>\r\nSubject: Issue {n}\r\nList-Id: <weekly.example>\r\nList-Unsubscribe: <mailto:{leave}?subject=unsubscribe>\r\nX-Mailgun-Sid: abc\r\n"), n);
+    }
+    for n in 30..50 {
+        put(&mut imap, &format!("From: Pine <deals@pine.example>\r\nSubject: {n}% off boots\r\nList-Unsubscribe: <https://127.0.0.1:1/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nX-SG-EID: x\r\n"), n);
+    }
+    for n in 50..60 {
+        put(&mut imap, &format!("From: Sam <sam{n}@example.org>\r\nSubject: Lunch {n}\r\n"), n);
+    }
+    let report = sync::sync_with(&acct, imap, &cred, &mut cache, 300, &|_| {}).expect("sync");
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    let inbox = cache.by_role(Role::Inbox).expect("an inbox");
+    assert_eq!(cache.folders[inbox].messages.len(), 60);
+
+    // The inbox splits: people stay, the rest is newsletters and promotions.
+    let sorter = Sorter::new(&cache, std::slice::from_ref(&email), Rules::default());
+    let kinds: Vec<Kind> = cache.folders[inbox].messages.iter().map(|m| sorter.kind(m)).collect();
+    assert_eq!(kinds.iter().filter(|k| **k == Kind::Person).count(), 10);
+    assert_eq!(kinds.iter().filter(|k| **k == Kind::Newsletter).count(), 30);
+    assert_eq!(kinds.iter().filter(|k| **k == Kind::Promotion).count(), 20);
+    assert_eq!(cache.search_sorted(&Filter::parse("is:bulk"), filter::today(), &sorter).len(), 50);
+    assert_eq!(cache.search_sorted(&Filter::parse("is:promotion"), filter::today(), &sorter).len(), 20);
+    // The server finds them by their headers too.
+    let mut imap = Imap::connect(&acct.imap, &cred).expect("connect");
+    let found = bulk::search(&mut imap, &["INBOX".into()], &Filter::parse("is:bulk"), filter::today()).expect("search");
+    assert_eq!(found[0].1.len(), 50);
+
+    // Unsubscribing from the newsletter sends a message to its address.
+    let newest = cache.folders[inbox].messages.iter().find(|m| m.subject == "Issue 29").expect("issue 29").uid;
+    let method = unsubscribe::method_of(&cache.raw("INBOX", newest).expect("kept")).expect("a way to unsubscribe");
+    let Method::Mail(url) = method else { panic!("{method:?}") };
+    assert_eq!(url, format!("mailto:{leave}?subject=unsubscribe"));
+    let d = Draft { from: Addr::new(&acct.name, &acct.email), to: leave.clone(), subject: "unsubscribe".into(), body: "unsubscribe".into(), plain: true, ..Default::default() };
+    let (bytes, _) = compose::build(&d, chrono::Local::now().fixed_offset());
+    sync::send_with(&acct, &cred, &cache, &d.recipients(), &bytes).expect("unsubscribe sent");
+    std::thread::sleep(Duration::from_millis(500));
+    let mut theirs = Imap::connect(&acct.imap, &Credential::Password { user: leave.clone(), pass: "secret".into() }).expect("connect");
+    theirs.select("INBOX", true).expect("select");
+    assert_eq!(theirs.search("SUBJECT \"unsubscribe\"").expect("search").len(), 1);
+    theirs.logout();
+
+    // Archive All for the promotions' sender, then Undo.
+    let from = Filter::parse("from:deals@pine.example");
+    let found = bulk::search(&mut imap, &["INBOX".into()], &from, filter::today()).expect("search");
+    assert_eq!(found[0].1.len(), 20);
+    let dest = sync::archive_dest(&acct, &cache);
+    let jobs: Vec<Job> = found.iter().map(|(f, u)| Job { folder: f.clone(), uids: u.clone(), op: Op::Move(dest.clone()) }).collect();
+    let out = bulk::apply(&mut imap, &jobs, &AtomicBool::new(false), &mut |_| {});
+    assert!(out.failed.is_empty(), "{:?}", out.failed);
+    assert_eq!(out.changed(), 20);
+    let count = |imap: &mut Imap, folder: &str, criteria: &str| {
+        imap.select(folder, true).expect("select");
+        imap.search(criteria).expect("search").len()
+    };
+    assert_eq!(count(&mut imap, "INBOX", "ALL"), 40);
+    assert_eq!(count(&mut imap, &dest, "FROM \"deals@pine.example\""), 20);
+    let back = bulk::undo(&mut imap, &out.done, &mut |_| {});
+    assert!(back.failed.is_empty(), "{:?}", back.failed);
+    assert_eq!(count(&mut imap, "INBOX", "ALL"), 60);
+    assert_eq!(count(&mut imap, &dest, "ALL"), 0);
+    imap.logout();
+    let _ = std::fs::remove_dir_all(&dir);
+}

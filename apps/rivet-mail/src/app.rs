@@ -36,6 +36,7 @@ mod editor;
 mod prefs;
 mod recipients;
 mod signatures;
+mod sorting;
 mod status;
 
 use composer::{Composer, Outgoing, Place, Writing};
@@ -164,7 +165,7 @@ pub struct MailApp {
     acct: usize,
     folder: String,
     convs: Vec<Conv>,
-    convs_for: Option<(usize, String, u64, String)>,
+    convs_for: Option<(usize, String, u64, String, sorting::View)>,
     version: u64,
     selected: Option<u64>,
     open: Option<OpenConv>,
@@ -208,6 +209,10 @@ pub struct MailApp {
     start: Option<Start>,
     /// Conversations picked together, and changes to many on their way to the server.
     bulk: bulk::State,
+    /// What the list shows: the folder, newsletters or promotions, or the Senders list.
+    view: sorting::View,
+    /// Newsletters and promotions sorted out of the inbox, and unsubscribing.
+    sort: sorting::State,
 }
 
 /// A number for a conversation that stays the same as it grows: its first message's id.
@@ -410,6 +415,8 @@ impl MailApp {
             chooser: Chooser::default(),
             start,
             bulk: bulk::State::default(),
+            view: sorting::View::Folder,
+            sort: sorting::State { rules: if checking { Default::default() } else { rivet_mailbox::sort::Rules::load() }, ..Default::default() },
             accounts,
             caches,
             s,
@@ -576,6 +583,7 @@ impl MailApp {
             }
             "attachment" => self.select(pick(self, "Q4")),
             s if s.starts_with("bulk") => self.scene_bulk(s),
+            "sorted" | "newsletters" | "promotions" | "senders" | "sender-menu" | "unsubscribe" | "unsubscribed" => self.scene_sorting(scene),
             // One of the rendering samples, in the Samples folder.
             s if s.starts_with("sample-") => {
                 self.folder = "Samples".into();
@@ -680,12 +688,16 @@ impl MailApp {
 
     /// The conversations of the open folder (or matching the search), newest first.
     fn refresh_convs(&mut self) {
-        let want = (self.acct, self.folder.clone(), self.version, self.searched.as_ref().map(|(q, _)| q.clone()).unwrap_or_default());
+        let want = (self.acct, self.folder.clone(), self.version, self.searched.as_ref().map(|(q, _)| q.clone()).unwrap_or_default(), self.view);
         if self.convs_for.as_ref() == Some(&want) {
             return;
         }
         self.convs_for = Some(want);
         self.convs.clear();
+        let sorter = self.sorter(self.acct);
+        let sorting = self.sorting(self.acct);
+        let homes = self.homes();
+        let view = self.view;
         let Some(cache) = self.caches.get(self.acct) else { return };
         let Some(fi) = cache.find(&self.folder) else { return };
         let role = cache.folders[fi].folder.role;
@@ -719,7 +731,7 @@ impl MailApp {
         for (_, mut items) in by_group {
             let shown = match &hits {
                 Some(h) => items.iter().any(|&(i, j)| h.contains(&(i, cache.folders[i].messages[j].uid))),
-                None => items.iter().any(|&(i, _)| i == fi),
+                None => items.iter().any(|&(i, _)| homes.contains(&i)),
             };
             if !shown {
                 continue;
@@ -728,6 +740,17 @@ impl MailApp {
             // One copy of a message in two folders.
             let mut seen_ids: HashSet<String> = HashSet::new();
             items.retain(|p| msg(p).message_id.is_empty() || seen_ids.insert(msg(p).message_id.clone()));
+            // Newsletters and promotions have views of their own, apart from the inbox.
+            if hits.is_none() {
+                let kind = sorting::conv_kind(&sorter, cache, &items);
+                let keep = match view {
+                    sorting::View::Kind(k) => kind == k,
+                    _ => !(sorting && role == Role::Inbox && kind.bulk()),
+                };
+                if !keep {
+                    continue;
+                }
+            }
             let first = msg(&items[0]);
             let last = msg(items.last().unwrap_or(&items[0]));
             let mut people: Vec<String> = Vec::new();
@@ -870,37 +893,47 @@ impl MailApp {
         self.push(self.acct);
     }
 
-    /// The open conversation's messages in the open folder.
-    fn here(&self) -> Option<(Conv, Vec<u32>)> {
-        let conv = self.conv(self.selected?)?.clone();
+    /// The open conversation's messages in the folders the list shows, by folder.
+    fn here(&self) -> Vec<(String, Vec<u32>)> {
+        let Some(conv) = self.selected.and_then(|k| self.conv(k)) else { return Vec::new() };
         let cache = &self.caches[self.acct];
-        let fi = cache.find(&self.folder)?;
-        let uids = conv.items.iter().filter(|p| p.0 == fi).map(|&(i, j)| cache.folders[i].messages[j].uid).collect();
-        Some((conv, uids))
+        let homes = self.homes();
+        let mut by: Vec<(String, Vec<u32>)> = Vec::new();
+        for &(i, j) in conv.items.iter().filter(|p| homes.contains(&p.0)) {
+            let name = &cache.folders[i].folder.name;
+            match by.iter_mut().find(|(f, _)| f == name) {
+                Some((_, u)) => u.push(cache.folders[i].messages[j].uid),
+                None => by.push((name.clone(), vec![cache.folders[i].messages[j].uid])),
+            }
+        }
+        by
     }
 
     fn archive(&mut self) {
-        let Some((_, uids)) = self.here() else { return };
-        if uids.is_empty() {
-            return;
-        }
         let dest = sync::archive_dest(&self.accounts[self.acct], &self.caches[self.acct]);
-        if dest == self.folder {
+        let here: Vec<(String, Vec<u32>)> = self.here().into_iter().filter(|(f, _)| *f != dest).collect();
+        if here.is_empty() {
             return;
         }
-        let folder = self.folder.clone();
-        let _ = self.caches[self.acct].apply(Action::Move { folder, uids, dest });
+        for (folder, uids) in here {
+            let _ = self.caches[self.acct].apply(Action::Move { folder, uids, dest: dest.clone() });
+        }
         self.after_removal("Archived");
     }
 
     fn delete(&mut self) {
-        let Some((_, uids)) = self.here() else { return };
-        if uids.is_empty() {
+        let here = self.here();
+        if here.is_empty() {
             return;
         }
-        let a = sync::delete_action(&self.caches[self.acct], &self.folder, uids);
-        let word = if matches!(a, Action::Delete { .. }) { "Deleted" } else { "Moved to the Trash" };
-        let _ = self.caches[self.acct].apply(a);
+        let mut word = "Moved to the Trash";
+        for (folder, uids) in here {
+            let a = sync::delete_action(&self.caches[self.acct], &folder, uids);
+            if matches!(a, Action::Delete { .. }) {
+                word = "Deleted";
+            }
+            let _ = self.caches[self.acct].apply(a);
+        }
         self.after_removal(word);
     }
 
@@ -966,6 +999,8 @@ impl MailApp {
                         self.changed();
                         if std::mem::take(&mut self.again[i]) {
                             self.sync(i);
+                        } else {
+                            self.file_bulk(i);
                         }
                     }
                 }
@@ -1077,6 +1112,10 @@ impl MailApp {
                     let tex = image.map(|img| ctx.load_texture(format!("mail:{url}"), img, egui::TextureOptions::LINEAR));
                     self.pictures.insert(url, tex);
                 }
+                Reply::Matched { query, found } if self.sort.waiting.as_ref().is_some_and(|w| w.query == query) => {
+                    self.clean_found(&query, found);
+                }
+                Reply::Unsubscribed { email, result } => self.unsubscribed(&email, result),
                 r @ (Reply::BulkProgress { .. } | Reply::BulkDone { .. } | Reply::BulkUndone { .. } | Reply::Matched { .. }) => self.bulk_reply(r),
                 Reply::Searched { query, hits } => {
                     if query == self.query.trim() {
@@ -1132,8 +1171,12 @@ impl MailApp {
             if q.is_empty() {
                 self.searched = None;
                 self.changed();
-            } else if let Some(c) = self.caches.get(self.acct) {
-                self.worker.search(c.clone(), q);
+            } else if self.acct < self.caches.len() {
+                if self.view == sorting::View::Senders {
+                    self.view = sorting::View::Folder;
+                }
+                let sorter = self.sorter(self.acct);
+                self.worker.search(self.caches[self.acct].clone(), q, sorter);
             }
         }
     }
@@ -1216,25 +1259,31 @@ impl eframe::App for MailApp {
                 .frame(egui::Frame::NONE.fill(side_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 10, bottom: 10 }))
                 .show(ui, |ui| self.sidebar(ui));
             let list_most = list_most(ui.available_width());
-            egui::Panel::left("mail-list")
-                .show_separator_line(true)
-                .resizable(true)
-                .default_size(self.s.list_width)
-                .size_range(220.0f32.min(list_most)..=list_most)
-                .frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
-                .show(ui, |ui| self.list(ui));
+            let senders = self.view == sorting::View::Senders && self.searched.is_none();
+            if !senders {
+                egui::Panel::left("mail-list")
+                    .show_separator_line(true)
+                    .resizable(true)
+                    .default_size(self.s.list_width)
+                    .size_range(220.0f32.min(list_most)..=list_most)
+                    .frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
+                    .show(ui, |ui| self.list(ui));
+            }
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
             if self.accounts.is_empty() {
                 self.no_accounts(ui, accent);
             } else if self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
                 self.composer_ui(ui, accent, Place::Panel);
+            } else if self.view == sorting::View::Senders && self.searched.is_none() {
+                self.senders_view(ui);
             } else if self.many() {
                 self.selection_pane(ui);
             } else {
                 self.conversation(ui, accent);
             }
         });
+        self.toast_ui(&ctx);
         self.composer_window(&ctx, accent);
         self.setup_window(&ctx, accent);
         self.prefs_window(&ctx);
@@ -1488,7 +1537,6 @@ impl MailApp {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let retro = rivet_look::style::retro(ui.ctx());
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for ai in 0..self.accounts.len() {
                 let a = self.accounts[ai].clone();
@@ -1514,35 +1562,21 @@ impl MailApp {
                     let word = if self.syncing.get(ai).copied().unwrap_or(false) { "Bringing your folders down…" } else { "No folders yet." };
                     ui.label(egui::RichText::new(word).size(12.5).color(v.weak_text_color()));
                 }
+                let sorting = self.sorting(ai);
+                let inbox_bulk = if sorting { self.sorted(ai).map(|s| s.inbox_unread).unwrap_or(0) } else { 0 };
                 for (name, shown, role, unread) in folders {
-                    let selected = ai == self.acct && name == self.folder;
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
-                    let p = ui.painter_at(r.expand(4.0));
-                    let ink = if selected {
-                        rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
-                    } else {
-                        if resp.hovered() {
-                            p.rect_filled(r, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
-                        }
-                        v.text_color()
-                    };
-                    if let Some(tex) = self.icon(ui.ctx(), role_icon(role)) {
-                        paint_tex(&p, &tex, Rect::from_center_size(egui::pos2(r.left() + 16.0, r.center().y), Vec2::splat(16.0)), if selected { ink } else { v.text_color().gamma_multiply(0.8) });
-                    }
-                    let font = ui_font(14.0);
-                    p.text(egui::pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, &shown, font.clone(), ink);
-                    if unread > 0 {
-                        // A plain count in the muted text color; on the selected row, the row's own text color, softened.
-                        let fg = if selected { ink.gamma_multiply(0.8) } else { v.weak_text_color() };
-                        p.text(egui::pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, unread.to_string(), ui_font(12.5), fg);
-                    }
-                    let resp = resp.role(egui::accesskit::Role::TreeItem, if unread > 0 { format!("{shown}, {unread} unread") } else { shown.clone() }).selected(selected);
-                    if resp.clicked() {
+                    let selected = ai == self.acct && name == self.folder && (self.view == sorting::View::Folder || self.searched.is_some());
+                    let unread = if role == Role::Inbox { unread.saturating_sub(inbox_bulk) } else { unread };
+                    if self.side_row(ui, role_icon(role), &shown, unread, selected).clicked() {
                         self.acct = ai;
                         self.folder = name.clone();
+                        self.view = sorting::View::Folder;
                         self.query.clear();
                         self.searched = None;
                         self.select(None);
+                    }
+                    if role == Role::Inbox && sorting {
+                        self.sort_rows(ui, ai);
                     }
                 }
                 ui.add_space(12.0);
@@ -1552,7 +1586,11 @@ impl MailApp {
 
     fn list(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let fname = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.shown())).unwrap_or_else(|| "Inbox".into());
+        let fname = match self.view {
+            sorting::View::Kind(rivet_mailbox::sort::Kind::Promotion) => "Promotions".to_string(),
+            sorting::View::Kind(_) => "Newsletters".to_string(),
+            _ => self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.shown())).unwrap_or_else(|| "Inbox".into()),
+        };
         let title = match &self.searched {
             Some((q, _)) => format!("Search: {q}"),
             None => fname.clone(),
@@ -1579,6 +1617,7 @@ impl MailApp {
                 let text = match &self.searched {
                     Some((q, _)) => format!("Nothing in your mail matches “{q}”."),
                     None if self.caches.get(self.acct).is_some_and(|c| c.folders.is_empty()) => "Your mail shows here once it's brought down.".into(),
+                    None if matches!(self.view, sorting::View::Kind(_)) => format!("{fname} from your inbox show here."),
                     None => format!("No conversations in {fname}."),
                 };
                 ui.label(egui::RichText::new(text).color(v.weak_text_color()));
@@ -1713,6 +1752,7 @@ impl MailApp {
             return;
         };
         let subject = self.conv(key).map(|c| c.subject.clone()).unwrap_or_default();
+        let sorter = self.sorter(self.acct);
         // Taken out while it's drawn, so the composer under it can be drawn too.
         let Some(mut open) = self.open.take() else { return };
         if open.key != key || open.loading {
@@ -1723,6 +1763,9 @@ impl MailApp {
             return;
         }
         let ctx = ui.ctx().clone();
+        let lines: Vec<Option<sorting::Line>> = open.messages.iter().map(|m| sorting::line_of(&sorter, &m.msg)).collect();
+        let menu_open = self.sort.menu_open;
+        let mut line_act: Option<sorting::LineAct> = None;
         let tex_reply = self.icon(&ctx, "mail-reply-sender-symbolic");
         let tex_all = self.icon(&ctx, "mail-reply-all-symbolic");
         let mut act: Option<(usize, Act)> = None;
@@ -1806,6 +1849,10 @@ impl MailApp {
                                 let mut to: Vec<String> = m.msg.to.iter().map(|a| a.shown().to_string()).collect();
                                 to.extend(m.msg.cc.iter().map(|a| a.shown().to_string()));
                                 ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color())).truncate());
+                                if let Some(Some(l)) = lines.get(mi) {
+                                    ui.add_space(2.0);
+                                    sorting::line_ui(ui, l, mi, menu_open, &mut line_act);
+                                }
                             } else {
                                 ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5).color(v.weak_text_color())).truncate());
                             }
@@ -1974,6 +2021,9 @@ impl MailApp {
         }
         if let Some(who) = undo {
             self.undo_send(&who);
+        }
+        if let Some(a) = line_act {
+            self.line_act(a, &lines);
         }
         match act {
             Some((mi, Act::Reply)) => self.reply_to(Some(mi), false),
@@ -2874,6 +2924,8 @@ mod tests {
             chooser: Chooser::default(),
             start: None,
             bulk: bulk::State::default(),
+            view: sorting::View::Folder,
+            sort: sorting::State::default(),
         }
     }
 

@@ -780,6 +780,20 @@ address, in To or Cc. The account's own address does not count. Always show fetc
 every sender. Tracking pixels are removed either way. Showing a picture asks the sender's
 server for it, which can tell them the message was opened.
 
+### Newsletters and promotions
+
+From `prefs.rs`, Accounts, Newsletters and promotions, and `sorting.rs`.
+
+Show them apart from the inbox puts mail sent to many under Newsletters and Promotions in the
+folder list. Mail decides from the message's headers (an unsubscribe link, a mailing list, a
+mailing service) and from whether this account has ever written to the sender; someone you've
+written to always stays in the inbox. A message's kind button holds Always in Inbox, Always in
+Newsletters and Always in Promotions. Move to a folder moves them into the named folder on the
+server after each check for mail, so other mail apps and phones see them there too. Unsubscribe
+uses what the list offers: a one-click request, a message sent from your account, or the list's
+page in your browser. Senders lists everyone who sends them; Keep moves a sender to the end of
+that list and changes nothing else.
+
 ## Rivet Contacts
 
 The window, from `app.rs`. Address books and groups are in the sidebar. The list has search and a letter jump. The contact shows name, email, phone, address, birthday, organization, notes and a photo. An email opens a new message in Rivet Mail when it is installed, and otherwise in the mail app already set. A phone number and an address open in the app set for them. Import and export take a vCard file. Two contacts that share an email or a phone can be merged; emails, phones and notes from both are kept, and the other contact is removed. The longer design, including sync and the later history of being in touch, is `docs/contacts.md`.

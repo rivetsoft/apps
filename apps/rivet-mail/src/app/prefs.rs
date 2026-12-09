@@ -197,6 +197,28 @@ impl MailApp {
                         if import {
                             self.chooser.ask(super::Want::SignatureHtml, rivet_look::chooser::Ask::open("Import a Signature").filter(rivet_xdg::portal::Filter::new("HTML").exts(&["html", "htm"])));
                         }
+                        section(ui, "Newsletters and promotions", &mut |ui| {
+                            let mut apart = !a.no_sort;
+                            ui.checkbox(&mut apart, "Show them apart from the inbox");
+                            a.no_sort = !apart;
+                            let mut moving = !a.bulk_folder.is_empty();
+                            ui.add_enabled_ui(apart, |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.checkbox(&mut moving, "Move to a folder").changed() {
+                                        a.bulk_folder = if moving { "Newsletters".into() } else { String::new() };
+                                    }
+                                    if moving {
+                                        let mut name = a.bulk_folder.clone();
+                                        ui.add(egui::TextEdit::singleline(&mut name).desired_width(170.0)).accessible_name("Folder");
+                                        if !name.trim().is_empty() {
+                                            a.bulk_folder = name;
+                                        }
+                                    }
+                                });
+                            });
+                            ui.add_space(4.0);
+                            hint(ui, if moving && apart { "Mail moves them on the server too, so other mail apps see the folder." } else { "They stay in the inbox on the server; only Mail shows them apart." });
+                        });
                         match a.auth.clone() {
                             Auth::SignIn(p) => {
                                 section(ui, "Sign-in", &mut |ui| {

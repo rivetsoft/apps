@@ -66,6 +66,23 @@ fn unesc(s: &str) -> String {
     out
 }
 
+/// The start of a message's file, up to the end of its headers.
+fn head_of(p: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut buf = vec![0; 64 * 1024];
+    let mut f = std::fs::File::open(p).ok()?;
+    let mut n = 0;
+    while n < buf.len() {
+        match f.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(_) => return None,
+        }
+    }
+    buf.truncate(n);
+    Some(buf)
+}
+
 /// What the list of conversations needs of a message, without reading it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Summary {
@@ -83,6 +100,8 @@ pub struct Summary {
     pub subject: String,
     pub preview: String,
     pub attachments: bool,
+    /// What its headers say of where it's from: a list, a mailing service (`sort::signs`).
+    pub signs: u16,
 }
 
 impl Summary {
@@ -125,13 +144,28 @@ impl Summary {
             subject: m.subject.clone(),
             preview: m.preview(180),
             attachments: m.attachments.iter().any(|a| !a.inline),
+            signs: crate::sort::signs(&m.headers, m.from.first().map(|a| a.email.as_str()).unwrap_or("")),
         }
     }
 
     fn line(&self) -> String {
         let people = |l: &[Addr]| esc(&l.iter().map(Addr::header).collect::<Vec<_>>().join(", "));
-        [self.uid.to_string(), self.flags.join(" "), self.date.to_string(), self.size.to_string(), esc(&self.message_id), esc(&self.parents.join(" ")), people(&self.from), people(&self.to), people(&self.cc), esc(&self.subject), esc(&self.preview), if self.attachments { "1" } else { "0" }.into()]
-            .join("\t")
+        [
+            self.uid.to_string(),
+            self.flags.join(" "),
+            self.date.to_string(),
+            self.size.to_string(),
+            esc(&self.message_id),
+            esc(&self.parents.join(" ")),
+            people(&self.from),
+            people(&self.to),
+            people(&self.cc),
+            esc(&self.subject),
+            esc(&self.preview),
+            if self.attachments { "1" } else { "0" }.into(),
+            self.signs.to_string(),
+        ]
+        .join("\t")
     }
 
     fn from_line(line: &str) -> Option<Summary> {
@@ -153,6 +187,7 @@ impl Summary {
             subject: unesc(f[9]),
             preview: unesc(f[10]),
             attachments: f[11] == "1",
+            signs: f.get(12).and_then(|s| s.parse().ok()).unwrap_or(0),
         })
     }
 }
@@ -247,8 +282,19 @@ impl Cache {
             let fd = dir.join(file_name(&name));
             let state = std::fs::read_to_string(fd.join("state")).unwrap_or_default();
             let num = |k: &str| state.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-            let messages = std::fs::read_to_string(fd.join("index")).unwrap_or_default().lines().filter_map(Summary::from_line).collect();
+            let mut messages: Vec<Summary> = std::fs::read_to_string(fd.join("index")).unwrap_or_default().lines().filter_map(Summary::from_line).collect();
+            // An index from before signs were kept: read them from each message's headers once.
+            let mut read = false;
+            for m in messages.iter_mut().filter(|m| m.signs & crate::sort::READ == 0) {
+                if let Some(head) = head_of(&fd.join(format!("{}.eml", m.uid))) {
+                    m.signs = crate::sort::signs_of(&head);
+                    read = true;
+                }
+            }
             c.folders.push(Kept { folder, uidvalidity: num("uidvalidity="), uidnext: num("uidnext="), messages });
+            if read {
+                let _ = c.save_folder(c.folders.len() - 1);
+            }
         }
         c
     }
@@ -467,6 +513,11 @@ impl Cache {
     }
 
     pub fn search_filter(&self, f: &Filter, today: chrono::NaiveDate) -> Vec<(usize, u32)> {
+        self.search_sorted(f, today, &crate::sort::Sorter::default())
+    }
+
+    /// A search with `is:newsletter` and `is:promotion` sorted as `sorter` sorts.
+    pub fn search_sorted(&self, f: &Filter, today: chrono::NaiveDate, sorter: &crate::sort::Sorter) -> Vec<(usize, u32)> {
         if f.is_empty() {
             return Vec::new();
         }
@@ -475,7 +526,7 @@ impl Cache {
             let k = &self.folders[i];
             let fd = self.folder_dir(&k.folder.name);
             for m in &k.messages {
-                if f.matches(m, &mut || std::fs::read_to_string(fd.join(format!("{}.txt", m.uid))).unwrap_or_default(), today) {
+                if f.matches_with(m, &mut || std::fs::read_to_string(fd.join(format!("{}.txt", m.uid))).unwrap_or_default(), today, &|m| sorter.kind(m)) {
                     hits.push((m.date, i, m.uid));
                 }
             }
@@ -569,8 +620,11 @@ mod tests {
             subject: "Tabs\tand\nlines".into(),
             preview: "back\\slash".into(),
             attachments: true,
+            signs: crate::sort::READ | crate::sort::LIST,
         };
         assert_eq!(Summary::from_line(&s.line()), Some(s.clone()));
+        let old = s.line().rsplit_once('\t').unwrap().0.to_string();
+        assert_eq!(Summary::from_line(&old).map(|m| m.signs), Some(0), "a line from before signs");
         for a in [
             Action::Flag { folder: "INBOX".into(), uids: vec![1, 2], flag: "\\Seen".into(), on: true },
             Action::Move { folder: "Work\tX".into(), uids: vec![3], dest: "Archive".into() },

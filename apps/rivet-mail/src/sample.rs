@@ -21,6 +21,8 @@ pub fn account() -> Account {
         signature: String::new(),
         sign_replies: Some(false),
         aliases: vec![rivet_mailbox::Addr::new("Rivet", "hello@example.com")],
+        no_sort: false,
+        bulk_folder: String::new(),
     }
 }
 
@@ -36,6 +38,8 @@ pub fn work_account() -> Account {
         signature: String::new(),
         sign_replies: Some(false),
         aliases: Vec::new(),
+        no_sort: false,
+        bulk_folder: String::new(),
     }
 }
 
@@ -293,6 +297,13 @@ Rivet",
             flagged: false,
         },
     ];
+    // Newsletters and promotions, which Mail shows apart from the inbox.
+    for (n, (m, headers)) in bulk_mail(me).iter().enumerate() {
+        let flags = if m.seen { vec!["\\Seen".to_string()] } else { Vec::new() };
+        let mut bytes = headers.replace('\n', "\r\n").into_bytes();
+        bytes.extend(raw(m));
+        let _ = c.put(0, 40 + n as u32, flags, &bytes);
+    }
     for (folder, list) in [(0usize, inbox), (1, drafts), (2, sent)] {
         for (n, m) in list.iter().enumerate() {
             let mut flags = if folder == 1 { vec!["\\Draft".to_string()] } else { Vec::new() };
@@ -318,6 +329,38 @@ Rivet",
     let work =
         Cache { dir: root.join("rivet-work-example"), folders: [("INBOX", Role::Inbox), ("Sent Items", Role::Sent), ("Deleted Items", Role::Trash)].iter().map(|(n, r)| Kept { folder: Folder { name: n.to_string(), delim: Some('/'), attrs: Vec::new(), role: *r }, ..Default::default() }).collect() };
     vec![c, work]
+}
+
+/// An issue of the sample newsletter.
+const HARBOR_ISSUE: &str = "This week we walked the harbor wall at dawn and talked to the people who keep the lights on.\n\nThe last two keepers on the coast still climb the 112 steps every evening. One of them has done it for thirty years and still counts them.\n\nAlso in this issue: the best bench for watching the ferries come in, a recipe for fish soup from the café by the slipway, and the tide tables for the holidays.\n\nSee you next week.";
+
+/// Sample newsletters and promotions, each with the headers a mailing service adds.
+fn bulk_mail(me: &str) -> Vec<(Mail<'_>, String)> {
+    let harbor = "List-Id: The Weekly Harbor <weekly.harbor-weekly.example>\nList-Unsubscribe: <https://harbor-weekly.example/unsubscribe/r1v3t>, <mailto:leave@harbor-weekly.example?subject=unsubscribe>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\nX-Mailgun-Sid: WyI0YzE5Il0=\n";
+    let field = "List-Id: <fieldnotes.example>\nList-Unsubscribe: <mailto:unsubscribe@fieldnotes.example?subject=unsubscribe>\nFeedback-ID: 18:fieldnotes:newsletter:substack\n";
+    let pine = "List-Unsubscribe: <https://pine.example/u/7Hq2>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\nX-SG-EID: u001.Zk3PQ\n";
+    let trail = "List-Unsubscribe: <https://trailhead.example/email/preferences?u=48>\nX-Campaign: winter-2026\n";
+    let cloud = "Precedence: bulk\nX-SES-Outgoing: 2026.12.01-54.240.8.1\n";
+    let long = HARBOR_ISSUE;
+    let mail = |from: &'static str, subject: &'static str, ago: i64, id: &'static str, body: &'static str, seen: bool| Mail { from, to: me, subject, ago, id, cc: "", reply_to: "", body, html: None, attach: None, seen, flagged: false };
+    vec![
+        (mail("The Weekly Harbor <newsletter@harbor-weekly.example>", "Issue 48: The lighthouse keepers", 6, "harbor48", long, false), harbor.to_string()),
+        (mail("The Weekly Harbor <newsletter@harbor-weekly.example>", "Issue 47: Winter on the water", 174, "harbor47", long, true), harbor.to_string()),
+        (mail("The Weekly Harbor <newsletter@harbor-weekly.example>", "Issue 46: Ferry timetables, explained", 342, "harbor46", long, true), harbor.to_string()),
+        (mail("The Weekly Harbor <newsletter@harbor-weekly.example>", "Issue 45: Who names the boats?", 510, "harbor45", long, true), harbor.to_string()),
+        (mail("Field Notes <hello@fieldnotes.example>", "Moss, lichen and the slow city", 20, "field3", "A walk through the old quarter, looking down for once.", false), field.to_string()),
+        (mail("Field Notes <hello@fieldnotes.example>", "A year of birdsong recordings", 190, "field2", "Twelve months of mornings from the same window.", true), field.to_string()),
+        (mail("Field Notes <hello@fieldnotes.example>", "Notes from the night ferry", 360, "field1", "The crossing takes four hours and nobody sleeps.", true), field.to_string()),
+        (mail("Pine & Co <deals@pine.example>", "30% off winter jackets", 9, "pine5", "Warm layers for the cold months, this weekend only.", false), pine.to_string()),
+        (mail("Pine & Co <deals@pine.example>", "Last chance: free shipping ends tonight", 60, "pine4", "Orders before midnight ship free.", true), pine.to_string()),
+        (mail("Pine & Co <deals@pine.example>", "New in: wool socks and scarves", 130, "pine3", "Knitted in small batches.", true), pine.to_string()),
+        (mail("Pine & Co <deals@pine.example>", "Members save 20% this weekend", 280, "pine2", "Sign in to see your price.", true), pine.to_string()),
+        (mail("Pine & Co <deals@pine.example>", "Flash sale on boots", 400, "pine1", "Six hours only.", true), pine.to_string()),
+        (mail("Trailhead Outfitters <news@trailhead.example>", "Flash sale: tents and packs", 30, "trail2", "Up to 40% off two-person tents.", false), trail.to_string()),
+        (mail("Trailhead Outfitters <news@trailhead.example>", "Gear guide for winter camping", 220, "trail1", "What to pack when the nights drop below freezing.", true), trail.to_string()),
+        (mail("Cloud Status <status@cloud.example>", "Your November usage summary", 100, "cloud2", "Storage 41 GB of 100 GB. Transfer 120 GB.", true), cloud.to_string()),
+        (mail("Cloud Status <status@cloud.example>", "Your October usage summary", 820, "cloud1", "Storage 39 GB of 100 GB. Transfer 98 GB.", true), cloud.to_string()),
+    ]
 }
 
 /// The folder sample mail is in, to remove at the end of a run.
