@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild vice from utilities/lib/arch.sh: change it there.
 pkgname=rivet-vice
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Open, extract and make archives'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'libarchive' 'tar' 'unzip' 'zip')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-vice-v0.1.1
-_dir=apps-rivet-vice-v0.1.1
+_tag=rivet-vice-v0.2.0
+_dir=apps-rivet-vice-v0.2.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('d9b8b4e920ab57950caf74416b31ad22187a7523313f7ffc6cade565bded0036')
+sha256sums=('2da036b252a41f6342cf28a6590dbd0b32d0b35b64ac7e0af333bcfadcbab35e')
 
 prepare() {
   cd "$_dir"
@@ -34,6 +34,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-vice" "$pkgdir/usr/bin/rivet-vice"
   install -Dm644 apps/rivet-vice/data/rivet-vice.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-vice/data/rivet-vice.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-vice.svg"
+
   install -Dm644 apps/rivet-vice/README.md apps/rivet-vice/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

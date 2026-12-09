@@ -204,7 +204,8 @@ build_repo() {
         done
         if [ -f "$pkg" ]; then
             echo "$(basename "$pkg") is already built."
-            if [ -n "$sign" ] && [ ! -f "$pkg.sig" ]; then
+            # Signed again each time, so a package signed with an earlier key gets the current one.
+            if [ -n "$sign" ]; then
                 gpg --batch --yes --detach-sign --no-armor -u "$GPGKEY" -o "$pkg.sig" "$pkg"
             fi
             continue

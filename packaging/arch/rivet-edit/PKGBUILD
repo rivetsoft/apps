@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild edit from utilities/lib/arch.sh: change it there.
 pkgname=rivet-edit
-pkgver=0.3.2
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='A code editor with a file tree, quick open and syntax colors'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-edit-v0.3.2
-_dir=apps-rivet-edit-v0.3.2
+_tag=rivet-edit-v0.4.0
+_dir=apps-rivet-edit-v0.4.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('0c42d11aca98a1202575aba5482438e2a6b062109a5043254a48c16d805895f5')
+sha256sums=('b46d17ad30d684596ad5796494ca43ba7b14067977ed082810638f6bbd51ff1e')
 
 prepare() {
   cd "$_dir"
@@ -34,6 +34,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-edit" "$pkgdir/usr/bin/rivet-edit"
   install -Dm644 apps/rivet-edit/data/rivet-edit.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-edit/data/rivet-edit.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-edit.svg"
+
   install -Dm644 apps/rivet-edit/README.md apps/rivet-edit/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

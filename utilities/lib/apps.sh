@@ -134,7 +134,7 @@ app_of_tag() {
         (
             app_select "$a"
             v=${1#"$TAG_PREFIX"}
-            [ "$v" != "$1" ] && case "$v" in [0-9]*) echo "$APP_ID" ;; esac
+            if [ "$v" != "$1" ]; then case "$v" in [0-9]*) echo "$APP_ID" ;; esac; fi
         )
     done | head -n 1
 }

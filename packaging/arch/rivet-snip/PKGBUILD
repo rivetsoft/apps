@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild snip from utilities/lib/arch.sh: change it there.
 pkgname=rivet-snip
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Clip and mark up screenshots'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 optdepends=('grim: take screenshots on Sway, Hyprland and other wlroots compositors' 'wl-clipboard: copy the picture')
 options=('!lto')
-_tag=rivet-snip-v0.1.1
-_dir=apps-rivet-snip-v0.1.1
+_tag=rivet-snip-v0.2.0
+_dir=apps-rivet-snip-v0.2.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('0b974f1875e142be64813fdb9ff92797a8deba6954ea1badd2c5f0052fbb1b20')
+sha256sums=('505ded7284e334919c4a152597500fc3d51849e9923642b081356a0952d395a1')
 
 prepare() {
   cd "$_dir"
@@ -35,6 +35,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-snip" "$pkgdir/usr/bin/rivet-snip"
   install -Dm644 apps/rivet-snip/data/rivet-snip.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-snip/data/rivet-snip.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-snip.svg"
+
   install -Dm644 apps/rivet-snip/README.md apps/rivet-snip/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

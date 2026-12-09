@@ -24,7 +24,7 @@ GitHub wiki; links into the code (`../…`) would then need to become full GitHu
 
 - [README](../apps/rivet-files/README.md): features, install, shortcuts, performance and developer notes
 - [Changelog](../apps/rivet-files/CHANGELOG.md)
-- [Packaging](../apps/rivet-files/packaging/README.md): Flatpak, AUR and AppImage
+- [Packaging](../apps/rivet-files/packaging/README.md): Flatpak, AppImage and the AUR recipes
 
 ## Rivet FTP (alpha)
 

@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild calendar from utilities/lib/arch.sh: change it there.
 pkgname=rivet-calendar
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='A calendar kept in plain .ics folders'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'curl')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-calendar-v0.1.1
-_dir=apps-rivet-calendar-v0.1.1
+_tag=rivet-calendar-v0.2.0
+_dir=apps-rivet-calendar-v0.2.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('df8d7c41c530a7f28dbb163cc2988e90533fa110345323d23196ba562d4714f6')
+sha256sums=('65d3b834f8d07323e9c578151c3da1ca04ad55f662dbe1925353a1b086b56a9d')
 
 prepare() {
   cd "$_dir"
@@ -34,6 +34,7 @@ package() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-calendar" "$pkgdir/usr/bin/rivet-calendar"
   install -Dm644 apps/rivet-calendar/data/rivet-calendar.desktop -t "$pkgdir/usr/share/applications"
   install -Dm644 apps/rivet-calendar/data/rivet-calendar.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-calendar.svg"
+
   install -Dm644 apps/rivet-calendar/README.md apps/rivet-calendar/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

@@ -56,7 +56,7 @@ debugger may show some variables as optimized out; for one crate you are debuggi
 Release downloads (the archive Rivet Manager installs, and the AppImage) are built with the
 `dist` profile (fat LTO, one codegen unit: 13–20% smaller, about 30% longer to build) by
 `utilities/rivet-dev release` and `appimage`. Builds from source (`cargo build --release`,
-`utilities/rivet-dev install`, the AUR package and the Flatpak) keep the faster release profile.
+`utilities/rivet-dev install`, the Arch packages and the Flatpak) keep the faster release profile.
 
 ## Checking a change
 
@@ -98,7 +98,7 @@ Files, `rivet-notes-v0.4.1` and so on. In short:
 it, and what to do when something goes wrong.
 
 Release programs are linked with Zig against glibc 2.31, so they run on older systems such as
-Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR) is described in
+Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR recipes) is described in
 [its packaging notes](../apps/rivet-files/packaging/README.md).
 
 ## Repository layout
