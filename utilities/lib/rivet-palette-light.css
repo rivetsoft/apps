@@ -1,0 +1,12 @@
+/* Rivet colors: Rivet light */
+@define-color accent_bg_color #d53f8c;
+@define-color accent_fg_color #ffffff;
+@define-color window_bg_color #f4e6ed;
+@define-color window_fg_color #2b1d25;
+@define-color headerbar_bg_color #f4e6ed;
+@define-color sidebar_bg_color #efdfe7;
+@define-color view_bg_color #fbf4f7;
+@define-color view_fg_color #2b1d25;
+@define-color popover_bg_color #fdf8fb;
+@define-color secondary #0084b8;
+@define-color tertiary #b88a00;

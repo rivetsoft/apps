@@ -4,10 +4,9 @@
 set -e
 cd "$(dirname "$0")/../.."
 cargo build
-OUT="docs/screenshots"
-mkdir -p "$OUT"
-
 T="$(mktemp -d /tmp/rivet-reader-XXXXXX)"
+OUT="$T/shots"
+mkdir -p "$OUT"
 H="$T/you"
 for d in Desktop Documents Downloads Music Pictures Public Templates Videos Projects; do mkdir -p "$H/$d"; done
 for f in notes.txt todo.md install.sh backup.tar.gz; do : > "$H/$f"; done
@@ -64,20 +63,11 @@ cat > "$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
 [Default Applications]
 image/png=org.gnome.Loupe.desktop
 EOF
-# A fixed, matugen-style blue scheme for the pictures.
-cat > "$XDG_CONFIG_HOME/rivet/colors.css" <<'EOF'
-@define-color accent_bg_color #8ecdff;
-@define-color accent_fg_color #00344f;
-@define-color window_bg_color #191c20;
-@define-color window_fg_color #e1e2e8;
-@define-color headerbar_bg_color #1d2024;
-@define-color view_bg_color #111418;
-@define-color popover_bg_color #272a2f;
-@define-color secondary #b7c9d9;
-@define-color tertiary #d0bfe7;
-EOF
+# The Rivet scheme, as every app's pictures are drawn.
+. utilities/lib/shot-palette.sh
+shot_palette "$XDG_CONFIG_HOME"
 
-BIN=./target/debug/rivet
+BIN=./target/debug/rivet-files
 RIVET_ICON_THEME=Papirus "$BIN" "$H" --screenshot "$OUT/icons-wide.png"
 RIVET_ICON_THEME=Papirus "$BIN" "$H/Documents" --view list --screenshot "$OUT/list-wide.png"
 RIVET_ICONS=builtin RIVET_ICON_COLOR=tertiary "$BIN" "$H" --screenshot "$OUT/rivet-icons-wide.png"
@@ -114,13 +104,15 @@ RIVET_ICON_THEME=Papirus RIVET_ZEN=1 RIVET_SPOTLIGHT=p \
     "$BIN" "$H" --screenshot "$OUT/quick-open-wide.png"
 # The file picker answering another app's Save request.
 RIVET_ICON_THEME=Papirus RIVET_PICK_REQUEST="mode=save\\ntitle=Save As\\napp=org.mozilla.firefox\\nname=quarterly-report.pdf\\nfolder=$H/Documents\\nfilter=PDF documents\\tglob:*.pdf\\nfilter=All files\\tglob:*" \
-    "$BIN" --pick --screenshot "$OUT/file-picker-wide.png" </dev/null
+    "$BIN" --pick --screenshot "$OUT/file-picker-wide.png" </dev/null || [ -f "$OUT/file-picker-wide.png" ] # a picker closed without a choice exits 1
 
 # Terminal mode on a code file (needs a Nerd Font installed for the glyph icons).
 RIVET_TERMINAL=1 RIVET_PEEK=1 RIVET_SELECT=4 \
     "$BIN" "$H/Projects" --view list --screenshot "$OUT/terminal-wide.png"
 
-# The same window recoloured by different matugen-style schemes (Rivet's own icons).
+# The same window recolored by different matugen-style schemes (Rivet's own icons), with no
+# chosen palette, so the desktop's colors show.
+shot_palette "$XDG_CONFIG_HOME" none
 # palette NAME ACCENT ACCENT_FG WINDOW_BG WINDOW_FG HEADERBAR VIEW POPOVER SECONDARY TERTIARY [VIEW_OPTS]
 palette() {
     name=$1; shift
@@ -153,5 +145,7 @@ for p in glob.glob(sys.argv[1] + "/*.png"):
     im.save(p, optimize=True)
 EOF
 
+mkdir -p docs/screenshots
+cp "$OUT"/*.png docs/screenshots/
 rm -rf "$T"
-echo "Screenshots written to $OUT"
+echo "Screenshots written to docs/screenshots"

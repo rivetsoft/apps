@@ -27,7 +27,8 @@ cat > "$T/matugen/config.toml" <<CONF
 input_path = '$T/matugen/templates/rivet-colors.css'
 output_path = '$T/rivet/colors.css'
 CONF
-matugen image "$WALL" -m dark -c "$T/matugen/config.toml" -q
+# matugen 4 asks which color when a picture has several; --source-color-index picks the first.
+matugen image "$WALL" -m dark -c "$T/matugen/config.toml" -q --source-color-index 0 2>/dev/null || matugen image "$WALL" -m dark -c "$T/matugen/config.toml" -q
 
 XDG_CONFIG_HOME="$T" RIVET_SHELL_WALL="$WALL" RIVET_SHOT_SIZE=1440x810 RIVET_SHOT_SCALE=2 \
     target/debug/rivet-shell --screenshot "$T/shell-wide.png"

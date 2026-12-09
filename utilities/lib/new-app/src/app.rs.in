@@ -194,9 +194,9 @@ impl eframe::App for App {
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
-        egui::Panel::top("{{id}}-toolbar").show_separator_line(false).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.toolbar(ui, &ctx));
+        toolbar::panel("{{id}}-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, &ctx));
         if self.s.show_sidebar {
-            egui::Panel::left("{{id}}-sidebar").show_separator_line(false).resizable(false).exact_size(240.0).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, &ctx));
+            egui::Panel::left("{{id}}-sidebar").show_separator_line(false).resizable(false).exact_size(sidebar::NAV_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, &ctx));
         }
         let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: self.s.show_sidebar, right: false, bottom: false });
         egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {

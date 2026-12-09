@@ -1,20 +1,22 @@
 #!/bin/sh
-# Regenerate the README pictures of Rivet Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail and Bookmarks
-# (docs/screenshots/rivet-APP-wide.png) in the Rivet scheme, in a throwaway home with each app's
-# sample data, so they never show anyone's real files, events or desktop colors.
+# Regenerate the README pictures of Rivet Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail,
+# Bookmarks, Recap, Terminal, Contacts and Manager (docs/screenshots/rivet-APP-wide.png, and
+# welcome-*.png for Manager) in the Rivet scheme, in a throwaway home with each app's sample data, so
+# they never show anyone's real files, events or desktop colors.
 set -e
 cd "$(dirname "$0")/../.."
-cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap
+cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap -p rivet-contacts -p rivet-manager
 # Rivet Reader draws PDFs with PDFium, kept beside the program in target/lib.
 [ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
 OUT="$(pwd)/docs/screenshots"
 BIN="$(pwd)/target/debug"
 mkdir -p "$OUT"
 T="$(mktemp -d /tmp/rivet-app-docs-XXXXXX)"
-mkdir -p "$T/home" "$T/config/rivet"
+mkdir -p "$T/home"
 # The Rivet scheme as the chosen palette (what Rivet Shell's settings write), so every app
-# draws in the website's pink.
-cp utilities/lib/rivet-palette.css "$T/config/rivet/palette.css"
+# draws in the website's pink; shot() picks its light version for a light picture.
+. utilities/lib/shot-palette.sh
+shot_palette "$T/config"
 export HOME="$T/home" TMPDIR="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_HOME="$T/cache"
 export RIVET_SHOT_SIZE=1280x800
 
@@ -46,6 +48,19 @@ rivetfetch --color always --modules title,separator,os,host,kernel,uptime,packag
 p ''
 exec sleep 600
 EOF
+shot_palette "$T/config"
 PATH="$BIN:$PATH" RIVET_FETCH_DEMO=1 RIVET_SHOT_AFTER=200 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-fetch-wide.png" -e bash "$T/fetch.sh"
+# Rivet Terminal with three panes of its own demo session (a sample project, a made-up prompt).
+RIVET_TERM_SPLIT=3 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-terminal-wide.png"
+
+# Rivet Contacts, light, with its sample address books and one person open.
+shot_palette "$T/config" RIVET_CONTACTS_THEME=light
+RIVET_CONTACTS_THEME=light RIVET_CONTACTS_SELECT=1 "$BIN/rivet-contacts" --screenshot "$OUT/rivet-contacts-wide-light.png"
+
+# Rivet Manager with its demo releases (two updates ready), its Doctor and its Settings.
+shot_palette "$T/config"
+"$BIN/rivet-manager" --screenshot "$OUT/welcome-wide.png"
+RIVET_MANAGER_VIEW=doctor "$BIN/rivet-manager" --screenshot "$OUT/welcome-doctor-wide.png"
+RIVET_MANAGER_VIEW=settings RIVET_MANAGER_SETTINGS=updates "$BIN/rivet-manager" --screenshot "$OUT/welcome-settings-wide.png"
 rm -rf "$T"
-echo "Saved rivet-{snip,vice,calendar,color,longshot,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap}-wide.png in $OUT"
+echo "Saved rivet-{snip,vice,calendar,color,longshot,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"

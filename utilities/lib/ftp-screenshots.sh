@@ -46,13 +46,15 @@ BIN=./target/debug/rivet-ftp
 "$BIN" add "Public mirror" ftps://files.example.org/pub >/dev/null
 
 export RIVET_SHOT_SIZE=1280x800 RIVET_FTP_DEMO_SERVER="$S"
-shot() { name=$1; shift; env "$@" "$BIN" open "Example site" --screenshot "$OUT/ftp-$name-wide.png"; }
+. utilities/lib/shot-palette.sh
+shot() { name=$1; shift; shot_palette "$XDG_CONFIG_HOME" "$@"; env "$@" "$BIN" open "Example site" --screenshot "$OUT/ftp-$name-wide.png"; }
 
 shot connected RIVET_FTP_THEME=dark "RIVET_FTP_SEND=up:pricing.html;down:favicon.ico,cgi-bin"
 shot light RIVET_FTP_THEME=light
 shot info RIVET_FTP_THEME=dark RIVET_FTP_INFO=index.html
 shot preferences RIVET_FTP_THEME=dark RIVET_FTP_PREFS=transfers
 shot keys RIVET_FTP_THEME=light RIVET_FTP_PREFS=keys
+shot_palette "$XDG_CONFIG_HOME"
 env RIVET_FTP_THEME=dark RIVET_FTP_FORM=1 "$BIN" --screenshot "$OUT/ftp-new-connection-wide.png"
 # Sending files the server already has: Rivet FTP compares them first.
 shot replace RIVET_FTP_THEME=dark "RIVET_FTP_SEND=up:about.html,blog"

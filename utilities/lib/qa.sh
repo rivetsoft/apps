@@ -5,7 +5,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 cargo build -q || exit 1
-BIN="$(pwd)/target/debug/rivet"
+BIN="$(pwd)/target/debug/rivet-files"
 
 T="$(mktemp -d /tmp/rivet-qa-XXXXXX)"
 H="$T/home"
