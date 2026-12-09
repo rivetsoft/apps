@@ -1256,8 +1256,7 @@ impl SnipApp {
 }
 
 /// A tool's picture on its button. The markup tools have no glyph in `rivet_look::glyphs` yet.
-fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) {
-    // check-app: allow (no shared glyphs for markup tools yet)
+fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) /* check-app: allow (no shared glyphs for markup tools yet) */ {
     let s = Stroke::new(1.6, col);
     let at = |x: f32, y: f32| r.min + Vec2::new(r.width() * x, r.height() * y);
     match t {
