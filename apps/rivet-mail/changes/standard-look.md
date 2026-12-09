@@ -1,0 +1,8 @@
+- **Mail looks and works like the other Rivet apps.** The toolbar, the folder list, the selected row, dialogs and status lines are the ones every app shares, and the folder list sits on the same sidebar color as elsewhere.
+- **Menus in one place.** The toolbar's menu button opens File, Edit, View, Message and Help, which Rivet Shell's panel can show too. View, Menu Bar (Ctrl+M) shows them as a menu bar instead, and Ctrl+Q quits.
+- **Preferences has Appearance, Keyboard and About pages** like the other apps; Appearance replaces Look and keeps the conversation list settings.
+- **One Mail window.** Opening an email link while Mail is open writes the message in the window that's there instead of starting a second Mail.
+- **Removing an account, moving to a folder and unsubscribing ask in the shared dialog.** Return never removes an account; how unsubscribing went is said in the status bar.
+- **Files dropped on a message being written are attached on Wayland too**, with the same drop highlight as the other apps.
+- **Sender pictures use the shared colors**, so a few senders' circles change color. Attachment sizes are shown as Files shows them ("48.3 kB").
+- A crash report from the last run is offered once at the next start.

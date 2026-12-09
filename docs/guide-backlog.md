@@ -673,6 +673,15 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 - Opening one occurrence of a repeating event offers Change: This One or Every One. This One changes only that date (the others stay as they were); Every One moves the whole series by as much as this occurrence was moved.
 - Delete does the same: this occurrence only, or the event and every occurrence.
 
+### Rivet Cloud accounts
+
+From `app.rs`, the Rivet Cloud account dialog and Move to Rivet Cloud.
+
+A Rivet Cloud account adds the calendars on the paired server and syncs them both ways, signed in
+as this computer. Your other calendars stay as they are. Moving an account to Rivet Cloud makes it
+sync from the server, even when Rivet Calendar isn't open, and it leaves this computer; add a Rivet
+Cloud account to see its calendars here again.
+
 ## Rivet Snip
 
 ### Getting a picture into it, and binding it to a key
@@ -793,6 +802,13 @@ server after each check for mail, so other mail apps and phones see them there t
 uses what the list offers: a one-click request, a message sent from your account, or the list's
 page in your browser. Senders lists everyone who sends them; Keep moves a sender to the end of
 that list and changes nothing else.
+
+### Checking for mail
+
+From `app/prefs.rs`, Accounts, "Checking for mail".
+
+Servers that can say when mail arrives send it right away. The first check of a folder brings down
+this many of its newest messages.
 
 ## Rivet Contacts
 
