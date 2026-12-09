@@ -53,7 +53,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "notes", "edit", "terminal", "ftp", "shell", "softcore",
+    "ftp", "softcore",
     "fetch", "reader", "cinema", "greeter", "bookmarks", "recap",
     "rivetctl", "riveting", "cloud", "manager",
 }
@@ -61,6 +61,10 @@ REPORT_ONLY = {
 # Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its
 # entry and icon are rivet-files (what the AppImage, Flatpak and AUR packages install).
 LAUNCHER = {"files": "rivet-files"}
+
+# Apps whose menu entry is another window of theirs: Rivet Shell's is its Settings window (the
+# file apps.sh picks); the shell itself is started by the session, not from a menu.
+DESKTOP = {"shell": "rivet-shell-settings.desktop"}
 
 FIX = {
     "own-color": "use ui.visuals(), rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx) or the palette",
@@ -210,7 +214,7 @@ def check_structure(app, srcs):
     allsrc = "\n".join(t for _, t in srcs)
     main = read(os.path.join(app.dir, "src/main.rs"))
     if app.window:
-        if '"Preferences' in allsrc and not re.search(r"prefs::(?:show|layout)\(", allsrc):
+        if '"Preferences' in allsrc and not re.search(r"prefs::(?:show|layout|layout_with)\(", allsrc):
             app.add(None, 0, "prefs", "Preferences is mentioned but no prefs::show or prefs::layout draws it")
         uses_menu = "rivet_menu::" in allsrc or "use rivet_menu" in allsrc
         m = re.search(r"egui::MenuBar::new\(\)|egui::menu::bar\(|\.menu_button\(\s*\"(?:File|Edit|View|Help)\"", allsrc)
@@ -227,7 +231,7 @@ def check_structure(app, srcs):
         elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
             app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
         entry = LAUNCHER.get(app.id, app.program)
-        desk = os.path.join(app.dir, "data", entry + ".desktop")
+        desk = os.path.join(app.dir, "data", DESKTOP.get(app.id, entry + ".desktop"))
         dtext = read(desk)
         if not dtext:
             app.add(desk, 0, "desktop", "missing")

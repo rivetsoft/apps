@@ -118,7 +118,7 @@ fn place(p: &PanelCfg) -> String {
 /// A soft gradient in the accent, like a wallpaper, for a preview of part of the desktop.
 pub(super) fn backdrop(ui: &egui::Ui, r: Rect) {
     let accent = ui.visuals().selection.bg_fill;
-    let base = mix(accent, Color32::from_rgb(20, 22, 30), 0.72);
+    let base = mix(accent, Color32::BLACK, 0.72);
     let (c1, c2) = (base, mix(base, accent, 0.3));
     let mut mesh = egui::Mesh::default();
     let inner = r.shrink(2.0);
@@ -132,35 +132,7 @@ pub(super) fn backdrop(ui: &egui::Ui, r: Rect) {
     ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, mix(base, Color32::WHITE, 0.08)), egui::StrokeKind::Inside);
 }
 
-/// A row of segmented choices (like the Edge and Style switches).
-pub(super) fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) {
-    let v = ui.visuals().clone();
-    let accent = v.selection.bg_fill;
-    let h = 30.0;
-    let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + 28.0).collect();
-    let (r, whole) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + 4.0, h), Sense::hover());
-    ui.painter().rect_filled(r, r_md(), v.widgets.inactive.weak_bg_fill);
-    ui.painter().rect_stroke(r, r_md(), v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
-    let mut x = r.left() + 2.0;
-    for ((val, text), w) in choices.iter().zip(widths) {
-        let cell = Rect::from_min_size(Pos2::new(x, r.top() + 2.0), Vec2::new(w, h - 4.0));
-        x += w;
-        // Named after this switch: two on a card can share a choice's name ("Left").
-        let resp = ui.interact(cell, whole.id.with(("seg", text)), Sense::click());
-        let on = *value == *val;
-        let resp = resp.role(Role::RadioButton, *text).selected(on);
-        if on {
-            ui.painter().rect_filled(cell, r_sm(), accent);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(cell, r_sm(), v.widgets.hovered.weak_bg_fill);
-        }
-        let col = if on { v.selection.stroke.color } else { v.text_color() };
-        ui.painter().text(cell.center(), Align2::CENTER_CENTER, *text, ui_font(13.0), col);
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            *value = *val;
-        }
-    }
-}
+pub(super) use rivet_look::widgets::segmented;
 
 impl SettingsApp {
     pub(super) fn panels_editor(&mut self, ui: &mut egui::Ui) {
@@ -185,15 +157,15 @@ impl SettingsApp {
                 }
                 // A tiny screen with the bar along its edge.
                 let scr = Rect::from_center_size(Pos2::new(r.left() + 24.0, r.center().y), Vec2::new(26.0, 18.0));
-                ui.painter().rect_stroke(scr, 3.0, Stroke::new(1.2, v.weak_text_color()), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(scr, rivet_look::theme::r_xs(), Stroke::new(1.2, v.weak_text_color()), egui::StrokeKind::Inside);
                 // As long as its length, where it sits along the edge, in its row: the others in
                 // that row faint beside it (a sub panel: under its host).
                 let (mine, others) = mini_bars(&self.s.panels, i, scr.shrink(3.0));
                 for r in others {
-                    ui.painter().rect_filled(r, 1.0, mix(v.faint_bg_color, v.text_color(), 0.35));
+                    ui.painter().rect_filled(r, 1.0, mix(v.faint_bg_color, v.text_color(), 0.35)); // check-app: allow (a panel in a tiny picture of the screen)
                 }
                 if let Some(r) = mine {
-                    ui.painter().rect_filled(r, 1.0, accent);
+                    ui.painter().rect_filled(r, 1.0, accent); // check-app: allow (a panel in a tiny picture of the screen)
                 }
                 ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 15.0), Align2::LEFT_CENTER, title(&self.s.panels, i), ui_font(13.5), v.strong_text_color());
                 ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 33.0), Align2::LEFT_CENTER, place(p), ui_font(11.5), v.weak_text_color());
@@ -262,7 +234,7 @@ impl SettingsApp {
             hint(ui, "Shows past the panel while the sub panel is rolled up, to mark where pausing the pointer opens it.");
             super::controls::rule(ui);
             ui.add_enabled_ui(h.show, |ui| {
-                super::grid(ui, &format!("shell-sub-handle-{sel}"), &mut |ui| {
+                rivet_look::prefs::grid(ui, &format!("shell-sub-handle-{sel}"), |ui| {
                     ui.label("Shape");
                     segmented(ui, &mut h.shape, &crate::panels::HandleShape::ALL);
                     ui.end_row();
@@ -360,7 +332,7 @@ impl SettingsApp {
             super::on_card(ui.visuals_mut(), fill);
             let p = &mut self.s.panels[sel];
             let mut no_host = false;
-            super::grid(ui, &format!("shell-panel-where-{sel}"), &mut |ui| {
+            rivet_look::prefs::grid(ui, &format!("shell-panel-where-{sel}"), |ui| {
                 if let Some(sub) = p.sub.as_mut() {
                     ui.label("Name");
                     // Typed into a copy, and taken when it's done (its button follows the name).
@@ -451,7 +423,7 @@ impl SettingsApp {
             if let Some(sub) = p.sub.as_mut() {
                 super::controls::rule(ui);
                 super::controls::subhead(ui, "Opening");
-                super::grid(ui, &format!("shell-sub-open-{sel}"), &mut |ui| {
+                rivet_look::prefs::grid(ui, &format!("shell-sub-open-{sel}"), |ui| {
                     ui.label("When opened");
                     let was = sub.stay;
                     segmented(ui, &mut sub.stay, &[(false, "Rolls Back Up"), (true, "Stays Open")]);
@@ -476,7 +448,7 @@ impl SettingsApp {
                         Edge::Left => "right of",
                         Edge::Right => "left of",
                     };
-                    super::controls::switch(ui, &mut sub.reveal, format!("Open when the pointer pauses {side} the panel")).on_hover_text("Pause on the panel's edge on that side, or on the small handle past it. Moving straight through doesn't open it.");
+                    super::controls::switch(ui, &mut sub.reveal, format!("Open when the pointer pauses {side} the panel")).on_hover_text("Pause on that edge of the panel, or on the small handle past it");
                 }
                 super::controls::switch(ui, &mut sub.drawer, "Join it to the panel, like a drawer pulled out of it");
                 ui.add_enabled_ui(!sub.drawer, |ui| {
@@ -828,11 +800,7 @@ impl SettingsApp {
             }
         });
         ui.add_space(14.0);
-        if panel.vertical() {
-            hint(ui, "On a side panel, numbers sit under their symbols, the clock wraps onto lines and the window title runs downward. If items don't fit, the ones nearest the middle are hidden first.");
-        } else {
-            hint(ui, "If items don't fit on a narrow screen, the ones nearest the middle are hidden first. Plugins you turn on appear under Add Item.");
-        }
+        hint(ui, "Items that don't fit are hidden from the middle out.");
     }
 }
 
@@ -928,7 +896,7 @@ fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
         }
     }
     ui.painter().add(egui::Shape::mesh(mesh));
-    ui.painter().rect_stroke(r, 0.0, Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), egui::StrokeKind::Outside);
+    ui.painter().rect_stroke(r, egui::CornerRadius::ZERO, Stroke::new(1.0, v.widgets.inactive.bg_stroke.color), egui::StrokeKind::Outside);
     if let Some(p) = resp.interact_pointer_pos() {
         hsv.s = ((p.x - r.left()) / r.width()).clamp(0.0, 1.0);
         hsv.v = (1.0 - (p.y - r.top()) / r.height()).clamp(0.0, 1.0);
@@ -1046,7 +1014,7 @@ impl SettingsApp {
             let mut remove = None;
             {
                 let group = &mut p.groups[g];
-                super::grid(ui, &format!("shell-group-{sel}-{g}"), &mut |ui| {
+                rivet_look::prefs::grid(ui, &format!("shell-group-{sel}-{g}"), |ui| {
                     ui.label("Background");
                     ui.horizontal(|ui| {
                         paints(ui, (sel, g, "bg"), &mut group.bg, true, "Soft", &colors);

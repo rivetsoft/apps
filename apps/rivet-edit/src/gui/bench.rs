@@ -61,7 +61,7 @@ fn edit_bench() {
     let file = sample(&dir);
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    let mut app = EditApp::new(&cc, Start { folder: None, files: vec![file] }, Some(dir.join("unused.png")));
+    let mut app = EditApp::new(&cc, Start { folder: None, files: vec![file] }, Some(dir.join("unused.png")), None);
     let mut frame = eframe::Frame::_new_kittest();
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1180.0, 760.0));
     let center = screen.center() + Vec2::new(120.0, 0.0);

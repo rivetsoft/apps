@@ -1304,7 +1304,7 @@ impl Settings {
         let mut was = Was::default();
         let mut wheel_said = false;
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else { continue }; // check-app: allow (the shell's settings hold panel lines and lists rivet_xdg::settings can't keep yet)
             let v = v.trim();
             let b = v == "true";
             let k = k.trim();

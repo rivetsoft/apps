@@ -485,7 +485,7 @@ fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
             // A window over another, to float; two side by side, to go back into a column.
             Part::Float if view.floating => {
                 let r = Rect::from_center_size(m, Vec2::splat(g * 2.0));
-                p.rect_stroke(r, 1.0, stroke(ink), egui::StrokeKind::Middle);
+                p.rect_stroke(r, 1.0, stroke(ink), egui::StrokeKind::Middle); // check-app: allow (a title-bar button's square, drawn to the bar's own scale)
                 p.line_segment([Pos2::new(m.x, r.top()), Pos2::new(m.x, r.bottom())], stroke(ink));
             }
             Part::Float => {
@@ -532,18 +532,9 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
 /// The accent as a color for headings on the panel: as it is where it stands out from the
 /// panel enough to read at that size, else darker (lighter on a dark panel) until it does, so
 /// it keeps its hue.
-fn accent_text(v: &egui::Visuals) -> Color32 {
-    let mix = rivet_look::palette::mix;
-    let lum = |c: Color32| {
-        let l = egui::Rgba::from(c);
-        0.2126 * l.r() + 0.7152 * l.g() + 0.0722 * l.b()
-    };
-    let contrast = |a: Color32, b: Color32| {
-        let (a, b) = (lum(a) + 0.05, lum(b) + 0.05);
-        a.max(b) / a.min(b)
-    };
-    let away = if lum(v.window_fill) > 0.18 { Color32::BLACK } else { Color32::WHITE };
-    [0.0, 0.15, 0.3, 0.45, 0.6].into_iter().map(|t| mix(v.selection.bg_fill, away, t)).find(|c| contrast(*c, v.window_fill) >= 3.0).unwrap_or(v.strong_text_color())
+fn accent_text(v: &egui::Visuals) -> Color32 { // check-app: allow (the accent as text on the panel, not text on a fill; rivet-look has no helper for that yet)
+    let away = if rivet_look::palette::luminance(v.window_fill) > 0.18 { Color32::BLACK } else { Color32::WHITE };
+    [0.0, 0.15, 0.3, 0.45, 0.6].into_iter().map(|t| rivet_look::palette::mix(v.selection.bg_fill, away, t)).find(|c| theme::contrast(*c, v.window_fill) >= 3.0).unwrap_or(v.strong_text_color())
 }
 
 /// A panel's title, in the accent.
@@ -570,7 +561,7 @@ fn main_key_cap(ui: &mut egui::Ui, text: &str) {
     let v = ui.visuals().clone();
     let line = if theme::retro() { theme::retro_line(&v) } else { v.selection.bg_fill };
     egui::Frame::new().fill(v.selection.bg_fill).stroke(egui::Stroke::new(1.0, line)).corner_radius(theme::r_xs()).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-        ui.label(RichText::new(text).strong().color(v.selection.stroke.color));
+        ui.label(RichText::new(text).strong().color(theme::on(v.selection.bg_fill)));
     });
 }
 
@@ -585,7 +576,9 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
     }
     for (i, (key, label, more)) in view.rows.iter().enumerate() {
         let chosen = i == view.selected;
-        let frame = egui::Frame::new().fill(if chosen { v.selection.bg_fill.gamma_multiply(0.35) } else { Color32::TRANSPARENT }).corner_radius(theme::r_sm()).inner_margin(egui::Margin::symmetric(6, 2));
+        // The picked one in the one selected look every Rivet app has.
+        let (fill, line) = if chosen { theme::selected_tile(&v, v.window_fill) } else { (Color32::TRANSPARENT, egui::Stroke::NONE) };
+        let frame = egui::Frame::new().fill(fill).stroke(line).corner_radius(theme::r_sm()).inner_margin(egui::Margin::symmetric(6, 2));
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {

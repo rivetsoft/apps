@@ -7,6 +7,41 @@ it.
 
 ## Rivet Shell
 
+### Settings: hints cut to one line (standardization, wave 2)
+
+From Rivet Shell's Settings, where each hint is now one short sentence.
+
+- **Clipboard** (`settings_app.rs`): passwords copied from a password manager are never kept in
+  the history. Turning the history off forgets every copy, pinned ones too.
+- **Notifications** (`settings_app.rs`): past notifications stay in quick settings. If mako, dunst
+  or another shell is running, that program shows notifications instead of Rivet Shell.
+- **Colors, contrast** (`settings_app/colors.rs`): 0 keeps the generated scheme as designed.
+- **Displays** (`settings_app/displays.rs`): the shell adds one line to the end of the compositor's
+  config file so the screen settings made here take effect, and saves a copy of the original first.
+  After you apply, the screens go back to how they were unless you keep the changes in time.
+- **Idle and lock** (`settings_app/idle_lock.rs`): the lock command has to stay open until you
+  unlock, so the shell knows the screen is locked. With swaylock, leave out `-f`.
+- **AI item** (`settings_app/item_opts.rs`): Claude, Codex and Grok use the sign-in from their own
+  apps. For OpenRouter or DeepSeek, add the key to the shell's AI environment file as
+  `OPENROUTER_API_KEY` or `DEEPSEEK_API_KEY`.
+- **Sub panels** (`settings_app/panel_editor.rs`): moving the pointer straight through the edge
+  doesn't open the panel; it has to pause there.
+- **Side panels** (`settings_app/panel_editor.rs`): numbers sit under their symbols, the clock wraps
+  onto lines and the window title runs downward. Plugins you turn on appear under Add Item.
+- **Plugins** (`settings_app/plugins.rs`): third-party plugins are made by other people.
+- **Softcore, blur** (`settings_app/softcore_page.rs`): Rivet Shell blurs behind its own surfaces in
+  their own shapes; turn that on in Appearance.
+- **Softcore, key bindings** (`settings_app/softcore_page.rs`): a binding with no action takes one
+  of Softcore's own away.
+- **Applications** (`settings_app/themed_apps.rs`): kitty, Ghostty, Alacritty, foot, Zed and btop
+  can take the theme's colors. Qt apps opened before the theme was turned on take it when they
+  start again.
+- **Weather** (`settings_app/weather_opts.rs`): the weather is asked for only while the widget or
+  the panel item is on.
+- **Window look** (`settings_app/window_look.rs`): gaps, borders and corners can be set in Rivet
+  Shell's Settings on niri, Hyprland and mango; on other compositors, in the compositor's own
+  settings.
+
 ### Plugins: hooks
 
 From `settings_app/plugins.rs`, Hooks section.
@@ -560,6 +595,27 @@ Rivet Shell's lock screen checks the password through PAM, using the "rivet-shel
 locker, the command must keep running until the screen unlocks, so the shell knows the screen is
 locked. That is why swaylock's `-f` (which makes it return at once) has to be left out.
 
+## Rivet Edit
+
+### Preferences hints shortened in the standardization pass
+
+From `gui/prefs.rs`, Preferences, Appearance, File icons: By type gives each kind of file its own
+colored icon, tinted toward the accent. Desktop icon theme matches the other apps.
+
+From `gui/prefs.rs`, Preferences, Appearance, Color theme: it changes only the code, not the tabs or
+the sidebar. To preview themes live, press Shift+Ctrl+P and choose Color Theme.
+
+From `gui/prefs.rs`, Preferences, Editor, Detect indentation: matches tabs or spaces, and their
+width, to each file opened. Clicking the indentation in the status bar changes it for one file.
+
+From `gui/prefs.rs`, Preferences, Editor, Language servers: underlines errors and gives smarter
+suggestions, using each language's installed server (rust-analyzer, clangd, pyright, gopls and
+others). Without one, suggestions come from the words in the file.
+
+From `gui/prefs.rs`, Preferences, Editor, Vim keys: Normal, Insert and Visual modes, with counts,
+motions, text objects, the `.` repeat, search, and `:w`, `:q` and `:s`. The status bar shows the
+mode, and the Keyboard page lists them all.
+
 ## Rivet Files
 
 ### Sidebar: Host system files (Flatpak)
@@ -916,6 +972,18 @@ second computer looks like the first, and sends the settings the server doesn't 
 app is open, it syncs a couple of seconds after a setting changes and every 30 seconds. A setting
 changed on another computer shows in the open window right away. Turning the switch off stops it;
 the settings stay as they are.
+
+### Preferences hints shortened in the standardization pass
+
+From `gui/prefs.rs`, Preferences, Appearance, Default note width: the width chosen here is for
+every note that has no width of its own. Choosing a width in Peek (F11) sets it for that note only.
+
+From `gui/prefs.rs`, Preferences, Modules, Super todos: a todo (`- [ ]`) with one of the todo tags
+becomes a super todo. It gets a due date, a priority and tags, and shows on the Todos page.
+Shift+Ctrl+T makes the line at the cursor a super todo.
+
+From `gui/prefs.rs`, Preferences, Keyboard, Formatting: the formatting keys work on the selection,
+or on the word under the cursor. Pressing one again takes the formatting off.
 
 ## Rivet Bookmarks
 

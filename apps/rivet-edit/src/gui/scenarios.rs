@@ -26,7 +26,7 @@ impl Rig {
         std::fs::write(&path, text).unwrap();
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let app = EditApp::new(&cc, Start { folder: None, files: vec![path.clone()] }, Some(dir.join("unused.png")));
+        let app = EditApp::new(&cc, Start { folder: None, files: vec![path.clone()] }, Some(dir.join("unused.png")), None);
         let mut r = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), start: Instant::now(), path };
         r.step(Vec::new());
         r.path = r.app.tabs[0].path.clone().unwrap();

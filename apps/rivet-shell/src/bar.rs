@@ -461,7 +461,7 @@ fn media_item(ui: &mut egui::Ui, b: &mut Bar, r: Rect, id: &str) {
         let y = (row + b.cell.min(24.0) / 2.0 + 1.5).min(r.bottom() - 2.0);
         let line = Rect::from_min_max(Pos2::new(r.left() + PAD, y - 1.0), Pos2::new(r.right() - PAD, y + 1.0));
         let part = b.m.status.media_clock.part(std::time::Instant::now());
-        p.rect_filled(line, 1.0, mix(b.v.panel_fill, fg, 0.16));
+        p.rect_filled(line, line.height() / 2.0, mix(b.v.panel_fill, fg, 0.16));
         p.rect_filled(Rect::from_min_max(line.min, Pos2::new(line.left() + line.width() * part, line.bottom())), 1.0, if md.playing { accent } else { b.weak() });
     }
     media_clicks(ui, b, r, &resp, &md);
@@ -477,7 +477,7 @@ fn media_lead_draw(b: &Bar, p: &egui::Painter, r: Rect, md: &crate::sys::Media, 
     };
     let art = b.cover.is_some();
     let radius = if rivet_look::theme::square() { 0.0 } else { rivet_look::theme::r_xs() as f32 + 1.0 };
-    let tint = if md.playing { Color32::WHITE } else { Color32::from_gray(110) };
+    let tint = if md.playing { Color32::WHITE } else { b.v.weak_text_color() };
     if art {
         rounded_image(p, t, r, radius, tint);
         if rivet_look::theme::retro() {
@@ -1011,7 +1011,7 @@ fn halo(b: &Bar, r: Rect) {
     let dark = rivet_look::palette::luminance(b.v.text_color()) > 0.5;
     let color = if dark { Color32::from_black_alpha(150) } else { Color32::from_white_alpha(170) }.gamma_multiply(b.halo.clamp(0.0, 1.0));
     let core = if b.vert { r.shrink2(Vec2::new(6.0, 3.0)) } else { r.shrink2(Vec2::new(3.0, 6.0)) };
-    b.p.add(egui::Shadow { offset: [0, 0], blur: 14, spread: 0, color }.as_shape(core, egui::CornerRadius::same(8)));
+    b.p.add(egui::Shadow { offset: [0, 0], blur: 14, spread: 0, color }.as_shape(core, egui::CornerRadius::same(rivet_look::theme::r_md())));
 }
 
 /// A plugin's item, when it has something to show: its icon and text.
@@ -1541,7 +1541,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                             weak.gamma_multiply(0.75)
                         };
                         if hot && !w.active {
-                            p.rect_filled(pr, 6.0, mix(b.v.panel_fill, fg, 0.1));
+                            p.rect_filled(pr, rivet_look::theme::r_sm(), mix(b.v.panel_fill, fg, 0.1));
                         }
                         let g = p.layout_no_wrap(label, ui_font(if w.active { 13.5 } else { 12.5 }), col);
                         p.galley(pr.center() - g.size() / 2.0 - Vec2::new(0.0, 1.0), g, col);

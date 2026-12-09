@@ -6,7 +6,7 @@ use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
 
 use super::panel_editor::segmented;
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::config::{LaunchPlace, LaunchSize, LaunchView};
 
 /// A small drawing of the launcher as it's set: the search field over tiles or rows.
@@ -16,7 +16,7 @@ fn sketch(ui: &mut egui::Ui, view: LaunchView, size: LaunchSize, icon: u32, dim:
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(520.0), 190.0), Sense::hover());
     let p = ui.painter_at(r);
     // A screen behind it, darker when the launcher dims it.
-    let back = mix(accent, egui::Color32::from_rgb(20, 22, 30), 0.72);
+    let back = mix(accent, egui::Color32::BLACK, 0.72);
     p.rect_filled(r, r_md(), if dim { mix(back, egui::Color32::BLACK, 0.3) } else { back });
     // A fifth of the real thing's size.
     let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(2400.0, 1400.0));
@@ -37,7 +37,7 @@ fn sketch(ui: &mut egui::Ui, view: LaunchView, size: LaunchSize, icon: u32, dim:
             for k in 0..cols * rows {
                 let t = Rect::from_min_size(area.min + Vec2::new((k % cols) as f32 * (tile.x + 2.0), (k / cols) as f32 * (tile.y + 2.0)), tile);
                 if k == 0 {
-                    p.rect_filled(t, 3.0, accent.gamma_multiply(0.3));
+                    p.rect_filled(t, rivet_look::theme::r_xs(), accent.gamma_multiply(0.3));
                 }
                 p.rect_filled(Rect::from_center_size(Pos2::new(t.center().x, t.top() + 3.0 + ic / 2.0), Vec2::splat(ic)), 3.0, if k == 0 { accent } else { soft });
                 p.rect_filled(Rect::from_center_size(Pos2::new(t.center().x, t.bottom() - 6.0), Vec2::new(tile.x * 0.6, 2.5)), 1.0, soft.gamma_multiply(0.7));
@@ -50,7 +50,7 @@ fn sketch(ui: &mut egui::Ui, view: LaunchView, size: LaunchSize, icon: u32, dim:
             for k in 0..n {
                 let t = Rect::from_min_size(area.min + Vec2::new(0.0, k as f32 * row), Vec2::new(area.width(), row - 1.0));
                 if k == 0 {
-                    p.rect_filled(t, 3.0, accent.gamma_multiply(0.3));
+                    p.rect_filled(t, rivet_look::theme::r_xs(), accent.gamma_multiply(0.3));
                 }
                 let s = li * 0.27;
                 p.rect_filled(Rect::from_center_size(Pos2::new(t.left() + 4.0 + s / 2.0, t.center().y), Vec2::splat(s)), 2.0, if k == 0 { accent } else { soft });
@@ -66,7 +66,7 @@ impl SettingsApp {
             let s = &mut self.s;
             sketch(ui, s.launch_view, s.launch_size, s.launch_icon, s.launch_dim);
             ui.add_space(12.0);
-            grid(ui, "shell-launcher", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-launcher", |ui| {
                 ui.label("Apps as");
                 segmented(ui, &mut s.launch_view, &[(LaunchView::Grid, "Grid"), (LaunchView::List, "List")]);
                 ui.end_row();
@@ -98,7 +98,7 @@ impl SettingsApp {
         section(ui, "Text", &mut |ui| {
             let follow = super::font_pick::like_appearance(&self.s.font);
             let s = &mut self.s;
-            grid(ui, "shell-launcher-text", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-launcher-text", |ui| {
                 ui.label("Font");
                 ui.horizontal(|ui| {
                     super::font_pick::font_pick(ui, "shell-launcher-font", &mut s.launcher_font, &follow);

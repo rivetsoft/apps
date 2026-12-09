@@ -675,7 +675,7 @@ impl eframe::App for ShotApp {
                 p.image(t.id(), full, uv, Color32::WHITE);
             }
             None => {
-                p.rect_filled(full, 0.0, ui.visuals().extreme_bg_color);
+                p.rect_filled(full, egui::CornerRadius::ZERO, ui.visuals().extreme_bg_color);
             }
         }
         self.extra.join = self.popup.as_ref().and_then(|p| Some((p.attach?, p.join?.0, p.join?.1)));
