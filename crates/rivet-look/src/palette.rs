@@ -41,15 +41,12 @@ pub struct Palette {
 impl Palette {
     /// Is this the palette chosen in Rivet (Rivet Shell's settings), not a generated one?
     pub fn is_chosen(&self) -> bool {
-        // Not in checks that fix the look (RIVET_THEME, RIVET_SHELL_ACCENT and the like): those
-        // show the app's own colours whatever this machine has chosen.
+        // Not in checks that name their own accent (RIVET_SHELL_ACCENT and the like): those show
+        // that accent whatever palette is chosen. A check that only picks light or dark
+        // (RIVET_THEME, RIVET_EDIT_THEME) keeps the chosen palette, so screenshots drawn with one
+        // show it.
         static FIXED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let fixed = *FIXED.get_or_init(|| {
-            std::env::vars_os().any(|(k, _)| {
-                let k = k.to_string_lossy();
-                k.starts_with("RIVET_") && (k.ends_with("_THEME") || k.ends_with("_ACCENT"))
-            })
-        });
+        let fixed = *FIXED.get_or_init(|| fixes_accent(std::env::vars_os().map(|(k, _)| k.to_string_lossy().into_owned())));
         !fixed && self.source == chosen_file()
     }
 
@@ -65,6 +62,11 @@ impl Palette {
         let c = self.window_bg.or(self.view_bg).unwrap_or(Color32::BLACK);
         luminance(c) < 0.5
     }
+}
+
+/// Does one of these environment variables name an accent for a check (`RIVET_*_ACCENT`)?
+fn fixes_accent(keys: impl IntoIterator<Item = String>) -> bool {
+    keys.into_iter().any(|k| k.starts_with("RIVET_") && k.ends_with("_ACCENT"))
 }
 
 pub fn luminance(c: Color32) -> f32 {
@@ -756,6 +758,14 @@ mod tests {
         assert!(matches!(&toks[1], Tok::Color { name, .. } if name == "primary"));
         assert!(matches!(toks[3], Tok::Other));
     }
+    #[test]
+    fn only_an_accent_hook_sets_the_chosen_palette_aside() {
+        let keys = |ks: &[&str]| ks.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+        assert!(!fixes_accent(keys(&["RIVET_THEME", "RIVET_EDIT_THEME", "RIVET_ICON_THEME", "HOME"])));
+        assert!(fixes_accent(keys(&["RIVET_SHELL_THEME", "RIVET_SHELL_ACCENT"])));
+        assert!(!fixes_accent(keys(&["MY_ACCENT"])));
+    }
+
     #[test]
     fn parses_gtk_colors() {
         let dir = std::env::temp_dir().join(format!("rivet-pal-{}", std::process::id()));
