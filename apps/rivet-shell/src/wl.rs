@@ -1219,17 +1219,8 @@ impl Shell {
                             self.clip.run(crate::clip::Job::Restore(c.id));
                         }
                     }
-                    ("media", "play-pause" | "next" | "previous" | "play" | "pause" | "stop") => {
-                        let c: &'static str = match arg {
-                            "next" => "next",
-                            "previous" => "previous",
-                            "play" => "play",
-                            "pause" => "pause",
-                            "stop" => "stop",
-                            _ => "play-pause",
-                        };
-                        self.act(Act::Media(c));
-                    }
+                    ("media", "raise") => self.act(Act::MediaOpen),
+                    ("media", a) if crate::mpris::Cmd::parse(a).is_some() => self.act(Act::Media(crate::mpris::Cmd::parse(a).unwrap_or(crate::mpris::Cmd::PlayPause))),
                     ("dnd", _) => self.act(Act::Dnd(!self.dnd)),
                     ("night-light", _) => {
                         let on = self.night.on();
@@ -1464,13 +1455,17 @@ impl Shell {
         if let Some((key, name)) = front(&st).filter(|f| Some(f) != front(&prev).as_ref()) {
             self.event("workspace", &[("key", &key), ("name", &name)]);
         }
-        if st.media != prev.media {
+        let said = |s: &sys::Status| s.media.as_ref().map(|m| (m.title.clone(), m.artist.clone(), m.player.clone(), m.playing));
+        if said(&st) != said(&prev) {
             let md = st.media.clone().unwrap_or_default();
             self.event("media", &[("title", &md.title), ("artist", &md.artist), ("player", &md.player), ("playing", if md.playing { "true" } else { "false" })]);
         }
         let panel_changed = st.workspaces != prev.workspaces || st.volume != prev.volume || st.net != prev.net || st.battery != prev.battery || st.window != prev.window || st.media != prev.media || st.brightness != prev.brightness;
         // The app menu item shows the focused app only on the screen with its window.
         let panel_changed = panel_changed || st.focus_app != prev.focus_app || st.focus_pid != prev.focus_pid || st.focus_ws != prev.focus_ws;
+        // The Now Playing item's progress line, each time it moves a step.
+        let step = |s: &sys::Status| (s.media_pos.1 > 0).then(|| s.media_pos.0 * 400 / s.media_pos.1);
+        let panel_changed = panel_changed || (self.s.media_progress && step(&st) != step(&prev) && self.s.panels.iter().any(|p| p.has("media")));
         let dock_changed = st.running != prev.running;
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));
@@ -1490,7 +1485,7 @@ impl Shell {
                 Kind::Panel => panel_changed || (!s.collapsed && self.s.panels.get(s.idx).is_some_and(|p| p.has("system") && system_changed[p.vertical() as usize])),
                 Kind::Dock => dock_changed,
                 Kind::Background => desktop_changed,
-                Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| p.kind == PopupKind::Media) && (st.media != prev.media || st.media_pos != prev.media_pos)),
+                Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| p.kind == PopupKind::Media) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players)),
                 Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner => false,
             };
             s.dirty |= shows;
@@ -2270,9 +2265,23 @@ impl Shell {
                 sys::set_brightness(v);
                 self.live.refresh(false);
             }
-            Act::Media(cmd) => {
-                sys::media(cmd);
-                self.live.refresh(false);
+            Act::Media(crate::mpris::Cmd::VolumeBy(d)) if self.prev_status.media.as_ref().is_some_and(|m| m.volume.is_none()) => {
+                // A player without a volume of its own: the computer's.
+                self.act(Act::Volume(d > 0.0));
+            }
+            Act::Media(cmd) => self.live.media(cmd),
+            Act::MediaOpen => {
+                let md = self.prev_status.media.clone().unwrap_or_default();
+                let app = (!md.app.is_empty()).then(|| ui::find_app(&self.apps, &md.app).or_else(|| ui::open_app(&self.apps, &md.app.to_lowercase())).cloned()).flatten();
+                if md.can_raise {
+                    self.live.media(crate::mpris::Cmd::Raise);
+                } else if let Some(a) = app.as_ref().filter(|a| ui::is_running(a, &self.prev_status.running)) {
+                    sys::focus_app(self.comp, a.id.trim_end_matches(".desktop"));
+                } else if let Some(a) = app {
+                    self.act(Act::Launch(a.id));
+                    return;
+                }
+                self.close_popup();
             }
             Act::Clip(job) => self.clip.run(job),
             Act::ClipEdit(id) => {
@@ -2280,10 +2289,6 @@ impl Shell {
                 if let (Some(editor), Some(pic)) = (&self.editor, pic) {
                     let _ = editor.open_bytes(pic.bytes.to_vec());
                 }
-            }
-            Act::MediaSeek(secs) => {
-                sys::media_seek(secs);
-                self.live.refresh(false);
             }
             Act::Wifi(on) => {
                 sys::set_wifi(on);

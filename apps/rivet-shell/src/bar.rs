@@ -62,8 +62,9 @@ struct Bar<'a, 'b> {
     launcher: Option<egui::TextureHandle>,
     /// The Rivet menu's icon, when it isn't the drawn rivet (likewise).
     rivet: Option<egui::TextureHandle>,
-    /// The cover of what's playing (likewise).
+    /// The cover of what's playing, else its player's icon (likewise).
     cover: Option<egui::TextureHandle>,
+    player_icon: Option<egui::TextureHandle>,
     /// The dock item's apps and icons (likewise).
     dock: crate::dock_ui::Icons,
     /// Plugins' icons, by plugin (likewise).
@@ -172,7 +173,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
         "media" => {
             let md = shown_media(b)?;
             let text = media_text(b, md);
-            let tw = if text.is_empty() { 0.0 } else { b.text_w(text).min(s.media_width as f32) + ICON_GAP };
+            let tw = if text.is_empty() { 0.0 } else { b.p.layout_job(media_job(b, md, b.fg())).size().x.min(s.media_width as f32) + ICON_GAP };
             (PAD * 2.0 + media_lead(b) + tw + if media_viz(b) { VIZ_W + ICON_GAP } else { 0.0 } + if s.media_controls { MEDIA_SKIP * 2.0 + ICON_GAP } else { 0.0 }, tw > 0.0)
         }
         "system" => (b.text_w(system_text(b.m.status, false)) + PAD * 2.0 + ICON + ICON_GAP, false),
@@ -366,7 +367,7 @@ fn media_text(b: &Bar, md: &crate::sys::Media) -> String {
 
 /// How wide the item's picture or symbol is.
 fn media_lead(b: &Bar) -> f32 {
-    if b.cover.is_some() { COVER } else { MEDIA_ICON }
+    if b.cover.is_some() || b.player_icon.is_some() { COVER } else { MEDIA_ICON }
 }
 
 /// Whether the bars show: turned on, and this computer can listen.
@@ -415,7 +416,7 @@ fn media_item(ui: &mut egui::Ui, b: &mut Bar, r: Rect, id: &str) {
             }
             glyph::skip(&p, br.center(), k == 0, if sr.hovered() { b.v.strong_text_color() } else { fg });
             if sr.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
-                b.acts.push(Act::Media(cmd));
+                b.acts.push(Act::Media(if k == 0 { crate::mpris::Cmd::Next } else { crate::mpris::Cmd::Previous }));
             }
         }
         right -= ICON_GAP;
@@ -426,47 +427,139 @@ fn media_item(ui: &mut egui::Ui, b: &mut Bar, r: Rect, id: &str) {
         viz_bars(&p, vr, &levels, if md.playing { accent } else { b.weak() });
         right -= VIZ_W + ICON_GAP;
     }
-    match &b.cover {
-        Some(t) => {
-            let cr = Rect::from_center_size(Pos2::new(x + COVER / 2.0, cy), Vec2::splat(COVER.min(b.cell)));
-            rounded_image(&p, t, cr, 4.0, if md.playing { Color32::WHITE } else { Color32::from_gray(120) });
-            if !md.playing {
-                glyph::play(&p, cr.center(), false, Color32::WHITE);
+    let progress = s.media_progress && b.m.status.media_clock.len > 0.0;
+    // With the progress line under it, the row sits a point higher.
+    let row = if progress { cy - 1.0 } else { cy };
+    let lead_r = Rect::from_center_size(Pos2::new(x + media_lead(b) / 2.0, row), Vec2::splat(media_lead(b).min(b.cell)));
+    media_lead_draw(b, &p, lead_r, &md, accent);
+    x = lead_r.right();
+    let text = media_text(b, &md);
+    let room = right - x - ICON_GAP;
+    if !text.is_empty() && room > 12.0 {
+        let job = media_job(b, &md, fg);
+        let full = p.layout_job(job.clone());
+        let tr = Rect::from_min_max(Pos2::new(x + ICON_GAP, r.top()), Pos2::new(right, r.bottom()));
+        if full.size().x > room && resp.hovered() {
+            // Too long to show whole: while pointed at, it runs past, the start coming round again.
+            let gap = 36.0;
+            let span = full.size().x + gap;
+            let t = ui.input(|i| i.time) as f32;
+            let off = (t * 32.0) % span;
+            let clip = p.with_clip_rect(tr.intersect(p.clip_rect()));
+            for k in [0.0, 1.0] {
+                clip.galley(Pos2::new(tr.left() - off + k * span, row - full.size().y / 2.0), full.clone(), fg);
             }
-            x += COVER;
-        }
-        None => {
-            glyph::play(&p, Pos2::new(x + MEDIA_ICON / 2.0, cy), !md.playing, accent);
-            x += MEDIA_ICON;
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        } else {
+            let mut job = job;
+            job.wrap = egui::text::TextWrapping { max_width: room.max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+            let g = p.layout_job(job);
+            p.galley(Pos2::new(tr.left(), row - g.size().y / 2.0), g, fg);
         }
     }
-    let text = media_text(b, &md);
-    if !text.is_empty() && right - x - ICON_GAP > 12.0 {
-        let g = one_line(&p, &text, ui_font(12.5), fg, right - x - ICON_GAP);
-        p.galley(Pos2::new(x + ICON_GAP, cy - g.size().y / 2.0), g, fg);
+    if progress {
+        let y = (row + b.cell.min(24.0) / 2.0 + 1.5).min(r.bottom() - 2.0);
+        let line = Rect::from_min_max(Pos2::new(r.left() + PAD, y - 1.0), Pos2::new(r.right() - PAD, y + 1.0));
+        let part = b.m.status.media_clock.part(std::time::Instant::now());
+        p.rect_filled(line, 1.0, mix(b.v.panel_fill, fg, 0.16));
+        p.rect_filled(Rect::from_min_max(line.min, Pos2::new(line.left() + line.width() * part, line.bottom())), 1.0, if md.playing { accent } else { b.weak() });
     }
     media_clicks(ui, b, r, &resp, &md);
 }
 
-/// What a click, a middle click and a scroll do on the Now Playing item.
+/// The item's picture: the cover, else its player's icon, else the play symbol. Paused, the
+/// picture dims under a play symbol.
+fn media_lead_draw(b: &Bar, p: &egui::Painter, r: Rect, md: &crate::sys::Media, accent: Color32) {
+    let tex = b.cover.as_ref().or(b.player_icon.as_ref());
+    let Some(t) = tex else {
+        glyph::play(p, r.center(), !md.playing, accent);
+        return;
+    };
+    let art = b.cover.is_some();
+    let radius = if rivet_look::theme::square() { 0.0 } else { rivet_look::theme::r_xs() as f32 + 1.0 };
+    let tint = if md.playing { Color32::WHITE } else { Color32::from_gray(110) };
+    if art {
+        rounded_image(p, t, r, radius, tint);
+        if rivet_look::theme::retro() {
+            p.rect_stroke(r, radius, egui::Stroke::new(1.0, rivet_look::theme::retro_frame(&b.v)), egui::StrokeKind::Inside);
+        }
+    } else {
+        p.image(t.id(), r.shrink(1.0), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
+    }
+    if !md.playing {
+        p.circle_filled(r.center(), 7.0, Color32::from_black_alpha(140));
+        glyph::play(p, r.center() + Vec2::new(0.5, 0.0), true, Color32::WHITE);
+    }
+}
+
+/// The item's line: the title, then the artist in a quieter color (as the setting orders them).
+fn media_job(b: &Bar, md: &crate::sys::Media, fg: Color32) -> egui::text::LayoutJob {
+    let weak = mix(b.v.panel_fill, fg, 0.62);
+    let fmt = |c: Color32| egui::TextFormat { font_id: ui_font(12.5), color: c, ..Default::default() };
+    let mut job = egui::text::LayoutJob::default();
+    let by = if md.artist.is_empty() { md.site.as_str() } else { md.artist.as_str() };
+    let parts: Vec<(&str, Color32)> = match b.m.s.media_text {
+        MediaText::None => Vec::new(),
+        MediaText::Title => vec![(md.title.as_str(), fg)],
+        MediaText::TitleArtist => vec![(md.title.as_str(), fg), (by, weak)],
+        MediaText::ArtistTitle => vec![(by, weak), (md.title.as_str(), fg)],
+    };
+    let parts: Vec<_> = parts.into_iter().filter(|p| !p.0.trim().is_empty()).collect();
+    for (k, (t, c)) in parts.iter().enumerate() {
+        if k > 0 {
+            job.append("  ·  ", 0.0, fmt(weak));
+        }
+        job.append(&t.replace('\n', " "), 0.0, fmt(*c));
+    }
+    job
+}
+
+/// What a click, a middle click, a right click and a scroll do on the Now Playing item.
 fn media_clicks(ui: &egui::Ui, b: &mut Bar, r: Rect, resp: &egui::Response, md: &crate::sys::Media) {
+    use crate::config::MediaWheel;
+    use crate::mpris::Cmd;
     let s = b.m.s;
-    if s.media_scroll && resp.hovered() {
+    if resp.hovered() {
         let dy = wheel(ui);
         if dy.abs() > 0.5 {
-            b.acts.push(Act::Media(if dy > 0.0 { "previous" } else { "next" }));
+            let up = dy > 0.0;
+            let cmd = match s.media_wheel {
+                MediaWheel::Volume => Some(Cmd::VolumeBy(if up { 0.05 } else { -0.05 })),
+                MediaWheel::Seek if md.can_seek => Some(Cmd::SeekBy(if up { 5.0 } else { -5.0 })),
+                MediaWheel::Track => Some(if up { Cmd::Previous } else { Cmd::Next }),
+                _ => None,
+            };
+            if let Some(c) = cmd {
+                b.acts.push(Act::Media(c));
+            }
         }
     }
-    let toggle = if md.playing { "pause" } else { "play" };
-    let line = MediaText::TitleArtist.of(&md.title, &md.artist);
-    let tip = if s.media_click_plays { format!("{line} · {} · click to {toggle}", md.player) } else { format!("{line} · {} · middle-click to {toggle}", md.player) };
+    let players = &b.m.status.players;
     if resp.middle_clicked() || (s.media_click_plays && resp.clicked()) {
-        b.acts.push(Act::Media("play-pause"));
+        b.acts.push(Act::Media(Cmd::PlayPause));
     } else if resp.clicked() {
         let a = b.popup(PopupKind::Media, b.at(r));
         b.acts.push(a);
+    } else if resp.secondary_clicked()
+        && players.len() > 1
+        && let Some(next) = players.iter().position(|p| p.bus == md.bus).map(|i| &players[(i + 1) % players.len()])
+    {
+        b.acts.push(Act::Media(Cmd::Pick(next.bus.clone())));
     }
-    resp.clone().on_hover_text(tip);
+    let v = b.v.clone();
+    let more = players.len() > 1;
+    resp.clone().on_hover_ui(|ui| {
+        ui.set_max_width(320.0);
+        ui.label(egui::RichText::new(if md.title.is_empty() { "Playing" } else { md.title.as_str() }).font(ui_font(13.0)).color(v.strong_text_color()));
+        let by = [md.artist.as_str(), md.album.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ·  ");
+        if !by.is_empty() {
+            ui.label(egui::RichText::new(by).font(ui_font(12.0)));
+        }
+        ui.label(egui::RichText::new(&md.player).font(ui_font(11.5)).color(v.weak_text_color()));
+        if more {
+            ui.label(egui::RichText::new("Right-click for the next player").font(ui_font(11.5)).color(v.weak_text_color()));
+        }
+    });
 }
 
 /// The system item's text, across a panel or down a side one (where only the processor fits).
@@ -618,12 +711,14 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let launcher = if cfg.has("launcher") { kit.launcher_icon(ui.ctx(), m.s, LAUNCHER_ICON) } else { None };
         let rivet = if cfg.has("app-menu") { kit.rivet_icon(ui.ctx(), m.s, RIVET_ICON) } else { None };
         let dock = if cfg.has("dock") { crate::dock_ui::icons(kit, ui.ctx(), m) } else { Vec::new() };
-        let cover = m.status.media.as_ref().filter(|md| m.s.media_art && cfg.has("media") && !md.art.is_empty()).and_then(|md| kit.named_icon(ui.ctx(), &md.art, COVER));
+        let shows = m.status.media.as_ref().filter(|_| m.s.media_art && cfg.has("media"));
+        let cover = shows.and_then(|md| kit.cover(ui.ctx(), &md.art)).map(|c| c.tex);
+        let player_icon = shows.filter(|_| cover.is_none()).and_then(|md| kit.player_icon(ui.ctx(), m.apps, &md.app, COVER));
         let plug_icons = m.extra.plugins.iter().filter(|(id, it)| !it.icon.is_empty() && cfg.has(&format!("plugin:{id}"))).map(|(id, it)| (id.clone(), if m.s.plugin_icon(id) == crate::config::TrayColor::Own { kit.named_icon(ui.ctx(), &it.icon, ICON) } else { kit.named_mask(ui.ctx(), &it.icon, ICON) })).collect();
         let roles = style::Roles::new(&kit.look, m.s);
         let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
         let halo = 1.0 - look.opacity / style::OPACITY_MIN;
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
+        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, player_icon, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
         let need = layout(ui, &mut b, &cfg, bar).ceil();
         acts.append(&mut b.acts);
         // A Fit panel as long as its items: measured here, placed by whoever runs the panels.
@@ -1783,10 +1878,7 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
         "media" => {
             let Some(md) = shown_media(b).cloned() else { return true };
             let resp = b.button(ui, r, id);
-            match &b.cover {
-                Some(t) => rounded_image(&p, t, Rect::from_center_size(c, Vec2::splat(COVER)), 4.0, if md.playing { Color32::WHITE } else { Color32::from_gray(120) }),
-                None => glyph::play(&p, c, !md.playing, accent),
-            }
+            media_lead_draw(b, &p, Rect::from_center_size(c, Vec2::splat(media_lead(b))), &md, accent);
             media_clicks(ui, b, r, &resp, &md);
         }
         "system" => {

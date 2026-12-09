@@ -383,7 +383,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                         _ => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::skip(p, c, k == 2, col)),
                     };
                     if clicked {
-                        acts.push(Act::Media(cmd));
+                        acts.push(Act::Media([crate::mpris::Cmd::Previous, crate::mpris::Cmd::PlayPause, crate::mpris::Cmd::Next][k].clone()));
                     }
                 }
             }

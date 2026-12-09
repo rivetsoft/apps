@@ -6,7 +6,8 @@
 //! RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
 //! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
-//! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style)
+//! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style); RIVET_SHELL_POPUP=media with
+//! RIVET_SHELL_PLAYERS=2 (a second player) and RIVET_SHELL_PAUSED=1
 //! (what volume, brightness and battery show); RIVET_SHELL_POPUP=ai also puts
 //! the AI item on the panel (RIVET_SHELL_AI_PINS=claude:5-hour,codex:Weekly pins limits).
 
@@ -102,8 +103,34 @@ pub fn demo_status() -> Status {
         volume: Some((45, false)),
         mic: Some((80, false)),
         brightness: Some(70),
-        media: Some(Media { player: "Music".into(), title: "Low Tide".into(), artist: "The Harbor Lights".into(), playing: true, album: "Shorelines".into(), art: std::env::var("RIVET_SHELL_COVER").unwrap_or_default() }),
+        media: Some(Media {
+            player: "Rivet Cinema".into(),
+            title: "Low Tide".into(),
+            artist: "The Harbor Lights".into(),
+            playing: std::env::var("RIVET_SHELL_PAUSED").is_err(),
+            album: "Shorelines".into(),
+            art: std::env::var("RIVET_SHELL_COVER").unwrap_or_default(),
+            bus: "org.mpris.MediaPlayer2.rivet_cinema".into(),
+            app: "rivet-cinema".into(),
+            can_prev: true,
+            can_next: true,
+            can_seek: true,
+            shuffle: Some(false),
+            repeat: Some(crate::mpris::Repeat::All),
+            volume: Some(70),
+            ..Default::default()
+        }),
         media_pos: (87, 241),
+        media_clock: crate::mpris::Clock { at: 87.0, len: 241.0, rate: 1.0, since: None },
+        // RIVET_SHELL_PLAYERS=2: a second player (a browser tab) to switch to.
+        players: {
+            let tab = |bus: &str, name: &str, app: &str, title: &str, playing| crate::sys::PlayerTab { bus: bus.into(), name: name.into(), app: app.into(), title: title.into(), playing };
+            let mut v = vec![tab("org.mpris.MediaPlayer2.rivet_cinema", "Rivet Cinema", "rivet-cinema", "Low Tide", true)];
+            if std::env::var("RIVET_SHELL_PLAYERS").is_ok_and(|n| n != "1") {
+                v.push(tab("org.mpris.MediaPlayer2.firefox.instance_1_7", "youtube.com", "firefox", "Lighthouse keeping, explained", false));
+            }
+            v
+        },
         net: Net::Wifi("Home".into()),
         wifi_on: Some(true),
         bluetooth: Some(false),
@@ -271,11 +298,11 @@ impl ShotApp {
             s.launch_rows = it.next().and_then(|n| n.parse().ok()).unwrap_or(0);
             s.launch_cols = it.next().and_then(|n| n.parse().ok()).unwrap_or(0);
         }
-        // RIVET_SHELL_MEDIA=viz,controls,artist-title,nocover: the Now Playing item's options
-        // (on the first panel, added when it isn't there). RIVET_SHELL_COVER=file is its cover.
+        // RIVET_SHELL_MEDIA=viz,controls,artist-title,nocover,noprogress: the Now Playing item's
+        // options (on the first panel, added when it isn't there). RIVET_SHELL_COVER=file is its cover.
         if let Ok(m) = std::env::var("RIVET_SHELL_MEDIA") {
             let has = |w: &str| m.split(',').any(|x| x == w);
-            (s.media_viz, s.media_controls, s.media_art) = (has("viz"), has("controls"), !has("nocover"));
+            (s.media_viz, s.media_controls, s.media_art, s.media_progress) = (has("viz"), has("controls"), !has("nocover"), !has("noprogress"));
             if let Some(t) = crate::config::MediaText::ALL.into_iter().find(|t| has(t.name())) {
                 s.media_text = t;
             }
