@@ -5,6 +5,8 @@ commits as the code. Each page is one plain Markdown file, so it can also be cop
 GitHub wiki; links into the code (`../…`) would then need to become full GitHub links.
 
 [Rivet Apps](../README.md) is the front page: the apps, their status, and how to install them.
+[How the Rivet apps fit together](ecosystem.md) explains how they share code, files and messages,
+and names the crate behind each part of an app's window.
 
 ## Building and releasing
 
