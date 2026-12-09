@@ -1,0 +1,330 @@
+# How the Rivet apps fit together
+
+Rivet is a set of separate programs: a compositor (Softcore), a desktop shell (Rivet Shell),
+about twenty apps, and Rivet Manager, which installs them. Each one is built and released on its
+own, and each one works without the others. They still look and behave like one system.
+
+That comes from sharing, and they share in three ways:
+
+1. **Code.** The apps are built from the same crates. The look, the toolbar, Preferences and the
+   settings file come from one place, so they look the same.
+2. **Files on disk.** They read the same plain files: the desktop's colors, calendars, contacts,
+   bookmarks, saved connections. One program writes a file and the others follow it.
+3. **Programs talking.** They talk through standard desktop channels: D-Bus, the portal, the
+   shell's plugin protocol, `softcore msg`.
+
+This page covers each of the three. It then names every part of an app's window and the crate
+that draws it, and ends with where this is heading. [AGENTS.md](../AGENTS.md) has the
+contributor's version with every path; [Shared crates](shared-crates.md) is the history of how
+the code moved into crates.
+
+- [Three ways the apps share](#three-ways-the-apps-share)
+  - [1. Code: the crates](#1-code-the-crates)
+  - [2. Files on disk](#2-files-on-disk)
+  - [3. Programs talking](#3-programs-talking)
+- [Anatomy of a Rivet app window](#anatomy-of-a-rivet-app-window)
+- [What every app is expected to share](#what-every-app-is-expected-to-share)
+- [Target state](#target-state)
+
+## Three ways the apps share
+
+Each way has a different reach when it changes:
+
+- **A crate change** rebuilds every app that uses the crate.
+- **A file format change** reaches programs that are already running.
+- **A change between two programs** needs both ends updated, because a person may run an old
+  version of one with a new version of the other.
+
+### 1. Code: the crates
+
+No app depends on another app. Apps depend only on crates in `crates/`.
+
+At the bottom is `rivet-xdg`, desktop plumbing with no interface: folders, file types, launching,
+the trash, the keyring, notifications and the settings file. On top of it sit three crates every
+windowed app uses:
+- `rivet-look`: the look itself.
+- `rivet-kit`: starting the window, and screenshots drawn in memory.
+- `rivet-menu`: menus written once.
+
+```mermaid
+flowchart BT
+  mem["rivet-mem<br/>allocator, caches"]
+  xdg["rivet-xdg<br/>folders, file types, launching,<br/>trash, keyring, notify, settings file"]
+  look["rivet-look<br/>colors, theme, fonts, icons,<br/>toolbar, tabs, search, status,<br/>prefs, windows, widgets"]
+  kit["rivet-kit<br/>window start, screenshots,<br/>software painter, drops"]
+  menu["rivet-menu<br/>menus written once,<br/>drawn or exported"]
+  mem --> xdg
+  mem --> kit
+  xdg --> look
+  mem --> look
+  apps["Every app with a window<br/>Files, Edit, Terminal, Notes, FTP, Manager,<br/>Mail, Calendar, Contacts, Bookmarks, Riveting, Recap,<br/>Snip, Vice, Cinema, Color, Long Shot, Reader, Greeter"]
+  shell["Rivet Shell"]
+  softcore["Softcore"]
+  look --> apps
+  kit --> apps
+  menu --> apps
+  look --> shell
+  kit --> shell
+  menu --> shell
+  look --> softcore
+  kit --> softcore
+```
+
+Each feature crate holds one subject with no interface, so two apps, or an app and the server,
+can share it:
+
+```mermaid
+flowchart LR
+  subgraph People["People and time"]
+    cal[rivet-cal]
+    card[rivet-card]
+    accounts[rivet-accounts]
+    mailbox[rivet-mailbox]
+  end
+  subgraph Media["Media and documents"]
+    media[rivet-media]
+    doc[rivet-doc]
+    archive[rivet-archive]
+    capture[rivet-capture]
+    transcribe[rivet-transcribe]
+  end
+  subgraph Text["Text and terminals"]
+    term[rivet-term]
+    git[rivet-git]
+    md[rivet-md]
+    merge[rivet-merge]
+    conn[rivet-connections]
+  end
+  subgraph Rivets["Rivets and the cloud"]
+    team[rivet-team]
+    engine[rivet-engine]
+    computer[rivet-computer]
+    integ[rivet-integrations]
+    cloudc[rivet-cloud-client]
+    marks[rivet-marks]
+    usage[rivet-usage]
+  end
+  lock[rivet-lockscreen]
+  install[rivet-install]
+
+  cal --> Calendar & Recap & Cloud[Rivet Cloud]
+  card --> Contacts & Mail & Calendar
+  accounts --> cal & card & mailbox & integ
+  mailbox --> Mail
+  media --> Files & FTP & LongShot[Long Shot] & Cinema & Shell[Rivet Shell] & Riveting
+  doc --> Reader
+  archive --> Files & Vice & doc
+  capture --> Recap
+  transcribe --> Recap
+  term --> Terminal & Riveting
+  git --> Edit
+  md --> Notes & Mail & Cloud
+  merge --> Notes & Cloud
+  conn --> FTP
+  team --> Riveting & Notes & Cloud
+  engine --> team & Cloud
+  computer --> team & Riveting & Cloud
+  integ --> Riveting & Cloud
+  cloudc --> Notes & Edit & Terminal & Bookmarks & Calendar & Riveting & Manager
+  marks --> Bookmarks & Cloud
+  usage --> Shell & Riveting
+  lock --> Shell & Greeter
+  install --> Manager & rivetctl
+```
+
+The rule that keeps this healthy: **before writing something an app needs, look in the crates;
+before adding to one app something a second app will want, put it in a crate.** The modules of
+`rivet-look` are listed in [AGENTS.md](../AGENTS.md#1-code-through-the-crates).
+
+### 2. Files on disk
+
+Every file the apps share is plain text that a person can read and edit. Each file has one owner:
+the crate or program that knows its format. Anyone else reads it through that owner's code.
+
+```mermaid
+flowchart LR
+  wall["Wallpaper chosen<br/>in Rivet Shell"] --> matugen
+  matugen["matugen or another<br/>theme generator"] --> colors["~/.config/rivet/colors.css<br/>and the GTK color files"]
+  colors -->|"read every 2 s<br/>by rivet-look::palette"| allapps["Every app, the shell,<br/>Softcore"]
+  colors -->|"rivet-look::qt"| qt["Qt apps through qt6ct, qt5ct"]
+
+  settings["~/.config/rivet-APP/settings<br/>key=value, one per app"] --> app["That app"]
+
+  calfiles["~/.local/share/rivet-calendar<br/>one .ics per event"] -->|rivet-cal| calapp["Calendar, its shell plugin,<br/>Recap, Rivet Cloud"]
+  vcf["~/.local/share/rivet-contacts<br/>one .vcf per contact"] -->|rivet-card| cards["Contacts, Mail, Calendar"]
+  bm["~/.local/share/rivet-bookmarks/bookmarks"] --> bmapp["Bookmarks window, start page,<br/>shell plugin"]
+  ftpconn["~/.config/rivet-ftp/connections.conf"] -->|rivet-connections| ftp["FTP window and command line,<br/>plain ssh through ssh config"]
+  xdgfiles["gtk-3.0/bookmarks, mimeapps.list,<br/>user-dirs, .desktop files"] -->|rivet-xdg| everyone["Every Rivet app,<br/>and other desktops' apps"]
+  vdir["vdirsyncer, khal, khard"] <--> calfiles
+  vdir <--> vcf
+```
+
+The colors are what make "one system" visible. Two seconds after the wallpaper changes, every
+running Rivet app has recolored itself, with no restart. The rest of the files let two programs
+work on the same things: the Calendar window and its panel plugin, or Contacts and Mail's
+address suggestions. Because the folders use the vdir layout, tools outside Rivet (vdirsyncer,
+khal, khard) can share them too.
+
+An app's own settings file is its own. Unknown keys are kept, so a file written by a newer
+version still loads in an older one.
+
+### 3. Programs talking
+
+When two programs need to talk, they use a standard desktop channel wherever one exists. Rivet
+adds only two private channels: the shell's plugin protocol and its `msg` socket.
+
+```mermaid
+flowchart TB
+  subgraph Apps
+    notes["rivet-notes shell-plugin<br/>(and ftp, edit, calendar, color,<br/>mail, bookmarks, contacts)"]
+    anyapp["Any app"]
+    menuapp["App using rivet-menu"]
+    tray["Manager, Recap: tray icon"]
+    player["Cinema or any player"]
+    files["Rivet Files"]
+  end
+  subgraph Shell["Rivet Shell"]
+    plugins["plugins.rs<br/>panel items, menus, @launcher words"]
+    notif["Notification cards"]
+    trayhost["Tray"]
+    appmenu["App Menu item"]
+    media["Now Playing"]
+    ipc["msg socket"]
+    settings["Settings window<br/>(rivet-shell settings)"]
+  end
+  compositor["Softcore"]
+  portal["xdg-desktop-portal"]
+
+  notes <-->|"JSON lines on stdin and stdout"| plugins
+  anyapp -->|"D-Bus: org.freedesktop.Notifications"| notif
+  tray -->|"D-Bus: StatusNotifierItem"| trayhost
+  menuapp -->|"D-Bus: com.canonical.dbusmenu,<br/>AppMenu.Registrar"| appmenu
+  player -->|"MPRIS"| media
+  settings -->|"saves, then tells"| ipc
+  keys["Compositor key bindings,<br/>plugins' run"] -->|"rivet-shell msg COMMAND"| ipc
+  Shell -->|"softcore msg, softcore settings"| compositor
+  anyapp -->|"FileChooser"| portal
+  portal -->|"backend"| files
+  portal -->|"ScreenCast, Screenshot backend"| compositor
+```
+
+- **Shell plugins.** An app joins the shell through a plugin whose program is the app itself,
+  for example `rivet-notes shell-plugin`. The plugin stays running and speaks JSON lines. The
+  shell shows what it says (a panel item, a menu, launcher entries under `@notes`) and tells it
+  what was chosen, and the app then opens its own window. The API is in
+  [PLUGINS.md](../apps/rivet-shell/PLUGINS.md).
+- **D-Bus, the standard way:**
+  - **Notifications:** the shell serves `org.freedesktop.Notifications`, so any app's
+    notifications show.
+  - **The tray:** `rivet_xdg::tray` shows a tray icon in any tray.
+  - **The App Menu:** apps written with `rivet-menu` export their menus over
+    `com.canonical.dbusmenu` to the shell's App Menu item.
+  - **Media:** players reach Now Playing through MPRIS.
+- **The portal.** Every app opens and saves through xdg-desktop-portal (`rivet_look::chooser`).
+  Rivet Files can be the portal's file chooser for the whole desktop, and Softcore is its backend
+  for screen sharing and screenshots.
+- **Softcore.** The shell asks `softcore msg` about workspaces and windows, as it asks `niri msg`
+  on niri. The shell's Settings draws Softcore's page from `softcore settings describe`, so
+  Softcore owns its own settings file.
+- **Rivet Cloud.** Apps that sync reach the person's own server over HTTPS through
+  `rivet-cloud-client`. No app needs it.
+
+When one of the other programs is missing, the feature that needs it stays out of the way
+without an error. An app with no shell, or the shell with none of the apps, still works.
+
+## Anatomy of a Rivet app window
+
+![A Rivet app window and its Preferences, each part numbered with the crate that draws it](screenshots/app-anatomy.png)
+
+Every Rivet app is built from the same parts, top to bottom. The table names the crate and
+module behind each part, and which apps still draw it themselves (December 2026).
+
+| # | Part | Drawn by | Still drawn by the app itself |
+|---|---|---|---|
+| 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn in the window or exported to the panel's App Menu | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
+| 2 | **Toolbar** | `rivet_look::toolbar`: `frame`, `icon_button`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
+| 3 | **Location and search** | `toolbar::location_frame` and `crumb`; `search::SearchBox` | Files, Notes, Edit, Terminal, Vice and Reader have their own search fields |
+| 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row`, `empty` | Most apps (this module is new) |
+| 5 | **Content** | The app's own view, colored by `rivet_look::theme`. The selected row is `theme::paint_selected` | Rows and selection are drawn in five different styles today |
+| 6 | **Status bar** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button. Rivet Cloud's `sync_status` sits at its end | Files, Edit, Notes, FTP, Contacts, Riveting, Snip, Vice, Color |
+| 7 | **Preferences sidebar** | `rivet_look::prefs::show`: pages, groups, search from seven pages | Shell's Settings keeps a hand copy |
+| 8 | **Page title** | `prefs::Tab::about`: the page's title and one-line subtitle | |
+| 9 | **Cards** | `prefs::card`, `prefs::grid`, `prefs::keys`; Appearance is `prefs::appearance` | Most apps copy the card and the Appearance page |
+| 10 | **In-app windows** | `rivet_look::windows::show_bare` / `show`: drag, resize, Esc closes | |
+| | **Under all of it** | `rivet_look::live`, `palette`, `theme`: the desktop's colors, light or dark, the accent, corner radii. `fonts`, `icons`, `builtin_icons`. `rivet_xdg::settings`: the settings file. `rivet_kit::app::run`: the window and `--screenshot` | Vice, Cinema, Reader and Color pick their own accent |
+
+Inside the content, an app shares a few more things:
+- **Lists:** rows, selection, empty states.
+- **Asking and telling:** dialogs, toasts with Undo, progress.
+- **Moving between things:** tabs (`rivet_look::tabs`), the quick panel (`rivet_look::quick`),
+  right-click menus.
+- **Bringing things in:** drops (`rivet_kit::wldrop`), the file picker (`rivet_look::chooser`).
+
+What each app keeps for itself is its content: Files' views, Edit's editor, Calendar's grid,
+Mail's reading pane, Cinema's video.
+
+## What every app is expected to share
+
+| Part | Comes from | Status |
+|---|---|---|
+| Colors, light or dark, accent, style (Modern or Retro), text size | `rivet_look::live`, `prefs::appearance` | Shared, but the Appearance page is copied in ten apps |
+| Window start and `--screenshot` | `rivet_kit::app::run`, `rivet_kit::headless` | Shared |
+| Settings file | `rivet_xdg::settings` | Each app has its own parser today |
+| Toolbar, tabs, search, status bar | `rivet_look::{toolbar, tabs, search, status}` | Partly adopted |
+| Preferences, About, Keyboard | `rivet_look::prefs` (`show`, `card`, `about`, `keys`) | Six apps have no Preferences window yet |
+| Menus and the App Menu | `rivet_menu` | Files, Edit, Notes, Terminal and FTP |
+| File picker | `rivet_look::chooser` | Nearly everywhere |
+| Copy and paste, right-click on text | `rivet_look::clip` | Shared |
+| Crash notes | `rivet_xdg::crash`, `rivet_look::crash` | Half the apps |
+| Rivet Cloud status | `rivet_cloud_client::ui::{sync_status, page}` | Every app that syncs |
+| Words | the `rivet-copy` skill, checked by `rivet-dev check-app` | Checked for new apps |
+
+## Target state
+
+This is the target after the standardization waves (December 2026). Each item names where the
+shared piece lives. When a wave lands, its line gets ticked here, so this list always says what
+is true.
+
+**Look.** The first nine items are for every app with a window:
+- [ ] **Rows:** one selected-row style and one hover, through `rivet_look::sidebar::row` and
+  `rivet_look::list` (rows, two-line rows, sortable headers, disclosure). Row heights: 28 in
+  lists, 32 in sidebars, 52 for two-line rows.
+- [ ] **Sidebars:** two widths, one for navigation and one for trees and two-line rows.
+- [ ] **Toolbar:** one height, from `rivet_look::toolbar`, with painted icons from
+  `rivet_look::glyphs`.
+- [ ] **Empty states:** `sidebar::empty` inside panes, and one page-level empty state with one
+  action.
+- [ ] **Dialogs:** `rivet_look::dialog`, with buttons named for the action. A destructive ask
+  shows an outlined danger button and "Keep It", and Return never confirms it.
+- [ ] **Toasts and Undo:** `rivet_look::status`, with a floating `status::toast` for apps
+  without a status bar.
+- [ ] **Search:** `search::SearchBox` for every search and filter field.
+- [ ] **Progress:** one progress bar and one spinner size, from `rivet_look::widgets`.
+- [ ] **Accent:** every app follows the person's accent and the desktop's colors; none picks
+  its own.
+- [ ] **Shell Settings:** drawn with `rivet_look::prefs`, so it and every app's Preferences
+  share one sidebar, card, switch and search.
+
+**Behavior.** For every app:
+- [ ] **Settings:** `rivet_xdg::settings`, so no app loses a key a newer version wrote.
+- [ ] **Preferences:** a Preferences window with Appearance, Keyboard and About pages.
+- [ ] **Menus:** written in `rivet_menu`, so they show in the panel's App Menu.
+- [ ] **Crash notes:** installed, and the notice shown once after a crash.
+- [ ] **Drops:** files come in through `rivet_kit::wldrop`, so drops work on Wayland.
+- [ ] **Single instance:** apps opened from links or the panel (Mail, Calendar, Contacts,
+  Notes, Edit) hand the request to the window already open, through `rivet_xdg::instance`.
+- [ ] **Small helpers:** `human_size`, paths shown from home, avatars and the on-color are
+  written once.
+- [ ] **Screenshots:** every app's README picture is drawn in the person's chosen palette, so
+  the pictures look like one product.
+
+**Staying each app's own:**
+- **Content:** Files' file views (until a `FileSource` lets FTP and Vice share them), Edit's
+  editor, Terminal's terminal, Notes' live Markdown, Calendar's grids, Mail's reading pane,
+  Riveting's chat, Cinema's video, Snip's canvas, Color's loupe.
+- **The desktop's surfaces:** the shell's panel and popups, and Softcore's title bars. They take
+  the shared colors, glyphs and contrast, and keep their own layout.
+
+`utilities/rivet-dev check-app` enforces this: it lists what in an app draws its own color,
+corner, font, Preferences or menus. Older apps are listed until their wave lands, and a new app
+must come out clean.

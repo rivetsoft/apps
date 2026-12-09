@@ -1,5 +1,11 @@
 # Sharing Rivet's core with a second app
 
+This page is the history: the November 2026 plan for moving Rivet Files' code into crates, and
+what came of it. For how the apps share today, and the plan from here, see
+[How the Rivet apps fit together](ecosystem.md). Two things here are out of date. `rivet-widgets`
+was never made: its pieces went into `rivet-look` instead (`toolbar`, `tabs`, `search`, `status`,
+`quick`, `windows`). And the settings store went into `rivet-xdg` (`settings`), not `rivet-kit`.
+
 A plan for building Rivet FTP, a dual-pane file-transfer app (FTP, FTPS, SFTP), on the same
 core as Rivet. It is based on how Rivet's ~23,000 lines depend on each other (November 2026).
 
