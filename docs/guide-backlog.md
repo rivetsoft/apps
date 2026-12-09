@@ -580,6 +580,7 @@ others). Without one, suggestions come from the words in the file.
 From `gui/prefs.rs`, Preferences, Editor, Vim keys: Normal, Insert and Visual modes, with counts,
 motions, text objects, the `.` repeat, search, and `:w`, `:q` and `:s`. The status bar shows the
 mode, and the Keyboard page lists them all.
+
 ## Rivet Files
 
 ### Sidebar: Host system files (Flatpak)

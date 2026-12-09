@@ -1242,8 +1242,7 @@ impl EditApp {
 fn three(ctx: &egui::Context, title: &str, line: &str, labels: [&str; 3]) -> Option<usize> {
     let ret = rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
     let mut hit = ret.then_some(0);
-    let shown = egui::Modal::new(egui::Id::unique("edit-three")).frame(dialog::frame(ctx)).show(ctx, |ui| {
-        // check-app: allow (three answers; dialog::confirm has two)
+    let shown = egui::Modal::new(egui::Id::unique("edit-three")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (three answers; dialog::confirm has two)
         ui.set_width(dialog::WIDTH);
         let v = ui.visuals().clone();
         ui.label(egui::RichText::new(title).heading().color(v.strong_text_color()));

@@ -487,8 +487,7 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
 }
 
 /// A small drawn icon for a property type.
-fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) {
-    // check-app: allow (property types: rivet_look::glyphs has no text, number, date or list glyphs)
+fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) { // check-app: allow (property types: rivet_look::glyphs has no text, number, date or list glyphs)
     let s = Stroke::new(1.3, col);
     let tex = |p: &egui::Painter, tex: &Option<egui::TextureHandle>, fallback: &str| match tex {
         Some(tx) => rivet_look::theme::paint_tex(p, tx, r, col),

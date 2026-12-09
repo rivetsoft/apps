@@ -1657,8 +1657,7 @@ impl TermApp {
 
 /// A small drawing of a layout for its button, or of a pane split in two (None) for New Pane.
 /// The shared glyphs have no pictures of pane layouts.
-fn layout_glyph(p: &egui::Painter, c: Pos2, l: Option<Layout>, col: Color32) {
-    // check-app: allow (pane layouts are Terminal's own; rivet_look::glyphs has none)
+fn layout_glyph(p: &egui::Painter, c: Pos2, l: Option<Layout>, col: Color32) { // check-app: allow (pane layouts are Terminal's own; rivet_look::glyphs has none)
     let b = Rect::from_center_size(c, Vec2::new(16.0, 13.0));
     let s = Stroke::new(rivet_look::glyphs::weight(rivet_look::glyphs::SIZE), col);
     p.rect_stroke(b, r_xs(), s, egui::StrokeKind::Inside);

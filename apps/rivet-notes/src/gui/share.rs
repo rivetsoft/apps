@@ -117,8 +117,7 @@ impl SharePanel {
         let mut open = true;
         let frame = rivet_look::dialog::frame(ctx);
         let now = ctx.input(|i| i.time);
-        egui::Modal::new(egui::Id::unique("notes-share")).frame(frame).show(ctx, |ui| {
-            // check-app: allow (a panel with a switch and a link, not a question; in dialog::frame)
+        egui::Modal::new(egui::Id::unique("notes-share")).frame(frame).show(ctx, |ui| { // check-app: allow (a panel with a switch and a link, not a question; in dialog::frame)
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();

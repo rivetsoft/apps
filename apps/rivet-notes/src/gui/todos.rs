@@ -99,8 +99,7 @@ fn due_color(ctx: &egui::Context, d: NaiveDate, done: bool) -> Color32 {
 }
 
 /// A small calendar.
-fn calendar_glyph(p: &egui::Painter, c: Pos2, s: f32, col: Color32) {
-    // check-app: allow (rivet_look::glyphs has no calendar)
+fn calendar_glyph(p: &egui::Painter, c: Pos2, s: f32, col: Color32) { // check-app: allow (rivet_look::glyphs has no calendar)
     let st = Stroke::new(1.2, col);
     let r = Rect::from_center_size(c + Vec2::new(0.0, s * 0.06), Vec2::new(s, s * 0.85));
     p.rect_stroke(r, rivet_look::theme::r_xs(), st, egui::StrokeKind::Inside);
