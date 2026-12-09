@@ -205,7 +205,7 @@ Rivet app leaves out). Otherwise the menu bar setting decides.
 
 **The menu bar setting.** Every app with menus reads one key, `rivet_menu::bar::KEY`
 (`show_menubar`), from its settings file, through `rivet_menu::bar::shown(value, program)`.
-When the key isn't set, the bar is on only in Files (`rivet`), Edit, Notes and FTP
+When the key isn't set, the bar is on only in Files (`rivet-files`), Edit, Notes and FTP
 (`bar::ON_BY_DEFAULT`); every other app opens with its hamburger. A person turns the bar on or
 off with `bar::SHORTCUT` (Ctrl+M) or the Menu Bar check the app writes in its View menu
 (`if !m.recording() && m.check("Menu Bar", bar::SHORTCUT, self.show_bar)`), in any app, so the

@@ -14,7 +14,7 @@ set -e
 cd "$(dirname "$0")/../.."
 # The other apps have their own (simpler) release, and Softcore its own again.
 case "${RIVET_APP:-files}" in
-    files | rivet-files | rivet) ;;
+    files | rivet-files) ;;
     softcore) exec sh ./utilities/lib/release-softcore.sh "$@" ;;
     *) exec sh ./utilities/lib/release-app.sh "$@" ;;
 esac
@@ -57,13 +57,13 @@ mkdir -p dist
 STAGE="dist/$NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-strip -o "$STAGE/rivet" "$RIVET_BIN"
+strip -o "$STAGE/rivet-files" "$RIVET_BIN"
 # Check the stripped file that goes into the tarball, not only the unstripped build.
 ROOT=$(pwd)
 # shellcheck disable=SC1091
 . ./utilities/lib/ensure-zigbuild.sh
-./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/rivet"
-BIN_GLIBC=$(objdump -T "$STAGE/rivet" | sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -Vu | tail -n 1)
+./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/rivet-files"
+BIN_GLIBC=$(objdump -T "$STAGE/rivet-files" | sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -Vu | tail -n 1)
 cp "$APP/data/rivet-files.desktop" "$APP/data/rivet-files.svg" utilities/lib/install.sh "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$STAGE/"
 cp -r "$APP/data/icons" "$STAGE/icons"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"

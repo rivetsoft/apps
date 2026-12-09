@@ -191,3 +191,26 @@ fn kinds_and_platforms() {
     let err = crate::platform::bundle(&ws, ws.app(Some("cloud")).unwrap(), Platform::Linux, Some("appimage"), true).unwrap_err();
     assert!(err.contains("server"), "{err}");
 }
+
+/// A `rivet` that is still Rivet Files' old command is told apart from this one.
+#[test]
+fn files_old_rivet_is_recognized() {
+    let dir = std::env::temp_dir().join(format!("rivet-cli-old-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let files = dir.join("rivet-files");
+    std::fs::write(&files, "#!/bin/sh\necho 'Rivet Files 0.12.0'\n").unwrap();
+    let other = dir.join("other");
+    std::fs::write(&other, "#!/bin/sh\necho 'rivet 0.1.0'\n").unwrap();
+    for f in [&files, &other] {
+        Command::new("chmod").arg("+x").arg(f).status().unwrap();
+    }
+    let link = dir.join("rivet");
+    std::os::unix::fs::symlink(&files, &link).unwrap();
+    assert!(crate::doctor::is_files(&link, &link.canonicalize().unwrap()), "a link to rivet-files");
+    let old = dir.join("old");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::copy(&files, old.join("rivet")).unwrap();
+    assert!(crate::doctor::is_files(&old.join("rivet"), &old.join("rivet")), "Files' old program, by its --version");
+    assert!(!crate::doctor::is_files(&other, &other), "anything else");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

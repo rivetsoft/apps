@@ -53,14 +53,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "snip", "softcore", "color",
-    "fetch", "longshot", "greeter",
+    "softcore",
+    "fetch", "greeter",
     "rivetctl", "cloud",
 }
-
-# Launcher entries named apart from their program: Rivet Files is the `rivet` program, and its
-# entry and icon are rivet-files (what the AppImage, Flatpak and AUR packages install).
-LAUNCHER = {"files": "rivet-files"}
 
 # Apps whose menu entry is another window of theirs: Rivet Shell's is its Settings window (the
 # file apps.sh picks); the shell itself is started by the session, not from a menu.
@@ -235,7 +231,7 @@ def check_structure(app, srcs):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "crash", "no crash reports: rivet_xdg::crash::install is never called")
         elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
             app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
-        entry = LAUNCHER.get(app.id, app.program)
+        entry = app.program
         desk = os.path.join(app.dir, "data", DESKTOP.get(app.id, entry + ".desktop"))
         dtext = read(desk)
         if not dtext:

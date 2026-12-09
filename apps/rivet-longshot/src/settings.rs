@@ -1,109 +1,110 @@
-//! Rivet Long Shot's settings, kept in `~/.config/rivet-longshot/settings` as plain `key=value` lines.
-//! Keys this version doesn't know are skipped, so a newer file still loads. Checks (screenshot
-//! runs) never save.
+//! Rivet Long Shot's settings, kept in `~/.config/rivet-longshot/settings` as plain `key=value`
+//! lines by `rivet_xdg::settings`, so keys this version doesn't know are written back as they
+//! were. Checks (screenshot runs) never save.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rivet_look::theme::Mode;
+use rivet_look::live::Appearance;
+
+pub const PROGRAM: &str = "rivet-longshot";
+
+/// Blue, the accent before one was picked.
+const ACCENT: [u8; 3] = [0x00, 0x84, 0xb8];
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    /// Interface text size in points; 0 follows the desktop's.
-    pub text_size: f32,
+    pub look: Appearance,
     /// The details panel is open.
     pub details: bool,
     /// The strip of thumbnails along the bottom is shown.
     pub strip: bool,
     /// Seconds each picture stays up in a slideshow.
     pub slideshow_seconds: u32,
+    pub show_menubar: bool,
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    file: rivet_xdg::settings::Settings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::System, accent: [0x00, 0x84, 0xb8], follow_desktop_colors: true, text_size: 0.0, details: false, strip: true, slideshow_seconds: 5 }
+        Settings::from_file(rivet_xdg::settings::Settings::default())
     }
-}
-
-pub fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-longshot/settings")
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(path()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
-    pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
-            let b = v == "true";
-            match k.trim() {
-                "theme" => {
-                    s.theme = match v {
-                        "light" => Mode::Light,
-                        "dark" => Mode::Dark,
-                        _ => Mode::System,
-                    }
-                }
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "text_size" => s.text_size = v.parse().unwrap_or(0.0),
-                "details" => s.details = b,
-                "strip" => s.strip = b,
-                "slideshow_seconds" => s.slideshow_seconds = v.parse().unwrap_or(5).clamp(1, 600),
-                _ => {}
-            }
+    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(&file);
+        if file.get("accent").is_none() {
+            look.accent = ACCENT;
         }
-        s
+        Settings { look, details: file.flag("details", false), strip: file.flag("strip", true), slideshow_seconds: file.value("slideshow_seconds", 5u32).clamp(1, 600), show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM), file }
     }
 
-    pub fn text(&self) -> String {
-        let theme = match self.theme {
-            Mode::Light => "light",
-            Mode::Dark => "dark",
-            Mode::System => "system",
-        };
-        let [r, g, b] = self.accent;
-        format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\ndetails={}\nstrip={}\nslideshow_seconds={}\n",
-            self.follow_desktop_colors, self.text_size, self.details, self.strip, self.slideshow_seconds
-        )
+    fn store(&mut self) {
+        self.look.store(&mut self.file);
+        self.file.set("details", self.details);
+        self.file.set("strip", self.strip);
+        self.file.set("slideshow_seconds", self.slideshow_seconds);
+        if self.file.get(rivet_menu::bar::KEY).is_some() || self.show_menubar != rivet_menu::bar::default_for(PROGRAM) {
+            self.file.set(rivet_menu::bar::KEY, self.show_menubar);
+        }
     }
 
-    pub fn save(&self) {
+    pub fn save(&mut self) {
+        self.store();
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
+        if let Err(e) = self.file.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
-        let _ = std::fs::write(p, self.text());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rivet_look::theme::Mode;
+
+    fn parse(text: &str) -> Settings {
+        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
+    }
 
     #[test]
-    fn settings_round_trip() {
-        let s = Settings { theme: Mode::Dark, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 14.0, details: true, strip: false, slideshow_seconds: 9 };
-        assert_eq!(Settings::parse(&s.text()), s);
-        assert_eq!(Settings::parse("unknown=1\n"), Settings::default());
+    fn an_earlier_file_loads_with_its_values() {
+        let s = parse("theme=dark\naccent=#010203\nfollow_desktop_colors=false\ntext_size=14\ndetails=true\nstrip=false\nslideshow_seconds=9\n");
+        assert_eq!(s.look.mode, Mode::Dark);
+        assert_eq!(s.look.accent, [1, 2, 3]);
+        assert!(!s.look.follow_desktop_colors);
+        assert_eq!(s.look.text_size, 14.0);
+        assert!(s.details);
+        assert!(!s.strip);
+        assert_eq!(s.slideshow_seconds, 9);
+        assert!(!s.show_menubar);
+    }
+
+    #[test]
+    fn a_new_file_has_the_defaults() {
+        let s = parse("unknown=1\n");
+        assert_eq!(s.look.accent, ACCENT);
+        assert!(!s.details && s.strip);
+        assert_eq!(s.slideshow_seconds, 5);
+    }
+
+    #[test]
+    fn keys_it_doesnt_know_are_kept() {
+        let mut s = parse("unknown=1\nstrip=false\n");
+        s.details = true;
+        s.store();
+        let text = s.file.text();
+        assert!(text.contains("unknown=1"));
+        let back = parse(&text);
+        assert!(back.details && !back.strip);
     }
 }

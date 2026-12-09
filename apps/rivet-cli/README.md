@@ -17,10 +17,10 @@ cargo install --locked --path apps/rivet-cli      # ~/.cargo/bin/rivet
 utilities/rivet-dev link cli --user               # or a link to this folder's build, in ~/.local/bin
 ```
 
-Until Rivet Files' program is renamed `rivet-files`, Files is also called `rivet`. Whichever comes
-first on your PATH runs: `rivet --version` says `rivet 0.1.0` for this one. `cargo build` in the
-workspace puts both programs at `target/debug/rivet` until then, so `link cli` builds this one in
-`target/rivet-cli/` instead.
+Rivet Files' command was `rivet` before it became `rivet-files`, so an older install of Files may
+have left a `~/.local/bin/rivet` that runs Files. `link cli` leaves it alone and says how to take it
+away, and `rivet doctor` points it out when it comes first on the PATH. `rivet --version` says
+`rivet 0.1.0` for this one.
 
 ## Commands
 

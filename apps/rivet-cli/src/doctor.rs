@@ -105,6 +105,24 @@ fn on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
 }
 
+/// The first `rivet` on the PATH, when it isn't this program but Rivet Files' command from before
+/// it was renamed rivet-files (its old program, or a link to rivet-files or to its AppImage).
+pub fn files_rivet_first() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let first = std::env::split_paths(&path).map(|d| d.join("rivet")).find(|p| p.is_file())?;
+    let real = first.canonicalize().ok()?;
+    if std::env::current_exe().ok().and_then(|e| e.canonicalize().ok()) == Some(real.clone()) {
+        return None;
+    }
+    is_files(&first, &real).then_some(first)
+}
+
+/// Is this `rivet` Rivet Files?
+pub fn is_files(path: &Path, real: &Path) -> bool {
+    let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    name == "rivet-files" || name.contains("Rivet_Files") || Command::new(path).arg("--version").output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).starts_with("Rivet Files"))
+}
+
 const LIB_DIRS: &[&str] = &["/usr/lib64", "/usr/lib", "/lib64", "/lib", "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/local/lib", "/usr/local/lib64"];
 
 fn library(start: &str) -> bool {
@@ -212,6 +230,9 @@ pub fn run(ws: Option<&Workspace>, args: &[String]) -> Result<ExitCode> {
             };
             row("missing", d, &format!("{}{when}", fix(d)));
         }
+    }
+    if let Some(old) = files_rivet_first() {
+        println!("  {:<8} {:<17} {} runs Rivet Files (now rivet-files), not this command: remove it once nothing you use runs rivet for Files (rm {}), or update Files with Rivet Manager or rivetctl, which removes it", "clash", "rivet", old.display(), old.display());
     }
     let Some(ws) = ws else { return Ok(if missing_needed { ExitCode::from(1) } else { ExitCode::SUCCESS }) };
     println!("\nSystem libraries");

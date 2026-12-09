@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 # The file picker (Open, Save As) and, where a program can't take a screenshot itself, the
 # desktop's own.
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }

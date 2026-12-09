@@ -6,7 +6,8 @@
 //! - `~/.local/share/rivet-color/history`: one `#rrggbb` per line, the latest first.
 //! - `~/.local/share/rivet-color/palettes/NAME.gpl`: GIMP's palette format, which GIMP,
 //!   Inkscape, Krita and Aseprite read as they are.
-//! - `~/.config/rivet-color/settings`: `format=hex|rgb|hsl|oklch`.
+//! - `~/.config/rivet-color/settings`: `format=hex|rgb|hsl|oklch`, and the window's look
+//!   (`settings.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,10 +33,6 @@ pub fn palettes_dir() -> PathBuf {
     data_dir().join("palettes")
 }
 
-fn settings_path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-color/settings")
-}
-
 /// When a file last changed, to notice another program writing it.
 pub fn changed(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
@@ -54,12 +51,17 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 pub fn load_format() -> Format {
-    let text = std::fs::read_to_string(settings_path()).unwrap_or_default();
-    text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "format").and_then(|(_, v)| Format::from_id(v.trim())).unwrap_or(Format::Hex)
+    rivet_xdg::settings::Settings::load(crate::settings::PROGRAM).get("format").and_then(Format::from_id).unwrap_or(Format::Hex)
 }
 
+/// Set the format, keeping the rest of the settings file as it is.
 pub fn save_format(f: Format) {
-    let _ = write(&settings_path(), &format!("format={}\n", f.id()));
+    if NO_SAVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut file = rivet_xdg::settings::Settings::load(crate::settings::PROGRAM);
+    file.set("format", f.id());
+    let _ = file.save(crate::settings::PROGRAM);
 }
 
 pub fn load_history() -> Vec<Rgb> {

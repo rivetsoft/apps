@@ -41,7 +41,7 @@ png_ok() {
     fi
 }
 
-# Run rivet (or an AppImage prefix) long enough to prove it did not crash on open.
+# Run rivet-files (or an AppImage prefix) long enough to prove it did not crash on open.
 # Arguments are the program and any args that come before Rivet's own flags.
 stay_up() {
     log=$(mktemp)
@@ -181,7 +181,7 @@ pack() {
     stage="dist/$name"
     rm -rf "$stage"
     mkdir -p "$stage"
-    strip -o "$stage/rivet" "$(./utilities/rivet-dev portable-bin)"
+    strip -o "$stage/rivet-files" "$(./utilities/rivet-dev portable-bin)"
     cp "$app/data/rivet-files.desktop" "$app/data/rivet-files.svg" utilities/lib/install.sh \
         "$app/README.md" "$app/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$stage/"
     cp -r "$app/data/icons" "$stage/icons"
@@ -204,7 +204,7 @@ check_tarball() {
     tar -xzf "$tarball" -C "$work"
     top=$(find "$work" -mindepth 1 -maxdepth 1 -type d | head -n 1)
     "$top/install.sh"
-    bin="${XDG_BIN_HOME:-$HOME/.local/bin}/rivet"
+    bin="${XDG_BIN_HOME:-$HOME/.local/bin}/rivet-files"
     check_cli "$bin"
     start_xvfb
     stay_up "$bin"
@@ -354,11 +354,11 @@ case "$cmd" in
         app=$(echo dist/Rivet_Files-*.AppImage)
         check_tarball "$tarball" shots
         check_appimage "$app" shots
-        bin=$(find dist -maxdepth 2 -type f -name rivet -perm -111 | head -n 1 || true)
+        bin=$(find dist -maxdepth 2 -type f -name rivet-files -perm -111 | head -n 1 || true)
         if [ -z "$bin" ]; then
             work=$(mktemp -d)
             tar -xzf "$tarball" -C "$work"
-            bin=$(find "$work" -type f -name rivet -perm -111 | head -n 1)
+            bin=$(find "$work" -type f -name rivet-files -perm -111 | head -n 1)
         fi
         check_displays "$bin" shots
         ;;

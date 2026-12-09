@@ -332,10 +332,10 @@ impl FilterSet {
         out
     }
 
-    // ---- saving: ~/.config/rivet/filters
+    // ---- saving: ~/.config/rivet-files/filters
 
     fn path() -> PathBuf {
-        crate::places::config_home().join("rivet/filters")
+        crate::places::config_home().join("rivet-files/filters")
     }
 
     pub fn load() -> FilterSet {

@@ -1,8 +1,8 @@
-//! `rivet --portal`: Rivet as the desktop's file picker.
+//! `rivet-files --portal`: Rivet as the desktop's file picker.
 //!
 //! Apps ask the desktop portal (xdg-desktop-portal) to show a file picker; the portal passes the
 //! request to the FileChooser backend set in `portals.conf`. This process is that backend: it
-//! serves `org.freedesktop.impl.portal.FileChooser` on the session bus, starts a `rivet --pick`
+//! serves `org.freedesktop.impl.portal.FileChooser` on the session bus, starts a `rivet-files --pick`
 //! window for each request (see `picker.rs`), and answers with what was chosen. A request's
 //! `Close` (the app gave up) closes its window. Turning it on and off is `portal_setup.rs`.
 
@@ -143,7 +143,7 @@ impl Chooser {
         }
     }
 
-    /// Run `rivet --pick`; Some(Ok) chosen, Some(Err) cancelled, None failed to start.
+    /// Run `rivet-files --pick`; Some(Ok) chosen, Some(Err) cancelled, None failed to start.
     async fn run_picker(&self, key: &str, r: &Request) -> Option<Result<Answer, ()>> {
         use std::io::{Read, Write};
         use std::process::{Command, Stdio};
@@ -171,7 +171,7 @@ impl Chooser {
 
 /// The program to run for each picker window: this one (or the AppImage it came from).
 ///
-/// The command the service was started with comes first (`/usr/bin/rivet`): when Rivet is
+/// The command the service was started with comes first (`/usr/bin/rivet-files`): when Rivet is
 /// updated while this service runs, its own program file is replaced and `current_exe` points
 /// at the old, deleted one, which can't be started.
 fn picker_exe() -> PathBuf {
@@ -191,7 +191,7 @@ fn picker_exe() -> PathBuf {
             let s = e.to_string_lossy();
             PathBuf::from(s.strip_suffix(" (deleted)").unwrap_or(&s).to_string())
         }
-        Err(_) => PathBuf::from("rivet"),
+        Err(_) => PathBuf::from("rivet-files"),
     }
 }
 

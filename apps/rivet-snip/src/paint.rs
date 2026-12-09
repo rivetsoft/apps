@@ -75,15 +75,10 @@ fn area_of(m: &Mark, base: &egui::ColorImage) -> [usize; 4] {
     [x(r.min.x), y(r.min.y), x(r.max.x), y(r.max.y)]
 }
 
-/// Black or white, whichever reads on `c`.
-fn on(c: Color32) -> Color32 {
-    if rivet_look::palette::luminance(c) > 0.55 { Color32::from_rgb(20, 20, 24) } else { Color32::WHITE }
-}
-
 /// How big a text mark is when drawn, in the picture's pixels.
 pub fn text_size(ctx: &egui::Context, m: &Mark) -> Vec2 {
     let text = if m.text.is_empty() { " " } else { m.text.as_str() };
-    ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), FontId::proportional(m.text_size()), m.color)).size()
+    ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), FontId::proportional(m.text_size()), m.color)).size() // check-app: allow (a mark is sized in the picture's pixels, not the interface's)
 }
 
 /// Draw one mark.
@@ -127,12 +122,12 @@ pub fn mark(p: &egui::Painter, v: &View, m: &Mark, base: &egui::ColorImage, patc
             }
         }
         Kind::Text => {
-            p.text(a, Align2::LEFT_TOP, &m.text, FontId::proportional(m.text_size() * v.zoom), m.color);
+            p.text(a, Align2::LEFT_TOP, &m.text, FontId::proportional(m.text_size() * v.zoom), m.color); // check-app: allow (a mark is sized in the picture's pixels, not the interface's)
         }
         Kind::Step => {
             let r = m.step_radius() * v.zoom;
             p.circle_filled(a, r, m.color);
-            p.text(a, Align2::CENTER_CENTER, m.n.to_string(), FontId::proportional(m.text_size() * v.zoom), on(m.color));
+            p.text(a, Align2::CENTER_CENTER, m.n.to_string(), FontId::proportional(m.text_size() * v.zoom), rivet_look::theme::on(m.color)); // check-app: allow (a mark is sized in the picture's pixels, not the interface's)
         }
         Kind::Blur => {
             let area = area_of(m, base);

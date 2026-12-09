@@ -19,7 +19,7 @@ pub struct App {
     pub name: &'static str,
     /// The issue form and label it's filed under: "notes" uses `crash-notes.yml`.
     pub id: &'static str,
-    /// Its folder under the state folder: "rivet-notes" (Rivet Files' is "rivet").
+    /// Its folder under the state folder: "rivet-notes" (Rivet Files' is "rivet-files").
     pub state: &'static str,
     pub version: &'static str,
     /// The project's GitHub page (`env!("CARGO_PKG_REPOSITORY")`).

@@ -7,6 +7,8 @@ mod color;
 mod gui;
 mod overlay;
 mod pick;
+mod prefs;
+mod settings;
 mod shell;
 mod store;
 
@@ -14,6 +16,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use color::{Format, Rgb, parse};
+
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Color", id: "color", state: "rivet-color", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 const HELP: &str = "Rivet Color: pick colors from the screen and keep them in palettes
 
@@ -85,6 +89,8 @@ fn pick_now(format: Format) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {

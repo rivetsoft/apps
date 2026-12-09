@@ -1,0 +1,1 @@
+- **Rivet Files' command is now `rivet-files`.** Its settings, filters and actions move to `rivet-files` folders on the first start, and the old ones stay where they were. Rivet Manager and rivetctl take the old `rivet` away when they update Rivet Files, and the Open and Save windows it gives other apps keep working.

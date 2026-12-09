@@ -10,13 +10,19 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
+use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::glyphs::Glyph;
+use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
-use rivet_look::theme::{Mode, r_button, r_lg, r_md, retro_ink, retro_line, status};
-use rivet_look::{fonts, palette};
+use rivet_look::status::{self, Line};
+use rivet_look::theme::{r_button, r_md, retro_ink, retro_line};
+use rivet_look::{fonts, palette, toolbar, widgets};
+use rivet_menu::{AppMenu, Menus, Placement};
 
 use crate::capture;
 use crate::doc::{Doc, Kind, Mark, held};
 use crate::paint::{self, Patches, View};
+use crate::prefs::{Page, Prefs};
 use crate::settings::{self, Settings};
 
 pub const ICON_SVG: &str = include_str!("../data/rivet-snip.svg");
@@ -24,14 +30,14 @@ pub const ICON_SVG: &str = include_str!("../data/rivet-snip.svg");
 /// The colours to draw with. They are the picture's, not the theme's: a mark looks the same
 /// on every desktop.
 const COLORS: [(Color32, &str); 8] = [
-    (Color32::from_rgb(0xe5, 0x48, 0x4d), "Red"),
-    (Color32::from_rgb(0xf7, 0x6b, 0x15), "Orange"),
-    (Color32::from_rgb(0xff, 0xd6, 0x0a), "Yellow"),
-    (Color32::from_rgb(0x30, 0xa4, 0x6c), "Green"),
-    (Color32::from_rgb(0x3e, 0x8e, 0xf7), "Blue"),
-    (Color32::from_rgb(0xd5, 0x3f, 0x8c), "Pink"),
-    (Color32::from_rgb(0xff, 0xff, 0xff), "White"),
-    (Color32::from_rgb(0x16, 0x16, 0x1a), "Black"),
+    (Color32::from_rgb(0xe5, 0x48, 0x4d), "Red"),    // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0xf7, 0x6b, 0x15), "Orange"), // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0xff, 0xd6, 0x0a), "Yellow"), // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0x30, 0xa4, 0x6c), "Green"),  // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0x3e, 0x8e, 0xf7), "Blue"),   // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0xd5, 0x3f, 0x8c), "Pink"),   // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0xff, 0xff, 0xff), "White"),  // check-app: allow (a mark's color is the picture's, not the theme's)
+    (Color32::from_rgb(0x16, 0x16, 0x1a), "Black"),  // check-app: allow (a mark's color is the picture's, not the theme's)
 ];
 
 /// Line thicknesses, in pixels of a picture about 1600 across (bigger pictures scale them up).
@@ -168,8 +174,8 @@ enum Done {
 }
 
 pub struct SnipApp {
-    s: Settings,
-    look: LiveLook,
+    pub(crate) s: Settings,
+    pub(crate) look: LiveLook,
     shot: Option<rivet_kit::Shot>,
     base: Option<Arc<egui::ColorImage>>,
     /// The picture, in pieces small enough to draw. Built on the first frame, once the
@@ -194,8 +200,8 @@ pub struct SnipApp {
     pan: Vec2,
     patches: Patches,
     prompt: Option<Prompt>,
-    /// A line at the bottom: what was just done, or what went wrong, and when it was said.
-    note: Option<(String, bool, f64)>,
+    /// The line in the bottom bar: what was just done, or what went wrong, and when it was said.
+    line: Option<(Line, f64)>,
     /// Why there is no picture, on the empty window.
     trouble: Option<String>,
     busy: bool,
@@ -206,8 +212,12 @@ pub struct SnipApp {
     tx: Sender<Done>,
     rx: Receiver<Done>,
     allow_close: bool,
-    logo: Option<egui::TextureHandle>,
-    crash: Option<Box<rivet_look::crash::Notice>>,
+    pub(crate) icons: IconTheme,
+    pub(crate) prefs: Prefs,
+    appmenu: AppMenu,
+    /// Drops are taken (started once the window exists).
+    drops: bool,
+    checking: bool,
 }
 
 impl SnipApp {
@@ -216,17 +226,17 @@ impl SnipApp {
         let checking = screenshot.is_some();
         if checking {
             settings::NO_SAVE.store(true, Ordering::Relaxed);
-            s = Settings { theme: s.theme, accent: s.accent, follow_desktop_colors: s.follow_desktop_colors, ..Settings::default() };
+            let look = s.look;
+            s = Settings::default();
+            s.look = look;
             // Checks draw a made-up desktop, never the person's own screen.
             // Test hook: RIVET_SNIP_EMPTY shows the window with no picture.
             if std::env::var_os("RIVET_SNIP_EMPTY").is_none() && start.picture.is_none() {
                 start.picture = Some(Ok(demo::picture()));
             }
         }
-        match std::env::var("RIVET_SNIP_THEME").as_deref() {
-            Ok("light") => (s.theme, s.follow_desktop_colors) = (Mode::Light, false),
-            Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
-            _ => {}
+        if let Ok(theme) = std::env::var("RIVET_SNIP_THEME") {
+            s.look.for_shot(&theme);
         }
         let (tx, rx) = channel();
         let mut app = SnipApp {
@@ -249,7 +259,7 @@ impl SnipApp {
             pan: Vec2::ZERO,
             patches: Patches::default(),
             prompt: None,
-            note: None,
+            line: None,
             trouble: None,
             busy: false,
             actions_w: 0.0,
@@ -257,9 +267,16 @@ impl SnipApp {
             tx,
             rx,
             allow_close: false,
-            logo: None,
-            crash: if checking { None } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
+            icons: IconTheme::new(""),
+            prefs: Prefs::new(),
+            appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
+            drops: false,
+            checking,
         };
+        // Test hook: RIVET_SNIP_PREFS=appearance, keyboard or about opens Preferences on that page.
+        if checking && let Ok(p) = std::env::var("RIVET_SNIP_PREFS") {
+            app.open_prefs(Page::from_name(&p));
+        }
         match start.picture {
             Some(Ok(img)) => app.set_picture(&cc.egui_ctx, img, start.source),
             Some(Err(e)) => app.trouble = Some(e),
@@ -309,7 +326,7 @@ impl SnipApp {
     }
 
     fn choice(&self) -> Choice {
-        Choice { mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size }
+        self.s.look.choice()
     }
 
     fn accent(&self) -> Color32 {
@@ -317,7 +334,8 @@ impl SnipApp {
     }
 
     fn say(&mut self, ctx: &egui::Context, text: impl Into<String>, bad: bool) {
-        self.note = Some((text.into(), bad, ctx.input(|i| i.time)));
+        let line = if bad { Line::problem(text, "", "") } else { Line::done(text) };
+        self.line = Some((line, ctx.input(|i| i.time)));
     }
 
     /// Start on a picture: the one handed over, opened, pasted or dropped in. Any size is
@@ -503,7 +521,7 @@ impl SnipApp {
                 }
                 Done::Saved { file, edits } => {
                     self.kept = edits;
-                    self.say(ctx, format!("Saved as {}", tidy(&file)), false);
+                    self.say(ctx, format!("Saved as {}", rivet_xdg::text::tidy_path(&file)), false);
                     self.saved_to = Some(file);
                 }
                 Done::Opened { image, file } => self.set_picture(ctx, image, Some(file)),
@@ -584,7 +602,16 @@ impl SnipApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.typing.is_some() || self.prompt.is_some() || self.crash.is_some() {
+        if self.typing.is_some() || self.prompt.is_some() || rivet_look::crash::showing(ctx, &crate::CRASH) {
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Comma)) {
+            self.open_prefs(Page::Appearance);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::M)) {
+            self.toggle_menubar();
+        }
+        if self.appmenu.keys(ctx) {
             return;
         }
         let shift = Modifiers::COMMAND | Modifiers::SHIFT;
@@ -649,14 +676,100 @@ impl SnipApp {
             if let Some(img) = pasted {
                 self.set_picture(ctx, (*img).clone(), None);
             }
-            if let Some(file) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) {
-                match capture::open(&file) {
-                    Ok(img) => self.set_picture(ctx, img, Some(file)),
-                    Err(e) if self.doc.is_none() => self.trouble = Some(format!("{e}.")),
-                    Err(e) => self.say(ctx, format!("{e}."), true),
+        }
+    }
+
+    /// A picture dropped in is opened, unless that would lose marks never copied or saved.
+    fn dropped(&mut self, ctx: &egui::Context, files: Vec<PathBuf>) {
+        let Some(file) = files.into_iter().next() else { return };
+        if self.unsaved() {
+            self.say(ctx, "Copy or save the marks first, then drop the picture again.", true);
+            return;
+        }
+        match capture::open(&file) {
+            Ok(img) => self.set_picture(ctx, img, Some(file)),
+            Err(e) if self.doc.is_none() => self.trouble = Some(format!("{e}.")),
+            Err(e) => self.say(ctx, format!("{e}."), true),
+        }
+    }
+
+    fn toggle_menubar(&mut self) {
+        self.s.show_menubar = !self.s.show_menubar;
+        self.s.save();
+    }
+
+    /// The menus, written once: drawn as the menu bar, under the toolbar's menu button, or shown
+    /// on Rivet Shell's panel.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        let has = self.doc.is_some();
+        let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
+        m.menu("File", |m| {
+            if m.item("Take a Screenshot", "", !self.unsaved()) {
+                self.take_another(ctx);
+            }
+            if m.item("Open…", "Ctrl+O", true) {
+                self.open();
+            }
+            m.separator();
+            if m.item("Copy", "Ctrl+C", has && !self.busy) {
+                self.copy();
+            }
+            if m.item("Save", "Ctrl+S", has && !self.busy) {
+                self.save(None, false);
+            }
+            if m.item("Save As…", "Ctrl+Shift+S", has && !self.busy) {
+                self.save(None, true);
+            }
+            m.separator();
+            if m.check("Close After Copying", "", self.s.close_after_copy) {
+                self.s.close_after_copy = !self.s.close_after_copy;
+                self.s.save();
+            }
+            m.separator();
+            if m.item("Quit", "Ctrl+Q", true) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.item("Undo", "Ctrl+Z", can_undo) {
+                self.undo(false);
+            }
+            if m.item("Redo", "Ctrl+Shift+Z", can_redo) {
+                self.undo(true);
+            }
+            if m.item("Remove Mark", "Delete", self.selected.is_some()) {
+                self.remove_selected();
+            }
+            if m.item("Undo Crop", "", self.doc.as_ref().is_some_and(|d| d.is_cropped())) {
+                self.reset_crop();
+            }
+            m.separator();
+            if m.item("Preferences", "Ctrl+,", true) {
+                self.open_prefs(Page::Appearance);
+            }
+        });
+        m.menu("View", |m| {
+            if m.item("Zoom to Fit", "Ctrl+0", has) {
+                (self.zoom, self.pan) = (None, Vec2::ZERO);
+            }
+            if m.item("Actual Size", "Ctrl+1", has) {
+                (self.zoom, self.pan) = (Some(1.0), Vec2::ZERO);
+            }
+            if !m.recording() {
+                m.separator();
+                if m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
+                    self.toggle_menubar();
                 }
             }
-        }
+        });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Snip", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- the bars
@@ -664,48 +777,45 @@ impl SnipApp {
     /// The tools, then Undo, Redo, Copy, Save and More at the right. In a window too narrow
     /// for one row, the actions move to a row of their own under the tools, and the tools
     /// wrap onto as many rows as they need.
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
+    /// Whether the tools and the actions fit on one row of `width`.
+    fn one_row(&self, width: f32) -> bool {
         let seps = Tool::ALL.iter().filter(|t| matches!(t, Tool::Crop | Tool::Draw(Kind::Marker))).count() as f32;
-        let tools_w = Tool::ALL.len() as f32 * 35.0 - 3.0 + seps * 17.0;
-        if self.actions_w == 0.0 || tools_w + 12.0 + self.actions_w <= ui.available_width() {
-            ui.horizontal(|ui| {
+        let tools_w = Tool::ALL.len() as f32 * (toolbar::BUTTON.x + 3.0) - 3.0 + seps * 13.0;
+        self.actions_w == 0.0 || tools_w + 12.0 + self.actions_w <= width
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui, hamburger: bool) {
+        if self.one_row(ui.available_width()) {
+            ui.horizontal_centered(|ui| {
                 self.tool_buttons(ui);
-                self.actions(ui);
+                self.actions(ui, hamburger);
             });
         } else {
             ui.horizontal_wrapped(|ui| self.tool_buttons(ui));
             ui.add_space(4.0);
-            ui.horizontal(|ui| self.actions(ui));
+            ui.horizontal(|ui| self.actions(ui, hamburger));
         }
     }
 
     fn tool_buttons(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let accent = self.accent();
         let has = self.doc.is_some();
-        let retro = rivet_look::style::retro(ui.ctx());
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for t in Tool::ALL {
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
                 let on = self.tool == t && has;
+                let key = t.key().name();
+                let tip = if t.tip().is_empty() { format!("{} ({key})", t.name()) } else { format!("{} ({key}). {}", t.name(), t.tip()) };
+                let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", &tip, has, on, true, toolbar::BUTTON);
                 let resp = resp.role(Role::Button, t.name()).toggled(on);
-                let fill = if on {
-                    palette::mix(v.panel_fill, accent, 0.28)
-                } else if resp.hovered() && has {
-                    palette::mix(v.panel_fill, v.text_color(), 0.10)
-                } else {
-                    Color32::TRANSPARENT
-                };
-                tile(ui.painter(), r, fill, on, &v, retro);
                 let col = if !has {
-                    v.weak_text_color().gamma_multiply(0.5)
+                    v.text_color().gamma_multiply(v.disabled_alpha())
                 } else if on {
                     v.strong_text_color()
                 } else {
                     v.text_color()
                 };
-                tool_glyph(ui.painter(), r.shrink(8.0), t, col);
+                tool_glyph(ui.painter(), Rect::from_center_size(resp.rect.center(), Vec2::splat(16.0)), t, col);
                 if resp.clicked() && has {
                     self.stop_typing();
                     self.tool = t;
@@ -713,52 +823,38 @@ impl SnipApp {
                         self.selected = None;
                     }
                 }
-                let key = t.key().name();
-                resp.on_hover_ui(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(t.name()).strong());
-                        ui.label(RichText::new(key).color(ui.visuals().weak_text_color()));
-                    });
-                    if !t.tip().is_empty() {
-                        ui.label(t.tip());
-                    }
-                });
                 if matches!(t, Tool::Crop | Tool::Draw(Kind::Marker)) {
-                    ui.add_space(5.0);
-                    let (line, _) = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover());
-                    ui.painter().rect_filled(line, 0.0, palette::mix(v.panel_fill, v.text_color(), 0.18));
-                    ui.add_space(5.0);
+                    ui.add(egui::Separator::default().spacing(10.0).shrink(7.0));
                 }
             }
         });
     }
 
-    fn actions(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
+    fn actions(&mut self, ui: &mut egui::Ui, hamburger: bool) {
         let has = self.doc.is_some();
+        let ctx = ui.ctx().clone();
         let drawn = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.menu_button("More", |ui| self.more(ui));
+            if hamburger {
+                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                ui.add_space(toolbar::GROUP_GAP);
+            }
             let busy = self.busy;
             if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_button())).on_hover_text("Ctrl+S").clicked() {
                 self.save(None, false);
             }
-            let copy = egui::Button::new(RichText::new("Copy").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
-            if ui.add_enabled(has && !busy, copy).on_hover_text("Ctrl+C").clicked() {
+            if ui.add_enabled_ui(has && !busy, |ui| widgets::primary_button(ui, "Copy")).inner.on_hover_text("Ctrl+C").clicked() {
                 self.copy();
             }
             if busy {
-                ui.add(egui::Spinner::new().size(16.0));
+                widgets::spinner(ui);
             }
             ui.add_space(6.0);
             let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
+            ui.spacing_mut().item_spacing.x = 3.0;
             for (redo, can, tip) in [(true, can_redo, "Redo (Ctrl+Shift+Z)"), (false, can_undo, "Undo (Ctrl+Z)")] {
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), if can { Sense::click() } else { Sense::hover() });
-                if resp.hovered() && can {
-                    ui.painter().rect_filled(r, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.10));
-                }
-                turn_glyph(ui.painter(), r.shrink(8.0), redo, if can { v.text_color() } else { v.weak_text_color().gamma_multiply(0.5) });
-                if resp.role(Role::Button, if redo { "Redo" } else { "Undo" }).tip(tip).clicked() {
+                let g = if redo { Glyph::Redo } else { Glyph::Undo };
+                if toolbar::icon_button(ui, g, "", tip, can, false, true, toolbar::BUTTON).clicked() {
                     self.undo(redo);
                 }
             }
@@ -770,51 +866,18 @@ impl SnipApp {
         }
     }
 
-    fn more(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(240.0);
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        let item = |ui: &mut egui::Ui, label: &str, keys: &str, on: bool| -> bool {
-            let b = egui::Button::new(label);
-            let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
-            let r = ui.add_enabled(on, b).clicked();
-            if r {
-                ui.close();
-            }
-            r
-        };
-        let has = self.doc.is_some();
-        let ctx = ui.ctx().clone();
-        if item(ui, "Take a Screenshot", "", !self.unsaved()) {
-            self.take_another(&ctx);
-        }
-        if item(ui, "Open…", "Ctrl+O", true) {
-            self.open();
-        }
-        if item(ui, "Save As…", "Ctrl+Shift+S", has) {
-            self.save(None, true);
-        }
-        ui.separator();
-        if item(ui, "Undo Crop", "", self.doc.as_ref().is_some_and(|d| d.is_cropped())) {
-            self.reset_crop();
-        }
-        if item(ui, "Zoom to Fit", "Ctrl+0", has) {
-            (self.zoom, self.pan) = (None, Vec2::ZERO);
-        }
-        if item(ui, "Actual Size", "Ctrl+1", has) {
-            (self.zoom, self.pan) = (Some(1.0), Vec2::ZERO);
-        }
-        ui.separator();
-        if ui.checkbox(&mut self.s.close_after_copy, "Close after copying").changed() {
-            self.s.save();
-        }
-        ui.separator();
-        ui.label(RichText::new(format!("Rivet Snip {}", env!("CARGO_PKG_VERSION"))).small().color(ui.visuals().weak_text_color()));
-    }
-
     fn bottom_bar(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let now = ui.input(|i| i.time);
+        if let Some((line, at)) = &self.line
+            && let Some(lasts) = line.lasts()
+        {
+            if now - at >= lasts {
+                self.line = None;
+            } else {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((lasts - (now - at)).max(0.05)));
+            }
+        }
         let retro = rivet_look::style::retro(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -854,7 +917,7 @@ impl SnipApp {
                     let on = self.s.width == i;
                     let resp = resp.role(Role::RadioButton, *name).selected(on);
                     if on {
-                        tile(ui.painter(), r, palette::mix(v.panel_fill, v.text_color(), 0.14), true, &v, retro);
+                        rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
                     }
                     ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
                     if resp.tip(*name).clicked() {
@@ -880,12 +943,11 @@ impl SnipApp {
                         ui.add_space(10.0);
                     }
                 }
-                if let Some((text, bad, at)) = &self.note {
-                    if now - at < 6.0 || *bad {
-                        let color = if *bad { status(ui.ctx()).danger } else { v.text_color() };
-                        ui.add(egui::Label::new(RichText::new(text).font(fonts::ui_font(12.5)).color(color)).truncate());
+                if let Some((line, _)) = &self.line {
+                    let click = ui.with_layout(Layout::left_to_right(Align::Center), |ui| status::bar(ui, std::slice::from_ref(line))).inner;
+                    if click.is_some() {
+                        self.line = None;
                     }
-                    ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
                 }
             });
         });
@@ -894,39 +956,12 @@ impl SnipApp {
     // ---------------------------------------------------------------- the picture
 
     fn empty(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
         let ctx = ui.ctx().clone();
-        ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() * 0.5 - 130.0).max(12.0));
-            let px = 84.0;
-            if self.logo.is_none() {
-                self.logo = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), (px * ctx.pixels_per_point()) as u32).map(|img| ctx.load_texture("rivet-snip-logo", img, egui::TextureOptions::LINEAR));
-            }
-            if let Some(t) = &self.logo {
-                ui.add(egui::Image::new(t).fit_to_exact_size(Vec2::splat(px)));
-            }
-            ui.add_space(12.0);
-            ui.label(RichText::new("No picture yet").font(fonts::ui_font(19.0)).strong().color(v.strong_text_color()));
-            ui.add_space(4.0);
-            match &self.trouble {
-                Some(e) => ui.label(RichText::new(e).color(status(&ctx).danger)),
-                None => ui.label(RichText::new("Take a screenshot, open a picture, or paste one with Ctrl+V.").color(v.weak_text_color())),
-            };
-            ui.add_space(16.0);
-            // The two buttons, side by side in the middle.
-            let w = 300.0;
-            ui.allocate_ui_with_layout(Vec2::new(w, 34.0), Layout::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.add_space(((w - 250.0) / 2.0).max(0.0));
-                if ui.add(egui::Button::new(RichText::new("Take a Screenshot").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
-                    self.take_another(&ctx);
-                }
-                if ui.add(egui::Button::new("Open…").corner_radius(r_button())).clicked() {
-                    self.open();
-                }
-            });
-        });
+        let icon = self.icons.symbol(&ctx, &["applets-screenshooter-symbolic", "camera-photo-symbolic", "image-x-generic-symbolic"], rivet_look::empty::ICON);
+        let line = self.trouble.clone().unwrap_or_else(|| "Take a screenshot, open a picture with Ctrl+O, or paste one with Ctrl+V.".into());
+        if rivet_look::empty::page(ui, icon.as_ref(), "No picture yet", &line, "Take a Screenshot") {
+            self.take_another(&ctx);
+        }
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
@@ -1087,7 +1122,7 @@ impl SnipApp {
                 Drag::Crop { from, to } if doc.set_crop(Rect::from_two_pos(from.clamp(crop.min, crop.max), to)) => {
                     (self.zoom, self.pan) = (None, Vec2::ZERO);
                     let (w, h) = (doc.crop.width() as usize, doc.crop.height() as usize);
-                    self.note = Some((format!("Cropped to {w} × {h}"), false, ctx.input(|i| i.time)));
+                    self.line = Some((Line::done(format!("Cropped to {w} × {h}")), ctx.input(|i| i.time)));
                 }
                 _ => {}
             }
@@ -1118,10 +1153,10 @@ impl SnipApp {
         let retro = rivet_look::style::retro(&ctx);
         if retro {
             // Retro: the picture sits on the page like a print, outlined in ink with a hard shadow.
-            p.rect_filled(frame.expand(1.5).translate(Vec2::splat(4.0)), 0.0, retro_ink(&v));
-            p.rect_filled(frame.expand(1.5), 0.0, retro_line(&v));
+            p.rect_filled(frame.expand(1.5).translate(Vec2::splat(4.0)), 0.0, retro_ink(&v)); // check-app: allow (the picture's edge is square)
+            p.rect_filled(frame.expand(1.5), 0.0, retro_line(&v)); // check-app: allow (the picture's edge is square)
         } else {
-            p.rect_filled(frame.expand(1.0), 0.0, palette::mix(v.panel_fill, v.text_color(), 0.22));
+            p.rect_filled(frame.expand(1.0), 0.0, palette::mix(v.panel_fill, v.text_color(), 0.22)); // check-app: allow (the picture's edge is square)
         }
         // Clipped to the frame, so the overlap that hides a join does not cover the border.
         let picture = p.with_clip_rect(frame);
@@ -1143,7 +1178,7 @@ impl SnipApp {
         if let Some((i, _)) = self.typing
             && let Some(m) = doc.marks.get(i)
         {
-            let galley = p.layout_no_wrap(m.text.clone(), egui::FontId::proportional(m.text_size() * zoom), m.color);
+            let galley = p.layout_no_wrap(m.text.clone(), egui::FontId::proportional(m.text_size() * zoom), m.color); // check-app: allow (a text mark is sized in the picture's pixels, not the interface's)
             let caret = galley.pos_from_cursor(galley.end()).translate(view.to_screen(m.a).to_vec2());
             let r = Rect::from_min_size(view.to_screen(m.a), galley.size().max(Vec2::new(8.0, m.text_size() * zoom))).expand(4.0);
             p.rect_stroke(r, r_button(), Stroke::new(1.0, accent), egui::StrokeKind::Outside);
@@ -1162,9 +1197,9 @@ impl SnipApp {
                 Rect::from_min_max(Pos2::new(frame.min.x, keep.min.y), Pos2::new(keep.min.x, keep.max.y)),
                 Rect::from_min_max(Pos2::new(keep.max.x, keep.min.y), Pos2::new(frame.max.x, keep.max.y)),
             ] {
-                inside.rect_filled(part, 0.0, dim);
+                inside.rect_filled(part, 0.0, dim); // check-app: allow (the dimmed part meets the picture's square edge)
             }
-            p.rect_stroke(keep, 0.0, Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Outside);
+            p.rect_stroke(keep, 0.0, Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Outside); // check-app: allow (the crop is square, as the picture will be)
             let r = Rect::from_two_pos(from, to);
             let label = format!("{} × {}", (r.max.x.ceil() - r.min.x.floor()) as usize, (r.max.y.ceil() - r.min.y.floor()) as usize);
             let at = Pos2::new(keep.center().x, (keep.max.y + 8.0).min(area.max.y - 22.0));
@@ -1201,35 +1236,12 @@ impl SnipApp {
 
     fn prompts(&mut self, ctx: &egui::Context) {
         let Some(p) = self.prompt else { return };
-        let (title, yes, no) = match p {
-            Prompt::Close => ("Close without copying or saving?", "Close", "Keep Editing"),
-            Prompt::Open => ("Open another picture without copying or saving this one?", "Open Another", "Keep Editing"),
+        let (title, yes) = match p {
+            Prompt::Close => ("Close without copying or saving?", "Close"),
+            Prompt::Open => ("Open another picture without copying or saving this one?", "Open Another"),
         };
-        let mut answer = (rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))).then_some(true);
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
-        let frame = if rivet_look::style::retro(ctx) {
-            let v = ctx.global_style().visuals.clone();
-            frame.corner_radius(r_button()).stroke(Stroke::new(1.5, rivet_look::theme::retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) })
-        } else {
-            frame
-        };
-        egui::Modal::new(egui::Id::unique("rivet-snip-prompt")).frame(frame).show(ctx, |ui| {
-            ui.set_width(420.0);
-            let v = ui.visuals().clone();
-            ui.label(RichText::new(title).heading().color(v.strong_text_color()));
-            ui.add_space(4.0);
-            ui.label(RichText::new("The marks you made will be lost.").color(v.weak_text_color()));
-            ui.add_space(18.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                if ui.add(egui::Button::new(RichText::new(yes).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button())).clicked() {
-                    answer = Some(true);
-                }
-                if ui.add(egui::Button::new(no).corner_radius(r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    answer = Some(false);
-                }
-            });
-        });
+        let q = Question::danger(title, yes).line("The marks you made will be lost.").no("Keep Editing");
+        let answer = dialog::confirm(ctx, "rivet-snip-prompt", &q).map(|a| a == Answer::Yes);
         match (answer, p) {
             (Some(true), Prompt::Close) => {
                 self.prompt = None;
@@ -1243,27 +1255,8 @@ impl SnipApp {
     }
 }
 
-/// A file's place as a person would say it: `~/Pictures/Screenshots/name.png`.
-fn tidy(file: &Path) -> String {
-    match file.strip_prefix(rivet_xdg::places::home()) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => file.display().to_string(),
-    }
-}
-
-/// The tile behind a tool or a line thickness. In Retro the chosen one is a sticker: outlined
-/// in ink, with a hard shadow.
-fn tile(p: &egui::Painter, r: Rect, fill: Color32, chosen: bool, v: &egui::Visuals, retro: bool) {
-    if retro && chosen {
-        p.rect_filled(r.translate(Vec2::splat(3.0)), r_button(), retro_ink(v));
-        p.rect(r, r_button(), fill, Stroke::new(1.5, retro_line(v)), egui::StrokeKind::Inside);
-    } else {
-        p.rect_filled(r, r_button(), fill);
-    }
-}
-
-/// A tool's picture on its button.
-fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) {
+/// A tool's picture on its button. The markup tools have no glyph in `rivet_look::glyphs` yet.
+fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) /* check-app: allow (no shared glyphs for markup tools yet) */ {
     let s = Stroke::new(1.6, col);
     let at = |x: f32, y: f32| r.min + Vec2::new(r.width() * x, r.height() * y);
     match t {
@@ -1313,27 +1306,11 @@ fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) {
             for y in 0..n {
                 for x in 0..n {
                     let c = Rect::from_min_max(at(x as f32 / n as f32, y as f32 / n as f32), at((x + 1) as f32 / n as f32, (y + 1) as f32 / n as f32)).shrink(0.6);
-                    p.rect_filled(c, 1.0, col.gamma_multiply(if (x + y) % 2 == 0 { 0.9 } else { 0.35 }));
+                    p.rect_filled(c, 1.0, col.gamma_multiply(if (x + y) % 2 == 0 { 0.9 } else { 0.35 })); // check-app: allow (part of the tool's own glyph)
                 }
             }
         }
     }
-}
-
-/// The arrow that turns back (Undo) or forward (Redo).
-fn turn_glyph(p: &egui::Painter, r: Rect, forward: bool, col: Color32) {
-    let s = Stroke::new(1.6, col);
-    let flip = |x: f32| if forward { 1.0 - x } else { x };
-    let at = |x: f32, y: f32| r.min + Vec2::new(r.width() * flip(x), r.height() * y);
-    // A hook: along the top to the right, round, and back along the bottom.
-    let mut pts = vec![at(0.08, 0.34), at(0.62, 0.34)];
-    pts.extend((0..=8).map(|i| {
-        let a = -std::f32::consts::FRAC_PI_2 + i as f32 / 8.0 * std::f32::consts::PI;
-        at(0.62 + a.cos() * 0.28, 0.62 + a.sin() * 0.28)
-    }));
-    pts.push(at(0.3, 0.9));
-    p.add(egui::epaint::PathShape::line(pts, s));
-    p.add(egui::epaint::PathShape::line(vec![at(0.34, 0.06), at(0.06, 0.34), at(0.34, 0.62)], s));
 }
 
 /// A made-up desktop and a few marks on it, for screenshot runs.
@@ -1351,27 +1328,27 @@ mod demo {
         // A wallpaper that goes from dusk blue to pink.
         for y in 0..h {
             let t = y as f32 / h as f32;
-            fill(0, y, w, y + 1, palette::mix(Color32::from_rgb(0x2b, 0x2f, 0x5c), Color32::from_rgb(0xc8, 0x5a, 0x8e), t));
+            fill(0, y, w, y + 1, palette::mix(Color32::from_rgb(0x2b, 0x2f, 0x5c), Color32::from_rgb(0xc8, 0x5a, 0x8e), t)); // check-app: allow (the sample picture's own colors)
         }
         // A panel along the top.
-        fill(0, 0, w, 34, Color32::from_rgb(0x1c, 0x1d, 0x26));
+        fill(0, 0, w, 34, Color32::from_rgb(0x1c, 0x1d, 0x26)); // check-app: allow (the sample picture's own colors)
         for i in 0..4 {
-            fill(16 + i * 30, 12, 34 + i * 30, 22, Color32::from_rgb(0x6c, 0x70, 0x86));
+            fill(16 + i * 30, 12, 34 + i * 30, 22, Color32::from_rgb(0x6c, 0x70, 0x86)); // check-app: allow (the sample picture's own colors)
         }
-        fill(w - 110, 12, w - 20, 22, Color32::from_rgb(0x9a, 0x9e, 0xb4));
+        fill(w - 110, 12, w - 20, 22, Color32::from_rgb(0x9a, 0x9e, 0xb4)); // check-app: allow (the sample picture's own colors)
         // A window: a title bar, a sidebar and some lines of text.
-        fill(170, 110, 1110, 700, Color32::from_rgb(0x24, 0x26, 0x31));
-        fill(170, 110, 1110, 150, Color32::from_rgb(0x2e, 0x31, 0x3f));
-        fill(190, 124, 330, 136, Color32::from_rgb(0xa9, 0xad, 0xc1));
-        fill(170, 150, 390, 700, Color32::from_rgb(0x20, 0x22, 0x2c));
+        fill(170, 110, 1110, 700, Color32::from_rgb(0x24, 0x26, 0x31)); // check-app: allow (the sample picture's own colors)
+        fill(170, 110, 1110, 150, Color32::from_rgb(0x2e, 0x31, 0x3f)); // check-app: allow (the sample picture's own colors)
+        fill(190, 124, 330, 136, Color32::from_rgb(0xa9, 0xad, 0xc1)); // check-app: allow (the sample picture's own colors)
+        fill(170, 150, 390, 700, Color32::from_rgb(0x20, 0x22, 0x2c)); // check-app: allow (the sample picture's own colors)
         for i in 0..7 {
-            fill(194, 178 + i * 38, 194 + 110 + (i * 37 % 60), 190 + i * 38, Color32::from_rgb(0x6c, 0x70, 0x86));
+            fill(194, 178 + i * 38, 194 + 110 + (i * 37 % 60), 190 + i * 38, Color32::from_rgb(0x6c, 0x70, 0x86)); // check-app: allow (the sample picture's own colors)
         }
         for i in 0..9 {
-            fill(430, 190 + i * 44, 430 + 380 + (i * 131 % 240), 204 + i * 44, Color32::from_rgb(0x83, 0x88, 0xa0));
+            fill(430, 190 + i * 44, 430 + 380 + (i * 131 % 240), 204 + i * 44, Color32::from_rgb(0x83, 0x88, 0xa0)); // check-app: allow (the sample picture's own colors)
         }
-        fill(430, 620, 560, 660, Color32::from_rgb(0xd5, 0x3f, 0x8c));
-        fill(576, 620, 700, 660, Color32::from_rgb(0x3a, 0x3d, 0x4d));
+        fill(430, 620, 560, 660, Color32::from_rgb(0xd5, 0x3f, 0x8c)); // check-app: allow (the sample picture's own colors)
+        fill(576, 620, 700, 660, Color32::from_rgb(0x3a, 0x3d, 0x4d)); // check-app: allow (the sample picture's own colors)
         egui::ColorImage::new([w, h], px)
     }
 
@@ -1406,7 +1383,17 @@ impl eframe::App for SnipApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let c = self.choice();
+        self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
+        if !self.checking {
+            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+            if !self.drops {
+                self.drops = true;
+                rivet_kit::wldrop::start_for(frame, &ctx);
+            }
+        }
+        let appmenu = self.appmenu.clone();
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.poll(&ctx);
         self.chooser.watch(frame);
         if let Some((want, paths)) = self.chooser.show(&ctx) {
@@ -1421,15 +1408,31 @@ impl eframe::App for SnipApp {
         self.type_text(&ctx);
         self.shortcuts(&ctx);
         let v = ctx.global_style().visuals.clone();
-        let bar = |top: i8, bottom: i8| egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top, bottom });
-        egui::Panel::top("snip-top").show_separator_line(false).frame(bar(8, 6)).show(ui, |ui| self.top_bar(ui));
-        egui::Panel::bottom("snip-bottom").show_separator_line(false).frame(bar(6, 8)).show(ui, |ui| self.bottom_bar(ui));
-        let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
-        egui::CentralPanel::default().frame(middle).show(ui, |ui| self.canvas(ui));
-        self.prompts(&ctx);
-        if self.crash.as_mut().is_some_and(|n| n.show(&ctx)) {
-            self.crash = None;
+        let placement = self.appmenu.placement(self.s.show_menubar);
+        if placement == Placement::Bar {
+            let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
+            egui::Panel::top("snip-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));
+            });
         }
+        let hamburger = placement == Placement::Hamburger;
+        // One toolbar row when the tools and the actions fit; in a narrow window the tools wrap
+        // and the actions take a row of their own, so the bar grows.
+        if self.one_row(ui.available_width() - 2.0 * toolbar::SIDE_PAD as f32) {
+            toolbar::panel("snip-top", v.panel_fill).show(ui, |ui| self.top_bar(ui, hamburger));
+        } else {
+            egui::Panel::top("snip-top-wrapped").show_separator_line(false).frame(toolbar::frame(v.panel_fill)).show(ui, |ui| self.top_bar(ui, hamburger));
+        }
+        let bar = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
+        egui::Panel::bottom("snip-bottom").show_separator_line(false).frame(bar).show(ui, |ui| self.bottom_bar(ui));
+        let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
+        let canvas = egui::CentralPanel::default().frame(middle).show(ui, |ui| self.canvas(ui)).response.rect;
+        let files = rivet_kit::wldrop::show(&ctx, canvas, "Drop to open", "");
+        if !files.is_empty() {
+            self.dropped(&ctx, files);
+        }
+        self.prompts(&ctx);
+        self.prefs_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }

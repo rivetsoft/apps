@@ -22,12 +22,12 @@ build() {
   cd "apps-${pkgver}"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
-  cargo build --frozen --release -p rivet
+  cargo build --frozen --release -p rivet-files
 }
 
 package() {
   cd "apps-${pkgver}"
-  install -Dm755 target/release/rivet "${pkgdir}/usr/bin/rivet"
+  install -Dm755 target/release/rivet-files "${pkgdir}/usr/bin/rivet-files"
   install -Dm644 apps/rivet-files/data/rivet-files.desktop "${pkgdir}/usr/share/applications/rivet-files.desktop"
   mkdir -p "${pkgdir}/usr/share/icons"
   cp -a apps/rivet-files/data/icons/hicolor "${pkgdir}/usr/share/icons/"

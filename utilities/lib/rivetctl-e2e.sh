@@ -8,8 +8,9 @@
 # It lists the apps as JSON, installs one, moves it to the Alpha channel and updates it, keeps it
 # at a version and lets it go, refuses a damaged download, waits its turn behind Rivet Manager's
 # lock, has an AI assistant install and remove an app through rivetctl mcp (nothing changes
-# until it confirms), and removes the app. After each step it checks what --version says and the
-# launcher entry.
+# until it confirms), updates a Rivet Files installed as `rivet` from before its program was
+# renamed (and leaves another program called `rivet` alone), and removes the app. After each step
+# it checks what --version says and the launcher entry.
 #
 # RIVETCTL_BIN=PATH tests that program instead of building target/debug/rivetctl.
 # KEEP=1 keeps the throwaway folder to look at afterwards.
@@ -105,7 +106,13 @@ case "\$1" in
 esac
 EOF
         chmod +x "$stage/$BIN"
-        sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$stage/install.sh"
+        if [ "$APP_ID" = files ]; then
+            # Rivet Files' own installer, with its launcher entry and icons beside it.
+            cp utilities/lib/install.sh apps/rivet-files/data/rivet-files.desktop "$stage/"
+            cp -R apps/rivet-files/data/icons "$stage/icons"
+        else
+            sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$stage/install.sh"
+        fi
         chmod +x "$stage/install.sh"
         tar -C "$WORK/stage" -czf "$SRV/dl/$name.tar.gz" "$name"
         (cd "$SRV/dl" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
@@ -209,6 +216,37 @@ mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"install_app
 expect_version rivetfetch 0.1.0
 mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remove_app","arguments":{"app":"fetch","confirm":true}}}' > /dev/null
 expect_version rivetfetch none
+
+# ---------------------------------------------------------------------------------------------
+step "Rivet Files installed as rivet, from before its program was renamed, updates to rivet-files"
+# The old program, its launcher entry, and Rivet Files as the file picker, started from it.
+printf '#!/bin/sh\n[ "$1" = --version ] && echo "Rivet Files 0.12.0"\nexit 0\n' > "$BIN/rivet"
+chmod +x "$BIN/rivet"
+mkdir -p "$APPS" "$XDG_DATA_HOME/dbus-1/services"
+printf '[Desktop Entry]\nType=Application\nName=Rivet Files\nExec="%s" %%U\nIcon=rivet-files\n' "$BIN/rivet" > "$APPS/rivet-files.desktop"
+SERVICE="$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service"
+printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rivet\nExec=%s --portal\n' "$BIN/rivet" > "$SERVICE"
+[ "$(row files 'r["installed"]["version"]')" = 0.12.0 ] || fail "the Rivet Files installed as rivet isn't found"
+ok "found as Rivet Files 0.12.0"
+pack files 0.13.0; publish files 0.13.0 stable
+"$CTL" update files
+expect_version rivet-files 0.13.0
+{ [ ! -e "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ]; } || fail "the old rivet is still in $BIN"
+grep -q "^Exec=\"$BIN/rivet-files\"" "$APPS/rivet-files.desktop" || fail "the launcher entry doesn't run rivet-files: $(grep ^Exec= "$APPS/rivet-files.desktop")"
+grep -qx "Exec=$BIN/rivet-files --portal" "$SERVICE" || fail "the file picker service doesn't start rivet-files: $(grep ^Exec= "$SERVICE")"
+ok "rivet is gone, and the launcher entry and the file picker run rivet-files"
+# Another program called rivet is never taken for Rivet Files.
+printf '#!/bin/sh\necho "rivet 1.0.0"\n' > "$BIN/rivet"
+chmod +x "$BIN/rivet"
+pack files 0.13.1; publish files 0.13.1 stable
+"$CTL" update files
+expect_version rivet-files 0.13.1
+"$CTL" remove files
+expect_version rivet-files none
+expect_no_entry rivet-files
+[ "$(version rivet)" = 1.0.0 ] || fail "another program called rivet was changed"
+ok "another program called rivet is left alone"
+rm "$BIN/rivet"
 
 # ---------------------------------------------------------------------------------------------
 step "Remove the app, and follow Rivet Manager's channel again"

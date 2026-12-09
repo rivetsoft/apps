@@ -14,7 +14,7 @@ import argparse, json, os, random, re, shutil, statistics, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-BIN = os.path.join(ROOT, "target", "release", "rivet")
+BIN = os.path.join(ROOT, "target", "release", "rivet-files")
 TICK = os.sysconf("SC_CLK_TCK")
 QUIET = 0.5
 

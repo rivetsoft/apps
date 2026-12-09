@@ -385,7 +385,7 @@ pub fn shot(path: &std::path::Path, scale: f64) -> Result<(), String> {
 }
 
 /// A 5×7 pixel letter for a color's code, a row a number, the left pixel the high bit.
-fn glyph(c: char) -> [u8; 7] {
+fn glyph(c: char) -> [u8; 7] { // check-app: allow (a 5×7 pixel letter for the loupe, drawn before egui exists)
     match c {
         '#' => [0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010],
         '0' => [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],

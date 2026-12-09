@@ -387,7 +387,7 @@ say "This machine is a Rivet computer at version $version."
         assert!(!VERSION.is_empty() && VERSION.bytes().all(|b| b.is_ascii_digit()), "image/version holds one number: {VERSION:?}");
         assert!(packages().contains(&"ca-certificates") && packages().iter().all(|p| !p.contains(' ')));
         let apps = apps();
-        assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet", program: "rivet", name: "Rivet Files", window: true });
+        assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet-files", program: "rivet-files", name: "Rivet Files", window: true });
         assert!(apps.iter().any(|a| a.program == "rivetctl" && !a.window), "rivetctl runs in a terminal");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for a in &apps {

@@ -46,6 +46,9 @@ pub struct Entry {
     /// Its name before a rename (Rivet Manager was rivet-welcome): an install from then is found
     /// and updated, and its old releases aren't taken for another app.
     pub was: Option<&'static str>,
+    /// Its program's name before only the program was renamed (Rivet Files' was `rivet`): an
+    /// install from then is found and updated, and the old program goes once the new one is in.
+    pub bin_was: Option<&'static str>,
 }
 
 impl Entry {
@@ -86,22 +89,27 @@ fn entry(
         held: false,
         edge_while_held: false,
         was: None,
+        bin_was: None,
     }
 }
 
 /// The apps Rivet Manager knows by name, in the order they're shown.
 pub fn known() -> Vec<Entry> {
     vec![
-        entry(
-            "files",
-            "Rivet Files",
-            "rivet",
-            "rivet-files",
-            "v",
-            "A file manager: Peek previews, split view, filters, bulk rename and Quick Open.",
-            Kind::App,
-            include_str!("../../../apps/rivet-files/data/rivet-files.svg"),
-        ),
+        // Its program was `rivet` until 0.13.0; its tags and downloads kept their names.
+        Entry {
+            bin_was: Some("rivet"),
+            ..entry(
+                "files",
+                "Rivet Files",
+                "rivet-files",
+                "rivet-files",
+                "v",
+                "A file manager: Peek previews, split view, filters, bulk rename and Quick Open.",
+                Kind::App,
+                include_str!("../../../apps/rivet-files/data/rivet-files.svg"),
+            )
+        },
         entry(
             "notes",
             "Rivet Notes",
@@ -534,6 +542,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             held: false,
             edge_while_held: false,
             was: None,
+            bin_was: None,
         };
         if archive(&e, r).is_some() {
             out.push(e);
@@ -794,7 +803,7 @@ mod tests {
             let (prefix, bin, dist) = match id {
                 "files" => (
                     "v".to_string(),
-                    "rivet".to_string(),
+                    "rivet-files".to_string(),
                     "rivet-files".to_string(),
                 ),
                 "fetch" => (

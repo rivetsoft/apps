@@ -83,7 +83,7 @@ Using your build
                                    --uninstall (Rivet Files) removes its program, desktop
                                    entry and icons
   link [APP|shell|cli] [--user] [--remove]
-                                   A command that always runs this build: `rivet`, or the
+                                   A command that always runs this build: `rivet-files`, or the
                                    app's own (`link shell` for rivet-shell, `link cli` for the
                                    rivet command). In /usr/bin, or ~/.local/bin with --user
 

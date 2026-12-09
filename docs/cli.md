@@ -23,11 +23,14 @@ cargo run -q -p rivet-cli -- help                # or without installing it
 `rivet` finds its workspace from the folder it runs in (or `RIVET_ROOT`): the nearest `rivet.toml`
 above it, else the nearest Cargo.toml with `[package.metadata.rivet]`.
 
-**The name, for now.** Rivet Files' program is `rivet` until it's renamed `rivet-files` (a change
-of its own). Until then, whichever `rivet` comes first on the PATH runs (`rivet --version` says
-`rivet 0.1.0` for this one), and both programs build to `target/debug/rivet`, which Cargo warns
-about. `link cli` builds the command in `target/rivet-cli/` to stay out of the way, and
-`cargo install` builds in a folder of its own.
+**Rivet Files' old `rivet`.** Rivet Files' command was `rivet` until it became `rivet-files`, and a
+computer that had Files may still have a `~/.local/bin/rivet` that runs it: the old program, the
+link Files' `install.sh` leaves for a Rivet Manager from before the rename, or a link to its
+AppImage. `rivet-dev link cli` leaves such a file alone and says how to take it away, and `rivet
+doctor` points it out when it comes before this command on the PATH (`rivet --version` says
+`rivet 0.1.0` for this one and `Rivet Files …` for Files). Updating Files with Rivet Manager or
+rivetctl removes it, or remove it yourself (`rm ~/.local/bin/rivet`) once nothing you use runs
+`rivet` for Files.
 
 ## Commands
 
