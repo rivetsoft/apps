@@ -331,7 +331,7 @@ impl Roles {
             Role::SurfaceLow => t.surface_low.unwrap_or_else(|| mix(surface, if dark { Color32::BLACK } else { Color32::WHITE }, 0.3)),
             Role::SurfaceHigh => t.surface_high.unwrap_or_else(|| up(0.07)),
             Role::SurfaceHighest => t.surface_highest.unwrap_or_else(|| up(0.14)),
-            Role::Error => t.error.unwrap_or(if dark { Color32::from_rgb(0xf2, 0xb8, 0xb5) } else { Color32::from_rgb(0xb3, 0x26, 0x1e) }),
+            Role::Error => t.error.unwrap_or(if dark { Color32::from_rgb(0xf2, 0xb8, 0xb5) } else { Color32::from_rgb(0xb3, 0x26, 0x1e) }), // check-app: allow (Material's error tones, the role's own when matugen gives none)
             Role::Outline => t.outline.unwrap_or_else(|| mix(crate::ui::on(surface), surface, 0.5)),
         }
     }

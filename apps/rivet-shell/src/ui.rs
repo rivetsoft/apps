@@ -658,10 +658,7 @@ pub fn ui_font(size: f32) -> FontId {
     fonts::ui_font(size)
 }
 
-/// Black or white, whichever reads on `fill`.
-pub fn on(fill: Color32) -> Color32 {
-    if rivet_look::palette::luminance(fill) > 0.6 { Color32::BLACK } else { Color32::WHITE }
-}
+pub use rivet_look::theme::on;
 
 /// A see-through card in the panel's colour, with a soft shadow and an outline.
 pub fn card(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>) {
@@ -1030,12 +1027,7 @@ pub fn hover_fill(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
     p.rect_filled(r, r_md(), mix(v.panel_fill, v.text_color(), 0.09));
 }
 
-/// Text on one line, cut with "…" to fit.
-pub fn one_line(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32) -> Arc<Galley> {
-    let mut job = egui::text::LayoutJob::single_section(text.replace('\n', " "), egui::TextFormat { font_id: font, color, ..Default::default() });
-    job.wrap = egui::text::TextWrapping { max_width: max_w.max(10.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-    p.layout_job(job)
-}
+pub use rivet_look::widgets::one_line;
 
 /// Text wrapped to at most `rows` lines.
 pub fn wrapped(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32, rows: usize) -> Arc<Galley> {
@@ -1338,16 +1330,16 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
                 let line = mix(v.panel_fill, v.text_color(), 0.55);
                 match mark {
                     'x' => {
-                        p.rect_filled(b, 4.0, accent);
+                        p.rect_filled(b, rivet_look::theme::r_xs(), accent);
                         let c = b.center();
                         p.line(vec![c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.5), c + Vec2::new(3.5, -2.5)], Stroke::new(1.6, v.panel_fill));
                     }
                     '/' => {
-                        p.rect_stroke(b, 4.0, Stroke::new(1.3, accent), egui::StrokeKind::Inside);
+                        p.rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.3, accent), egui::StrokeKind::Inside);
                         p.rect_filled(Rect::from_min_max(Pos2::new(b.left() + 3.5, b.center().y - 1.0), Pos2::new(b.right() - 3.5, b.center().y + 1.0)), 1.0, accent);
                     }
                     _ => {
-                        p.rect_stroke(b, 4.0, Stroke::new(1.3, line), egui::StrokeKind::Inside);
+                        p.rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.3, line), egui::StrokeKind::Inside);
                     }
                 }
                 x += 26.0;
@@ -1474,16 +1466,16 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Launcher { .. } if centred_launcher => {
             // A soft dim behind the launcher.
             if m.s.launch_dim {
-                ui.painter().rect_filled(full, 0.0, Color32::from_black_alpha(70));
+                ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(70));
             }
             Rect::from_min_size(Pos2::new(full.center().x - size.x / 2.0, full.top() + (full.height() * 0.16).max(below + 10.0)), size)
         }
         PopupKind::Power { .. } if crate::power_ui::centred(m.s) => {
-            ui.painter().rect_filled(full, 0.0, Color32::from_black_alpha(90));
+            ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(90));
             Rect::from_center_size(full.center(), size)
         }
         PopupKind::Auth { .. } => {
-            ui.painter().rect_filled(full, 0.0, Color32::from_black_alpha(110));
+            ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(110));
             Rect::from_center_size(full.center(), size)
         }
         PopupKind::DockMenu { .. } | PopupKind::Downloads | PopupKind::TrashMenu { .. } if pop.from.is_none() => {

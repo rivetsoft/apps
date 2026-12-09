@@ -1,22 +1,23 @@
-//! Rivet Edit's settings, kept in `~/.config/rivet-edit/settings` as plain `key=value` lines.
-//! Checks (screenshot runs) never save.
+//! Rivet Edit's settings, kept in `~/.config/rivet-edit/settings` as plain `key=value` lines
+//! by `rivet_xdg::settings`, so keys this version doesn't know are kept. Checks (screenshot
+//! runs) never save.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rivet_look::theme::Mode;
+use rivet_look::live::Appearance;
+
+pub const PROGRAM: &str = "rivet-edit";
+
+/// The accent before a person picks one: Edit's own orange.
+const ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    /// Modern or Retro of its own (None follows the desktop's).
-    pub style: Option<rivet_look::style::Style>,
-    /// Interface text size in points; 0 follows the desktop's.
-    pub text_size: f32,
+    /// Style, light or dark, the accent, following the desktop's colors and the text size.
+    pub look: Appearance,
     pub builtin_icons: bool,
     /// Files and folders get Material Design icons in a colour per type (else the icon
     /// theme's).
@@ -53,43 +54,19 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            theme: Mode::System,
-            accent: [0xe6, 0x61, 0x00],
-            follow_desktop_colors: true,
-            style: None,
-            text_size: 0.0,
-            builtin_icons: true,
-            typed_icons: true,
-            show_menubar: true,
-            show_sidebar: true,
-            show_statusbar: true,
-            code_font: String::new(),
-            code_size: 14.0,
-            line_height: 1.0,
-            tab_width: 4,
-            use_tabs: false,
-            detect_indent: true,
-            autocomplete: true,
-            lsp: true,
-            vim_keys: false,
-            word_wrap: false,
-            line_numbers: true,
-            code_scheme: String::new(),
-            recent: Vec::new(),
-        }
+        Settings::from_file(&rivet_xdg::settings::Settings::default())
     }
 }
 
 fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-edit/settings")
+    rivet_xdg::settings::path(PROGRAM)
 }
 
 /// The settings that follow the person to other computers when settings sync is on. Recent
 /// folders and files stay on each computer.
 pub fn portable() -> rivet_cloud_client::settings::Portable {
     rivet_cloud_client::settings::Portable {
-        app: "rivet-edit",
+        app: PROGRAM,
         file: path(),
         keys: &[
             "theme",
@@ -122,90 +99,64 @@ const SEP: char = '\u{1f}';
 
 impl Settings {
     pub fn load() -> Settings {
-        let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(path()) else { return s };
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let v = v.trim();
-            let b = v == "true";
-            match k.trim() {
-                "theme" => s.theme = match v { "light" => Mode::Light, "dark" => Mode::Dark, _ => Mode::System },
-                "accent" => {
-                    if let Some(h) = v.strip_prefix('#').filter(|h| h.len() == 6)
-                        && let Ok(n) = u32::from_str_radix(h, 16)
-                    {
-                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "style" => s.style = rivet_look::style::parse_override(v),
-                "text_size" => s.text_size = v.parse::<f32>().unwrap_or(0.0).clamp(0.0, 24.0),
-                "builtin_icons" => s.builtin_icons = b,
-                "typed_icons" => s.typed_icons = b,
-                "show_menubar" => s.show_menubar = b,
-                "show_sidebar" => s.show_sidebar = b,
-                "show_statusbar" => s.show_statusbar = b,
-                "code_font" => s.code_font = v.to_string(),
-                "code_size" => s.code_size = v.parse::<f32>().unwrap_or(14.0).clamp(8.0, 32.0),
-                "line_height" => s.line_height = v.parse::<f32>().unwrap_or(1.0).clamp(1.0, 2.0),
-                "tab_width" => s.tab_width = v.parse::<usize>().unwrap_or(4).clamp(1, 8),
-                "use_tabs" => s.use_tabs = b,
-                "detect_indent" => s.detect_indent = b,
-                "autocomplete" => s.autocomplete = b,
-                "lsp" => s.lsp = b,
-                "vim_keys" => s.vim_keys = b,
-                "word_wrap" => s.word_wrap = b,
-                "line_numbers" => s.line_numbers = b,
-                "code_scheme" => s.code_scheme = v.to_string(),
-                "recent" => s.recent = v.split(SEP).filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(&rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
+    fn from_file(f: &rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(f);
+        if f.get("accent").is_none() {
+            look.accent = ACCENT;
+        }
+        Settings {
+            look,
+            builtin_icons: f.flag("builtin_icons", true),
+            typed_icons: f.flag("typed_icons", true),
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            show_sidebar: f.flag("show_sidebar", true),
+            show_statusbar: f.flag("show_statusbar", true),
+            code_font: f.text_or("code_font", ""),
+            code_size: f.value("code_size", 14.0f32).clamp(8.0, 32.0),
+            line_height: f.value("line_height", 1.0f32).clamp(1.0, 2.0),
+            tab_width: f.value("tab_width", 4usize).clamp(1, 8),
+            use_tabs: f.flag("use_tabs", false),
+            detect_indent: f.flag("detect_indent", true),
+            autocomplete: f.flag("autocomplete", true),
+            lsp: f.flag("lsp", true),
+            vim_keys: f.flag("vim_keys", false),
+            word_wrap: f.flag("word_wrap", false),
+            line_numbers: f.flag("line_numbers", true),
+            code_scheme: f.text_or("code_scheme", ""),
+            recent: f.get("recent").unwrap_or("").split(SEP).filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
+        }
+    }
+
+    /// Writes every key into the file as it is on disk now, keeping the keys it doesn't know.
     pub fn save(&self) {
         if NO_SAVE.load(Ordering::Relaxed) {
             return;
         }
-        let theme = match self.theme {
-            Mode::System => "system",
-            Mode::Light => "light",
-            Mode::Dark => "dark",
-        };
-        let [r, g, b] = self.accent;
-        let recent = self.recent.iter().map(|p| p.to_string_lossy().replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string());
-        let text = format!(
-            "theme={theme}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\nstyle={}\ntext_size={}\nbuiltin_icons={}\ntyped_icons={}\nshow_menubar={}\nshow_sidebar={}\nshow_statusbar={}\ncode_font={}\ncode_size={}\nline_height={}\ntab_width={}\nuse_tabs={}\ndetect_indent={}\nautocomplete={}\nlsp={}\nvim_keys={}\nword_wrap={}\nline_numbers={}\ncode_scheme={}\nrecent={recent}\n",
-            self.follow_desktop_colors, rivet_look::style::override_name(self.style),
-            self.text_size,
-            self.builtin_icons,
-            self.typed_icons,
-            self.show_menubar,
-            self.show_sidebar,
-            self.show_statusbar,
-            self.code_font.replace('\n', ""),
-            self.code_size,
-            self.line_height,
-            self.tab_width,
-            self.use_tabs,
-            self.detect_indent,
-            self.autocomplete,
-            self.lsp,
-            self.vim_keys,
-            self.word_wrap,
-            self.line_numbers,
-            self.code_scheme.replace('\n', ""),
-        );
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let tmp = p.with_extension("tmp");
-        let mut kept = rivet_xdg::settings::Settings::read(&p);
-        kept.update(&text);
-        if std::fs::write(&tmp, kept.text()).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
+        let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
+        self.look.store(&mut f);
+        f.set("builtin_icons", self.builtin_icons);
+        f.set("typed_icons", self.typed_icons);
+        f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("show_sidebar", self.show_sidebar);
+        f.set("show_statusbar", self.show_statusbar);
+        f.set("code_font", &self.code_font);
+        f.set("code_size", self.code_size);
+        f.set("line_height", self.line_height);
+        f.set("tab_width", self.tab_width);
+        f.set("use_tabs", self.use_tabs);
+        f.set("detect_indent", self.detect_indent);
+        f.set("autocomplete", self.autocomplete);
+        f.set("lsp", self.lsp);
+        f.set("vim_keys", self.vim_keys);
+        f.set("word_wrap", self.word_wrap);
+        f.set("line_numbers", self.line_numbers);
+        f.set("code_scheme", &self.code_scheme);
+        f.set("recent", self.recent.iter().map(|p| p.to_string_lossy().replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string()));
+        if let Err(e) = f.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
     }
 
@@ -214,5 +165,29 @@ impl Settings {
         self.recent.retain(|x| *x != p);
         self.recent.insert(0, p);
         self.recent.truncate(12);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_file_reads_as_it_did() {
+        let f = rivet_xdg::settings::Settings::parse("theme=light\naccent=#3584e4\nshow_menubar=false\ntab_width=2\nrecent=/a\u{1f}/b c\ncode_scheme=Nord\n");
+        let s = Settings::from_file(&f);
+        assert_eq!(s.look.mode, rivet_look::theme::Mode::Light);
+        assert_eq!(s.look.accent, [0x35, 0x84, 0xe4]);
+        assert!(!s.show_menubar);
+        assert_eq!(s.tab_width, 2);
+        assert_eq!(s.recent, vec![PathBuf::from("/a"), PathBuf::from("/b c")]);
+        assert_eq!(s.code_scheme, "Nord");
+    }
+
+    #[test]
+    fn a_new_file_has_the_bar_and_the_orange() {
+        let s = Settings::default();
+        assert!(s.show_menubar);
+        assert_eq!(s.look.accent, ACCENT);
     }
 }

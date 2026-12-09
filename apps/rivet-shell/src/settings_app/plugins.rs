@@ -7,7 +7,7 @@ use rivet_look::theme::{r_md, r_sm};
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-use super::{SettingsApp, grid, hint, section};
+use super::{SettingsApp, hint, section};
 use crate::config::Settings;
 use crate::plugin_store::{self, Listing};
 use crate::plugins::{EVENTS, SettingKind, forget_found, found_cached, user_dir};
@@ -116,7 +116,7 @@ impl SettingsApp {
         }
         let area = ctx.content_rect().shrink(18.0);
         // The page behind steps back while the window is up.
-        ctx.layer_painter(egui::LayerId::background()).rect_filled(ctx.content_rect(), 0.0, egui::Color32::from_black_alpha(110));
+        ctx.layer_painter(egui::LayerId::background()).rect_filled(ctx.content_rect(), egui::CornerRadius::ZERO, egui::Color32::from_black_alpha(110));
         let chrome = rivet_look::windows::Chrome { title: "Get Plugins".into(), icon: None, close: None, flush: false };
         let found = found_cached();
         let busy = self.store.job.as_ref().map(|(id, _)| id.clone());
@@ -218,7 +218,7 @@ impl SettingsApp {
                 }
             });
             ui.add_space(6.0);
-            hint(ui, "Other people make third-party plugins. A plugin can do anything you can, so turn on only ones you trust.");
+            hint(ui, "A plugin can do anything you can, so turn on only ones you trust.");
         });
         st.open = shown.open;
         st.win = Some(win);
@@ -333,22 +333,19 @@ impl SettingsApp {
                         });
                     });
                     if self.store.removing.as_deref() == Some(m.id.as_str()) {
-                        ui.add_space(8.0);
-                        ui.label(format!("Remove {}? Its files are deleted. Your settings for it are kept.", m.name));
-                        ui.horizontal(|ui| {
-                            if super::controls::danger(ui, "Remove Plugin").clicked() {
-                                remove = Some((m.id.clone(), m.name.clone()));
-                            }
-                            if super::controls::button(ui, super::controls::Icon::Back, "Keep It").clicked() {
-                                keep = true;
-                            }
-                        });
+                        let title = format!("Remove {}?", m.name);
+                        let q = rivet_look::dialog::Question::danger(&title, "Remove Plugin").line("Your settings for it are kept.");
+                        match rivet_look::dialog::confirm(ui.ctx(), ("shell-plugin-remove", &m.id), &q) {
+                            Some(rivet_look::dialog::Answer::Yes) => remove = Some((m.id.clone(), m.name.clone())),
+                            Some(rivet_look::dialog::Answer::No) => keep = true,
+                            None => {}
+                        }
                     }
                     // Its own settings, while it's on.
                     if on && !m.settings.is_empty() {
                         ui.add_space(8.0);
                         ui.indent(("shell-plugin-set", &m.id), |ui| {
-                            grid(ui, &format!("shell-plugin-set-{}", m.id), &mut |ui| {
+                            rivet_look::prefs::grid(ui, &format!("shell-plugin-set-{}", m.id), |ui| {
                                 for set in &m.settings {
                                     let mut value = s.plugin_value(&m.id, &set.key).to_string();
                                     let before = value.clone();
@@ -423,7 +420,7 @@ impl SettingsApp {
             hint(ui, "Run a command of your own when one of these happens.");
             ui.add_space(8.0);
             let hooks = &mut self.s.hooks;
-            grid(ui, "shell-hooks", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-hooks", |ui| {
                 // The calendar's month is for plugins that give it events, not a thing to run a command on.
                 for (name, what, with) in EVENTS.iter().filter(|(n, ..)| *n != "month") {
                     let label = ui.label(*what);

@@ -28,7 +28,7 @@ pub fn has_options(id: &str) -> bool {
 fn icon_tiles(ui: &mut egui::Ui, value: &mut TrayColor, labels: [&str; 3], accent: Color32) {
     let choices: Vec<(TrayColor, &str)> = TrayColor::ALL.into_iter().zip(labels).collect();
     tiles(ui, value, &choices, accent, move |p, r, c, col| {
-        let own = [Color32::from_rgb(0x58, 0x65, 0xf2), Color32::from_rgb(0x2e, 0xa0, 0x43), Color32::from_rgb(0xe6, 0x61, 0x00)];
+        let own = [Color32::from_rgb(0x58, 0x65, 0xf2), Color32::from_rgb(0x2e, 0xa0, 0x43), Color32::from_rgb(0xe6, 0x61, 0x00)]; // check-app: allow (sample tray icons in their own colors, to show the choice)
         for (i, o) in own.into_iter().enumerate() {
             let pc = Pos2::new(r.center().x + (i as f32 - 1.0) * 16.0, r.center().y);
             let fill = match c {
@@ -110,35 +110,35 @@ pub fn gear(ui: &mut egui::Ui, c: Pos2, salt: (usize, usize), id: &str, s: &mut 
                 icon_tiles(ui, &mut s.tray_color, TrayColor::ALL.map(TrayColor::label), accent);
                 note(ui, "Solid draws icons in the panel's text color. Highlight draws them in the accent color.");
                 section(ui, "Shows");
-                toggle(ui, "Show passive icons", Some("Icons for apps with nothing to tell you right now"), &mut s.tray_passive, accent);
+                toggle(ui, "Show passive icons", Some("Icons for apps with nothing to tell you right now"), &mut s.tray_passive);
                 note(ui, "Some older apps' icons only show if xembed-sni-proxy is installed.");
             }
             "dock" => {
                 section(ui, "Shows");
-                toggle(ui, "Open apps too", Some("After the pinned ones"), &mut s.dock_open_apps, accent);
-                toggle(ui, "A dot under open apps", None, &mut s.dock_running, accent);
+                toggle(ui, "Open apps too", Some("After the pinned ones"), &mut s.dock_open_apps);
+                toggle(ui, "A dot under open apps", None, &mut s.dock_running);
                 note(ui, "Shows the dock's apps. Pinning or moving one here changes the dock too.");
             }
-            "media" => media(ui, s, accent),
+            "media" => media(ui, s),
             "volume" => {
                 section(ui, "Shows");
                 show_tiles(ui, &mut s.vol_show, accent, |p, c, col| glyph::speaker(p, c, false, col), "64%");
                 section(ui, "Behavior");
-                toggle(ui, "Scroll to change the volume", Some("Over the item, in steps of 5%"), &mut s.vol_scroll, accent);
+                toggle(ui, "Scroll to change the volume", Some("Over the item, in steps of 5%"), &mut s.vol_scroll);
                 note(ui, "Click to mute or unmute. The volume slider is in quick settings.");
             }
             "brightness" => {
                 section(ui, "Shows");
                 show_tiles(ui, &mut s.bright_show, accent, glyph::sun, "80%");
                 section(ui, "Behavior");
-                toggle(ui, "Scroll to change the brightness", Some("Over the item"), &mut s.bright_scroll, accent);
+                toggle(ui, "Scroll to change the brightness", Some("Over the item"), &mut s.bright_scroll);
                 note(ui, "Shows only on screens with adjustable brightness, such as a laptop's.");
             }
             "battery" => {
                 section(ui, "Shows");
                 show_tiles(ui, &mut s.batt_show, accent, move |p, c, col| glyph::battery(p, c, 72, false, col, accent), "72%");
                 section(ui, "Behavior");
-                toggle(ui, "Hide while charged", Some("Hidden when plugged in and full"), &mut s.batt_hide_full, accent);
+                toggle(ui, "Hide while charged", Some("Hidden when plugged in and full"), &mut s.batt_hide_full);
                 note(ui, "Turns red at 15% when not charging.");
             }
             "power" => power(ui, s, accent),
@@ -165,7 +165,7 @@ fn head(ui: &mut egui::Ui, id: &str, accent: Color32, quick: crate::config::Quic
     p.text(Pos2::new(r.left() + 44.0, r.top() + 27.0), Align2::LEFT_CENTER, "Panel item options", ui_font(11.5), v.weak_text_color());
     ui.add_space(6.0);
     let (r, _) = ui.allocate_exact_size(Vec2::new(WIDTH, 1.0), Sense::hover());
-    ui.painter().rect_filled(r, 0.0, mix(v.window_fill, v.text_color(), 0.1));
+    ui.painter().rect_filled(r, egui::CornerRadius::ZERO, mix(v.window_fill, v.text_color(), 0.1));
 }
 
 /// A section's heading: small, spaced capitals.
@@ -184,7 +184,7 @@ fn note(ui: &mut egui::Ui, text: &str) {
 
 /// A row with a name (and a line under it) on the left and an on/off switch on the right; the
 /// whole row toggles.
-fn toggle(ui: &mut egui::Ui, title: &str, sub: Option<&str>, value: &mut bool, accent: Color32) {
+fn toggle(ui: &mut egui::Ui, title: &str, sub: Option<&str>, value: &mut bool) {
     let v = ui.visuals().clone();
     let h = if sub.is_some() { 42.0 } else { 28.0 };
     let (r, resp) = ui.allocate_exact_size(Vec2::new(WIDTH, h), Sense::click());
@@ -203,11 +203,7 @@ fn toggle(ui: &mut egui::Ui, title: &str, sub: Option<&str>, value: &mut bool, a
         }
     }
     let sw = Rect::from_center_size(Pos2::new(r.right() - 18.0, r.center().y), Vec2::new(36.0, 20.0));
-    let track = if *value { accent } else { mix(v.window_fill, v.text_color(), if resp.hovered() { 0.26 } else { 0.18 }) };
-    p.rect_filled(sw, 10.0, track);
-    let k = sw.height() - 4.0;
-    let x = if *value { sw.right() - 2.0 - k / 2.0 } else { sw.left() + 2.0 + k / 2.0 };
-    p.circle_filled(Pos2::new(x, sw.center().y), k / 2.0, if *value { crate::ui::on(accent) } else { v.window_fill });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(sw), |ui| rivet_look::widgets::switch(ui, value, true, title));
     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         *value = !*value;
     }
@@ -298,7 +294,7 @@ fn launcher(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
             // A picture: a frame, a sun and a hill.
             LauncherIcon::Custom => {
                 let f = Rect::from_center_size(at, Vec2::new(19.0, 15.0));
-                p.rect_stroke(f, 2.5, egui::Stroke::new(1.5, col), egui::StrokeKind::Middle);
+                p.rect_stroke(f, 2.5, egui::Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
                 p.circle_filled(f.left_top() + Vec2::new(5.5, 5.0), 1.6, col);
                 p.line(vec![f.left_bottom() + Vec2::new(3.0, -3.0), f.center() + Vec2::new(-1.0, 0.0), f.center() + Vec2::new(3.0, 3.5), f.right_bottom() + Vec2::new(-3.0, -6.0)], egui::Stroke::new(1.5, col));
             }
@@ -338,7 +334,7 @@ fn app_menu(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
             }
             RivetIcon::Custom => {
                 let f = Rect::from_center_size(at, Vec2::new(19.0, 15.0));
-                p.rect_stroke(f, 2.5, egui::Stroke::new(1.5, col), egui::StrokeKind::Middle);
+                p.rect_stroke(f, 2.5, egui::Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
                 p.circle_filled(f.left_top() + Vec2::new(5.5, 5.0), 1.6, col);
                 p.line(vec![f.left_bottom() + Vec2::new(3.0, -3.0), f.center() + Vec2::new(-1.0, 0.0), f.center() + Vec2::new(3.0, 3.5), f.right_bottom() + Vec2::new(-3.0, -6.0)], egui::Stroke::new(1.5, col));
             }
@@ -416,7 +412,7 @@ fn clock(ui: &mut egui::Ui, s: &mut Settings) {
     }
 }
 
-fn media(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
+fn media(ui: &mut egui::Ui, s: &mut Settings) {
     use crate::config::MediaText;
     section(ui, "Shows");
     ui.add_space(4.0);
@@ -433,15 +429,15 @@ fn media(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
         });
     }
     ui.add_space(4.0);
-    toggle(ui, "Cover", Some("The player's icon when a track has none"), &mut s.media_art, accent);
-    toggle(ui, "Progress line", None, &mut s.media_progress, accent);
-    toggle(ui, "Previous and next buttons", None, &mut s.media_controls, accent);
+    toggle(ui, "Cover", Some("The player's icon when a track has none"), &mut s.media_art);
+    toggle(ui, "Progress line", None, &mut s.media_progress);
+    toggle(ui, "Previous and next buttons", None, &mut s.media_controls);
     if crate::sys::has("pw-record") {
-        toggle(ui, "Visualizer", Some("Bars that move with the sound"), &mut s.media_viz, accent);
+        toggle(ui, "Visualizer", Some("Bars that move with the sound"), &mut s.media_viz);
     } else {
         note(ui, "Install pw-record (part of PipeWire) to show a visualizer.");
     }
-    toggle(ui, "Hide while paused", None, &mut s.media_hide_paused, accent);
+    toggle(ui, "Hide while paused", None, &mut s.media_hide_paused);
     section(ui, "Click");
     segmented(ui, &mut s.media_click_plays, &[(false, "Opens the Player"), (true, "Plays or Pauses")]);
     note(ui, "A middle click always plays or pauses.");
@@ -460,8 +456,8 @@ fn workspaces(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
         note(ui, "Workspaces without a name show their number.");
     }
     section(ui, "Behavior");
-    toggle(ui, "Hide empty workspaces", Some("The one you're on always shows"), &mut s.ws_hide_empty, accent);
-    toggle(ui, "Scroll to switch", Some("One workspace per step"), &mut s.ws_scroll, accent);
+    toggle(ui, "Hide empty workspaces", Some("The one you're on always shows"), &mut s.ws_hide_empty);
+    toggle(ui, "Scroll to switch", Some("One workspace per step"), &mut s.ws_scroll);
 }
 
 fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
@@ -491,18 +487,21 @@ fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
             }
         }
     });
-    note(ui, match s.power_style {
-        PowerStyle::Menu => "A list under the item.",
-        PowerStyle::Grid => "Large tiles in the middle of the screen, with your name and the computer's uptime.",
-        PowerStyle::Row => "A compact row of symbols under the item.",
-    });
+    note(
+        ui,
+        match s.power_style {
+            PowerStyle::Menu => "A list under the item.",
+            PowerStyle::Grid => "Large tiles in the middle of the screen, with your name and the computer's uptime.",
+            PowerStyle::Row => "A compact row of symbols under the item.",
+        },
+    );
     section(ui, "Behavior");
-    toggle(ui, "Ask before leaving", Some("Log out, restart and shut down need a second click"), &mut s.power_confirm, accent);
+    toggle(ui, "Ask before leaving", Some("Log out, restart and shut down need a second click"), &mut s.power_confirm);
     section(ui, "Shows");
     for (_, name, label, _) in crate::power_ui::ACTIONS {
         let mut on = !s.power_hide.iter().any(|h| h == name);
         let was = on;
-        toggle(ui, label, None, &mut on, accent);
+        toggle(ui, label, None, &mut on);
         // The last one showing stays.
         if on && !was {
             s.power_hide.retain(|h| h != name);
@@ -546,12 +545,11 @@ fn ws_mini(p: &egui::Painter, r: Rect, style: WsStyle, col: Color32, accent: Col
 }
 
 fn ai(ui: &mut egui::Ui, s: &mut Settings) {
-    let accent = ui.visuals().selection.bg_fill;
     section(ui, "Read the usage of");
     for (pid, pname) in crate::ai::PROVIDERS {
         let mut on = s.ai_providers.iter().any(|x| x == pid);
         let was = on;
-        toggle(ui, pname, None, &mut on, accent);
+        toggle(ui, pname, None, &mut on);
         if on != was {
             if on {
                 s.ai_providers.push(pid.to_string());
@@ -562,7 +560,7 @@ fn ai(ui: &mut egui::Ui, s: &mut Settings) {
             }
         }
     }
-    toggle(ui, "Hermes Agent", Some("Its last 7 days, when it's installed."), &mut s.ai_hermes, accent);
+    toggle(ui, "Hermes Agent", Some("Its last 7 days, when it's installed."), &mut s.ai_hermes);
     section(ui, "The panel shows");
     segmented(ui, &mut s.ai_left, &[(false, "Used"), (true, "Left")]);
     ui.add_space(4.0);
@@ -578,16 +576,18 @@ fn ai(ui: &mut egui::Ui, s: &mut Settings) {
     } else {
         note(ui, "Pin limits from the item's popup. With none pinned, show:");
     }
-    egui::ComboBox::from_id_salt("ai-bar").width(WIDTH - 8.0).selected_text(if s.ai_bar == "auto" { "The Most Used Limit" } else { crate::ai::name(&s.ai_bar) }).show_ui(ui, |ui| {
-        ui.selectable_value(&mut s.ai_bar, "auto".to_string(), "The Most Used Limit");
-        for (pid, pname) in crate::ai::PROVIDERS {
-            ui.selectable_value(&mut s.ai_bar, pid.to_string(), format!("{pname}'s Most Used Limit"));
-        }
-    }).response.accessible_name("With none pinned, show");
-    note(
-        ui,
-        &format!("Claude, Codex and Grok use the sign-in from their own apps. For OpenRouter or DeepSeek, add your key to {} as OPENROUTER_API_KEY or DEEPSEEK_API_KEY.", crate::ai::env_file().display()),
-    );
+    egui::ComboBox::from_id_salt("ai-bar")
+        .width(WIDTH - 8.0)
+        .selected_text(if s.ai_bar == "auto" { "The Most Used Limit" } else { crate::ai::name(&s.ai_bar) })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut s.ai_bar, "auto".to_string(), "The Most Used Limit");
+            for (pid, pname) in crate::ai::PROVIDERS {
+                ui.selectable_value(&mut s.ai_bar, pid.to_string(), format!("{pname}'s Most Used Limit"));
+            }
+        })
+        .response
+        .accessible_name("With none pinned, show");
+    note(ui, &format!("OpenRouter and DeepSeek keys go in {}.", crate::ai::env_file().display()));
 }
 
 #[cfg(test)]

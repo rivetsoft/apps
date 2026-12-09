@@ -99,8 +99,12 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
+/// Where crash reports go, and the issue form they're shared on.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Terminal", id: "terminal", state: "rivet-terminal", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
@@ -154,6 +158,7 @@ fn main() -> ExitCode {
         i += 1;
     }
     if screenshot.is_some() {
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         start.demo = demo();
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (w, h) = v.split_once('x')?;

@@ -2,10 +2,11 @@
 //! Launcher), with sums answered as they're typed. On its own so it can grow (files, commands,
 //! plugins' results…): each kind of result is found from the query, then drawn by the view.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::quick;
+use rivet_look::search::SearchBox;
 use rivet_look::theme::r_md;
 use rivet_xdg::launch::DesktopApp;
 
@@ -174,12 +175,14 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         badge = None;
         cursor_to_end(ui.ctx(), id, 1);
     }
-    let field = egui::Frame::NONE.fill(mix(v.panel_fill, v.text_color(), 0.07)).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 9)).show(ui, |ui| match &badge {
-        Some((word, name, icon)) => ui
-            .horizontal(|ui| {
-                let accent = kit.accent(m.s);
-                let (fill, edge) = if rivet_look::style::retro(ui.ctx()) { rivet_look::theme::selected_tile(&v, v.panel_fill) } else { (accent.gamma_multiply(0.22), Stroke::new(1.0, accent.gamma_multiply(0.6))) };
-                egui::Frame::NONE.fill(fill).stroke(edge).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+    // The shared search box, on the launcher's own surface; a locked-in command's badge sits
+    // before it.
+    let well = mix(v.panel_fill, v.text_color(), 0.07);
+    let resp = match &badge {
+        Some((word, name, icon)) => {
+            ui.horizontal(|ui| {
+                let (fill, edge) = rivet_look::theme::selected_tile(&v, v.panel_fill);
+                egui::Frame::NONE.fill(fill).stroke(edge).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.horizontal(|ui| {
                         if let Some(t) = kit.named_icon(ui.ctx(), icon, 16.0) {
@@ -189,30 +192,24 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     });
                 });
                 let mut words = query.trim_start().strip_prefix(&format!("@{word}")).unwrap_or("").trim_start().to_string();
-                let resp = ui.add(egui::TextEdit::singleline(&mut words).id(id).frame(egui::Frame::NONE).font(ui_font(16.0)).hint_text(format!("Search {name}…")).desired_width(f32::INFINITY));
+                let hint = format!("Search {name}…");
+                let out = SearchBox::new(&mut words, "launcher-search", &hint).size(38.0, 16.0).fill(well).hold_focus(true).focus(focus).show(ui);
                 *query = format!("@{word} {words}");
-                resp
+                out.response
             })
-            .inner,
-        None => ui.add(egui::TextEdit::singleline(query).id(id).frame(egui::Frame::NONE).font(ui_font(16.0)).hint_text(hint).desired_width(f32::INFINITY)),
-    });
-    let resp = field.inner;
-    if focus || !resp.has_focus() {
-        resp.request_focus();
-    }
+            .inner
+        }
+        None => SearchBox::new(query, "launcher-search", hint).size(38.0, 16.0).fill(well).hold_focus(true).focus(focus).show(ui).response,
+    };
     if resp.changed() {
         *sel = 0;
     }
     ui.add_space(12.0);
     let accent = kit.accent(m.s);
-    let retro = rivet_look::style::retro(ui.ctx());
     // The chosen row: a tint of the accent, or in Retro a solid sticker with a hard shadow.
     let mark = |p: &egui::Painter, r: Rect, chosen: bool, hovered: bool| {
-        if chosen && retro {
+        if chosen {
             rivet_look::theme::paint_selected(p, r, r_md(), &v, v.panel_fill, false);
-        } else if chosen {
-            p.rect_filled(r, r_md(), accent.gamma_multiply(0.22));
-            p.rect_stroke(r, r_md(), Stroke::new(1.0, accent.gamma_multiply(0.6)), egui::StrokeKind::Inside);
         } else if hovered {
             hover_fill(p, r, &v);
         }
@@ -748,7 +745,7 @@ fn directions(p: &egui::Painter, r: Rect, keys: &[(&str, &str, u8)], v: &egui::V
     let y = r.center().y;
     for (k, w, _) in pieces {
         let cr = Rect::from_min_size(Pos2::new(x, y - 9.0), Vec2::new(k.size().x + 10.0, 18.0));
-        p.rect_filled(cr, 4.0, chip);
+        p.rect_filled(cr, rivet_look::theme::r_xs(), chip);
         p.galley(Pos2::new(cr.left() + 5.0, y - k.size().y / 2.0), k, v.text_color());
         x = cr.right() + 5.0;
         let ww = w.size().x;

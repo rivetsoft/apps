@@ -192,57 +192,47 @@ pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon) -> Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-const TRACK: Vec2 = Vec2::new(32.0, 18.0);
-
-fn draw_switch(ui: &egui::Ui, track: Rect, on: bool, id: egui::Id, hovered: bool) {
-    let v = ui.visuals();
-    let t = ui.ctx().animate_bool_with_time(id.with("switch"), on, 0.12);
-    let off = if hovered { v.widgets.hovered.bg_fill } else { v.widgets.inactive.bg_fill };
-    let p = ui.painter();
-    p.rect_filled(track, TRACK.y / 2.0, mix(off, v.selection.bg_fill, t));
-    let x = egui::lerp(track.left() + 9.0..=track.right() - 9.0, t);
-    p.circle_filled(Pos2::new(x, track.center().y), 6.5, mix(v.text_color(), v.selection.stroke.color, t));
-}
-
-/// On or off: a switch, then what it turns on. Anywhere a checkbox would go.
+/// On or off: the switch every Rivet app has, then what it turns on. Anywhere a checkbox would go.
 pub(super) fn switch(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> Response {
     let text = text.to_string();
-    let col = ui.visuals().text_color();
-    let gap = if text.is_empty() { 0.0 } else { 10.0 };
-    let g = ui.painter().layout(text.clone(), egui::TextStyle::Body.resolve(ui.style()), col, (ui.available_width() - TRACK.x - gap).max(80.0));
-    let (r, mut resp) = ui.allocate_exact_size(Vec2::new(TRACK.x + gap + g.size().x, g.size().y.max(24.0)), Sense::click());
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    let track = Rect::from_min_size(Pos2::new(r.left(), r.top() + (24.0 - TRACK.y) / 2.0), TRACK);
-    draw_switch(ui, track, *on, resp.id, resp.hovered());
-    let resp = resp.role(Role::Switch, text.as_str()).toggled(*on);
-    ui.painter().galley(Pos2::new(track.right() + gap, r.top() + (24.0_f32.max(g.size().y) - g.size().y) / 2.0), g, col);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let mut resp = rivet_look::widgets::switch(ui, on, true, &text);
+        if !text.is_empty() {
+            let label = ui.add(egui::Label::new(text.as_str()).wrap().selectable(false).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+            if label.clicked() {
+                *on = !*on;
+                resp.mark_changed();
+            }
+        }
+        resp
+    })
+    .inner
 }
 
 /// The switch a whole card hangs on (Show the dock): its name across the card's top, the
 /// switch at the far end, and a line under it before what it governs.
 pub(super) fn master(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> Response {
     let text = text.to_string();
-    let v = ui.visuals().clone();
-    let (r, mut resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::click());
-    if resp.clicked() {
-        *on = !*on;
-        resp.mark_changed();
-    }
-    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, text.as_str(), ui_font(14.0), v.strong_text_color());
-    draw_switch(ui, Rect::from_center_size(Pos2::new(r.right() - TRACK.x / 2.0, r.center().y), TRACK), *on, resp.id, resp.hovered());
-    let resp = resp.role(Role::Switch, text).toggled(*on);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    let strong = ui.visuals().strong_text_color();
+    ui.horizontal(|ui| {
+        ui.set_min_height(26.0);
+        let label = ui.add(egui::Label::new(egui::RichText::new(text.as_str()).size(14.0).color(strong)).selectable(false).sense(Sense::click()));
+        let mut resp = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_look::widgets::switch(ui, on, true, &text)).inner;
+        if label.clicked() {
+            *on = !*on;
+            resp.mark_changed();
+        }
+        resp
+    })
+    .inner
 }
 
 /// A hairline between two parts of a card.
 pub(super) fn rule(ui: &mut egui::Ui) {
     ui.add_space(8.0);
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(r, 0.0, ui.visuals().widgets.inactive.bg_stroke.color.gamma_multiply(0.7));
+    ui.painter().rect_filled(r, egui::CornerRadius::ZERO, ui.visuals().widgets.inactive.bg_stroke.color.gamma_multiply(0.7));
     ui.add_space(8.0);
 }
 

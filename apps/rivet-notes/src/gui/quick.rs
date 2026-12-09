@@ -78,9 +78,9 @@ impl NotesApp {
         add("View", "Status Bar", "", Some(self.s.show_statusbar), Cmd::Statusbar, true);
         add("Editor", "Live Mode", "", Some(self.s.live_mode), Cmd::LiveMode, true);
         add("View", "Center Notes by Default", "", Some(self.s.centered), Cmd::Centered, true);
-        add("Theme", "Follow System", "", Some(self.s.theme == Mode::System && !self.s.follow_desktop_colors), Cmd::Theme(Mode::System), true);
-        add("Theme", "Light", "", Some(self.s.theme == Mode::Light && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
-        add("Theme", "Dark", "", Some(self.s.theme == Mode::Dark && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
+        add("Theme", "Follow System", "", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
+        add("Theme", "Light", "", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
+        add("Theme", "Dark", "", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
         add("App", "Preferences", "Ctrl+,", None, Cmd::Preferences, true);
         add("Vault", "Reload Vault", "F5", None, Cmd::Reload, has_vault);
         add("Vault", "Open Folder as Vault…", "", None, Cmd::OpenVault, true);
@@ -201,8 +201,8 @@ impl NotesApp {
             Cmd::Centered => self.s.centered = !self.s.centered,
             Cmd::LiveMode => self.s.live_mode = !self.s.live_mode,
             Cmd::Theme(m) => {
-                self.s.theme = m;
-                self.s.follow_desktop_colors = false;
+                self.s.look.mode = m;
+                self.s.look.follow_desktop_colors = false;
             }
             Cmd::Preferences => self.prefs_open = true,
             Cmd::Reload => self.rescan(),

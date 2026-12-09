@@ -2,8 +2,8 @@
 //! Markdown marks fold away off the line being edited, and bullets, check boxes, quote bars and
 //! rules are drawn over the text afterwards.
 
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 use eframe::egui::text::{CCursor, LayoutJob, TextFormat};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 use rivet_look::highlight;
 
 use crate::live::{self, Deco, Hide};
@@ -164,7 +164,7 @@ pub(super) fn code_panels(ui: &egui::Ui, text: &str, out: &egui::text_edit::Text
         let rounding = rivet_look::theme::r_md();
         shapes.push(egui::Shape::rect_filled(r, rounding, look.code_bg));
         shapes.push(egui::Shape::rect_stroke(r, rounding, Stroke::new(1.0, look.weak.gamma_multiply(0.18)), egui::StrokeKind::Inside));
-        let font = egui::FontId::proportional(11.0);
+        let font = rivet_look::fonts::ui_font(11.0);
         let hovered = pointer.is_some_and(|q| r.contains(q));
         let code = text[b.inner.clone()].trim_end_matches(['\n', '\r']).to_string();
         if hovered && !code.is_empty() {
@@ -195,11 +195,7 @@ impl super::NotesApp {
         let srcs: Vec<String> = d.body.lines().filter_map(live::image_only).filter(|s| !s.contains("://")).map(str::to_string).collect();
         for src in srcs {
             let path = dir.join(src.replace("%20", " "));
-            let tex = self
-                .note_images
-                .entry(path.clone())
-                .or_insert_with(|| rivet_look::icons::load_picture(&path, 1600).map(|img| ctx.load_texture(format!("note-img:{}", path.display()), img, egui::TextureOptions::LINEAR)))
-                .clone();
+            let tex = self.note_images.entry(path.clone()).or_insert_with(|| rivet_look::icons::load_picture(&path, 1600).map(|img| ctx.load_texture(format!("note-img:{}", path.display()), img, egui::TextureOptions::LINEAR))).clone();
             if let Some(t) = tex {
                 let size = t.size_vec2() / ctx.pixels_per_point();
                 let scale = (width.max(80.0) / size.x).min(360.0 / size.y).min(1.0);
@@ -212,9 +208,13 @@ impl super::NotesApp {
     /// Files dropped on the window and pictures pasted (with a note open): copied into the
     /// attachments folder and linked at the cursor (or the end of the note).
     pub(super) fn take_drops(&mut self, ctx: &egui::Context) {
-        let mut dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
-        // On Wayland the toolkit doesn't report drops; the shared listener does.
-        dropped.extend(rivet_kit::wldrop::take_dropped());
+        let mut dropped = if self.doc.is_some() {
+            let folder = if self.s.attachments_folder.is_empty() { "the top of the vault".to_string() } else { format!("\"{}\"", self.s.attachments_folder) };
+            rivet_kit::wldrop::show(ctx, self.page_rect.expand(8.0), &format!("Drop to add to {folder}"), "")
+        } else {
+            rivet_kit::wldrop::poll(ctx);
+            Vec::new()
+        };
         // Checks: RIVET_NOTES_DROP=file[,file] drops those (on the sample vault only).
         if self.shot.is_some()
             && !self.drop_done
@@ -222,16 +222,6 @@ impl super::NotesApp {
         {
             self.drop_done = true;
             dropped.extend(v.split(',').map(std::path::PathBuf::from));
-        }
-        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty()) || rivet_kit::wldrop::hovering();
-        if hovering && self.doc.is_some() {
-            let v = ctx.global_style().visuals.clone();
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop-files")));
-            let r = self.page_rect.expand(8.0);
-            painter.rect_filled(r, rivet_look::theme::r_lg(), v.selection.bg_fill.gamma_multiply(0.10));
-            painter.rect_stroke(r, rivet_look::theme::r_lg(), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Inside);
-            let folder = if self.s.attachments_folder.is_empty() { "the top of the vault".to_string() } else { format!("\"{}\"", self.s.attachments_folder) };
-            painter.text(r.center(), egui::Align2::CENTER_CENTER, format!("Drop to add to {folder}"), rivet_look::fonts::ui_font(15.0), v.selection.bg_fill);
         }
         let pasted = self.take_pasted(ctx, &mut dropped);
         if dropped.is_empty() && pasted.is_empty() {
@@ -390,9 +380,13 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
     // Folded fences leave a little room above and below the code (the label sits on top).
     let line_height = if s.image_h > 0 {
         Some(s.image_h as f32)
-    } else if s.collapse { Some(if s.fence_top { 18.0 } else { 8.0 }) } else { Some(line_size * look.line_spacing) };
+    } else if s.collapse {
+        Some(if s.fence_top { 18.0 } else { 8.0 })
+    } else {
+        Some(line_size * look.line_spacing)
+    };
     TextFormat {
-        font_id: egui::FontId::new(size, family),
+        font_id: egui::FontId::new(size, family), // check-app: allow (the note font the person picked; ui_font is the interface font)
         line_height,
         color,
         // Inline code gets a background; blocks sit on a panel drawn behind the text.
@@ -461,17 +455,17 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 let side = (look.size * 0.95).min(b.left() - a.left()).max(10.0);
                 let r = Rect::from_center_size(Pos2::new((a.left() + b.left()) / 2.0, a.center().y), Vec2::splat(side));
                 if done {
-                    p.rect_filled(r, 3.0, look.accent);
+                    p.rect_filled(r, rivet_look::theme::r_xs(), look.accent);
                     let cc = r.center();
                     let s = Stroke::new(1.8, Color32::WHITE);
                     let k = side / 14.0;
                     p.line_segment([cc + Vec2::new(-3.5, 0.0) * k, cc + Vec2::new(-1.0, 2.8) * k], s);
                     p.line_segment([cc + Vec2::new(-1.0, 2.8) * k, cc + Vec2::new(3.8, -2.8) * k], s);
                 } else if doing {
-                    p.rect_stroke(r, 3.0, Stroke::new(1.4, look.accent), egui::StrokeKind::Inside);
+                    p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.4, look.accent), egui::StrokeKind::Inside);
                     p.rect_filled(Rect::from_min_max(r.min, Pos2::new(r.center().x, r.max.y)).shrink(2.5), 1.5, look.accent);
                 } else {
-                    p.rect_stroke(r, 3.0, Stroke::new(1.4, look.weak), egui::StrokeKind::Inside);
+                    p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.4, look.weak), egui::StrokeKind::Inside);
                 }
                 // Clickable: the editor ticks it on the next press there.
                 let hit = r.expand(3.0).intersect(out.text_clip_rect);

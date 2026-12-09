@@ -1,0 +1,4 @@
+- The note and Todos search fields, the sidebar's rows and menus, and the New Note, New Folder, Rename and Move to Trash questions now look and behave as they do in the other Rivet apps. Return never moves a note to the Trash; it keeps it.
+- When a note changes on disk while you have unsaved changes, the question offers Keep Mine and Load Theirs. Esc and Return keep yours.
+- Dropping files on a note shows the shared drop highlight.
+- The toolbar's buttons, the sidebar's width, the spinners and Preferences' Appearance, Keyboard and About pages are the shared ones. Some hints in Preferences are shorter.

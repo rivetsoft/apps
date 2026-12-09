@@ -3,9 +3,9 @@
 //! widgets, drawn the same way; each board can be edited, where a widget is dragged to move it,
 //! dragged by its corner to resize it, put on every display or only this one, or taken away.
 
-use rivet_look::a11y::{Access, Role};
 use chrono::Local;
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::search::SearchKey;
 use rivet_look::theme::{r_lg, r_md};
@@ -34,7 +34,7 @@ pub fn area(m: &Model, full: Rect) -> Rect {
 /// The clock's two lines at a size, and the room they take.
 fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
     let now = Local::now();
-    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), FontId::proportional(64.0 * scale), fg);
+    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg);
     let d = p.layout_no_wrap(now.format("%A, %B %-d").to_string(), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
     let size = Vec2::new(t.size().x.max(d.size().x + 3.0 * scale), t.size().y + d.size().y - 4.0 * scale);
     (t, d, size)
@@ -149,7 +149,7 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals) {
         p.text(Pos2::new(r.left() + pad, yy), Align2::LEFT_CENTER, label, ui_font(12.5), weak);
         p.text(Pos2::new(r.right() - pad, yy), Align2::RIGHT_CENTER, value, ui_font(12.5), txt);
         let bar = Rect::from_min_size(Pos2::new(r.left() + pad, yy + 10.0), Vec2::new(r.width() - 2.0 * pad, 5.0));
-        p.rect_filled(bar, 3.0, mix(v.panel_fill, txt, 0.12));
+        p.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, txt, 0.12));
         p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac.clamp(0.0, 1.0), bar.height())), 3.0, accent);
     };
     let ys = [r.top() + first, r.top() + first + step, r.top() + first + 2.0 * step];
@@ -417,10 +417,16 @@ fn chip(ui: &mut egui::Ui, at: Pos2, label: &str, id: egui::Id, strong: Option<C
     let r = Rect::from_min_size(at, Vec2::new(g.size().x + 22.0, 28.0));
     let resp = ui.interact(r, id, Sense::click()).role(Role::Button, label);
     let fill = match strong {
-        Some(a) => if resp.hovered() { mix(a, v.text_color(), 0.12) } else { a },
+        Some(a) => {
+            if resp.hovered() {
+                mix(a, v.text_color(), 0.12)
+            } else {
+                a
+            }
+        }
         None => mix(v.panel_fill, v.text_color(), if resp.hovered() { 0.16 } else { 0.08 }),
     };
-    ui.painter().rect_filled(r, 14.0, fill);
+    ui.painter().rect_filled(r, rivet_look::theme::r_lg(), fill);
     let col = strong.map(crate::ui::on).unwrap_or(v.text_color());
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, ui_font(12.5), col);
     (r, resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked())
@@ -616,7 +622,7 @@ pub fn desktop(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
 /// it behind this), a little darker.
 pub fn desktop_edit(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let full = ui.max_rect();
-    ui.painter().rect_filled(full, 0.0, Color32::from_black_alpha(70));
+    ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(70));
     // A click on nothing lets go of the widget chosen.
     if ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop").clicked() {
         ui.ctx().data_mut(|d| d.remove::<usize>(picked_id()));
@@ -634,7 +640,7 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
     let full = ui.max_rect();
     let mut v = ui.visuals().clone();
     // The backdrop: what's under it blurred where the compositor can, and darkened.
-    v.panel_fill = Color32::from_rgb(8, 8, 10);
+    v.panel_fill = Color32::BLACK;
     crate::ui::surface(ui.painter(), full, &v, 0.74, 0.0, crate::ui::outline(ui.ctx(), true, false));
     let back = ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop");
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));

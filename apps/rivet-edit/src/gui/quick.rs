@@ -46,7 +46,10 @@ pub(crate) enum QuickKind {
     Branches,
     /// Type a path; `files` also lists (and opens) files, else only folders; `window` opens the
     /// folder chosen in a new window.
-    Browse { files: bool, window: bool },
+    Browse {
+        files: bool,
+        window: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,21 +115,16 @@ fn expand(p: &str) -> PathBuf {
     }
 }
 
-/// The home folder as `~`.
-fn tilde(p: &Path) -> String {
-    let home = rivet_xdg::places::home();
-    match p.strip_prefix(&home) {
-        Ok(rest) if rest.as_os_str().is_empty() => "~/".into(),
-        Ok(rest) => format!("~/{}/", rest.display()),
-        Err(_) => format!("{}/", p.display().to_string().trim_end_matches('/')),
-    }
+/// A folder as the folder query shows it: the home folder as `~`, with a `/` after it.
+fn folder_query(p: &Path) -> String {
+    format!("{}/", rivet_xdg::text::tidy_path(p).trim_end_matches('/'))
 }
 
 impl EditApp {
     pub(crate) fn open_quick(&mut self, kind: QuickKind) {
         let mut p = QuickPanel::new();
         if let QuickKind::Browse { .. } = kind {
-            p.query = tilde(self.root.as_deref().and_then(Path::parent).unwrap_or(&rivet_xdg::places::home()));
+            p.query = folder_query(self.root.as_deref().and_then(Path::parent).unwrap_or(&rivet_xdg::places::home()));
         }
         self.quick = Some((kind, p));
     }
@@ -160,11 +158,7 @@ impl EditApp {
             rank.query.clear();
         }
         // Narrow the last matches when the query grew; else look at every file.
-        let pool: Vec<usize> = if same_files && !rank.query.is_empty() && q.starts_with(rank.query.as_str()) {
-            std::mem::take(&mut rank.ranked)
-        } else {
-            (0..rank.cands.len()).collect()
-        };
+        let pool: Vec<usize> = if same_files && !rank.query.is_empty() && q.starts_with(rank.query.as_str()) { std::mem::take(&mut rank.ranked) } else { (0..rank.cands.len()).collect() };
         let mut scored: Vec<(i32, usize)> = pool
             .into_iter()
             .filter_map(|i| {
@@ -197,7 +191,7 @@ impl EditApp {
         add("File", "New File in the Workspace…", "", None, Cmd::NewFileHere, has_root);
         add("File", "Open Folder…", "Ctrl+O", None, Cmd::OpenFolder, true);
         add("File", "New Window", "Shift+Ctrl+N", None, Cmd::NewWindow, true);
-        add("File", "Open Folder in New Window…", "", None, Cmd::OpenFolderNewWindow, true);
+        add("File", "Open in New Window…", "", None, Cmd::OpenFolderNewWindow, true);
         add("File", "Open File…", "", None, Cmd::OpenFile, true);
         add("File", "Open Folder by Path…", "", None, Cmd::BrowseFolder, true);
         add("File", "Open File by Path…", "", None, Cmd::BrowseFile, true);
@@ -231,9 +225,9 @@ impl EditApp {
         add("View", "Menu Bar", "Ctrl+M", Some(self.s.show_menubar), Cmd::MenuBar, true);
         add("View", "Bigger Code", "Ctrl+=", None, Cmd::Bigger, true);
         add("View", "Smaller Code", "Ctrl+-", None, Cmd::Smaller, true);
-        add("Theme", "Follow System", "", Some(self.s.theme == Mode::System && !self.s.follow_desktop_colors), Cmd::Theme(Mode::System), true);
-        add("Theme", "Light", "", Some(self.s.theme == Mode::Light && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
-        add("Theme", "Dark", "", Some(self.s.theme == Mode::Dark && !self.s.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
+        add("Theme", "Follow System", "", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
+        add("Theme", "Light", "", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
+        add("Theme", "Dark", "", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
         add("Editor", "Color Theme…", "", None, Cmd::Themes, true);
         add("Editor", "Change Language…", "", None, Cmd::Language, has_tab);
         add("Editor", "Vim Keys", "", Some(self.s.vim_keys), Cmd::VimKeys, true);
@@ -261,7 +255,7 @@ impl EditApp {
         add("Git", "Initialize Repository", "", None, Cmd::ShowGit, has_root && !repo && !self.git.looking);
         for p in &self.s.recent {
             if Some(p) != self.root.as_ref() {
-                out.push(Action { group: "Recent", label: format!("Open {}", tilde(p).trim_end_matches('/')), keys: "", state: None, cmd: Cmd::Recent(p.clone()) });
+                out.push(Action { group: "Recent", label: format!("Open {}", rivet_xdg::text::tidy_path(p)), keys: "", state: None, cmd: Cmd::Recent(p.clone()) });
             }
         }
         out
@@ -295,8 +289,8 @@ impl EditApp {
             Cmd::StatusBar => self.s.show_statusbar = !self.s.show_statusbar,
             Cmd::MenuBar => self.s.show_menubar = !self.s.show_menubar,
             Cmd::Theme(m) => {
-                self.s.theme = m;
-                self.s.follow_desktop_colors = false;
+                self.s.look.mode = m;
+                self.s.look.follow_desktop_colors = false;
             }
             Cmd::Bigger => self.s.code_size = (self.s.code_size + 1.0).min(32.0),
             Cmd::Smaller => self.s.code_size = (self.s.code_size - 1.0).max(8.0),
@@ -540,10 +534,7 @@ impl EditApp {
                     Detect,
                     Convert(bool),
                 }
-                let mut opts: Vec<(Do, String, &str, Option<bool>)> = vec![
-                    (Do::Tabs(false), "Indent Using Spaces".into(), "Tab key", Some(!now.tabs)),
-                    (Do::Tabs(true), "Indent Using Tabs".into(), "Tab key", Some(now.tabs)),
-                ];
+                let mut opts: Vec<(Do, String, &str, Option<bool>)> = vec![(Do::Tabs(false), "Indent Using Spaces".into(), "Tab key", Some(!now.tabs)), (Do::Tabs(true), "Indent Using Tabs".into(), "Tab key", Some(now.tabs))];
                 for w in [2usize, 3, 4, 8] {
                     opts.push((Do::Width(w), format!("{}: {w}", if now.tabs { "Tab Size" } else { "Spaces" }), "Width", Some(now.width == w)));
                 }
@@ -689,7 +680,11 @@ impl EditApp {
                     ctx.request_repaint();
                 }
                 if open_here {
-                    rows.push(QuickRow::Item { icon: self.folder_icon(ctx, "", true, 24.0), name: format!("Open {}", dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir_s.clone())), sub: if window { "As the workspace of a new window".into() } else { "As the workspace".into() } });
+                    rows.push(QuickRow::Item {
+                        icon: self.folder_icon(ctx, "", true, 24.0),
+                        name: format!("Open {}", dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir_s.clone())),
+                        sub: if window { "As the workspace of a new window".into() } else { "As the workspace".into() },
+                    });
                 }
                 for (_, (is_dir, name)) in &scored {
                     let icon = if *is_dir { folder_icon.clone() } else { self.file_icon(ctx, name, 24.0) };

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use eframe::egui;
 
 use super::connect::{quiet, row};
-use super::{SettingsApp, controls, grid, section};
+use super::{SettingsApp, controls, section};
 use crate::audio::{self, Audio, AudioLive, Device, Job, Target};
 use crate::glyph;
 
@@ -96,7 +96,7 @@ impl State {
         let Some(d) = list.iter().find(|d| d.default) else { return };
         let t = if input { Target::Input(d.index) } else { Target::Output(d.index) };
         controls::rule(ui);
-        grid(ui, if input { "shell-sound-in" } else { "shell-sound-out" }, &mut |ui| {
+        rivet_look::prefs::grid(ui, if input { "shell-sound-in" } else { "shell-sound-out" }, |ui| {
             ui.label("Volume");
             self.volume(ui, t, d.volume);
             ui.end_row();
@@ -123,7 +123,7 @@ impl SettingsApp {
             return;
         }
         section(ui, "Apps", &mut |ui| {
-            grid(ui, "shell-sound-apps", &mut |ui| {
+            rivet_look::prefs::grid(ui, "shell-sound-apps", |ui| {
                 for app in &a.apps {
                     ui.label(&app.app).on_hover_text(&app.title);
                     ui.horizontal(|ui| {

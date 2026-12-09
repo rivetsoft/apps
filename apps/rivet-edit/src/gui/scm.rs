@@ -1,5 +1,5 @@
 //! Git in the window: the sidebar's Git panel, the gutter's change marks, the box a mark
-//! opens on a change, and small drawn glyphs for their buttons. VS Code and Zed lay theirs out
+//! opens on a change, and the branch mark beside the branch. VS Code and Zed lay theirs out
 //! much like this.
 //!
 //! The panel shows, from the top:
@@ -13,7 +13,9 @@
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_git::{Change, HunkKind};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{paint_tex, r_button, r_md, retro_line, selected_tile, status};
+use rivet_look::glyphs::{self, Glyph};
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_line, selected_tile, status};
+use rivet_look::toolbar;
 use rivet_look::{fonts, palette};
 
 use super::*;
@@ -30,104 +32,33 @@ pub(crate) struct Peek {
     pub keys: bool,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Glyph {
-    Plus,
-    Minus,
-    Undo,
-    Branch,
-    Sync,
-    More,
-    Up,
-    Down,
-    Close,
-}
-
-/// Draw a small glyph (strokes, so it's sharp at any size and in any theme).
-pub(crate) fn glyph(p: &egui::Painter, r: Rect, g: Glyph, col: Color32) {
+/// Git's branch mark, beside the branch's name. The shared glyphs have no branch.
+pub(crate) fn branch_mark(p: &egui::Painter, r: Rect, col: Color32) {
     let c = r.center();
     let s = r.width().min(r.height()) * 0.5;
-    let st = Stroke::new(1.5, col);
+    let st = Stroke::new(rivet_look::glyphs::weight(glyphs::SIZE), col);
     let v = |x: f32, y: f32| c + Vec2::new(x * s, y * s);
-    let arc = |cx: f32, cy: f32, rad: f32, from: f32, to: f32| -> Vec<Pos2> {
-        (0..=12).map(|i| {
-            let a = (from + (to - from) * i as f32 / 12.0).to_radians();
-            v(cx + rad * a.cos(), cy - rad * a.sin())
+    let (a, b, d) = (v(-0.35, -0.55), v(-0.35, 0.55), v(0.4, -0.3));
+    p.line_segment([a + Vec2::new(0.0, 0.16 * s), b - Vec2::new(0.0, 0.16 * s)], st);
+    let bend: Vec<Pos2> = (0..=8)
+        .map(|i| {
+            let t = i as f32 / 8.0;
+            let from = d + Vec2::new(0.0, 0.16 * s);
+            let to = v(-0.35, 0.25);
+            let ctrl = Pos2::new(from.x, to.y);
+            let q = |a: Pos2, b: Pos2| a + (b - a) * t;
+            q(q(from, ctrl), q(ctrl, to))
         })
-        .collect()
-    };
-    match g {
-        Glyph::Plus => {
-            p.line_segment([v(-0.55, 0.0), v(0.55, 0.0)], st);
-            p.line_segment([v(0.0, -0.55), v(0.0, 0.55)], st);
-        }
-        Glyph::Minus => {
-            p.line_segment([v(-0.55, 0.0), v(0.55, 0.0)], st);
-        }
-        Glyph::Undo => {
-            // An arrow curling back to the left.
-            p.add(egui::Shape::line(arc(0.05, 0.1, 0.48, 200.0, -60.0), st));
-            let tip = v(0.05 - 0.48 * 200f32.to_radians().cos().abs(), 0.1 + 0.48 * 200f32.to_radians().sin().abs());
-            p.line_segment([tip, tip + Vec2::new(0.0, -0.42 * s)], st);
-            p.line_segment([tip, tip + Vec2::new(0.42 * s, 0.05 * s)], st);
-        }
-        Glyph::Sync => {
-            // Two arrows round a circle.
-            p.add(egui::Shape::line(arc(0.0, 0.0, 0.5, 30.0, 160.0), st));
-            p.add(egui::Shape::line(arc(0.0, 0.0, 0.5, 210.0, 340.0), st));
-            let a = v(0.5 * 160f32.to_radians().cos(), -0.5 * 160f32.to_radians().sin());
-            p.line_segment([a, a + Vec2::new(0.0, -0.3 * s)], st);
-            p.line_segment([a, a + Vec2::new(0.3 * s, 0.05 * s)], st);
-            let b = v(0.5 * 340f32.to_radians().cos(), -0.5 * 340f32.to_radians().sin());
-            p.line_segment([b, b + Vec2::new(0.0, 0.3 * s)], st);
-            p.line_segment([b, b + Vec2::new(-0.3 * s, -0.05 * s)], st);
-        }
-        Glyph::Branch => {
-            let (a, b, d) = (v(-0.35, -0.55), v(-0.35, 0.55), v(0.4, -0.3));
-            p.line_segment([a + Vec2::new(0.0, 0.16 * s), b - Vec2::new(0.0, 0.16 * s)], st);
-            let bend: Vec<Pos2> = (0..=8)
-                .map(|i| {
-                    let t = i as f32 / 8.0;
-                    let from = d + Vec2::new(0.0, 0.16 * s);
-                    let to = v(-0.35, 0.25);
-                    let ctrl = Pos2::new(from.x, to.y);
-                    let q = |a: Pos2, b: Pos2| a + (b - a) * t;
-                    q(q(from, ctrl), q(ctrl, to))
-                })
-                .collect();
-            p.add(egui::Shape::line(bend, st));
-            for x in [a, b, d] {
-                p.circle_stroke(x, 0.16 * s, st);
-            }
-        }
-        Glyph::More => {
-            for x in [-0.5, 0.0, 0.5] {
-                p.circle_filled(v(x, 0.0), 1.6, col);
-            }
-        }
-        Glyph::Up => {
-            p.add(egui::Shape::line(vec![v(-0.45, 0.2), v(0.0, -0.25), v(0.45, 0.2)], st));
-        }
-        Glyph::Down => {
-            p.add(egui::Shape::line(vec![v(-0.45, -0.2), v(0.0, 0.25), v(0.45, -0.2)], st));
-        }
-        Glyph::Close => {
-            p.line_segment([v(-0.4, -0.4), v(0.4, 0.4)], st);
-            p.line_segment([v(-0.4, 0.4), v(0.4, -0.4)], st);
-        }
+        .collect();
+    p.add(egui::Shape::line(bend, st));
+    for x in [a, b, d] {
+        p.circle_stroke(x, 0.16 * s, st);
     }
 }
 
-/// A small square button with a glyph (a light box under the pointer).
-pub(crate) fn glyph_button(ui: &mut egui::Ui, g: Glyph, tip: &str, on: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), if on { Sense::click() } else { Sense::hover() });
-    let v = ui.visuals().clone();
-    if resp.hovered() && on {
-        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
-    }
-    let col = if !on { v.weak_text_color().gamma_multiply(0.5) } else if resp.hovered() { v.text_color() } else { v.weak_text_color() };
-    glyph(ui.painter(), r.shrink(5.0), g, col);
-    resp.role(Role::Button, tip).on_hover_text(tip)
+/// A small button with one of the shared glyphs, for the Git panel.
+pub(crate) fn small_button(ui: &mut egui::Ui, g: Glyph, tip: &str, on: bool) -> egui::Response {
+    toolbar::icon_button(ui, g, "", tip, on, false, true, Vec2::splat(24.0))
 }
 
 /// The color for a kind of change: new is green, changed amber, gone or conflicted red.
@@ -225,7 +156,7 @@ impl EditApp {
             if resp.hovered() {
                 ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
             }
-            glyph(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 12.0, r.center().y), Vec2::splat(13.0)), Glyph::Branch, v.text_color());
+            branch_mark(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 12.0, r.center().y), Vec2::splat(13.0)), v.text_color());
             let mut job = egui::text::LayoutJob::default();
             job.append(&label, 0.0, egui::TextFormat { font_id: fonts::ui_font(13.0), color: v.strong_text_color(), ..Default::default() });
             job.append(&ab, 0.0, egui::TextFormat { font_id: fonts::ui_font(12.0), color: weak, ..Default::default() });
@@ -242,45 +173,45 @@ impl EditApp {
             } else {
                 format!("Sync: pull{}, then push{}", if st.branch.behind > 0 { format!(" {}", st.branch.behind) } else { String::new() }, if st.branch.ahead > 0 { format!(" {}", st.branch.ahead) } else { String::new() })
             };
-            if glyph_button(ui, Glyph::Sync, &sync_tip, !busy && st.branch.head.is_some()).clicked() {
+            if small_button(ui, Glyph::Refresh, &sync_tip, !busy && st.branch.head.is_some()).clicked() {
                 ask = Some(Ask::Op(Op::Sync));
             }
-            let more = glyph_button(ui, Glyph::More, "More Git commands", true);
+            let more = small_button(ui, Glyph::More, "More Git commands", true);
             egui::Popup::menu(&more).show(|ui| {
-                super::draw::menu_style(ui);
+                let m = &mut rivet_menu::Menus::popup(ui);
                 let staged = st.staged().count() > 0;
                 let unstaged = st.unstaged().count() > 0;
                 let has_head = st.branch.oid.is_some();
-                if super::draw::item(ui, "Fetch", "", !busy) {
+                if m.item("Fetch", "", !busy) {
                     ask = Some(Ask::Op(Op::Fetch));
                 }
-                if super::draw::item(ui, "Pull", "", !busy && st.branch.upstream.is_some()) {
+                if m.item("Pull", "", !busy && st.branch.upstream.is_some()) {
                     ask = Some(Ask::Op(Op::Pull));
                 }
-                if super::draw::item(ui, if st.branch.upstream.is_some() { "Push" } else { "Publish Branch" }, "", !busy && st.branch.head.is_some()) {
+                if m.item(if st.branch.upstream.is_some() { "Push" } else { "Publish Branch" }, "", !busy && st.branch.head.is_some()) {
                     ask = Some(Ask::Op(Op::Push));
                 }
-                ui.separator();
-                if super::draw::item(ui, "Switch Branch…", "", !busy) {
+                m.separator();
+                if m.item("Switch Branch…", "", !busy) {
                     ask = Some(Ask::Branches);
                 }
-                ui.separator();
-                if super::draw::item(ui, "Stage All Changes", "", !busy && unstaged) {
+                m.separator();
+                if m.item("Stage All Changes", "", !busy && unstaged) {
                     ask = Some(Ask::Op(Op::StageAll));
                 }
-                if super::draw::item(ui, "Unstage All", "", !busy && staged) {
+                if m.item("Unstage All", "", !busy && staged) {
                     ask = Some(Ask::Op(Op::UnstageAll));
                 }
-                if super::draw::item(ui, "Discard All Changes…", "", !busy && unstaged) {
+                if m.item("Discard All Changes…", "", !busy && unstaged) {
                     let (t, u) = split(st.unstaged());
                     ask = Some(Ask::Discard(t, u));
                 }
-                ui.separator();
+                m.separator();
                 let amend = self.git.amend;
-                if super::draw::item(ui, if amend { "✓ Amend Last Commit" } else { "Amend Last Commit" }, "", !busy && has_head) {
+                if m.item(if amend { "✓ Amend Last Commit" } else { "Amend Last Commit" }, "", !busy && has_head) {
                     ask = Some(Ask::Amend(!amend));
                 }
-                if super::draw::item(ui, "Undo Last Commit", "", !busy && has_head) {
+                if m.item("Undo Last Commit", "", !busy && has_head) {
                     ask = Some(Ask::Op(Op::UndoCommit));
                 }
             });
@@ -296,7 +227,13 @@ impl EditApp {
         let hint = if self.git.amend { "Message (leave empty to keep the last one)".to_string() } else { format!("Message (Ctrl+Enter to commit on {})", st.branch.label()) };
         egui::Frame::NONE
             .fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.05))
-            .stroke(if focused { Stroke::new(1.3, v.selection.bg_fill) } else if rivet_look::style::retro(&ctx) { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color) })
+            .stroke(if focused {
+                Stroke::new(1.3, v.selection.bg_fill)
+            } else if rivet_look::style::retro(&ctx) {
+                Stroke::new(1.5, retro_line(&v))
+            } else {
+                Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)
+            })
             .corner_radius(r_button())
             .inner_margin(egui::Margin::symmetric(8, 6))
             .show(ui, |ui| {
@@ -386,7 +323,7 @@ impl EditApp {
                     rivet_look::ink::tag(ui.painter(), Pos2::new(rect.left() + 18.0 + w / 2.0, rect.center().y - 1.0), list.title(), font, rivet_look::style::drawn(&ctx).bold(i), [-1.5, 1.0, -1.0][i % 3]);
                     ui.painter().rect(pill, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.12), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
                 } else {
-                    ui.painter().rect_filled(pill, 8.0, palette::mix(v.panel_fill, v.text_color(), 0.12));
+                    ui.painter().rect_filled(pill, r_lg(), palette::mix(v.panel_fill, v.text_color(), 0.12));
                 }
                 ui.painter().galley(pill.center() - g.size() / 2.0, g, v.text_color());
                 if resp.clicked() {
@@ -401,17 +338,17 @@ impl EditApp {
                         if b.hovered() {
                             ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
                         }
-                        glyph(ui.painter(), r.shrink(5.0), g, if b.hovered() { v.text_color() } else { weak });
+                        glyphs::paint(ui.painter(), r.shrink(4.0), g, if b.hovered() { v.text_color() } else { weak });
                         b.on_hover_text(tip).clicked()
                     };
                     match list {
                         List::Staged => {
-                            if btn(ui, Glyph::Minus, "Unstage all", "u") {
+                            if btn(ui, Glyph::Remove, "Unstage all", "u") {
                                 ask = Some(Ask::Op(Op::UnstageAll));
                             }
                         }
                         List::Changes => {
-                            if btn(ui, Glyph::Plus, "Stage all changes", "s") {
+                            if btn(ui, Glyph::Add, "Stage all changes", "s") {
                                 ask = Some(Ask::Op(Op::StageAll));
                             }
                             if btn(ui, Glyph::Undo, "Discard all changes…", "d") {
@@ -420,7 +357,7 @@ impl EditApp {
                             }
                         }
                         List::Conflicts => {
-                            if btn(ui, Glyph::Plus, "Mark all resolved (stages them)", "s") {
+                            if btn(ui, Glyph::Add, "Mark all resolved (stages them)", "s") {
                                 ask = Some(Ask::Op(Op::Stage(st.conflicted().map(|e| e.path.clone()).collect())));
                             }
                         }
@@ -478,17 +415,17 @@ impl EditApp {
                             if b.hovered() {
                                 ui.painter().rect_filled(r, r_button(), palette::mix(v.widgets.hovered.weak_bg_fill, v.text_color(), 0.08));
                             }
-                            glyph(ui.painter(), r.shrink(5.0), g, if b.hovered() { v.text_color() } else { weak });
+                            glyphs::paint(ui.painter(), r.shrink(4.0), g, if b.hovered() { v.text_color() } else { weak });
                             b.on_hover_text(tip).clicked()
                         };
                         match list {
                             List::Staged => {
-                                if btn(ui, Glyph::Minus, "Unstage", "u") {
+                                if btn(ui, Glyph::Remove, "Unstage", "u") {
                                     ask = Some(Ask::Op(Op::Unstage(vec![e.path.clone()])));
                                 }
                             }
                             List::Changes | List::Conflicts => {
-                                if btn(ui, Glyph::Plus, if list == List::Conflicts { "Mark resolved (stages it)" } else { "Stage" }, "s") {
+                                if btn(ui, Glyph::Add, if list == List::Conflicts { "Mark resolved (stages it)" } else { "Stage" }, "s") {
                                     ask = Some(Ask::Op(Op::Stage(vec![e.path.clone()])));
                                 }
                                 if list == List::Changes && btn(ui, Glyph::Undo, if e.untracked() { "Delete this untracked file…" } else { "Discard changes…" }, "d") {
@@ -499,30 +436,29 @@ impl EditApp {
                         }
                     }
                     let resp = resp.on_hover_text(words);
-                    resp.context_menu(|ui| {
-                        super::draw::menu_style(ui);
-                        if super::draw::item(ui, "Open File", "", change != Change::Deleted) {
+                    rivet_menu::context(&resp, |m| {
+                        if m.item("Open File", "", change != Change::Deleted) {
                             ask = Some(Ask::Open(e.path.clone(), true));
                         }
-                        ui.separator();
+                        m.separator();
                         match list {
                             List::Staged => {
-                                if super::draw::item(ui, "Unstage", "", !busy) {
+                                if m.item("Unstage", "", !busy) {
                                     ask = Some(Ask::Op(Op::Unstage(vec![e.path.clone()])));
                                 }
                             }
                             _ => {
-                                if super::draw::item(ui, "Stage", "", !busy) {
+                                if m.item("Stage", "", !busy) {
                                     ask = Some(Ask::Op(Op::Stage(vec![e.path.clone()])));
                                 }
-                                if list == List::Changes && super::draw::item(ui, if e.untracked() { "Delete File…" } else { "Discard Changes…" }, "", !busy) {
+                                if list == List::Changes && m.item(if e.untracked() { "Delete File…" } else { "Discard Changes…" }, "", !busy) {
                                     let (t, u) = split(std::iter::once(e));
                                     ask = Some(Ask::Discard(t, u));
                                 }
                             }
                         }
-                        ui.separator();
-                        if super::draw::item(ui, "Copy Path", "", true) {
+                        m.separator();
+                        if m.item("Copy Path", "", true) {
                             ask = Some(Ask::Copy(repo.root.join(&e.path).display().to_string()));
                         }
                     });
@@ -736,7 +672,7 @@ impl EditApp {
                 let c = Pos2::new(r.left(), r.center().y);
                 p.add(egui::Shape::convex_polygon(vec![c + Vec2::new(-1.0, -5.0), c + Vec2::new(6.0, 0.0), c + Vec2::new(-1.0, 5.0)], col, Stroke::NONE));
             } else {
-                p.rect_filled(*r, 1.0, col);
+                p.rect_filled(*r, r_xs(), col);
             }
         }
         out
@@ -776,13 +712,13 @@ impl EditApp {
                     ui.label(egui::RichText::new(format!("Change {} of {total}", peek.hunk + 1)).strong().color(v.strong_text_color()));
                     ui.label(egui::RichText::new(format!("  {what}, since staged")).color(v.weak_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if glyph_button(ui, Glyph::Close, "Close (Esc)", true).clicked() {
+                        if small_button(ui, Glyph::Close, "Close (Esc)", true).clicked() {
                             act = Some("close");
                         }
-                        if glyph_button(ui, Glyph::Down, "Next change (Alt+F5)", total > 1).clicked() {
+                        if small_button(ui, Glyph::Down, "Next change (Alt+F5)", total > 1).clicked() {
                             act = Some("next");
                         }
-                        if glyph_button(ui, Glyph::Up, "Previous change (Shift+Alt+F5)", total > 1).clicked() {
+                        if small_button(ui, Glyph::Up, "Previous change (Shift+Alt+F5)", total > 1).clicked() {
                             act = Some("prev");
                         }
                         ui.add_space(6.0);

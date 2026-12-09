@@ -52,7 +52,7 @@ struct Pen<'a> {
 
 impl Pen<'_> {
     fn font(&self, scale: f32) -> egui::FontId {
-        egui::FontId::new(self.size * scale, rivet_look::live::editor_family())
+        egui::FontId::new(self.size * scale, rivet_look::live::editor_family()) // check-app: allow (the note font the person picked; ui_font is the interface font)
     }
     fn mono(&self, scale: f32) -> egui::FontId {
         egui::FontId::monospace(self.size * 0.9 * scale)
@@ -62,7 +62,7 @@ impl Pen<'_> {
         let mut t = if st.code {
             egui::RichText::new(text).font(self.mono(scale)).background_color(self.code_bg)
         } else if st.bold {
-            egui::RichText::new(text).font(egui::FontId::new(self.size * scale, rivet_look::live::editor_bold_family()))
+            egui::RichText::new(text).font(egui::FontId::new(self.size * scale, rivet_look::live::editor_bold_family())) // check-app: allow (the note font the person picked; ui_font is the interface font)
         } else {
             egui::RichText::new(text).font(self.font(scale))
         };
@@ -145,11 +145,7 @@ impl Pen<'_> {
             let path = self.dir.join(src.replace("%20", " "));
             let ctx = ui.ctx().clone();
             let max_w = ui.available_width().max(100.0);
-            let tex = self
-                .images
-                .entry(path.clone())
-                .or_insert_with(|| icons::load_picture(&path, 1600).map(|img| ctx.load_texture(format!("read:{}", path.display()), img, egui::TextureOptions::LINEAR)))
-                .clone();
+            let tex = self.images.entry(path.clone()).or_insert_with(|| icons::load_picture(&path, 1600).map(|img| ctx.load_texture(format!("read:{}", path.display()), img, egui::TextureOptions::LINEAR))).clone();
             if let Some(t) = tex {
                 let size = t.size_vec2() / ctx.pixels_per_point();
                 let scale = (max_w / size.x).min(1.0);
@@ -254,15 +250,15 @@ impl Pen<'_> {
                             (Some(done), _) => {
                                 let b = Rect::from_center_size(c, Vec2::splat(13.0));
                                 if done {
-                                    ui.painter().rect_filled(b, 3.0, self.accent);
+                                    ui.painter().rect_filled(b, rivet_look::theme::r_xs(), self.accent);
                                     let s = Stroke::new(1.6, Color32::WHITE);
                                     ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
                                     ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
                                 } else if it.doing {
-                                    ui.painter().rect_stroke(b, 3.0, Stroke::new(1.3, self.accent), egui::StrokeKind::Inside);
+                                    ui.painter().rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.3, self.accent), egui::StrokeKind::Inside);
                                     ui.painter().rect_filled(Rect::from_min_max(b.min, Pos2::new(b.center().x, b.max.y)).shrink(2.5), 1.5, self.accent);
                                 } else {
-                                    ui.painter().rect_stroke(b, 3.0, Stroke::new(1.2, self.weak), egui::StrokeKind::Inside);
+                                    ui.painter().rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.2, self.weak), egui::StrokeKind::Inside);
                                 }
                             }
                             (None, Some(n)) => {
@@ -404,7 +400,17 @@ impl NotesApp {
         }
         let step = 48.0;
         let page = (rd.viewport_h - 60.0).max(step);
-        let delta = if up { -step } else if down { step } else if pgup { -page } else if pgdn { page } else { 0.0 };
+        let delta = if up {
+            -step
+        } else if down {
+            step
+        } else if pgup {
+            -page
+        } else if pgdn {
+            page
+        } else {
+            0.0
+        };
         if delta != 0.0 {
             rd.scroll_to = Some((rd.offset + delta).clamp(0.0, rd.max_offset));
         }
@@ -449,7 +455,7 @@ impl NotesApp {
         egui::Area::new(egui::Id::unique("reading-view")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
             ui.set_min_size(screen.size());
             let bg = ui.interact(screen, egui::Id::unique("reading-bg"), Sense::CLICK).role(Role::GenericContainer, "Outside the page");
-            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(if v.dark_mode { 170 } else { 110 }));
+            ui.painter().rect_filled(screen, egui::CornerRadius::ZERO, Color32::from_black_alpha(if v.dark_mode { 170 } else { 110 }));
             if bg.clicked() {
                 close = true;
             }
@@ -480,7 +486,7 @@ impl NotesApp {
             let out = sa.show(&mut cui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 48, right: 48, top: 10, bottom: 40 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(egui::RichText::new(&title).font(egui::FontId::new(pen.size * 2.1, rivet_look::live::editor_bold_family())).color(pen.strong));
+                    ui.label(egui::RichText::new(&title).font(egui::FontId::new(pen.size * 2.1, rivet_look::live::editor_bold_family())).color(pen.strong)); // check-app: allow (the note font the person picked; ui_font is the interface font)
                     if !tags.is_empty() {
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {

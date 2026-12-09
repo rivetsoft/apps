@@ -1,11 +1,9 @@
 //! Rivet Edit: a lightweight code editor for folders (workspaces) and files.
 
-mod gui;
 mod find;
+mod gui;
 mod history;
 mod lines;
-mod words;
-mod vcs;
 mod lsp;
 mod mcp;
 mod ops;
@@ -16,7 +14,9 @@ mod shell;
 mod structure;
 mod syntax;
 mod text;
+mod vcs;
 mod vim;
+mod words;
 mod workspace;
 
 use std::path::PathBuf;
@@ -88,7 +88,12 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
+/// Where crash reports go, and the issue form they're shared on.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Edit", id: "edit", state: "rivet-edit", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
+    rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
@@ -142,6 +147,7 @@ fn main() -> ExitCode {
         }
     }
     if screenshot.is_some() {
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         if start.folder.is_none() && start.files.is_empty() && std::env::var_os("RIVET_EDIT_EMPTY").is_none() {
             start.folder = sample_workspace();
         }
@@ -149,10 +155,19 @@ fn main() -> ExitCode {
             let (w, h) = v.split_once('x')?;
             Some([w.parse().ok()?, h.parse().ok()?])
         });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::EditApp::new(cc, start, screenshot)));
+        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::EditApp::new(cc, start, screenshot, None)));
         return ExitCode::SUCCESS;
     }
     // With nothing given, the last folder.
+    // Files, or nothing, go to the Rivet Edit already open; a folder or a new window opens its own.
+    let mut inbox = None;
+    if start.folder.is_none() && !new_window {
+        match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(&args)) {
+            rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
+            rivet_xdg::instance::Claim::First(i) => inbox = Some(i),
+            rivet_xdg::instance::Claim::Alone => {}
+        }
+    }
     if start.folder.is_none() && start.files.is_empty() && !new_window {
         start.folder = settings::Settings::load().recent.into_iter().find(|p| p.is_dir());
     }
@@ -162,7 +177,7 @@ fn main() -> ExitCode {
         viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    match eframe::run_native("Rivet Edit", options, Box::new(move |cc| Ok(Box::new(gui::EditApp::new(cc, start, None))))) {
+    match eframe::run_native("Rivet Edit", options, Box::new(move |cc| Ok(Box::new(gui::EditApp::new(cc, start, None, inbox))))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-edit: couldn't open the window: {e}");

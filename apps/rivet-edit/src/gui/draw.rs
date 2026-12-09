@@ -3,28 +3,13 @@
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, retro_ink, retro_line, selected_tile, status};
-use rivet_look::{builtin_icons, fonts, highlight, palette};
+use rivet_look::glyphs::Glyph;
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_ink, retro_line, selected_tile, status};
+use rivet_look::{builtin_icons, dialog, fonts, highlight, list, palette, sidebar, toolbar};
 
 use super::*;
 
-const ROW_H: f32 = 26.0;
-
-pub(crate) fn menu_style(ui: &mut egui::Ui) {
-    ui.set_min_width(230.0);
-    ui.spacing_mut().button_padding = Vec2::new(10.0, 5.0);
-    ui.spacing_mut().item_spacing.y = 3.0;
-}
-
-pub(crate) fn item(ui: &mut egui::Ui, label: &str, shortcut: &str, on: bool) -> bool {
-    let b = egui::Button::new(label);
-    let b = if shortcut.is_empty() { b } else { b.shortcut_text(shortcut) };
-    let r = ui.add_enabled(on, b).clicked();
-    if r {
-        ui.close();
-    }
-    r
-}
+const ROW_H: f32 = list::ROW;
 
 /// What the sidebar asked for.
 enum Pick {
@@ -40,22 +25,28 @@ impl EditApp {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let v = ctx.global_style().visuals.clone();
         // With the menus on the panel (Rivet Shell's app menu), the window leaves its bar out.
-        if self.s.show_menubar && !self.appmenu.shown() {
+        if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Bar {
             let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2));
             egui::Panel::top("edit-menubar").show_separator_line(false).frame(bar).show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
             });
         }
-        let chrome = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 });
-        egui::Panel::top("edit-toolbar").show_separator_line(false).frame(chrome).show(ui, |ui| self.toolbar(ui));
+        toolbar::panel("edit-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui));
         if self.s.show_statusbar {
             let st = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 14, right: 14, top: 4, bottom: 6 });
             egui::Panel::bottom("edit-status").show_separator_line(false).frame(st).show(ui, |ui| self.status_line(ui));
         }
+        // What was just done or went wrong, in a line above the status bar.
+        if let Some((text, bad)) = self.note.take() {
+            self.lines.say(ctx, if bad { rivet_look::status::Line::problem(text, "", "") } else { rivet_look::status::Line::done(text) });
+        }
+        if !self.lines.is_empty() && !self.vim_center_busy() {
+            self.lines.panel(ui, "edit-lines");
+        }
         let side = self.s.show_sidebar && self.root.is_some();
         if side {
             let f = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 8, top: 0, bottom: 4 });
-            egui::Panel::left("edit-side").show_separator_line(false).frame(f).resizable(true).default_size(250.0).size_range(170.0..=480.0).show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("edit-side").show_separator_line(false).frame(f).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(170.0..=480.0).show(ui, |ui| self.sidebar(ui));
         }
         let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: if side { 0 } else { 12 }, right: 12, top: 0, bottom: if self.s.show_statusbar { 0 } else { 12 } });
         // Retro: the card has an ink outline and a hard shadow, with room left under it for the
@@ -107,6 +98,9 @@ impl EditApp {
                 outline(ui.painter(), rest);
             }
         });
+        for p in rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to open", "") {
+            self.open_dropped(p);
+        }
         self.quick_panel(ctx);
         self.prompts(ctx);
     }
@@ -127,7 +121,7 @@ impl EditApp {
             if m.item("Open Folder…", "Ctrl+O", true) {
                 self.ask_open(false, false);
             }
-            if m.item("Open Folder in New Window…", "", true) {
+            if m.item("Open in New Window…", "", true) {
                 self.ask_open(false, true);
             }
             if m.item("Open File…", "", true) {
@@ -289,36 +283,17 @@ impl EditApp {
         let full = ui.max_rect();
         let mut left_end = full.left();
         let row = ui
-            .horizontal(|ui| {
-                ui.set_min_height(32.0);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let flat = |ui: &mut egui::Ui, icon: &Option<egui::TextureHandle>, fallback: &str, tip: &str, on: bool| -> egui::Response {
-                    let b = match icon {
-                        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(ui.visuals().text_color())),
-                        None => egui::Button::new(fallback),
-                    };
-                    ui.add_enabled(on, b.frame_when_inactive(false).min_size(Vec2::new(34.0, 32.0)).corner_radius(r_button())).role(Role::Button, tip).on_hover_text(tip)
-                };
-                if !self.s.show_menubar && !self.appmenu.shown() {
-                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 32.0)).frame_when_inactive(false).corner_radius(r_button());
-                    let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
-                        ui.set_min_width(220.0);
-                        if ui.add(egui::Button::new("Show Menu Bar").shortcut_text("Ctrl+M")).clicked() {
-                            self.s.show_menubar = true;
-                            self.s.save();
-                            ui.close();
-                        }
-                        ui.separator();
-                        self.menus(&mut rivet_menu::Menus::draw(ui), &ctx);
-                    });
-                    r.0.clone().role(Role::Button, "Menu").described("Opens the menus");
-                    let c = r.0.rect.center();
-                    for dy in [-4.5f32, 0.0, 4.5] {
-                        ui.painter().line_segment([c + Vec2::new(-6.5, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.8, v.text_color()));
-                    }
+            .horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+                if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Hamburger {
+                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
                 }
                 let side_icon = self.icon(&ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-                if flat(ui, &side_icon, "▯", "Sidebar (F9)", self.root.is_some()).clicked() {
+                let side: toolbar::Icon = match &side_icon {
+                    Some(t) => t.into(),
+                    None => Glyph::Sidebar.into(),
+                };
+                if toolbar::icon_button(ui, side, "", "Sidebar (F9)", self.root.is_some(), self.s.show_sidebar && self.root.is_some(), true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
@@ -436,9 +411,9 @@ impl EditApp {
             let h = (ui.available_height()).max(30.0);
             let (_, below) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::CLICK);
             let below = below.role(Role::GenericContainer, "Space below the files");
-            below.context_menu(|ui| {
+            rivet_menu::context(&below, |m| {
                 let mut act = None;
-                treemenu::tree_menu(ui, "", true, &mut act);
+                treemenu::tree_menu(m, "", true, &mut act);
                 if let Some(a) = act {
                     pick = Some(Pick::Menu(a));
                 }
@@ -707,7 +682,7 @@ impl EditApp {
                     let cr = cache.rect_of(at).translate(out.pos.to_vec2());
                     let w = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
                     let block = Rect::from_min_size(cr.min, Vec2::new(w, cr.height()));
-                    ui.painter().rect_filled(block, 1.0, mark_color.gamma_multiply(0.55));
+                    ui.painter().rect_filled(block, r_xs(), mark_color.gamma_multiply(0.55));
                 }
                 // The server's problems, with wavy lines.
                 complete::draw_diags(ui, cache, &out, &diags);
@@ -783,7 +758,7 @@ impl EditApp {
                 }
                 _ => (None, false),
             };
-            self.context_menu(&resp, id, word, has_sel);
+            self.text_menu(&resp, id, word, has_sel);
         }
         if !quick_open {
             // K's box sits above the cursor's line.
@@ -807,7 +782,6 @@ impl EditApp {
         let weak = v.weak_text_color();
         let ws_icon = self.icon(&ctx, &["folder-symbolic"], 14.0);
         let bar = ui.max_rect();
-        let cmdline_open = self.vim_center_busy();
         let cloud = self.sync_sample.clone().or_else(|| self.sync.as_ref().and_then(|s| s.status()));
         let mut cloud_pressed = None;
         ui.horizontal(|ui| {
@@ -838,15 +812,11 @@ impl EditApp {
                 } else {
                     weak
                 };
-                super::scm::glyph(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 11.0, r.center().y), Vec2::splat(12.0)), super::scm::Glyph::Branch, col);
+                super::scm::branch_mark(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 11.0, r.center().y), Vec2::splat(12.0)), col);
                 ui.painter().galley(Pos2::new(r.left() + 22.0, r.center().y - g.size().y / 2.0), g, col);
                 if resp.on_hover_text("Current Git branch. Click to switch.").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     open_branches = true;
                 }
-            }
-            if let Some((m, bad)) = self.note.as_ref().filter(|_| !cmdline_open) {
-                ui.add_space(10.0);
-                ui.label(egui::RichText::new(m).color(if *bad { status(&ctx).danger } else { weak })).announce();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
@@ -1087,165 +1057,112 @@ impl EditApp {
     // ---------------------------------------------------------------- questions
 
     fn prompts(&mut self, ctx: &egui::Context) {
+        use dialog::{Answer, Question};
         let Some(prompt) = self.prompt.take() else { return };
-        let mut next = Some(prompt);
+        let mut next = None;
         let mut act: Option<Act> = None;
-        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24)).corner_radius(r_lg());
         let names: Vec<String> = self.tabs.iter().map(Tab::name).collect();
         let names_paths: Vec<PathBuf> = self.tabs.iter().filter_map(|t| t.path.clone()).collect();
         let dirty: Vec<String> = self.tabs.iter().filter(|t| t.dirty()).map(Tab::name).collect();
         let ws = self.workspace_name().unwrap_or_default();
-        // Return is the highlighted button when no field or button has the keyboard.
-        let ret = rivet_look::widgets::return_default(ctx);
-        egui::Modal::new(egui::Id::unique("edit-prompt")).frame(frame).show(ctx, |ui| {
-            ui.set_width(440.0);
-            let v = ui.visuals().clone();
-            let esc = ui.input(|i| i.key_pressed(Key::Escape));
-            let title = |ui: &mut egui::Ui, t: &str, sub: &str| {
-                ui.label(egui::RichText::new(t).heading().color(v.strong_text_color()));
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new(sub).color(v.weak_text_color()));
-                ui.add_space(16.0);
-            };
-            let buttons = |ui: &mut egui::Ui, labels: &[&str]| -> Option<usize> {
-                let mut hit = None;
-                ui.add_space(18.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    for (i, l) in labels.iter().enumerate() {
-                        let b = if i == 0 { egui::Button::new(egui::RichText::new(*l).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill) } else { egui::Button::new(*l) };
-                        if ui.add(b.corner_radius(r_button())).clicked() {
-                            hit = Some(i);
-                        }
-                    }
-                });
-                hit.or(ret.then_some(0))
-            };
-            let retro = rivet_look::style::retro(ui.ctx());
-            let field = |ui: &mut egui::Ui, text: &mut String, hint: &str| -> bool {
-                let id = egui::Id::unique(("edit-field", hint));
-                let edge = if ui.memory(|m| m.has_focus(id)) {
-                    v.selection.bg_fill
-                } else if retro {
-                    retro_line(&v)
-                } else {
-                    Color32::TRANSPARENT
-                };
-                let r = egui::Frame::NONE
-                    .fill(palette::mix(v.window_fill, v.text_color(), 0.06))
-                    .stroke(Stroke::new(1.5, edge))
-                    .corner_radius(corner(retro, r_md()))
-                    .inner_margin(egui::Margin::symmetric(12, 8))
-                    .show(ui, |ui| ui.add(egui::TextEdit::singleline(text).id(id).frame(egui::Frame::NONE).font(fonts::ui_font(14.5)).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(hint))
-                    .inner;
-                if !r.has_focus() && !r.lost_focus() {
-                    r.request_focus();
-                }
-                r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
-            };
-            match next.take().unwrap() {
-                Prompt::CloseTab(i) => {
-                    let name = names.get(i).cloned().unwrap_or_default();
-                    title(ui, &format!("Save changes to {name}?"), "Your changes will be lost if you don't save them.");
-                    match buttons(ui, &["Save", "Don't Save", "Cancel"]) {
-                        Some(0) => act = Some(Box::new(move |a: &mut EditApp| {
+        let id = "edit-prompt";
+        match prompt {
+            Prompt::CloseTab(i) => {
+                let name = names.get(i).cloned().unwrap_or_default();
+                match three(ctx, &format!("Save changes to {name}?"), "Your changes will be lost if you don't save them.", ["Save", "Don't Save", "Cancel"]) {
+                    Some(0) => {
+                        act = Some(Box::new(move |a: &mut EditApp| {
                             if a.save(i) {
                                 a.close_tab(i, true);
                             }
-                        })),
-                        Some(1) => act = Some(Box::new(move |a: &mut EditApp| a.close_tab(i, true))),
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::CloseTab(i)),
+                        }))
                     }
+                    Some(1) => act = Some(Box::new(move |a: &mut EditApp| a.close_tab(i, true))),
+                    Some(_) => {}
+                    None => next = Some(Prompt::CloseTab(i)),
                 }
-                Prompt::Quit => {
-                    title(ui, "Quit with changes not saved?", &dirty.join(", "));
-                    match buttons(ui, &["Save All", "Quit Anyway", "Cancel"]) {
-                        Some(0) => act = Some(Box::new(|a: &mut EditApp| {
-                            a.save_all();
-                            if !a.tabs.iter().any(Tab::dirty) {
-                                a.allow_close = true;
-                                a.quit();
-                            }
-                        })),
-                        Some(1) => act = Some(Box::new(|a: &mut EditApp| {
+            }
+            Prompt::Quit => match three(ctx, "Quit with changes not saved?", &dirty.join(", "), ["Save All", "Quit Anyway", "Cancel"]) {
+                Some(0) => {
+                    act = Some(Box::new(|a: &mut EditApp| {
+                        a.save_all();
+                        if !a.tabs.iter().any(Tab::dirty) {
                             a.allow_close = true;
                             a.quit();
-                        })),
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::Quit),
-                    }
+                        }
+                    }))
                 }
-                Prompt::ReplaceInFiles { matches, files } => {
-                    title(ui, &format!("Replace {matches} match{} in {files} file{}?", if matches == 1 { "" } else { "es" }, if files == 1 { "" } else { "s" }), "Open files change in their tabs, unsaved. Files that aren't open are saved right away.");
-                    match buttons(ui, &["Replace", "Cancel"]) {
-                        Some(0) => act = Some(Box::new(|a: &mut EditApp| a.replace_in_files())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::ReplaceInFiles { matches, files }),
-                    }
+                Some(1) => {
+                    act = Some(Box::new(|a: &mut EditApp| {
+                        a.allow_close = true;
+                        a.quit();
+                    }))
                 }
-                Prompt::NewFile { folder, mut name } => {
-                    let where_ = if folder.is_empty() { ws.clone() } else { format!("{ws}/{folder}") };
-                    title(ui, "New File", &format!("In {where_}. Type a path like src/new.rs to create folders too."));
-                    let enter = field(ui, &mut name, "name.rs");
-                    match buttons(ui, &["Create", "Cancel"]) {
-                        Some(0) => act = Some(new_file(folder.clone(), name.clone())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None if enter => act = Some(new_file(folder.clone(), name.clone())),
-                        None => next = Some(Prompt::NewFile { folder, name }),
-                    }
+                Some(_) => {}
+                None => next = Some(Prompt::Quit),
+            },
+            Prompt::ReplaceInFiles { matches, files } => {
+                let title = format!("Replace {matches} match{} in {files} file{}?", if matches == 1 { "" } else { "es" }, if files == 1 { "" } else { "s" });
+                match dialog::confirm(ctx, id, &Question::new(&title, "Replace").line("Open files change in their tabs; the others are saved now.")) {
+                    Some(Answer::Yes) => act = Some(Box::new(|a: &mut EditApp| a.replace_in_files())),
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::ReplaceInFiles { matches, files }),
                 }
-                Prompt::NewFolder { folder, mut name } => {
-                    let where_ = if folder.is_empty() { ws.clone() } else { format!("{ws}/{folder}") };
-                    title(ui, "New Folder", &format!("In {where_}. Type a/b to create both."));
-                    let enter = field(ui, &mut name, "folder name");
-                    let make = |folder: String, name: String| -> Act { Box::new(move |a: &mut EditApp| a.make_folder(&folder, &name)) };
-                    match buttons(ui, &["Create", "Cancel"]) {
-                        Some(0) => act = Some(make(folder.clone(), name.clone())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None if enter => act = Some(make(folder.clone(), name.clone())),
-                        None => next = Some(Prompt::NewFolder { folder, name }),
-                    }
+            }
+            Prompt::NewFile { folder, mut name } => {
+                let where_ = if folder.is_empty() { ws.clone() } else { format!("{ws}/{folder}") };
+                let line = format!("In {where_}. A path like src/new.rs makes its folders too.");
+                match dialog::ask(ctx, id, &Question::new("New File", "Create").line(&line), &mut name, "name.rs") {
+                    Some(Answer::Yes) => act = Some(new_file(folder.clone(), name.clone())),
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::NewFile { folder, name }),
                 }
-                Prompt::Rename { rel, mut name } => {
-                    title(ui, "Rename", &format!("A new name for {rel}. Tabs open on it keep working."));
-                    let enter = field(ui, &mut name, "new name");
-                    let go = |rel: String, name: String| -> Act { Box::new(move |a: &mut EditApp| a.rename_path(&rel, &name)) };
-                    match buttons(ui, &["Rename", "Cancel"]) {
-                        Some(0) => act = Some(go(rel.clone(), name.clone())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None if enter => act = Some(go(rel.clone(), name.clone())),
-                        None => next = Some(Prompt::Rename { rel, name }),
+            }
+            Prompt::NewFolder { folder, mut name } => {
+                let where_ = if folder.is_empty() { ws.clone() } else { format!("{ws}/{folder}") };
+                let line = format!("In {where_}. Type a/b to create both.");
+                match dialog::ask(ctx, id, &Question::new("New Folder", "Create").line(&line), &mut name, "Folder name") {
+                    Some(Answer::Yes) => {
+                        let (folder, name) = (folder.clone(), name.clone());
+                        act = Some(Box::new(move |a: &mut EditApp| a.make_folder(&folder, &name)));
                     }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::NewFolder { folder, name }),
                 }
-                Prompt::RenameSymbol { path, ch, old, mut name } => {
-                    title(ui, &format!("Rename {old}"), "Every use the language server finds changes. You see the changes before they're made.");
-                    let enter = field(ui, &mut name, "new name");
-                    let go = |path: PathBuf, old: String, name: String| -> Act { Box::new(move |a: &mut EditApp| a.rename_ask(path, ch, old, name)) };
-                    match buttons(ui, &["Rename", "Cancel"]) {
-                        Some(0) => act = Some(go(path.clone(), old.clone(), name.clone())),
-                        Some(_) => {}
-                        None if esc => {}
-                        None if enter => act = Some(go(path.clone(), old.clone(), name.clone())),
-                        None => next = Some(Prompt::RenameSymbol { path, ch, old, name }),
+            }
+            Prompt::Rename { rel, mut name } => {
+                let line = format!("A new name for {rel}. Tabs open on it keep working.");
+                match dialog::ask(ctx, id, &Question::new("Rename", "Rename").line(&line), &mut name, "New name") {
+                    Some(Answer::Yes) => {
+                        let (rel, name) = (rel.clone(), name.clone());
+                        act = Some(Box::new(move |a: &mut EditApp| a.rename_path(&rel, &name)));
                     }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::Rename { rel, name }),
                 }
-                Prompt::EditPreview { title: head, edit, utf8, rows } => {
-                    let files = edit.iter().filter(|f| !f.edits.is_empty()).count();
-                    let changes: usize = edit.iter().map(|f| f.edits.len()).sum();
-                    let closed = edit.iter().filter(|f| !f.edits.is_empty() && !names_paths.contains(&f.path)).count();
-                    let mut sub = format!("{changes} change{} in {files} file{}.", if changes == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
-                    if closed > 0 {
-                        sub += &format!(" {closed} of them {} in new tabs, unsaved.", if closed == 1 { "opens" } else { "open" });
+            }
+            Prompt::RenameSymbol { path, ch, old, mut name } => {
+                let title = format!("Rename {old}");
+                match dialog::ask(ctx, id, &Question::new(&title, "Rename").line("Every use the language server finds changes, after you see them."), &mut name, "New name") {
+                    Some(Answer::Yes) => {
+                        let (path, old, name) = (path.clone(), old.clone(), name.clone());
+                        act = Some(Box::new(move |a: &mut EditApp| a.rename_ask(path, ch, old, name)));
                     }
-                    title(ui, &head, &sub);
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::RenameSymbol { path, ch, old, name }),
+                }
+            }
+            Prompt::EditPreview { title: head, edit, utf8, rows } => {
+                let files = edit.iter().filter(|f| !f.edits.is_empty()).count();
+                let changes: usize = edit.iter().map(|f| f.edits.len()).sum();
+                let closed = edit.iter().filter(|f| !f.edits.is_empty() && !names_paths.contains(&f.path)).count();
+                let mut sub = format!("{changes} change{} in {files} file{}.", if changes == 1 { "" } else { "s" }, if files == 1 { "" } else { "s" });
+                if closed > 0 {
+                    sub += &format!(" {closed} of them {} in new tabs, unsaved.", if closed == 1 { "opens" } else { "open" });
+                }
+                let retro = rivet_look::style::retro(ctx);
+                let answer = dialog::confirm_with(ctx, id, &Question::new(&head, "Rename").line(&sub), |ui| {
+                    let v = ui.visuals().clone();
                     let mono = egui::FontId::monospace(12.5);
                     let list = egui::Frame::NONE.fill(palette::mix(v.window_fill, v.text_color(), 0.04)).corner_radius(corner(retro, r_md()));
                     let list = if retro { list.stroke(Stroke::new(1.5, retro_line(&v))) } else { list };
@@ -1266,47 +1183,46 @@ impl EditApp {
                             }
                         });
                     });
-                    match buttons(ui, &["Rename", "Cancel"]) {
-                        Some(0) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8))),
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows }),
-                    }
-                }
-                Prompt::Discard { tracked, untracked } => {
-                    let all: Vec<&String> = tracked.iter().chain(&untracked).collect();
-                    let name = |p: &String| p.rsplit('/').next().unwrap_or(p).to_string();
-                    let (head, sub, yes) = match (tracked.len(), untracked.len()) {
-                        (1, 0) => (format!("Discard the changes to {}?", name(&tracked[0])), "It goes back to its staged version. This can't be undone.".to_string(), "Discard Changes"),
-                        (0, 1) => (format!("Delete {}?", name(&untracked[0])), "Git doesn't track it yet, so it can't be recovered.".to_string(), "Delete File"),
-                        (t, 0) => (format!("Discard the changes to {t} files?"), "They go back to their staged versions. This can't be undone.".to_string(), "Discard Changes"),
-                        (t, u) => (format!("Discard the changes to {} files?", all.len()), format!("{t} go back to their staged versions and {u} new file{} deleted. This can't be undone.", if u == 1 { " is" } else { "s are" }), "Discard All"),
-                    };
-                    title(ui, &head, &sub);
-                    match buttons(ui, &[yes, "Cancel"]) {
-                        Some(0) => act = Some(Box::new(move |a: &mut EditApp| {
-                            a.git.run(crate::vcs::Op::Discard { tracked, untracked });
-                        })),
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::Discard { tracked, untracked }),
-                    }
-                }
-                Prompt::Trash { rel, dir } => {
-                    let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
-                    title(ui, &format!("Move {name} to the Trash?"), if dir { "The folder and everything in it. You can restore it from the Trash." } else { "You can restore it from the Trash. Its tab, if open, closes." });
-                    match buttons(ui, &["Move to Trash", "Cancel"]) {
-                        Some(0) => {
-                            let r = rel.clone();
-                            act = Some(Box::new(move |a: &mut EditApp| a.trash_path(&r)));
-                        }
-                        Some(_) => {}
-                        None if esc => {}
-                        None => next = Some(Prompt::Trash { rel, dir }),
-                    }
+                });
+                match answer {
+                    Some(Answer::Yes) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8))),
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows }),
                 }
             }
-        });
+            Prompt::Discard { tracked, untracked } => {
+                let all: Vec<&String> = tracked.iter().chain(&untracked).collect();
+                let name = |p: &String| p.rsplit('/').next().unwrap_or(p).to_string();
+                let (head, sub, yes) = match (tracked.len(), untracked.len()) {
+                    (1, 0) => (format!("Discard the changes to {}?", name(&tracked[0])), "It goes back to its staged version. This can't be undone.".to_string(), "Discard Changes"),
+                    (0, 1) => (format!("Delete {}?", name(&untracked[0])), "Git doesn't track it yet, so it can't be recovered.".to_string(), "Delete File"),
+                    (t, 0) => (format!("Discard the changes to {t} files?"), "They go back to their staged versions. This can't be undone.".to_string(), "Discard Changes"),
+                    (t, u) => (format!("Discard the changes to {} files?", all.len()), format!("{t} go back to their staged versions and {u} new file{} deleted.", if u == 1 { " is" } else { "s are" }), "Discard All"),
+                };
+                match dialog::confirm(ctx, id, &Question::danger(&head, yes).line(&sub)) {
+                    Some(Answer::Yes) => {
+                        act = Some(Box::new(move |a: &mut EditApp| {
+                            a.git.run(crate::vcs::Op::Discard { tracked, untracked });
+                        }))
+                    }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::Discard { tracked, untracked }),
+                }
+            }
+            Prompt::Trash { rel, dir } => {
+                let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+                let title = format!("Move {name} to the Trash?");
+                let line = if dir { "The folder and everything in it. You can restore it from the Trash." } else { "You can restore it from the Trash. Its tab, if open, closes." };
+                match dialog::confirm(ctx, id, &Question::danger(&title, "Move to Trash").line(line)) {
+                    Some(Answer::Yes) => {
+                        let r = rel.clone();
+                        act = Some(Box::new(move |a: &mut EditApp| a.trash_path(&r)));
+                    }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::Trash { rel, dir }),
+                }
+            }
+        }
         self.prompt = next;
         if let Some(f) = act {
             f(self);
@@ -1318,6 +1234,40 @@ impl EditApp {
         self.prompt = None;
         QUIT.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+/// A question with three answers (save, lose the changes, or keep going), which `dialog`
+/// doesn't ask: the first is the action, the second loses something, the third keeps things as
+/// they are. Esc or a click outside answers the third; Return with nothing focused, the first.
+fn three(ctx: &egui::Context, title: &str, line: &str, labels: [&str; 3]) -> Option<usize> {
+    let ret = rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
+    let mut hit = ret.then_some(0);
+    let shown = egui::Modal::new(egui::Id::unique("edit-three")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (three answers; dialog::confirm has two)
+        ui.set_width(dialog::WIDTH);
+        let v = ui.visuals().clone();
+        ui.label(egui::RichText::new(title).heading().color(v.strong_text_color()));
+        if !line.is_empty() {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(line).font(fonts::ui_font(13.5)).color(v.weak_text_color()));
+        }
+        ui.add_space(18.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
+            if rivet_look::widgets::primary_button(ui, labels[0]).clicked() {
+                hit = Some(0);
+            }
+            if ui.add(egui::Button::new(labels[2]).corner_radius(r_button())).clicked() {
+                hit = Some(2);
+            }
+            if rivet_look::widgets::danger_button(ui, labels[1]).clicked() {
+                hit = Some(1);
+            }
+        });
+    });
+    if hit.is_none() && shown.should_close() {
+        hit = Some(2);
+    }
+    hit
 }
 
 /// Something a question's answer does to the app.
@@ -1362,34 +1312,19 @@ struct Marks<'a> {
 
 /// A folder (and what's in it) in the tree, then its files.
 #[allow(clippy::too_many_arguments)]
-fn tree(
-    ui: &mut egui::Ui,
-    folder: &str,
-    depth: usize,
-    folders: &[String],
-    files: &[String],
-    open_dirs: &HashSet<String>,
-    folder_icons: &HashMap<String, Option<egui::TextureHandle>>,
-    icons: &HashMap<String, Option<egui::TextureHandle>>,
-    open: Option<&str>,
-    marks: &Marks,
-    pick: &mut Option<Pick>,
-) {
+fn tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String], files: &[String], open_dirs: &HashSet<String>, folder_icons: &HashMap<String, Option<egui::TextureHandle>>, icons: &HashMap<String, Option<egui::TextureHandle>>, open: Option<&str>, marks: &Marks, pick: &mut Option<Pick>) {
     let parent_of = |f: &str| f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
     let v = ui.visuals().clone();
-    let indent = 14.0;
+    let indent = list::INDENT;
     for sub in folders.iter().filter(|f| parent_of(f) == folder) {
         let name = sub.rsplit('/').next().unwrap_or(sub);
         let is_open = open_dirs.contains(sub);
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
         let resp = resp.role(Role::TreeItem, name).expanded(is_open);
-        if resp.hovered() {
-            ui.painter().rect_filled(rect, r_button(), v.widgets.hovered.weak_bg_fill);
-        }
+        list::paint(ui.painter(), rect, &v, v.panel_fill, false, resp.hovered(), None);
         let x = rect.left() + 6.0 + depth as f32 * indent;
         let c = Pos2::new(x + 4.0, rect.center().y);
-        let pts = if is_open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-        ui.painter().add(egui::Shape::convex_polygon(pts, v.weak_text_color(), Stroke::NONE));
+        list::paint_disclosure(ui.painter(), c, is_open, v.weak_text_color());
         if let Some(Some(t)) = folder_icons.get(sub) {
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 20.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
         }
@@ -1403,9 +1338,9 @@ fn tree(
         if resp.clicked() {
             *pick = Some(Pick::Fold(sub.clone()));
         }
-        resp.context_menu(|ui| {
+        rivet_menu::context(&resp, |m| {
             let mut act = None;
-            treemenu::tree_menu(ui, sub, true, &mut act);
+            treemenu::tree_menu(m, sub, true, &mut act);
             if let Some(a) = act {
                 *pick = Some(Pick::Menu(a));
             }
@@ -1426,20 +1361,14 @@ fn tree(
         let on = open == Some(f.as_str());
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
         let resp = resp.role(Role::TreeItem, name).selected(on);
-        if on {
-            let (fill, stroke) = selected_tile(&v, v.panel_fill);
-            ui.painter().rect_filled(rect, r_button(), fill);
-            ui.painter().rect_stroke(rect, r_button(), stroke, egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(rect, r_button(), v.widgets.hovered.weak_bg_fill);
-        }
+        let ink = list::paint(ui.painter(), rect, &v, v.panel_fill, on, resp.hovered(), None);
         let x = rect.left() + 6.0 + depth as f32 * indent + 12.0;
         if let Some(Some(t)) = icons.get(name) {
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 8.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
         }
         // Git: changed files tinted, with their letter at the right (as VS Code shows them).
         let mark = marks.files.get(f.as_str()).copied();
-        let base = if on { v.strong_text_color() } else { v.text_color() };
+        let base = ink.text;
         let fg = match mark {
             Some(c) => palette::mix(base, super::scm::change_color(ui.ctx(), c), 0.6),
             None => base,
@@ -1454,9 +1383,9 @@ fn tree(
             None => format!("{f}\nClick to preview · double-click or Ctrl+click to keep open"),
         };
         let resp = resp.described(tip.clone()).on_hover_text(tip);
-        resp.context_menu(|ui| {
+        rivet_menu::context(&resp, |m| {
             let mut act = None;
-            treemenu::tree_menu(ui, f, false, &mut act);
+            treemenu::tree_menu(m, f, false, &mut act);
             if let Some(a) = act {
                 *pick = Some(Pick::Menu(a));
             }

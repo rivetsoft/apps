@@ -200,7 +200,7 @@ impl EditApp {
             Mode::Visual | Mode::VisualLine => hue(accent, -110.0),
         };
         let fg = if v.dark_mode { rivet_look::palette::mix(col, egui::Color32::WHITE, 0.25) } else { rivet_look::palette::mix(col, egui::Color32::BLACK, 0.3) };
-        let g = ui.painter().layout_no_wrap(self.vim.mode_name().to_string(), egui::FontId::new(10.5, egui::FontFamily::Proportional), fg);
+        let g = ui.painter().layout_no_wrap(self.vim.mode_name().to_string(), rivet_look::fonts::ui_font(10.5), fg);
         let (r, resp) = ui.allocate_exact_size(egui::Vec2::new(g.size().x + 16.0, 18.0), egui::Sense::hover());
         if rivet_look::style::retro(ui.ctx()) {
             // Retro: a solid chip outlined in ink.
@@ -240,7 +240,7 @@ impl EditApp {
         let font = egui::FontId::monospace(12.5);
         let gk = ui.painter().layout_no_wrap(prompt, font.clone(), accent);
         let gl = ui.painter().layout_no_wrap(line.clone(), font, v.strong_text_color());
-        let gh = ui.painter().layout_no_wrap(hint.to_string(), egui::FontId::proportional(11.5), v.weak_text_color());
+        let gh = ui.painter().layout_no_wrap(hint.to_string(), rivet_look::fonts::ui_font(11.5), v.weak_text_color());
         // Room for the hint as well when it shows.
         let show_hint = line.is_empty() || !editing;
         let need = gk.size().x + gl.size().x + 34.0 + if show_hint { gh.size().x + 14.0 } else { 0.0 };

@@ -274,7 +274,7 @@ fn seek_bar(ui: &mut egui::Ui, p: &egui::Painter, row: Rect, md: &crate::sys::Me
             part = f;
         }
     }
-    p.rect_filled(track, 2.0, mix(v.panel_fill, v.text_color(), 0.14));
+    p.rect_filled(track, track.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.14));
     p.rect_filled(Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * part, track.bottom())), 2.0, if md.playing { accent } else { mix(accent, v.panel_fill, 0.35) });
     if md.can_seek && (resp.hovered() || resp.dragged()) {
         let k = Pos2::new(track.left() + track.width() * part, track.center().y);
@@ -316,12 +316,12 @@ fn volume_row(ui: &mut egui::Ui, p: &egui::Painter, row: Rect, vol: u32, accent:
         ui.ctx().data_mut(|d| d.remove::<u32>(id));
     }
     let frac = shown.min(100) as f32 / 100.0;
-    p.rect_filled(track, 2.0, mix(v.panel_fill, v.text_color(), 0.16));
+    p.rect_filled(track, track.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.16));
     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * frac, track.height())), 2.0, accent);
     let knob = Rect::from_center_size(Pos2::new(track.left() + track.width() * frac, track.center().y), Vec2::new(12.0, 18.0));
     let hot = resp.hovered() || resp.dragged();
-    p.rect_filled(knob, 6.0, v.panel_fill);
-    p.rect_stroke(knob, 6.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
+    p.rect_filled(knob, knob.height() / 2.0, v.panel_fill);
+    p.rect_stroke(knob, knob.height() / 2.0, Stroke::new(1.5, if hot { accent } else { mix(v.panel_fill, v.text_color(), 0.45) }), egui::StrokeKind::Inside);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     p.text(Pos2::new(row.right(), row.center().y), Align2::RIGHT_CENTER, format!("{shown}%"), ui_font(12.0), v.weak_text_color());
 }

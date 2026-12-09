@@ -1972,7 +1972,7 @@ impl Shell {
         }
         let output_name = surf.output_name.clone();
         let (slide, collapsed) = (surf.slide, surf.collapsed);
-        let mut plain = egui::Color32::from_rgb(30, 30, 34);
+        let mut plain = egui::Color32::BLACK;
         let t_u0 = Instant::now();
         surf.access.before(&surf.ctx, &mut raw);
         let out = surf.ctx.run_ui(raw, |ui| {
@@ -2026,7 +2026,7 @@ impl Shell {
                 Kind::Cards => crate::cc::cards(ui, &mut m, &mut surf.kit),
                 Kind::Osd => crate::cc::osd(ui, &mut m, &mut surf.kit),
                 Kind::Dim => {
-                    ui.painter().rect_filled(ui.max_rect(), 0.0, egui::Color32::from_black_alpha((dim * 150.0) as u8));
+                    ui.painter().rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, egui::Color32::from_black_alpha((dim * 150.0) as u8));
                 }
                 Kind::Corner => {}
             }

@@ -3,9 +3,8 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{ACCENTS, Mode, r_md, r_sm};
+use eframe::egui::{self, Pos2, Rect, Vec2};
+use rivet_look::theme::r_sm;
 use rivet_look::{fonts, prefs, windows};
 
 use super::draw::font_pick;
@@ -85,7 +84,21 @@ impl Page {
 
 /// The keys, for the Keyboard page.
 const KEYS: [(&str, &[(&str, &str)]); 3] = [
-    ("Notes", &[("New note", "Ctrl+N"), ("New folder", "Shift+Ctrl+N"), ("Daily note (Daily notes module)", "Ctrl+D"), ("Make a super todo (Super todos module)", "Shift+Ctrl+T"), ("Save now", "Ctrl+S"), ("Rename the note", "F2"), ("Move the note to the Trash", "Delete"), ("Search", "Ctrl+F"), ("Quick Open: go to a note", "Ctrl+P"), ("Quick Actions: every command", "Shift+Ctrl+P")]),
+    (
+        "Notes",
+        &[
+            ("New note", "Ctrl+N"),
+            ("New folder", "Shift+Ctrl+N"),
+            ("Daily note (Daily notes module)", "Ctrl+D"),
+            ("Make a super todo (Super todos module)", "Shift+Ctrl+T"),
+            ("Save now", "Ctrl+S"),
+            ("Rename the note", "F2"),
+            ("Move the note to the Trash", "Delete"),
+            ("Search", "Ctrl+F"),
+            ("Quick Open: go to a note", "Ctrl+P"),
+            ("Quick Actions: every command", "Shift+Ctrl+P"),
+        ],
+    ),
     ("View", &[("Reading view (Esc closes it)", "Ctrl+Space"), ("Switch folders / tags", "Ctrl+T"), ("Show or hide the sidebar", "F9"), ("Show or hide Peek", "F11"), ("Show or hide the menu bar", "Ctrl+M"), ("Preferences", "Ctrl+,")]),
     ("Formatting", &[]),
 ];
@@ -137,94 +150,14 @@ impl NotesApp {
                 let at = ui.cursor().top() + y;
                 ui.scroll_to_rect(Rect::from_min_size(Pos2::new(ui.cursor().left(), at), Vec2::splat(1.0)), Some(egui::Align::TOP));
             }
-            let card = v.faint_bg_color;
-            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                ui.label(egui::RichText::new(title).strong().size(14.5));
-                ui.add_space(4.0);
-                egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    body(ui);
-                });
-                ui.add_space(22.0);
-            };
+            let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| prefs::card(ui, title, |ui| body(ui));
             let hint = |ui: &mut egui::Ui, text: &str| {
                 ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
             };
-            let grid = |ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                egui::Grid::new(id).num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| body(ui));
-            };
+            let grid = |ui: &mut egui::Ui, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| prefs::grid(ui, id, |ui| body(ui));
             match page_now {
                 Page::Appearance => {
-                    section(ui, "Style", &mut |ui| {
-                        rivet_look::style::choice(ui, &mut self.s.style);
-                    });
-                    section(ui, "Desktop colors", &mut |ui| {
-                        ui.checkbox(&mut self.s.follow_desktop_colors, "Follow desktop colors");
-                        match (&pal, rivet_look::palette::follows(pal.as_ref(), self.s.follow_desktop_colors)) {
-                            (Some(p), true) => {
-                                ui.add_space(4.0);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                                        ui.painter().rect_filled(r, rivet_look::theme::r_xs(), c);
-                                        ui.painter().rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
-                                    }
-                                    ui.label(egui::RichText::new(p.source_label()).small().color(weak));
-                                });
-                            }
-                            (None, true) => hint(ui, "No desktop color file was found, so Light or dark and Accent below are used."),
-                            _ => hint(ui, "Light or dark and Accent below are used."),
-                        }
-                    });
-                    let manual = rivet_look::palette::shown(pal.as_ref(), self.s.follow_desktop_colors).is_none();
-                    section(ui, "Colors", &mut |ui| {
-                        grid(ui, "notes-look", &mut |ui| {
-                            ui.label("Light or dark");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut self.s.theme, Mode::System, "Follow system");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Light, "Light");
-                                    ui.selectable_value(&mut self.s.theme, Mode::Dark, "Dark");
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Accent");
-                            ui.add_enabled_ui(manual, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    for (c, name) in ACCENTS {
-                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                        let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                        ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
-                                        if self.s.accent == c {
-                                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
-                                        }
-                                        if resp.role(Role::RadioButton, name).selected(self.s.accent == c).on_hover_text(name).clicked() && manual {
-                                            self.s.accent = c;
-                                        }
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Text size");
-                            ui.horizontal(|ui| {
-                                if ui.selectable_label(self.s.text_size == 0.0, "Like the desktop").clicked() {
-                                    self.s.text_size = 0.0;
-                                }
-                                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                                    if ui.selectable_label(self.s.text_size == pt, label).clicked() {
-                                        self.s.text_size = pt;
-                                    }
-                                }
-                            });
-                            ui.end_row();
-                        });
-                        if !manual {
-                            ui.add_space(10.0);
-                            hint(ui, "Your desktop colors are in charge. Turn off Follow desktop colors to choose light or dark and an accent here.");
-                        }
-                    });
+                    prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
                     section(ui, "Icons", &mut |ui| {
                         grid(ui, "notes-icons", &mut |ui| {
                             ui.label("Icon set");
@@ -241,7 +174,7 @@ impl NotesApp {
                             ui.selectable_value(&mut self.s.centered, true, "Centered").on_hover_text("The text keeps to a readable column in the middle");
                         });
                         ui.add_space(4.0);
-                        hint(ui, "For every note, unless a note has its own width: choosing a width in Peek (F11) sets it for that note only.");
+                        hint(ui, "A width chosen in Peek (F11) is kept for that note.");
                     });
                     section(ui, "Window", &mut |ui| {
                         ui.checkbox(&mut self.s.show_menubar, "Menu bar");
@@ -307,7 +240,7 @@ impl NotesApp {
                         egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             let size = self.s.editor_size * fonts::scale();
-                            ui.label(egui::RichText::new("Notes are written in this font.").font(egui::FontId::new(size, rivet_look::live::editor_family())));
+                            ui.label(egui::RichText::new("Notes are written in this font.").font(egui::FontId::new(size, rivet_look::live::editor_family()))); // check-app: allow (the note font the person picked; ui_font is the interface font)
                             ui.label(egui::RichText::new("let code = \"in this one\";").font(egui::FontId::monospace(size * 0.92)).color(weak));
                         });
                         ui.add_space(6.0);
@@ -337,7 +270,7 @@ impl NotesApp {
                     section(ui, "Super todos", &mut |ui| {
                         ui.checkbox(&mut self.s.super_todos, egui::RichText::new("Super todos").strong());
                         ui.add_space(2.0);
-                        hint(ui, "A todo (- [ ]) with a todo tag becomes a super todo: it gets a due date, priority and tags, and shows on the Todos page. Shift+Ctrl+T makes the line at the cursor one.");
+                        hint(ui, "A todo with a todo tag gets a due date, priority and tags, and shows on the Todos page.");
                         ui.add_space(10.0);
                         ui.add_enabled_ui(self.s.super_todos, |ui| {
                             grid(ui, "todo-grid", &mut |ui| {
@@ -480,7 +413,13 @@ impl NotesApp {
                     // The vaults AI access lists: those that sync and are this person's own.
                     let items: Vec<(String, String)> = vaults.iter().filter(|p| cloud.syncs(p) && cloud.share_line(p).is_none()).map(|p| (crate::vault::vault_name(p), cloud.vault_id(p))).collect();
                     let ai = vaults.iter().any(|p| cloud.syncs(p)).then_some(rivet_cloud_client::ui::page::Ai { shared: &cloud.ai, app: "notes", items: &items });
-                    let app = rivet_cloud_client::ui::page::App { id: "rivet-notes", why: "Pair this computer with your Rivet Cloud server to keep your vaults the same on every device.", settings: Some("Keeps Notes' look, fonts and editor choices the same on every paired computer."), status: cloud_status.clone(), ai };
+                    let app = rivet_cloud_client::ui::page::App {
+                        id: "rivet-notes",
+                        why: "Pair this computer with your Rivet Cloud server to keep your vaults the same on every device.",
+                        settings: Some("Keeps Notes' look, fonts and editor choices the same on every paired computer."),
+                        status: cloud_status.clone(),
+                        ai,
+                    };
                     let mut page = std::mem::take(&mut cloud.page);
                     let did = page.show(
                         ui,
@@ -516,38 +455,18 @@ impl NotesApp {
                 Page::Keyboard => {
                     for (group, keys) in KEYS {
                         let rows: Vec<(String, String)> = if group == "Formatting" { rivet_md::format::Fmt::ALL.iter().map(|(_, l, k)| (l.to_string(), k.to_string())).collect() } else { keys.iter().map(|(l, k)| (l.to_string(), k.to_string())).collect() };
+                        let rows: Vec<(&str, &str)> = rows.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
                         section(ui, group, &mut |ui| {
-                            egui::Grid::new(("keys", group)).num_columns(2).spacing([28.0, 9.0]).min_col_width(220.0).show(ui, |ui| {
-                                for (what, k) in &rows {
-                                    ui.label(what);
-                                    egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(rivet_look::theme::r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                                        ui.label(egui::RichText::new(k).monospace());
-                                    });
-                                    ui.end_row();
-                                }
-                            });
+                            prefs::keys(ui, &format!("keys-{group}"), &rows);
                             if group == "Formatting" {
                                 ui.add_space(8.0);
-                                hint(ui, "They work on the selection, or the word under the cursor; pressing one again takes the formatting off.");
+                                hint(ui, "They work on the selection, or the word under the cursor.");
                             }
                         });
                     }
                 }
                 Page::About => {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(24.0);
-                        if let Some(t) = &about_icon {
-                            ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
-                        }
-                        ui.add_space(10.0);
-                        ui.label(egui::RichText::new("Rivet Notes").size(22.0).strong());
-                        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(weak));
-                        ui.add_space(14.0);
-                        ui.label("Markdown notes in plain folders, with frontmatter and tags.");
-                        ui.label(egui::RichText::new("Built on Rivet Files. No GTK or Qt.").color(weak));
-                        ui.add_space(14.0);
-                        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
-                    });
+                    prefs::about(ui, about_icon.as_ref(), "Rivet Notes", env!("CARGO_PKG_VERSION"), "Markdown notes in plain folders, with frontmatter and tags.");
                 }
             }
         });
