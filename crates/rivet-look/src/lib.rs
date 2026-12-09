@@ -19,6 +19,7 @@ pub mod fonts;
 pub mod glyphs;
 pub mod highlight;
 pub mod ink;
+pub mod list;
 pub mod live;
 pub mod icons;
 pub mod mdi;

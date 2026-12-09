@@ -244,8 +244,8 @@ module behind each part, and which apps still draw it themselves (December 2026)
 | 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn as the bar or the hamburger (`rivet_menu::hamburger`), or exported to the panel's App Menu. Right-click menus are `rivet_menu::context`, in the same `menu_style` | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
 | 2 | **Toolbar** | `rivet_look::toolbar`: `panel` (50 tall), `icon_button` with an icon or a `glyphs::Glyph`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
 | 3 | **Location and search** | `toolbar::location_frame` and `crumb`; `search::SearchBox` | Files, Notes, Edit, Terminal, Vice and Reader have their own search fields |
-| 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row`, `empty` | Most apps (this module is new) |
-| 5 | **Content** | The app's own view, colored by `rivet_look::theme`. The selected row is `theme::paint_selected` | Rows and selection are drawn in five different styles today |
+| 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row` (32 high), `empty`; two widths, `NAV_WIDTH` (220) for navigation and `TREE_WIDTH` (260) for trees and two-line rows | Most apps (this module is new) |
+| 5 | **Content** | The app's own view, colored by `rivet_look::theme`. Its lists are `rivet_look::list`, whose selected row is `theme::paint_selected` | Rows and selection are drawn in five different styles today |
 | 6 | **Status bar** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button; `Lines` keeps them and takes finished ones down on time; `toast` floats the same lines for an app with no bar. Rivet Cloud's `sync_status` sits at its end | Files, Edit, Notes, FTP, Contacts, Riveting, Snip, Vice, Color |
 | 7 | **Preferences sidebar** | `rivet_look::prefs::show`: pages, groups, search from seven pages | Shell's Settings keeps a hand copy |
 | 8 | **Page title** | `prefs::Tab::about`: the page's title and one-line subtitle | |
@@ -255,9 +255,9 @@ module behind each part, and which apps still draw it themselves (December 2026)
 
 Inside the content, an app shares a few more things:
 - **Lists:** rows, selection, empty states (`sidebar::empty` in a pane, `empty::page` for a
-  whole page).
+  whole page). See "Lists and small controls" below.
 - **Asking and telling:** dialogs (`rivet_look::dialog`), toasts with Undo
-  (`status::Lines`, `status::toast`), progress.
+  (`status::Lines`, `status::toast`), progress (`widgets::progress_bar`, `widgets::spinner`).
 - **Moving between things:** tabs (`rivet_look::tabs`), the quick panel (`rivet_look::quick`),
   right-click menus.
 - **Bringing things in:** drops (`rivet_kit::wldrop`), the file picker (`rivet_look::chooser`).
@@ -285,6 +285,37 @@ An app must use these instead of drawing its own:
 - **Text on a fill:** `theme::on(fill)` is the color for text and symbols on an accent
   button, a badge or an event: white, then ink, then black, whichever reads at 4.5 to 1. Measure
   any other pair with `theme::contrast`.
+
+### Lists and small controls
+
+A list of things a person picks from (files, messages, people, tracks, a tree of folders) is
+drawn with `rivet_look::list`, never with its own selected color, hover or row height:
+
+- `list::row` (28 high) and `list::two_line` (52 high) for the plain cases, and `list::Row` for
+  the rest: a lead (`Lead::Icon`, `Symbol`, `Avatar`, `Swatch`), a detail at the right, bold
+  for unread, stripes (`.stripe(i)`) and a tree's indent and triangle (`.tree(depth, open)`).
+- `list::paint` for a list that lays out its own rows (Files' views, with rubber-band
+  selection): it paints the selected tile, the hover or the stripe and gives the text colors.
+- `list::header` with `Column` and `Sort` for sortable column headings, and `list::disclosure`
+  (or `paint_disclosure`) for anything that folds open.
+- Selection is always the tint with a 1px accent edge (`theme::paint_selected`), never a
+  solid accent fill. Hover is `list::hover_fill`.
+
+Side panels use `sidebar::row`, 32 high, in a panel `sidebar::NAV_WIDTH` (220) wide for
+navigation or `sidebar::TREE_WIDTH` (260) for trees and two-line rows.
+
+The small controls in `rivet_look::widgets` replace each app's own copy:
+
+| Need | Use |
+|---|---|
+| Progress | `progress_bar(ui, frac, h, label)`; a sound meter is `level(ui, level, peak, label)` |
+| Waiting | `spinner` (14, inline) or `page_spinner` (28, a page); `paint_spinner` where the app draws its own frame. Never `egui::Spinner` directly |
+| One of a few views | `segmented(ui, &mut value, &[(value, "Label")])` |
+| A person | `avatar`, `paint_avatar`, `initials`, `avatar_color` |
+| A colored check box | `checkbox(ui, &mut on, color, label)`, `paint_check` |
+| Buttons and labels | `primary_button`, `danger_button`, `symbol_button`, `tag`, `switch` |
+| Text cut to fit | `one_line(painter, text, font, color, max)` |
+| A font family | `font_picker` |
 
 ## What every app is expected to share
 

@@ -1,8 +1,13 @@
-//! Small drawn controls shared by the Rivet apps (they look the same in every icon theme).
+//! Small drawn controls shared by the Rivet apps (they look the same in every icon theme): the
+//! switch, check box and segmented choice, buttons, tags, avatars, the progress bar, the sound
+//! meter and the spinner at its two sizes, and the font picker.
 
-use eframe::egui::{self, Stroke, Vec2};
+use std::sync::Arc;
+
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 
 use crate::a11y::{Access, Role};
+use crate::fonts::ui_font;
 
 /// Return was pressed for a dialog's highlighted button. True only when no control in the
 /// dialog has the keyboard: a focused button, checkbox or text field takes Return itself, so
@@ -50,8 +55,6 @@ pub fn trash_button(ui: &mut egui::Ui) -> egui::Response {
     resp
 }
 
-/// A button for an action that removes or deletes something: outlined in the theme's danger
-/// color, with a faint tint on hover, so it reads as a warning without shouting.
 /// An on/off switch: a pill with a sliding knob, in the accent color when on, and in Retro with
 /// the ink outline.
 pub fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> egui::Response {
@@ -84,6 +87,8 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> e
     resp
 }
 
+/// A button for an action that removes or deletes something: outlined in the theme's danger
+/// color, with a faint tint on hover, so it reads as a warning without shouting.
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let danger = crate::theme::status(ui.ctx()).danger;
     let label = crate::palette::mix(ui.visuals().text_color(), danger, 0.6);
@@ -98,6 +103,381 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         ui.add(egui::Button::new(egui::RichText::new(text).color(label)).corner_radius(crate::theme::r_sm()))
     })
     .inner
+}
+
+/// A progress bar `h` high and as wide as the space, filled to `frac` (0 to 1) in the accent.
+/// `label` names it for a screen reader, which also hears the percent.
+pub fn progress_bar(ui: &mut egui::Ui, frac: f32, h: f32, label: &str) -> egui::Response {
+    let frac = if frac.is_nan() { 0.0 } else { frac.clamp(0.0, 1.0) };
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), egui::Sense::hover());
+    let resp = resp.role(Role::ProgressIndicator, label);
+    ui.ctx().accesskit_node_builder(resp.id, |n| {
+        n.set_min_numeric_value(0.0);
+        n.set_max_numeric_value(100.0);
+        n.set_numeric_value((frac * 100.0).round() as f64);
+    });
+    let v = ui.visuals();
+    let round = bar_round(h);
+    ui.painter().rect_filled(r, round, track(v));
+    if frac > 0.0 {
+        let mut done = r;
+        done.set_width((r.width() * frac).max(h));
+        ui.painter().rect_filled(done, round, v.selection.bg_fill);
+    }
+    if crate::theme::retro() {
+        ui.painter().rect_stroke(r, round, Stroke::new(1.5, crate::theme::retro_frame(v)), egui::StrokeKind::Outside);
+    }
+    resp
+}
+
+/// A sound meter, as in Rivet Recap: a bar 8 high filled to `level` (0 to 1) in the accent,
+/// with a tick at `peak`. The caller scales both so ordinary sound fills most of it.
+pub fn level(ui: &mut egui::Ui, level: f32, peak: f32, label: &str) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), egui::Sense::hover());
+    let resp = resp.role(Role::Meter, label);
+    let level = level.clamp(0.0, 1.0);
+    ui.ctx().accesskit_node_builder(resp.id, |n| {
+        n.set_min_numeric_value(0.0);
+        n.set_max_numeric_value(100.0);
+        n.set_numeric_value((level * 100.0).round() as f64);
+    });
+    let v = ui.visuals();
+    let p = ui.painter();
+    let round = bar_round(8.0);
+    p.rect_filled(r, round, track(v));
+    if level > 0.0 {
+        p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * level, r.height())), round, v.selection.bg_fill);
+    }
+    let peak = peak.clamp(0.0, 1.0);
+    if peak > 0.01 {
+        let x = r.left() + r.width() * peak;
+        p.line_segment([Pos2::new(x, r.top() - 1.0), Pos2::new(x, r.bottom() + 1.0)], Stroke::new(2.0, v.strong_text_color()));
+    }
+    if crate::theme::retro() {
+        p.rect_stroke(r, round, Stroke::new(1.5, crate::theme::retro_frame(v)), egui::StrokeKind::Outside);
+    }
+    resp
+}
+
+fn track(v: &egui::Visuals) -> Color32 {
+    crate::palette::mix(v.panel_fill, v.text_color(), 0.12)
+}
+
+fn bar_round(h: f32) -> f32 {
+    if crate::theme::retro() { (h / 2.0).min(crate::theme::r_xs() as f32) } else { h / 2.0 }
+}
+
+/// The spinner's size beside a line of text, a row or a button.
+pub const SPINNER: f32 = 14.0;
+/// The spinner's size alone on a page or a pane that is still loading.
+pub const SPINNER_PAGE: f32 = 28.0;
+
+/// A spinner [`SPINNER`] big, in the weak text color, for a line or a row that is waiting.
+pub fn spinner(ui: &mut egui::Ui) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(SPINNER), egui::Sense::hover());
+    paint_spinner(ui, r.center(), false);
+    resp.role(Role::ProgressIndicator, "Loading")
+}
+
+/// A spinner [`SPINNER_PAGE`] big, centered in the space left: a page or pane still loading.
+pub fn page_spinner(ui: &mut egui::Ui) -> egui::Response {
+    let r = ui.available_rect_before_wrap();
+    let resp = ui.allocate_rect(r, egui::Sense::hover());
+    paint_spinner(ui, r.center(), true);
+    resp.role(Role::ProgressIndicator, "Loading")
+}
+
+/// Paint a spinner centered on `c`, at one of the two sizes (`page`: [`SPINNER_PAGE`]), for a
+/// list or a picture that draws its own frame.
+pub fn paint_spinner(ui: &egui::Ui, c: Pos2, page: bool) {
+    let size = if page { SPINNER_PAGE } else { SPINNER };
+    egui::Spinner::new().size(size).color(ui.visuals().weak_text_color()).paint_at(ui, Rect::from_center_size(c, Vec2::splat(size)));
+}
+
+/// A row of choices where one is on, as in Rivet Manager's views and Rivet Shell's panel
+/// editor: the one on sits on the selected tile. Gives a response that is `changed` when a
+/// click picks another.
+pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
+    let v = ui.visuals().clone();
+    let h = 28.0;
+    let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + 24.0).collect();
+    let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + 4.0, h), egui::Sense::hover());
+    let radius = crate::theme::r_md();
+    ui.painter().rect_filled(r, radius, v.widgets.inactive.weak_bg_fill);
+    ui.painter().rect_stroke(r, radius, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+    let mut x = r.left() + 2.0;
+    for ((val, text), w) in choices.iter().zip(widths) {
+        let cell = Rect::from_min_size(Pos2::new(x, r.top() + 2.0), Vec2::new(w, h - 4.0));
+        x += w;
+        let on = *value == *val;
+        let resp = ui.interact(cell, whole.id.with(("choice", *text)), egui::Sense::click()).role(Role::RadioButton, *text).selected(on).toggled(on);
+        let col = if on {
+            crate::theme::paint_selected(ui.painter(), cell, crate::theme::r_sm(), &v, v.widgets.inactive.weak_bg_fill, true)
+        } else {
+            if resp.hovered() {
+                ui.painter().rect_filled(cell, crate::theme::r_sm(), crate::list::hover_fill(&v, v.widgets.inactive.weak_bg_fill));
+            }
+            v.text_color()
+        };
+        ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, *text, ui_font(13.0), col);
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
+            *value = *val;
+            whole.mark_changed();
+        }
+    }
+    whole
+}
+
+/// Up to two initials for a name: the first letters of its first and last words; for an
+/// address, the first letter of the part before the @. Empty for an empty name.
+pub fn initials(name: &str) -> String {
+    let first = |w: &str| w.chars().find(|c| c.is_alphanumeric());
+    let words: Vec<&str> = if name.contains('@') { name.split('@').take(1).collect() } else { name.split_whitespace().collect() };
+    let mut out: String = words.first().and_then(|w| first(w)).into_iter().collect();
+    if words.len() > 1
+        && let Some(c) = words.last().and_then(|w| first(w))
+    {
+        out.push(c);
+    }
+    out.to_uppercase()
+}
+
+/// A person's color, the same every time for the same `key` (an address, a contact's id).
+pub fn avatar_color(key: &str) -> Color32 {
+    const C: [[u8; 3]; 8] = [[0x5b, 0x8d, 0xef], [0x3f, 0xa8, 0x7c], [0xd9, 0x77, 0x3c], [0xb0, 0x5c, 0xd6], [0xd6, 0x4f, 0x6f], [0x2f, 0x9f, 0xb8], [0xa0, 0x8a, 0x2e], [0x6c, 0x74, 0xd8]];
+    let n = key.trim().to_lowercase().bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    let [r, g, b] = C[(n % 8) as usize];
+    Color32::from_rgb(r, g, b)
+}
+
+/// Paint a person's picture centered on `c`: their initials on a circle of `color`, with the
+/// ink ring in Retro.
+pub fn paint_avatar(p: &egui::Painter, v: &egui::Visuals, c: Pos2, radius: f32, name: &str, color: Color32) {
+    p.circle_filled(c, radius, color);
+    if crate::theme::retro() {
+        p.circle_stroke(c, radius - 0.75, Stroke::new(1.5, crate::theme::retro_line(v)));
+    }
+    p.text(c, egui::Align2::CENTER_CENTER, initials(name), ui_font(radius * 0.8), crate::theme::on(color));
+}
+
+/// A person's picture `size` across, named for a screen reader.
+pub fn avatar(ui: &mut egui::Ui, size: f32, name: &str, color: Color32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+    paint_avatar(ui.painter(), ui.visuals(), r.center(), size / 2.0, name, color);
+    resp.role(Role::Image, name)
+}
+
+/// Paint a check box in `r`: filled in `color` (None: the accent) with a tick when `on`, an
+/// outline in it when off. For rows that draw their own check boxes, as Calendar's list does.
+pub fn paint_check(p: &egui::Painter, v: &egui::Visuals, r: Rect, on: bool, color: Option<Color32>) {
+    let c = color.unwrap_or(v.selection.bg_fill);
+    let radius = crate::theme::r_xs();
+    if on {
+        p.rect_filled(r, radius, c);
+        if crate::theme::retro() {
+            p.rect_stroke(r, radius, Stroke::new(1.5, crate::theme::retro_line(v)), egui::StrokeKind::Inside);
+        }
+        let m = r.center();
+        let s = r.width() / 16.0;
+        p.add(egui::Shape::line(vec![m + Vec2::new(-3.5, 0.0) * s, m + Vec2::new(-1.0, 2.8) * s, m + Vec2::new(3.8, -2.8) * s], Stroke::new(1.6, crate::theme::on(c))));
+    } else {
+        p.rect_stroke(r, radius, Stroke::new(1.5, c), egui::StrokeKind::Inside);
+    }
+}
+
+/// A check box 16 across in `color` (None: the accent), and its label. A click flips `on`.
+pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, color: Option<Color32>, label: &str) -> egui::Response {
+    let v = ui.visuals().clone();
+    let g = ui.painter().layout_no_wrap(label.to_string(), ui_font(13.0), v.text_color());
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(16.0 + if label.is_empty() { 0.0 } else { 8.0 + g.size().x }, 20.0f32.max(g.size().y)), egui::Sense::click());
+    let mut resp = resp.role(Role::CheckBox, label);
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let bx = Rect::from_min_size(Pos2::new(r.left(), r.center().y - 8.0), Vec2::splat(16.0));
+    if resp.hovered() && !*on {
+        ui.painter().rect_filled(bx, crate::theme::r_xs(), crate::list::hover_fill(&v, v.panel_fill));
+    }
+    paint_check(ui.painter(), &v, bx, *on, color);
+    ui.painter().galley(Pos2::new(bx.right() + 8.0, r.center().y - g.size().y / 2.0), g, v.text_color());
+    resp.toggled(*on)
+}
+
+/// A filled accent button: the main thing to do in a dialog or on a page.
+pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let v = ui.visuals();
+    let fill = v.selection.bg_fill;
+    ui.add(egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(fill).corner_radius(crate::theme::r_button()))
+}
+
+/// A small colored label ("Alpha", "Newer"): `color` mixed into the surface, and in Retro
+/// outlined like a sticker.
+pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    let v = ui.visuals();
+    let bg = crate::palette::mix(v.panel_fill, color, if v.dark_mode { 0.28 } else { 0.18 });
+    let fg = crate::palette::mix(color, v.strong_text_color(), if v.dark_mode { 0.35 } else { 0.25 });
+    let line = if crate::theme::retro() { Stroke::new(1.5, crate::theme::retro_frame(v)) } else { Stroke::NONE };
+    egui::Frame::NONE
+        .fill(bg)
+        .corner_radius(crate::theme::r_button())
+        .stroke(line)
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).font(ui_font(11.0)).color(fg));
+        })
+        .response
+}
+
+/// A button with a symbol: in Retro, Rivet's own `icon` beside `label`; otherwise `plain`, with
+/// the symbol written in its text ("+ New Event").
+pub fn symbol_button(ui: &mut egui::Ui, icons: &mut crate::icons::IconTheme, icon: &str, plain: &str, label: &str) -> egui::Response {
+    let tex = if crate::theme::retro() { icons.symbolic(ui.ctx(), icon, 32) } else { None };
+    match tex {
+        Some(t) => {
+            let img = egui::Image::new(egui::load::SizedTexture::from_handle(&t)).fit_to_exact_size(Vec2::splat(14.0)).tint(ui.visuals().text_color());
+            ui.add(egui::Button::image_and_text(img, label))
+        }
+        None => ui.button(plain),
+    }
+}
+
+/// Text on one line, cut with an ellipsis to fit `max` points. Line breaks become spaces.
+pub fn one_line(p: &egui::Painter, text: &str, font: egui::FontId, color: Color32, max: f32) -> Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.replace('\n', " "), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max.max(10.0));
+    p.layout_job(job)
+}
+
+/// A font family list you can type into to narrow it, where Return picks the closest match.
+/// `value` empty means the system's font, listed as `system_label`; `filter` holds what was
+/// typed while the list is open. Gives true when the choice changed.
+pub fn font_picker(ui: &mut egui::Ui, id: &str, value: &mut String, families: &[String], filter: &mut String, system_label: &str) -> bool {
+    let mut changed = false;
+    let current = if value.is_empty() { system_label.to_string() } else { value.clone() };
+    let opened = egui::ComboBox::from_id_salt(id).selected_text(current).width(260.0).height(320.0).show_ui(ui, |ui| {
+        let typed = ui.add(egui::TextEdit::singleline(filter).hint_text("Type a font name…").desired_width(f32::INFINITY));
+        typed.request_focus();
+        let pick_best = ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.add_space(4.0);
+        let words = filter.trim().to_string();
+        let mut matches: Vec<(i32, &String)> = families.iter().filter_map(|f| crate::quick::fuzzy_score(f, &words).map(|s| (s, f))).collect();
+        if !words.is_empty() {
+            matches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+        }
+        let show_system = words.is_empty() || crate::quick::fuzzy_score(system_label, &words).is_some();
+        if pick_best
+            && !words.is_empty()
+            && let Some((_, best)) = matches.first()
+        {
+            *value = (*best).clone();
+            changed = true;
+            ui.close();
+        }
+        if show_system && ui.selectable_label(value.is_empty(), system_label).clicked() {
+            value.clear();
+            changed = true;
+        }
+        if show_system && !matches.is_empty() {
+            ui.separator();
+        }
+        if matches.is_empty() && !show_system {
+            ui.label(egui::RichText::new("No matching font").color(ui.visuals().weak_text_color()));
+        }
+        for (_, fam) in matches {
+            if ui.selectable_label(*value == *fam, fam.as_str()).clicked() {
+                *value = fam.clone();
+                changed = true;
+            }
+        }
+    });
+    if opened.inner.is_none() {
+        filter.clear();
+    }
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(ctx: &egui::Context, click: Option<Pos2>, mut draw: impl FnMut(&mut egui::Ui)) {
+        let mut events = Vec::new();
+        if let Some(pos) = click {
+            events.push(egui::Event::PointerMoved(pos));
+            for pressed in [true, false] {
+                events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+            }
+        }
+        let raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))), ..Default::default() };
+        let mut out = ctx.run_ui(raw, |ui| draw(ui));
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn initials_of_names_and_addresses() {
+        assert_eq!(initials("Ada Lovelace"), "AL");
+        assert_eq!(initials("Grace Brewster Hopper"), "GH");
+        assert_eq!(initials("rivet@example.com"), "R");
+        assert_eq!(initials("élan vital"), "ÉV");
+        assert_eq!(initials("Harbor"), "H");
+        assert_eq!(initials(""), "");
+    }
+
+    #[test]
+    fn a_person_keeps_their_color() {
+        assert_eq!(avatar_color("Sam@Example.org"), avatar_color("sam@example.org"));
+        let all: std::collections::HashSet<_> = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].iter().map(|k| avatar_color(k)).collect();
+        assert!(all.len() > 3);
+    }
+
+    #[test]
+    fn a_click_picks_another_segment() {
+        let ctx = egui::Context::default();
+        let mut pick = 0;
+        let mut r = Rect::NOTHING;
+        let choices = [(0, "Installed"), (1, "Updates"), (2, "All")];
+        for _ in 0..2 {
+            frame(&ctx, None, |ui| r = segmented(ui, &mut pick, &choices).rect);
+        }
+        let mut changed = false;
+        frame(&ctx, Some(Pos2::new(r.right() - 10.0, r.center().y)), |ui| changed = segmented(ui, &mut pick, &choices).changed());
+        assert_eq!(pick, 2);
+        assert!(changed);
+    }
+
+    #[test]
+    fn a_click_flips_the_check_box() {
+        let ctx = egui::Context::default();
+        let mut on = false;
+        let mut r = Rect::NOTHING;
+        for _ in 0..2 {
+            frame(&ctx, None, |ui| r = checkbox(ui, &mut on, None, "Work").rect);
+        }
+        frame(&ctx, Some(r.center()), |ui| {
+            checkbox(ui, &mut on, None, "Work");
+        });
+        assert!(on);
+    }
+
+    #[test]
+    fn bars_take_the_whole_width_at_their_height() {
+        let ctx = egui::Context::default();
+        let mut sizes = Vec::new();
+        frame(&ctx, None, |ui| {
+            ui.set_width(300.0);
+            sizes = vec![progress_bar(ui, 0.4, 6.0, "Downloading").rect.size(), progress_bar(ui, f32::NAN, 6.0, "Downloading").rect.size(), level(ui, 2.0, 0.5, "Microphone").rect.size(), spinner(ui).rect.size()];
+        });
+        assert_eq!(sizes, vec![Vec2::new(300.0, 6.0), Vec2::new(300.0, 6.0), Vec2::new(300.0, 8.0), Vec2::splat(SPINNER)]);
+    }
+
+    #[test]
+    fn one_line_never_wraps() {
+        let ctx = egui::Context::default();
+        let mut rows = 0;
+        frame(&ctx, None, |ui| rows = one_line(ui.painter(), "A long subject\nwith a second line that goes on", ui_font(13.0), Color32::WHITE, 60.0).rows.len());
+        assert_eq!(rows, 1);
+    }
 }
 
 #[cfg(test)]
