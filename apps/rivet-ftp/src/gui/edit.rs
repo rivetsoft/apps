@@ -137,13 +137,13 @@ impl FtpApp {
         }
         let app = app.or_else(|| self.editor_for(&e.name));
         if app.is_none() {
-            self.note = Some((format!("No app opens \"{}\". Choose one with Open With, or set an editor in Preferences.", e.name), true));
+            self.say(format!("No app opens \"{}\". Choose one with Open With, or set an editor in Preferences.", e.name), true);
             return;
         }
         let folder = match edit_folder() {
             Ok(f) => f,
             Err(err) => {
-                self.note = Some((format!("Couldn't make a folder for the copy: {err}"), true));
+                self.say(format!("Couldn't make a folder for the copy: {err}"), true);
                 return;
             }
         };
@@ -167,7 +167,7 @@ impl FtpApp {
             refresh_id: None,
             saved_at: None,
         });
-        self.note = Some((format!("Opening {}…", e.name), false));
+        self.say(format!("Opening {}…", e.name), false);
     }
 
     /// Answers from the transfer session that belong to edits. Returns the rest.
@@ -241,8 +241,8 @@ impl FtpApp {
                 self.upload_edit(i);
             }
         }
-        for n in notes {
-            self.note = Some(n);
+        for (text, bad) in notes {
+            self.say(text, bad);
         }
         if refresh {
             self.reload_remote();
@@ -363,11 +363,11 @@ impl FtpApp {
                     }
                     match &ed.state {
                         EditState::Opening => {
-                            ui.add(egui::Spinner::new().size(13.0));
+                            rivet_look::widgets::spinner(ui);
                             ui.label(egui::RichText::new("Opening").color(weak));
                         }
                         EditState::Checking | EditState::Uploading => {
-                            ui.add(egui::Spinner::new().size(13.0));
+                            rivet_look::widgets::spinner(ui);
                             ui.label(egui::RichText::new("Saving to the server").color(weak));
                         }
                         EditState::Watching => {

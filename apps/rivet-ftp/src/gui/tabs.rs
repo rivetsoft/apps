@@ -5,12 +5,8 @@
 
 use std::collections::HashMap;
 
-use eframe::egui::{self, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui;
 use rivet_connections::Connection;
-use eframe::egui::accesskit::Role;
-use rivet_look::a11y::Access;
-use rivet_look::fonts;
-use rivet_look::theme::{r_button, retro_line, status};
 
 use super::*;
 
@@ -30,7 +26,7 @@ pub(super) struct ConnTab {
     remember: Vec<(String, rivet_connections::secrets::Kind, String)>,
     queue: Vec<Job>,
     focus: Option<Side>,
-    note: Option<(String, bool)>,
+    lines: rivet_look::status::Lines,
     /// A question that came up while the tab was in the background (shown when it's opened).
     asked: Option<Prompt>,
 }
@@ -57,7 +53,7 @@ impl FtpApp {
         std::mem::swap(&mut self.secret, &mut t.secret);
         std::mem::swap(&mut self.remember, &mut t.remember);
         std::mem::swap(&mut self.queue, &mut t.queue);
-        std::mem::swap(&mut self.note, &mut t.note);
+        std::mem::swap(&mut self.lines, &mut t.lines);
         let f = t.focus.take().unwrap_or(Side::Local);
         t.focus = Some(std::mem::replace(&mut self.focus, f));
     }
@@ -160,16 +156,14 @@ impl FtpApp {
         }
     }
 
-    /// The tab strip, shown when there's more than one tab (like Rivet's).
+    /// The tab strip, shown when there's more than one tab: the shared one, so a tab is moved
+    /// by dragging it, as in Rivet Files, Edit and Terminal.
     pub(super) fn tab_bar(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let mut pick = None;
-        let mut close = None;
-        let mut add = false;
-        ui.scope_builder(rivet_look::a11y::area(Role::TabList, "Connections"), |ui| ui.horizontal(|ui| {
-            let n = self.tabs.len();
-            let w = ((ui.available_width() - 40.0) / n as f32).clamp(90.0, 240.0);
-            for i in 0..n {
+        use rivet_look::tabs::{Tab, TabEvent, TabStrip};
+        let accent = ui.visuals().selection.bg_fill;
+        let n = self.tabs.len();
+        let tabs: Vec<Tab> = (0..n)
+            .map(|i| {
                 let sel = i == self.active;
                 let (conn, connecting, waiting, asking) = if sel {
                     (self.conn.clone(), self.connecting, self.queue.iter().filter(|j| j.state == JobState::Waiting).count(), false)
@@ -177,51 +171,10 @@ impl FtpApp {
                     let t = &self.tabs[i];
                     (t.conn.clone(), t.connecting, t.queue.iter().filter(|j| j.state == JobState::Waiting).count(), t.asked.is_some())
                 };
-                let title = conn.as_ref().map(|c| c.title()).unwrap_or_else(|| "Not connected".into());
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 28.0), Sense::click());
-                let resp = resp.role(Role::Tab, title.as_str()).selected(sel);
-                let v = ui.visuals().clone();
-                let bg = if sel { v.extreme_bg_color } else if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.panel_fill };
-                let top = CornerRadius { nw: r_button(), ne: r_button(), sw: 0, se: 0 };
-                ui.painter().rect_filled(rect, top, bg);
-                // Retro: the open tab is outlined in ink.
-                if sel && rivet_look::style::retro(&ctx) {
-                    ui.painter().rect_stroke(rect, top, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-                }
-                if sel {
-                    ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(2.0, v.selection.bg_fill));
-                }
-                // The connection's state, as in the server pane's heading.
-                let dot = match (&conn, connecting || asking) {
-                    (Some(_), true) => status(&ctx).warning,
-                    (Some(_), false) => status(&ctx).success,
-                    (None, _) => v.weak_text_color(),
-                };
-                ui.painter().circle_filled(Pos2::new(rect.left() + 13.0, rect.center().y), 3.5, dot);
-                let close_rect = Rect::from_center_size(Pos2::new(rect.right() - 14.0, rect.center().y), Vec2::splat(16.0));
-                let col = if sel { v.strong_text_color() } else { v.text_color() };
-                // Background transfers still running: a count before the close button.
-                let mut right = close_rect.left() - 4.0;
-                if waiting > 0 && !sel {
-                    let g = ui.painter().layout_no_wrap(waiting.to_string(), fonts::ui_font(11.5), v.selection.bg_fill);
-                    right -= g.size().x;
-                    ui.painter().galley(Pos2::new(right, rect.center().y - g.size().y / 2.0), g, v.selection.bg_fill);
-                    right -= 6.0;
-                }
-                let mut job = egui::text::LayoutJob::simple_singleline(title.clone(), fonts::ui_font(13.0), col);
-                job.wrap = egui::text::TextWrapping::truncate_at_width(right - rect.left() - 24.0);
-                let galley = ui.painter().layout_job(job);
-                ui.painter().galley(Pos2::new(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0), galley, col);
-                let cl = ui.interact(close_rect, Id::unique(("ftp-tabclose", i)), Sense::click()).role(Role::Button, format!("Close {title}"));
-                if cl.hovered() {
-                    ui.painter().circle_filled(close_rect.center(), 8.0, v.widgets.hovered.bg_fill);
-                }
-                let c = close_rect.center();
-                let s = Stroke::new(1.2, col);
-                ui.painter().line_segment([c + Vec2::new(-3.5, -3.5), c + Vec2::new(3.5, 3.5)], s);
-                ui.painter().line_segment([c + Vec2::new(3.5, -3.5), c + Vec2::new(-3.5, 3.5)], s);
+                let label = conn.as_ref().map(|c| c.title()).unwrap_or_else(|| "Not connected".into());
                 let mut tip = match &conn {
-                    Some(c) => format!("{}\n{}", c.title(), c.url()),
+                    Some(c) if connecting => format!("Connecting to {}", c.url()),
+                    Some(c) => c.url(),
                     None => "Not connected".into(),
                 };
                 if asking {
@@ -230,21 +183,36 @@ impl FtpApp {
                 if waiting > 0 && !sel {
                     tip.push_str(&format!("\n{waiting} transfer{} still going", if waiting == 1 { "" } else { "s" }));
                 }
-                let resp = resp.on_hover_text(tip);
-                if cl.clicked() || resp.clicked_by(egui::PointerButton::Middle) {
-                    close = Some(i);
-                } else if resp.clicked() {
-                    pick = Some(i);
+                // Background transfers still running: their count on the tab.
+                let badge = if asking { Some("?".to_string()) } else { (waiting > 0 && !sel).then(|| waiting.to_string()) };
+                Tab { label, tip: Some(tip), badge, ..Default::default() }
+            })
+            .collect();
+        let mut add = false;
+        let mut close = None;
+        ui.horizontal(|ui| {
+            let out = TabStrip::new("ftp-tabs", accent).widths(90.0, 240.0).reserve(40.0).show(ui, &tabs, self.active);
+            let mut pick = None;
+            for e in &out.events {
+                match *e {
+                    TabEvent::Swap(a, b) => {
+                        self.tabs.swap(a, b);
+                        self.active = rivet_look::tabdrag::follow(self.active, a, b);
+                    }
+                    TabEvent::Close(i) => close = Some(i),
+                    TabEvent::Select(i) => pick = Some(i),
+                    TabEvent::Keep(_) => {}
                 }
             }
-            if ui.button("+").on_hover_text("New tab (Ctrl+T)").role(Role::Button, "New tab").clicked() {
+            if let Some(i) = pick {
+                self.switch_tab(i);
+            }
+            if ui.button("+").on_hover_text("New tab (Ctrl+T)").clicked() {
                 add = true;
             }
-        }));
+        });
         if let Some(i) = close {
             self.close_tab(i);
-        } else if let Some(i) = pick {
-            self.switch_tab(i);
         } else if add {
             self.new_tab();
         }

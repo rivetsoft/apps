@@ -169,14 +169,14 @@ impl CloudPage {
         let weak = |t: &str| RichText::new(t).font(fonts::ui_font(12.0)).color(v.weak_text_color());
         let Some(list) = self.installed.clone() else {
             ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(14.0));
+                rivet_look::widgets::spinner(ui);
                 ui.label(weak("Looking for the apps that sync…"));
             });
             return;
         };
         if list.is_empty() {
             super::section(ui, "Apps", 1, |ui| {
-                ui.label("No app that syncs is installed yet. Install Rivet Notes, Calendar, Bookmarks, Edit or Terminal on the Apps page.");
+                ui.label("Install Notes, Calendar, Bookmarks, Edit or Terminal on the Apps page to sync them.");
             });
             return;
         }
@@ -257,7 +257,7 @@ fn connection(ui: &mut egui::Ui, me: Option<&Result<Me, String>>, asking: bool) 
     let small = |t: String| RichText::new(t).font(fonts::ui_font(12.0));
     ui.horizontal_wrapped(|ui| match me {
         None => {
-            ui.add(egui::Spinner::new().size(12.0));
+            rivet_look::widgets::spinner(ui);
             ui.label(small("Checking the server…".into()).color(v.weak_text_color()));
         }
         Some(Ok(m)) => {

@@ -221,19 +221,14 @@ fn ls_time(month: &str, day: &str, time_or_year: &str) -> Option<i64> {
     chrono::Local.from_local_datetime(&dt).earliest().map(|t| t.timestamp())
 }
 
-/// 1234567 → "1.2 MB"
-pub fn human_size(n: u64) -> String {
-    const U: [&str; 5] = ["bytes", "kB", "MB", "GB", "TB"];
-    if n < 1000 {
-        return format!("{n} {}", if n == 1 { "byte" } else { "bytes" });
-    }
-    let mut v = n as f64;
-    let mut i = 0;
-    while v >= 1000.0 && i < U.len() - 1 {
-        v /= 1000.0;
-        i += 1;
-    }
-    format!("{v:.1} {}", U[i])
+/// One local file or folder, as `read_local` lists it (a file dropped on the window).
+pub fn local_entry(p: &Path) -> Option<Entry> {
+    let name = p.file_name()?.to_string_lossy().into_owned();
+    let md = std::fs::metadata(p).ok()?;
+    let t = md.modified().ok();
+    let modified = t.map(|t| fmt_time(t, chrono::Local::now())).unwrap_or_default();
+    let mtime = t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
+    Some(Entry { name, is_dir: md.is_dir(), size: if md.is_dir() { 0 } else { md.len() }, modified, mtime, ..Default::default() })
 }
 
 #[cfg(test)]
@@ -287,7 +282,7 @@ mod tests {
         assert_eq!(mode_from("drwxr-x--x"), 0o751);
         assert_eq!(mode_from("-rwsr-xr-x"), 0o4755);
         assert_eq!(mode_from("drwxrwxrwt"), 0o1777);
-        assert_eq!(human_size(1), "1 byte");
-        assert_eq!(human_size(1_234_567), "1.2 MB");
+        assert_eq!(rivet_xdg::text::human_size(1), "1 byte");
+        assert_eq!(rivet_xdg::text::human_size(1_234_567), "1.2 MB");
     }
 }
