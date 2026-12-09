@@ -50,7 +50,11 @@ alone means SFTP. Passwords are never saved in the connections file
 /// When the process started (for RIVET_FRAME_STATS).
 pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// Crash reports: kept when the window crashes, and shown the next time it opens.
+pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet FTP", id: "ftp", state: "rivet-ftp", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
+
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     STARTED.get_or_init(std::time::Instant::now);
     // Run by ssh as its askpass helper: answer and exit.
     sftp::askpass_main();
@@ -79,7 +83,7 @@ fn main() -> ExitCode {
 }
 
 fn window(open: Option<String>, screenshot: Option<PathBuf>) -> ExitCode {
-    gui::start_font_lookup();
+    rivet_xdg::crash::install(CRASH);
     if screenshot.is_some() {
         // RIVET_SHOT_SIZE=WxH for documentation pictures (1100x700 by default).
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
@@ -187,7 +191,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let n = store.items.iter().filter(|c| c.ssh_config_block().is_some()).count();
             println!("Rivet FTP keeps an ssh config with your {n} SFTP connection(s) at\n  {}\n", store.ssh_config_path().display());
             println!("To reach them by name from ssh, scp, rsync and git, add this line near the top of ~/.ssh/config:\n");
-            println!("  Include {}\n", tilde(&store.ssh_config_path()));
+            println!("  Include {}\n", rivet_xdg::text::tidy_path(&store.ssh_config_path()));
             if let Some(c) = store.items.iter().find(|c| c.ssh_config_block().is_some()) {
                 println!("Then, for example:  ssh {}", c.alias());
             }
@@ -231,8 +235,8 @@ fn add(rest: &[String]) -> Result<(), String> {
     {
         return Err(format!("there's no key file {k} (see rivet-ftp keys)"));
     }
-    c.key = key.map(|k| tilde(std::path::Path::new(&k)));
-    c.local = local.map(|l| tilde(std::path::Path::new(&l)));
+    c.key = key.map(|k| rivet_xdg::text::tidy_path(std::path::Path::new(&k)));
+    c.local = local.map(|l| rivet_xdg::text::tidy_path(std::path::Path::new(&l)));
     c.note = note;
     c.category = category;
     let mut store = Store::load();
@@ -348,11 +352,3 @@ fn quote_for_display(a: &str) -> String {
     }
 }
 
-fn tilde(p: &std::path::Path) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let s = p.to_string_lossy();
-    match s.strip_prefix(&home) {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
-        _ => s.into_owned(),
-    }
-}

@@ -5,60 +5,55 @@ use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
 use rivet_look::a11y::Access;
 use rivet_look::fonts;
-use rivet_look::theme::{r_button, r_lg, r_md, r_sm, retro_ink, retro_line, status};
+use rivet_look::glyphs::Glyph;
+use rivet_look::theme::{r_button, r_lg, r_md, r_sm, r_xs, retro_ink, retro_line, status};
+use rivet_look::{list, sidebar, toolbar};
+use rivet_menu::Menus;
 
 use super::logic::{expand, first_line};
-use super::menus::menu_style;
 use super::*;
-use crate::listing;
 use crate::sftp;
 
-const ROW_H: f32 = 26.0;
+const ROW_H: f32 = list::ROW;
 
 impl FtpApp {
-    /// The bottom line when the transfer list is hidden: the last message and a count.
-    pub(super) fn status_line(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        let v = ui.visuals().clone();
-        ui.horizontal(|ui| {
-            let waiting = self.queue.iter().filter(|j| j.state == JobState::Waiting).count();
-            if waiting > 0 {
-                ui.add(egui::Spinner::new().size(12.0));
-                ui.label(format!("{waiting} transfer{} to go", if waiting == 1 { "" } else { "s" }));
-            }
-            if !self.edits.is_empty() {
-                let n = self.edits.len();
-                ui.label(egui::RichText::new(format!("Editing {n} file{}", if n == 1 { "" } else { "s" })).color(v.selection.bg_fill));
-            }
-            if let Some((msg, bad)) = &self.note {
-                let c = if *bad { status(&ctx).danger } else { v.weak_text_color() };
-                ui.label(egui::RichText::new(first_line(msg)).color(c)).on_hover_text(msg.as_str()).announce();
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new("Transfers").frame(false)).on_hover_text("Show transfers (F8)").clicked() {
-                    self.s.show_queue = true;
-                    self.s.save();
-                }
-            });
-        });
+    /// The status bar along the bottom: what just happened or went wrong and, while the
+    /// transfer list is hidden, the transfers still to go and the files being edited.
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        let waiting = self.queue.iter().filter(|j| j.state == JobState::Waiting).count();
+        let edits = self.edits.len();
+        let hidden = !self.s.show_queue;
+        self.keep_line("Transfers", (hidden && waiting > 0).then(|| format!("{waiting} to go")));
+        self.keep_line("Editing", (hidden && edits > 0).then(|| format!("{edits} file{}, saved back to the server", if edits == 1 { "" } else { "s" })));
+        self.lines.panel(ui, "ftp-status");
+    }
+
+    /// A line under way about `who` while `text` says something, taken down when it's None.
+    fn keep_line(&mut self, who: &str, text: Option<String>) {
+        match text {
+            Some(t) if !self.lines.lines().any(|l| l.who == who && l.text == t) => self.lines.say(&self.ctx, rivet_look::status::Line::working(t).about(who)),
+            Some(_) => {}
+            None => self.lines.done_working(who),
+        }
     }
 
     pub(super) fn sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Connections").strong());
+            sidebar::heading(ui, "Connections");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.icon_button(ui, &["list-add-symbolic", "list-add"], "+", "New connection").clicked() {
+                if toolbar::icon_button(ui, Glyph::Add, "+", "New connection (Shift+Ctrl+K)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
                     self.form = Some(Form::blank());
                 }
             });
         });
-        ui.add_space(6.0);
+        ui.add_space(2.0);
         if self.store.items.is_empty() {
-            ui.label(egui::RichText::new("No saved connections yet. Add one with the + button.").small().weak());
+            sidebar::empty(ui, "No saved connections", "Add one with the + button");
+            return;
         }
-        let server_icon = self.named_icon(&ctx, &["network-server", "folder-remote", "network-workgroup"]);
+        let server_icon = self.named_icon(&ctx, &["network-server-symbolic", "network-workgroup-symbolic", "folder-remote-symbolic"]);
         let items = self.store.items.clone();
         let cats = self.store.categories();
         // Connections without a category first, then each category under a header that folds.
@@ -80,20 +75,16 @@ impl FtpApp {
                     if resp.clicked() {
                         fold = Some(k.clone());
                     }
-                    resp.context_menu(|ui| {
-                        menu_style(ui);
-                        if ui.button(if open { "Collapse" } else { "Expand" }).clicked() {
+                    rivet_menu::context(&resp, |m| {
+                        if m.item(if open { "Collapse" } else { "Expand" }, "", true) {
                             fold = Some(k.clone());
-                            ui.close();
                         }
-                        ui.separator();
-                        if ui.button("New Connection Here…").clicked() {
+                        m.separator();
+                        if m.item("New Connection Here…", "", true) {
                             new_in = Some(k.clone());
-                            ui.close();
                         }
-                        if ui.button("Rename Category…").clicked() {
+                        if m.item("Rename Category…", "", true) {
                             rename = Some(k.clone());
-                            ui.close();
                         }
                     });
                     if !open {
@@ -104,36 +95,9 @@ impl FtpApp {
                     let current = self.conn.as_ref().is_some_and(|k| k.name == c.name);
                     // One line: the name, or user@server for a connection that wasn't given one.
                     // Everything else is in the tooltip, so the sidebar can stay narrow.
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
-                    let v = ui.visuals();
-                    let retro = rivet_look::style::retro(&ctx);
-                    // Retro: the connection shown is an accent sticker, outlined in ink with a hard shadow.
-                    let mut fg = if current { v.selection.stroke.color } else { v.text_color() };
-                    if current && retro {
-                        fg = rivet_look::theme::paint_selected(ui.painter(), rect, r_button(), v, v.panel_fill, true);
-                    } else if current {
-                        ui.painter().rect_filled(rect, r_md(), v.selection.bg_fill);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(rect, corner(retro, r_md()), v.widgets.hovered.weak_bg_fill);
-                    }
-                    if let Some(t) = &server_icon {
-                        let r = Rect::from_center_size(Pos2::new(rect.left() + 16.0, rect.center().y), Vec2::splat(16.0));
-                        ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-                    }
-                    let text_rect = Rect::from_min_max(Pos2::new(rect.left() + 32.0, rect.top()), Pos2::new(rect.right() - 8.0, rect.bottom()));
-                    let title = c.title();
-                    let galley = ui.painter().layout_no_wrap(title.clone(), fonts::ui_font(13.5), fg);
-                    let cut = galley.size().x > text_rect.width();
-                    // Too long for the sidebar: fade it out at the edge rather than spill over.
-                    let galley = if cut {
-                        let mut job = egui::text::LayoutJob::single_section(title, egui::TextFormat::simple(fonts::ui_font(13.5), fg));
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(text_rect.width());
-                        ui.painter().layout_job(job)
-                    } else {
-                        galley
-                    };
-                    ui.painter().with_clip_rect(text_rect).galley(Pos2::new(text_rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
-                    let resp = resp.role(Role::Button, c.title()).selected(current).described(c.url()).on_hover_ui(|ui| connection_tooltip(ui, c));
+                    let resp = sidebar::row(ui, server_icon.as_ref(), &c.title(), "", current);
+                    let rect = resp.rect;
+                    let resp = resp.described(c.url()).on_hover_ui(|ui| connection_tooltip(ui, c));
                     // Open in another tab: a dot, like the tab's own.
                     if !current && self.tab_with(&c.name).is_some() {
                         ui.painter().circle_filled(Pos2::new(rect.right() - 10.0, rect.center().y), 3.5, status(&ctx).success);
@@ -141,59 +105,63 @@ impl FtpApp {
                     if resp.clicked() && !current {
                         self.open_connection(c.clone(), &ctx, false);
                     }
-                    resp.context_menu(|ui| {
-                        menu_style(ui);
-                        if ui.button("Connect").clicked() {
-                            self.open_connection(c.clone(), &ctx, false);
-                            ui.close();
+                    let in_tab = self.tab_with(&c.name).is_some();
+                    let mut todo: Option<u8> = None;
+                    rivet_menu::context(&resp, |m| {
+                        if m.item("Connect", "", true) {
+                            todo = Some(0);
                         }
-                        if self.tab_with(&c.name).is_none() && ui.button("Connect in New Tab").clicked() {
-                            self.open_connection(c.clone(), &ctx, true);
-                            ui.close();
+                        if !in_tab && m.item("Connect in New Tab", "", true) {
+                            todo = Some(1);
                         }
-                        if ui.button("Edit…").clicked() {
-                            self.form = Some(Form::from(c));
-                            ui.close();
+                        if m.item("Edit…", "", true) {
+                            todo = Some(2);
                         }
-                        if c.protocol == Protocol::Sftp && ui.button("Copy SSH Command").clicked() {
-                            let cmd = format!("rivet-ftp ssh {}", c.alias());
-                            ui.ctx().copy_text(cmd.clone());
-                            self.note = Some((format!("Copied: {cmd}"), false));
-                            ui.close();
+                        if c.protocol == Protocol::Sftp && m.item("Copy SSH Command", "", true) {
+                            todo = Some(3);
                         }
-                        ui.menu_button("Move to Category", |ui| {
-                            menu_style(ui);
-                            if ui.selectable_label(c.category.is_none(), "None").clicked() {
+                        m.menu("Move to Category", |m| {
+                            if m.radio("None", "", c.category.is_none()) {
                                 move_to = Some((c.name.clone(), None));
-                                ui.close();
                             }
                             if !cats.is_empty() {
-                                ui.separator();
+                                m.separator();
                             }
                             for k in &cats {
                                 let on = c.category.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(k));
-                                if ui.selectable_label(on, k).clicked() {
+                                if m.radio(k, "", on) {
                                     move_to = Some((c.name.clone(), Some(k.clone())));
-                                    ui.close();
                                 }
                             }
-                            ui.separator();
-                            if ui.button("New Category…").clicked() {
+                            m.separator();
+                            if m.item("New Category…", "", true) {
                                 ask_new = Some(c.name.clone());
-                                ui.close();
                             }
                         });
-                        ui.separator();
-                        if ui.button("Remove").clicked() {
-                            if let Some(gone) = self.store.remove(&c.name) {
-                                self.note = Some(match self.store.save() {
-                                    Ok(()) => (format!("Removed \"{}\".", gone.name), false),
-                                    Err(e) => (format!("Couldn't save: {e}"), true),
-                                });
-                            }
-                            ui.close();
+                        m.separator();
+                        if m.item("Remove", "", true) {
+                            todo = Some(4);
                         }
                     });
+                    match todo {
+                        Some(0) => self.open_connection(c.clone(), &ctx, false),
+                        Some(1) => self.open_connection(c.clone(), &ctx, true),
+                        Some(2) => self.form = Some(Form::from(c)),
+                        Some(3) => {
+                            let cmd = format!("rivet-ftp ssh {}", c.alias());
+                            ctx.copy_text(cmd.clone());
+                            self.say(format!("Copied: {cmd}"), false);
+                        }
+                        Some(4) => {
+                            if let Some(gone) = self.store.remove(&c.name) {
+                                match self.store.save() {
+                                    Ok(()) => self.say(format!("Removed \"{}\".", gone.name), false),
+                                    Err(e) => self.say(format!("Couldn't save: {e}"), true),
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
                     ui.add_space(2.0);
                 }
             }
@@ -236,13 +204,14 @@ impl FtpApp {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         let ui = &mut child;
 
-        // Header: which side, up, refresh, and the folder.
+        // Header: which side, the filter, up, refresh, and the folder.
         let title = match side {
             Side::Local => "This computer".to_string(),
             Side::Remote => self.conn.as_ref().map(|c| c.title()).unwrap_or_else(|| "Server".into()),
         };
         let live = side == Side::Local || (self.browse.is_some() && !self.connecting);
         ui.horizontal(|ui| {
+            ui.set_min_height(toolbar::SMALL_BUTTON.y);
             // The server's state, as a dot before its name: green connected, amber
             // connecting, grey not connected.
             if side == Side::Remote {
@@ -264,11 +233,21 @@ impl FtpApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if live {
-                    if self.icon_button(ui, &["view-refresh-symbolic", "view-refresh"], "Refresh", "Refresh (F5)").clicked() {
+                    if toolbar::icon_button(ui, Glyph::Refresh, "Refresh", "Refresh (F5)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.reload(side);
                     }
-                    if self.icon_button(ui, &["go-up-symbolic", "go-up"], "Up", "Up a folder (Backspace)").clicked() {
+                    if toolbar::icon_button(ui, Glyph::Up, "Up", "Up a folder (Backspace)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.go_up(side);
+                    }
+                    let find = self.named_icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"]);
+                    let w = (ui.available_width() - 8.0).clamp(0.0, 200.0);
+                    if w >= 90.0 {
+                        let hint = if side == Side::Local { "Filter this folder" } else { "Filter the server folder" };
+                        let pane = self.pane(side);
+                        let out = rivet_look::search::SearchBox::new(&mut pane.filter, ("ftp-filter", side as u8), hint).width(w).size(toolbar::SMALL_BUTTON.y, 13.0).icon(find.as_ref()).show(ui);
+                        if out.changed {
+                            pane.refilter();
+                        }
                     }
                 }
             });
@@ -282,73 +261,42 @@ impl FtpApp {
         // Column headings.
         let row_w = ui.available_width();
         let cols = (row_w - 190.0, 80.0);
-        let head_y = ui.cursor().top() + 9.0;
         let weak = v.weak_text_color();
-        let x0 = inner.left();
         if live {
             use crate::listing::{Sort, SortCol};
-            let sort = self.pane_ref(side).sort;
-            let mut pick: Option<SortCol> = None;
-            let cells = [
-                (SortCol::Name, "Name", Rect::from_min_max(Pos2::new(x0 + 22.0, head_y - 10.0), Pos2::new(x0 + cols.0 - 8.0, head_y + 10.0)), false),
-                (SortCol::Size, "Size", Rect::from_min_max(Pos2::new(x0 + cols.0, head_y - 10.0), Pos2::new(x0 + cols.0 + cols.1 + 4.0, head_y + 10.0)), true),
-                (SortCol::Modified, "Modified", Rect::from_min_max(Pos2::new(x0 + cols.0 + cols.1 + 10.0, head_y - 10.0), Pos2::new(inner.right(), head_y + 10.0)), false),
-            ];
-            for (col, label, r, right) in cells {
-                let resp = ui.interact(r, egui::Id::unique(("sort", side as u8, label)), Sense::click());
-                let on = sort.col == col;
-                let c = if on || resp.hovered() { v.text_color() } else { weak };
-                // Right-aligned headings leave room on their right for the arrow.
-                let (pos, align) = if right { (Pos2::new(r.right() - if on { 16.0 } else { 4.0 }, head_y), Align2::RIGHT_CENTER) } else { (Pos2::new(r.left() + 6.0, head_y), Align2::LEFT_CENTER) };
-                let tr = ui.painter().text(pos, align, label, fonts::ui_font(11.5), c);
-                if on {
-                    // A small drawn triangle: up for ascending, down for descending.
-                    let cx = tr.right() + 8.0;
-                    let pts = if sort.desc { vec![Pos2::new(cx - 3.5, head_y - 1.5), Pos2::new(cx + 3.5, head_y - 1.5), Pos2::new(cx, head_y + 2.5)] } else { vec![Pos2::new(cx - 3.5, head_y + 2.0), Pos2::new(cx + 3.5, head_y + 2.0), Pos2::new(cx, head_y - 2.0)] };
-                    ui.painter().add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
-                }
-                let resp = resp.role(Role::Button, format!("Sort by {}", label.to_lowercase())).described(if on { if sort.desc { "Sorted from last to first" } else { "Sorted from first to last" } } else { "" });
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    pick = Some(col);
-                }
+            let now = self.pane_ref(side).sort;
+            let mut sort = list::Sort { key: now.col, descending: now.desc };
+            let columns = [list::Column { title: "Name", width: cols.0 + 6.0, sort: Some(SortCol::Name) }, list::Column { title: "Size", width: cols.1, sort: Some(SortCol::Size) }, list::Column { title: "Modified", width: (row_w - cols.0 - cols.1 - 6.0).max(0.0), sort: Some(SortCol::Modified) }];
+            if list::header(ui, &columns, &mut sort) {
+                self.pane(side).resort(Sort { col: sort.key, desc: sort.descending });
             }
-            if let Some(col) = pick {
-                let p = self.pane(side);
-                p.sort = if p.sort.col == col { Sort { col, desc: !p.sort.desc } } else { Sort { col, desc: col != SortCol::Name } };
-                let order = p.sort;
-                crate::listing::sort_by(std::sync::Arc::make_mut(&mut p.entries).as_mut_slice(), order);
-                p.cursor = None;
-            }
+        } else {
+            ui.allocate_space(Vec2::new(row_w, list::HEADER));
         }
-        ui.allocate_space(Vec2::new(row_w, 20.0));
+        ui.add_space(2.0);
 
         let footer_h = 32.0;
         let list_rect = Rect::from_min_max(Pos2::new(inner.left(), ui.cursor().top()), Pos2::new(inner.right(), inner.bottom() - footer_h));
 
-        // Empty states.
+        // Empty states: (title, line), or a spinner while a slow folder is read.
         let pane = self.pane_ref(side);
-        let message: Option<(String, Color32)> = if side == Side::Remote && self.browse.is_none() {
-            Some(("Not connected\n\nPick a saved connection on the left,\nor type an address above.".into(), weak))
+        let mut spin = false;
+        let message: Option<(String, String)> = if side == Side::Remote && self.browse.is_none() {
+            Some(("Not connected".into(), "Pick a saved connection, or type an address above".into()))
         } else if pane.loading && pane.entries.is_empty() {
-            // A quick local read shows nothing rather than flashing "Loading…".
-            let quick = pane.loading_since.is_some_and(|t| t.elapsed().as_secs_f32() < 0.25);
-            if quick {
+            // A quick local read shows nothing rather than flashing a spinner.
+            if pane.loading_since.is_some_and(|t| t.elapsed().as_secs_f32() < 0.25) {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            } else {
+                spin = true;
             }
-            Some((
-                if quick {
-                    String::new()
-                } else if self.connecting {
-                    "Connecting…".into()
-                } else {
-                    "Loading…".into()
-                },
-                weak,
-            ))
+            Some((String::new(), String::new()))
         } else if let Some(e) = &pane.error {
-            Some((first_line(e).to_string(), status(&ctx).danger))
+            Some(("Couldn't open this folder".into(), first_line(e).to_string()))
+        } else if pane.entries.is_empty() && !pane.filter.trim().is_empty() {
+            Some(("Nothing matches".into(), String::new()))
         } else if pane.entries.is_empty() {
-            Some(("This folder is empty".into(), weak))
+            Some(("This folder is empty".into(), String::new()))
         } else {
             None
         };
@@ -367,9 +315,14 @@ impl FtpApp {
             self.focus = side;
             self.pane(side).selected.clear();
         }
-        bg.context_menu(|ui| self.pane_menu(ui, side));
-        if let Some((m, c)) = message {
-            ui.painter().text(list_rect.center(), Align2::CENTER_CENTER, m, fonts::ui_font(13.0), c);
+        rivet_menu::context(&bg, |m| self.pane_menu(m, side));
+        if let Some((title, line)) = message {
+            if spin {
+                rivet_look::widgets::paint_spinner(ui, list_rect.center(), true);
+            } else if !title.is_empty() {
+                let mut eui = ui.new_child(egui::UiBuilder::new().max_rect(list_rect.shrink(12.0)).layout(egui::Layout::top_down(egui::Align::Center)));
+                sidebar::empty(&mut eui, &title, &line);
+            }
         } else {
             self.rows(ui, side, list_rect, cols);
         }
@@ -379,7 +332,7 @@ impl FtpApp {
             && p.from != side
             && ctx.pointer_hover_pos().is_some_and(|pos| list_rect.contains(pos))
         {
-            ui.painter().rect_stroke(list_rect.expand(3.0), corner(retro, r_md()), Stroke::new(2.0, v.selection.bg_fill), egui::StrokeKind::Outside);
+            rivet_kit::wldrop::highlight(&ctx, list_rect, if side == Side::Remote { "Drop to upload" } else { "Drop to download" }, "");
             if ctx.input(|i| i.pointer.any_released()) {
                 egui::DragAndDrop::clear_payload(&ctx);
                 self.transfer_items(p.from, p.items.clone());
@@ -468,14 +421,7 @@ impl FtpApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for (i, (label, target, _)) in crumbs.iter().enumerate() {
-                            let sel = i == last;
-                            let fg = if sel { v.selection.stroke.color } else { v.text_color() };
-                            let text = if sel { egui::RichText::new(label).strong().color(fg) } else { egui::RichText::new(label) };
-                            let btn = match &icons[i] {
-                                Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(fg), text),
-                                None => egui::Button::new(text),
-                            };
-                            let resp = ui.add(btn.selected(sel).frame_when_inactive(sel).min_size(Vec2::new(0.0, 22.0)).corner_radius(r_button()));
+                            let resp = toolbar::crumb(ui, icons[i].as_ref(), label, i == last);
                             if resp.hovered() {
                                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                             }
@@ -499,7 +445,7 @@ impl FtpApp {
                     if p.is_dir() {
                         self.open_local(p.to_string_lossy().into_owned());
                     } else {
-                        self.note = Some((format!("There's no folder {}", p.display()), true));
+                        self.say(format!("There's no folder {}", p.display()), true);
                     }
                 }
                 Side::Remote => {
@@ -516,8 +462,6 @@ impl FtpApp {
         let v = ui.visuals().clone();
         let (name_w, size_w) = cols;
         let entries = std::sync::Arc::clone(&self.pane_ref(side).entries);
-        let focused = self.focus == side;
-        let retro = rivet_look::style::retro(&ctx);
         let scroll_to = {
             let p = self.pane(side);
             let s = if p.scroll_to_cursor { p.cursor } else { None };
@@ -549,28 +493,18 @@ impl FtpApp {
                     ctx.accesskit_node_builder(egui::Id::unique(("pane-bg", side as u8)), |n| n.set_active_descendant(resp.id.accesskit_id()));
                     rivet_look::a11y::menu_at(&ctx, egui::Id::unique(("pane-bg", side as u8)), resp.rect.center());
                 }
-                if selected && retro {
-                    // Retro: solid, outlined in ink; out of focus, the accent mixed into the list.
-                    let fill = if focused { v.selection.bg_fill } else { rivet_look::palette::mix(v.extreme_bg_color, v.selection.bg_fill, 0.4) };
-                    ui.painter().rect_filled(rect, r_button(), fill);
-                    ui.painter().rect_stroke(rect, r_button(), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
-                } else if selected {
-                    let fill = if focused { v.selection.bg_fill } else { v.selection.bg_fill.gamma_multiply(0.4) };
-                    ui.painter().rect_filled(rect, r_sm(), fill);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(rect, corner(retro, r_sm()), v.widgets.hovered.weak_bg_fill);
-                }
-                let fg = if selected && focused { v.selection.stroke.color } else { v.text_color() };
-                let weak = if selected && focused { fg.gamma_multiply(0.8) } else { v.weak_text_color() };
+                // The one selected look (a tint with an accent edge), on the pane's surface.
+                let ink = list::paint(ui.painter(), rect, &v, v.extreme_bg_color, selected, resp.hovered(), None);
+                let (fg, weak) = (ink.text, ink.weak);
                 if let Some(t) = self.icon(&ctx, e) {
-                    let r = Rect::from_center_size(Pos2::new(rect.left() + 14.0, rect.center().y), Vec2::splat(16.0));
+                    let r = Rect::from_center_size(Pos2::new(rect.left() + 16.0, rect.center().y), Vec2::splat(16.0));
                     ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                 }
-                let name_rect = Rect::from_min_max(Pos2::new(rect.left() + 28.0, rect.top()), Pos2::new(rect.left() + name_w - 8.0, rect.bottom()));
+                let name_rect = Rect::from_min_max(Pos2::new(rect.left() + 32.0, rect.top()), Pos2::new(rect.left() + name_w - 8.0, rect.bottom()));
                 let galley = ui.painter().layout_no_wrap(e.name.clone(), fonts::ui_font(13.0), fg);
                 ui.painter().with_clip_rect(name_rect).galley(Pos2::new(name_rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
                 if !e.is_dir {
-                    ui.painter().text(Pos2::new(rect.left() + name_w + size_w, rect.center().y), Align2::RIGHT_CENTER, listing::human_size(e.size), fonts::ui_font(12.0), weak);
+                    ui.painter().text(Pos2::new(rect.left() + name_w + size_w, rect.center().y), Align2::RIGHT_CENTER, rivet_xdg::text::human_size(e.size), fonts::ui_font(12.0), weak);
                 }
                 ui.painter().text(Pos2::new(rect.left() + name_w + size_w + 16.0, rect.center().y), Align2::LEFT_CENTER, &e.modified, fonts::ui_font(12.0), weak);
                 if resp.double_clicked() {
@@ -591,7 +525,7 @@ impl FtpApp {
                 if resp.drag_started() {
                     drag_start = Some(i);
                 }
-                resp.context_menu(|ui| self.pane_menu(ui, side));
+                rivet_menu::context(&resp, |m| self.pane_menu(m, side));
             }
         });
         if let Some((i, m)) = clicked {
@@ -648,54 +582,47 @@ impl FtpApp {
     }
 
     /// The right-click menu: on the selection when there is one, else on the folder.
-    pub(super) fn pane_menu(&mut self, ui: &mut egui::Ui, side: Side) {
+    pub(super) fn pane_menu(&mut self, m: &mut Menus, side: Side) {
         use super::menus::Cmd;
-        menu_style(ui);
-        let ctx = ui.ctx().clone();
+        let ctx = self.ctx.clone();
         let sel = self.pane_ref(side).selected_entries();
         let connected = self.transfer.is_some();
         let one_file = sel.len() == 1 && !sel[0].is_dir;
         let can = side == Side::Local || connected;
         if !sel.is_empty() {
             // ---- look at it
-            if sel.iter().any(|e| !e.is_dir) && (side == Side::Local || connected) && ui.add(egui::Button::new("Preview").shortcut_text("Space")).clicked() {
+            if sel.iter().any(|e| !e.is_dir) && can && m.item("Preview", "Space", true) {
                 self.open_preview(side);
-                ui.close();
             }
             // ---- open
-            if sel.len() == 1 && sel[0].is_dir && ui.button("Open").clicked() {
+            if sel.len() == 1 && sel[0].is_dir && m.item("Open", "", true) {
                 self.activate(side, &sel[0]);
-                ui.close();
             }
-            if side == Side::Local && one_file && ui.button("Open").clicked() {
+            if side == Side::Local && one_file && m.item("Open", "", true) {
                 let path = std::path::Path::new(&self.local.path).join(&sel[0].name);
                 let mime = self.mime.guess_by_name(&path).unwrap_or_else(|| "application/octet-stream".into());
                 let apps = self.apps().to_vec();
                 if let Err(e) = rivet_xdg::launch::open_default(&apps, &mime, &path) {
-                    self.note = Some((format!("Couldn't open it: {e}"), true));
+                    self.say(format!("Couldn't open it: {e}"), true);
                 }
-                ui.close();
             }
             if side == Side::Remote && one_file && connected {
-                if ui.add(egui::Button::new("Open in Editor").shortcut_text("F4")).on_hover_text("Saves go straight back to the server").clicked() {
+                if m.item("Open in Editor", "F4", true) {
                     self.edit_remote(&sel[0], None);
-                    ui.close();
                 }
                 let apps = self.editors_for(&sel[0].name);
-                ui.menu_button("Open With", |ui| {
-                    menu_style(ui);
+                m.menu("Open With", |m| {
                     if apps.is_empty() {
-                        ui.label(egui::RichText::new("No apps for this kind of file").weak());
+                        m.note("No apps for this kind of file");
                     }
                     for a in apps {
-                        if ui.button(&a.name).clicked() {
+                        if m.item(&a.name, "", true) {
                             self.edit_remote(&sel[0], Some(a.clone()));
-                            ui.close();
                         }
                     }
                 });
             }
-            ui.separator();
+            m.separator();
             // ---- send across
             let label = match (side, sel.len()) {
                 (Side::Local, 1) => format!("Upload \"{}\"", sel[0].name),
@@ -704,51 +631,41 @@ impl FtpApp {
                 (Side::Remote, n) => format!("Download {n} Items"),
             };
             let sc = if side == Side::Local { "Ctrl+U" } else { "Ctrl+D" };
-            if ui.add_enabled(connected, egui::Button::new(label).shortcut_text(sc)).on_disabled_hover_text("Connect to a server first").clicked() {
+            if m.item(&label, sc, connected) {
                 self.transfer_items(side, sel.clone());
-                ui.close();
             }
-            ui.separator();
+            m.separator();
             // ---- about it
-            if ui.button("Copy Location").clicked() {
+            if m.item("Copy Location", "", true) {
                 self.run(Cmd::CopyLocation, &ctx);
-                ui.close();
             }
-            if ui.add(egui::Button::new("Properties").shortcut_text("Ctrl+I")).clicked() {
+            if m.item("Properties", "Ctrl+I", true) {
                 self.show_info(side);
-                ui.close();
             }
-            ui.separator();
+            m.separator();
             // ---- change it
-            if ui.add_enabled(sel.len() == 1 && can, egui::Button::new("Rename…").shortcut_text("F2")).clicked() {
+            if m.item("Rename…", "F2", sel.len() == 1 && can) {
                 self.run(Cmd::Rename, &ctx);
-                ui.close();
             }
-            if side == Side::Remote && ui.add_enabled(connected, egui::Button::new("Delete from Server…").shortcut_text("Delete")).clicked() {
+            if side == Side::Remote && m.item("Delete from Server…", "Delete", connected) {
                 self.run(Cmd::Delete, &ctx);
-                ui.close();
             }
-            ui.separator();
+            m.separator();
         }
         // ---- the folder
-        if ui.add_enabled(can, egui::Button::new("Create New Folder…").shortcut_text("Shift+Ctrl+N")).clicked() {
+        if m.item("Create New Folder…", &super::menus::shortcut_for(Cmd::NewFolder), can) {
             self.prompt = Some(Prompt::NewFolder(side, String::new()));
-            ui.close();
         }
-        if ui.add_enabled(can, egui::Button::new("Reload").shortcut_text("F5")).clicked() {
+        if m.item("Reload", "F5", can) {
             self.reload(side);
-            ui.close();
         }
-        if sel.is_empty() && ui.add_enabled(can, egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
+        if sel.is_empty() && m.item("Select All", "Ctrl+A", can) {
             self.focus = side;
             self.run(Cmd::SelectAll, &ctx);
-            ui.close();
         }
-        ui.separator();
-        let mut hidden = self.s.show_hidden;
-        if ui.checkbox(&mut hidden, "Show Hidden Files").clicked() {
+        m.separator();
+        if m.check("Show Hidden Files", "Ctrl+H", self.s.show_hidden) {
             self.toggle_hidden();
-            ui.close();
         }
     }
 
@@ -822,28 +739,22 @@ impl FtpApp {
                 if failed > 0 && self.transfer.is_some() && ui.add(flat("Retry Failed")).clicked() {
                     retry_failed = true;
                 }
-                if let Some((msg, bad)) = &self.note {
-                    let c = if *bad { st.danger } else { weak };
-                    ui.add(egui::Label::new(egui::RichText::new(first_line(msg)).color(c)).truncate()).on_hover_text(msg.as_str());
-                }
             });
         });
         // A line under the heading, which fills as the batch goes.
-        let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 7.0), Sense::hover());
-        let line = Rect::from_center_size(line.center(), Vec2::new(line.width(), if waiting > 0 { 3.0 } else { 1.0 }));
         if waiting > 0 {
-            ui.painter().rect_filled(line, 2.0, v.widgets.noninteractive.bg_stroke.color);
+            ui.add_space(2.0);
             let frac = ((n - waiting) as f32 + current_frac.unwrap_or(0.0)) / n as f32;
-            ui.painter().rect_filled(Rect::from_min_size(line.min, Vec2::new(line.width() * frac, line.height())), 2.0, accent);
+            rivet_look::widgets::progress_bar(ui, frac, 3.0, "Transfers");
+            ui.add_space(2.0);
         } else {
-            ui.painter().rect_filled(line, 0.0, v.widgets.noninteractive.bg_stroke.color);
+            ui.separator();
         }
         ui.add_space(2.0);
         self.edits_panel(ui);
 
         if n == 0 {
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new("Files you send show here. Drag them between the panes, or use Upload and Download.").color(weak));
+            sidebar::empty(ui, "No transfers yet", "Drag files between the panes, or use Upload and Download");
             return;
         }
 
@@ -867,9 +778,7 @@ impl FtpApp {
                 let j = &self.queue[idx];
                 let is_running = Some(j.id) == running;
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(rect, corner(retro, r_sm()), v.widgets.hovered.weak_bg_fill);
-                }
+                list::paint(ui.painter(), rect, &v, v.extreme_bg_color, false, resp.hovered(), None);
                 let p = ui.painter();
                 let cy = rect.center().y;
                 // Which way it goes, then what it is.
@@ -893,11 +802,11 @@ impl FtpApp {
                 let (text, col) = match &j.state {
                     JobState::Done => {
                         mark_icon(p, &ok, mark, st.success);
-                        let mut text = if j.is_dir { "Done".to_string() } else { listing::human_size(j.size) };
+                        let mut text = if j.is_dir { "Done".to_string() } else { rivet_xdg::text::human_size(j.size) };
                         if let Some(t) = j.took {
                             text.push_str(&format!(" in {}", fmt_secs(t.as_secs_f64())));
                             if !j.is_dir && t.as_secs_f64() > 0.2 {
-                                text.push_str(&format!(" · {}/s", listing::human_size((j.size as f64 / t.as_secs_f64()) as u64)));
+                                text.push_str(&format!(" · {}/s", rivet_xdg::text::human_size((j.size as f64 / t.as_secs_f64()) as u64)));
                             }
                         }
                         (text, weak)
@@ -915,16 +824,16 @@ impl FtpApp {
                         (e.clone(), st.danger)
                     }
                     JobState::Waiting if is_running => {
-                        egui::Spinner::new().size(14.0).paint_at(ui, Rect::from_center_size(mark, Vec2::splat(14.0)));
+                        rivet_look::widgets::paint_spinner(ui, mark, false);
                         let text = match (current, current_frac) {
                             // Downloads: how much has arrived, the speed and the time left.
                             (Some((got, speed)), Some(frac)) => {
                                 let bar = Rect::from_min_max(Pos2::new(rect.left() + 4.0, rect.bottom() - 3.0), Pos2::new(rect.right() - 4.0, rect.bottom() - 1.0));
-                                ui.painter().rect_filled(bar, 1.0, v.widgets.noninteractive.bg_stroke.color);
-                                ui.painter().rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac, bar.height())), 1.0, accent);
-                                let mut text = format!("{} of {}", listing::human_size(got.min(j.size)), listing::human_size(j.size));
+                                ui.painter().rect_filled(bar, r_xs(), v.widgets.noninteractive.bg_stroke.color);
+                                ui.painter().rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac, bar.height())), r_xs(), accent);
+                                let mut text = format!("{} of {}", rivet_xdg::text::human_size(got.min(j.size)), rivet_xdg::text::human_size(j.size));
                                 if speed > 0.0 {
-                                    text.push_str(&format!(" · {}/s · {} left", listing::human_size(speed as u64), fmt_secs(j.size.saturating_sub(got) as f64 / speed)));
+                                    text.push_str(&format!(" · {}/s · {} left", rivet_xdg::text::human_size(speed as u64), fmt_secs(j.size.saturating_sub(got) as f64 / speed)));
                                 }
                                 text
                             }
@@ -948,7 +857,7 @@ impl FtpApp {
 
                 // What and where: "report.pdf to /var/www", cut short before the status.
                 let what_rect = Rect::from_min_max(Pos2::new(rect.left() + 48.0, rect.top()), Pos2::new(status_rect.left() - 12.0, rect.bottom()));
-                let dest = if j.dir == Dir::Up { j.to_dir.clone() } else { tilde_path(&j.to_dir) };
+                let dest = if j.dir == Dir::Up { j.to_dir.clone() } else { rivet_xdg::text::tidy_path(std::path::Path::new(&j.to_dir)) };
                 let mut job = egui::text::LayoutJob::default();
                 job.append(&j.name, 0.0, egui::TextFormat::simple(fonts::ui_font(13.0), v.text_color()));
                 job.append(&format!("to {dest}"), 8.0, egui::TextFormat::simple(fonts::ui_font(12.0), weak));
@@ -965,15 +874,12 @@ impl FtpApp {
                 let can_retry = matches!(j.state, JobState::Failed(_)) && self.transfer.is_some();
                 let resp = resp.on_hover_text(tip);
                 if finished {
-                    resp.context_menu(|ui| {
-                        menu_style(ui);
-                        if can_retry && ui.button("Retry").clicked() {
+                    rivet_menu::context(&resp, |m| {
+                        if can_retry && m.item("Retry", "", true) {
                             retry = Some(idx);
-                            ui.close();
                         }
-                        if ui.button("Remove from List").clicked() {
+                        if m.item("Remove from List", "", true) {
                             remove = Some(idx);
-                            ui.close();
                         }
                     });
                 }
@@ -997,18 +903,6 @@ impl FtpApp {
     /// A symbolic icon from the icon theme, for tinting.
     pub(super) fn icon_named(&mut self, ctx: &egui::Context, names: &[&str]) -> Option<egui::TextureHandle> {
         self.named_icon(ctx, names)
-    }
-
-    /// A small flat button with a symbolic icon (or `fallback` text without one), like
-    /// Rivet's toolbar buttons.
-    fn icon_button(&mut self, ui: &mut egui::Ui, names: &[&str], fallback: &str, tip: &str) -> egui::Response {
-        let ctx = ui.ctx().clone();
-        let fg = ui.visuals().text_color();
-        let b = match self.named_icon(&ctx, names) {
-            Some(t) => egui::Button::image(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-            None => egui::Button::new(fallback),
-        };
-        ui.add(b.frame_when_inactive(false).min_size(Vec2::new(26.0, 24.0)).corner_radius(r_button())).role(Role::Button, tip.split(" (").next().unwrap_or(tip)).on_hover_text(tip)
     }
 }
 
@@ -1038,9 +932,7 @@ fn category_header(ui: &mut egui::Ui, name: &str, count: usize, open: bool, conn
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::click());
     let v = ui.visuals();
     let col = if resp.hovered() { v.strong_text_color() } else { v.text_color() };
-    let c = Pos2::new(rect.left() + 10.0, rect.center().y);
-    let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
-    ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+    list::paint_disclosure(ui.painter(), Pos2::new(rect.left() + 10.0, rect.center().y), open, col);
     let right = rect.right() - 8.0;
     let n = ui.painter().text(Pos2::new(right, rect.center().y), Align2::RIGHT_CENTER, count.to_string(), fonts::ui_font(12.0), v.weak_text_color());
     if connected && !open {
@@ -1101,14 +993,5 @@ fn fmt_secs(s: f64) -> String {
         0..=59 => format!("{s} s"),
         60..=3599 => format!("{} min {} s", s / 60, s % 60),
         _ => format!("{} h {} min", s / 3600, (s % 3600) / 60),
-    }
-}
-
-/// A local path with the home folder as ~.
-fn tilde_path(p: &str) -> String {
-    let home = rivet_xdg::places::home().to_string_lossy().into_owned();
-    match p.strip_prefix(&home) {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
-        _ => p.to_string(),
     }
 }

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # Installing and updating: the catalog, releases, channels, the install itself and its lock.
 rivet-install = { path = "../../crates/rivet-install" }
