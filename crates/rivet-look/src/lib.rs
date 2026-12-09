@@ -16,6 +16,7 @@ pub mod crash;
 pub mod fonts;
 pub mod highlight;
 pub mod ink;
+pub mod list;
 pub mod live;
 pub mod icons;
 pub mod mdi;

@@ -6,8 +6,14 @@ use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
 
 use crate::a11y::{Access, Role};
 use crate::fonts::ui_font;
-use crate::palette::mix;
 use crate::theme::{paint_selected, r_button, r_md};
+
+/// A navigation sidebar's width: places, folders, accounts, pages.
+pub const NAV_WIDTH: f32 = 220.0;
+/// A sidebar's width when it holds a tree or two-line rows: a file tree, notes, conversations.
+pub const TREE_WIDTH: f32 = 260.0;
+/// A sidebar row's height.
+pub const ROW: f32 = 32.0;
 
 /// The frame for a sidebar panel on the chrome's fill, as `toolbar::inset` expects beside it.
 pub fn frame(v: &egui::Visuals) -> egui::Frame {
@@ -31,14 +37,14 @@ pub fn heading(ui: &mut egui::Ui, text: &str) {
 /// empty. Click it to choose it; the app keeps which one is chosen.
 pub fn row(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, label: &str, count: &str, selected: bool) -> egui::Response {
     let v = ui.visuals().clone();
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
     let resp = resp.role(Role::Button, label).selected(selected);
     let radius = if crate::theme::retro() { r_button() } else { r_md() };
     let text = if selected {
         paint_selected(ui.painter(), r, radius, &v, v.panel_fill, true)
     } else {
         if resp.hovered() {
-            ui.painter().rect_filled(r, radius, mix(v.panel_fill, v.text_color(), 0.06));
+            ui.painter().rect_filled(r, radius, crate::list::hover_fill(&v, v.panel_fill));
         }
         v.text_color()
     };
