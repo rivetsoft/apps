@@ -1,22 +1,23 @@
-//! Rivet Mail's settings, in `~/.config/rivet-mail/settings` as plain `key=value` lines. Unknown
-//! keys are skipped, so a newer file still loads. Checks (screenshot runs) never save.
+//! Rivet Mail's settings, in `~/.config/rivet-mail/settings` as plain `key=value` lines, read and
+//! written by `rivet_xdg::settings`, so keys this version doesn't know are kept when it saves. The
+//! look (`rivet_look::live::Appearance`) is kept under the keys every app uses. Checks (screenshot
+//! runs) never save.
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use rivet_look::style::Style;
+use rivet_look::live::Appearance;
 use rivet_look::theme::Mode;
 
-pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
+/// The program whose settings file this is.
+pub const PROGRAM: &str = "rivet-mail";
+
+/// The accent before a person picks one.
+const ACCENT: [u8; 3] = [0x3f, 0x8f, 0xe0];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    pub text_size: f32,
-    /// The app's own style; None follows the desktop's.
-    pub style: Option<Style>,
+    /// The style, light or dark, the accent and the text size.
+    pub look: Appearance,
+    /// The menu bar above the toolbar, in place of the toolbar's menu button.
+    pub show_menubar: bool,
     /// A notification for new mail in an inbox.
     pub notify: bool,
     /// How often to check for new mail when the server can't say (minutes).
@@ -103,138 +104,95 @@ impl MarkRead {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            theme: Mode::Dark,
-            accent: [0x3f, 0x8f, 0xe0],
-            follow_desktop_colors: true,
-            text_size: 0.0,
-            style: None,
-            notify: true,
-            check_minutes: 10,
-            first_sync: 500,
-            last: String::new(),
-            sidebar_width: 220.0,
-            list_width: 360.0,
-            toolbar: Tool::default_layout(),
-            pictures: Pictures::Ask,
-            mark_read: MarkRead::Now,
-            conversations: true,
-            compact: false,
-            sender_pictures: true,
-            from: String::new(),
-            quote: true,
-            sign_replies: false,
-            reply_window: false,
-            quiet: Vec::new(),
-        }
+        Settings::parse("")
     }
-}
-
-fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-mail/settings")
-}
-
-fn color(v: &str) -> Option<[u8; 3]> {
-    let h = v.trim().trim_start_matches('#');
-    if h.len() != 6 {
-        return None;
-    }
-    let n = u32::from_str_radix(h, 16).ok()?;
-    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(path()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        Settings::from_file(&rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
     pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        let mut layout = false;
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let (k, v) = (k.trim(), v.trim());
-            match k {
-                "theme" => {
-                    s.theme = match v {
-                        "light" => Mode::Light,
-                        "system" => Mode::System,
-                        _ => Mode::Dark,
-                    }
-                }
-                "accent" => s.accent = color(v).unwrap_or(s.accent),
-                "follow_desktop_colors" => s.follow_desktop_colors = v == "true",
-                "text_size" => s.text_size = v.parse().unwrap_or(0.0),
-                "style" => s.style = rivet_look::style::parse_override(v),
-                "notify" => s.notify = v == "true",
-                "check_minutes" => s.check_minutes = v.parse().unwrap_or(10).clamp(1, 240),
-                "first_sync" => s.first_sync = v.parse().unwrap_or(500).clamp(50, 100_000),
-                "last" => s.last = v.to_string(),
-                "sidebar_width" => s.sidebar_width = v.parse().unwrap_or(220.0),
-                "list_width" => s.list_width = v.parse().unwrap_or(360.0),
-                "toolbar_layout" => {
-                    s.toolbar = Tool::parse(v);
-                    layout = true;
-                }
-                // Saved before flexible spaces, when the search field split the toolbar.
-                "toolbar" if !layout => s.toolbar = Tool::migrate(v),
-                "remote_pictures" => s.pictures = Pictures::parse(v),
-                "mark_read" => s.mark_read = [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| m.key() == v).unwrap_or(MarkRead::Now),
-                "conversations" => s.conversations = v != "false",
-                "list" => s.compact = v == "compact",
-                "sender_pictures" => s.sender_pictures = v != "false",
-                "from" => s.from = v.to_string(),
-                "quote" => s.quote = v != "false",
-                "sign_replies" => s.sign_replies = v == "true",
-                "replies" => s.reply_window = v == "window",
-                "quiet" => s.quiet = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(&rivet_xdg::settings::Settings::parse(text))
     }
 
+    fn from_file(f: &rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(f);
+        // Mail opened dark, in its own blue, before the look was shared.
+        if f.get("theme").is_none() {
+            look.mode = Mode::Dark;
+        }
+        if f.get("accent").is_none() {
+            look.accent = ACCENT;
+        }
+        let toolbar = match (f.get("toolbar_layout"), f.get("toolbar")) {
+            (Some(v), _) => Tool::parse(v),
+            // Saved before flexible spaces, when the search field split the toolbar.
+            (None, Some(v)) => Tool::migrate(v),
+            (None, None) => Tool::default_layout(),
+        };
+        Settings {
+            look,
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            notify: f.flag("notify", true),
+            check_minutes: f.value("check_minutes", 10u32).clamp(1, 240),
+            first_sync: f.value("first_sync", 500usize).clamp(50, 100_000),
+            last: f.text_or("last", ""),
+            sidebar_width: f.value("sidebar_width", rivet_look::sidebar::NAV_WIDTH),
+            list_width: f.value("list_width", 360.0),
+            toolbar,
+            pictures: Pictures::parse(f.get("remote_pictures").unwrap_or("")),
+            mark_read: [MarkRead::Now, MarkRead::Later, MarkRead::Never].into_iter().find(|m| Some(m.key()) == f.get("mark_read")).unwrap_or(MarkRead::Now),
+            conversations: f.get("conversations") != Some("false"),
+            compact: f.get("list") == Some("compact"),
+            sender_pictures: f.get("sender_pictures") != Some("false"),
+            from: f.text_or("from", ""),
+            quote: f.get("quote") != Some("false"),
+            sign_replies: f.get("sign_replies") == Some("true"),
+            reply_window: f.get("replies") == Some("window"),
+            quiet: f.get("quiet").unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+        }
+    }
+
+    /// Every key of Mail's, set in `f`; keys it doesn't name are left as they are.
+    fn store(&self, f: &mut rivet_xdg::settings::Settings) {
+        self.look.store(f);
+        f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("notify", self.notify);
+        f.set("check_minutes", self.check_minutes);
+        f.set("first_sync", self.first_sync);
+        f.set("last", &self.last);
+        f.set("sidebar_width", self.sidebar_width);
+        f.set("list_width", self.list_width);
+        f.set("toolbar_layout", Tool::text(&self.toolbar));
+        f.set("remote_pictures", self.pictures.key());
+        f.set("mark_read", self.mark_read.key());
+        f.set("conversations", self.conversations);
+        f.set("list", if self.compact { "compact" } else { "comfortable" });
+        f.set("sender_pictures", self.sender_pictures);
+        f.set("from", &self.from);
+        f.set("quote", self.quote);
+        f.set("sign_replies", self.sign_replies);
+        f.set("replies", if self.reply_window { "window" } else { "inline" });
+        f.set("quiet", self.quiet.join(","));
+    }
+
+    #[cfg(test)]
     pub fn text(&self) -> String {
-        let [r, g, b] = self.accent;
-        format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nstyle={}\nnotify={}\ncheck_minutes={}\nfirst_sync={}\nlast={}\nsidebar_width={}\nlist_width={}\ntoolbar_layout={}\nremote_pictures={}\nmark_read={}\nconversations={}\nlist={}\nsender_pictures={}\nfrom={}\nquote={}\nsign_replies={}\nreplies={}\nquiet={}\n",
-            match self.theme {
-                Mode::Light => "light",
-                Mode::System => "system",
-                Mode::Dark => "dark",
-            },
-            self.follow_desktop_colors,
-            self.text_size,
-            rivet_look::style::override_name(self.style),
-            self.notify,
-            self.check_minutes,
-            self.first_sync,
-            self.last,
-            self.sidebar_width,
-            self.list_width,
-            Tool::text(&self.toolbar),
-            self.pictures.key(),
-            self.mark_read.key(),
-            self.conversations,
-            if self.compact { "compact" } else { "comfortable" },
-            self.sender_pictures,
-            self.from,
-            self.quote,
-            self.sign_replies,
-            if self.reply_window { "window" } else { "inline" },
-            self.quiet.join(",")
-        )
+        let mut f = rivet_xdg::settings::Settings::default();
+        self.store(&mut f);
+        f.text()
     }
 
+    /// Writes the file, keeping the lines of keys Mail doesn't know. Nothing is written in
+    /// screenshot runs (`rivet_xdg::settings::hold`).
     pub fn save(&self) {
-        if NO_SAVE.load(Ordering::Relaxed) {
-            return;
+        let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
+        self.store(&mut f);
+        if let Err(e) = f.save(PROGRAM) {
+            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(p, self.text());
     }
 }
 
@@ -382,11 +340,8 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Mode::Light,
-            accent: [1, 2, 3],
-            follow_desktop_colors: false,
-            text_size: 15.0,
-            style: Some(Style::Retro),
+            look: Appearance { style: Some(rivet_look::style::Style::Retro), mode: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0 },
+            show_menubar: true,
             notify: false,
             check_minutes: 5,
             first_sync: 200,
@@ -412,6 +367,22 @@ mod tests {
         assert_eq!(Settings::parse("remote_pictures=nope\n").pictures, Pictures::Ask);
         assert!(!Settings::parse("replies=inline\n").reply_window);
         assert!(!Settings::parse("replies=nope\n").reply_window);
+    }
+
+    #[test]
+    fn an_old_file_loads_as_it_was_and_keeps_keys_it_doesnt_know() {
+        let old = "theme=light\naccent=#112233\nfollow_desktop_colors=false\ntext_size=13.5\nstyle=retro\nnotify=false\ncheck_minutes=15\nlist=compact\nreplies=window\nnewer_key=kept\n";
+        let s = Settings::parse(old);
+        assert_eq!((s.look.mode, s.look.accent, s.look.follow_desktop_colors, s.look.text_size), (Mode::Light, [0x11, 0x22, 0x33], false, 13.5));
+        assert_eq!(s.look.style, Some(rivet_look::style::Style::Retro));
+        assert!(!s.notify && s.compact && s.reply_window && !s.show_menubar);
+        assert_eq!(s.check_minutes, 15);
+        let mut f = rivet_xdg::settings::Settings::parse(old);
+        s.store(&mut f);
+        assert_eq!(f.get("newer_key"), Some("kept"));
+        assert_eq!(Settings::parse(&f.text()), s);
+        // A new file opens dark, in Mail's blue.
+        assert_eq!((Settings::default().look.mode, Settings::default().look.accent), (Mode::Dark, ACCENT));
     }
 
     #[test]

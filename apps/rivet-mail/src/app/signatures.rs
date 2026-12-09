@@ -315,7 +315,7 @@ impl MailApp {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let fg = v.text_color();
                 ui.add_enabled_ui(!html_open, |ui| {
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").font(egui::FontId::new(15.0, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), "Bold (Ctrl+B)") {
                         fmt = Some(editor::Fmt::Bold);
                     }
                     if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), "Italic (Ctrl+I)") {
@@ -406,7 +406,7 @@ impl MailApp {
                     let n = waiting.len();
                     ui.label(egui::RichText::new(format!("{n} {} from the internet won't be sent.", if n == 1 { "picture" } else { "pictures" })).small().color(weak));
                     if ed.fetching.is_some() {
-                        ui.spinner();
+                        rivet_look::widgets::spinner(ui);
                     } else {
                         if ui.small_button("Fetch and Keep").clicked() {
                             fetch = true;
@@ -485,5 +485,5 @@ fn add_picture(ed: &mut SigEdit, stem: &str, data: &[u8]) -> Result<(), String> 
 
 /// Checks never read the clipboard.
 fn self_checking() -> bool {
-    crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed)
+    rivet_xdg::settings::held()
 }

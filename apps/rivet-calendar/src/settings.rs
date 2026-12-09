@@ -1,12 +1,18 @@
-//! Rivet Calendar's settings, in `~/.config/rivet-calendar/settings` as plain `key=value` lines.
-//! Unknown keys are skipped, so a newer file still loads. Checks (screenshot runs) never save.
+//! Rivet Calendar's settings, in `~/.config/rivet-calendar/settings` as plain `key=value` lines,
+//! kept by `rivet_xdg::settings`: keys a newer version wrote are kept when this one saves, and
+//! checks (screenshot runs) never save.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 
+use rivet_look::live::Appearance;
 use rivet_look::theme::Mode;
+use rivet_menu::bar;
 
-pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
+/// The program, which names the settings file.
+pub const PROGRAM: &str = "rivet-calendar";
+
+/// The accent before one is picked.
+const ACCENT: [u8; 3] = [0xe0, 0x57, 0x3f];
 
 /// How the days are shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,12 +43,10 @@ impl View {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Settings {
-    pub theme: Mode,
-    pub accent: [u8; 3],
-    pub follow_desktop_colors: bool,
-    pub text_size: f32,
+    /// The style, light or dark, the accent, following the desktop's colors and the text size.
+    pub look: Appearance,
     pub view: View,
     pub show_sidebar: bool,
     /// Weeks start on Monday (else Sunday).
@@ -53,76 +57,78 @@ pub struct Settings {
     pub hidden: Vec<String>,
     /// Where the calendars are (empty: Rivet's own folder).
     pub folder: String,
+    /// The menus as a bar over the toolbar (else in the toolbar's menu button).
+    pub show_menubar: bool,
+    /// The file as it was read, so the keys this version doesn't know are written back.
+    file: rivet_xdg::settings::Settings,
+}
+
+impl PartialEq for Settings {
+    fn eq(&self, o: &Settings) -> bool {
+        (self.look, self.view, self.show_sidebar, self.monday_first, self.clock_24, &self.hidden, &self.folder, self.show_menubar) == (o.look, o.view, o.show_sidebar, o.monday_first, o.clock_24, &o.hidden, &o.folder, o.show_menubar)
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Mode::Dark, accent: [0xe0, 0x57, 0x3f], follow_desktop_colors: true, text_size: 0.0, view: View::Month, show_sidebar: true, monday_first: true, clock_24: true, hidden: Vec::new(), folder: String::new() }
+        Settings::from_file(rivet_xdg::settings::Settings::default())
     }
-}
-
-fn path() -> PathBuf {
-    rivet_xdg::places::config_home().join("rivet-calendar/settings")
 }
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(path()).map(|t| Settings::parse(&t)).unwrap_or_default()
+        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
     }
 
     /// Settings from the file's text.
+    #[cfg(test)]
     pub fn parse(text: &str) -> Settings {
-        let mut s = Settings::default();
-        for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
-            let (k, v) = (k.trim(), v.trim());
-            let b = v == "true";
-            match k {
-                "theme" => s.theme = if v == "light" { Mode::Light } else { Mode::Dark },
-                "accent" => {
-                    if let Some(c) = rivet_cal::store::parse_color(v) {
-                        s.accent = c;
-                    }
-                }
-                "follow_desktop_colors" => s.follow_desktop_colors = b,
-                "text_size" => s.text_size = v.parse().unwrap_or(0.0),
-                "view" => s.view = View::from(v),
-                "show_sidebar" => s.show_sidebar = b,
-                "monday_first" => s.monday_first = b,
-                "clock_24" => s.clock_24 = b,
-                "hidden" => s.hidden = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
-                "folder" => s.folder = v.to_string(),
-                _ => {}
-            }
-        }
-        s
+        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
     }
 
+    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
+        let mut look = Appearance::load(&file);
+        // Before the Appearance page, the calendar was dark until light was picked.
+        if file.get("theme").is_none() {
+            look.mode = Mode::Dark;
+        }
+        look.accent = file.get("accent").and_then(rivet_cal::store::parse_color).unwrap_or(ACCENT);
+        Settings {
+            look,
+            view: View::from(file.get("view").unwrap_or_default()),
+            show_sidebar: file.flag("show_sidebar", true),
+            monday_first: file.flag("monday_first", true),
+            clock_24: file.flag("clock_24", true),
+            hidden: file.get("hidden").unwrap_or_default().split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+            folder: file.text_or("folder", ""),
+            show_menubar: bar::shown(file.get(bar::KEY), PROGRAM),
+            file,
+        }
+    }
+
+    /// The file with these settings in it, and the keys this version doesn't know as they were.
+    fn file(&self) -> rivet_xdg::settings::Settings {
+        let mut f = self.file.clone();
+        self.look.store(&mut f);
+        f.set("view", self.view.name());
+        f.set("show_sidebar", self.show_sidebar);
+        f.set("monday_first", self.monday_first);
+        f.set("clock_24", self.clock_24);
+        f.set("hidden", self.hidden.join(","));
+        f.set("folder", &self.folder);
+        if f.get(bar::KEY).is_some() || self.show_menubar != bar::default_for(PROGRAM) {
+            f.set(bar::KEY, self.show_menubar);
+        }
+        f
+    }
+
+    #[cfg(test)]
     pub fn text(&self) -> String {
-        let [r, g, b] = self.accent;
-        format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\nfollow_desktop_colors={}\ntext_size={}\nview={}\nshow_sidebar={}\nmonday_first={}\nclock_24={}\nhidden={}\nfolder={}\n",
-            if self.theme == Mode::Light { "light" } else { "dark" },
-            self.follow_desktop_colors,
-            self.text_size,
-            self.view.name(),
-            self.show_sidebar,
-            self.monday_first,
-            self.clock_24,
-            self.hidden.join(","),
-            self.folder
-        )
+        self.file().text()
     }
 
     pub fn save(&self) {
-        if NO_SAVE.load(Ordering::Relaxed) {
-            return;
-        }
-        let p = path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(p, self.text());
+        let _ = self.file().save(PROGRAM);
     }
 
     /// The folder the calendars are in.
@@ -141,8 +147,25 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0, view: View::Week, show_sidebar: false, monday_first: false, clock_24: false, hidden: vec!["work".into(), "holidays".into()], folder: "~/Calendars".into() };
+        let look = Appearance { mode: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0, ..Settings::default().look };
+        let s = Settings { look, view: View::Week, show_sidebar: false, monday_first: false, clock_24: false, hidden: vec!["work".into(), "holidays".into()], folder: "~/Calendars".into(), show_menubar: true, ..Settings::default() };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("view=nonsense\nunknown=1\n"), Settings::default());
+    }
+
+    #[test]
+    fn an_older_file_reads_as_it_did() {
+        let s = Settings::parse("theme=light\naccent=#3584e4\nfollow_desktop_colors=false\ntext_size=0\nview=agenda\nshow_sidebar=true\nmonday_first=false\nclock_24=true\nhidden=work\nfolder=\n");
+        assert_eq!((s.look.mode, s.look.accent, s.look.follow_desktop_colors), (Mode::Light, [0x35, 0x84, 0xe4], false));
+        assert_eq!((s.view, s.monday_first, s.hidden.clone()), (View::Agenda, false, vec!["work".to_string()]));
+        assert!(!s.show_menubar);
+        let d = Settings::default();
+        assert_eq!((d.look.mode, d.look.accent), (Mode::Dark, ACCENT));
+    }
+
+    #[test]
+    fn keys_it_doesnt_know_are_kept() {
+        let s = Settings::parse("future_key=7\nview=day\n");
+        assert!(s.text().contains("future_key=7\n"));
     }
 }

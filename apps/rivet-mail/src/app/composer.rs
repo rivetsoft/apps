@@ -11,7 +11,7 @@ use chrono::{Local, TimeZone};
 use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
-use rivet_look::theme::{r_button, r_md, r_sm, retro_frame, retro_ink};
+use rivet_look::theme::{r_button, r_md, r_sm};
 use rivet_mailbox::cache::{Action, Cache, DRAFT_ID, OnServer};
 use rivet_mailbox::compose::{self, Draft, mentions_attachment};
 use rivet_mailbox::imap::Role;
@@ -557,13 +557,13 @@ impl MailApp {
             if left > 0.0 {
                 let secs = left.ceil() as u32;
                 let text = format!("Sending to {} in {secs} second{}.", who_to(&o.draft), if secs == 1 { "" } else { "s" });
-                if let Some(n) = self.notices.iter_mut().find(|n| n.who == who && n.fix == Fix::Undo) {
-                    n.text = text;
+                if self.lines.lines().any(|n| n.who == super::status::sending_key(&who)) {
+                    self.say(&who, Level::Working, text, "", Fix::Undo);
                 }
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64((left - left.floor()).max(0.05)));
                 continue;
             }
-            self.notices.retain(|n| n.who != who || n.fix != Fix::Undo);
+            self.lines.clear(&super::status::sending_key(&who));
             let o = &mut self.outgoing[k];
             o.handed = true;
             let (acct, id, to, bytes) = (o.acct, o.id.clone(), o.to.clone(), o.bytes.clone());
@@ -674,12 +674,7 @@ impl MailApp {
         let mut attach = false;
         let mut pop: Option<bool> = None;
         let inline = place == Place::Inline;
-        // Files dropped on the window, and pictures or files pasted, are attached.
-        for f in ui.ctx().input(|i| i.raw.dropped_files.clone()) {
-            if !f.path().as_os_str().is_empty() {
-                attach_file(c, f.path());
-            }
-        }
+        // Pictures or files pasted are attached; files dropped on the window too, further down.
         take_pasted(ui.ctx(), c);
         if !inline {
             ui.set_max_width(ui.available_width().min(860.0));
@@ -691,11 +686,7 @@ impl MailApp {
             }
             ui.add_space(8.0);
         }
-        let frame = if retro {
-            egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_button()).stroke(egui::Stroke::new(1.5, retro_frame(&v))).shadow(egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: retro_ink(&v) }).inner_margin(egui::Margin::symmetric(16, 12))
-        } else {
-            egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin::symmetric(16, 12))
-        };
+        let frame = rivet_look::ink::framed(egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).stroke(v.widgets.noninteractive.bg_stroke).inner_margin(egui::Margin::symmetric(16, 12)), &v);
         // The visible height of the conversation the reply is written in, or of its window.
         let view = ui.clip_rect().height();
         let mut place_view = false;
@@ -835,7 +826,7 @@ impl MailApp {
                     .desired_rows(rows)
                     .desired_width(f32::INFINITY)
                     .lock_focus(true)
-                    .hint_text(egui::RichText::new(hint).size(look.size).color(v.weak_text_color()))
+                    .hint_text(egui::RichText::new(hint).font(ui_font(look.size)).color(v.weak_text_color()))
                     .layouter(&mut layouter)
                     .show(ui);
                 editor::decorate(ui, &c.draft.body, plain, raw, &out, &look);
@@ -878,7 +869,7 @@ impl MailApp {
                 }
                 if c.quote_open {
                     let r = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 0, top: 2, bottom: 2 }).show(ui, |ui| {
-                        ui.add(egui::TextEdit::multiline(&mut c.draft.quote).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(2).text_color(v.weak_text_color()).font(egui::FontId::proportional(13.5)).id_salt(("compose-quote", place as u8))).accessible_name("Quoted message");
+                        ui.add(egui::TextEdit::multiline(&mut c.draft.quote).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(2).text_color(v.weak_text_color()).font(ui_font(13.5)).id_salt(("compose-quote", place as u8))).accessible_name("Quoted message");
                     });
                     let rr = r.response.rect;
                     ui.painter().vline(rr.left() + 2.0, rr.y_range(), egui::Stroke::new(2.0, v.weak_text_color().gamma_multiply(0.5)));
@@ -938,7 +929,7 @@ impl MailApp {
             // Send, the formatting, Attach; Discard and the menu on the right.
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                let on = rivet_look::theme::StatusColors::on(accent);
+                let on = rivet_look::theme::on(accent);
                 let b = match &send_icon {
                     Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(on), egui::RichText::new("Send").color(on)),
                     None => egui::Button::new(egui::RichText::new("Send").color(on)),
@@ -950,7 +941,7 @@ impl MailApp {
                 let mut fmt = None;
                 if !c.draft.plain {
                     let fg = v.text_color();
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").font(egui::FontId::new(15.0, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), "Bold (Ctrl+B)") {
                         fmt = Some(editor::Fmt::Bold);
                     }
                     if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), "Italic (Ctrl+I)") {
@@ -1038,12 +1029,9 @@ impl MailApp {
                 });
             });
         });
-        // Files held over the window: the card says they'll be attached.
-        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
-            let r = card.response.rect;
-            ui.painter().rect_filled(r, r_md(), v.panel_fill.gamma_multiply(0.85));
-            ui.painter().rect_stroke(r.shrink(1.0), r_md(), egui::Stroke::new(2.0, accent), egui::StrokeKind::Inside);
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Drop to Attach", egui::FontId::proportional(16.0), v.strong_text_color());
+        // Files dropped on the window are attached; while they're held over it, the card says so.
+        for p in rivet_kit::wldrop::show(ui.ctx(), card.response.rect, "Drop to attach to this message", "") {
+            attach_file(c, &p);
         }
         // A reply that just opened is scrolled so all of it shows with the end of the message it
         // answers above it (up to a third of the view). It's done for a few frames, as the text

@@ -53,8 +53,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # Apps written before this check: their findings are listed, and never fail CI. Take one off when
 # it's clean. A new app is never added here.
 REPORT_ONLY = {
-    "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color",
-    "fetch", "longshot", "reader", "cinema", "greeter", "mail", "contacts", "bookmarks", "recap",
+    "files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "color",
+    "fetch", "longshot", "reader", "cinema", "greeter", "bookmarks", "recap",
     "rivetctl", "riveting", "cloud", "manager",
 }
 
