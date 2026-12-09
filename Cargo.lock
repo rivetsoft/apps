@@ -4692,7 +4692,7 @@ dependencies = [
 
 [[package]]
 name = "rivetctl"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "ratatui",
@@ -5388,7 +5388,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "blocking",
  "eframe",

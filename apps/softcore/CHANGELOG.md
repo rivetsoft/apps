@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- **The login screen starts the Softcore you updated.** `install.sh` and `softcore install --system` now list Softcore through a small launcher, `/usr/local/bin/softcore-session`, which starts your own copy (the one Rivet Manager and rivetctl keep up to date in `~/.local/bin`) and only otherwise the one installed for everyone. Before, the login screen always started `/usr/local/bin/softcore`, so updates from Rivet Manager never reached the session. Rivet Manager and rivetctl move an old entry aside the next time they install or update Softcore.
+- `softcore doctor` says which Softcore the login screen's session starts, with its version, and whether it is this one. Softcore's log also names its version and where it started from.
+
 ## 0.2.1
 
 - **Apps draw on your graphics card.** Softcore now tells apps which graphics card it draws with, so their OpenGL, WebGL and video decoding run on it instead of falling back to the processor. Firefox gets hardware WebGL and WebRender again, so web pages that need WebGL, such as a video call's background blur, work, and X11 apps through Xwayland and video players find the card too.
