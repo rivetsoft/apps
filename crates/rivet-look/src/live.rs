@@ -30,6 +30,8 @@ pub struct LiveLook {
     font_key: Option<(String, String, String)>,
     /// The app's own style (None: the desktop's; see `set_style`).
     style: Option<crate::style::Style>,
+    /// The interface font's weights the app draws in (see `set_weights`).
+    weights: Vec<fonts::Weight>,
 }
 
 fn mtime(p: &std::path::Path) -> Option<SystemTime> {
@@ -93,6 +95,16 @@ pub fn editor_bold_family() -> egui::FontFamily {
 }
 
 impl LiveLook {
+    /// Load the interface font in these weights too, for `fonts::ui_font_weight`. Call before
+    /// `set_fonts` or the first `frame`; the faces are read only for the weights asked for.
+    pub fn set_weights(&mut self, weights: &[fonts::Weight]) {
+        if self.weights != weights {
+            self.weights = weights.to_vec();
+            self.font_key = None;
+            self.fonts_set = false;
+        }
+    }
+
     /// Use these fonts (family names; empty: the interface follows the desktop, the editor
     /// follows the interface, monospace follows the system's). Loaded only when they change.
     /// Families: Proportional (interface), `editor_family()`, Monospace.
@@ -113,7 +125,8 @@ impl LiveLook {
                 None => false,
             }
         };
-        let ui_ok = load("ui-font", fonts::resolve(ui_font).map(|(_, p)| p));
+        let ui = fonts::resolve(ui_font);
+        let ui_ok = load("ui-font", ui.as_ref().map(|(_, p)| p.clone()));
         let ed_ok = !editor_font.is_empty() && load("editor-font", fonts::file_for(editor_font));
         let mono_ok = load("mono-font", fonts::resolve_mono(mono_font).map(|(_, p)| p));
         let base: Vec<String> = defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
@@ -133,7 +146,7 @@ impl LiveLook {
         }
         ed.extend(base);
         // Its bold face, found by family name (the editor's, else the interface's).
-        let fam = if ed_ok { Some(editor_font.to_string()) } else { fonts::resolve(ui_font).map(|(f, _)| f) };
+        let fam = if ed_ok { Some(editor_font.to_string()) } else { ui.as_ref().map(|(f, _)| f.clone()) };
         let bold_ok = fam.and_then(|f| fonts::file_for_style(&f, "Bold")).and_then(|p| fonts::data(&p)).map(|data| {
             defs.font_data.insert("editor-bold".into(), data);
         });
@@ -143,6 +156,8 @@ impl LiveLook {
         }
         defs.families.insert(editor_family(), ed);
         defs.families.insert(editor_bold_family(), bold);
+        let regular = ui_ok.then(|| defs.font_data.get("ui-font").cloned()).flatten();
+        fonts::add_weights(&mut defs, ui.as_ref().filter(|_| ui_ok).map(|(f, _)| f.as_str()), regular.as_deref(), &self.weights);
         ctx.set_fonts(defs);
         fonts::install_fallback(ctx);
     }
@@ -178,7 +193,17 @@ impl LiveLook {
 
     pub fn new() -> LiveLook {
         let (pal, watched) = palette::load();
-        LiveLook { palette: pal, watched: watched.into_iter().map(|p| { let t = mtime(&p); (p, t) }).collect(), ..Default::default() }
+        LiveLook {
+            palette: pal,
+            watched: watched
+                .into_iter()
+                .map(|p| {
+                    let t = mtime(&p);
+                    (p, t)
+                })
+                .collect(),
+            ..Default::default()
+        }
     }
 
     /// No thread watching the colour files, for a program that already watches them and redraws
@@ -208,12 +233,15 @@ impl LiveLook {
         if !self.fonts_set {
             self.fonts_set = true;
             let mut defs = egui::FontDefinitions::default();
-            if let Some((_, path)) = fonts::resolve("")
+            let mut ui = None;
+            if let Some((family, path)) = fonts::resolve("")
                 && let Some(data) = fonts::data(&path)
             {
-                defs.font_data.insert("ui-font".into(), data);
+                defs.font_data.insert("ui-font".into(), data.clone());
                 defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
+                ui = Some((family, data));
             }
+            fonts::add_weights(&mut defs, ui.as_ref().map(|(f, _)| f.as_str()), ui.as_ref().map(|(_, d)| d.as_ref()), &self.weights);
             ctx.set_fonts(defs);
         }
         crate::a11y::setup(ctx, live);
@@ -227,7 +255,19 @@ impl LiveLook {
             if woken || now - self.checked >= 2.0 || self.checked == 0.0 {
                 self.checked = now;
                 if self.watched.iter().any(|(p, t)| mtime(p) != *t) {
-                    *self = LiveLook { fonts_set: true, key: self.key.take(), font_key: self.font_key.take(), own: std::mem::take(&mut self.own), own_key: std::mem::take(&mut self.own_key), style: self.style, checked: now, watcher: self.watcher.take(), no_watcher: self.no_watcher, ..LiveLook::new() };
+                    *self = LiveLook {
+                        fonts_set: true,
+                        key: self.key.take(),
+                        font_key: self.font_key.take(),
+                        own: std::mem::take(&mut self.own),
+                        own_key: std::mem::take(&mut self.own_key),
+                        style: self.style,
+                        weights: std::mem::take(&mut self.weights),
+                        checked: now,
+                        watcher: self.watcher.take(),
+                        no_watcher: self.no_watcher,
+                        ..LiveLook::new()
+                    };
                     if let Some(w) = &self.watcher {
                         *w.files.lock().unwrap_or_else(|e| e.into_inner()) = self.watched.clone();
                     }

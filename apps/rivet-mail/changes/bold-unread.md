@@ -1,0 +1,1 @@
+- **Unread mail is in bold.** Unread conversations show their sender and subject in the heaviest weight your desktop's font has, in place of the colored line along the list's left edge, and read ones show the sender a little heavier than the rest. A variable font is drawn at the weight itself; a font with no heavier faces keeps its regular one.

@@ -12,7 +12,7 @@ use eframe::egui::{self, Align2, Color32, Rect, Sense, Vec2};
 use rivet_accounts::{Client, Provider};
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser};
-use rivet_look::fonts::ui_font;
+use rivet_look::fonts::{Weight, ui_font, ui_font_weight};
 use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
@@ -358,6 +358,7 @@ impl MailApp {
         let caches = if checking { caches } else { accounts.iter().map(|a| Cache { dir: rivet_mailbox::cache::account_dir(&a.id), folders: Vec::new() }).collect() };
         let mut look = LiveLook::new();
         look.set_style(s.style);
+        look.set_weights(&[Weight::Medium, Weight::ExtraBold]);
         let mut app = MailApp {
             look,
             icons: IconTheme::new("hicolor"),
@@ -1203,7 +1204,7 @@ impl eframe::App for MailApp {
                 .default_size(self.s.list_width)
                 .size_range(220.0f32.min(list_most)..=list_most)
                 .frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
-                .show(ui, |ui| self.list(ui, accent));
+                .show(ui, |ui| self.list(ui));
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
             if self.accounts.is_empty() {
@@ -1505,7 +1506,7 @@ impl MailApp {
         });
     }
 
-    fn list(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    fn list(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let fname = self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.shown())).unwrap_or_else(|| "Inbox".into());
         let title = match &self.searched {
@@ -1548,8 +1549,6 @@ impl MailApp {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, n, |ui, range| {
             for k in range {
                 let c = &self.convs[k];
-                // The row reaches the list's left edge, where the unread bar goes; what's drawn
-                // in it keeps a margin from that edge.
                 let (full, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h - 2.0), Sense::click());
                 let r = full.with_min_x(full.left() + 6.0);
                 let p = ui.painter_at(full.expand(4.0));
@@ -1562,10 +1561,6 @@ impl MailApp {
                     }
                     v.text_color()
                 };
-                // Unread: a 2 px accent bar against the list's left edge, the row's full height.
-                if c.unread > 0 {
-                    p.rect_filled(Rect::from_min_max(full.left_top(), egui::pos2(full.left() + 2.0, full.bottom())), 0.0, accent);
-                }
                 let weak = if sel { ink.gamma_multiply(0.75) } else { v.weak_text_color() };
                 let mut left = r.left() + 12.0;
                 if pictures {
@@ -1581,8 +1576,10 @@ impl MailApp {
                     people = format!("{people}  {}", c.items.len());
                 }
                 let width = r.right() - left - dg.size().x - 16.0;
-                let strong = if c.unread > 0 { ink } else { ink.gamma_multiply(0.92) };
-                let g = one_line(&p, &people, ui_font(14.0), strong, width);
+                // Unread: sender and subject in the heaviest face; read: a medium sender, a regular subject.
+                let unread = c.unread > 0;
+                let strong = if unread { ink } else { ink.gamma_multiply(0.92) };
+                let g = one_line(&p, &people, ui_font_weight(14.0, if unread { Weight::ExtraBold } else { Weight::Medium }), strong, width);
                 p.galley(egui::pos2(left, r.top() + 8.0), g, strong);
                 let mut badges = 0.0;
                 for (on, icon) in [(c.flagged, "mail-mark-important-symbolic"), (c.attachments, "mail-attachment-symbolic")] {
@@ -1591,7 +1588,7 @@ impl MailApp {
                         paint_tex(&p, &tex, Rect::from_center_size(egui::pos2(r.right() - badges, r.top() + 37.0), Vec2::splat(14.0)), if icon.contains("important") { rivet_look::theme::status(ui.ctx()).warning } else { weak });
                     }
                 }
-                let g = one_line(&p, if c.subject.is_empty() { "(No subject)" } else { &c.subject }, ui_font(13.5), ink, r.right() - left - 12.0 - badges);
+                let g = one_line(&p, if c.subject.is_empty() { "(No subject)" } else { &c.subject }, if unread { ui_font_weight(13.5, Weight::ExtraBold) } else { ui_font(13.5) }, ink, r.right() - left - 12.0 - badges);
                 p.galley(egui::pos2(left, r.top() + 29.0), g, ink);
                 if !compact {
                     let g = one_line(&p, &c.preview, ui_font(12.5), weak, r.right() - left - 10.0);
