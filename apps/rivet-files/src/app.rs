@@ -520,7 +520,7 @@ impl RivetApp {
         let mime = Arc::new(MimeDb::load());
         let start_loc = match start {
             Some(p) if p.to_string_lossy().starts_with("network:") => Location::Network,
-            // `rivet trash:///`, as other file managers take it (Rivet Shell's dock opens it so).
+            // `rivet-files trash:///`, as other file managers take it (Rivet Shell's dock opens it so).
             Some(p) if p.to_string_lossy().starts_with("trash:") || p == places::trash_dir().join("files") => Location::Trash,
             Some(p) if p.is_dir() => Location::Dir(std::fs::canonicalize(&p).unwrap_or(p)),
             Some(p) if p.is_file() => Location::Dir(p.parent().map(|x| x.to_path_buf()).unwrap_or_else(places::home)),
@@ -763,7 +763,7 @@ impl RivetApp {
             app.search_focus = true;
         }
         // RIVET_FILTERS=FILE loads filters from that file (for checks; the real ones live in
-        // ~/.config/rivet/filters). Folder names may use $START for the start folder.
+        // ~/.config/rivet-files/filters). Folder names may use $START for the start folder.
         if let Ok(f) = std::env::var("RIVET_FILTERS")
             && let Ok(text) = std::fs::read_to_string(f) {
                 let start = app.tab().loc.dir().map(|d| d.display().to_string()).unwrap_or_default();

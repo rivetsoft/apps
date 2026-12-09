@@ -1,4 +1,4 @@
-//! Preferences saved as simple key=value lines in ~/.config/rivet/settings.
+//! Preferences saved as simple key=value lines in ~/.config/rivet-files/settings.
 
 use crate::places;
 
@@ -156,7 +156,7 @@ impl Default for Settings {
 }
 
 fn path() -> std::path::PathBuf {
-    places::config_home().join("rivet/settings")
+    places::config_home().join("rivet-files/settings")
 }
 
 impl Settings {
@@ -187,7 +187,7 @@ impl Settings {
                 "sidebar_icon" => s.sidebar_icon = match f.unwrap_or(16.0) { x if x <= 0.0 => 0.0, x if x < 18.0 => 16.0, x if x < 22.0 => 20.0, _ => 24.0 },
                 "sidebar_tree" => s.sidebar_tree = b,
                 "show_statusbar" => s.show_statusbar = b,
-                "show_menubar" => s.show_menubar = rivet_menu::bar::shown(Some(v), "rivet"),
+                "show_menubar" => s.show_menubar = rivet_menu::bar::shown(Some(v), "rivet-files"),
                 "show_thumbnails" => s.show_thumbnails = b,
                 "single_click" => s.single_click = b,
                 "confirm_trash" => s.confirm_trash = b,
@@ -238,7 +238,7 @@ impl Settings {
             disk.set(k, v);
         }
         if let Err(e) = disk.write(&p) {
-            eprintln!("rivet: couldn't save the settings: {e}");
+            eprintln!("rivet-files: couldn't save the settings: {e}");
         }
     }
 

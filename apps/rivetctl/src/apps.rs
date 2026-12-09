@@ -55,7 +55,7 @@ impl World {
         }
     }
 
-    /// The app by any of its names: files, rivet, rivet-files, "Rivet Files".
+    /// The app by any of its names: files, rivet-files, "Rivet Files".
     pub fn find(&self, name: &str, held: bool) -> Result<&Row, String> {
         find(&self.rows, name, held)
     }

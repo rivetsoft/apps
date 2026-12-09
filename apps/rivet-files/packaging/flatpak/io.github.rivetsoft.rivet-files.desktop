@@ -3,7 +3,7 @@ Type=Application
 Name=Rivet Files
 GenericName=File Manager
 Comment=Browse and organize your files
-Exec=rivet %U
+Exec=rivet-files %U
 Icon=io.github.rivetsoft.rivet-files
 Terminal=false
 StartupNotify=true
@@ -16,8 +16,8 @@ X-Flatpak-RenamedFrom=io.github.ulinaaron.rivet-files.desktop;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=rivet
+Exec=rivet-files
 
 [Desktop Action home]
 Name=Home Folder
-Exec=rivet --home
+Exec=rivet-files --home

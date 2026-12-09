@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copy pinned Ubuntu 22.04 keyboard libraries into DEST.
 #
-# winit dlopens these; they are not NEEDED entries on the rivet binary, so a
+# winit dlopens these; they are not NEEDED entries on the program, so a
 # bundler that only follows ldd misses them. The packages are jammy's, and the
 # newest GLIBC symbol among them is 2.33 (libxkbcommon 1.4), which still runs
 # on Ubuntu 22.04 (2.35) and Debian 12 (2.36).

@@ -8,7 +8,7 @@ One job builds the portable release tarball and the AppImage (glibc 2.31, same a
 
 | Job | Distros | What it checks |
 | --- | --- | --- |
-| Install | Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora latest, Arch latest | The runtime packages below, `install.sh`, `rivet --version` and `--help`, a GUI open under Xvfb that stays up for 10 seconds and writes a screenshot, `install.sh --uninstall` removes the binary, desktop entry and icons, then the same launch through the AppImage (`--appimage-extract-and-run` when FUSE is missing) |
+| Install | Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora latest, Arch latest | The runtime packages below, `install.sh`, `rivet-files --version` and `--help`, a GUI open under Xvfb that stays up for 10 seconds and writes a screenshot, `install.sh --uninstall` removes the binary, desktop entry and icons, then the same launch through the AppImage (`--appimage-extract-and-run` when FUSE is missing) |
 | X11 and Wayland | Ubuntu 24.04 | Xvfb with `WAYLAND_DISPLAY` unset, then Sway with `WLR_BACKENDS=headless` and a grim screenshot. `WINIT_UNIX_BACKEND` is set too; winit 0.30.13 actually chooses from `WAYLAND_DISPLAY` and `DISPLAY` |
 | Flatpak sockets | the runner | The manifest contains `--socket=wayland` and `--socket=fallback-x11` |
 | Flatpak under Xvfb | only if you check the box | Builds the Flatpak and opens it under Xvfb. Left off by default because it compiles inside the SDK |
@@ -61,4 +61,4 @@ docker run --rm --user root -v "$PWD:/src" -w /src debian:12 \
   sh -c 'utilities/lib/distro-launch.sh deps && utilities/lib/distro-launch.sh tarball dist/rivet-files-*-linux.tar.gz shots'
 ```
 
-Screenshots land in `shots/`. `install.sh --uninstall` (or `utilities/rivet-dev install --uninstall` from a checkout) removes `~/.local/bin/rivet`, the desktop entry, and the `rivet-files` icons.
+Screenshots land in `shots/`. `install.sh --uninstall` (or `utilities/rivet-dev install --uninstall` from a checkout) removes `~/.local/bin/rivet-files`, the desktop entry, and the `rivet-files` icons.

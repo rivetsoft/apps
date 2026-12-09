@@ -10,7 +10,7 @@ You need Rust 1.88 or newer. The repository is one Cargo workspace. Plain `cargo
 Rivet Files only, so name any other app with `-p`:
 
 ```sh
-cargo build --release                    # Rivet Files (the program is `rivet`)
+cargo build --release                    # Rivet Files (the program is `rivet-files`)
 cargo build --release -p rivet-shell     # or rivet-ftp, rivet-notes, rivet-edit, rivet-terminal, rivet-manager, rivet-snip, rivet-color
 cargo build --release --workspace        # everything
 ```

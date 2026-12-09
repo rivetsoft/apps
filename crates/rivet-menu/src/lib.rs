@@ -165,8 +165,8 @@ impl Placement {
 pub mod bar {
     /// The settings key: `show_menubar=true` or `false`.
     pub const KEY: &str = "show_menubar";
-    /// The programs whose bar is on when the key isn't set (Files is the `rivet` program).
-    pub const ON_BY_DEFAULT: &[&str] = &["rivet", "rivet-edit", "rivet-notes", "rivet-ftp"];
+    /// The programs whose bar is on when the key isn't set (Files is the `rivet-files` program).
+    pub const ON_BY_DEFAULT: &[&str] = &["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp"];
     /// The shortcut that shows and hides the bar.
     pub const SHORTCUT: &str = "Ctrl+M";
 
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn the_bar_is_on_by_default_in_four_apps() {
-        for p in ["rivet", "rivet-edit", "rivet-notes", "rivet-ftp"] {
+        for p in ["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp"] {
             assert!(bar::shown(None, p), "{p}");
             assert!(!bar::shown(Some("false"), p), "{p}");
             assert!(bar::shown(Some("maybe"), p), "{p}");

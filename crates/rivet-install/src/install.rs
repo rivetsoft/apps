@@ -263,7 +263,11 @@ fn install_from(
     let outcome = run_installer(&installer, &folder, &dir.join("install.log")).and_then(|()| {
         // The program that's there now should be the new one.
         match local::version_of(&bin) {
-            Some(v) if v == *want => Ok(v),
+            Some(v) if v == *want => {
+                // Rivet Files' old `rivet` goes now that `rivet-files` is in.
+                let _ = local::remove_old_program(e);
+                Ok(v)
+            }
             Some(v) => Err(format!(
                 "it installed, but the program says it's {v} rather than {want}"
             )),
@@ -723,11 +727,17 @@ pub struct Backup {
 impl Backup {
     pub fn take(e: &Entry, into: &Path) -> Result<Backup, String> {
         let bin = local::bin_home().join(&e.bin);
-        let existed = bin.is_file();
+        // Installed under the program's old name (Rivet Files' `rivet`), which the update takes away.
+        let old = local::old_program(e).filter(|_| !bin.is_file());
+        let existed = bin.is_file() || old.is_some();
         let mut files = local::app_files(e);
-        if existed {
-            files.insert(0, bin.clone());
+        if let Some(old) = &old {
+            files.extend(local::launchers(old));
         }
+        if let Some(program) = old.clone().or(bin.is_file().then(|| bin.clone())) {
+            files.insert(0, program);
+        }
+        files.dedup();
         std::fs::create_dir_all(into).map_err(|err| format!("couldn't keep a copy: {err}"))?;
         let mut saved = Vec::new();
         for (i, f) in files.into_iter().enumerate() {
@@ -742,7 +752,9 @@ impl Backup {
         }
         Ok(Backup {
             saved,
-            had: existed.then(|| local::version_of(&bin)).flatten(),
+            had: existed
+                .then(|| local::version_of(old.as_ref().unwrap_or(&bin)))
+                .flatten(),
             existed,
         })
     }

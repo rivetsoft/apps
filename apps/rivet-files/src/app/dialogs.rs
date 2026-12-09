@@ -1543,7 +1543,7 @@ impl RivetApp {
         }
         match link_result {
             Some(Ok(m)) => self.flash(&m),
-            Some(Err(e)) => self.message("Couldn't create the rivet command", &e),
+            Some(Err(e)) => self.message("Couldn't create the rivet-files command", &e),
             None => {}
         }
         if let Some(m) = system_msg {

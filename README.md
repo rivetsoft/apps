@@ -61,7 +61,7 @@ From the easiest way to the most hands-on:
    glibc 2.31, so Ubuntu 22.04, Debian 12 and newer are fine. Rivet Files' releases also carry a
    Flatpak bundle (not on Flathub yet). Every release is on the [releases page](https://rivetsoft.github.io/releases/).
 4. **From source.** With Rust 1.88 or newer, `cargo build --release -p rivet-notes` builds one
-   app (`-p rivet` for Rivet Files). [Development](docs/development.md) covers the rest.
+   app (`-p rivet-files` for Rivet Files). [Development](docs/development.md) covers the rest.
 
 Releases marked Alpha are pre-releases: early versions that may change, with what's missing
 listed in each app's README.
