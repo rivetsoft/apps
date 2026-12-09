@@ -158,7 +158,7 @@ pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, b
         ui.add_space(18.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-            if ui.add(egui::Button::new(CLOSE).corner_radius(r_button())).clicked() {
+            if primary(ui, CLOSE).clicked() {
                 closed = true;
             }
         });
@@ -263,7 +263,7 @@ mod tests {
     }
 
     /// One frame with the dialog open and `events` coming in. Gives its answer.
-    fn frame(ctx: &egui::Context, events: Vec<Event>, mut show: impl FnMut(&egui::Context) -> Option<Answer>) -> Option<Answer> {
+    fn frame<T>(ctx: &egui::Context, events: Vec<Event>, mut show: impl FnMut(&egui::Context) -> Option<T>) -> Option<T> {
         let mut out = None;
         let mut full = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| out = show(ui.ctx()));
         full.textures_delta.clear();

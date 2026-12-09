@@ -5,6 +5,7 @@
 use chrono::Datelike;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
+use rivet_look::glyphs::{self, Glyph};
 use rivet_look::theme::{r_md, r_sm, r_xs, status};
 use rivet_look::{fonts, palette};
 
@@ -113,7 +114,7 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
                         ui.painter().rect_filled(nr, r_sm(), v.widgets.hovered.weak_bg_fill);
                     }
                     let gr = Rect::from_center_size(Pos2::new(nr.left() + 13.0, nr.center().y), Vec2::splat(14.0));
-                    glyph(ui.painter(), gr, ty, weak, icons);
+                    type_icon(ui.painter(), gr, ty, weak, icons);
                     let text_r = Rect::from_min_max(Pos2::new(nr.left() + 28.0, nr.top()), Pos2::new(nr.right() - 4.0, nr.bottom()));
                     ui.painter().with_clip_rect(text_r).text(text_r.left_center(), Align2::LEFT_CENTER, &key, fonts::ui_font(13.0), palette::mix(weak, v.text_color(), 0.45));
                     let nresp = nresp.role(Role::Button, format!("Property {key}")).described(format!("{}. Opens its menu to change its type, rename or remove it", ty.label())).on_hover_text(format!("{key} · {}\nClick to change its type, rename or remove it", ty.label()));
@@ -177,7 +178,7 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
                 let t = d.new_type;
                 let (tr, tresp) = ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::click());
                 ui.painter().rect_filled(tr, r_sm(), if tresp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.extreme_bg_color });
-                glyph(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color(), icons);
+                type_icon(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color(), icons);
                 let tresp = tresp.role(Role::Button, format!("Type: {}", t.label())).on_hover_text(format!("Type: {} (click to change)", t.label()));
                 egui::Popup::menu(&tresp).show(|ui| {
                     ui.set_min_width(160.0);
@@ -270,7 +271,7 @@ fn type_item(ui: &mut egui::Ui, t: PropType, on: bool, icons: &PropIcons) -> egu
     let r = ui.add(egui::Button::selectable(on, format!("        {}", t.label())).min_size(Vec2::new(0.0, 24.0)));
     let g = Rect::from_center_size(Pos2::new(r.rect.left() + 16.0, r.rect.center().y), Vec2::splat(13.0));
     let col = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
-    glyph(ui.painter(), g, t, col, icons);
+    type_icon(ui.painter(), g, t, col, icons);
     r
 }
 
@@ -317,7 +318,7 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
             if cresp.hovered() {
                 ui.painter().rect_filled(cr, r_sm(), v.widgets.hovered.weak_bg_fill);
             }
-            glyph(ui.painter(), Rect::from_center_size(cr.center(), Vec2::splat(13.0)), PropType::Date, if cresp.hovered() { v.text_color() } else { weak }, icons);
+            type_icon(ui.painter(), Rect::from_center_size(cr.center(), Vec2::splat(13.0)), PropType::Date, if cresp.hovered() { v.text_color() } else { weak }, icons);
             let cresp = cresp.role(Role::Button, "Pick a Date").on_hover_text("Pick a date");
             egui::Popup::menu(&cresp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                 if let Some(day) = calendar(ui, t) {
@@ -486,9 +487,8 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
     out
 }
 
-/// A small drawn icon for a property type.
-fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) { // check-app: allow (property types: rivet_look::glyphs has no text, number, date or list glyphs)
-    let s = Stroke::new(1.3, col);
+/// A property type's icon: Rivet's glyph for it, or the icon theme's tag and link.
+fn type_icon(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) {
     let tex = |p: &egui::Painter, tex: &Option<egui::TextureHandle>, fallback: &str| match tex {
         Some(tx) => rivet_look::theme::paint_tex(p, tx, r, col),
         None => {
@@ -496,32 +496,11 @@ fn glyph(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcon
         }
     };
     match t {
-        PropType::Text => {
-            p.text(r.center() + Vec2::new(0.0, 0.5), Align2::CENTER_CENTER, "Aa", fonts::ui_font(10.5), col);
-        }
-        PropType::Number => {
-            p.text(r.center() + Vec2::new(0.0, 0.5), Align2::CENTER_CENTER, "12", fonts::ui_font(10.5), col);
-        }
-        PropType::Checkbox => {
-            let b = r.shrink(1.5);
-            p.rect_stroke(b, rivet_look::theme::r_xs(), s, egui::StrokeKind::Inside);
-            p.line(vec![b.left_center() + Vec2::new(2.5, 0.0), b.center_bottom() + Vec2::new(-1.0, -3.0), b.right_top() + Vec2::new(-2.5, 3.0)], s);
-        }
-        PropType::Date => {
-            let b = Rect::from_min_max(r.min + Vec2::new(1.0, 2.5), r.max - Vec2::new(1.0, 0.5));
-            p.rect_stroke(b, rivet_look::theme::r_xs(), s, egui::StrokeKind::Inside);
-            p.line_segment([Pos2::new(b.left(), b.top() + 3.5), Pos2::new(b.right(), b.top() + 3.5)], s);
-            for x in [b.left() + 3.5, b.right() - 3.5] {
-                p.line_segment([Pos2::new(x, r.top() + 0.5), Pos2::new(x, b.top() + 1.5)], s);
-            }
-        }
-        PropType::List => {
-            for k in 0..3 {
-                let y = r.top() + 3.5 + k as f32 * 3.5;
-                p.circle_filled(Pos2::new(r.left() + 2.5, y), 1.1, col);
-                p.line_segment([Pos2::new(r.left() + 5.5, y), Pos2::new(r.right() - 1.0, y)], s);
-            }
-        }
+        PropType::Text => glyphs::paint(p, r, Glyph::Text, col),
+        PropType::Number => glyphs::paint(p, r, Glyph::Number, col),
+        PropType::Checkbox => glyphs::paint(p, r, Glyph::CheckBox, col),
+        PropType::Date => glyphs::paint(p, r, Glyph::Calendar, col),
+        PropType::List => glyphs::paint(p, r, Glyph::List, col),
         PropType::Tags => tex(p, &icons.tag, "#"),
         PropType::Link => tex(p, &icons.link, "↗"),
         PropType::Raw => {

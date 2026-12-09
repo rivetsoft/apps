@@ -2,7 +2,7 @@
 //! replace, case), set it up, and see every new name before anything changes.
 
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Id, Key, Vec2};
+use eframe::egui::{self, Key, Vec2};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -62,8 +62,7 @@ impl RivetApp {
         let mut ok = false;
         let mut cancel = false;
 
-        let frame = rivet_look::dialog::frame(ctx);
-        let r = egui::Modal::new(Id::unique("bulk-rename")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "bulk-rename", |ui| {
             ui.set_width(760.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();

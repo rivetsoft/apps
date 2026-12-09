@@ -96,11 +96,6 @@ fn dropped() -> Vec<String> {
     keys
 }
 
-/// The key of a `key=value` line.
-fn key_of(line: &str) -> Option<&str> {
-    line.find('=').map(|i| line[..i].trim())
-}
-
 pub fn path() -> PathBuf {
     rivet_xdg::places::config_home().join("riveting/settings")
 }
@@ -204,27 +199,26 @@ impl Settings {
         s.profile.call_me = f.text_or("call_me", &s.profile.call_me);
         s.profile.color = color(f.get("color")).unwrap_or(s.profile.color);
         // The first builds kept the room, its Rivets, lines and cards in this file, one line each.
+        old.room = f.all("room").last().map(str::to_string);
+        for v in f.all("rivet") {
+            if let Some((r, lead)) = parse_rivet(v) {
+                if lead {
+                    old.lead = Some(r.id.clone());
+                }
+                s.desk.rivets.push(r);
+            }
+        }
+        old.lines.extend(f.all("line").filter_map(parse_line));
+        old.tasks.extend(f.all("task").filter_map(parse_task));
+        // Lines this build doesn't read, comments too, are written back as they were.
         for line in text.lines() {
-            let rest = |key: &str| line.strip_prefix(key).map(str::trim);
-            let known = if let Some(v) = rest("room=") {
-                old.room = Some(v.to_string());
-                true
-            } else if let Some(v) = rest("rivet=") {
-                parse_rivet(v)
-                    .map(|(r, lead)| {
-                        if lead {
-                            old.lead = Some(r.id.clone());
-                        }
-                        s.desk.rivets.push(r)
-                    })
-                    .is_some()
-            } else if let Some(v) = rest("line=") {
-                parse_line(v).map(|l| old.lines.push(l)).is_some()
-            } else if let Some(v) = rest("task=") {
-                parse_task(v).map(|t| old.tasks.push(t)).is_some()
-            } else {
-                key_of(line).is_some_and(|k| KEYS.contains(&k) || model_keys.iter().any(|m| m == k))
-            };
+            let known = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())).is_some_and(|(k, v)| match k {
+                "room" => true,
+                "rivet" => parse_rivet(v).is_some(),
+                "line" => parse_line(v).is_some(),
+                "task" => parse_task(v).is_some(),
+                _ => KEYS.contains(&k) || model_keys.iter().any(|m| m == k),
+            });
             if !known && !line.trim().is_empty() {
                 s.other.push(line.to_string());
             }

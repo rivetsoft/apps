@@ -78,7 +78,7 @@ FIX = {
     "readme": "add README.md: the app's name, one line on what it does, its screenshot, how to build it",
     "copy": "follow .claude/skills/rivet-copy: no !, no simply/just/easily/please/we, sentence case for labels",
     "long": "one short sentence; move the rest to docs/guide-backlog.md",
-    "own-dialog": "ask with rivet_look::dialog::confirm or ask (Question::danger for a delete or discard); a dialog the app lays out itself goes in dialog::frame",
+    "own-dialog": "ask with rivet_look::dialog::confirm, choose (three answers) or ask (Question::danger for a delete or discard); dialog::info for a sheet with one Close; a dialog the app lays out itself is dialog::modal",
     "own-search": "use rivet_look::search::SearchBox for every search and filter field",
     "own-drop": "take dropped files with rivet_kit::wldrop::show(ctx, area, title, hint), which works on Wayland and draws the one drop highlight",
     "own-spinner": "use rivet_look::widgets::spinner(ui) inline, or widgets::page_spinner(ui) for a page",

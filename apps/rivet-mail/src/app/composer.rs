@@ -557,13 +557,13 @@ impl MailApp {
             if left > 0.0 {
                 let secs = left.ceil() as u32;
                 let text = format!("Sending to {} in {secs} second{}.", who_to(&o.draft), if secs == 1 { "" } else { "s" });
-                if self.lines.lines().any(|n| n.who == super::status::sending_key(&who)) {
+                if self.lines.lines().any(|n| n.who == who && n.slot == super::status::SENDING) {
                     self.say(&who, Level::Working, text, "", Fix::Undo);
                 }
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64((left - left.floor()).max(0.05)));
                 continue;
             }
-            self.lines.clear(&super::status::sending_key(&who));
+            self.lines.clear_slot(&who, super::status::SENDING);
             let o = &mut self.outgoing[k];
             o.handed = true;
             let (acct, id, to, bytes) = (o.acct, o.id.clone(), o.to.clone(), o.bytes.clone());

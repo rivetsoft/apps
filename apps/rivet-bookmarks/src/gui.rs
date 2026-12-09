@@ -80,6 +80,8 @@ enum Removal {
 pub struct BookmarksApp {
     pub(crate) look: LiveLook,
     shot: Option<rivet_kit::Shot>,
+    /// The Wayland drop worker is started (it needs the window, so the first frame starts it).
+    drops: bool,
     pub(crate) book: Book,
     book_seen: Option<SystemTime>,
     pub(crate) s: Settings,
@@ -154,6 +156,7 @@ impl BookmarksApp {
         let mut app = BookmarksApp {
             look: LiveLook::new(),
             shot,
+            drops: false,
             book,
             book_seen,
             s,
@@ -364,6 +367,14 @@ impl BookmarksApp {
         }
         let group = group.min(self.book.groups.len() - 1);
         self.editor = Some(Editor { at: None, group, share: None, link: Link::default(), tags: String::new(), focus: true, problem: String::new() });
+    }
+
+    /// A link dragged in from a browser: the new bookmark's editor, with its address filled in.
+    fn dropped_link(&mut self, url: String) {
+        self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
+        if let Some(e) = self.editor.as_mut() {
+            e.link.url = url;
+        }
     }
 
     fn edit_link(&mut self, at: (usize, usize)) {
@@ -1315,6 +1326,10 @@ impl eframe::App for BookmarksApp {
         self.look.set_style(self.s.style);
         self.look.frame(&ctx, &self.s.choice(), self.live());
         self.chooser.watch(frame);
+        if self.live() && !self.drops {
+            self.drops = true;
+            rivet_kit::wldrop::start_for(frame, &ctx);
+        }
         self.picked(&ctx);
         self.reload_if_changed();
         if self.live() {
@@ -1348,6 +1363,9 @@ impl eframe::App for BookmarksApp {
         ui.visuals_mut().widgets.noninteractive.bg_stroke = line;
         self.status(ui);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).inner_margin(egui::Margin { left: 16, right: 12, top: 10, bottom: 8 })).show(ui, |ui| self.page(ui, &ctx));
+        if let Some(url) = rivet_kit::wldrop::show_links(&ctx, ctx.content_rect(), "Drop to add a bookmark", "").links.into_iter().next() {
+            self.dropped_link(url);
+        }
         self.editor_window(&ctx);
         self.group_window(&ctx);
         self.confirm_window(&ctx);

@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
-use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::dialog::{self, Question};
 use rivet_look::glyphs::{self, Glyph};
 use rivet_look::icons::IconTheme;
 use rivet_look::live::{Choice, LiveLook};
@@ -1101,8 +1101,12 @@ impl ViewApp {
                 return;
             }
         };
-        let q = Question::new("Save the turned picture?", "Save Turned").line(&body).no("Leave As It Was");
-        let answer = dialog::confirm(ctx, "rivet-longshot-save", &q).map(|a| Some(a == Answer::Yes));
+        let q = Question::new("Save the turned picture?", "Save Turned").line(&body);
+        let answer = dialog::choose(ctx, "rivet-longshot-save", &q, "Leave As It Was").map(|c| match c {
+            dialog::Choice::Yes => Some(true),
+            dialog::Choice::Lose => Some(false),
+            dialog::Choice::Keep => None,
+        });
         let Some(answer) = answer else { return };
         self.ask = None;
         match answer {

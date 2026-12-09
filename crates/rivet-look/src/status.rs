@@ -18,9 +18,10 @@ pub const UNDO: &str = "Undo";
 const TOAST_WIDTH: f32 = 520.0;
 
 /// What a line is: under way, finished, or a problem that stays until it's fixed or dismissed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mark {
     Working,
+    #[default]
     Done,
     Problem,
 }
@@ -37,12 +38,6 @@ pub struct Line {
     pub detail: String,
     pub fix: String,
     pub slot: String,
-}
-
-impl Default for Mark {
-    fn default() -> Mark {
-        Mark::Done
-    }
 }
 
 impl Line {
@@ -226,9 +221,10 @@ impl Lines {
         self.said.push((line, now));
     }
 
-    /// Take down the work under way about `who`, once it has ended without a line of its own.
+    /// Take down the work under way about `who` (in no slot of its own), once it has ended
+    /// without a line of its own.
     pub fn done_working(&mut self, who: &str) {
-        self.said.retain(|(l, _)| l.who != who || l.mark != Mark::Working);
+        self.said.retain(|(l, _)| l.who != who || !l.slot.is_empty() || l.mark != Mark::Working);
     }
 
     /// Take down every line about `who`.

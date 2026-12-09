@@ -1,0 +1,1 @@
+- **Open in Browser** says what it does again when you hover over it in a message's menu.

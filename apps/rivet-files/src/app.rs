@@ -321,7 +321,8 @@ pub struct RivetApp {
     mounts: Vec<Mount>,
     trash_empty: bool,
     places_checked: Instant,
-    status_msg: Option<(String, Instant)>,
+    /// Messages: in the status bar, or floating over the window without one.
+    lines: rivet_look::status::Lines,
     pending: Vec<Action>,
     screenshot: Option<PathBuf>,
     frames: u32,
@@ -616,7 +617,7 @@ impl RivetApp {
             demo_dir: demo,
             trash_empty: places::trash_is_empty(),
             places_checked: Instant::now(),
-            status_msg: None,
+            lines: rivet_look::status::Lines::new(),
             pending: Vec::new(),
             screenshot,
             frames: 0,
@@ -718,6 +719,7 @@ impl RivetApp {
             Ok("about") => app.open_about(),
             Ok("shortcuts") => app.open_keyboard(),
             Ok("connect") => app.open_connect_dialog(),
+            Ok("undo") => app.lines.post(rivet_look::status::Line::undo("Moved 3 items to the Trash.")),
             Ok("compress") => {
                 let sel = app.tab().selected_paths();
                 app.pending.push(Action::Compress(sel));
@@ -1224,7 +1226,7 @@ impl RivetApp {
     }
 
     fn flash(&mut self, msg: &str) {
-        self.status_msg = Some((msg.to_string(), Instant::now()));
+        self.lines.post(rivet_look::status::Line::done(msg));
     }
 
     fn message(&mut self, title: &str, body: &str) {
@@ -1760,6 +1762,7 @@ impl RivetApp {
         let mut changed = false;
         let mut created: Vec<PathBuf> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
+        let mut undoable: Vec<String> = Vec::new();
         let history = &mut self.history;
         self.ops.retain(|op| {
             if op.finished.load(Ordering::Acquire) {
@@ -1767,6 +1770,12 @@ impl RivetApp {
                 if op.kind == OpKind::EmptyTrash {
                     history.forget_trash();
                 } else if let Some(step) = crate::undo::Step::from_op(op.kind, op.done.lock().unwrap_or_else(|e| e.into_inner()).clone()) {
+                    // An undo or redo says so itself; anything else can be taken back from its message.
+                    if op.role == 0
+                        && let Some(words) = step.done()
+                    {
+                        undoable.push(words);
+                    }
                     history.record_role(step, op.role);
                 }
                 created.extend(op.created.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
@@ -1776,6 +1785,9 @@ impl RivetApp {
                 true
             }
         });
+        for words in undoable {
+            self.lines.say(ctx, rivet_look::status::Line::undo(words));
+        }
         if !self.ops.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1822,19 +1834,9 @@ impl RivetApp {
         watched.push(places::trash_dir().join("files"));
         watched.extend(self.color_watch.files().iter().cloned());
         self.watch.set_paths(watched);
-        // A status message goes after rivet_look::status::DONE_FOR, as in every app; wake up for
-        // that only while one is shown. With no status bar it floats over the window as a toast.
-        if let Some((m, t)) = &self.status_msg {
-            let lasts = std::time::Duration::from_secs_f64(rivet_look::status::DONE_FOR);
-            let shown = t.elapsed();
-            if shown >= lasts {
-                self.status_msg = None;
-            } else {
-                ctx.request_repaint_after(lasts - shown + std::time::Duration::from_millis(20));
-                if (!self.s.show_statusbar || self.s.zen) && rivet_look::status::toast(ctx, "files-flash", &[rivet_look::status::Line::done(m.clone())]).is_some() {
-                    self.status_msg = None;
-                }
-            }
+        // With no status bar, messages float over the window as a toast.
+        if (!self.s.show_statusbar || self.s.zen) && self.lines.toast(ctx, "files-flash").is_some_and(|l| l.fix == rivet_look::status::UNDO) {
+            self.pending.push(Action::Undo);
         }
         // Files dropped from other applications (X11, and Wayland through rivet_kit::wldrop):
         // copy into the current folder.

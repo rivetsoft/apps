@@ -1,0 +1,1 @@
+- **Properties** and **the password for a locked PDF** open in the same dialogs as the other apps. Properties closes with Return or Esc.

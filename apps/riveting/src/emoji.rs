@@ -214,7 +214,7 @@ impl ColorPainter for Canvas<'_> {
         self.transforms.pop();
     }
 
-    fn push_clip_glyph(&mut self, glyph_id: GlyphId /* check-app: allow skrifa's ColorPainter trait method, not an icon */) {
+    fn push_clip_glyph(&mut self, glyph_id: GlyphId) {
         let mut pen = Pen(ts::PathBuilder::new());
         let path = self.font.outline_glyphs().get(glyph_id).and_then(|g| g.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen).ok()).and_then(|_| pen.0.finish());
         self.clip(path);

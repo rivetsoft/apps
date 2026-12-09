@@ -1,0 +1,1 @@
+- **"Save changes?"** asks in the same dialog as the other apps: Save, Don't Save in red, and Cancel (also Esc) to keep editing.

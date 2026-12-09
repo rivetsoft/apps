@@ -984,6 +984,10 @@ impl RivetApp {
                                 if ui.small_button("Cancel").clicked() {
                                     op.cancel.store(true, Ordering::Relaxed);
                                 }
+                            } else if !self.lines.is_empty() {
+                                if self.lines.bar(ui).is_some_and(|l| l.fix == rivet_look::status::UNDO) {
+                                    self.pending.push(Action::Undo);
+                                }
                             } else {
                                 ui.centered_and_justified(|ui| {
                                     ui.label(text);
@@ -1065,9 +1069,6 @@ impl RivetApp {
     }
 
     fn status_text(&self) -> String {
-        if let Some((m, _)) = &self.status_msg {
-            return m.clone();
-        }
         let t = self.tab();
         if t.searching {
             return format!("Searching… {} found", t.visible.len());

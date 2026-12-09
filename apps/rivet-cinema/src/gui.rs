@@ -126,6 +126,9 @@ pub struct PlayApp {
     /// When the pointer last moved or a key was pressed (egui's clock).
     active_at: f64,
     over_controls: bool,
+    /// How far above the window's bottom the playing controls reach this frame (0: hidden), so
+    /// a toast floats over them.
+    controls_reach: f32,
     /// What just happened, as a toast.
     lines: Lines,
     /// Wayland drops are being taken.
@@ -293,6 +296,7 @@ impl PlayApp {
             on_top: false,
             active_at: 0.0,
             over_controls: false,
+            controls_reach: 0.0,
             lines: Lines::new(),
             drops: false,
             tx,
@@ -1388,9 +1392,7 @@ impl PlayApp {
         }
         let v = ctx.global_style().visuals.clone();
         let w = (rect.width() - 32.0).clamp(300.0, 1000.0);
-        // The controls stand clear of a toast, which floats along the bottom too.
-        let lift = if self.lines.is_empty() { 0.0 } else { ctx.memory(|m| m.area_rect(egui::Id::unique(("rivet-toast", "cinema")))).map_or(0.0, |r| r.height() + 8.0) };
-        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0 - lift)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
+        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
             boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()), &v).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
                 ui.set_width(w - 28.0);
                 self.seek_row(ui, accent);
@@ -1398,6 +1400,7 @@ impl PlayApp {
             });
         });
         self.over_controls = ctx.pointer_hover_pos().is_some_and(|p| bar.response.rect.contains(p));
+        self.controls_reach = ctx.content_rect().bottom() - bar.response.rect.top();
         // In fullscreen, what is playing, along the top.
         if self.fullscreen() {
             let title = self.now().title;
@@ -1672,11 +1675,8 @@ impl PlayApp {
             self.show_info = false;
             return;
         };
-        let mut open = true;
         let weak = ctx.global_style().visuals.weak_text_color();
-        let id = egui::Id::unique("rivet-cinema-details");
-        egui::Window::new("Details").id(id).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).frame(rivet_look::windows::frame(ctx, id).inner_margin(18)).show(ctx, |ui| {
-            ui.set_width(440.0);
+        let closed = rivet_look::dialog::info(ctx, "rivet-cinema-details", "Details", |ui| {
             egui::Grid::new("details").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 let mut row = |k: &str, v: String| {
                     ui.label(egui::RichText::new(k).color(weak));
@@ -1715,7 +1715,7 @@ impl PlayApp {
                 }
             });
         });
-        if !open {
+        if closed {
             self.show_info = false;
         }
     }
@@ -1833,7 +1833,10 @@ impl eframe::App for PlayApp {
         if self.on_top && live {
             self.on_top_window(&ctx);
         }
-        self.lines.toast(&ctx, "cinema");
+        // A toast floats over the playing controls when they're up, else along the bottom.
+        let lift = if self.controls_reach > 0.0 { self.controls_reach + 8.0 } else { 24.0 };
+        self.controls_reach = 0.0;
+        self.lines.toast_at(&ctx, "cinema", Align2::CENTER_BOTTOM, Vec2::new(0.0, -lift));
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }

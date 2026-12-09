@@ -44,8 +44,7 @@ impl RivetApp {
         let Dialog::Compress { paths, name, format, focus } = &mut self.dialog else { return true };
         let mut ok = false;
         let mut cancel = false;
-        let frame = rivet_look::dialog::frame(ctx);
-        let r = egui::Modal::new(Id::unique("compress")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "compress", |ui| {
             ui.set_width(420.0);
             let v = ui.visuals().clone();
             ui.label(egui::RichText::new("Compress").heading());
@@ -157,8 +156,7 @@ impl RivetApp {
         match &mut self.dialog {
             Dialog::None => {}
             Dialog::Rename { path, text, focus } => {
-                let frame = rivet_look::dialog::frame(ctx);
-                let r = egui::Modal::new(Id::unique("rename")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+                let r = rivet_look::dialog::modal(ctx, "rename", |ui| {
                     ui.set_width(380.0);
                     ui.heading("Rename");
                     ui.add_space(12.0);
@@ -215,7 +213,6 @@ impl RivetApp {
                 }
             }
             Dialog::NewItem { folder, text, focus, template } => {
-                let frame = rivet_look::dialog::frame(ctx);
                 // What's wrong with the name, checked as you type (None = fine to create).
                 let name = text.trim().to_string();
                 let problem: Option<String> = if name.is_empty() {
@@ -229,7 +226,7 @@ impl RivetApp {
                 } else {
                     None
                 };
-                let r = egui::Modal::new(Id::unique("newitem")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+                let r = rivet_look::dialog::modal(ctx, "newitem", |ui| {
                     ui.set_width(400.0);
                     let v = ui.visuals().clone();
                     // Icon, title, and where it goes.
@@ -373,16 +370,10 @@ impl RivetApp {
                 }
             }
             Dialog::Message(title, body) => {
-                let enter = rivet_look::widgets::return_default(ctx);
-                let r = egui::Modal::new(Id::unique("msg")).frame(rivet_look::dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a notice with one button, in dialog::frame)
-                    ui.set_max_width(rivet_look::dialog::WIDTH);
-                    ui.label(egui::RichText::new(title.as_str()).heading().color(ui.visuals().strong_text_color()));
-                    ui.add_space(4.0);
+                let shown = rivet_look::dialog::info(ctx, "msg", title, |ui| {
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| ui.label(egui::RichText::new(body.as_str()).color(ui.visuals().weak_text_color())));
-                    ui.add_space(18.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_look::widgets::primary_button(ui, "Close").clicked()).inner
                 });
-                if r.inner || enter || r.should_close() {
+                if shown {
                     close = true;
                 }
             }
@@ -443,9 +434,8 @@ impl RivetApp {
         let (allow_trash, permanent_default) = (d.allow_trash, d.permanent_default);
 
         let mut choice: Option<bool> = None; // Some(true) = permanently, Some(false) = trash
-        let frame = rivet_look::dialog::frame(ctx);
         let enter = rivet_look::widgets::return_default(ctx);
-        let r = egui::Modal::new(Id::unique("confirmdel")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame: icons, the list and three choices)
+        let r = rivet_look::dialog::modal(ctx, "confirmdel", |ui| {
             ui.set_width(440.0);
             let v = ui.visuals().clone();
             ui.horizontal(|ui| {
@@ -594,8 +584,7 @@ impl RivetApp {
         let Dialog::OpenWith { show_all, filter, chosen, remember, focus, .. } = &mut self.dialog else { return true };
         let mut launch_now = false;
         let mut cancel = false;
-        let frame = rivet_look::dialog::frame(ctx);
-        let r = egui::Modal::new(Id::unique("openwith")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "openwith", |ui| {
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             // ---- header: the file and its type

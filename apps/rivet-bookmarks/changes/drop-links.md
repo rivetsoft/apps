@@ -1,0 +1,1 @@
+- **Drop a link to add it.** Drag a link from a browser onto the window to open a new bookmark with its address filled in.
