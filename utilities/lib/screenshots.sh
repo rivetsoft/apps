@@ -104,7 +104,7 @@ RIVET_ICON_THEME=Papirus RIVET_ZEN=1 RIVET_SPOTLIGHT=p \
     "$BIN" "$H" --screenshot "$OUT/quick-open-wide.png"
 # The file picker answering another app's Save request.
 RIVET_ICON_THEME=Papirus RIVET_PICK_REQUEST="mode=save\\ntitle=Save As\\napp=org.mozilla.firefox\\nname=quarterly-report.pdf\\nfolder=$H/Documents\\nfilter=PDF documents\\tglob:*.pdf\\nfilter=All files\\tglob:*" \
-    "$BIN" --pick --screenshot "$OUT/file-picker-wide.png" </dev/null
+    "$BIN" --pick --screenshot "$OUT/file-picker-wide.png" </dev/null || [ -f "$OUT/file-picker-wide.png" ] # a picker closed without a choice exits 1
 
 # Terminal mode on a code file (needs a Nerd Font installed for the glyph icons).
 RIVET_TERMINAL=1 RIVET_PEEK=1 RIVET_SELECT=4 \
