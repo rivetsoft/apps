@@ -4097,6 +4097,7 @@ dependencies = [
  "rivet-look",
  "rivet-marks",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4126,6 +4127,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4224,6 +4226,7 @@ dependencies = [
 name = "rivet-computer"
 version = "0.1.0"
 dependencies = [
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4286,6 +4289,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
  "streaming-iterator",
@@ -4342,6 +4346,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
  "skrifa",
@@ -4384,6 +4389,7 @@ name = "rivet-install"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
  "zbus",
@@ -4459,6 +4465,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "rivet-mem",
+ "rivet-tools",
  "rivet-xdg",
  "skrifa",
  "wayland-backend",
@@ -4506,6 +4513,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "zbus",
 ]
@@ -4570,6 +4578,7 @@ dependencies = [
  "rivet-menu",
  "rivet-merge",
  "rivet-team",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4678,6 +4687,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-tools"
+version = "0.1.0"
+dependencies = [
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-transcribe"
 version = "0.1.0"
 dependencies = [
@@ -4720,6 +4737,7 @@ dependencies = [
  "libc",
  "ratatui",
  "rivet-install",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
 ]

@@ -1494,6 +1494,7 @@ impl RivetApp {
                         });
                     });
                 }
+                PrefsTab::Tools => changed |= prefs::tools(ui, "Rivet Files", "files", &crate::mcp::tools(), &mut self.s.ai),
                 PrefsTab::Keyboard => super::keymap::keyboard_page(ui, self.s.vim_keys),
                 PrefsTab::About => {
                     prefs::about(ui, about_icon.as_ref(), "Rivet Files", env!("CARGO_PKG_VERSION"), "Organize and open your files.");

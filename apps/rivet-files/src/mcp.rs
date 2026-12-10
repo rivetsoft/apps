@@ -7,18 +7,15 @@
 //! trash, and opening a file uses the apps and launching the window uses. A relative path is
 //! from the home folder.
 
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use rivet_tools::{App, Tool, answer, refused};
 use serde_json::{Value, json};
 
 use crate::fsops::{self, OpKind, Progress};
 use crate::launch;
 use crate::mime::MimeDb;
 use crate::model::Entry;
-
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "Tools for Rivet Files, the file manager: list a folder, move, copy and trash files and folders, and open a file with an app. Paths can be absolute, start with ~, or be relative to the home folder. trash moves things to the trash, where the person can restore them; nothing here deletes for good.";
 
@@ -51,59 +48,51 @@ fn text<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
     args.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 
-fn tools() -> Value {
+/// The tools, as Preferences lists them and the tool server serves them.
+pub fn tools() -> Vec<Tool> {
     let path = |what: &str| json!({ "type": "string", "description": format!("{what}: absolute, starting with ~, or relative to the home folder") });
-    json!([
-        {
-            "name": "list",
-            "title": "List a folder",
-            "description": "What is in a folder, folders first: each entry's name, kind (folder, file or link), size in bytes, when it last changed and its file type.",
-            "inputSchema": {
+    vec![
+        Tool::reads(
+            "list",
+            "List a folder",
+            "What is in a folder, folders first: each entry's name, kind (folder, file or link), size in bytes, when it last changed and its file type.",
+            json!({
                 "type": "object",
                 "properties": {
                     "path": path("The folder, the home folder when left out"),
                     "hidden": { "type": "boolean", "description": "Include hidden entries (names starting with a dot)", "default": false },
                 },
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "move",
-            "title": "Move or rename",
-            "description": "Move a file or folder into another folder, or to a new path, which renames it. Nothing that is already at the new path is replaced.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::changes(
+            "move",
+            "Move or rename",
+            "Move a file or folder into another folder, or to a new path, which renames it. Nothing that is already at the new path is replaced.",
+            json!({
                 "type": "object",
                 "properties": { "from": path("What to move"), "to": path("A folder to move it into, or its new path") },
                 "required": ["from", "to"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
-        },
-        {
-            "name": "copy",
-            "title": "Copy",
-            "description": "Copy a file, or a folder with everything in it, into another folder or to a new path. Nothing that is already at the new path is replaced.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::changes(
+            "copy",
+            "Copy",
+            "Copy a file, or a folder with everything in it, into another folder or to a new path. Nothing that is already at the new path is replaced.",
+            json!({
                 "type": "object",
                 "properties": { "from": path("What to copy"), "to": path("A folder to copy it into, or the copy's path") },
                 "required": ["from", "to"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
-        },
-        {
-            "name": "trash",
-            "title": "Move to the trash",
-            "description": "Move a file or folder to the trash, where the person can restore it from Rivet Files or another file manager.",
-            "inputSchema": { "type": "object", "properties": { "path": path("What to trash") }, "required": ["path"], "additionalProperties": false },
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false },
-        },
-        {
-            "name": "open_with",
-            "title": "Open with an app",
-            "description": "Without app: the apps that can open a file, the default one first, with their ids. With app: open the file in that app's window. Opening needs a display; without one it fails and says so.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::destroys("trash", "Move to the trash", "Move a file or folder to the trash, where the person can restore it from Rivet Files or another file manager.", json!({ "type": "object", "properties": { "path": path("What to trash") }, "required": ["path"], "additionalProperties": false })),
+        Tool::changes(
+            "open_with",
+            "Open with an app",
+            "Without app: the apps that can open a file, the default one first, with their ids. With app: open the file in that app's window. Opening needs a display; without one it fails and says so.",
+            json!({
                 "type": "object",
                 "properties": {
                     "path": path("The file or folder"),
@@ -111,19 +100,10 @@ fn tools() -> Value {
                 },
                 "required": ["path"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
-        },
-    ])
-}
-
-/// A tool's answer: text for the assistant, the same as data, and whether it failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
+            }),
+        )
+        .open_world(),
+    ]
 }
 
 /// A file or folder that must be there, or the words saying it isn't.
@@ -178,7 +158,7 @@ fn list(ctx: &Ctx, args: &Value) -> Value {
     } else if total > LIMIT {
         lines.push(format!("…and {} more.", total - LIMIT));
     }
-    answer(lines.join("\n"), json!({ "folder": dir.display().to_string(), "entries": shown, "total": total }), false)
+    answer(lines.join("\n"), json!({ "folder": dir.display().to_string(), "entries": shown, "total": total }))
 }
 
 /// Where a move or copy lands: inside `to` when it's a folder, else at `to` itself, never over
@@ -215,7 +195,7 @@ fn move_or_copy(ctx: &Ctx, args: &Value, copy: bool) -> Value {
         return refused(format!("{} couldn't be {} to {} ({e}). Check that this user can change both folders.", from.display(), if copy { "copied" } else { "moved" }, dest.display()));
     }
     let text = format!("{} {} to {}.", if copy { "Copied" } else { "Moved" }, from.display(), dest.display());
-    answer(text, json!({ "from": from.display().to_string(), "to": dest.display().to_string() }), false)
+    answer(text, json!({ "from": from.display().to_string(), "to": dest.display().to_string() }))
 }
 
 fn trash(ctx: &Ctx, args: &Value) -> Value {
@@ -224,7 +204,7 @@ fn trash(ctx: &Ctx, args: &Value) -> Value {
         Err(e) => return e,
     };
     match fsops::trash(&path) {
-        Ok(t) => answer(format!("Moved {} to the trash. The person can restore it from there.", path.display()), json!({ "path": path.display().to_string(), "in_trash": t.display().to_string() }), false),
+        Ok(t) => answer(format!("Moved {} to the trash. The person can restore it from there.", path.display()), json!({ "path": path.display().to_string(), "in_trash": t.display().to_string() })),
         Err(e) => refused(format!("{} couldn't be moved to the trash ({e}). Check that this user can change the folder it's in.", path.display())),
     }
 }
@@ -248,18 +228,18 @@ fn open_with(ctx: &Ctx, args: &Value) -> Value {
         } else {
             lines.insert(0, format!("Apps that open {} ({mime}):", path.display()));
         }
-        return answer(lines.join("\n"), json!({ "path": path.display().to_string(), "type": mime, "apps": list }), false);
+        return answer(lines.join("\n"), json!({ "path": path.display().to_string(), "type": mime, "apps": list }));
     };
     let id = if asked.ends_with(".desktop") { asked.trim().to_string() } else { format!("{}.desktop", asked.trim()) };
     let Some(app) = apps.iter().find(|a| a.id == id) else {
-        return refused(format!("There's no app {id} here. Call open_with without app to see the apps that can open this file."));
+        return refused(format!("There's no app {id} here. Call files_open_with without app to see the apps that can open this file."));
     };
     if !ctx.display {
         return refused(format!("There's no display here, so {} can't open a window. Read or change the file with other tools instead.", app.name));
     }
     match launch::launch_app(app, std::slice::from_ref(&path)) {
-        Ok(()) => answer(format!("Opened {} in {}.", path.display(), app.name), json!({ "path": path.display().to_string(), "app": app.id, "opened": true }), false),
-        Err(e) => refused(format!("{} couldn't be started ({e}). Try another app from open_with's list.", app.name)),
+        Ok(()) => answer(format!("Opened {} in {}.", path.display(), app.name), json!({ "path": path.display().to_string(), "app": app.id, "opened": true })),
+        Err(e) => refused(format!("{} couldn't be started ({e}). Try another app from files_open_with's list.", app.name)),
     }
 }
 
@@ -274,69 +254,14 @@ fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(ctx: &Ctx, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() { None } else { reply(Err((-32600, "not a JSON-RPC request".into()))) };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-            let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivet-files", "title": "Rivet Files", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
-        }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(ctx, name, &args)
-        }
-        other => Err((-32601, format!("no method {other}"))),
-    })
-}
-
-/// Answers messages from `input` on `out` until the input closes.
-pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
-    for line in input.lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(ctx, &Value::Object(m)),
-            Ok(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } })),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+/// The app's tools with the code that runs them, as `rivet-files mcp` serves them.
+pub fn app(ctx: &Ctx) -> App<'_> {
+    App::new("files", "rivet-files", "Rivet Files", env!("CARGO_PKG_VERSION"), INSTRUCTIONS, tools(), move |name, args| call(ctx, name, args).unwrap_or_else(|(_, e)| refused(e)))
 }
 
 pub fn serve() {
     let ctx = Ctx { home: crate::places::home(), display: crate::cli::current_session() != crate::cli::Session::Headless };
-    serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
+    app(&ctx).serve();
 }
 
 #[cfg(test)]
@@ -478,14 +403,14 @@ mod tests {
         ];
         let text: String = input.iter().map(|m| format!("{m}\n")).collect::<String>() + "not json\n";
         let mut out = Vec::new();
-        serve_on(&ctx, text.as_bytes(), &mut out);
+        rivet_tools::serve(&app(&ctx).with_switches(rivet_tools::Switches::default()).asked(), text.as_bytes(), &mut out);
         unsafe { std::env::remove_var("XDG_DATA_HOME") };
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 11, "the notification gets no reply");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "rivet-files");
         let names: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list", "move", "copy", "trash", "open_with"]);
+        assert_eq!(names, ["files_list", "files_move", "files_copy", "files_trash", "files_open_with"]);
         for r in &replies[2..7] {
             assert_eq!(r["result"]["isError"], false, "{r}");
         }

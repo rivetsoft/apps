@@ -8,18 +8,15 @@
 //! page and the panel show a new link within two seconds. A group Rivet Cloud keeps from AI is
 //! left out.
 
-use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rivet_tools::{App, Tool, answer, refused};
 use serde_json::{Value, json};
 
 use crate::store::{self, Book, Group, Link};
 
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-const INSTRUCTIONS: &str = "Tools for Rivet Bookmarks: links kept in named groups, in the order the window and the start page show them. Use list_groups to see the groups, list_group for the links in one, and add_link to keep a new link.";
+const INSTRUCTIONS: &str = "Tools for Rivet Bookmarks: links kept in named groups, in the order the window and the start page show them. Use bookmarks_list_groups to see the groups, bookmarks_list_group for the links in one, and bookmarks_add_link to keep a new link.";
 
 /// The group a link goes in when the call names none and there are no groups yet.
 const FIRST_GROUP: &str = "Bookmarks";
@@ -52,28 +49,17 @@ fn kept(name: &str) -> Value {
     refused(format!("The group {name} is kept from AI, so its links can't be read or added to here."))
 }
 
-fn tools() -> Value {
+/// The tools, as Preferences lists them and the tool server serves them.
+pub fn tools() -> Vec<Tool> {
     let group = json!({ "type": "string", "description": "The group's name, in any case" });
-    json!([
-        {
-            "name": "list_groups",
-            "title": "List the groups",
-            "description": "The groups of bookmarks, in the order they're shown, with how many links each has.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "list_group",
-            "title": "List a group's links",
-            "description": "The links in one group, in order: each one's name, address, note, tags and whether it's a favorite.",
-            "inputSchema": { "type": "object", "properties": { "group": group }, "required": ["group"], "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "add_link",
-            "title": "Add a link",
-            "description": "Keep a link at the end of a group, making the group when there's none by that name. An address that's already in the group isn't added twice.",
-            "inputSchema": {
+    vec![
+        Tool::reads("list_groups", "List the groups", "The groups of bookmarks, in the order they're shown, with how many links each has.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads("list_group", "List a group's links", "The links in one group, in order: each one's name, address, note, tags and whether it's a favorite.", json!({ "type": "object", "properties": { "group": group }, "required": ["group"], "additionalProperties": false })),
+        Tool::changes(
+            "add_link",
+            "Add a link",
+            "Keep a link at the end of a group, making the group when there's none by that name. An address that's already in the group isn't added twice.",
+            json!({
                 "type": "object",
                 "properties": {
                     "url": { "type": "string", "description": "The address; example.org gets https:// in front" },
@@ -85,19 +71,10 @@ fn tools() -> Value {
                 },
                 "required": ["url"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
-        },
-    ])
-}
-
-/// A tool's answer: text for the assistant, the same as data, and whether it failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
+            }),
+        )
+        .idempotent(),
+    ]
 }
 
 fn link_json(l: &Link) -> Value {
@@ -108,33 +85,33 @@ fn list_groups(ctx: &Ctx) -> Value {
     let book = ctx.load();
     let groups: Vec<&Group> = book.groups.iter().filter(|g| !kept_from_ai(g)).collect();
     if groups.is_empty() {
-        return answer("There are no bookmarks yet. add_link keeps the first one.".into(), json!({ "groups": [] }), false);
+        return answer("There are no bookmarks yet. bookmarks_add_link keeps the first one.", json!({ "groups": [] }));
     }
     let lines: Vec<String> = groups.iter().map(|g| format!("{}  {} {}", g.name, g.links.len(), if g.links.len() == 1 { "link" } else { "links" })).collect();
     let data: Vec<Value> = groups.iter().map(|g| json!({ "name": g.name, "icon": g.icon, "links": g.links.len() })).collect();
-    answer(lines.join("\n"), json!({ "groups": data }), false)
+    answer(lines.join("\n"), json!({ "groups": data }))
 }
 
 fn list_group(ctx: &Ctx, args: &Value) -> Value {
     let Some(asked) = text(args, "group") else {
-        return refused("list_group needs a group: its name from list_groups.".into());
+        return refused("bookmarks_list_group needs a group: its name from bookmarks_list_groups.");
     };
     let book = ctx.load();
     let Some(g) = book.groups.iter().find(|g| g.name.eq_ignore_ascii_case(asked.trim())) else {
-        return refused(format!("There's no group called {asked}. list_groups has the groups."));
+        return refused(format!("There's no group called {asked}. bookmarks_list_groups has the groups."));
     };
     if kept_from_ai(g) {
         return kept(&g.name);
     }
     let lines: Vec<String> = g.links.iter().map(|l| format!("{}  {}", l.title(), l.url)).collect();
     let text = if lines.is_empty() { format!("{} has no links yet.", g.name) } else { lines.join("\n") };
-    answer(text, json!({ "group": g.name, "links": g.links.iter().map(link_json).collect::<Vec<_>>() }), false)
+    answer(text, json!({ "group": g.name, "links": g.links.iter().map(link_json).collect::<Vec<_>>() }))
 }
 
 fn add_link(ctx: &Ctx, args: &Value) -> Value {
     let url = store::normalize_url(&store::one_line(text(args, "url").unwrap_or("")));
     if url.is_empty() {
-        return refused("add_link needs a url, such as https://example.org.".into());
+        return refused("bookmarks_add_link needs a url, such as https://example.org.");
     }
     let mut book = ctx.load();
     let asked = text(args, "group").map(store::one_line);
@@ -153,7 +130,7 @@ fn add_link(ctx: &Ctx, args: &Value) -> Value {
     };
     let group = book.groups[gi].name.clone();
     if let Some(there) = book.groups[gi].links.iter().find(|l| l.url == url) {
-        return answer(format!("{url} is in {group} already, as {}.", there.title()), json!({ "group": group, "link": link_json(there), "added": false }), false);
+        return answer(format!("{url} is in {group} already, as {}.", there.title()), json!({ "group": group, "link": link_json(there), "added": false }));
     }
     let tags: Vec<String> = args.get("tags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(store::one_line).filter(|t| !t.is_empty()).collect();
     let link = Link { note: store::one_line(text(args, "note").unwrap_or("")), tags, favorite: args.get("favorite").and_then(Value::as_bool).unwrap_or(true), ..Link::new(&store::one_line(text(args, "name").unwrap_or("")), &url) };
@@ -161,7 +138,7 @@ fn add_link(ctx: &Ctx, args: &Value) -> Value {
     let said = format!("Added {} to {group}{}.", link.title(), if made { ", a new group" } else { "" });
     book.groups[gi].links.push(link);
     match ctx.save(&book) {
-        Ok(()) => answer(said, data, false),
+        Ok(()) => answer(said, data),
         Err(e) => refused(format!("The bookmarks couldn't be saved: {e}")),
     }
 }
@@ -175,69 +152,14 @@ fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(ctx: &Ctx, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() { None } else { reply(Err((-32600, "not a JSON-RPC request".into()))) };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-            let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivet-bookmarks", "title": "Rivet Bookmarks", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
-        }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(ctx, name, &args)
-        }
-        other => Err((-32601, format!("no method {other}"))),
-    })
-}
-
-/// Answers messages from `input` on `output` until the input closes.
-pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
-    for line in input.lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(ctx, &Value::Object(m)),
-            Ok(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } })),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+/// The app's tools with the code that runs them, as `rivet-bookmarks mcp` serves them.
+pub fn app(ctx: &Ctx) -> App<'_> {
+    App::new("bookmarks", "rivet-bookmarks", "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), INSTRUCTIONS, tools(), move |name, args| call(ctx, name, args).unwrap_or_else(|(_, e)| refused(e)))
 }
 
 pub fn serve() -> ExitCode {
     let ctx = Ctx { book: store::book_path() };
-    serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
+    app(&ctx).serve();
     ExitCode::SUCCESS
 }
 
@@ -329,13 +251,13 @@ mod tests {
         ];
         let text: String = input.iter().map(|m| format!("{m}\n")).collect::<String>() + "not json\n";
         let mut out = Vec::new();
-        serve_on(&ctx, text.as_bytes(), &mut out);
+        rivet_tools::serve(&app(&ctx).with_switches(rivet_tools::Switches::default()).asked(), text.as_bytes(), &mut out);
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 9, "the notification gets no reply");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "rivet-bookmarks");
         let names: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_groups", "list_group", "add_link"]);
+        assert_eq!(names, ["bookmarks_list_groups", "bookmarks_list_group", "bookmarks_add_link"]);
         for r in &replies[2..5] {
             assert_eq!(r["result"]["isError"], false, "{r}");
         }

@@ -1,0 +1,2 @@
+- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Edit. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default). Saving a file's whole text always asks.
+- **The tools have the app's name in front.** For an AI program connected to `rivet-edit mcp`, the tools are now `edit_open_file`, `edit_apply_edit` and `edit_save` (they were `open_file`, `apply_edit` and `save`).

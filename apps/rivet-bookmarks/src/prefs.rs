@@ -104,12 +104,13 @@ pub enum Page {
     Start,
     Browsers,
     Cloud,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Appearance, Page::Start, Page::Browsers, Page::Cloud, Page::Keyboard, Page::About];
+    const ALL: [Page; 7] = [Page::Appearance, Page::Start, Page::Browsers, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -117,6 +118,7 @@ impl Page {
             Page::Start => "Start page",
             Page::Browsers => "Browsers",
             Page::Cloud => "Rivet Cloud",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -129,6 +131,7 @@ impl Page {
             Page::Start => "The page your bookmarks show on in the browser",
             Page::Browsers => "Making the start page your browser's home page",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -140,6 +143,7 @@ impl Page {
             Page::Start => &["go-home-symbolic", "user-home-symbolic"],
             Page::Browsers => &["web-browser-symbolic", "applications-internet-symbolic"],
             Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -213,6 +217,11 @@ impl BookmarksApp {
             Page::Start => self.start_page(ui),
             Page::Browsers => self.browsers_page(ui),
             Page::Cloud => self.cloud_prefs(ui),
+            Page::Tools => {
+                if prefs::tools(ui, "Rivet Bookmarks", "bookmarks", &crate::mcp::tools(), &mut self.s.ai) {
+                    self.save_settings();
+                }
+            }
             Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "bookmarks-keys", &KEYS)),
             Page::About => prefs::about(ui, self.app_icon.as_ref(), "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), "Bookmarks in groups in a plain file, and a start page drawn from them."),
         }

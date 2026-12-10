@@ -6,19 +6,16 @@
 //! The vaults are the ones Rivet Notes lists, else any folder the assistant names. A relative
 //! vault folder is from the home folder; a note's path is from the top of its vault.
 
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use rivet_tools::{App, Tool, answer, refused};
 use serde_json::{Value, json};
 
 use crate::tasks;
 use crate::vault::{self, Note};
 
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-const INSTRUCTIONS: &str = "Tools for Rivet Notes: Markdown notes in plain folders called vaults. A note is a .md file; its path is from the top of its vault, such as Projects/Plan.md. Notes can start with frontmatter (YAML between --- lines) and carry #tags. A todo is a Markdown list item with a box, such as - [ ] Call Sam, and - [x] when it's done. Use list_vaults to see the vaults; every other tool works in the first one unless you name another, by its name or its folder.";
+const INSTRUCTIONS: &str = "Tools for Rivet Notes: Markdown notes in plain folders called vaults. A note is a .md file; its path is from the top of its vault, such as Projects/Plan.md. Notes can start with frontmatter (YAML between --- lines) and carry #tags. A todo is a Markdown list item with a box, such as - [ ] Call Sam, and - [x] when it's done. Use notes_list_vaults to see the vaults; every other tool works in the first one unless you name another, by its name or its folder.";
 
 /// Search results listed at most, unless the call asks for more.
 const LIMIT: usize = 20;
@@ -63,9 +60,9 @@ impl Ctx {
         if dir.is_dir() || (make && !dir.exists()) {
             Ok(dir)
         } else if dir.exists() {
-            Err(format!("{} is a file, not a folder. Name a vault from list_vaults, or a folder.", dir.display()))
+            Err(format!("{} is a file, not a folder. Name a vault from notes_list_vaults, or a folder.", dir.display()))
         } else {
-            Err(format!("There's no vault called {asked} and no folder at {}. Name a vault from list_vaults, or a folder that exists.", dir.display()))
+            Err(format!("There's no vault called {asked} and no folder at {}. Name a vault from notes_list_vaults, or a folder that exists.", dir.display()))
         }
     }
 }
@@ -74,22 +71,17 @@ fn text<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
     args.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 
-fn tools() -> Value {
-    let vault = json!({ "type": "string", "description": "The vault: its name from list_vaults, or a folder (relative folders are from the home folder). Left out, the vault Rivet Notes used last" });
+/// The tools, as Preferences lists them and the tool server serves them.
+pub fn tools() -> Vec<Tool> {
+    let vault = json!({ "type": "string", "description": "The vault: its name from notes_list_vaults, or a folder (relative folders are from the home folder). Left out, the vault Rivet Notes used last" });
     let note = json!({ "type": "string", "description": "The note's path from the top of the vault, such as Projects/Plan.md (.md may be left off), or its title" });
-    json!([
-        {
-            "name": "list_vaults",
-            "title": "List the vaults",
-            "description": "The vaults Rivet Notes knows, latest first, with each one's folder and how many notes it has.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "search",
-            "title": "Search notes",
-            "description": "Find notes in a vault by words in their title, path or text, by tag, or both. Gives each note's path, title and tags, and the lines the words are on.",
-            "inputSchema": {
+    vec![
+        Tool::reads("list_vaults", "List the vaults", "The vaults Rivet Notes knows, latest first, with each one's folder and how many notes it has.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads(
+            "search",
+            "Search notes",
+            "Find notes in a vault by words in their title, path or text, by tag, or both. Gives each note's path, title and tags, and the lines the words are on.",
+            json!({
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "Words to find, in any case" },
@@ -98,21 +90,14 @@ fn tools() -> Value {
                     "limit": { "type": "integer", "minimum": 1, "description": "Notes to list at most", "default": LIMIT },
                 },
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "open_note",
-            "title": "Read a note",
-            "description": "A note's Markdown as written, frontmatter included, with its title, tags and todos (each with its line number).",
-            "inputSchema": { "type": "object", "properties": { "note": note, "vault": vault }, "required": ["note"], "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "write_note",
-            "title": "Write a note",
-            "description": "Make a note, or replace a note's whole text, with this Markdown. Makes the folders it needs. Replacing loses the old text, so read the note first and send it back changed.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::reads("open_note", "Read a note", "A note's Markdown as written, frontmatter included, with its title, tags and todos (each with its line number).", json!({ "type": "object", "properties": { "note": note, "vault": vault }, "required": ["note"], "additionalProperties": false })),
+        Tool::destroys(
+            "write_note",
+            "Write a note",
+            "Make a note, or replace a note's whole text, with this Markdown. Makes the folders it needs. Replacing loses the old text, so read the note first and send it back changed.",
+            json!({
                 "type": "object",
                 "properties": {
                     "note": { "type": "string", "description": "The note's path from the top of the vault, such as Projects/Plan.md; .md is added when it's left off" },
@@ -121,14 +106,14 @@ fn tools() -> Value {
                 },
                 "required": ["note", "markdown"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "tick_todo",
-            "title": "Check or uncheck a todo",
-            "description": "Mark one todo in a note as done, or as not done. Name the todo by its words or by its line number from open_note. The rest of the line stays as it is.",
-            "inputSchema": {
+            }),
+        )
+        .idempotent(),
+        Tool::changes(
+            "tick_todo",
+            "Check or uncheck a todo",
+            "Mark one todo in a note as done, or as not done. Name the todo by its words or by its line number from notes_open_note. The rest of the line stays as it is.",
+            json!({
                 "type": "object",
                 "properties": {
                     "note": note,
@@ -139,19 +124,10 @@ fn tools() -> Value {
                 },
                 "required": ["note"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
-        },
-    ])
-}
-
-/// A tool's answer: text for the assistant, the same as data, and whether it failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
+            }),
+        )
+        .idempotent(),
+    ]
 }
 
 /// The note a call names: a path in the vault (with or without .md), else a note's file name
@@ -204,7 +180,7 @@ fn list_vaults(ctx: &Ctx) -> Value {
         })
         .collect();
     if list.is_empty() {
-        return answer("Rivet Notes has no vaults yet. Name a folder as vault in the other tools, such as Notes, and it is used as one.".into(), json!({ "vaults": [] }), false);
+        return answer("Rivet Notes has no vaults yet. Name a folder as vault in the other tools, such as Notes, and it is used as one.", json!({ "vaults": [] }));
     }
     let lines: Vec<String> = list
         .iter()
@@ -213,14 +189,14 @@ fn list_vaults(ctx: &Ctx) -> Value {
             None => format!("{}: {} (the folder is gone)", v["name"].as_str().unwrap_or(""), v["folder"].as_str().unwrap_or("")),
         })
         .collect();
-    answer(lines.join("\n"), json!({ "vaults": list }), false)
+    answer(lines.join("\n"), json!({ "vaults": list }))
 }
 
 fn search(ctx: &Ctx, args: &Value) -> Value {
     let query = text(args, "query").map(|q| q.trim().to_lowercase());
     let tag = text(args, "tag").map(|t| t.trim().trim_start_matches('#').to_lowercase());
     if query.is_none() && tag.is_none() {
-        return refused("search needs words in query, a tag, or both.".into());
+        return refused("search needs words in query, a tag, or both.");
     }
     let root = match ctx.vault(args, false) {
         Ok(r) => r,
@@ -250,7 +226,7 @@ fn search(ctx: &Ctx, args: &Value) -> Value {
         (None, None) => String::new(),
     };
     if found.is_empty() {
-        return answer(format!("No notes match {what} in {}.", vault::vault_name(&root)), json!({ "vault": root.display().to_string(), "notes": [], "total": 0 }), false);
+        return answer(format!("No notes match {what} in {}.", vault::vault_name(&root)), json!({ "vault": root.display().to_string(), "notes": [], "total": 0 }));
     }
     let mut text: Vec<String> = found
         .iter()
@@ -265,11 +241,11 @@ fn search(ctx: &Ctx, args: &Value) -> Value {
     if total > found.len() {
         text.push(format!("…and {} more. Ask with a higher limit to see them.", total - found.len()));
     }
-    answer(text.join("\n"), json!({ "vault": root.display().to_string(), "notes": found, "total": total }), false)
+    answer(text.join("\n"), json!({ "vault": root.display().to_string(), "notes": found, "total": total }))
 }
 
 fn open_note(ctx: &Ctx, args: &Value) -> Value {
-    let Some(asked) = text(args, "note") else { return refused("open_note needs the note's path or title.".into()) };
+    let Some(asked) = text(args, "note") else { return refused("notes_open_note needs the note's path or title.") };
     let root = match ctx.vault(args, false) {
         Ok(r) => r,
         Err(e) => return refused(e),
@@ -283,12 +259,12 @@ fn open_note(ctx: &Ctx, args: &Value) -> Value {
     };
     let offset = body_offset(&markdown);
     let todos: Vec<Value> = n.tasks.iter().map(|t| todo_json(t, offset)).collect();
-    answer(markdown.clone(), json!({ "note": n.rel, "title": n.title, "tags": n.tags, "todos": todos, "markdown": markdown }), false)
+    answer(markdown.clone(), json!({ "note": n.rel, "title": n.title, "tags": n.tags, "todos": todos, "markdown": markdown }))
 }
 
 fn write_note(ctx: &Ctx, args: &Value) -> Value {
     let (Some(asked), Some(markdown)) = (text(args, "note"), args.get("markdown").and_then(Value::as_str)) else {
-        return refused("write_note needs the note's path and its markdown.".into());
+        return refused("notes_write_note needs the note's path and its markdown.");
     };
     let root = match ctx.vault(args, true) {
         Ok(r) => r,
@@ -309,15 +285,15 @@ fn write_note(ctx: &Ctx, args: &Value) -> Value {
     }
     let note = rel(&root, &path);
     let text = if made { format!("Made {note} in {}.", vault::vault_name(&root)) } else { format!("Replaced the text of {note} in {}.", vault::vault_name(&root)) };
-    answer(text, json!({ "note": note, "folder": root.display().to_string(), "made": made }), false)
+    answer(text, json!({ "note": note, "folder": root.display().to_string(), "made": made }))
 }
 
 fn tick_todo(ctx: &Ctx, args: &Value) -> Value {
-    let Some(asked) = text(args, "note") else { return refused("tick_todo needs the note's path or title.".into()) };
+    let Some(asked) = text(args, "note") else { return refused("notes_tick_todo needs the note's path or title.") };
     let words = text(args, "todo").map(|t| t.trim().to_lowercase());
     let line = args.get("line").and_then(Value::as_u64).map(|l| l as usize);
     if words.is_none() && line.is_none() {
-        return refused("tick_todo needs the todo's words or its line number.".into());
+        return refused("notes_tick_todo needs the todo's words or its line number.");
     }
     let done = args.get("done").and_then(Value::as_bool).unwrap_or(true);
     let root = match ctx.vault(args, false) {
@@ -347,7 +323,7 @@ fn tick_todo(ctx: &Ctx, args: &Value) -> Value {
         [it] => *it,
         [] => {
             let which = line.map_or_else(|| format!("with the words {}", words.clone().unwrap_or_default()), |l| format!("on line {l}"));
-            return refused(format!("{note} has no todo {which}. Use open_note to see its todos and their lines."));
+            return refused(format!("{note} has no todo {which}. Use notes_open_note to see its todos and their lines."));
         }
         many => {
             let list: Vec<String> = many.iter().map(|t| format!("line {}: {}", t.line + offset + 1, t.title)).collect();
@@ -356,7 +332,7 @@ fn tick_todo(ctx: &Ctx, args: &Value) -> Value {
     };
     if it.done == done && !it.doing {
         let state = if done { "done" } else { "not done" };
-        return answer(format!("{} is already {state} in {note}.", it.title), json!({ "note": note, "todo": todo_json(it, offset), "changed": false }), false);
+        return answer(format!("{} is already {state} in {note}.", it.title), json!({ "note": note, "todo": todo_json(it, offset), "changed": false }));
     }
     let indent = it.raw.len() - it.raw.trim_start().len();
     let mut new = it.raw.clone();
@@ -369,7 +345,7 @@ fn tick_todo(ctx: &Ctx, args: &Value) -> Value {
     }
     let after = tasks::parse_line(it.line, &new).unwrap_or_else(|| it.clone());
     let text = if done { format!("Checked {} in {note}.", it.title) } else { format!("Unchecked {} in {note}.", it.title) };
-    answer(text, json!({ "note": note, "todo": todo_json(&after, offset), "changed": true }), false)
+    answer(text, json!({ "note": note, "todo": todo_json(&after, offset), "changed": true }))
 }
 
 fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
@@ -383,71 +359,16 @@ fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(ctx: &Ctx, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() { None } else { reply(Err((-32600, "not a JSON-RPC request".into()))) };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-            let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivet-notes", "title": "Rivet Notes", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
-        }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(ctx, name, &args)
-        }
-        other => Err((-32601, format!("no method {other}"))),
-    })
-}
-
-/// Answers messages from `input` on `output` until the input closes.
-pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
-    for line in input.lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(ctx, &Value::Object(m)),
-            Ok(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } })),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+/// The app's tools with the code that runs them, as `rivet-notes mcp` serves them.
+pub fn app(ctx: &Ctx) -> App<'_> {
+    App::new("notes", "rivet-notes", "Rivet Notes", env!("CARGO_PKG_VERSION"), INSTRUCTIONS, tools(), move |name, args| call(ctx, name, args).unwrap_or_else(|(_, e)| refused(e)))
 }
 
 pub fn serve() -> ExitCode {
     // Nothing here opens a window or saves Notes' settings.
     crate::settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
     let ctx = Ctx { home: rivet_xdg::places::home(), vaults: None };
-    serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
+    app(&ctx).serve();
     ExitCode::SUCCESS
 }
 
@@ -573,13 +494,13 @@ mod tests {
         ];
         let text: String = input.iter().map(|m| format!("{m}\n")).collect::<String>() + "not json\n";
         let mut out = Vec::new();
-        serve_on(&ctx, text.as_bytes(), &mut out);
+        rivet_tools::serve(&app(&ctx).with_switches(rivet_tools::Switches::default()).asked(), text.as_bytes(), &mut out);
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 11, "the notification gets no reply");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "rivet-notes");
         let names: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_vaults", "search", "open_note", "write_note", "tick_todo"]);
+        assert_eq!(names, ["notes_list_vaults", "notes_search", "notes_open_note", "notes_write_note", "notes_tick_todo"]);
         for r in &replies[2..7] {
             assert_eq!(r["result"]["isError"], false, "{r}");
         }

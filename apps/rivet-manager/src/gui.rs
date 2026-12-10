@@ -55,17 +55,19 @@ enum SettingsPage {
     Updates,
     Appearance,
     Apps,
+    Tools,
     About,
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 4] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::About];
+    const ALL: [SettingsPage; 5] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::Tools, SettingsPage::About];
 
     fn label(self) -> &'static str {
         match self {
             SettingsPage::Updates => "Updates",
             SettingsPage::Appearance => "Appearance",
             SettingsPage::Apps => "Where apps go",
+            SettingsPage::Tools => "AI Tools",
             SettingsPage::About => "About",
         }
     }
@@ -76,6 +78,7 @@ impl SettingsPage {
             SettingsPage::Updates => "Which versions you get, and when Manager looks for them",
             SettingsPage::Appearance => "How Rivet Manager looks",
             SettingsPage::Apps => "Where the apps you install are kept",
+            SettingsPage::Tools => "What AI assistants can do with the Rivet apps",
             SettingsPage::About => "",
         }
     }
@@ -85,6 +88,7 @@ impl SettingsPage {
             SettingsPage::Updates => &["software-update-available-symbolic", "view-refresh-symbolic"],
             SettingsPage::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             SettingsPage::Apps => &["folder-symbolic", "inode-directory-symbolic"],
+            SettingsPage::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             SettingsPage::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
@@ -1389,6 +1393,9 @@ impl ManagerApp {
                     ui.add_space(4.0);
                     hint(ui, "Apps installed some other way, such as a package or Flatpak, are left to that.");
                 }),
+                SettingsPage::Tools => {
+                    prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::tools(), &mut self.s.ai);
+                }
                 SettingsPage::About => {
                     prefs::about(ui, about_icon.as_ref(), "Rivet Manager", env!("CARGO_PKG_VERSION"), "Installs and updates the Rivet apps.");
                     ui.vertical_centered(|ui| {

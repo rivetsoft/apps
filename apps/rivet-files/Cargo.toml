@@ -9,6 +9,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 
 [dependencies]
+rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
@@ -40,6 +41,7 @@ icon = "rivet-files"
 desktop = "rivet-files.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-files"]
 system-deps = ["xkbcommon"]
 screenshots = "screenshots"

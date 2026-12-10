@@ -16,6 +16,8 @@ const ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub look: Appearance,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
     /// Keep the tray icon, started when you sign in.
     pub tray: bool,
     /// Say so (a desktop notification) when there are updates.
@@ -59,6 +61,7 @@ impl Settings {
         }
         Settings {
             look,
+            ai: rivet_tools::Switches::from_file(&f),
             tray: f.flag("tray", true),
             notify: f.flag("notify", true),
             check_hours: f.value("check_hours", 6),
@@ -73,6 +76,7 @@ impl Settings {
         let p = path();
         let mut f = rivet_xdg::settings::Settings::read(&p);
         self.look.store(&mut f);
+        self.ai.store(&mut f);
         f.set("tray", self.tray);
         f.set("notify", self.notify);
         f.set("check_hours", self.check_hours);

@@ -16,6 +16,7 @@ path = "src/main.rs"
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
+rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # The bookmarks file, the start page and syncing them, shared with Rivet Cloud.
 rivet-marks = { path = "../../crates/rivet-marks" }
@@ -40,6 +41,7 @@ icon = "rivet-bookmarks"
 desktop = "rivet-bookmarks.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-bookmarks"]
 system-deps = ["xkbcommon"]
 screenshots = "app-screenshots"

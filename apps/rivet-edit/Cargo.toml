@@ -17,6 +17,7 @@ rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
+rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-git = { path = "../../crates/rivet-git" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
@@ -53,6 +54,7 @@ icon = "rivet-edit"
 desktop = "rivet-edit.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-edit"]
 system-deps = ["xkbcommon"]
 screenshots = "edit-screenshots"

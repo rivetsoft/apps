@@ -19,6 +19,9 @@ rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # The settings file, the launcher entry, opening files and folders.
 rivet-xdg = { path = "../../crates/rivet-xdg" }
+# Its tools for AI assistants, `{{program}} mcp` (docs/app-tools.md).
+rivet-tools = { path = "../../crates/rivet-tools" }
+serde_json = "1.0.154"
 # The menus, drawn under the toolbar's menu button or shown on Rivet Shell's panel.
 rivet-menu = { path = "../../crates/rivet-menu" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
@@ -33,6 +36,7 @@ icon = "{{program}}"
 desktop = "{{program}}.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["{{program}}"]
 system-deps = ["xkbcommon"]
 

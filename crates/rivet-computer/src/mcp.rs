@@ -42,6 +42,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rivet_tools::client::{self, Runner, Target};
 use serde_json::{Value, json};
 
 use crate::image::App;
@@ -420,11 +421,12 @@ pub(crate) fn prefix(app: &App) -> &'static str {
     app.dir.strip_prefix("rivet-").unwrap_or(app.dir)
 }
 
-/// The apps whose tools a Rivet is given: the ones with a window. rivetctl installs and removes
+/// The apps whose tools a Rivet is given: the ones with a window and tools (`tools = true` in
+/// their metadata, [rivet_tools::known]). rivetctl installs and removes
 /// apps, which would take a computer away from its image's version, and its tools would ride
 /// along on every turn; a Rivet that needs it has run.
 fn tooled(computer: &Computer) -> Vec<App> {
-    computer.apps().into_iter().filter(|a| a.window).collect()
+    computer.apps().into_iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).collect()
 }
 
 /// The app a tool's name is for, and the app's own name for the tool.
@@ -435,15 +437,17 @@ fn app_tool(computer: &Computer, name: &str) -> Option<(App, String)> {
     })
 }
 
-/// What an app's tool server reads: the handshake, then `message`.
-fn session(message: &Value) -> String {
-    let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")}}});
-    format!("{hello}\n{}\n{message}\n", json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+/// How this server names itself to the apps' tool servers.
+const CLIENT: client::Client = client::Client { name: NAME, version: env!("CARGO_PKG_VERSION") };
+
+/// The app as a controller names it ([rivet_tools::client]).
+fn target(app: &App) -> Target<'static> {
+    Target { id: prefix(app), program: app.program, name: app.name }
 }
 
-/// The answer to the message with this id among what an app's tool server printed.
-fn answer(output: &str, id: u64) -> Option<Value> {
-    output.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).find(|v| v.get("id").and_then(Value::as_u64) == Some(id))
+/// Runs an app's tool server inside the computer, through its provider.
+fn runner<'a>(computer: &'a Computer, id: &'a str) -> impl Runner + 'a {
+    move |argv: &[&str], input: &[u8], env: &[(String, String)], limit: Duration| computer.provider().exec(id, argv, Some(input), env, limit).map(|r| client::Ran { code: r.code, output: r.output })
 }
 
 /// The tools the computer's Rivet apps offer, found once after each wake and kept. Waking it
@@ -505,50 +509,19 @@ fn kept_tools(computer: &Computer) -> Option<Vec<Value>> {
 
 /// An app's tools, named for it, or None when it has no tool server or it didn't answer.
 fn listed(computer: &Computer, id: &str, app: &App) -> Option<Vec<Value>> {
-    let list = session(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
-    let ran = computer.provider().exec(id, &[app.program, "mcp"], Some(list.as_bytes()), &[], Duration::from_secs(FIND_LIMIT)).ok()?;
-    answer(&ran.output, 1)?.get("result")?;
-    let tools = answer(&ran.output, 2)?.get("result")?.get("tools")?.as_array()?.clone();
-    let named = tools.into_iter().filter_map(|mut t| {
-        let name = format!("{}_{}", prefix(app), t.get("name")?.as_str()?);
-        if name.len() > 64 || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
-            return None;
-        }
-        t["name"] = name.into();
-        if let Some(d) = t.get("description").and_then(Value::as_str) {
-            t["description"] = format!("{}: {d}", app.name).into();
-        }
-        Some(t)
-    });
-    Some(named.collect())
+    client::list(&runner(computer, id), &target(app), CLIENT, Duration::from_secs(FIND_LIMIT))
 }
 
 /// Runs a call at the app's tool server in the computer. Its result comes back as Ok and its
 /// error as Err, for the engine to get as they are; a call that never reached it is a result
-/// that says why.
+/// that says why. The computer is the Rivet's own, and the person's switches for it (which
+/// tools it may use) are already applied, so the app is told not to ask again.
 fn pass(computer: &Computer, app: &App, tool: &str, arguments: Value) -> Result<Value, Value> {
     let id = match computer.woken() {
         Ok(id) => id,
         Err(e) => return Ok(reply(&e, true)),
     };
-    let message = session(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}));
-    let ran = match computer.provider().exec(&id, &[app.program, "mcp"], Some(message.as_bytes()), &[], Duration::from_secs(LIMIT)) {
-        Ok(ran) => ran,
-        Err(e) => return Ok(reply(&e, true)),
-    };
-    if ran.code.is_none() {
-        return Ok(reply(&format!("{} took longer than {LIMIT} seconds, so it was stopped.", app.name), true));
-    }
-    let Some(answer) = answer(&ran.output, 2) else {
-        if ran.output.starts_with("[earlier output left out]") {
-            return Ok(reply(&format!("The answer from {} was too long to pass on. Ask for less at a time.", app.name), true));
-        }
-        return Ok(reply(&format!("{} didn't answer. It printed: {}", app.name, last_line(&ran.output)), true));
-    };
-    if let Some(error) = answer.get("error") {
-        return Err(error.clone());
-    }
-    let mut result = answer.get("result").cloned().unwrap_or_else(|| reply(&format!("{} answered with nothing.", app.name), true));
+    let mut result = client::call(&runner(computer, &id), &target(app), tool, arguments, true, CLIENT, Duration::from_secs(LIMIT))?;
     if over(computer).is_some()
         && let Some(content) = result.get_mut("content").and_then(Value::as_array_mut)
     {
@@ -1124,8 +1097,9 @@ mod tests {
         let tools = list["result"]["tools"].as_array().unwrap();
         assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
         assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
-        let apps = crate::image::apps().iter().filter(|a| a.window).count();
-        assert_eq!(mcp_runs(&fake), apps, "each app with a window is asked once, and rivetctl never");
+        let apps = crate::image::apps().iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).count();
+        assert!(apps < crate::image::apps().iter().filter(|a| a.window).count(), "an app with no tools (Rivet Terminal) is never run to ask");
+        assert_eq!(mcp_runs(&fake), apps, "each app with a window and tools is asked once, and rivetctl never");
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), want.len());
         assert!(fake.calls().iter().all(|c| !c.contains(crate::image::SESSION_PROGRAM)), "listing never starts the screen");
         assert_eq!(mcp_runs(&fake), apps, "and kept while it's awake");

@@ -61,6 +61,8 @@ pub struct Settings {
     pub sync: bool,
     /// The menus in a bar along the top of the window, instead of behind the toolbar's menu button.
     pub show_menubar: bool,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
 }
 
 impl Default for Settings {
@@ -79,6 +81,7 @@ impl Default for Settings {
             favorites_first: false,
             sync: false,
             show_menubar: rivet_menu::bar::default_for("rivet-bookmarks"),
+            ai: rivet_tools::Switches::default(),
         }
     }
 }
@@ -103,6 +106,7 @@ impl Settings {
             favorites_first: yes("favorites_first", d.favorites_first),
             sync: yes("sync", d.sync),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), "rivet-bookmarks"),
+            ai: rivet_tools::Switches::from_file(&f),
         }
     }
 
@@ -155,6 +159,7 @@ impl Settings {
         }
         let mut f = rivet_xdg::settings::Settings::read(&settings_path());
         f.update(&self.text());
+        self.ai.store(&mut f);
         if !self.sync {
             f.remove("sync");
         }

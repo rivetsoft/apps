@@ -66,7 +66,8 @@ try:
     send("notifications/initialized", notify=True)
     assert send("ping")["result"] == {}
     names = [t["name"] for t in send("tools/list")["result"]["tools"]]
-    assert names == ["list_apps", "app_status", "install_app", "update_apps", "remove_app", "doctor"], names
+    own = ["list_apps", "app_status", "install_app", "update_apps", "pin_app", "remove_app", "doctor"]
+    assert names[: len(own)] == own and all("_" in n for n in names[len(own):]), names
 
     apps = tool("list_apps")["structuredContent"]["apps"]
     assert any(a["id"] == app for a in apps) and not any(a["held"] for a in apps)

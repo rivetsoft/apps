@@ -1,0 +1,2 @@
+- **AI Tools in Preferences.** A new page lists what AI assistants can do with your bookmarks. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default).
+- **The tools have the app's name in front.** For an AI program connected to `rivet-bookmarks mcp`, the tools are now `bookmarks_list_groups`, `bookmarks_list_group` and `bookmarks_add_link` (they were `list_groups`, `list_group` and `add_link`).

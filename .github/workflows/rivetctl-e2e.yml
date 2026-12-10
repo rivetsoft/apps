@@ -8,6 +8,7 @@ on:
     paths:
       - "apps/rivetctl/**"
       - "crates/rivet-install/**"
+      - "crates/rivet-tools/**"
       - "crates/rivet-xdg/**"
       - "utilities/**"
       - "apps/rivet-cli/**"
@@ -18,6 +19,7 @@ on:
     paths:
       - "apps/rivetctl/**"
       - "crates/rivet-install/**"
+      - "crates/rivet-tools/**"
       - "crates/rivet-xdg/**"
       - "utilities/**"
       - "apps/rivet-cli/**"
@@ -48,10 +50,13 @@ jobs:
           cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
           echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
 
-      - name: Build rivetctl
-        run: cargo build --locked -p rivetctl
+      - name: Build rivetctl, and the stand-in app tool server
+        run: |
+          cargo build --locked -p rivetctl
+          cargo build --locked -p rivet-tools --example stand-in
 
       - name: List, install, change channel, keep, update and remove apps, and do it over MCP
         env:
           RIVETCTL_BIN: target/debug/rivetctl
+          TOOLS_BIN: target/debug/examples/stand-in
         run: rivet rivetctl-e2e

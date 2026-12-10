@@ -68,6 +68,7 @@ app, or `--workspace` for everything.
 | `rivet-marks` | Bookmarks with no interface: Rivet Bookmarks' file format, the start page drawn from it, and syncing it field by field with Rivet Cloud. Shared by Rivet Bookmarks and Rivet Cloud, so the file the server keeps is the app's own. |
 | `rivet-cloud-client` | Reaching a Rivet Cloud server from an app, with no interface: the paired server (`~/.config/rivet-cloud/connection`, the device token in the keyring), pairing with a code, requests through `curl` with the token on standard input, the event stream followed on a thread, and settings sync (`settings`: an app's portable keys, per key with the later change winning). This desktop's colors, sent as they change while paired, for the web app's Follow your desktop (`desktop`). How an app's sync is going (`status`: one struct each app's sync code fills in, its states and words). With the `ui` feature, the Rivet Cloud page an app's Preferences shows (`ui::page::Page`, the same sections in the same order in every app, and in Rivet Manager) and the cloud icon and popover for an app's status bar (`ui::sync_status`), drawn with `rivet-look`. |
 | `rivet-doc` | Page-based documents with no interface: PDFs through PDFium (pdfium-render, bound at run time; `utilities/lib/pdfium.sh` fetches the pinned library), comic archives and pictures, with text, links, the outline, search and dark pages, all on one worker thread because PDFium can't be called from two at once. |
+| `rivet-tools` | App tools for AI assistants with no interface: an app declares each tool once (`Tool`: name, title, description, schema, and whether it reads, changes or destroys), and `App::serve` is its `PROGRAM mcp` (MCP over stdio, the same protocol code and errors everywhere). The person's AI Tools switches in the app's settings file (`Switches`: `ai_tools`, `ai_tools_ask`, `ai_tools_off`), asking before a change through MCP elicitation, the controller's side that lists and calls apps' tools (`client`, used by rivetctl and computer-mcp) and the apps with tools (`known`, held to `tools = true` in their metadata). Design in `docs/app-tools.md`. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
 Each app has its own `README.md`, `CHANGELOG.md`, `data/` (its `.desktop` file and icon) and a
@@ -110,6 +111,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-menu` | Files, Edit, Notes, Terminal, FTP (their menus); Shell (shortcut text) |
 | `rivet-md` | Notes (its reading view and Peek), Rivet Cloud (the pages of notes shared by link) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
+| `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |
 

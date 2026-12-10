@@ -94,12 +94,13 @@ pub(crate) enum PrefsTab {
     Menu,
     Modules,
     System,
+    Tools,
     Keyboard,
     About,
 }
 
 impl PrefsTab {
-    pub const ALL: [PrefsTab; 8] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::Keyboard, PrefsTab::About];
+    pub const ALL: [PrefsTab; 9] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::Tools, PrefsTab::Keyboard, PrefsTab::About];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -109,6 +110,7 @@ impl PrefsTab {
             PrefsTab::Menu => "Menu",
             PrefsTab::Modules => "Modules",
             PrefsTab::System => "System",
+            PrefsTab::Tools => "AI Tools",
             PrefsTab::Keyboard => "Keyboard",
             PrefsTab::About => "About",
         }
@@ -130,6 +132,7 @@ impl PrefsTab {
             PrefsTab::Menu => "Whether the menu bar shows, and the toolbar's buttons",
             PrefsTab::Modules => "Extra tools you can turn on or off",
             PrefsTab::System => "How Rivet Files fits into the desktop and the terminal",
+            PrefsTab::Tools => "What AI assistants can use, and when they ask",
             PrefsTab::Keyboard => "Keys and what they do",
             PrefsTab::About => "",
         }
@@ -143,6 +146,7 @@ impl PrefsTab {
             PrefsTab::Menu => &["open-menu-symbolic", "view-more-symbolic", "application-menu-symbolic"],
             PrefsTab::Modules => &["application-x-addon-symbolic", "extension-symbolic", "applications-other-symbolic"],
             PrefsTab::System => &["computer-symbolic", "preferences-system-symbolic", "drive-harddisk-symbolic"],
+            PrefsTab::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             PrefsTab::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             PrefsTab::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }

@@ -47,6 +47,8 @@ impl View {
 pub struct Settings {
     /// The style, light or dark, the accent, following the desktop's colors and the text size.
     pub look: Appearance,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
     pub view: View,
     pub show_sidebar: bool,
     /// Weeks start on Monday (else Sunday).
@@ -95,6 +97,7 @@ impl Settings {
         look.accent = file.get("accent").and_then(rivet_cal::store::parse_color).unwrap_or(ACCENT);
         Settings {
             look,
+            ai: rivet_tools::Switches::from_file(&file),
             view: View::from(file.get("view").unwrap_or_default()),
             show_sidebar: file.flag("show_sidebar", true),
             monday_first: file.flag("monday_first", true),
@@ -110,6 +113,7 @@ impl Settings {
     fn file(&self) -> rivet_xdg::settings::Settings {
         let mut f = self.file.clone();
         self.look.store(&mut f);
+        self.ai.store(&mut f);
         f.set("view", self.view.name());
         f.set("show_sidebar", self.show_sidebar);
         f.set("monday_first", self.monday_first);

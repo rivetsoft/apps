@@ -87,6 +87,34 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> e
     resp
 }
 
+/// A setting as a row: its name with one line under it, and its switch at the right.
+pub fn switch_row(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str, hint: &str) -> egui::Response {
+    switch_row_with(ui, on, enabled, label, hint, |_| {})
+}
+
+/// [switch_row] with something more beside the switch, such as a [tag].
+pub fn switch_row_with(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str, hint: &str, extra: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let weak = ui.visuals().weak_text_color();
+    ui.horizontal(|ui| {
+        let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let r = switch(ui, on, enabled, label);
+            ui.add_space(8.0);
+            extra(ui);
+            ui.add_space(12.0);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                let text = if enabled { ui.visuals().strong_text_color() } else { weak };
+                ui.add(egui::Label::new(egui::RichText::new(label).color(text)).selectable(false).wrap());
+                if !hint.is_empty() {
+                    ui.add(egui::Label::new(egui::RichText::new(hint).small().color(weak)).selectable(false).wrap());
+                }
+            });
+            r
+        });
+        r.inner
+    })
+    .inner
+}
+
 /// A button for an action that removes or deletes something: outlined in the theme's danger
 /// color, with a faint tint on hover, so it reads as a warning without shouting.
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {

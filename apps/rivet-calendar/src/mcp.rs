@@ -9,18 +9,15 @@
 //! its next sync. A calendar whose server keeps it from AI is left out; a subscription can be
 //! read but not changed.
 
-use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use rivet_cal::{Calendar, Event, Store, When};
+use rivet_tools::{App, Tool, answer, refused};
 use serde_json::{Value, json};
 
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-const INSTRUCTIONS: &str = "Tools for Rivet Calendar: calendars of events, each kept as a folder of .ics files. Times are on this computer's clock, written as 2026-12-04T15:30; a whole-day event's days are written as 2026-12-04. Use list_events to see what's on and which calendars there are, then add_event and change_event. An event's uid names it for change_event.";
+const INSTRUCTIONS: &str = "Tools for Rivet Calendar: calendars of events, each kept as a folder of .ics files. Times are on this computer's clock, written as 2026-12-04T15:30; a whole-day event's days are written as 2026-12-04. Use calendar_list_events to see what's on and which calendars there are, then calendar_add_event and calendar_change_event. An event's uid names it for calendar_change_event.";
 
 /// Days list_events covers unless asked, and at most.
 const DAYS: i64 = 7;
@@ -92,14 +89,15 @@ fn event_json(ev: &Event, calendar: &str) -> Value {
     json!({ "uid": ev.uid, "summary": ev.summary, "calendar": calendar, "start": start, "end": end, "all_day": ev.all_day(), "location": ev.location, "description": ev.description, "repeat": ev.rrule })
 }
 
-fn tools() -> Value {
+/// The tools, as Preferences lists them and the tool server serves them.
+pub fn tools() -> Vec<Tool> {
     let time = |what: &str| json!({ "type": "string", "description": what });
-    json!([
-        {
-            "name": "list_events",
-            "title": "List events",
-            "description": "The events from a day on, earliest first, a repeating event once for each time it happens, and the calendars there are.",
-            "inputSchema": {
+    vec![
+        Tool::reads(
+            "list_events",
+            "List events",
+            "The events from a day on, earliest first, a repeating event once for each time it happens, and the calendars there are.",
+            json!({
                 "type": "object",
                 "properties": {
                     "from": time("The first day, such as 2026-12-04; left out, today"),
@@ -107,14 +105,13 @@ fn tools() -> Value {
                     "calendar": { "type": "string", "description": "Only this calendar, by its name" },
                 },
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "add_event",
-            "title": "Add an event",
-            "description": "Make an event. A start with a time lasts an hour unless it has an end; a start that's a day is a whole-day event, its end the last day it covers.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::changes(
+            "add_event",
+            "Add an event",
+            "Make an event. A start with a time lasts an hour unless it has an end; a start that's a day is a whole-day event, its end the last day it covers.",
+            json!({
                 "type": "object",
                 "properties": {
                     "summary": { "type": "string", "description": "What it is, as the calendar shows it" },
@@ -127,14 +124,13 @@ fn tools() -> Value {
                 },
                 "required": ["summary", "start"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
-        },
-        {
-            "name": "change_event",
-            "title": "Change an event",
-            "description": "Change what's given of an event, by its uid from list_events; the rest stays. A new start keeps its length unless an end is given. Changing a repeating event changes every time it happens.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::changes(
+            "change_event",
+            "Change an event",
+            "Change what's given of an event, by its uid from calendar_list_events; the rest stays. A new start keeps its length unless an end is given. Changing a repeating event changes every time it happens.",
+            json!({
                 "type": "object",
                 "properties": {
                     "uid": { "type": "string" },
@@ -148,19 +144,10 @@ fn tools() -> Value {
                 },
                 "required": ["uid"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
-        },
-    ])
-}
-
-/// A tool's answer: text for the assistant, the same as data, and whether it failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
+            }),
+        )
+        .idempotent(),
+    ]
 }
 
 /// The calendar a call names, by its name, among those an assistant may see.
@@ -200,13 +187,13 @@ fn list_events(ctx: &Ctx, args: &Value) -> Value {
     let calendars: Vec<Value> = seen(&store).map(|(_, c)| calendar_json(c)).collect();
     let to = (from + Duration::days(days - 1)).format("%Y-%m-%d");
     let text = if calendars.is_empty() {
-        "There are no calendars yet. add_event makes one.".to_string()
+        "There are no calendars yet. calendar_add_event makes one.".to_string()
     } else if lines.is_empty() {
         format!("Nothing from {} to {to}.", from.format("%Y-%m-%d"))
     } else {
         lines.join("\n")
     };
-    answer(text, json!({ "from": from.format("%Y-%m-%d").to_string(), "to": to.to_string(), "events": events, "calendars": calendars }), false)
+    answer(text, json!({ "from": from.format("%Y-%m-%d").to_string(), "to": to.to_string(), "events": events, "calendars": calendars }))
 }
 
 /// An event's start and end from what a call gave: a day makes a whole-day event, whose end
@@ -224,10 +211,10 @@ fn when(start: At, end: Option<At>) -> Result<(When, When), String> {
 
 fn add_event(ctx: &Ctx, args: &Value) -> Value {
     let Some(summary) = text(args, "summary") else {
-        return refused("add_event needs a summary and a start.".into());
+        return refused("calendar_add_event needs a summary and a start.");
     };
     let Some(start_text) = text(args, "start") else {
-        return refused("add_event needs a summary and a start.".into());
+        return refused("calendar_add_event needs a summary and a start.");
     };
     let Some(start) = at(start_text) else { return bad_time("start", start_text) };
     let end = match text(args, "end") {
@@ -252,7 +239,7 @@ fn add_event(ctx: &Ctx, args: &Value) -> Value {
             None => match store.create_calendar("Personal", crate::app::COLORS[0]) {
                 Ok(dir) => match store.calendars.iter().position(|c| c.dir == dir) {
                     Some(i) => i,
-                    None => return refused("The calendar couldn't be made.".into()),
+                    None => return refused("The calendar couldn't be made."),
                 },
                 Err(e) => return refused(format!("The calendar couldn't be made: {e}")),
             },
@@ -268,19 +255,19 @@ fn add_event(ctx: &Ctx, args: &Value) -> Value {
     ev.description = text(args, "description").unwrap_or("").trim_end().to_string();
     ev.rrule = text(args, "repeat").map(|r| r.trim().to_string());
     match store.save(&dir, &ev) {
-        Ok(()) => answer(format!("Added {} to {name}.", ev.summary), json!({ "event": event_json(&ev, &name) }), false),
+        Ok(()) => answer(format!("Added {} to {name}.", ev.summary), json!({ "event": event_json(&ev, &name) })),
         Err(e) => refused(format!("The event couldn't be saved: {e}")),
     }
 }
 
 fn change_event(ctx: &Ctx, args: &Value) -> Value {
     let Some(uid) = text(args, "uid") else {
-        return refused("change_event needs the event's uid, from list_events.".into());
+        return refused("calendar_change_event needs the event's uid, from calendar_list_events.");
     };
     let mut store = Store::open(&ctx.root);
     let found = seen(&store).find_map(|(ci, c)| c.items.iter().flat_map(|i| i.events.iter()).find(|e| e.uid == uid.trim() && e.recurrence_id.is_none()).map(|e| (ci, e.clone())));
     let Some((ci, mut ev)) = found else {
-        return refused(format!("There's no event with the uid {uid}. list_events gives each event's uid."));
+        return refused(format!("There's no event with the uid {uid}. calendar_list_events gives each event's uid."));
     };
     if locked(&store.calendars[ci]) {
         return refused(format!("{} can't be changed here, so neither can its events.", store.calendars[ci].name));
@@ -334,7 +321,7 @@ fn change_event(ctx: &Ctx, args: &Value) -> Value {
     }
     let (dir, name) = (store.calendars[to].dir.clone(), store.calendars[to].name.clone());
     match store.save(&dir, &ev) {
-        Ok(()) => answer(format!("Changed {} in {name}.", ev.summary), json!({ "event": event_json(&ev, &name) }), false),
+        Ok(()) => answer(format!("Changed {} in {name}.", ev.summary), json!({ "event": event_json(&ev, &name) })),
         Err(e) => refused(format!("The event couldn't be saved: {e}")),
     }
 }
@@ -348,71 +335,16 @@ fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(ctx: &Ctx, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() { None } else { reply(Err((-32600, "not a JSON-RPC request".into()))) };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-            let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivet-calendar", "title": "Rivet Calendar", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
-        }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(ctx, name, &args)
-        }
-        other => Err((-32601, format!("no method {other}"))),
-    })
-}
-
-/// Answers messages from `input` on `output` until the input closes.
-pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
-    for line in input.lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(ctx, &Value::Object(m)),
-            Ok(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } })),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+/// The app's tools with the code that runs them, as `rivet-calendar mcp` serves them.
+pub fn app(ctx: &Ctx) -> App<'_> {
+    App::new("calendar", "rivet-calendar", "Rivet Calendar", env!("CARGO_PKG_VERSION"), INSTRUCTIONS, tools(), move |name, args| call(ctx, name, args).unwrap_or_else(|(_, e)| refused(e)))
 }
 
 pub fn serve() -> ExitCode {
     // Nothing here opens a window or saves Calendar's settings.
     rivet_xdg::settings::hold();
     let ctx = Ctx { root: crate::settings::Settings::load().root(), today: None };
-    serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
+    app(&ctx).serve();
     ExitCode::SUCCESS
 }
 
@@ -488,7 +420,7 @@ url=https://dav.example.org/private/
         assert!(call_err(&ctx, "list_events", json!({ "calendar": "Private" })).contains("no calendar called Private. The calendars are: Holidays, Work."));
         assert!(call_err(&ctx, "list_events", json!({ "from": "tomorrow" })).contains("isn't a day or a time"));
         let none = Ctx { root: root.join("none"), today: ctx.today };
-        assert_eq!(call_ok(&none, "list_events", json!({}))["content"][0]["text"], "There are no calendars yet. add_event makes one.");
+        assert_eq!(call_ok(&none, "list_events", json!({}))["content"][0]["text"], "There are no calendars yet. calendar_add_event makes one.");
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -548,13 +480,13 @@ url=https://dav.example.org/private/
         ];
         let text: String = input.iter().map(|m| format!("{m}\n")).collect::<String>() + "not json\n";
         let mut out = Vec::new();
-        serve_on(&ctx, text.as_bytes(), &mut out);
+        rivet_tools::serve(&app(&ctx).with_switches(rivet_tools::Switches::default()).asked(), text.as_bytes(), &mut out);
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 9, "the notification gets no reply");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "rivet-calendar");
         let names: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_events", "add_event", "change_event"]);
+        assert_eq!(names, ["calendar_list_events", "calendar_add_event", "calendar_change_event"]);
         for r in &replies[2..5] {
             assert_eq!(r["result"]["isError"], false, "{r}");
         }

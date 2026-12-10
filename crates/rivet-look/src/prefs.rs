@@ -470,6 +470,48 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
     });
 }
 
+/// The AI Tools page every app with tools shows (docs/app-tools.md): whether AI tools may use
+/// the app, whether a change waits for the person's OK, and each tool with what it does, whether
+/// it reads or changes, and its own switch. `id` is the front of the tools' names (`notes`, empty
+/// for rivetctl's own). True when a switch changed, for the app to save its settings.
+pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool], s: &mut rivet_tools::Switches) -> bool {
+    use rivet_tools::Effect;
+    let before = s.clone();
+    let weak = ui.visuals().weak_text_color();
+    let status = crate::theme::status(ui.ctx());
+    card(ui, "Access", |ui| {
+        crate::widgets::switch_row(ui, &mut s.on, true, &format!("Let AI tools use {app}"), "Assistants you connect can use the tools below, with the window open or closed.");
+        ui.add_space(12.0);
+        crate::widgets::switch_row(ui, &mut s.ask, s.on, "Ask before a change", "Your AI app asks you before a tool changes anything.");
+    });
+    card(ui, "Tools", |ui| {
+        for (i, t) in tools.iter().enumerate() {
+            if i > 0 {
+                ui.add_space(12.0);
+            }
+            let name = rivet_tools::full_name(id, t.name);
+            let mut on = !s.off.contains(&name);
+            let row = crate::widgets::switch_row_with(ui, &mut on, s.on, t.title, t.about(), |ui| {
+                let (word, color) = match t.effect {
+                    Effect::Reads => ("Reads", status.info),
+                    Effect::Changes if s.ask => ("Asks first", status.warning),
+                    Effect::Changes => ("Changes", status.warning),
+                    Effect::Destroys => ("Always asks", status.danger),
+                };
+                crate::widgets::tag(ui, word, color);
+            });
+            if row.changed() {
+                s.set(&name, on);
+            }
+        }
+        if !s.on {
+            ui.add_space(10.0);
+            ui.label(egui::RichText::new(format!("Turn on Let AI tools use {app} to choose tools.")).small().color(weak));
+        }
+    });
+    *s != before
+}
+
 /// A card's settings in two columns: each one's name, then its control.
 pub fn grid(ui: &mut egui::Ui, id: &str, body: impl FnOnce(&mut egui::Ui)) {
     egui::Grid::new(id).num_columns(2).spacing([24.0, 14.0]).min_col_width(120.0).show(ui, body);

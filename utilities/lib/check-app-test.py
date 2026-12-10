@@ -39,7 +39,7 @@ class SharedPieces(unittest.TestCase):
     def test_every_rule_names_its_fix(self):
         for rule, _ in ca.SHARED:
             self.assertIn(rule, ca.FIX)
-        for rule in ("own-settings", "crash"):
+        for rule in ("own-settings", "crash", "tools"):
             self.assertIn(rule, ca.FIX)
 
     def test_own_dialog(self):
@@ -158,6 +158,24 @@ class Structure(unittest.TestCase):
     def test_crash_reports_never_shown(self):
         name = self.app("rivet-unseen", "fn main() { alloc::setup(); rivet_xdg::crash::install(CRASH); }")
         self.assertIn("never shown", self.crash_findings(name)[0])
+
+    def tools_findings(self, name):
+        return [t for _, _, r, t in ca.check(name).findings if r == "tools"]
+
+    def test_tools_go_through_rivet_tools(self):
+        serving = 'fn main() { alloc::setup(); match std::env::args().nth(1).as_deref() { Some("mcp") => return mcp::serve(), _ => {} } }'
+        name = self.app("rivet-tooled", serving)
+        self.assertIn("served without rivet-tools", self.tools_findings(name)[0])
+        with open(os.path.join(self.root, "apps", name, "Cargo.toml"), "a") as f:
+            f.write('rivet-tools = { path = "x" }\n\n[package.metadata.rivet]\nkind = "gui"\ntools = true\n')
+        self.assertEqual(self.tools_findings(name), [])
+        with open(os.path.join(self.root, "apps", name, "src", "gui.rs"), "w") as f:
+            f.write('json!({ "protocolVersion": "2025-06-18" })')
+        self.assertIn("handshake", self.tools_findings(name)[0])
+        quiet = self.app("rivet-quiet", "fn main() { alloc::setup(); }")
+        with open(os.path.join(self.root, "apps", quiet, "Cargo.toml"), "a") as f:
+            f.write('\n[package.metadata.rivet]\nkind = "gui"\ntools = true\n')
+        self.assertIn("no mcp command", self.tools_findings(quiet)[0])
 
     def run_main(self, *args):
         saved = sys.argv
