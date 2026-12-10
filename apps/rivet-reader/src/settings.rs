@@ -48,6 +48,8 @@ pub struct Settings {
     pub look: Appearance,
     /// The in-window menu bar; off by default, so the toolbar's menu button holds the menus.
     pub show_menubar: bool,
+    /// The bar along the bottom with the page and the zoom; on by default.
+    pub show_statusbar: bool,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
     file: rivet_xdg::settings::Settings,
 }
@@ -74,7 +76,15 @@ impl Settings {
             Some("off") => DarkPages::Off,
             _ => DarkPages::Auto,
         };
-        Settings { continuous: file.get("view") != Some("single"), dark_pages, sidebar: file.get("sidebar").and_then(Side::from_key).unwrap_or(Side::Pages), look: Appearance::load(&file), show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM), file }
+        Settings {
+            continuous: file.get("view") != Some("single"),
+            dark_pages,
+            sidebar: file.get("sidebar").and_then(Side::from_key).unwrap_or(Side::Pages),
+            look: Appearance::load(&file),
+            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
+            show_statusbar: file.flag("show_statusbar", true),
+            file,
+        }
     }
 
     /// The file as it is written, keys this version doesn't know included.
@@ -95,6 +105,7 @@ impl Settings {
         self.file.set("sidebar", self.sidebar.key());
         self.look.store(&mut self.file);
         self.file.set(rivet_menu::bar::KEY, self.show_menubar);
+        self.file.set("show_statusbar", self.show_statusbar);
     }
 
     pub fn save(&mut self) {
@@ -111,12 +122,12 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let mut s = Settings { continuous: false, dark_pages: DarkPages::On, sidebar: Side::Outline, ..Settings::default() };
+        let mut s = Settings { continuous: false, dark_pages: DarkPages::On, sidebar: Side::Outline, show_statusbar: false, ..Settings::default() };
         let back = Settings::parse(&s.text());
-        assert_eq!((back.continuous, back.dark_pages, back.sidebar), (s.continuous, s.dark_pages, s.sidebar));
+        assert_eq!((back.continuous, back.dark_pages, back.sidebar, back.show_statusbar), (s.continuous, s.dark_pages, s.sidebar, s.show_statusbar));
         assert!(!Settings::parse("view=single\nsomething_new=1\n").continuous);
         assert!(Settings::parse("view=single\nsomething_new=1\n").text().contains("something_new=1"));
         let d = Settings::parse("");
-        assert_eq!((d.continuous, d.dark_pages, d.sidebar), (true, DarkPages::Auto, Side::Pages));
+        assert_eq!((d.continuous, d.dark_pages, d.sidebar, d.show_statusbar), (true, DarkPages::Auto, Side::Pages, true));
     }
 }

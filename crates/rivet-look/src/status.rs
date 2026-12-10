@@ -94,12 +94,18 @@ pub enum Click {
     Dismiss(usize),
 }
 
+/// The bottom bar's frame, for an app that lays out its own bar (a page field, a zoom) round
+/// the lines.
+pub fn frame(v: &egui::Visuals) -> egui::Frame {
+    egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })
+}
+
 /// The bottom bar, with the frame Mail and Calendar both use. `id` only tells the lines apart
 /// from the rest of the window.
 pub fn panel(ui: &mut egui::Ui, id: &str, lines: &[Line]) -> Option<Click> {
     let v = ui.ctx().global_style().visuals.clone();
     let mut act = None;
-    egui::Panel::bottom(id).show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| {
+    egui::Panel::bottom(id).show_separator_line(true).frame(frame(&v)).show(ui, |ui| {
         act = bar(ui, lines);
     });
     act
