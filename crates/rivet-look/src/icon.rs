@@ -435,7 +435,8 @@ struct Drawn {
     both: Option<egui::TextureHandle>,
 }
 
-type Key = (Icon, u32, bool);
+/// An icon, its size in pixels, the screen's scale (its bits) and whether it's Retro.
+type Key = (Icon, u32, u32, bool);
 
 #[derive(Clone, Default)]
 struct Cache {
@@ -451,19 +452,21 @@ fn cache(ctx: &egui::Context) -> Cache {
 fn drawn(ctx: &egui::Context, icon: Icon, px: u32) -> Drawn {
     let retro = crate::theme::retro();
     let c = cache(ctx);
-    if let Some(d) = c.drawn.lock().unwrap().get(&(icon, px, retro)) {
+    let scale = ctx.pixels_per_point();
+    let key = (icon, px, scale.to_bits(), retro);
+    if let Some(d) = c.drawn.lock().unwrap().get(&key) {
         return d.clone();
     }
     let t = if retro { &RETRO } else { &MODERN };
-    let m = masks(icon, px, ctx.pixels_per_point(), t);
+    let m = masks(icon, px, scale, t);
     let style = if retro { "retro" } else { "modern" };
-    let load = |layer: &str, a: &[u8]| a.iter().any(|&v| v > 0).then(|| ctx.load_texture(format!("icon:{}:{px}:{style}:{layer}", icon.name()), image(px, a), egui::TextureOptions::NEAREST));
+    let load = |layer: &str, a: &[u8]| a.iter().any(|&v| v > 0).then(|| ctx.load_texture(format!("icon:{}:{px}:{scale}:{style}:{layer}", icon.name()), image(px, a), egui::TextureOptions::NEAREST));
     let both: Vec<u8> = m.line.iter().zip(&m.solid).map(|(a, b)| (*a).max(*b)).collect();
     let d = Drawn { line: load("line", &m.line), tone: load("tone", &m.tone), solid: load("solid", &m.solid), shadow: load("shadow", &m.shadow), both: load("both", &both) };
     if let Some(b) = &d.both {
         c.under.lock().unwrap().insert(b.id(), d.clone());
     }
-    c.drawn.lock().unwrap().insert((icon, px, retro), d.clone());
+    c.drawn.lock().unwrap().insert(key, d.clone());
     d
 }
 
