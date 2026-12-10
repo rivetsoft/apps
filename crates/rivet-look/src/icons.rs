@@ -477,6 +477,9 @@ impl IconTheme {
     /// beside settings pages in the Retro style.
     pub fn symbolic(&mut self, ctx: &egui::Context, name: &str, px: u32) -> Option<egui::TextureHandle> {
         let key = crate::builtin_icons::lookup(name).map(|(k, _)| k).filter(|k| k.starts_with("s:"))?;
+        if let Some(icon) = crate::icon::Icon::for_key(key) {
+            return crate::icon::texture(ctx, icon, px);
+        }
         if let Some(t) = self.builtin_tex.get(&(key, px)) {
             return Some(t.clone());
         }
@@ -491,7 +494,11 @@ impl IconTheme {
     /// symbolic icon when it has one by any of `names`, else the icon theme's. White, to be tinted
     /// with the text color when drawn.
     pub fn symbol(&mut self, ctx: &egui::Context, names: &[&str], pt: f32) -> Option<egui::TextureHandle> {
-        let px = (pt * ctx.pixels_per_point()).round() as u32 * 2;
+        let exact = (pt * ctx.pixels_per_point()).round() as u32;
+        if let Some(icon) = names.iter().find_map(|n| family(n)) {
+            return crate::icon::texture(ctx, icon, exact);
+        }
+        let px = exact * 2;
         names.iter().find_map(|n| self.symbolic(ctx, n, px)).or_else(|| self.texture(ctx, names, px))
     }
 
@@ -503,6 +510,9 @@ impl IconTheme {
         if let Some(colors) = self.builtin {
             for n in names {
                 if let Some((key, _)) = crate::builtin_icons::lookup(n) {
+                    if let Some(icon) = crate::icon::Icon::for_key(key) {
+                        return crate::icon::texture(ctx, icon, px);
+                    }
                     if let Some(t) = self.builtin_tex.get(&(key, px)) {
                         return Some(t.clone());
                     }
@@ -592,6 +602,11 @@ impl IconTheme {
         self.textures.insert(key, tex.clone());
         tex
     }
+}
+
+/// The icon from Rivet's family a symbolic name reaches, through the built-in key it stands in for.
+fn family(name: &str) -> Option<crate::icon::Icon> {
+    crate::builtin_icons::lookup(name).filter(|(k, _)| k.starts_with("s:")).and_then(|(k, _)| crate::icon::Icon::for_key(k))
 }
 
 /// Turn a full-colour icon into a white silhouette (premultiplied), to tint. Its light parts are

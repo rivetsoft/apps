@@ -68,21 +68,27 @@ impl From<Glyph> for Icon<'_> {
     }
 }
 
-/// The button for `icon`: an image button for a texture, an empty one (painted over by
+/// The button for `icon`: an empty one for a texture or a glyph (painted over by
 /// [`paint_glyph`]) for a glyph, a text one otherwise.
-fn icon_widget<'a>(icon: Icon<'a>, fallback: &str, fg: Color32) -> egui::Button<'a> {
+fn icon_widget<'a>(icon: Icon<'a>, fallback: &str) -> egui::Button<'a> {
     match icon {
-        Icon::Texture(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
-        Icon::Glyph(_) => egui::Button::new(""),
+        Icon::Texture(_) | Icon::Glyph(_) => egui::Button::new(""),
         Icon::None => egui::Button::new(fallback.to_string()),
     }
 }
 
-/// Paint a glyph button's symbol in the middle of its rect, faded when it can't be pressed.
-fn paint_glyph(ui: &egui::Ui, icon: Icon, r: egui::Rect, fg: Color32, enabled: bool) {
-    if let Icon::Glyph(g) = icon {
-        let fg = if enabled { fg } else { fg.gamma_multiply(ui.visuals().disabled_alpha()) };
-        glyphs::paint(ui.painter(), egui::Rect::from_center_size(r.center(), Vec2::splat(glyphs::SIZE)), g, fg);
+/// Paint a button's symbol in the middle of its rect, faded when it can't be pressed: a glyph, or
+/// a texture over its second tone when it's one of Rivet's icons.
+fn paint_glyph(ui: &egui::Ui, icon: Icon, r: egui::Rect, fg: Color32, enabled: bool, active: bool) {
+    let fg = if enabled { fg } else { fg.gamma_multiply(ui.visuals().disabled_alpha()) };
+    let at = egui::Rect::from_center_size(r.center(), Vec2::splat(glyphs::SIZE));
+    match icon {
+        Icon::Glyph(g) => glyphs::paint_active(ui.painter(), at, g, fg, active),
+        Icon::Texture(t) => {
+            crate::icon::paint_tone(ui.painter(), t.id(), at, fg, active);
+            ui.painter().image(t.id(), at, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), fg);
+        }
+        Icon::None => {}
     }
 }
 
@@ -102,7 +108,7 @@ pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &
     } else {
         ui.visuals().text_color()
     };
-    let btn = icon_widget(icon, fallback, fg);
+    let btn = icon_widget(icon, fallback);
     // A slot underneath the button for the selected tile.
     let under = ui.painter().add(egui::Shape::Noop);
     let btn = btn.selected(selected && !flat).min_size(size).frame_when_inactive(!flat || (selected && !flat));
@@ -113,7 +119,7 @@ pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &
         let r = resp.rect;
         ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r, r_sm(), fill), egui::Shape::rect_stroke(r, r_sm(), stroke, StrokeKind::Inside)]));
     }
-    paint_glyph(ui, icon, resp.rect, fg, enabled);
+    paint_glyph(ui, icon, resp.rect, fg, enabled, selected);
     resp.tip(tip)
 }
 
@@ -154,9 +160,9 @@ pub fn crumb(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, label: &str,
 pub fn icon_menu_button<'a, R>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &str, tip: &str, enabled: bool, menu: impl FnOnce(&mut egui::Ui) -> R) -> egui::Response {
     let icon = icon.into();
     let fg = if enabled { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
-    let btn = icon_widget(icon, fallback, fg).min_size(BUTTON).frame_when_inactive(false);
+    let btn = icon_widget(icon, fallback).min_size(BUTTON).frame_when_inactive(false);
     let r = ui.add_enabled_ui(enabled, |ui| egui::containers::menu::MenuButton::from_button(btn).ui(ui, menu).0).inner;
-    paint_glyph(ui, icon, r.rect, fg, true);
+    paint_glyph(ui, icon, r.rect, fg, true, false);
     r.tip(tip)
 }
 

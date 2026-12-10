@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- Rivet icon template, 24 grid. Delete the guides group, draw in the three layer groups,
+       save as icons/symbolic/NAME.svg, then run tools/check_icons.py. See plans/icons.md, Construction. -->
+  <g id="guides" fill="none">
+    <path d="M0 0V24M0 0H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M1 0V24M0 1H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M2 0V24M0 2H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M3 0V24M0 3H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M4 0V24M0 4H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M5 0V24M0 5H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M6 0V24M0 6H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M7 0V24M0 7H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M8 0V24M0 8H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M9 0V24M0 9H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M10 0V24M0 10H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M11 0V24M0 11H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M12 0V24M0 12H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M13 0V24M0 13H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M14 0V24M0 14H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M15 0V24M0 15H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M16 0V24M0 16H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M17 0V24M0 17H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M18 0V24M0 18H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M19 0V24M0 19H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M20 0V24M0 20H24" stroke="#9fb0c6" stroke-width="0.06"/><path d="M21 0V24M0 21H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M22 0V24M0 22H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M23 0V24M0 23H24" stroke="#c9d3e0" stroke-width="0.04"/><path d="M24 0V24M0 24H24" stroke="#9fb0c6" stroke-width="0.06"/>
+    <!-- live area: everything inside 2..22 -->
+    <path d="M2 2H22V22H2Z" stroke="#e05050" stroke-width="0.08"/>
+    <!-- keylines: circle d20, square 18, portrait 16x20, landscape 20x16 -->
+    <circle cx="12" cy="12" r="10" stroke="#3b7dd8" stroke-width="0.08"/>
+    <path d="M3 3H21V21H3Z" stroke="#3b7dd8" stroke-width="0.08"/>
+    <path d="M4 2H20V22H4Z" stroke="#2f9a6b" stroke-width="0.08"/>
+    <path d="M2 4H22V20H2Z" stroke="#2f9a6b" stroke-width="0.08"/>
+  </g>
+  <!-- tone: closed areas that take the second tone (Modern) or the halftone (Retro). Same edges as the line. -->
+  <g fill="#00f"></g>
+  <!-- line: the one stroke. Width 2 here; the renderer sets the real width per size and style. -->
+  <g fill="none" stroke="#000" stroke-width="2"></g>
+  <!-- solid: small solid marks (a dot, an LED), at least 3x3. -->
+  <g fill="#000"></g>
+</svg>

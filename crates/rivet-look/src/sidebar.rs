@@ -51,6 +51,7 @@ pub fn row(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, label: &str, c
     let mut x = r.left() + 12.0;
     if let Some(t) = icon {
         let ir = Rect::from_center_size(Pos2::new(x + 8.0, r.center().y), Vec2::splat(16.0));
+        crate::icon::paint_tone(ui.painter(), t.id(), ir, text, selected);
         ui.painter().image(t.id(), ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), text);
         x += 26.0;
     }

@@ -1,8 +1,8 @@
 //! The icon gallery: every icon Rivet draws, by name, each as a small picture in light and dark
-//! (and Modern and Retro, for the glyphs, whose weight changes), with the call that draws it, and
-//! docs/icons.md and docs/icons.json listing them. The icons come from the crates' own lists
-//! (`Glyph::ALL`, and every name `builtin_icons::lookup` answers), so a new or redrawn icon shows
-//! up when this runs again.
+//! (and Modern and Retro, for Rivet's icon family and the glyphs, which change with the style),
+//! with the call that draws it, and docs/icons.md and docs/icons.json listing them. The icons come
+//! from the crates' own lists (`icon::Icon::ALL`, `Glyph::ALL`, and every name
+//! `builtin_icons::lookup` answers), so a new or redrawn icon shows up when this runs again.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -21,6 +21,8 @@ const COLS: usize = 16;
 /// Which set an icon is from.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Set {
+    /// Rivet's icon family (`rivet_look::icon`), drawn from one source in both styles.
+    Family(rivet_look::icon::Icon),
     Glyph(Glyph),
     /// Rivet's symbolic icons, white strokes tinted when drawn.
     Symbolic,
@@ -41,6 +43,7 @@ pub struct Icon {
 impl Icon {
     fn folder(&self) -> &'static str {
         match self.set {
+            Set::Family(_) => "family",
             Set::Glyph(_) => "glyphs",
             Set::Symbolic => "symbolic",
             Set::Color => "color",
@@ -55,6 +58,7 @@ impl Icon {
     pub fn call(&self) -> String {
         let name = self.names.first().map(String::as_str).unwrap_or(&self.key);
         match self.set {
+            Set::Family(i) => format!("icon::paint(painter, rect, Icon::{i:?}, color, active)"),
             Set::Glyph(_) => format!("Glyph::{}", self.key),
             Set::Symbolic => format!("icons.symbol(ctx, &[\"{name}\"], 16.0)"),
             Set::Color => format!("icons.texture(ctx, &[\"{name}\"], 48)"),
@@ -63,7 +67,7 @@ impl Icon {
 
     /// Whether Retro draws it differently.
     fn styled(&self) -> bool {
-        matches!(self.set, Set::Glyph(_))
+        matches!(self.set, Set::Glyph(_) | Set::Family(_))
     }
 }
 
@@ -96,7 +100,8 @@ fn builtin() -> Vec<Icon> {
 }
 
 pub fn all() -> Vec<Icon> {
-    let mut v: Vec<Icon> = Glyph::ALL.iter().map(|g| Icon { set: Set::Glyph(*g), key: format!("{g:?}"), names: Vec::new(), label: g.name().to_string() }).collect();
+    let mut v: Vec<Icon> = rivet_look::icon::Icon::ALL.iter().map(|i| Icon { set: Set::Family(*i), key: i.name().to_string(), names: Vec::new(), label: i.label().to_string() }).collect();
+    v.extend(Glyph::ALL.iter().map(|g| Icon { set: Set::Glyph(*g), key: format!("{g:?}"), names: Vec::new(), label: g.name().to_string() }));
     v.extend(builtin());
     v
 }
@@ -112,7 +117,7 @@ fn sheet(icons: &[Icon]) -> Draw {
             sets.iter()
                 .map(|(set, key)| {
                     let (svg, pt) = match set {
-                        Set::Glyph(_) => return None,
+                        Set::Glyph(_) | Set::Family(_) => return None,
                         Set::Symbolic => (builtin_icons::svg(key, &BuiltinColors { accent: Color32::WHITE, bg: Color32::BLACK, fg: Color32::WHITE, dark: true }), 24.0),
                         Set::Color => (builtin_icons::svg(key, &colors), 32.0),
                     };
@@ -126,6 +131,7 @@ fn sheet(icons: &[Icon]) -> Draw {
             for (i, (set, _)) in sets.iter().enumerate() {
                 let c = pos2((i % COLS) as f32 * CELL + CELL / 2.0, (i / COLS) as f32 * CELL + CELL / 2.0);
                 match (set, &tex[i]) {
+                    (Set::Family(i), _) => rivet_look::icon::paint(p, Rect::from_center_size(c, Vec2::splat(24.0)), *i, v.text_color(), false),
                     (Set::Glyph(g), _) => glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(24.0)), *g, v.text_color()),
                     (Set::Symbolic, Some(t)) => rivet_look::theme::paint_tex(p, t, Rect::from_center_size(c, Vec2::splat(24.0)), v.text_color()),
                     (Set::Color, Some(t)) => {
@@ -179,6 +185,7 @@ fn json_text(s: &str) -> String {
 /// docs/icons.md, the gallery to read, and docs/icons.json, the same list for the website.
 pub fn write_lists(docs: &Path) {
     let icons = all();
+    let family_count = icons.iter().filter(|i| matches!(i.set, Set::Family(_))).count();
     let glyph_count = icons.iter().filter(|i| matches!(i.set, Set::Glyph(_))).count();
     let symbolic_count = icons.iter().filter(|i| i.set == Set::Symbolic).count();
     let color_count = icons.iter().filter(|i| i.set == Set::Color).count();
@@ -191,7 +198,8 @@ Every icon Rivet draws, by name, with the call that draws it. Each set has its o
 
 | Set | For |
 | --- | --- |
-| [Glyphs](#glyphs) ({glyph_count}) | Controls: toolbar buttons, player controls, close, find, zoom. Painted shapes, sharp at any size, a fifth heavier in Retro |
+| [Rivet icons](#rivet-icons) ({family_count}) | The icon family every set is moving to: one source per icon, a thin line with an accent second tone in Modern, a heavier line with a dot screen in Retro (crates/rivet-look/icons) |
+| [Glyphs](#glyphs) ({glyph_count}) | Controls: toolbar buttons, player controls, close, find, zoom. A glyph with a Rivet icon is drawn by it; the rest are painted shapes, a fifth heavier in Retro |
 | [Symbolic icons](#symbolic-icons) ({symbolic_count}) | Rivet's own icons for an app's toolbar, sidebar and Preferences, by freedesktop icon name, tinted with the text |
 | [Color icons](#color-icons) ({color_count}) | Files, folders, drives and places, colored from the palette |
 
@@ -200,25 +208,36 @@ whatever theme the person chose. Terminal mode's Nerd Font glyphs (`rivet_look::
 the symbolic and color icons by the same names. Rivet Edit's file types are Material Design Icons
 (`rivet_look::mdi`).
 
-Glyphs are for controls. The symbolic icons that draw the same things as glyphs (back, forward, up,
-reload, search, add, trash, info, close, menu, check, sidebar) are a known overlap: older toolbars
-ask for them by name, and a new control uses the glyph.
+Rivet icons replace the other sets group by group (plans/icons.md). A glyph or a symbolic icon that
+a Rivet icon stands in for is drawn by it: the glyph's `family()` names it, and a symbolic name
+reaches it through the built-in key in its aliases. New code draws with `icon::paint`.
 
 The pictures are drawn by the crates, so a new or redrawn icon shows up when they're made again
 (`rivet doc-pictures`). [icons.json](icons.json) is the same list for the website.
 "
     );
-    let sections: [Section; 3] = [
+    let sections: [Section; 4] = [
+        ("Rivet icons", "Light, dark, Retro light and Retro dark. Draw one with `icon::paint(painter, rect, Icon::Back, color, active)` or `icon::show(ui, Icon::Back, size)`; an app's icon theme hands out the ones that stand in for its symbolic names.", |i| matches!(i.set, Set::Family(_))),
         ("Glyphs", "Light, dark, Retro light and Retro dark. Draw one with `glyphs::paint(painter, rect, Glyph::Back, color)`, `glyphs::show(ui, Glyph::Back, size)` or `toolbar::icon_button(ui, Glyph::Back, …)`.", |i| matches!(i.set, Set::Glyph(_))),
         ("Symbolic icons", "Light and dark. Any of the names reaches the icon; `IconTheme::symbol` gives Rivet's own before the icon theme's.", |i| i.set == Set::Symbolic),
         ("Color icons", "Light and dark, in the palette's accent. Drawn by any of the names while the built-in set is on (`IconTheme::set_builtin`).", |i| i.set == Set::Color),
     ];
     for (title, line, pick) in sections {
-        let last = if title == "Glyphs" { "Read as" } else { "Also answers to" };
+        let last = match title {
+            "Glyphs" | "Rivet icons" => "Read as",
+            _ => "Also answers to",
+        };
         let _ = write!(md, "\n## {title}\n\n{line}\n\n| Icon | Name | Call | {last} |\n| --- | --- | --- | --- |\n");
         for i in icons.iter().filter(|i| pick(i)) {
             let pics: String = variants(i).iter().map(|v| format!("<img src=\"screenshots/icons/{}/{}-{v}.png\" width=\"32\" alt=\"\">", i.folder(), i.file())).collect();
-            let more = if i.styled() { i.label.clone() } else { i.names.iter().skip(1).map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ") };
+            let more = if let Set::Family(f) = i.set {
+                let stands: Vec<String> = f.aliases().iter().map(|a| format!("`{a}`")).collect();
+                if stands.is_empty() { i.label.clone() } else { format!("{} (stands in for {})", i.label, stands.join(", ")) }
+            } else if i.styled() {
+                i.label.clone()
+            } else {
+                i.names.iter().skip(1).map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+            };
             let _ = writeln!(md, "| {pics} | {} | `{}` | {more} |", i.key.trim_start_matches("s:"), i.call());
         }
     }
@@ -241,6 +260,7 @@ mod tests {
     #[test]
     fn every_set_is_found() {
         let all = all();
+        assert_eq!(all.iter().filter(|i| matches!(i.set, Set::Family(_))).count(), rivet_look::icon::Icon::ALL.len());
         assert_eq!(all.iter().filter(|i| matches!(i.set, Set::Glyph(_))).count(), Glyph::ALL.len());
         assert!(all.iter().filter(|i| i.set == Set::Symbolic).count() > 40, "the built-in symbolic icons weren't found in its source");
         assert!(all.iter().filter(|i| i.set == Set::Color).count() > 15, "the built-in color icons weren't found in its source");

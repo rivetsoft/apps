@@ -1,0 +1,31 @@
+# Rivet's icons: one line per source in symbolic/, tab-separated.
+# name	group	label	aliases (built-in keys it replaces, comma-separated)
+back	controls	Back	s:back
+forward	controls	Forward	s:forward
+close	controls	Close	s:close
+menu	controls	Menu	s:menu
+search	controls	Find	s:search
+zoom-in	controls	Zoom In	
+open	controls	Open	s:open
+settings	controls	Preferences	s:settings
+add	controls	Add	s:add
+bookmark	controls	Bookmark	
+save	files	Save	
+trash	places	Move to Trash	s:trash
+play	media	Play	
+pause	media	Pause	
+folder	files	Folder	s:folder
+document	files	Document	
+picture	files	Picture	
+music	files	Music	
+video	files	Video	
+archive	files	Archive	s:archive
+code	code	Code	s:code
+drive	places	Drive	s:drive
+home	places	Home	s:home
+download	places	Download	
+mail	mail	Mail	s:mail
+calendar	calendar	Calendar	s:today
+contact	contacts	Contact	s:user
+note	notes	Note	
+terminal	terminal	Terminal	s:terminal
