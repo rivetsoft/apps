@@ -613,10 +613,10 @@ fn family(name: &str) -> Option<crate::icon::Icon> {
     crate::builtin_icons::lookup(name).filter(|(k, _)| k.starts_with("s:")).and_then(|(k, _)| crate::icon::Icon::for_key(k)).or_else(|| crate::icon::Icon::for_key(name.strip_suffix("-symbolic").unwrap_or(name)))
 }
 
-/// The family's icon for a control by any of `names` (Back, Copy, Full Screen): controls come from
+/// The family's icon for a control by any of `names` (Back, Copy, Play, Volume): controls come from
 /// the family whatever the icon theme, which is for files and apps.
 fn control(names: &[&str]) -> Option<crate::icon::Icon> {
-    names.iter().find_map(|n| family(n)).filter(|i| matches!(i.group(), "controls" | "editing"))
+    names.iter().find_map(|n| family(n)).filter(|i| matches!(i.group(), "controls" | "editing" | "media" | "sound"))
 }
 
 /// Turn a full-colour icon into a white silhouette (premultiplied), to tint. Its light parts are

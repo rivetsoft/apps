@@ -132,3 +132,44 @@ shape	editing	Shapes
 arrow-tool	editing	Arrow
 blur	editing	Blur
 clear	editing	Erase
+stop	media	Stop	media-playback-stop
+record	media	Record	media-record
+previous	media	Previous	media-skip-backward
+next	media	Next	media-skip-forward
+seek-back	media	Back a Bit	media-seek-backward
+seek-forward	media	Ahead a Bit	media-seek-forward
+repeat	media	Repeat	media-playlist-repeat
+repeat-one	media	Repeat One	media-playlist-repeat-song	dense,fine
+shuffle	media	Shuffle	media-playlist-shuffle
+queue	media	Queue		fine
+playlist	media	Playlist		fine
+subtitles	media	Subtitles	media-view-subtitles	dense,fine
+audio-track	media	Audio Track		dense,fine
+speed	media	Speed		fine
+cast	media	Cast	video-display-cast	fine
+screenshot	media	Screenshot	applets-screenshooter
+screen-record	media	Record the Screen		fine
+camera	media	Camera	camera-photo
+eject	media	Eject	s:eject,media-eject
+volume-high	sound	Volume	s:sound,audio-volume-high	fine
+volume-medium	sound	Volume	audio-volume-medium	fine
+volume-low	sound	Volume	audio-volume-low	fine
+volume-muted	sound	Muted	audio-volume-muted	fine
+microphone	sound	Microphone	audio-input-microphone	fine
+microphone-muted	sound	Microphone Off	microphone-sensitivity-muted
+equalizer	sound	Equalizer		dense,fine
+output-device	sound	Speaker	audio-speakers	fine
+input-device	sound	Headset	audio-headset	fine
+brightness	display	Brightness	display-brightness	fine
+brightness-low	display	Dimmer		fine
+night-light	display	Night Light	s:moon,night-light
+dark-mode	display	Dark Style	weather-clear-night
+contrast	display	Contrast
+displays	display	Displays	video-display
+scale	display	Scale
+rotate-display	display	Rotate
+mirror-display	display	Mirror		dense,fine
+wallpaper	display	Wallpaper	s:wallpaper,preferences-desktop-wallpaper	fine
+appearance	display	Appearance	s:appearance,preferences-desktop-theme
+themed-apps	display	Themed Apps	s:themed-apps	fine
+color-picker	display	Pick a Color from the Screen	color-select
