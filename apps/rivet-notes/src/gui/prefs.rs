@@ -18,12 +18,13 @@ pub(crate) enum Page {
     Vaults,
     Modules,
     Cloud,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 8] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Cloud, Page::Keyboard, Page::About];
+    const ALL: [Page; 9] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -32,6 +33,7 @@ impl Page {
             Page::Vaults => "Vaults",
             Page::Modules => "Modules",
             Page::Cloud => "Rivet Cloud",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -45,6 +47,7 @@ impl Page {
             Page::Vaults => "Your vaults, and vaults shared with you",
             Page::Modules => "Super todos and daily notes",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -58,6 +61,7 @@ impl Page {
             Page::Vaults => "folders open add shared",
             Page::Modules => "todo daily journal",
             Page::Cloud => "sync server pair",
+            Page::Tools => "ai assistant agent tools claude codex",
             Page::Keyboard => "shortcuts keys",
             Page::About => "version",
         }
@@ -70,6 +74,7 @@ impl Page {
             Page::Vaults => &["folder-symbolic", "folder-documents-symbolic"],
             Page::Modules => &["view-grid-symbolic", "application-x-addon-symbolic"],
             Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic", "edit-find-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -451,6 +456,9 @@ impl NotesApp {
                     drop(app);
                     cloud.page = page;
                     cloud_did = did;
+                }
+                Page::Tools => {
+                    prefs::tools(ui, "Rivet Notes", "notes", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Keyboard => {
                     for (group, keys) in KEYS {

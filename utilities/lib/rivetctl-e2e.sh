@@ -8,11 +8,14 @@
 # It lists the apps as JSON, installs one, moves it to the Alpha channel and updates it, keeps it
 # at a version and lets it go, refuses a damaged download, waits its turn behind Rivet Manager's
 # lock, has an AI assistant install and remove an app through rivetctl mcp (nothing changes
-# until it confirms), updates a Rivet Files installed as `rivet` from before its program was
+# until it confirms) and use an installed app's tools through it (a change waits for the
+# person's OK, and a tool turned off isn't offered), updates a Rivet Files installed as `rivet` from before its program was
 # renamed (and leaves another program called `rivet` alone), and removes the app. After each step
 # it checks what --version says and the launcher entry.
 #
-# RIVETCTL_BIN=PATH tests that program instead of building target/debug/rivetctl.
+# RIVETCTL_BIN=PATH tests that program instead of building target/debug/rivetctl, and
+# TOOLS_BIN=PATH that stand-in tool server instead of building rivet-tools' example stand-in
+# (the stand-in Rivet Notes answers `mcp` with it, so rivetctl offers its tools).
 # KEEP=1 keeps the throwaway folder to look at afterwards.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -25,6 +28,12 @@ if [ -z "$CTL" ]; then
     CTL=target/debug/rivetctl
 fi
 CTL=$(realpath "$CTL")
+TOOLS=${TOOLS_BIN:-}
+if [ -z "$TOOLS" ]; then
+    cargo build --locked -p rivet-tools --example stand-in
+    TOOLS=target/debug/examples/stand-in
+fi
+TOOLS=$(realpath "$TOOLS")
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/rivetctl-e2e.XXXXXX")
 SERVER_PID=
@@ -77,10 +86,12 @@ expect_fail() {
 json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 # One app's row in rivetctl list --json: row APP EXPRESSION (the row is r).
 row() { "$CTL" list --json | json "next($2 for r in d if r['id'] == '$1')"; }
-# An MCP session: each argument is one message, after the handshake.
+# An MCP session: each argument is one message, after the handshake. ASKS=1 says the client
+# can ask the person (MCP elicitation).
 mcp() {
     {
-        echo '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}}'
+        if [ "${ASKS:-}" = 1 ]; then caps='{"elicitation":{}}'; else caps='{}'; fi
+        echo '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":'"$caps"',"clientInfo":{"name":"e2e","version":"1"}}}'
         echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
         for m in "$@"; do echo "$m"; done
     } | "$CTL" mcp
@@ -99,6 +110,7 @@ pack() { # APP VERSION
 #!/bin/sh
 case "\$1" in
     --version) echo "$BIN $2" ;;
+    mcp) [ "$APP_ID" = notes ] && exec "$TOOLS" notes rivet-notes "Rivet Notes" ;;
     --install-desktop-entry)
         d="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
         mkdir -p "\$d"
@@ -216,6 +228,51 @@ mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"install_app
 expect_version rivetfetch 0.1.0
 mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remove_app","arguments":{"app":"fetch","confirm":true}}}' > /dev/null
 expect_version rivetfetch none
+
+# ---------------------------------------------------------------------------------------------
+step "An AI assistant uses an installed app's tools through rivetctl mcp"
+# Rivet Notes is installed, and its stand-in answers mcp with rivet-tools' own server.
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"notes_search","arguments":{"text":"plan"}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"notes_add_note","arguments":{"text":"one"}}}' \
+    > "$WORK/tools-out"
+python3 - "$WORK/tools-out" <<'PY' || fail "rivetctl mcp didn't offer Rivet Notes' tools as it should"
+import json, sys
+answers = {m["id"]: m for m in map(json.loads, open(sys.argv[1]))}
+tools = {t["name"]: t for t in answers[1]["result"]["tools"]}
+assert {"list_apps", "notes_search", "notes_add_note"} <= set(tools), sorted(tools)
+assert tools["notes_search"]["description"] == "Rivet Notes: Find notes by their words.", tools["notes_search"]
+assert tools["notes_add_note"]["annotations"]["readOnlyHint"] is False
+assert answers[2]["result"]["content"][0]["text"] == "found plan", answers[2]
+assert answers[3]["result"]["isError"] is True and "can't ask them" in answers[3]["result"]["content"][0]["text"], answers[3]
+PY
+[ ! -e "$HOME/notes-notes.txt" ] || fail "a change went ahead without the person's OK"
+ok "it reads, and a change waits for an OK this client can't ask for"
+ASKS=1 mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_add_note","arguments":{"text":"two"}}}' \
+    '{"jsonrpc":"2.0","id":"rivet-ask-1","result":{"action":"accept","content":{}}}' > "$WORK/ask-out"
+python3 - "$WORK/ask-out" <<'PY' || fail "rivetctl mcp didn't ask the person before the change"
+import json, sys
+lines = [json.loads(l) for l in open(sys.argv[1])]
+ask = next(m for m in lines if m.get("method") == "elicitation/create")
+assert ask["id"] == "rivet-ask-1" and ask["params"]["message"].startswith("Let an AI assistant add a note in Rivet Notes?"), ask
+done = next(m for m in lines if m.get("id") == 1)
+assert done["result"]["isError"] is False, done
+PY
+[ "$(cat "$HOME/notes-notes.txt")" = two ] || fail "the change the person agreed to didn't happen"
+ok "it asked through the client, and the change went ahead once they agreed"
+mkdir -p "$XDG_CONFIG_HOME/rivet-notes"
+echo "ai_tools_off=notes_search" > "$XDG_CONFIG_HOME/rivet-notes/settings"
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"notes_search","arguments":{}}}' > "$WORK/off-out"
+python3 - "$WORK/off-out" <<'PY' || fail "a tool turned off in Rivet Notes' Preferences was still offered"
+import json, sys
+answers = {m["id"]: m for m in map(json.loads, open(sys.argv[1]))}
+names = {t["name"] for t in answers[1]["result"]["tools"]}
+assert "notes_search" not in names and "notes_add_note" in names, names
+assert "turned off notes_search" in answers[2]["result"]["content"][0]["text"], answers[2]
+PY
+rm "$XDG_CONFIG_HOME/rivet-notes/settings"
+ok "a tool turned off in Rivet Notes isn't offered, and a call to it is refused"
 
 # ---------------------------------------------------------------------------------------------
 step "Rivet Files installed as rivet, from before its program was renamed, updates to rivet-files"

@@ -18,6 +18,8 @@ pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 pub struct Settings {
     /// Style, light or dark, the accent, following the desktop's colors and the text size.
     pub look: Appearance,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
     pub builtin_icons: bool,
     /// Files and folders get Material Design icons in a colour per type (else the icon
     /// theme's).
@@ -91,6 +93,9 @@ pub fn portable() -> rivet_cloud_client::settings::Portable {
             "word_wrap",
             "line_numbers",
             "code_scheme",
+            "ai_tools",
+            "ai_tools_ask",
+            "ai_tools_off",
         ],
     }
 }
@@ -109,6 +114,7 @@ impl Settings {
         }
         Settings {
             look,
+            ai: rivet_tools::Switches::from_file(f),
             builtin_icons: f.flag("builtin_icons", true),
             typed_icons: f.flag("typed_icons", true),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
@@ -137,6 +143,7 @@ impl Settings {
         }
         let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
         self.look.store(&mut f);
+        self.ai.store(&mut f);
         f.set("builtin_icons", self.builtin_icons);
         f.set("typed_icons", self.typed_icons);
         f.set(rivet_menu::bar::KEY, self.show_menubar);

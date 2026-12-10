@@ -14,18 +14,20 @@ pub(crate) enum Page {
     Editor,
     Window,
     Cloud,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Keyboard, Page::About];
+    const ALL: [Page; 7] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
             Page::Editor => "Editor",
             Page::Window => "Window",
             Page::Cloud => "Rivet Cloud",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -37,6 +39,7 @@ impl Page {
             Page::Editor => "How code looks, and how typing and indenting work",
             Page::Window => "What the window shows, and your recent folders",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -47,6 +50,7 @@ impl Page {
             Page::Editor => &["accessories-text-editor-symbolic", "text-editor-symbolic", "document-edit-symbolic", "text-x-generic-symbolic"],
             Page::Window => &["preferences-system-windows-symbolic", "view-dual-symbolic", "window-new-symbolic", "view-grid-symbolic"],
             Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -286,6 +290,9 @@ impl EditApp {
                     {
                         s.kick();
                     }
+                }
+                Page::Tools => {
+                    prefs::tools(ui, "Rivet Edit", "edit", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Keyboard => {
                     for (title, rows) in KEYS {

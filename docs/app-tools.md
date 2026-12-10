@@ -1,0 +1,220 @@
+# App tools: one way for every Rivet app to offer tools to AI assistants
+
+Any AI assistant connected to `rivetctl mcp` can use the Rivet apps the way a person does. It can find a note, list today's events, move a file, and, once Mail has tools, check mail and read the latest message. Every app declares its tools the same way, serves them the same way, and shows the same AI Tools page in Preferences, where the person decides what assistants may use.
+
+This is the standard. Code lives in `crates/rivet-tools`, the page is `rivet_look::prefs::tools`, and rivetctl is the controller.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph AI["An AI program"]
+        CC["Claude Code, Codex, any MCP client"]
+    end
+    subgraph Desktop["This computer"]
+        CTL["rivetctl mcp<br/>(controller)"]
+        N["rivet-notes mcp"]
+        F["rivet-files mcp"]
+        C["rivet-calendar mcp"]
+        E["rivet-edit mcp"]
+        B["rivet-bookmarks mcp"]
+        S[("each app's settings file<br/>ai_tools, ai_tools_ask, ai_tools_off")]
+        P["Preferences → AI Tools<br/>(rivet_look::prefs::tools)"]
+    end
+    subgraph Rivet["A Rivet's computer (container)"]
+        CM["computer-mcp"]
+        N2["rivet-notes mcp …"]
+    end
+    CC -- "MCP over stdio" --> CTL
+    CC -. "or one app directly" .-> N
+    CTL -- "rivet_tools::client<br/>(one run per list or call)" --> N & F & C & E & B
+    CM -- "rivet_tools::client<br/>(through the provider)" --> N2
+    P --> S
+    N & F & C & E & B -. "read on every call" .-> S
+    CTL -. "read on every call" .-> S
+```
+
+## Phase 1: what was there, and what changed
+
+### The audit (December 2026)
+
+| | Notes, Files, Calendar, Edit, Bookmarks | rivetctl | computer-mcp | Rivet Cloud `/mcp` |
+| --- | --- | --- | --- | --- |
+| Protocol code | The same `handle`/`serve_on` copied into each app, with the same versions list and error codes | Another copy, formatted differently | Its own loop: bad lines skipped, not answered | Its own, over HTTP with OAuth |
+| Tool names | Short (`search`, `move`, `save`) | Short (`list_apps`) | Prefixed the apps' names itself (`notes_search`) | Its own (Notes first) |
+| Read or change | Annotations written by hand on each tool | By hand | None on its own tools | Rights per agent |
+| Confirming a change | None | A `confirm: true` argument, with a dry run first | A per-Rivet block list | Rights ticked per agent |
+| Errors | `isError` results with one sentence, `-32602` for an unknown tool | Same | Same shape | Same shape |
+| Window or files | Files only, no window (Files' `open_with` launches an app) | Installs | Runs app servers inside the container | Server-side files |
+
+What was written more than once: the JSON-RPC loop, `initialize`, the versions list, `answer`/`refused`, and, in computer-mcp, the code that runs an app's server and parses its answers, which rivetctl now needs too.
+
+### The crate: `rivet-tools`
+
+`rivet-tools` has no interface and depends only on `rivet-xdg` and `serde_json`. It holds:
+
+- **`Tool`**: one declaration per tool, with the tool's own name, a title, a description (its first sentence is what Preferences shows), the JSON schema of its arguments, and its `Effect`. It also carries `idempotent()` and `open_world()` where they apply. The MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out from these, so no app writes them by hand.
+- **`Effect`**:
+  - `Reads` changes nothing.
+  - `Changes` makes or changes something that can be changed back (a new event, a moved file).
+  - `Destroys` loses or sends something that can't be taken back (replacing a file's text, trashing, sending mail).
+- **`App`**: an app's tools plus the function that runs them. `App::serve()` is the whole of `PROGRAM mcp`.
+- **`server`**: the Model Context Protocol on standard input and output, one JSON-RPC message per line.
+  - It answers `initialize` (versions 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, newest when the client's is unknown), `ping`, `tools/list` and `tools/call`.
+  - Errors: `-32700` for a line that isn't JSON, `-32600` for one that isn't a request, `-32601` for an unknown method, and `-32602` for an unknown tool.
+  - A tool that runs but can't do what was asked answers with `isError: true` and one sentence saying what happened and what to do.
+  - Nothing else goes to standard output.
+- **`Switches`**: the person's AI Tools switches (below).
+- **`client`**: the controller's side, lifted out of computer-mcp.
+  - It runs an app's tool server with the handshake and one message, finds the answer in what the server printed, and names the tools for their app.
+  - Where the server runs is a `Runner`: `client::Local` runs it on this computer, and computer-mcp runs it through its provider.
+- **`known::APPS`**: the apps that have tools. A test holds this list to the `tools = true` marks in the apps' Cargo.toml files.
+
+### Naming
+
+A tool's full name is `app_verb_object`: the app's id, then the tool's own name (`notes_search`, `files_list`, `calendar_add_event`, `edit_save`). The app's own server lists its tools under these full names. A controller passes them through unchanged and only adds the prefix for an older app that still gives short names. A call by the short name still works, so older controllers keep working.
+
+The names Rivets saw through computer-mcp were already full names, so nothing changed for them. The visible change is for anyone who pointed an AI program straight at `rivet-notes mcp` (or another app). Each app's changelog lists the renames.
+
+rivetctl's own tools are the controller's, so they have no prefix (`list_apps`, `install_app`).
+
+### Reads, changes and the person's OK
+
+| Effect | Ask before a change on (default) | Ask before a change off |
+| --- | --- | --- |
+| Reads | Runs | Runs |
+| Changes | Asks first | Runs |
+| Destroys | Always asks | Always asks |
+
+Asking goes through the AI program, with MCP's **elicitation** (`elicitation/create`), when the program declared it can ask in `initialize` (`capabilities.elicitation`). The question names the app, the change and its arguments, such as "Let an AI assistant write a note in Rivet Notes?". Accept runs the tool. Decline or cancel leaves things unchanged, and the assistant is told the person said no.
+
+A program that can't ask gets a refusal saying so. For a change, the person can turn off Ask before a change. For a tool that destroys something, they make the change in the app itself.
+
+**Controllers ask once.** rivetctl does the asking itself, with its own client, before it runs the app's server. It then runs the server with `RIVET_TOOLS_ASKED=1`, so the app doesn't ask a second time.
+
+A Rivet's computer is the Rivet's own container, and the person decides which tools that Rivet may use in Riveting. computer-mcp therefore runs the apps' tools there with `RIVET_TOOLS_ASKED=1`, as Rivets always have. The one exception to keep in mind is the computer's shared folder; see phase 2.
+
+Elicitation is the standard way for a tool server to ask the person through the program the person is using. rivet-integrations' ask before a change, where Riveting's window asks over a socket, is the right shape for Riveting's own Rivets. Phase 2 connects the two (see Riveting below).
+
+rivetctl's own tools that change the computer (install, update, pin, remove) keep their `confirm: true` dry-run first. That is how they already ask, and their behavior is unchanged.
+
+### The AI Tools page
+
+`rivet_look::prefs::tools(ui, app, id, &tools, &mut switches)` draws the whole page from the declarations, so an app writes no interface of its own:
+
+- **Access**: Let AI tools use *App* (the main switch), and Ask before a change.
+- **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
+
+The page sits before Keyboard in Notes, Files, Calendar, Edit and Bookmarks. Rivet Manager's Settings shows it for rivetctl's own tools, which are declared in `rivet_install::tools` so that Manager and rivetctl list them from one place.
+
+The switches live in the app's own settings file through `rivet_xdg::settings`:
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `ai_tools` | AI tools may use the app | `true` |
+| `ai_tools_ask` | A change waits for the person's OK | `true` |
+| `ai_tools_off` | Tools turned off, by full name, comma-separated | empty |
+
+These keys are portable: settings sync carries them in the apps that sync settings (Notes and Edit). Every reader checks them on every call: the app's own server, rivetctl's controller, and so computer-mcp through the app's server. A switched-off tool isn't listed, and a call to it is refused with a sentence naming where to turn it on.
+
+computer-mcp's per-Rivet block list (`rivet_computer::Settings::blocked`) uses the same full names (`notes_write_note`). It is a second, narrower layer: what one Rivet may use, on top of what the app allows anyone.
+
+### `[package.metadata.rivet]` `tools`
+
+`tools = true` marks an app with `PROGRAM mcp`. The `rivet` command reads it (`Meta::tools`), and `known::APPS` is held to it by a test. rivetctl and computer-mcp use `known::APPS`, so they know which apps to ask without running every program.
+
+### check-app
+
+The `tools` rule:
+
+- An app whose `main.rs` dispatches `mcp` must depend on `rivet-tools` and must not write the MCP handshake itself.
+- An app marked `tools = true` must have an `mcp` command.
+
+### The `rivet new` template
+
+A new app comes with `src/mcp.rs`, holding one sample tool (`about`, which reads). It also gets the `mcp` command, `tools = true`, a line in `known::APPS`, and the AI Tools page. Replace the sample with the app's real tools.
+
+### Running-window actions and file-level tools
+
+Every tool so far works on files, with no window. That is the default. A tool should work with the app closed, because an assistant runs when the person isn't looking.
+
+A tool that only makes sense with the window open, such as opening this file in the open window or showing an event, reaches the running window through `rivet_xdg::instance`. That is the same socket a second launch uses, and since apps#413 it carries replies (`instance::ask`). When no window is running, such a tool opens the app (as Files' `open_with` does) or says so plainly.
+
+Window actions are marked `open_world()`, because they reach beyond the app's files. They declare their effect like any other tool.
+
+docs/app-actions.md proposed a D-Bus interface for the same layer. Building on the instance socket instead reuses what every app already has, and keeps MCP as the one channel for AI.
+
+### rivetctl as the controller
+
+`rivetctl mcp` lists its own tools and then every installed app's tools: each app in `known::APPS` whose program is on the PATH, listed through the app's own server and filtered by its switches.
+
+A call to an app's tool goes through the same steps every time:
+
+1. Check the app's switches.
+2. Ask the person through the AI program if the tool's effect needs it.
+3. Run `PROGRAM mcp` for that one call, with `RIVET_TOOLS_ASKED=1` when the person said yes.
+
+computer-mcp does the same with `rivet_tools::client`, inside the Rivet's computer.
+
+Add rivetctl to an AI program:
+
+```sh
+claude mcp add rivet -- rivetctl mcp        # Claude Code
+codex mcp add rivet -- rivetctl mcp         # Codex
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.rivet]
+command = "rivetctl"
+args = ["mcp"]
+```
+
+One app on its own works too (`claude mcp add notes -- rivet-notes mcp`), with the same names and the same switches.
+
+### Rivet Cloud's `/mcp`
+
+It speaks MCP over HTTP, with its own OAuth sign-in and rights per agent, so it doesn't share the stdio server. Sharing `rivet_tools`' message handling with it is a follow-up. That needs a public `server::handle` that answers one message (with `server::NoAsker`), plus a `Provider` built for each request from the agent's rights.
+
+## Phase 2: tools for the apps that have none
+
+These are proposals. Names follow `app_verb_object`, and each tool's effect is in brackets.
+
+### Mail (first)
+
+The goal: any agent connected to rivetctl can check mail and read the latest message. Mail's tools work on its plain-file cache (`rivet-mailbox`), so they work with Mail closed and offline. Read tools return text only. HTML is turned into text as Mail shows it, remote pictures are left out, and trackers are dropped.
+
+- `mail_list_accounts` [reads]: the accounts, each with its address and folders.
+- `mail_list_messages` [reads]: the newest conversations in a folder (Inbox when left out): sender, subject, date, read or not, and an id. Takes `unread_only` and `limit`.
+- `mail_search` [reads]: messages by words, sender or date, across folders.
+- `mail_read_message` [reads]: one message as text, with its headers and attachments' names. Marking it read is a separate tool.
+- `mail_mark` [changes]: read or unread, flagged or not.
+- `mail_move_message` [changes]: to another folder, Archive included.
+- `mail_draft_message` [changes]: a draft saved in Drafts, which the person can open and send.
+- `mail_send_message` [destroys, always asks]: sends a draft, or a new message. The question shows the recipients and subject.
+- `mail_trash_message` [destroys, always asks].
+
+The crate and controller take these with no change. Mail declares them, adds `tools = true`, and is added to `known::APPS`.
+
+### Contacts
+
+`contacts_search` [reads], `contacts_read_contact` [reads], `contacts_add_contact` [changes], `contacts_change_contact` [changes], `contacts_delete_contact` [destroys]. These are vCard files through `rivet-card`, the same files Mail and Calendar take addresses from.
+
+### Riveting
+
+`riveting_list_rivets` [reads], `riveting_read_chat` [reads], `riveting_send_message` [destroys: it starts a Rivet's turn, which spends], `riveting_list_board` [reads], `riveting_add_task` [changes].
+
+**Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivetctl: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Rivet Cloud, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivetctl into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
+
+### Terminal
+
+`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a tab shows, from its scrollback. `terminal_run_command` [destroys, always asks]: runs a command in a new tab the person can see. These are window actions through the instance socket.
+
+### Reader
+
+`reader_list_recent` [reads], `reader_read_text` [reads]: a page range as text, through `rivet-doc`. `reader_search` [reads]. `reader_open` [changes, window]: opens a document at a page.
+
+### Cinema
+
+`cinema_now_playing` [reads] and `cinema_list_queue` [reads], from MPRIS or the window. `cinema_play` [changes, window], `cinema_pause` [changes, window], `cinema_add_to_queue` [changes, window].

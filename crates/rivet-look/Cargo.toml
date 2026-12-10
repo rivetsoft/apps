@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 rivet-mem = { path = "../rivet-mem" }
+rivet-tools = { path = "../rivet-tools" }
 rivet-xdg = { path = "../rivet-xdg", features = ["portal"] }
 # "clipboard": every app's copy and paste goes through eframe's clipboard (clip.rs), so every app
 # that uses this crate gets it, even one whose own eframe line leaves it out.

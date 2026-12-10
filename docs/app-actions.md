@@ -1,5 +1,9 @@
 # App actions: letting AI work inside the Rivet apps
 
+**Superseded in part by docs/app-tools.md** (December 2026): the apps' tools are served over MCP
+by `rivet-tools`, with rivetctl as the controller, and actions in a running window go through
+`rivet_xdg::instance`. The goals below still stand; the D-Bus interface was not built.
+
 **Status: a design, nothing built.** `rivetctl mcp` (layer 1) already lets an AI assistant
 install, update and remove the apps. This document is layer 2: an assistant doing things inside a
 running app, such as opening a folder in Rivet Files, adding a todo in Rivet Notes or making an

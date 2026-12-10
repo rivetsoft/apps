@@ -20,6 +20,7 @@ APPS_SH = os.path.join(ROOT, "utilities/lib/apps.sh")
 CATALOG = os.path.join(ROOT, "crates/rivet-install/src/catalog.rs")
 AGENTS = os.path.join(ROOT, "AGENTS.md")
 CARGO = os.path.join(ROOT, "Cargo.toml")
+KNOWN = os.path.join(ROOT, "crates/rivet-tools/src/known.rs")
 
 
 def read(p):
@@ -121,6 +122,15 @@ def create(args):
     )
     write(CATALOG, cat[: m.start()] + entry + cat[m.start() :])
 
+    # The apps with tools (rivet-tools' known list), last.
+    kn = read(KNOWN)
+    m = re.search(r"pub const APPS: \[Target<'static>; (\d+)\] = \[\n(.*?)\n\];", kn, re.S)
+    if not m:
+        fail("couldn't find the list of apps with tools in crates/rivet-tools/src/known.rs")
+    line = f'    Target {{ id: "{name}", program: "{n["program"]}", name: "{title}" }},'
+    kn = kn[: m.start()] + f"pub const APPS: [Target<'static>; {int(m.group(1)) + 1}] = [\n{m.group(2)}\n{line}\n];" + kn[m.end() :]
+    write(KNOWN, kn)
+
     # AGENTS.md's map, before rivetctl's row.
     ag = read(AGENTS)
     row = f'| `apps/{n["program"]}` | `{n["program"]}` | {n["line"]} Held back from release (`HOLD=1`); built from source. |\n'
@@ -140,7 +150,7 @@ def create(args):
     print(f"Made {title} in apps/{n['program']}:")
     for f in made:
         print("  " + f)
-    print("and listed it in utilities/lib/apps.sh (HOLD=1), crates/rivet-install/src/catalog.rs, AGENTS.md and Cargo.toml.")
+    print("and listed it in utilities/lib/apps.sh (HOLD=1), crates/rivet-install/src/catalog.rs, crates/rivet-tools/src/known.rs, AGENTS.md and Cargo.toml.")
     print()
     print("Next:")
     print(f"  cargo build -p {n['program']}")
@@ -161,12 +171,17 @@ def remove(args):
     cat = read(CATALOG)
     cat = re.sub(rf'\n        Entry \{{\n            held: true,\n            \.\.entry\(\n                "{re.escape(name)}",\n.*?\n        \}},', "", cat, count=1, flags=re.S)
     write(CATALOG, cat)
+    kn = read(KNOWN)
+    kept = re.sub(rf'^    Target \{{ id: "{re.escape(name)}", .*\n', "", kn, count=1, flags=re.M)
+    if kept != kn:
+        kept = re.sub(r"\[Target<'static>; (\d+)\]", lambda m: f"[Target<'static>; {int(m.group(1)) - 1}]", kept, count=1)
+        write(KNOWN, kept)
     write(AGENTS, re.sub(rf"^\| `apps/{re.escape(program)}` \|.*\n", "", read(AGENTS), count=1, flags=re.M))
     write(CARGO, re.sub(rf"^#   apps/{re.escape(program)} .*\n", "", read(CARGO), count=1, flags=re.M))
     dest = os.path.join(ROOT, "apps", program)
     if os.path.isdir(dest):
         shutil.rmtree(dest)
-    print(f"Removed apps/{program} and its lines in apps.sh, catalog.rs, AGENTS.md and Cargo.toml.")
+    print(f"Removed apps/{program} and its lines in apps.sh, catalog.rs, known.rs, AGENTS.md and Cargo.toml.")
 
 
 def main():

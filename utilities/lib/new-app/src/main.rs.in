@@ -1,6 +1,7 @@
 //! {{title}}: {{line_lower}}
 
 mod app;
+mod mcp;
 mod prefs;
 mod settings;
 
@@ -12,6 +13,7 @@ Usage:
   {{program}}                           Open the window
   {{program}} --screenshot FILE.png     Draw the window with sample data and save it
   {{program}} --install-desktop-entry   Add {{title}} to the app launcher for this user
+  {{program}} mcp                       Serve its tools to AI assistants, on standard input and output
   {{program}} --version                 Print the version";
 
 /// The app's icon, for the window, the launcher and the About page.
@@ -33,6 +35,11 @@ fn main() -> ExitCode {
         }
         Some("-V" | "--version" | "version") => {
             println!("{{program}} {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Some("mcp") => {
+            rivet_xdg::settings::hold();
+            mcp::app().serve();
             return ExitCode::SUCCESS;
         }
         Some("--install-desktop-entry") => {

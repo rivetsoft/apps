@@ -10,18 +10,15 @@
 //! between calls (Rivet's computer starts it once for each call), and a window with the file open
 //! reads the change from disk.
 
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use rivet_tools::{App, Tool, answer, refused};
 use serde_json::{Value, json};
 
 use crate::workspace;
 
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-const INSTRUCTIONS: &str = "Tools for Rivet Edit, the code editor: read a text file with open_file, change part of it with apply_edit, which replaces exact text and saves at once, or write a whole file with save. A relative path is from the home folder.";
+const INSTRUCTIONS: &str = "Tools for Rivet Edit, the code editor: read a text file with edit_open_file, change part of it with edit_apply_edit, which replaces exact text and saves at once, or write a whole file with save. A relative path is from the home folder.";
 
 /// Lines open_file gives unless asked for more.
 const LINES: usize = 2000;
@@ -50,14 +47,15 @@ fn text<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
     args.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 
-fn tools() -> Value {
+/// The tools, as Preferences lists them and the tool server serves them.
+pub fn tools() -> Vec<Tool> {
     let path = json!({ "type": "string", "description": "The file: absolute, from ~, or relative to the home folder" });
-    json!([
-        {
-            "name": "open_file",
-            "title": "Open a file",
-            "description": "A text file's text as it is on disk, every space kept, so a part of it can be given to apply_edit. Long files come a part at a time.",
-            "inputSchema": {
+    vec![
+        Tool::reads(
+            "open_file",
+            "Open a file",
+            "A text file's text as it is on disk, every space kept, so a part of it can be given to edit_apply_edit. Long files come a part at a time.",
+            json!({
                 "type": "object",
                 "properties": {
                     "path": path,
@@ -66,48 +64,37 @@ fn tools() -> Value {
                 },
                 "required": ["path"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "apply_edit",
-            "title": "Apply an edit",
-            "description": "Replace exact text in a file and save it. old_text must be in the file once, spaces and line breaks included, unless all is true; give enough lines around the change to make it so.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::changes(
+            "apply_edit",
+            "Apply an edit",
+            "Replace exact text in a file and save it. old_text must be in the file once, spaces and line breaks included, unless all is true; give enough lines around the change to make it so.",
+            json!({
                 "type": "object",
                 "properties": {
                     "path": path,
-                    "old_text": { "type": "string", "description": "The text to replace, exactly as open_file gave it" },
+                    "old_text": { "type": "string", "description": "The text to replace, exactly as edit_open_file gave it" },
                     "new_text": { "type": "string", "description": "What goes in its place; empty deletes it" },
                     "all": { "type": "boolean", "description": "Replace every place old_text is, not one", "default": false },
                 },
                 "required": ["path", "old_text", "new_text"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
-        },
-        {
-            "name": "save",
-            "title": "Save a file",
-            "description": "Write a file whole with this text, making its folders. A file already there is replaced, and its old text is lost, so use apply_edit to change part of one.",
-            "inputSchema": {
+            }),
+        ),
+        Tool::destroys(
+            "save",
+            "Save a file",
+            "Write a file whole with this text, making its folders. A file already there is replaced, and its old text is lost, so use edit_apply_edit to change part of one.",
+            json!({
                 "type": "object",
                 "properties": { "path": path, "text": { "type": "string", "description": "The file's whole text" } },
                 "required": ["path", "text"],
                 "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false },
-        },
-    ])
-}
-
-/// A tool's answer: text for the assistant, the same as data, and whether it failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
+            }),
+        )
+        .idempotent(),
+    ]
 }
 
 /// A file's text as the editor opens it, or why it can't be.
@@ -128,7 +115,7 @@ fn line_of(text: &str, at: usize) -> usize {
 
 fn open_file(ctx: &Ctx, args: &Value) -> Value {
     let Some(asked) = text(args, "path") else {
-        return refused("open_file needs a path.".into());
+        return refused("edit_open_file needs a path.");
     };
     let path = ctx.path(asked);
     let text = match read(&path) {
@@ -145,17 +132,17 @@ fn open_file(ctx: &Ctx, args: &Value) -> Value {
     let to = (from + count - 1).min(total);
     let data = json!({ "path": path.display().to_string(), "from": from, "to": to, "lines": total, "bytes": text.len() });
     if from == 1 && to >= total {
-        return answer(part, data, false);
+        return answer(part, data);
     }
-    answer(format!("{part}\n[lines {from} to {to} of {total}; open_file with from {} gives the next part]", to + 1), data, false)
+    answer(format!("{part}\n[lines {from} to {to} of {total}; edit_open_file with from {} gives the next part]", to + 1), data)
 }
 
 fn apply_edit(ctx: &Ctx, args: &Value) -> Value {
     let (Some(asked), Some(old), Some(new)) = (text(args, "path"), args.get("old_text").and_then(Value::as_str), args.get("new_text").and_then(Value::as_str)) else {
-        return refused("apply_edit needs a path, old_text and new_text.".into());
+        return refused("edit_apply_edit needs a path, old_text and new_text.");
     };
     if old.is_empty() {
-        return refused("old_text is empty. Give the text to replace, or use save to write the whole file.".into());
+        return refused("old_text is empty. Give the text to replace, or use save to write the whole file.");
     }
     let path = ctx.path(asked);
     let text = match read(&path) {
@@ -179,12 +166,12 @@ fn apply_edit(ctx: &Ctx, args: &Value) -> Value {
     let line = line_of(&text, places[0]);
     let n = if all { places.len() } else { 1 };
     let said = if n == 1 { format!("Changed {} at line {line} and saved it.", path.display()) } else { format!("Changed {} in {n} places, from line {line}, and saved it.", path.display()) };
-    answer(said, json!({ "path": path.display().to_string(), "replaced": n, "line": line, "saved": true }), false)
+    answer(said, json!({ "path": path.display().to_string(), "replaced": n, "line": line, "saved": true }))
 }
 
 fn save(ctx: &Ctx, args: &Value) -> Value {
     let (Some(asked), Some(body)) = (text(args, "path"), args.get("text").and_then(Value::as_str)) else {
-        return refused("save needs a path and the file's text.".into());
+        return refused("save needs a path and the file's text.");
     };
     let path = ctx.path(asked);
     if path.is_dir() {
@@ -197,7 +184,7 @@ fn save(ctx: &Ctx, args: &Value) -> Value {
         return refused(format!("The folder {} couldn't be made: {e}.", dir.display()));
     }
     match workspace::write_text(&path, body) {
-        Ok(()) => answer(format!("Saved {}{}.", path.display(), if made { ", a new file" } else { "" }), json!({ "path": path.display().to_string(), "bytes": body.len(), "made": made }), false),
+        Ok(()) => answer(format!("Saved {}{}.", path.display(), if made { ", a new file" } else { "" }), json!({ "path": path.display().to_string(), "bytes": body.len(), "made": made })),
         Err(e) => refused(format!("{} couldn't be saved: {e}.", path.display())),
     }
 }
@@ -211,69 +198,14 @@ fn call(ctx: &Ctx, name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(ctx: &Ctx, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() { None } else { reply(Err((-32600, "not a JSON-RPC request".into()))) };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
-            let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivet-edit", "title": "Rivet Edit", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
-        }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(ctx, name, &args)
-        }
-        other => Err((-32601, format!("no method {other}"))),
-    })
-}
-
-/// Answers messages from `input` on `output` until the input closes.
-pub fn serve_on(ctx: &Ctx, input: impl BufRead, mut out: impl Write) {
-    for line in input.lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(ctx, &Value::Object(m)),
-            Ok(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } })),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } })),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+/// The app's tools with the code that runs them, as `rivet-edit mcp` serves them.
+pub fn app(ctx: &Ctx) -> App<'_> {
+    App::new("edit", "rivet-edit", "Rivet Edit", env!("CARGO_PKG_VERSION"), INSTRUCTIONS, tools(), move |name, args| call(ctx, name, args).unwrap_or_else(|(_, e)| refused(e)))
 }
 
 pub fn serve() -> ExitCode {
     let ctx = Ctx { home: rivet_xdg::places::home() };
-    serve_on(&ctx, std::io::stdin().lock(), std::io::stdout().lock());
+    app(&ctx).serve();
     ExitCode::SUCCESS
 }
 
@@ -311,7 +243,7 @@ mod tests {
         assert_eq!(r["content"][0]["text"], MAIN, "exactly as on disk");
         assert_eq!(r["structuredContent"]["lines"], 5);
         let part = call_ok(&ctx, "open_file", json!({ "path": "~/site/src/main.rs", "from": 2, "lines": 2 }));
-        assert_eq!(part["content"][0]["text"], "    let name = \"world\";\n    println!(\"hello {name}\");\n\n[lines 2 to 3 of 5; open_file with from 4 gives the next part]");
+        assert_eq!(part["content"][0]["text"], "    let name = \"world\";\n    println!(\"hello {name}\");\n\n[lines 2 to 3 of 5; edit_open_file with from 4 gives the next part]");
         assert!(call_err(&ctx, "open_file", json!({ "path": "site/src/main.rs", "from": 9 })).contains("has 5 lines"));
         assert!(call_err(&ctx, "open_file", json!({ "path": "site" })).contains("is a folder"));
         assert!(call_err(&ctx, "open_file", json!({ "path": "nope.txt" })).contains("There's no file at"));
@@ -371,13 +303,13 @@ mod tests {
         ];
         let text: String = input.iter().map(|m| format!("{m}\n")).collect::<String>() + "not json\n";
         let mut out = Vec::new();
-        serve_on(&ctx, text.as_bytes(), &mut out);
+        rivet_tools::serve(&app(&ctx).with_switches(rivet_tools::Switches::default()).asked(), text.as_bytes(), &mut out);
         let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(replies.len(), 9, "the notification gets no reply");
         assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "rivet-edit");
         let names: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["open_file", "apply_edit", "save"]);
+        assert_eq!(names, ["edit_open_file", "edit_apply_edit", "edit_save"]);
         for r in &replies[2..5] {
             assert_eq!(r["result"]["isError"], false, "{r}");
         }

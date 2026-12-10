@@ -16,12 +16,13 @@ pub enum Page {
     Appearance,
     Accounts,
     Cloud,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::General, Page::Appearance, Page::Accounts, Page::Cloud, Page::Keyboard, Page::About];
+    const ALL: [Page; 7] = [Page::General, Page::Appearance, Page::Accounts, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -29,6 +30,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Accounts => "Accounts",
             Page::Cloud => "Rivet Cloud",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -41,6 +43,7 @@ impl Page {
             Page::Appearance => "The style, colors and text size",
             Page::Accounts => "Online calendars kept in step with this computer",
             Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -52,6 +55,7 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Accounts => &["system-users-symbolic", "avatar-default-symbolic"],
             Page::Cloud => page::ICONS,
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -63,6 +67,7 @@ impl Page {
             "appearance" => Page::Appearance,
             "accounts" => Page::Accounts,
             n if n.starts_with("cloud") => Page::Cloud,
+            "tools" | "ai" => Page::Tools,
             "keyboard" => Page::Keyboard,
             "about" => Page::About,
             _ => Page::General,
@@ -227,6 +232,11 @@ impl CalendarApp {
             }
             Page::Accounts => self.accounts_page(ui),
             Page::Cloud => self.cloud_page(ui),
+            Page::Tools => {
+                if prefs::tools(ui, "Rivet Calendar", "calendar", &crate::mcp::tools(), &mut self.s.ai) {
+                    self.s.save();
+                }
+            }
             Page::Keyboard => prefs::card(ui, "Keys", |ui| prefs::keys(ui, "calendar-keys", &KEYS)),
             Page::About => prefs::about(ui, self.prefs.about_icon.as_ref(), "Rivet Calendar", env!("CARGO_PKG_VERSION"), "A calendar kept in plain .ics folders."),
         });

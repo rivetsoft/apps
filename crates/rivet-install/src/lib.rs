@@ -26,6 +26,7 @@ pub mod pin;
 pub mod releases;
 pub mod session;
 pub mod state;
+pub mod tools;
 
 use std::sync::OnceLock;
 

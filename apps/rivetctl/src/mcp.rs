@@ -1,115 +1,35 @@
-//! `rivetctl mcp`: the Model Context Protocol over standard input and output, so an AI assistant
-//! can see which Rivet apps are here and install, update or remove them. Written from the
-//! specification (modelcontextprotocol.io): JSON-RPC 2.0 messages, one per line, with
-//! `initialize`, `ping`, `tools/list` and `tools/call`. Nothing but those messages goes to
-//! standard output; anything else goes to standard error.
+//! `rivetctl mcp`: the controller for the Rivet apps, over the Model Context Protocol on
+//! standard input and output (`rivet_tools::serve`), so an AI assistant can see which Rivet apps
+//! are here, install, update or remove them, and use the installed apps' own tools.
 //!
 //! Installing, updating and removing change the computer, so each takes `confirm`. Without
 //! `confirm: true` the tool says what it would do and does nothing, so an assistant can show
 //! that to the person first.
+//!
+//! Every installed app with tools (`rivet_tools::known`) has them listed here too, named for the
+//! app (`notes_search`), each listed and called through the app's own `PROGRAM mcp`. The
+//! person's AI Tools switches in each app's Preferences, and in Rivet Manager's for these own
+//! tools, hide a tool and refuse a call to it. Before an app's tool changes something, the
+//! person is asked through the assistant's program (MCP elicitation), and the app is told it
+//! has their OK. Design: docs/app-tools.md.
 
-use std::io::{BufRead, Write};
+use std::collections::HashMap;
 use std::process::ExitCode;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use rivet_install::catalog;
 use rivet_install::channel::Channel;
 use rivet_install::releases::Version;
+use rivet_install::tools::tools;
+use rivet_tools::client::{self, Local, Runner, Target};
+use rivet_tools::server::{self, About, Asker, Provider, Reply};
+use rivet_tools::{Effect, Switches, answer, known, refused};
 use serde_json::{Value, json};
 
 use crate::apps::{self, Done, World};
 
-/// The protocol versions this speaks, newest first.
-const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-
-const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again.";
-
-fn tools() -> Value {
-    let app = json!({ "type": "string", "description": "The app: files, notes, edit, terminal, ftp, fetch… (list_apps has every id)" });
-    let held = json!({ "type": "boolean", "description": "Include the apps held back from release", "default": false });
-    let confirm = json!({ "type": "boolean", "description": "true to go ahead. Without it, nothing changes and the answer says what would happen" });
-    json!([
-        {
-            "name": "list_apps",
-            "title": "List the Rivet apps",
-            "description": "Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.",
-            "inputSchema": { "type": "object", "properties": { "held": held }, "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": true },
-        },
-        {
-            "name": "app_status",
-            "title": "One app's status",
-            "description": "One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.",
-            "inputSchema": { "type": "object", "properties": { "app": app, "held": held }, "required": ["app"], "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": true },
-        },
-        {
-            "name": "install_app",
-            "title": "Install an app",
-            "description": "Install a Rivet app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "app": app,
-                    "channel": { "type": "string", "enum": ["stable", "alpha", "edge"], "description": "The channel to install from; the app keeps it" },
-                    "held": held,
-                    "confirm": confirm,
-                },
-                "required": ["app"],
-                "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
-        },
-        {
-            "name": "update_apps",
-            "title": "Install updates",
-            "description": "Install the updates of one Rivet app, or of every app when app is left out. Needs confirm: true to change anything.",
-            "inputSchema": { "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
-        },
-        {
-            "name": "pin_app",
-            "title": "Keep an app at a version",
-            "description": "Keep a Rivet app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again. Needs confirm: true to change anything.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "app": app,
-                    "version": { "type": "string", "description": "The version to keep it at, such as 0.6.0; left out, the one installed" },
-                    "unpin": { "type": "boolean", "description": "true to let the app update again", "default": false },
-                    "held": held,
-                    "confirm": confirm,
-                },
-                "required": ["app"],
-                "additionalProperties": false,
-            },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
-        },
-        {
-            "name": "remove_app",
-            "title": "Remove an app",
-            "description": "Remove a Rivet app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
-            "inputSchema": { "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "required": ["app"], "additionalProperties": false },
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false },
-        },
-        {
-            "name": "doctor",
-            "title": "Check this computer",
-            "description": "For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-            "annotations": { "readOnlyHint": true, "openWorldHint": false },
-        },
-    ])
-}
-
-/// A tool's answer: text for the person and the assistant, the same as data, and whether it
-/// failed.
-fn answer(text: String, data: Value, error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": data, "isError": error })
-}
-
-fn refused(text: String) -> Value {
-    answer(text.clone(), json!({ "error": text }), true)
-}
+const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
 
 fn flag(args: &Value, k: &str) -> bool {
     args.get(k).and_then(Value::as_bool).unwrap_or(false)
@@ -156,7 +76,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     "GitHub couldn't be reached ({e}); these are the releases from the last check.\n{text}"
                 );
             }
-            answer(text, json!({ "apps": list, "offline": w.offline }), false)
+            answer(text, json!({ "apps": list, "offline": w.offline }))
         }
         "app_status" => {
             let Some(app) = app else {
@@ -169,7 +89,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     answer(
                         serde_json::to_string_pretty(&data).unwrap_or_default(),
                         data,
-                        false,
                     )
                 }
                 Err(e) => refused(e),
@@ -210,11 +129,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     .collect(),
             };
             if picked.is_empty() {
-                return Ok(answer(
-                    apps::up_to_date(&w.rows),
-                    json!({ "done": [] }),
-                    false,
-                ));
+                return Ok(answer(apps::up_to_date(&w.rows), json!({ "done": [] })));
             }
             if !confirm {
                 let plan: Vec<Value> = picked
@@ -262,7 +177,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         "Nothing changed yet.\n{text}\nCall {name} again with confirm set to true to go ahead."
                     ),
                     json!({ "confirmed": false, "plan": plan }),
-                    false,
                 ));
             }
             if let Some(c) = channel {
@@ -308,11 +222,9 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     }
                 }
             }
-            answer(
-                lines.join("\n"),
-                json!({ "confirmed": true, "done": done }),
-                failed,
-            )
+            let mut r = answer(lines.join("\n"), json!({ "confirmed": true, "done": done }));
+            r["isError"] = failed.into();
+            r
         }
         "pin_app" => {
             let Some(app) = app else {
@@ -363,7 +275,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         "Nothing changed yet. {what}. Call pin_app again with confirm set to true to go ahead."
                     ),
                     json!({ "confirmed": false, "app": r.entry.id }),
-                    false,
                 ));
             }
             if unpin {
@@ -371,7 +282,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     Ok(()) => answer(
                         format!("{} updates again.", r.entry.title),
                         json!({ "confirmed": true, "app": r.entry.id, "pinned": null, "update": r.available().map(|(_, v)| v.to_string()) }),
-                        false,
                     ),
                     Err(e) => refused(e),
                 });
@@ -384,7 +294,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         v.label()
                     ),
                     json!({ "confirmed": true, "app": r.entry.id, "pinned": v.to_string() }),
-                    false,
                 ),
                 Err(e) => refused(e),
             }
@@ -427,7 +336,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 return Ok(answer(
                     what,
                     json!({ "confirmed": false, "app": r.entry.id }),
-                    false,
                 ));
             }
             match apps::remove(r) {
@@ -437,7 +345,6 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         r.entry.title
                     ),
                     json!({ "confirmed": true, "app": r.entry.id, "removed": true }),
-                    false,
                 ),
                 Err(e) => refused(e),
             }
@@ -445,111 +352,262 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
         "doctor" => {
             let w = World::cached(true);
             let report = crate::doctor::run(&w.rows);
-            answer(
-                crate::doctor::text(&report),
-                crate::doctor::json(&report),
-                false,
-            )
+            answer(crate::doctor::text(&report), crate::doctor::json(&report))
         }
         other => return Err((-32602, format!("no tool called {other}"))),
     })
 }
 
-/// The answer to one message, or None for a notification.
-pub fn handle(msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str);
-    let reply = |result: Result<Value, (i64, String)>| {
-        let id = id.clone().unwrap_or(Value::Null);
-        Some(match result {
-            Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }),
-            Err((code, message)) => {
-                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+/// The name rivetctl gives itself to the apps' tool servers.
+const CLIENT: client::Client = client::Client {
+    name: "rivetctl",
+    version: env!("CARGO_PKG_VERSION"),
+};
+/// How long an app's tool server may take to list its tools, and to answer a call.
+const LIST_LIMIT: Duration = Duration::from_secs(30);
+const CALL_LIMIT: Duration = Duration::from_secs(120);
+
+/// The person's switches for rivetctl's own tools (None) or for the app with this program.
+type SwitchesOf = Box<dyn Fn(Option<&str>) -> Switches + Sync>;
+
+/// rivetctl as the controller: its own tools, and the tools of the Rivet apps installed here,
+/// named for each app (`notes_search`), listed and called through each app's own tool server.
+pub struct Controller {
+    apps: Vec<Target<'static>>,
+    runner: Box<dyn Runner + Sync>,
+    /// The person's switches: for rivetctl's own tools (None), kept in Rivet Manager's settings,
+    /// and for each app (its program), kept in the app's.
+    switches: SwitchesOf,
+    /// Each app tool as it was last listed, for what it does and its title.
+    listed: Mutex<HashMap<String, Value>>,
+}
+
+impl Controller {
+    /// The controller for this computer: the apps with tools whose program is on the path.
+    pub fn here() -> Controller {
+        let apps = known::APPS
+            .iter()
+            .filter(|a| on_path(a.program))
+            .copied()
+            .collect();
+        Controller {
+            apps,
+            runner: Box::new(Local),
+            switches: Box::new(|program| match program {
+                Some(p) => Switches::load(p),
+                None => Switches::read(&rivet_install::channel::settings_path()),
+            }),
+            listed: Mutex::default(),
+        }
+    }
+
+    fn app_tools(&self, target: &Target) -> Vec<Value> {
+        let switches = (self.switches)(Some(target.program));
+        let tools: Vec<Value> = client::list(self.runner.as_ref(), target, CLIENT, LIST_LIMIT)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t["name"].as_str().is_some_and(|n| switches.allows(n)))
+            .collect();
+        if let Ok(mut listed) = self.listed.lock() {
+            for t in &tools {
+                if let Some(n) = t["name"].as_str() {
+                    listed.insert(n.to_string(), t.clone());
+                }
             }
-        })
-    };
-    let Some(method) = method else {
-        // An answer to something this never asks, or not a request at all.
-        return if msg.get("result").is_some() || msg.get("error").is_some() {
-            None
-        } else {
-            reply(Err((-32600, "not a JSON-RPC request".into())))
-        };
-    };
-    // Notifications (initialized, cancelled…) get no answer.
-    id.as_ref()?;
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    reply(match method {
-        "initialize" => {
-            let asked = params
-                .get("protocolVersion")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let version = VERSIONS
+        }
+        tools
+    }
+}
+
+/// Whether a program is on the path.
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+}
+
+impl Provider for Controller {
+    fn about(&self) -> About {
+        About {
+            name: "rivetctl".into(),
+            title: "Rivet apps".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            instructions: INSTRUCTIONS.into(),
+        }
+    }
+
+    fn list(&self) -> Vec<Value> {
+        let own = (self.switches)(None);
+        let mut list: Vec<Value> = tools()
+            .iter()
+            .filter(|t| own.allows(t.name))
+            .map(|t| t.listing(""))
+            .collect();
+        let found: Vec<Vec<Value>> = std::thread::scope(|s| {
+            let asked: Vec<_> = self
+                .apps
                 .iter()
-                .find(|v| **v == asked)
-                .unwrap_or(&VERSIONS[0]);
-            Ok(json!({
-                "protocolVersion": version,
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "rivetctl", "title": "Rivet apps", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
-            }))
+                .map(|a| s.spawn(move || self.app_tools(a)))
+                .collect();
+            asked
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
+        });
+        list.extend(found.into_iter().flatten());
+        list
+    }
+
+    fn call(&self, name: &str, args: &Value, asker: &mut dyn Asker) -> Reply {
+        if tools().iter().any(|t| t.name == name) {
+            if let Some(no) = server::switched_off("rivetctl", name, &(self.switches)(None)) {
+                return Ok(no);
+            }
+            return call(name, args);
         }
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            call(name, &args)
+        let Some((target, own)) = client::find(&self.apps, name) else {
+            return Err((-32602, format!("no tool called {name}")));
+        };
+        let switches = (self.switches)(Some(target.program));
+        if let Some(no) = server::switched_off(target.name, name, &switches) {
+            return Ok(no);
         }
-        other => Err((-32601, format!("no method {other}"))),
-    })
+        let known = self.listed.lock().ok().and_then(|l| l.get(name).cloned());
+        let Some(tool) = known.or_else(|| {
+            self.app_tools(target)
+                .into_iter()
+                .find(|t| t["name"] == name)
+        }) else {
+            return Err((-32602, format!("no tool called {name}")));
+        };
+        let effect = Effect::of(&tool);
+        let title = tool["title"].as_str().unwrap_or(name);
+        if let Some(no) =
+            server::ask_first(target.name, title, effect, args, &switches, false, asker)
+        {
+            return Ok(no);
+        }
+        let asked = switches.needs_ok(effect);
+        client::call(
+            self.runner.as_ref(),
+            target,
+            &own,
+            args.clone(),
+            asked,
+            CLIENT,
+            CALL_LIMIT,
+        )
+        .map_err(|e| {
+            (
+                e["code"].as_i64().unwrap_or(-32603),
+                e["message"]
+                    .as_str()
+                    .unwrap_or("the app's tool server failed")
+                    .to_string(),
+            )
+        })
+    }
 }
 
 pub fn serve() -> ExitCode {
-    let stdin = std::io::stdin();
-    let mut out = std::io::stdout().lock();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(Value::Object(m)) => handle(&Value::Object(m)),
-            Ok(_) => Some(
-                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "send one JSON-RPC message per line" } }),
-            ),
-            Err(e) => Some(
-                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("not JSON: {e}") } }),
-            ),
-        };
-        if let Some(r) = reply
-            && writeln!(out, "{r}").and_then(|()| out.flush()).is_err()
-        {
-            break;
-        }
-    }
+    rivet_tools::serve_stdio(&Controller::here());
     ExitCode::SUCCESS
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rivet_tools::client::Ran;
+
+    /// Rivet Notes' tool server, stood in for: two tools, one that changes, and a call answered
+    /// with its name and whether the person's OK came with it.
+    fn notes(
+        argv: &[&str],
+        input: &[u8],
+        env: &[(String, String)],
+        _: Duration,
+    ) -> Result<Ran, String> {
+        assert_eq!(argv, ["rivet-notes", "mcp"]);
+        let msg: Value =
+            serde_json::from_str(std::str::from_utf8(input).unwrap().lines().nth(2).unwrap())
+                .unwrap();
+        let result = match msg["method"].as_str() {
+            Some("tools/list") => json!({ "tools": [
+                { "name": "notes_search", "title": "Search notes", "description": "Find notes.", "annotations": { "readOnlyHint": true } },
+                { "name": "notes_tick_todo", "title": "Check or uncheck a todo", "description": "Tick one.", "annotations": { "readOnlyHint": false, "destructiveHint": false } },
+                { "name": "notes_write_note", "title": "Write a note", "description": "Replace one.", "annotations": { "readOnlyHint": false, "destructiveHint": true } },
+            ] }),
+            _ => {
+                let asked = env.iter().any(|(k, _)| k == rivet_tools::ASKED);
+                json!({ "content": [{ "type": "text", "text": format!("{} asked={asked}", msg["params"]["name"].as_str().unwrap()) }], "isError": false })
+            }
+        };
+        Ok(Ran {
+            code: Some(0),
+            output: format!(
+                "{}\n{}\n",
+                json!({ "id": 1, "result": {} }),
+                json!({ "id": 2, "result": result })
+            ),
+        })
+    }
+
+    fn controller(own: Switches, app: Switches) -> Controller {
+        Controller {
+            apps: vec![known::by_program("rivet-notes").unwrap()],
+            runner: Box::new(notes),
+            switches: Box::new(move |p| {
+                if p.is_some() {
+                    app.clone()
+                } else {
+                    own.clone()
+                }
+            }),
+            listed: Mutex::default(),
+        }
+    }
+
+    struct Says(Option<bool>, Vec<String>);
+
+    impl Asker for Says {
+        fn ask(&mut self, message: &str) -> Option<bool> {
+            self.1.push(message.to_string());
+            self.0
+        }
+    }
+
+    fn session(c: &Controller, messages: &[Value]) -> Vec<Value> {
+        let text: String = messages.iter().map(|m| format!("{m}\n")).collect();
+        let mut out = Vec::new();
+        rivet_tools::serve(c, text.as_bytes(), &mut out);
+        String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
 
     #[test]
     fn handshake_and_tools() {
-        let init = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } })).unwrap();
-        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-        assert_eq!(init["result"]["serverInfo"]["name"], "rivetctl");
-        // A version it doesn't know gets its newest.
-        let other = handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } })).unwrap();
-        assert_eq!(other["result"]["protocolVersion"], VERSIONS[0]);
-        assert!(
-            handle(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none()
+        let c = controller(Switches::default(), Switches::default());
+        let r = session(
+            &c,
+            &[
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } }),
+                json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }),
+                json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+                json!({ "jsonrpc": "2.0", "id": "a", "method": "tools/list" }),
+                json!({ "jsonrpc": "2.0", "id": 3, "method": "resources/list" }),
+                json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "format_disk" } }),
+            ],
         );
-        let list = handle(&json!({ "jsonrpc": "2.0", "id": "a", "method": "tools/list" })).unwrap();
-        let names: Vec<&str> = list["result"]["tools"]
+        assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(r[0]["result"]["serverInfo"]["name"], "rivetctl");
+        // A version it doesn't know gets its newest.
+        assert_eq!(
+            r[1]["result"]["protocolVersion"],
+            rivet_tools::server::VERSIONS[0]
+        );
+        let names: Vec<&str> = r[2]["result"]["tools"]
             .as_array()
             .unwrap()
             .iter()
@@ -564,14 +622,116 @@ mod tests {
                 "update_apps",
                 "pin_app",
                 "remove_app",
-                "doctor"
+                "doctor",
+                "notes_search",
+                "notes_tick_todo",
+                "notes_write_note"
             ]
         );
-        assert_eq!(list["id"], "a");
-        let missing =
-            handle(&json!({ "jsonrpc": "2.0", "id": 3, "method": "resources/list" })).unwrap();
-        assert_eq!(missing["error"]["code"], -32601);
-        let bad = handle(&json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "format_disk" } })).unwrap();
-        assert_eq!(bad["error"]["code"], -32602);
+        assert_eq!(r[2]["id"], "a");
+        assert_eq!(r[3]["error"]["code"], -32601);
+        assert_eq!(r[4]["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn switches_hide_tools_of_its_own_and_the_apps() {
+        let own = Switches {
+            off: vec!["remove_app".into()],
+            ..Switches::default()
+        };
+        let app = Switches {
+            off: vec!["notes_search".into()],
+            ..Switches::default()
+        };
+        let c = controller(own, app);
+        let names: Vec<String> = c
+            .list()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(
+            !names.contains(&"remove_app".to_string())
+                && !names.contains(&"notes_search".to_string())
+                && names.contains(&"notes_tick_todo".to_string())
+        );
+        let mut asker = Says(Some(true), Vec::new());
+        let no = c.call("notes_search", &json!({}), &mut asker).unwrap();
+        assert!(
+            no["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("turned off notes_search in Rivet Notes' Preferences")
+        );
+        assert_eq!(
+            c.call("remove_app", &json!({ "app": "snip" }), &mut asker)
+                .unwrap()["isError"],
+            true
+        );
+        let off = controller(
+            Switches::default(),
+            Switches {
+                on: false,
+                ..Switches::default()
+            },
+        );
+        assert_eq!(off.list().len(), tools().len());
+        assert!(asker.1.is_empty());
+    }
+
+    #[test]
+    fn an_apps_change_asks_the_person_through_this_program() {
+        let c = controller(Switches::default(), Switches::default());
+        let text = |r: Reply| {
+            r.unwrap()["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let mut yes = Says(Some(true), Vec::new());
+        assert_eq!(
+            text(c.call("notes_search", &json!({ "query": "x" }), &mut yes)),
+            "search asked=false",
+            "reading asks nothing"
+        );
+        assert!(yes.1.is_empty());
+        assert_eq!(
+            text(c.call("notes_tick_todo", &json!({ "note": "Inbox" }), &mut yes)),
+            "tick_todo asked=true"
+        );
+        assert!(
+            yes.1[0].starts_with("Let an AI assistant check or uncheck a todo in Rivet Notes?"),
+            "{}",
+            yes.1[0]
+        );
+        assert!(
+            text(c.call(
+                "notes_write_note",
+                &json!({}),
+                &mut Says(Some(false), Vec::new())
+            ))
+            .contains("said no")
+        );
+        assert!(
+            text(c.call("notes_write_note", &json!({}), &mut Says(None, Vec::new())))
+                .contains("always asks the person")
+        );
+        // With Ask before a change off, a change goes ahead and a tool that destroys still asks.
+        let c = controller(
+            Switches::default(),
+            Switches {
+                ask: false,
+                ..Switches::default()
+            },
+        );
+        let mut yes = Says(Some(true), Vec::new());
+        assert_eq!(
+            text(c.call("notes_tick_todo", &json!({}), &mut yes)),
+            "tick_todo asked=false"
+        );
+        assert_eq!(
+            text(c.call("notes_write_note", &json!({}), &mut yes)),
+            "write_note asked=true"
+        );
+        assert_eq!(yes.1.len(), 1);
     }
 }

@@ -27,6 +27,9 @@ pub struct Meta {
     pub launcher: bool,
     /// What sort of program it is, which decides what each command does with it.
     pub kind: AppKind,
+    /// It serves tools to AI assistants as `PROGRAM mcp`, through `rivet-tools` (docs/app-tools.md).
+    #[serde(default)]
+    pub tools: bool,
     /// Where it's built and released. Linux when not said.
     #[serde(default = "linux_only")]
     pub platforms: Vec<Platform>,
@@ -317,6 +320,9 @@ impl Project {
         }
         if m.launcher && !gui {
             say(format!("a {} program has no launcher entry", m.kind.word()));
+        }
+        if m.tools && !self.deps.iter().any(|d| d == "rivet-tools") {
+            say("tools = true needs rivet-tools, which serves PROGRAM mcp (docs/app-tools.md)".into());
         }
         if m.platforms.is_empty() {
             say("platforms is empty".into());

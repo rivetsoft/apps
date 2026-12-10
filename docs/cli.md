@@ -66,6 +66,7 @@ kind = "gui"                      # gui, tui, cli, server, compositor or shell-p
 icon = "rivet-notes"              # data/rivet-notes.svg
 desktop = "rivet-notes.desktop"   # in data/, carried by the release
 launcher = true                   # installed with an entry in the app launcher
+tools = true                      # serves tools to AI assistants, PROGRAM mcp (docs/app-tools.md)
 aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
 system-deps = ["xkbcommon"]       # what rivet doctor checks for it

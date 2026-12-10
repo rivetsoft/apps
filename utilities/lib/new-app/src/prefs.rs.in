@@ -1,5 +1,5 @@
 //! Preferences, drawn by `rivet_look::prefs` as in every app: General (this app's own settings),
-//! Appearance and Keyboard, then About apart at the bottom. To add a page: a `Page` variant, and
+//! Appearance, AI Tools and Keyboard, then About apart at the bottom. To add a page: a `Page` variant, and
 //! its line in `ALL`, `label`, `about`, `icons` and the `match page` in `App::prefs_window`.
 
 use eframe::egui::{self, Vec2};
@@ -13,17 +13,19 @@ pub enum Page {
     #[default]
     General,
     Appearance,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    pub const ALL: &[Page] = &[Page::General, Page::Appearance, Page::Keyboard, Page::About];
+    pub const ALL: &[Page] = &[Page::General, Page::Appearance, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::General => "General",
             Page::Appearance => "Appearance",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -34,6 +36,7 @@ impl Page {
         match self {
             Page::General => "How {{title}} behaves",
             Page::Appearance => "Colors, style and text size",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -43,6 +46,7 @@ impl Page {
         match self {
             Page::General => &["preferences-system-symbolic", "emblem-system-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -95,6 +99,9 @@ impl App {
             }),
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
+            }
+            Page::Tools => {
+                prefs::tools(ui, "{{title}}", "{{id}}", &crate::mcp::tools(), &mut self.s.ai);
             }
             Page::Keyboard => card(ui, "Keys", |ui| prefs::keys(ui, "{{id}}-keys", KEYS)),
             Page::About => prefs::about(ui, app_icon.as_ref(), "{{title}}", env!("CARGO_PKG_VERSION"), "{{line}}"),

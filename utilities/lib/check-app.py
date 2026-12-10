@@ -21,6 +21,8 @@ The rules, and the fix each one asks for:
   changelog   No CHANGELOG.md, or no "## Unreleased" (or released version) section in it.
   desktop     No data/PROGRAM.desktop (with Name, Exec=PROGRAM and Icon=PROGRAM) or data/PROGRAM.svg.
   readme      No README.md.
+  tools       Tools for AI assistants (PROGRAM mcp) served without rivet-tools, or an app marked
+              tools = true that serves none. Declare the tools with rivet_tools (docs/app-tools.md).
   copy        Words against the rivet-copy skill: an exclamation mark; simply, just, easily,
               please or we; Title Case on a label, checkbox, hint or tooltip (those are sentence case).
   long        A hint, tooltip, label or page subtitle over its length budget, or more than one
@@ -68,6 +70,7 @@ FIX = {
     "own-color": "use ui.visuals(), rivet_look::theme::status(ctx), rivet_look::style::drawn(ctx) or the palette",
     "own-radius": "use rivet_look::theme::r_xs()/r_sm()/r_md()/r_lg()/r_button()",
     "own-font": "use rivet_look::fonts::ui_font(size), or RichText .small()/.strong()/.monospace()",
+    "tools": "declare the tools with rivet_tools::Tool and serve them with rivet_tools::App (docs/app-tools.md); mark the app tools = true in [package.metadata.rivet]",
     "prefs": "draw Preferences with rivet_look::prefs::show (pages as prefs::Tab, settings on prefs::card)",
     "menus": "write the menus once as fn menus(&mut self, m: &mut rivet_menu::Menus), drawn with Menus::draw and exported with rivet_menu::AppMenu",
     "no-menu": "add rivet_look::toolbar::menu_button at the toolbar's right, drawing the rivet_menu menus",
@@ -253,8 +256,23 @@ def check_structure(app, srcs):
         app.add(cl, 0, "changelog", "missing")
     elif not re.search(r"^## (?:Unreleased|\d+\.\d+\.\d+)", ctext, re.M):
         app.add(cl, 0, "changelog", "no \"## Unreleased\" section")
+    check_tools(app, main, allsrc)
     if not os.path.exists(os.path.join(app.dir, "README.md")):
         app.add(None, 0, "readme", "no README.md")
+
+
+def check_tools(app, main, allsrc):
+    """An app that serves tools to AI assistants does it through rivet-tools, and says so."""
+    cargo = read(os.path.join(app.dir, "Cargo.toml"))
+    serves = re.search(r'Some\(\s*"mcp"\s*\)|==\s*Some\(\s*"mcp"\s*\)|"mcp"\s*=>', main)
+    marked = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?tools\s*=\s*true", cargo, re.M)
+    main_path = os.path.join(app.dir, "src/main.rs")
+    if serves and not re.search(r"^rivet-tools\s*=", cargo, re.M):
+        app.add(main_path, 0, "tools", f"{app.program} mcp is served without rivet-tools")
+    if re.search(r'"protocolVersion"', allsrc) and serves:
+        app.add(main_path, 0, "tools", "the MCP handshake is written in the app; rivet_tools::serve answers it")
+    if marked and not serves:
+        app.add(None, 0, "tools", f"marked tools = true, but {app.program} has no mcp command")
 
 
 def sentences(s):

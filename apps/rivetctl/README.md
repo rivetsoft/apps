@@ -97,7 +97,21 @@ back what was installed. Each app's last build log is kept in `~/.cache/rivetctl
 ## For AI assistants
 
 `rivetctl mcp` speaks the Model Context Protocol over standard input and output. Add it to an
-assistant as a local server whose command is `rivetctl mcp`. Its tools are `list_apps`,
-`app_status`, `install_app`, `update_apps`, `remove_app` and `doctor`. Installing, updating
-and removing change nothing until they're called with `confirm` set to true; without it they
-say what they would do. `docs/app-actions.md` is the plan for the apps' own actions.
+AI program as a local server:
+
+```sh
+claude mcp add rivet -- rivetctl mcp        # Claude Code
+codex mcp add rivet -- rivetctl mcp         # Codex
+```
+
+Its own tools are `list_apps`, `app_status`, `install_app`, `update_apps`, `pin_app`,
+`remove_app` and `doctor`. Installing, updating, pinning and removing change nothing until
+they're called with `confirm` set to true; without it they say what they would do.
+
+It also offers the tools of every Rivet app installed here, named for the app: `notes_search`,
+`files_list`, `calendar_list_events`, `edit_open_file`, `bookmarks_add_link` and the rest. They
+work on the apps' files, so the apps' windows needn't be open. Before one of them changes
+something, rivetctl asks you through your AI program; a tool that destroys something (replacing
+a note, trashing a file) always asks. Each app's Preferences has an AI Tools page to turn tools
+off or stop the asking, and Rivet Manager's Settings has the same page for rivetctl's own
+tools. How it works is in `docs/app-tools.md`.

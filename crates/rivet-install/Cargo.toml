@@ -8,6 +8,8 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+# rivetctl's own tools for AI assistants, listed by rivetctl and Rivet Manager.
+rivet-tools = { path = "../rivet-tools" }
 rivet-xdg = { path = "../rivet-xdg" }
 # The releases list (GitHub's API answers in JSON).
 serde_json = "1"

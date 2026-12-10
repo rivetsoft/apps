@@ -25,6 +25,8 @@ pub enum Browse {
 pub struct Settings {
     /// Style, light or dark, the accent, following the desktop's colors and the text size.
     pub look: Appearance,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
     pub show_menubar: bool,
     /// The bar along the bottom: the vault, how many notes, the open note's words.
     pub show_statusbar: bool,
@@ -124,6 +126,9 @@ pub fn portable() -> rivet_cloud_client::settings::Portable {
             "todo_tags",
             "daily_folder",
             "attachments_folder",
+            "ai_tools",
+            "ai_tools_ask",
+            "ai_tools_off",
         ],
     }
 }
@@ -156,6 +161,7 @@ impl Settings {
         layout.split = split;
         Settings {
             look,
+            ai: rivet_tools::Switches::from_file(f),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
             show_statusbar: f.flag("show_statusbar", true),
             show_sidebar: f.flag("show_sidebar", true),
@@ -203,6 +209,7 @@ impl Settings {
         let join = |v: Vec<String>| v.into_iter().map(|x| x.replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string());
         let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
         self.look.store(&mut f);
+        self.ai.store(&mut f);
         f.set(rivet_menu::bar::KEY, self.show_menubar);
         f.set("show_statusbar", self.show_statusbar);
         f.set("show_sidebar", self.show_sidebar);
