@@ -177,14 +177,10 @@ fn sample_raw(s: &Sample, n: i64) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// Tests that make the sample mail take turns, as they share its folder.
-#[cfg(test)]
-pub static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// The sample mail in a folder of its own (removed and made again each run), with the rendering
 /// samples in a Samples folder when asked for.
 pub fn caches(samples: bool) -> Vec<Cache> {
-    let root = std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()));
+    let root = root();
     let _ = std::fs::remove_dir_all(&root);
     let me = "Rivet <rivet@example.com>";
     let mut folders = vec![("INBOX", Role::Inbox), ("Drafts", Role::Drafts), ("Sent", Role::Sent), ("Archive", Role::Archive), ("Junk", Role::Junk), ("Trash", Role::Trash), ("Projects", Role::Other), ("Receipts", Role::Other)];
@@ -363,9 +359,15 @@ fn bulk_mail(me: &str) -> Vec<(Mail<'_>, String)> {
     ]
 }
 
-/// The folder sample mail is in, to remove at the end of a run.
+/// The folder sample mail is in, to remove at the end of a run. Each test has its own (tests
+/// run on threads named for them), so one test's sample mail is never rewritten or removed under
+/// another's.
 pub fn root() -> PathBuf {
-    std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()))
+    let run = format!("rivet-mail-sample-{}", std::process::id());
+    match std::thread::current().name().filter(|_| cfg!(test)) {
+        Some(test) => std::env::temp_dir().join(format!("{run}-{}", test.replace("::", "-"))),
+        None => std::env::temp_dir().join(run),
+    }
 }
 
 /// Checks: two accounts with many folders, as people's grow. A Gmail account keeps its plain

@@ -18,6 +18,7 @@ flowchart LR
         C["rivet-calendar mcp"]
         E["rivet-edit mcp"]
         B["rivet-bookmarks mcp"]
+        M["rivet-mail mcp"]
         S[("each app's settings file<br/>ai_tools, ai_tools_ask, ai_tools_off")]
         P["Preferences → AI Tools<br/>(rivet_look::prefs::tools)"]
     end
@@ -27,10 +28,10 @@ flowchart LR
     end
     CC -- "MCP over stdio" --> CTL
     CC -. "or one app directly" .-> N
-    CTL -- "rivet_tools::client<br/>(one run per list or call)" --> N & F & C & E & B
+    CTL -- "rivet_tools::client<br/>(one run per list or call)" --> N & F & C & E & B & M
     CM -- "rivet_tools::client<br/>(through the provider)" --> N2
     P --> S
-    N & F & C & E & B -. "read on every call" .-> S
+    N & F & C & E & B & M -. "read on every call" .-> S
     CTL -. "read on every call" .-> S
 ```
 
@@ -105,7 +106,7 @@ rivetctl's own tools that change the computer (install, update, pin, remove) kee
 - **Access**: Let AI tools use *App* (the main switch), and Ask before a change.
 - **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
 
-The page sits before Keyboard in Notes, Files, Calendar, Edit and Bookmarks. Rivet Manager's Settings shows it for rivetctl's own tools, which are declared in `rivet_install::tools` so that Manager and rivetctl list them from one place.
+The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivetctl's own tools, which are declared in `rivet_install::tools` so that Manager and rivetctl list them from one place.
 
 The switches live in the app's own settings file through `rivet_xdg::settings`:
 
@@ -179,23 +180,35 @@ It speaks MCP over HTTP, with its own OAuth sign-in and rights per agent, so it 
 
 ## Phase 2: tools for the apps that have none
 
-These are proposals. Names follow `app_verb_object`, and each tool's effect is in brackets.
+Mail's tools are built. The rest are proposals. Names follow `app_verb_object`, and each tool's effect is in brackets.
 
-### Mail (first)
+### Mail (built, December 2026)
 
-The goal: any agent connected to rivetctl can check mail and read the latest message. Mail's tools work on its plain-file cache (`rivet-mailbox`), so they work with Mail closed and offline. Read tools return text only. HTML is turned into text as Mail shows it, remote pictures are left out, and trackers are dropped.
+Any agent connected to rivetctl can check mail and read the latest message. The code is `apps/rivet-mail/src/mcp.rs`.
 
-- `mail_list_accounts` [reads]: the accounts, each with its address and folders.
-- `mail_list_messages` [reads]: the newest conversations in a folder (Inbox when left out): sender, subject, date, read or not, and an id. Takes `unread_only` and `limit`.
-- `mail_search` [reads]: messages by words, sender or date, across folders.
-- `mail_read_message` [reads]: one message as text, with its headers and attachments' names. Marking it read is a separate tool.
-- `mail_mark` [changes]: read or unread, flagged or not.
-- `mail_move_message` [changes]: to another folder, Archive included.
-- `mail_draft_message` [changes]: a draft saved in Drafts, which the person can open and send.
-- `mail_send_message` [destroys, always asks]: sends a draft, or a new message. The question shows the recipients and subject.
-- `mail_trash_message` [destroys, always asks].
+The tools work on Mail's plain-file cache (`rivet_mailbox::cache`), so they work with Mail closed and offline. Read tools return text only: HTML is made into text as Mail shows it (`html::to_plain`), with no pictures from the internet and no tracking pixels. Reading a message doesn't mark it read.
 
-The crate and controller take these with no change. Mail declares them, adds `tools = true`, and is added to `known::APPS`.
+| Tool | Effect | What it does |
+| --- | --- | --- |
+| `mail_latest` | reads | The newest messages in the inboxes of every account, or one (`account`), or in another folder (`folder`), with `limit` (10, at most 100). |
+| `mail_unread` | reads | The same for unread messages only, with how many there are. |
+| `mail_read` | reads | One message as text: From, To, Cc, Date, Subject, its attachments' names and its text. With `conversation: true`, every message of its conversation in the account, oldest first, joined by Message-ID as the window joins them. |
+| `mail_search` | reads | The search bar's query language (`rivet_mailbox::filter`): words, `from:`, `to:`, `subject:`, `has:attachment`, `is:unread`, `is:starred`, `is:newsletter`, `after:`, `before:`, `newer_than:`, `older_than:`, `in:`. The Trash and Junk only with `in:`. |
+| `mail_list_accounts` | reads | Each account's id, address, name, aliases, unread mail in its inbox and which one new mail is from. |
+| `mail_list_folders` | reads | Each account's folders as the sidebar shows them (`app::folders::side`, from apps#418): one entry for each of Inbox, Drafts, Sent, Archive, Junk and Trash, naming every folder merged into it, then the person's own folders as paths. |
+| `mail_mark` | changes, idempotent | Read or unread, starred or not. |
+| `mail_archive` | changes, idempotent | To the account's archive (`sync::archive_dest`: Archive, or Gmail's All Mail). |
+| `mail_move` | changes, idempotent | To a folder by its role (`inbox`, `junk`, `trash`…) or its name. |
+| `mail_draft` | changes | A new message or a reply, kept as Mail's composer keeps a draft, in the account named, else the account of the message replied to, else the one new mail is from. A reply is addressed, titled, quoted and signed as the window does it. |
+| `mail_send` | destroys, always asks | Sends a draft from `mail_draft`. |
+
+A message's id is `ACCOUNT:FOLDER:UID` (an account's id has no colon; a folder's name may). A draft's is `draft:ACCOUNT:ID`.
+
+**Changes.** A change is made in the kept mail and added to the account's `pending` list, the same as a change made in the window, and the next sync takes it to the server. Drafts go up to the server's Drafts folder at the next sync too. When Mail is open, the tool sends the window a message through `rivet_xdg::instance` (the field `tools-changed`, with the account's id). The window reads that account again and takes the change and any new draft up at once, without coming to the front.
+
+**Sending.** `mail_send` takes the draft's id and also its recipients and subject, which must match the draft. The person's OK is asked with a tool's arguments, by the app or by a controller that can't see the draft, so this is how the question shows who the message goes to and what it's called. The message is sent over SMTP from the tool's own process (`sync::send`). When the server can't be reached, it waits in the Outbox for the next sync, as the window's sends do. Once it's sent or waiting, the draft goes, and the message it answers is marked answered.
+
+Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attachments on drafts.
 
 ### Contacts
 

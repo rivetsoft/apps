@@ -39,7 +39,7 @@ use crate::worker::{Opened, Reply, Worker};
 mod bulk;
 mod composer;
 mod editor;
-mod folders;
+pub(crate) mod folders;
 mod prefs;
 mod recipients;
 mod side;
@@ -1768,7 +1768,7 @@ impl MailApp {
     }
 
     /// What a later launch handed over: a mailto: to write to, a message to open or words to
-    /// search for; the window comes to the front either way.
+    /// search for; the window comes to the front either way. A tool's change only rereads.
     fn take_launches(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.inbox.as_ref() else { return };
         let mut came = Vec::new();
@@ -1776,6 +1776,16 @@ impl MailApp {
             came.push(m);
         }
         for m in came {
+            // An AI assistant's tool changed an account's kept mail: read it again, and take
+            // the change and any new draft to the server now.
+            if let Some(id) = m.get(crate::mcp::CHANGED) {
+                if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
+                    self.worker.reload(id.to_string());
+                    self.push(i);
+                    self.drafts_soon(i, true);
+                }
+                continue;
+            }
             if let Some(start) = Start::from_args(&m.args()) {
                 self.start = Some(start);
             }
@@ -3186,7 +3196,6 @@ mod tests {
 
     #[test]
     fn a_reply_sits_under_its_message_and_closing_it_goes_back() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.refresh_convs();
         let key = app.convs.iter().find(|c| c.subject.contains("Lunch")).map(|c| c.key).expect("lunch");
@@ -3218,7 +3227,6 @@ mod tests {
 
     #[test]
     fn conversations_join_across_folders_and_keep_trash_apart() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.refresh_convs();
         let lunch = app.convs.iter().find(|c| c.subject == "Lunch on Friday?").expect("lunch");
@@ -3242,7 +3250,6 @@ mod tests {
 
     #[test]
     fn a_reply_is_kept_undone_failed_and_sent() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.refresh_convs();
         let find = |app: &MailApp, s: &str| app.convs.iter().find(|c| c.subject == s).map(|c| c.key);
@@ -3289,7 +3296,6 @@ mod tests {
 
     #[test]
     fn reply_all_leaves_out_every_address_of_mine() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.refresh_convs();
         let offsite = app.convs.iter().find(|c| c.subject.contains("offsite")).map(|c| c.key);
@@ -3304,7 +3310,6 @@ mod tests {
 
     #[test]
     fn drafts_in_the_drafts_folder_open_in_the_composer() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.folder = "Drafts".into();
         app.refresh_convs();
@@ -3356,7 +3361,6 @@ mod tests {
 
     #[test]
     fn the_setting_decides_where_replies_and_forwards_open() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let mut app = sample_app();
         app.refresh_convs();
         let lunch = app.convs.iter().find(|c| c.subject == "Lunch on Friday?").map(|c| c.key);

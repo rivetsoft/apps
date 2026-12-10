@@ -2,6 +2,7 @@
 //! conversations, kept on this computer to open at once and read offline.
 
 mod app;
+mod mcp;
 mod sample;
 mod settings;
 mod shell;
@@ -20,6 +21,8 @@ Usage:
                                    Open the window on the conversation of that message
   rivet-mail account [list]        The accounts
   rivet-mail sync                  Bring every account's new mail down now
+  rivet-mail mcp                   Serve the mail to AI assistants as tools, over standard
+                                   input and output (the Model Context Protocol)
   rivet-mail shell-plugin          Run as Rivet Shell's Mail plugin (the shell starts this)
   rivet-mail --install-desktop-entry
                                    Add Rivet Mail to the app launcher, and make it the
@@ -67,6 +70,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         // --sample: what it says for the sample mail, once (for checks).
+        Some("mcp") => return mcp::serve(),
         Some("shell-plugin") => return shell::run(args.get(1).is_some_and(|a| a == "--sample")),
         Some("-V" | "--version" | "version") => {
             println!("rivet-mail {}", env!("CARGO_PKG_VERSION"));

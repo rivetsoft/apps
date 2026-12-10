@@ -19,12 +19,13 @@ pub enum Page {
     Notifications,
     Appearance,
     Toolbar,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 8] = [Page::Accounts, Page::Reading, Page::Writing, Page::Notifications, Page::Appearance, Page::Toolbar, Page::Keyboard, Page::About];
+    const ALL: [Page; 9] = [Page::Accounts, Page::Reading, Page::Writing, Page::Notifications, Page::Appearance, Page::Toolbar, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
@@ -34,6 +35,7 @@ impl Page {
             Page::Notifications => "Notifications",
             Page::Appearance => "Appearance",
             Page::Toolbar => "Toolbar",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -48,6 +50,7 @@ impl Page {
             Page::Notifications => "When Mail tells you new mail has arrived",
             Page::Appearance => "Colors, style, text size and the conversation list",
             Page::Toolbar => "The buttons on the toolbar, and their order",
+            Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -61,6 +64,7 @@ impl Page {
             Page::Notifications => "preferences-system-notifications-symbolic",
             Page::Appearance => "preferences-desktop-appearance-symbolic",
             Page::Toolbar => "open-menu-symbolic",
+            Page::Tools => "system-run-symbolic",
             Page::Keyboard => "input-keyboard-symbolic",
             Page::About => "help-about-symbolic",
         }
@@ -69,8 +73,10 @@ impl Page {
     /// A page by its name, for the screenshot hook ("look" is Appearance's old name); Accounts
     /// for any other name.
     pub fn from_name(n: &str) -> Page {
-        if n.trim().eq_ignore_ascii_case("look") {
-            return Page::Appearance;
+        match n.trim().to_ascii_lowercase().as_str() {
+            "look" => return Page::Appearance,
+            "tools" | "ai" => return Page::Tools,
+            _ => {}
         }
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n.trim())).unwrap_or(Page::Accounts)
     }
@@ -432,6 +438,11 @@ impl MailApp {
                             }
                         });
                     });
+                }
+                Page::Tools => {
+                    if prefs::tools(ui, "Rivet Mail", "mail", &crate::mcp::tools(), &mut self.s.ai) {
+                        self.s.save();
+                    }
                 }
                 Page::Keyboard => section(ui, "Keys", &mut |ui| prefs::keys(ui, "mail-keys", KEYS)),
                 Page::About => prefs::about(ui, pr.about_icon.as_ref(), "Rivet Mail", &format!("{}, early alpha", env!("CARGO_PKG_VERSION")), "Mail from Google, Microsoft and any IMAP server, kept on this computer."),

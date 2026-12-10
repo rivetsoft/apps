@@ -212,7 +212,6 @@ mod tests {
 
     #[test]
     fn counts_unread_mail_and_lists_it() {
-        let _one = crate::sample::ONE_AT_A_TIME.lock();
         let accounts: Vec<(Account, Cache)> = [crate::sample::account(), crate::sample::work_account()].into_iter().zip(crate::sample::caches(false)).collect();
         let s = status(&accounts, &Default::default());
         assert_eq!(s["text"], "3");

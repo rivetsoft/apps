@@ -111,7 +111,7 @@ No app depends on another app; they only depend on crates. Who uses what:
 | `rivet-menu` | Files, Edit, Notes, Terminal, FTP (their menus); Shell (shortcut text) |
 | `rivet-md` | Notes (its reading view and Peek), Rivet Cloud (the pages of notes shared by link) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
-| `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
+| `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |
 
