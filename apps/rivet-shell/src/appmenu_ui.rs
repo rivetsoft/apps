@@ -416,7 +416,7 @@ pub fn about(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         }
         None => {
             p.circle_filled(c, LOGO / 2.0, mix(v.panel_fill, v.text_color(), 0.08));
-            crate::glyph::rivet(p, c, v.text_color());
+            crate::glyph::rivet(p, c, v.text_color(), kit.accent(m.s));
         }
     }
     let title_y = r.top() + LOGO + 12.0 + 15.0;
