@@ -1,5 +1,5 @@
 # Rivet's icons: one line per source in symbolic/, tab-separated.
-# name	group	label	aliases (built-in keys it replaces, comma-separated)
+# name	group	label	aliases (built-in keys and freedesktop icon names it stands in for, comma-separated)
 back	controls	Back	s:back
 forward	controls	Forward	s:forward
 close	controls	Close	s:close
@@ -29,3 +29,106 @@ calendar	calendar	Calendar	s:today
 contact	contacts	Contact	s:user
 note	notes	Note	
 terminal	terminal	Terminal	s:terminal
+up	controls	Up	s:up
+down	controls	Down	go-down
+chevron-left	controls	Previous	
+chevron-right	controls	Next	
+chevron-up	controls	Show Less	
+chevron-down	controls	Show More	s:chevron-down
+remove	controls	Remove	list-remove
+check	controls	Done	s:check,object-select
+more	controls	More	view-more-horizontal
+more-vertical	controls	More	view-more
+filter	controls	Filter	view-filter
+sort	controls	Sort	s:sort
+refresh	controls	Reload	s:reload
+reset	controls	Reset	
+undo	controls	Undo	edit-undo
+redo	controls	Redo	edit-redo
+open-external	controls	Open Elsewhere	external-link
+pop-out	controls	Pop Out	s:pop-out
+pop-in	controls	Pop In	s:pop-in
+expand	controls	Expand	
+collapse	controls	Collapse	
+drag-handle	controls	Drag	
+pin	controls	Pin	
+unpin	controls	Unpin	
+star	controls	Star	s:star
+star-filled	controls	Starred	
+bookmark-add	controls	Add Bookmark	bookmark-new
+sliders	controls	Adjust	s:sliders
+info	controls	About	s:info
+help	controls	Help	help-browser
+eye	controls	Show	s:eye,view-reveal,view-visible
+eye-off	controls	Hide	view-conceal
+grid	controls	Grid	s:grid
+list	controls	List	s:list
+tree	controls	Tree	s:tree
+columns	controls	Columns	s:columns
+compact	controls	Compact	s:compact
+sidebar	controls	Sidebar	s:sidebar,sidebar-show,view-sidebar
+sidebar-right	controls	Side Panel	s:sidebar-right,sidebar-show-right,view-right-pane
+fullscreen	controls	Full Screen	view-fullscreen
+windowed	controls	Leave Full Screen	view-restore
+minimize	controls	Minimize	s:min,window-minimize
+maximize	controls	Maximize	s:max,window-maximize
+restore	controls	Restore	s:restore,window-restore
+on-top	controls	Keep on Top	
+floating	controls	Float	
+zoom-out	controls	Zoom Out	zoom-out
+zoom-fit	controls	Fit	zoom-fit-best
+zoom-actual	controls	Actual Size	zoom-original
+pane-one	controls	One Pane	
+pane-split	controls	Split	view-dual
+pane-tall	controls	Tall Pane	
+pane-wide	controls	Wide Pane	
+pane-grid	controls	Grid of Panes	
+pane-columns	controls	Panes in Columns	
+pane-rows	controls	Panes in Rows	
+width-full	controls	Full Width	s:width-full
+width-center	controls	Centered	s:width-center
+board	controls	Board	s:board
+keyboard	controls	Keyboard	input-keyboard
+command	controls	Command	
+launcher	controls	Apps	
+cut	editing	Cut	edit-cut
+copy	editing	Copy	edit-copy
+paste	editing	Paste	s:clipboard,edit-paste
+duplicate	editing	Duplicate	
+rename	editing	Rename	edit-rename
+edit	editing	Edit	s:edit
+select-all	editing	Select All	edit-select-all
+find-replace	editing	Find and Replace	edit-find-replace
+bold	editing	Bold	format-text-bold
+italic	editing	Italic	format-text-italic
+underline	editing	Underline	format-text-underline
+strikethrough	editing	Strikethrough	format-text-strikethrough
+heading	editing	Heading	
+list-bulleted	editing	Bulleted List	
+list-numbered	editing	Numbered List	s:list-numbered
+checklist	editing	Checklist	
+quote	editing	Quote	s:quote
+link	editing	Link	s:link
+link-add	editing	Add Link	s:link-add
+unlink	editing	Remove Link	
+table	editing	Table	
+image-insert	editing	Insert Picture	
+align-left	editing	Align Left	format-justify-left
+align-center	editing	Align Center	format-justify-center
+indent	editing	Indent	format-indent-more
+outdent	editing	Outdent	format-indent-less
+text	editing	Text	
+number	editing	Number	
+checkbox	editing	Check Box	
+crop	editing	Crop	
+rotate-left	editing	Turn Left	object-rotate-left
+rotate-right	editing	Turn Right	object-rotate-right
+flip	editing	Flip	object-flip-horizontal
+draw	editing	Draw	
+highlighter	editing	Highlight	
+eyedropper	editing	Pick a Color	
+palette	editing	Colors	
+shape	editing	Shapes	
+arrow-tool	editing	Arrow	
+blur	editing	Blur	
+clear	editing	Erase	

@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 include!(concat!(env!("OUT_DIR"), "/icon_set.rs"));
 
 impl Icon {
-    /// The icon standing in for a built-in key (`s:back`), if one does.
+    /// The icon standing in for a built-in key (`s:back`) or a freedesktop icon name (`edit-copy`),
+    /// if one does.
     pub fn for_key(key: &str) -> Option<Icon> {
         Icon::ALL.into_iter().find(|i| i.aliases().contains(&key))
     }
@@ -255,7 +256,7 @@ fn snap(path: &Path, o: f32) -> Path {
     pb.finish().unwrap_or_else(|| path.clone())
 }
 
-/// Round each corner where two straight edges meet: cut it `d` along both edges (at most half
+/// Round each corner where two straight edges meet: cut it `d` along both edges (at most 0.3
 /// of either) and join the cuts with a curve through the corner.
 fn round_corners(path: &Path, d: f32) -> Path {
     if d <= 0.0 {
@@ -296,7 +297,7 @@ fn round_corners(path: &Path, d: f32) -> Path {
             if cross.abs() < 0.02 {
                 return None;
             }
-            let dd = d.min(l1 * 0.5).min(l2 * 0.5);
+            let dd = d.min(l1 * 0.3).min(l2 * 0.3);
             Some((lerp(v, a, dd / l1), v, lerp(v, b, dd / l2)))
         };
         let corners: Vec<_> = (0..n).map(corner).collect();
@@ -555,7 +556,7 @@ mod tests {
             for px in [16, 24, 32, 48] {
                 for t in [&MODERN, &RETRO] {
                     let m = masks(icon, px, 1.0, t);
-                    assert!(covered(&m.line) > 0, "{} draws no line at {px}", icon.name());
+                    assert!(covered(&m.line) + covered(&m.solid) > 0, "{} draws nothing at {px}", icon.name());
                 }
             }
         }
@@ -603,5 +604,6 @@ mod tests {
     fn built_in_keys_reach_their_icon() {
         assert_eq!(Icon::for_key("s:back"), Some(Icon::Back));
         assert_eq!(Icon::for_key("s:nothing"), None);
+        assert_eq!(Icon::for_key("edit-copy"), Some(Icon::Copy));
     }
 }
