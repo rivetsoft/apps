@@ -50,23 +50,27 @@ if [ -d "$APP/data/plugins" ]; then
     mkdir -p "$APPDIR/usr/share/rivet-shell/plugins"
     cp -a "$APP/data/plugins/." "$APPDIR/usr/share/rivet-shell/plugins/"
 fi
-cp "$APP/data/$DIST_NAME.svg" "$APPDIR/$DIST_NAME.svg"
+# The one system icon is the Modern one (the default style); the app keeps the person's copy in
+# their style once it runs.
+ICON_SVG="$APP/data/$DIST_NAME-modern.svg"
+[ -f "$ICON_SVG" ] || ICON_SVG="$APP/data/$DIST_NAME.svg"
+cp "$ICON_SVG" "$APPDIR/$DIST_NAME.svg"
 # The icon in every size the app has (Rivet Files), else its SVG as the scalable one.
 if [ -d "$APP/data/icons/hicolor" ]; then
     cp -r "$APP/data/icons/hicolor" "$APPDIR/usr/share/icons/"
 else
     mkdir -p "$APPDIR/usr/share/icons/hicolor/scalable/apps"
-    cp "$APP/data/$DIST_NAME.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/"
+    cp "$ICON_SVG" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$DIST_NAME.svg"
 fi
 # .DirIcon, what file managers show for the AppImage: a 256 px PNG.
 if [ -f "$APP/data/icons/hicolor/256x256/apps/$DIST_NAME.png" ]; then
     cp "$APP/data/icons/hicolor/256x256/apps/$DIST_NAME.png" "$APPDIR/.DirIcon"
 elif command -v rsvg-convert >/dev/null; then
-    rsvg-convert -w 256 -h 256 -o "$APPDIR/.DirIcon" "$APP/data/$DIST_NAME.svg"
+    rsvg-convert -w 256 -h 256 -o "$APPDIR/.DirIcon" "$ICON_SVG"
 elif command -v magick >/dev/null; then
-    magick -background none -density 384 "$APP/data/$DIST_NAME.svg" -resize 256x256 "png:$APPDIR/.DirIcon"
+    magick -background none -density 384 "$ICON_SVG" -resize 256x256 "png:$APPDIR/.DirIcon"
 else
-    cp "$APP/data/$DIST_NAME.svg" "$APPDIR/.DirIcon"
+    cp "$ICON_SVG" "$APPDIR/.DirIcon"
 fi
 cat > "$APPDIR/AppRun" <<EOF
 #!/bin/sh

@@ -16,8 +16,8 @@ Usage:
   {{program}} mcp                       Serve its tools to AI assistants, on standard input and output
   {{program}} --version                 Print the version";
 
-/// The app's icon, for the window, the launcher and the About page.
-pub const ICON_SVG: &str = include_str!("../data/{{program}}.svg");
+/// The app's icon in each style, for the window, the launcher and the About page.
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "{{program}}", retro: include_str!("../data/{{program}}.svg"), modern: include_str!("../data/{{program}}-modern.svg") };
 
 /// Crash reports: kept on this computer only, with personal details taken out, and shown once
 /// on the next start.
@@ -43,7 +43,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("--install-desktop-entry") => {
-            return match rivet_xdg::launch::install_entry("{{program}}", include_str!("../data/{{program}}.desktop"), ICON_SVG) {
+            return match rivet_xdg::launch::install_entry("{{program}}", include_str!("../data/{{program}}.desktop"), ICON.desktop()) {
                 Ok(p) => {
                     println!("Added {}", p.display());
                     ExitCode::SUCCESS
@@ -60,6 +60,6 @@ fn main() -> ExitCode {
         }
         None => {}
     }
-    let window = rivet_kit::app::Window { program: "{{program}}", title: "{{title}}", icon_svg: ICON_SVG, size: [1100.0, 720.0], min_size: [560.0, 400.0] };
+    let window = rivet_kit::app::Window { program: "{{program}}", title: "{{title}}", icon: &ICON, size: [1100.0, 720.0], min_size: [560.0, 400.0] };
     rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(app::App::new(cc, shot)))
 }

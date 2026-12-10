@@ -1,7 +1,8 @@
 //! Recap's tray icon: a speech bubble with a meeting's notes in it, in the panel's ink, with a
 //! red dot while it records and dots in place of the lines while it transcribes. The pictures
-//! are the symbolic icons in `data/`; a tray takes pixels, so the ink is chosen here for a light
-//! or a dark panel.
+//! are the symbolic icons in `data/`, Retro's and Modern's (a thin line with a tone), drawn in
+//! the desktop's style; a tray takes pixels, so the ink is chosen here for a light or a dark
+//! panel.
 
 use rivet_look::palette;
 use rivet_xdg::tray;
@@ -9,6 +10,9 @@ use rivet_xdg::tray;
 pub const IDLE: &str = include_str!("../data/rivet-recap-symbolic.svg");
 pub const RECORDING: &str = include_str!("../data/rivet-recap-recording-symbolic.svg");
 pub const TRANSCRIBING: &str = include_str!("../data/rivet-recap-transcribing-symbolic.svg");
+pub const IDLE_MODERN: &str = include_str!("../data/rivet-recap-modern-symbolic.svg");
+pub const RECORDING_MODERN: &str = include_str!("../data/rivet-recap-recording-modern-symbolic.svg");
+pub const TRANSCRIBING_MODERN: &str = include_str!("../data/rivet-recap-transcribing-modern-symbolic.svg");
 
 /// The color the icons are drawn in, replaced by the panel's ink.
 const DRAWN_IN: &str = "#222222"; // check-app: allow: tray pixels, not the window: the color the SVGs are drawn in
@@ -22,11 +26,17 @@ pub enum Shown {
 
 impl Shown {
     fn source(self) -> &'static str {
-        match self {
-            Shown::Idle => IDLE,
-            Shown::Recording => RECORDING,
-            Shown::Transcribing => TRANSCRIBING,
-        }
+        self.source_in(rivet_look::style::desktop())
+    }
+
+    /// The picture for a style.
+    pub fn source_in(self, style: rivet_look::style::Style) -> &'static str {
+        let (retro, modern) = match self {
+            Shown::Idle => (IDLE, IDLE_MODERN),
+            Shown::Recording => (RECORDING, RECORDING_MODERN),
+            Shown::Transcribing => (TRANSCRIBING, TRANSCRIBING_MODERN),
+        };
+        if style == rivet_look::style::Style::Modern { modern } else { retro }
     }
 }
 

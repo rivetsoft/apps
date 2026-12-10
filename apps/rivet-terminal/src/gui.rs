@@ -21,7 +21,7 @@ use rivet_term::{Notice, Session, Size, Spawn, TermColors, view};
 
 use crate::settings::Settings;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-terminal.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-terminal", retro: include_str!("../data/rivet-terminal.svg"), modern: include_str!("../data/rivet-terminal-modern.svg") };
 
 /// What to start with: what a window's tabs and panes run.
 #[derive(Clone, Default)]
@@ -478,10 +478,7 @@ impl TermApp {
     }
 
     pub(crate) fn app_icon(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
-        if self.app_icon.is_none() {
-            let px = (96.0 * ctx.pixels_per_point()) as u32;
-            self.app_icon = icons::render_svg(ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-terminal-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(ctx, &ICON, (96.0 * ctx.pixels_per_point()) as u32);
         self.app_icon.clone()
     }
 

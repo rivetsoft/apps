@@ -199,7 +199,8 @@ same pull request, with a line in Rivet Manager's changelog.
 
 ## Adding a new app to the releases
 
-1. Give it `data/<dist>.desktop` and `data/<dist>.svg`, a `CHANGELOG.md` with `## Unreleased`,
+1. Give it `data/<dist>.desktop`, `data/<dist>.svg` (its Retro icon) and `data/<dist>-modern.svg`
+   (its Modern icon, the one packages ship), a `CHANGELOG.md` with `## Unreleased`,
    and `--version` and `--install-desktop-entry` options (as the other apps have).
 2. Add it to `ALL_APPS` and `app_select` in `utilities/lib/apps.sh`, with `HOLD=1` until it's
    ready to go out (see above), and to the CI's portable-release list.

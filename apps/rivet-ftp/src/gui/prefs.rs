@@ -58,14 +58,11 @@ impl Page {
     }
 }
 
-pub const ICON_SVG: &str = include_str!("../../data/rivet-ftp.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-ftp", retro: include_str!("../../data/rivet-ftp.svg"), modern: include_str!("../../data/rivet-ftp-modern.svg") };
 
 impl FtpApp {
     pub(super) fn app_icon(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
-        if self.app_icon.is_none() {
-            let px = (96.0 * ctx.pixels_per_point()) as u32;
-            self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-ftp-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(ctx, &ICON, (96.0 * ctx.pixels_per_point()) as u32);
         self.app_icon.clone()
     }
 

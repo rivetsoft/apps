@@ -7,8 +7,8 @@ use crate::places;
 
 pub const DESKTOP_ID: &str = "rivet-files.desktop";
 
-/// Rivet's app icon (also used for the window and the AppImage).
-pub const ICON_SVG: &str = include_str!("../data/rivet-files.svg");
+/// Rivet Files' icon in each style (also used for the window and the AppImage).
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-files", retro: include_str!("../data/rivet-files.svg"), modern: include_str!("../data/rivet-files-modern.svg") };
 
 fn icon_path() -> PathBuf {
     places::data_home().join("icons/hicolor/scalable/apps/rivet-files.svg")
@@ -79,7 +79,7 @@ pub fn install() -> Result<PathBuf, String> {
     if let Some(d) = ip.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let _ = std::fs::write(ip, ICON_SVG);
+    let _ = std::fs::write(ip, ICON.desktop());
     refresh_database();
     Ok(p)
 }
@@ -280,8 +280,11 @@ pub fn unlink_command(spot: LinkSpot) -> Result<(), String> {
 mod tests {
     #[test]
     fn app_icon_renders() {
-        let img = crate::icons::render_svg(super::ICON_SVG.as_bytes(), 256).expect("icon renders");
-        assert!(img.pixels.iter().filter(|p| p.a() > 0).count() > 10_000);
+        for svg in [super::ICON.retro, super::ICON.modern] {
+            let img = crate::icons::render_svg(svg.as_bytes(), 256).expect("icon renders");
+            assert!(img.pixels.iter().filter(|p| p.a() > 0).count() > 10_000);
+        }
+        let img = crate::icons::render_svg(super::ICON.modern.as_bytes(), 256).expect("icon renders");
         // RIVET_ICON_PREVIEW=path.png writes it out for a look.
         if let Some(p) = std::env::var_os("RIVET_ICON_PREVIEW") {
             let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();

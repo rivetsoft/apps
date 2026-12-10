@@ -41,7 +41,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-cinema.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-cinema.svg");
     let text = include_str!("../data/rivet-cinema.desktop").replace("Exec=rivet-cinema", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -113,9 +113,8 @@ fn main() -> ExitCode {
     }
     rivet_xdg::crash::install(CRASH);
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema").with_inner_size([1100.0, 680.0]).with_min_inner_size([360.0, 300.0]);
-    if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, renderer: eframe::Renderer::Glow, ..Default::default() };
     match eframe::run_native("Rivet Cinema", options, Box::new(move |cc| Ok(Box::new(gui::PlayApp::new(cc, files, None))))) {

@@ -9,6 +9,7 @@ use rivet_xdg::places;
 
 pub mod a11y;
 pub mod access_surface;
+pub mod app_icon;
 pub mod builtin_icons;
 pub mod chooser;
 pub mod clip;

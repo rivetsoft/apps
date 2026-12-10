@@ -75,7 +75,7 @@ fn pixmaps(badge: bool) -> Pixmaps {
     [16u32, 22, 24, 32, 48, 64]
         .into_iter()
         .filter_map(|px| {
-            let img = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px)?;
+            let img = rivet_look::icons::render_svg(crate::gui::ICON.desktop().as_bytes(), px)?;
             let mut rgba: Vec<[u8; 4]> = img.pixels.iter().map(|p| p.to_srgba_unmultiplied()).collect();
             if badge {
                 draw_badge(&mut rgba, px as usize);

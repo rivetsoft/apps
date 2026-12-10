@@ -93,7 +93,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-notes.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-notes.svg");
     let text = include_str!("../data/rivet-notes.desktop").replace("Exec=rivet-notes", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -219,9 +219,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Notes").with_app_id("rivet-notes").with_inner_size([1100.0, 720.0]).with_min_inner_size([620.0, 400.0]);
-    if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet Notes", options, Box::new(move |cc| Ok(Box::new(gui::NotesApp::new(cc, open, None))))) {

@@ -7,6 +7,10 @@ description = "The look shared by Rivet apps: desktop colours, fonts, icon theme
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+# Every Rivet app's icon in both styles, for what shows other apps' icons (Rivet Shell, Rivet Manager).
+app-icons = []
+
 [dependencies]
 rivet-mem = { path = "../rivet-mem" }
 rivet-tools = { path = "../rivet-tools" }

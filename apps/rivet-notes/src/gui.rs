@@ -24,7 +24,7 @@ use rivet_look::windows;
 use crate::settings::{Browse, Settings};
 use crate::vault::{self, Frontmatter, Note, Value};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-notes.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-notes", retro: include_str!("../data/rivet-notes.svg"), modern: include_str!("../data/rivet-notes-modern.svg") };
 
 /// The open note, as it's being edited.
 /// A note linking to the open one: its file, its title, and the lines the links are on.
@@ -438,10 +438,7 @@ impl NotesApp {
     }
 
     fn app_icon(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
-        if self.app_icon.is_none() {
-            let px = (96.0 * ctx.pixels_per_point()) as u32;
-            self.app_icon = icons::render_svg(ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-notes-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(ctx, &ICON, (96.0 * ctx.pixels_per_point()) as u32);
         self.app_icon.clone()
     }
 

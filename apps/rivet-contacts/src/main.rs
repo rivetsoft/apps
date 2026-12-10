@@ -43,7 +43,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-contacts.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-contacts.svg");
     let text = include_str!("../data/rivet-contacts.desktop").replace("Exec=rivet-contacts", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -151,6 +151,6 @@ fn main() -> ExitCode {
         }
     };
     let (import, open) = app::wanted(&args, None);
-    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon_svg: app::ICON_SVG, size: [1100.0, 720.0], min_size: [420.0, 480.0] };
+    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon: &app::ICON, size: [1100.0, 720.0], min_size: [420.0, 480.0] };
     rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::ContactsApp::new(cc, import, open, shot, inbox)))
 }

@@ -84,6 +84,7 @@ if [ "$BUNDLE" = pdfium ]; then
     ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/lib/$BIN/libpdfium.so"
 fi
 cp "$APP/data/$DESKTOP" "$APP/data/$DIST_NAME.svg" "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$STAGE/"
+[ -f "$APP/data/$DIST_NAME-modern.svg" ] && cp "$APP/data/$DIST_NAME-modern.svg" "$STAGE/"
 # Plugins that come with the program (Rivet Shell). install.sh puts them where the shell looks.
 if [ -d "$APP/data/plugins" ]; then
     mkdir -p "$STAGE/plugins"

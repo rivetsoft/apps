@@ -31,7 +31,7 @@ use crate::prefs::{Page, Prefs};
 use crate::settings::{DarkPages, Settings, Side};
 use crate::view::{self, GAP, MARGIN, Zoom};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-reader.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-reader", retro: include_str!("../data/rivet-reader.svg"), modern: include_str!("../data/rivet-reader-modern.svg") };
 
 /// A page drawn bigger than this (its longest side, in pixels) is drawn at this size, and the
 /// part on screen is drawn again sharp on top of it.

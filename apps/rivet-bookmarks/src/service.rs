@@ -165,7 +165,7 @@ pub fn answering(port: u16) -> Answer {
     let mut body = Vec::new();
     let _ = s.take(256 * 1024).read_to_end(&mut body);
     let body = String::from_utf8_lossy(&body);
-    if body.starts_with("HTTP/1.1 200") && body.ends_with(crate::gui::ICON_SVG) { Answer::Us } else { Answer::Other }
+    if body.starts_with("HTTP/1.1 200") && (body.ends_with(crate::gui::ICON.retro) || body.ends_with(crate::gui::ICON.modern)) { Answer::Us } else { Answer::Other }
 }
 
 fn taken(port: u16) -> String {

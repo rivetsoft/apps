@@ -35,7 +35,7 @@ use crate::state::{self, Row};
 mod cloud;
 mod intro;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-manager.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-manager", retro: include_str!("../data/rivet-manager.svg"), modern: include_str!("../data/rivet-manager-modern.svg") };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
@@ -590,12 +590,13 @@ impl ManagerApp {
         px: f32,
     ) -> Option<egui::TextureHandle> {
         let row = self.rows.get(i)?;
-        let key = row.entry.id.clone();
+        let modern = rivet_look::style::of(ctx) == rivet_look::style::Style::Modern;
+        let key = format!("{}-{}", row.entry.id, if modern { "modern" } else { "retro" });
         if let Some(t) = self.textures.get(&key) {
             return Some(t.clone());
         }
         let size = (px * ctx.pixels_per_point()).round() as u32;
-        let tex = match row.entry.icon {
+        let tex = match row.entry.icon_svg(modern) {
             Some(svg) => icons::render_svg(svg.as_bytes(), size).map(|img| {
                 ctx.load_texture(format!("app-{key}"), img, egui::TextureOptions::LINEAR)
             }),
@@ -1302,11 +1303,12 @@ impl ManagerApp {
 
     /// Rivet Manager's icon, `px` points across.
     fn logo(&mut self, ctx: &egui::Context, px: f32) -> Option<egui::TextureHandle> {
-        let key = format!("manager-logo-{px}");
+        let style = rivet_look::style::of(ctx);
+        let key = format!("manager-logo-{px}-{}", style.name());
         if let Some(t) = self.textures.get(&key) {
             return Some(t.clone());
         }
-        let img = icons::render_svg(ICON_SVG.as_bytes(), (px * ctx.pixels_per_point()) as u32)?;
+        let img = icons::render_svg(ICON.svg(style).as_bytes(), (px * ctx.pixels_per_point()) as u32)?;
         let t = ctx.load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
         self.textures.insert(key, t.clone());
         Some(t)

@@ -33,7 +33,9 @@ package() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivetfetch" "$pkgdir/usr/bin/rivetfetch"
   # A program for the terminal, so no launcher entry.
-  install -Dm644 apps/rivet-fetch/data/rivet-fetch.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-fetch.svg"
+  icon=apps/rivet-fetch/data/rivet-fetch-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-fetch/data/rivet-fetch.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-fetch.svg"
 
   install -Dm644 apps/rivet-fetch/README.md apps/rivet-fetch/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"

@@ -31,7 +31,7 @@ use rivet_xdg::text::{human_size, tidy_path};
 use crate::prefs::{Page, Prefs};
 use crate::settings::Settings;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-vice.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-vice", retro: include_str!("../data/rivet-vice.svg"), modern: include_str!("../data/rivet-vice-modern.svg") };
 
 /// What the window opens on.
 pub enum Start {

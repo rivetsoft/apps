@@ -32,7 +32,7 @@ use crate::resume::{self, Positions};
 use crate::settings::Settings;
 use crate::video::Screen;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-cinema.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-cinema", retro: include_str!("../data/rivet-cinema.svg"), modern: include_str!("../data/rivet-cinema-modern.svg") };
 
 const SPEEDS: [f64; 10] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
 /// Seconds without the pointer moving before a video's controls hide.

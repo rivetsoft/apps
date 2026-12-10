@@ -25,7 +25,7 @@ use crate::paint::{self, Patches, View};
 use crate::prefs::{Page, Prefs};
 use crate::settings::{self, Settings};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-snip.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-snip", retro: include_str!("../data/rivet-snip.svg"), modern: include_str!("../data/rivet-snip-modern.svg") };
 
 /// The colours to draw with. They are the picture's, not the theme's: a mark looks the same
 /// on every desktop.

@@ -33,7 +33,9 @@ package() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-ftp" "$pkgdir/usr/bin/rivet-ftp"
   install -Dm644 apps/rivet-ftp/data/rivet-ftp.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm644 apps/rivet-ftp/data/rivet-ftp.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-ftp.svg"
+  icon=apps/rivet-ftp/data/rivet-ftp-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-ftp/data/rivet-ftp.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-ftp.svg"
 
   install -Dm644 apps/rivet-ftp/README.md apps/rivet-ftp/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"

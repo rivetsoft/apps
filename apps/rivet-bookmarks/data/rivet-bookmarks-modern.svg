@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet Bookmarks, Modern: a start page's card of links with a ribbon bookmark over it -->
+  <defs><filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>
+  <g filter="url(#soft)" fill="#24121b" opacity="0.18" transform="translate(0 3)"><rect x="12" y="22" width="92" height="88" rx="14"/><path d="M70 10h34v62H70z"/></g>
+
+  <rect x="12" y="25" width="92" height="88" rx="14" fill="#dfcbd6"/>
+  <rect x="12" y="22" width="92" height="88" rx="14" fill="#f7eef3"/>
+  <rect x="24" y="42" width="14" height="14" rx="4" fill="#0084b8"/>
+  <rect x="24" y="64" width="14" height="14" rx="4" fill="#3ecf9a"/>
+  <rect x="24" y="86" width="14" height="14" rx="4" fill="#f9dc3c"/>
+  <path d="M46 49h16M46 71h30M46 93h24" stroke="#2e1d27" stroke-width="4" stroke-linecap="round"/>
+  <path d="M70 15c0-2.8 2.2-5 5-5h24c2.8 0 5 2.2 5 5v53.6c0 2.4-2.7 3.8-4.7 2.4L87 62l-12.3 9c-2 1.4-4.7 0-4.7-2.4z" fill="#d53f8c"/>
+  <path d="M87 10h12c2.8 0 5 2.2 5 5v53.6c0 2.4-2.7 3.8-4.7 2.4L87 62z" fill="#bf347c"/>
+  <path d="M78 18v34" stroke="#ec7bb3" stroke-width="4" stroke-linecap="round"/>
+</svg>

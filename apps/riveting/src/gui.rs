@@ -54,7 +54,7 @@ const REACTIONS: [(&str, &str); 16] = [
     ("👎", "thumbs down no bad"),
 ];
 
-pub const ICON_SVG: &str = include_str!("../data/riveting.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "riveting", retro: include_str!("../data/riveting.svg"), modern: include_str!("../data/riveting-modern.svg") };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -793,10 +793,7 @@ impl App {
     }
 
     pub(crate) fn app_icon(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
-        if self.app_icon.is_none() {
-            let px = (96.0 * ctx.pixels_per_point()) as u32;
-            self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("riveting-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(ctx, &ICON, (96.0 * ctx.pixels_per_point()) as u32);
         self.app_icon.clone()
     }
 

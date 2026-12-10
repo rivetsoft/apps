@@ -487,6 +487,9 @@ impl Kit {
         self.look.set_fonts(ctx, s.font_for(self.face), "", "");
         s.set_surfaces(&mut self.look);
         self.look.frame(ctx, &s.choice(), self.live);
+        if self.live {
+            rivet_look::app_icon::follow_desktop();
+        }
         if s.icon_theme != self.icon_key {
             self.icon_key = s.icon_theme.clone();
             self.icons = icon_theme(s);
@@ -530,6 +533,8 @@ impl Kit {
             self.icons.texture_from_path(ctx, std::path::Path::new(icon), size)
         } else if icon.is_empty() {
             None
+        } else if let Some(app) = rivet_look::app_icon::known(icon) {
+            rivet_look::app_icon::texture_in(ctx, &app, rivet_look::style::desktop(), size)
         } else {
             self.icons.texture(ctx, &[icon], size)
         }

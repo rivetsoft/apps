@@ -1,0 +1,1 @@
+- **Modern app icons.** Every Rivet app now has a cleaner Modern icon beside its Retro one. The dock and launcher show the one for the desktop's style, and the Rivet icons installed in your icon folder change with the style, so other launchers follow too. Settings' own icon follows its style.

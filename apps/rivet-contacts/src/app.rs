@@ -29,7 +29,7 @@ use rivet_menu::{AppMenu, Menus, Placement};
 use crate::prefs::{Page, Prefs};
 use crate::settings::Settings;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-contacts.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-contacts", retro: include_str!("../data/rivet-contacts.svg"), modern: include_str!("../data/rivet-contacts-modern.svg") };
 
 /// How often address books on a server are synced while the window is open.
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);

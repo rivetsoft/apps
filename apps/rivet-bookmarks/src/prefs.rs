@@ -182,10 +182,7 @@ impl BookmarksApp {
         }
         let px = (16.0 * ctx.pixels_per_point()).round() as u32;
         let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.texture(ctx, p.icons(), px)).collect();
-        if self.app_icon.is_none() {
-            let px = (96.0 * ctx.pixels_per_point()) as u32;
-            self.app_icon = rivet_look::icons::render_svg(crate::gui::ICON_SVG.as_bytes(), px).map(|img| ctx.load_texture("rivet-bookmarks-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, (96.0 * ctx.pixels_per_point()) as u32);
         let page_now = self.prefs_page;
         let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let mut win = std::mem::replace(&mut self.prefs_win, WinState::new(73, Vec2::ZERO));

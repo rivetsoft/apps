@@ -51,8 +51,9 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-recap.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-recap.svg");
     let symbolic = data.join("icons/hicolor/symbolic/apps");
+    let style = rivet_look::style::desktop();
     let text = include_str!("../data/rivet-recap.desktop").replace("Exec=rivet-recap", &format!("Exec=\"{}\"", exe.display()));
-    let files = [(entry.clone(), text.as_str()), (icon, gui::ICON_SVG), (symbolic.join("rivet-recap-symbolic.svg"), trayicon::IDLE), (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::RECORDING), (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::TRANSCRIBING)];
+    let files = [(entry.clone(), text.as_str()), (icon, gui::ICON.desktop()), (symbolic.join("rivet-recap-symbolic.svg"), trayicon::Shown::Idle.source_in(style)), (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::Shown::Recording.source_in(style)), (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::Shown::Transcribing.source_in(style))];
     for (p, body) in &files {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -199,9 +200,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Recap").with_app_id("rivet-recap").with_inner_size([900.0, 620.0]).with_min_inner_size([480.0, 380.0]);
-    if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet Recap", options, Box::new(move |cc| Ok(Box::new(gui::RecapApp::new(cc, None, record))))) {
