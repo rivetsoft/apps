@@ -4679,8 +4679,11 @@ name = "rivet-term"
 version = "0.1.0"
 dependencies = [
  "alacritty_terminal",
+ "base64",
  "eframe",
+ "flate2",
  "libc",
+ "png",
  "rivet-look",
  "rivet-mem",
 ]

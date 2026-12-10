@@ -8,18 +8,20 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
-use alacritty_terminal::event_loop::{EventLoop, EventLoopSender, Msg, State};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::tty;
+use alacritty_terminal::tty::{self, ChildEvent, EventedPty};
 use eframe::egui;
+
+use crate::graphics::Graphics;
+use crate::pump::Pump;
 
 /// The most scrollback a session keeps. Every line is stored at the pane's full width, about
 /// 24 bytes a cell, so a 200-column pane at this limit can hold close to half a gigabyte.
@@ -109,10 +111,17 @@ pub enum Out {
     Resize(Size),
 }
 
+/// What goes to this machine's pseudo-terminal, on its writer thread.
+enum ToPty {
+    Input(Cow<'static, [u8]>),
+    Resize(Size),
+    Shutdown,
+}
+
 /// Where a session's typing and size go.
 enum Link {
-    /// This machine's pseudo-terminal, through its reader thread.
-    Pty(EventLoopSender),
+    /// This machine's pseudo-terminal, through its writer thread.
+    Pty(Sender<ToPty>),
     /// Somewhere else, through whoever made the session.
     Remote(Box<dyn Fn(Out) + Send>),
 }
@@ -121,7 +130,7 @@ enum Link {
 /// its end. It can go to another thread, which is where output is read.
 pub struct Feed {
     term: Arc<FairMutex<Term<Listener>>>,
-    parser: alacritty_terminal::vte::ansi::Processor,
+    pump: Pump,
     listener: Listener,
 }
 
@@ -131,15 +140,127 @@ impl Feed {
         if bytes.is_empty() {
             return;
         }
-        self.parser.advance(&mut *self.term.lock(), bytes);
+        self.pump.feed(&mut *self.term.lock(), bytes);
         self.listener.send_event(Event::Wakeup);
     }
 
     /// The program ended, or what carried it did.
     pub fn end(&mut self) {
         // What a program held back for one whole redraw is shown, since no more is coming.
-        self.parser.stop_sync(&mut *self.term.lock());
+        self.pump.stop_sync(&mut *self.term.lock());
         self.listener.send_event(Event::Exit);
+    }
+}
+
+/// A pump whose answers go back to the program through the window, in order with the
+/// terminal's own.
+fn pump(graphics: &Arc<Mutex<Graphics>>, listener: &Listener) -> Pump {
+    let l = listener.clone();
+    Pump::new(graphics.clone(), move |answer| l.send_event(Event::PtyWrite(answer)))
+}
+
+/// Reads the program's output into the screen until it ends, or `stop` is set.
+fn read_loop(mut pty: tty::Pty, term: Arc<FairMutex<Term<Listener>>>, mut pump: Pump, listener: Listener, stop: Arc<AtomicBool>) {
+    use std::io::{ErrorKind, Read};
+    use std::os::fd::AsRawFd;
+    let fd = pty.file().as_raw_fd();
+    let mut buf = vec![0u8; 0x10000];
+    let mut status = None;
+    // Read all that's waiting (in a few pieces, letting the window in between); false at the
+    // end of the output.
+    let mut drain = |pty: &mut tty::Pty, pump: &mut Pump| -> bool {
+        loop {
+            let mut t = term.lock();
+            let mut taken = 0;
+            while taken < 1 << 20 {
+                match pty.file().read(&mut buf) {
+                    Ok(0) => {
+                        drop(t);
+                        return false;
+                    }
+                    Ok(n) => {
+                        pump.feed(&mut *t, &buf[..n]);
+                        taken += n;
+                    }
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                    Err(_) => return false,
+                }
+            }
+            drop(t);
+            if taken > 0 && !pump.holding() {
+                listener.send_event(Event::Wakeup);
+            }
+            if taken < 1 << 20 {
+                return true;
+            }
+        }
+    };
+    while !stop.load(Ordering::Relaxed) {
+        let wait = pump.sync_deadline().map_or(500, |at| at.saturating_duration_since(std::time::Instant::now()).as_millis().min(500) as i32);
+        let mut fds = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        // SAFETY: one valid pollfd.
+        let ready = unsafe { libc::poll(&mut fds, 1, wait) };
+        if ready > 0 && !drain(&mut pty, &mut pump) {
+            break;
+        }
+        if pump.sync_deadline().is_some_and(|at| at <= std::time::Instant::now()) {
+            pump.stop_sync(&mut *term.lock());
+            listener.send_event(Event::Wakeup);
+        }
+        if let Some(ChildEvent::Exited(s)) = pty.next_child_event() {
+            // Whatever it printed last is still shown.
+            status = s;
+            drain(&mut pty, &mut pump);
+            break;
+        }
+    }
+    pump.stop_sync(&mut *term.lock());
+    for _ in 0..50 {
+        if status.is_some() || stop.load(Ordering::Relaxed) {
+            break;
+        }
+        match pty.next_child_event() {
+            Some(ChildEvent::Exited(s)) => status = s,
+            None => std::thread::sleep(std::time::Duration::from_millis(10)),
+        }
+    }
+    listener.send_event(match status {
+        Some(s) => Event::ChildExit(s),
+        None => Event::Exit,
+    });
+}
+
+/// Writes typing to the pseudo-terminal and gives it each new size.
+fn write_loop(file: std::fs::File, rx: Receiver<ToPty>) {
+    use std::io::{ErrorKind, Write};
+    use std::os::fd::AsRawFd;
+    let fd = file.as_raw_fd();
+    while let Ok(m) = rx.recv() {
+        match m {
+            ToPty::Input(bytes) => {
+                let mut rest = &bytes[..];
+                while !rest.is_empty() {
+                    match (&file).write(rest) {
+                        Ok(0) => return,
+                        Ok(n) => rest = &rest[n..],
+                        Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                        Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                            let mut fds = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
+                            // SAFETY: one valid pollfd.
+                            unsafe { libc::poll(&mut fds, 1, 1000) };
+                        }
+                        Err(_) => return,
+                    }
+                }
+            }
+            ToPty::Resize(s) => {
+                let ws = libc::winsize { ws_row: s.lines, ws_col: s.cols, ws_xpixel: s.cols.saturating_mul(s.cell_w), ws_ypixel: s.lines.saturating_mul(s.cell_h) };
+                // SAFETY: the pseudo-terminal's descriptor and a valid winsize.
+                unsafe { libc::ioctl(fd, libc::TIOCSWINSZ, &ws) };
+            }
+            ToPty::Shutdown => return,
+        }
     }
 }
 
@@ -156,6 +277,8 @@ pub enum Notice {
 
 pub struct Session {
     pub term: Arc<FairMutex<Term<Listener>>>,
+    /// The pictures programs sent (the kitty graphics protocol) and where they're shown.
+    pub graphics: Arc<Mutex<Graphics>>,
     link: Link,
     rx: Receiver<Event>,
     pub size: Size,
@@ -171,7 +294,9 @@ pub struct Session {
     ended: Arc<AtomicBool>,
     on_exit: Arc<std::sync::Mutex<Option<ExitHook>>>,
     /// The reader thread, which owns the other reference to `term` until it ends.
-    reader: Option<JoinHandle<(EventLoop<tty::Pty, Listener>, State)>>,
+    reader: Option<JoinHandle<()>>,
+    /// Tells the reader thread to stop.
+    stop: Arc<AtomicBool>,
 }
 
 impl Session {
@@ -191,10 +316,14 @@ impl Session {
         let listener = Listener { tx, ctx, viewport: viewport.clone(), ended: ended.clone(), on_exit: on_exit.clone() };
         let config = Config { scrolling_history: spawn.scrollback.clamp(100, MAX_SCROLLBACK), ..Default::default() };
         let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
-        let event_loop = EventLoop::new(term.clone(), listener, pty, true, false).map_err(|e| e.to_string())?;
-        let sender = event_loop.channel();
-        let reader = Some(event_loop.spawn());
-        Ok(Session { term, link: Link::Pty(sender), rx, size, title: None, exited: false, pid, bell_at: None, viewport, ended, on_exit, reader })
+        let graphics = Arc::new(Mutex::new(Graphics::new(true, (size.cell_w, size.cell_h))));
+        let writer = pty.file().try_clone().map_err(|e| format!("couldn't start the shell: {e}"))?;
+        let (to_pty, from_window) = channel();
+        std::thread::Builder::new().name("terminal writer".into()).spawn(move || write_loop(writer, from_window)).map_err(|e| e.to_string())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (t, p, l, s) = (term.clone(), pump(&graphics, &listener), listener, stop.clone());
+        let reader = Some(std::thread::Builder::new().name("terminal reader".into()).spawn(move || read_loop(pty, t, p, l, s)).map_err(|e| e.to_string())?);
+        Ok(Session { term, graphics, link: Link::Pty(to_pty), rx, size, title: None, exited: false, pid, bell_at: None, viewport, ended, on_exit, reader, stop })
     }
 
     /// A session whose program runs somewhere else, such as a shell in another computer: no
@@ -210,8 +339,10 @@ impl Session {
         let listener = Listener { tx, ctx, viewport: viewport.clone(), ended: ended.clone(), on_exit: on_exit.clone() };
         let config = Config { scrolling_history: scrollback.clamp(100, MAX_SCROLLBACK), ..Default::default() };
         let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
-        let feed = Feed { term: term.clone(), parser: Default::default(), listener };
-        (Session { term, link: Link::Remote(Box::new(out)), rx, size, title: None, exited: false, pid: 0, bell_at: None, viewport, ended, on_exit, reader: None }, feed)
+        // Its files aren't on this machine, so pictures come only in the escape codes.
+        let graphics = Arc::new(Mutex::new(Graphics::new(false, (size.cell_w, size.cell_h))));
+        let feed = Feed { term: term.clone(), pump: pump(&graphics, &listener), listener };
+        (Session { term, graphics, link: Link::Remote(Box::new(out)), rx, size, title: None, exited: false, pid: 0, bell_at: None, viewport, ended, on_exit, reader: None, stop: Arc::new(AtomicBool::new(false)) }, feed)
     }
 
     /// Whether the program has ended, known as soon as it does (`exited` waits for [`Session::poll`]).
@@ -242,7 +373,7 @@ impl Session {
     pub fn write(&self, bytes: impl Into<Cow<'static, [u8]>>) {
         match &self.link {
             Link::Pty(sender) => {
-                let _ = sender.send(Msg::Input(bytes.into()));
+                let _ = sender.send(ToPty::Input(bytes.into()));
             }
             Link::Remote(out) => out(Out::Input(bytes.into().into_owned())),
         }
@@ -255,9 +386,10 @@ impl Session {
         }
         self.size = size;
         self.term.lock().resize(size);
+        self.graphics.lock().unwrap_or_else(|e| e.into_inner()).cell = (size.cell_w, size.cell_h);
         match &self.link {
             Link::Pty(sender) => {
-                let _ = sender.send(Msg::Resize(size.into()));
+                let _ = sender.send(ToPty::Resize(size));
             }
             Link::Remote(out) => out(Out::Resize(size)),
         }
@@ -356,7 +488,8 @@ impl Drop for Session {
         // A program somewhere else is ended by whoever carries it: there's no process here, and
         // process id 0 would mean this program's own group.
         if let Link::Pty(sender) = &self.link {
-            let _ = sender.send(Msg::Shutdown);
+            let _ = sender.send(ToPty::Shutdown);
+            self.stop.store(true, Ordering::Relaxed);
             // The shell gets a hangup, as when a terminal window closes.
             unsafe {
                 libc::kill(self.pid as i32, libc::SIGHUP);
@@ -450,5 +583,44 @@ mod tests {
         assert_eq!(session.poll(0.0, &colors), [Notice::Exited]);
         // Dropping it signals no process: this test is still here afterwards.
         drop(session);
+    }
+
+    #[test]
+    fn the_picture_query_is_answered_before_the_device_attributes() {
+        // How programs find out whether pictures work: the query, then a request every
+        // terminal answers. The query's answer has to come first.
+        let size = Size { cols: 40, lines: 6, cell_w: 9, cell_h: 18 };
+        let colors = crate::TermColors::from_theme(egui::Color32::BLACK, egui::Color32::WHITE, egui::Color32::BLUE);
+        let (tx, rx) = channel();
+        let (mut session, mut feed) = Session::remote(1000, size, None, move |out| {
+            let _ = tx.send(out);
+        });
+        feed.feed(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c");
+        session.poll(0.0, &colors);
+        let answers: Vec<Out> = rx.try_iter().collect();
+        assert_eq!(answers[..2], [Out::Input(b"\x1b_Gi=31;OK\x1b\\".to_vec()), Out::Input(b"\x1b[6;18;9t".to_vec())]);
+        assert_eq!(answers[2], Out::Input(b"\x1b[?62;22c".to_vec()));
+        // The cell size follows the window's.
+        session.resize(Size { cols: 50, cell_w: 10, cell_h: 20, ..size });
+        feed.feed(b"\x1b[16t");
+        session.poll(0.0, &colors);
+        assert_eq!(rx.try_iter().last(), Some(Out::Input(b"\x1b[6;20;10t".to_vec())));
+    }
+
+    #[test]
+    fn a_local_program_can_show_a_picture() {
+        // A picture sent by a program in this machine's pseudo-terminal lands on its screen.
+        let script = "printf '\\033_Ga=T,i=3,f=24,s=1,v=1;AAAA\\033\\\\'; printf 'done'";
+        let spawn = Spawn { program: Some(("sh".into(), vec!["-c".into(), script.into()])), ..Default::default() };
+        let size = Size { cols: 20, lines: 4, cell_w: 8, cell_h: 16 };
+        let session = Session::spawn(&spawn, size, None).unwrap();
+        let (tx, rx) = channel();
+        session.on_exit(move || {
+            let _ = tx.send(());
+        });
+        rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(session.screen_text()[0], " done", "the cursor moved past the picture");
+        let term = session.term.lock();
+        assert_eq!(session.graphics.lock().unwrap().shown(&*term).into_values().collect::<Vec<_>>(), [(0, 0)]);
     }
 }
