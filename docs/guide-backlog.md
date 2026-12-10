@@ -198,7 +198,7 @@ each screen it's on; its button, only on that screen.
 ### Panels: the App Menu item
 
 `apps/rivet-shell/src/panels.rs`, "App Menu". The item shows a Rivet menu, then the focused
-app's name and its menus, as on a Mac. Rivet apps (Files, Edit, Notes, Terminal, FTP) hide their
+app's name and its menus, as on a Mac. Rivet apps (Files, Edit, Notes, Terminal, FTP, Mail) hide their
 own menu bars and menu buttons while the item is on a panel, and show them again when it's taken
 off or the shell quits. Other apps show their menus there when they share them the standard way
 (Qt apps with Qt's own menus); the rest keep their own and the item shows their name. Menus that
