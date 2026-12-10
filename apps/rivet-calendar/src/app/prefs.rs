@@ -195,6 +195,14 @@ impl CalendarApp {
                 self.open_prefs(Page::General);
             }
         });
+        m.menu("Help", |m| {
+            if m.item("Keyboard Shortcuts", "", true) {
+                self.open_prefs(Page::Keyboard);
+            }
+            if m.item("About Rivet Calendar", "", true) {
+                self.open_prefs(Page::About);
+            }
+        });
     }
 
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {

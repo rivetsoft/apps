@@ -1,0 +1,1 @@
+- **Help > About Rivet Files** is named for the app; it said "About Rivet".

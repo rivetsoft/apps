@@ -170,7 +170,7 @@ impl RivetApp {
         add(Cmd::Trash, "Edit", "Move to Trash", "Delete", None, !sel.is_empty() && !in_trash);
         add(Cmd::EmptyTrash, "Edit", "Empty Trash", "", None, !self.trash_empty);
         add(Cmd::Shortcuts, "Help", "Keyboard Shortcuts", "F1", None, true);
-        add(Cmd::About, "Help", "About Rivet", "", None, true);
+        add(Cmd::About, "Help", "About Rivet Files", "", None, true);
         add(Cmd::CloseWindow, "File", "Close Window", "Ctrl+Q", None, true);
         v
     }

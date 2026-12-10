@@ -413,7 +413,7 @@ impl RivetApp {
                 self.open_keyboard();
             }
             m.separator();
-            if m.item("About Rivet", "", true) {
+            if m.item("About Rivet Files", "", true) {
                 self.open_about();
             }
         });
