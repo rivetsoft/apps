@@ -1,7 +1,9 @@
 //! Rivet's icon family: one source per icon (crates/rivet-look/icons, a 24 grid with a tone, a
 //! line and a solid layer), drawn for the size and the style it's asked for. Modern is a thin
-//! line with a second tone in the accent; Retro is a heavier line with a halftone screen where
-//! Modern has its tone. The shapes never change between styles: a style is a [`Treatment`].
+//! line with a second tone in the accent; Retro is a stronger line with a halftone screen where
+//! Modern has its tone and the area is big enough for dots, and a flat tint where it isn't. The
+//! shapes never change between styles: a style is a [`Treatment`]. No style may merge two parts
+//! of an icon or close a counter, at any size: a test holds every icon to that.
 //!
 //! Every line is snapped to the pixel grid at the size it's drawn, every corner between two
 //! straight edges is rounded, and every end gets a small rounded cap, so no source draws an arc
@@ -36,8 +38,10 @@ pub enum Tone {
     /// tile tints it).
     Flat { rest: f32, active: f32 },
     /// A halftone screen in the line's color: dots on a grid turned 45°, `pitch` pixels apart and
-    /// `fill` full (1 is touching). Left out below `from` pixels, where a few dots are noise.
-    Dots { pitch: f32, fill: f32, from: f32 },
+    /// `fill` full (1 is touching). Left out below `from` pixels, where a few dots are noise. An
+    /// area that can't hold a square `span` dots across would read as noise too: it's a flat
+    /// tint at `small` of the line's color instead (0 leaves it empty).
+    Dots { pitch: f32, fill: f32, from: f32, span: f32, small: f32 },
 }
 
 /// A hard shadow under small icons, one pixel down and right.
@@ -53,10 +57,14 @@ pub enum Shadow {
 pub struct Small {
     pub line: f32,
     pub shadow: Shadow,
+    /// Whether icons marked dense in the index (close lines, like List) get the shadow too.
+    pub dense_shadow: bool,
+    /// The line for icons marked fine in the index, whose parts are too close for `line`.
+    pub fine: f32,
 }
 
 /// Retro at 16 px: a 1.5 px line over a 1 px accent shadow (Aaron, 2026-12-10).
-pub const RETRO_SMALL: Small = Small { line: 1.5, shadow: Shadow::Accent };
+pub const RETRO_SMALL: Small = Small { line: 1.5, shadow: Shadow::Accent, dense_shadow: false, fine: 1.0 };
 
 /// What a style does to the shapes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,13 +78,18 @@ pub struct Treatment {
     pub tone: Tone,
     /// A hard shadow under icons up to 16 px.
     pub shadow: Shadow,
+    /// Whether dense icons get the shadow too.
+    pub dense_shadow: bool,
+    /// The line at 16 px for icons marked fine.
+    pub fine: f32,
 }
 
 /// Modern: a 1 px line at 16 and 24, flowing corners, and the accent as the second tone.
-pub const MODERN: Treatment = Treatment { line: [1.0, 1.0, 2.0], cap: 0.5, round: 4.0, tone: Tone::Flat { rest: 0.30, active: 0.65 }, shadow: Shadow::None };
+pub const MODERN: Treatment = Treatment { line: [1.0, 1.0, 2.0], cap: 0.5, round: 4.0, tone: Tone::Flat { rest: 0.30, active: 0.65 }, shadow: Shadow::None, dense_shadow: false, fine: 1.0 };
 
-/// Retro: the same shapes in a heavier ink line with the website's dot screen.
-pub const RETRO: Treatment = Treatment { line: [RETRO_SMALL.line, 3.0, 4.5], cap: 0.5, round: 4.0, tone: Tone::Dots { pitch: 3.5, fill: 0.6, from: 20.0 }, shadow: RETRO_SMALL.shadow };
+/// Retro: the same shapes in a stronger ink line (half as heavy again as Modern, never so heavy
+/// that parts merge) with the website's dot screen.
+pub const RETRO: Treatment = Treatment { line: [RETRO_SMALL.line, 2.0, 3.0], cap: 0.5, round: 4.0, tone: Tone::Dots { pitch: 3.5, fill: 0.6, from: 20.0, span: 4.0, small: 0.25 }, shadow: RETRO_SMALL.shadow, dense_shadow: RETRO_SMALL.dense_shadow, fine: RETRO_SMALL.fine };
 
 /// The treatment for the look in use.
 pub fn treatment() -> &'static Treatment {
@@ -357,6 +370,61 @@ fn stroke(pm: &mut Pixmap, path: &Path, w: f32, r: f32) {
     }
 }
 
+/// How far each pixel of `on` is from the nearest pixel that isn't, in whole steps any way
+/// (so a square `2k` across holds a pixel `k` in).
+fn inset(on: &[bool], n: usize) -> Vec<u32> {
+    let mut d: Vec<u32> = on.iter().map(|&v| if v { u32::MAX } else { 0 }).collect();
+    let mut queue: std::collections::VecDeque<usize> = (0..on.len()).filter(|&i| !on[i]).collect();
+    for i in 0..on.len() {
+        let (x, y) = (i % n, i / n);
+        if on[i] && (x == 0 || y == 0 || x + 1 == n || y + 1 == n) {
+            d[i] = 1;
+            queue.push_back(i);
+        }
+    }
+    while let Some(i) = queue.pop_front() {
+        let (x, y) = ((i % n) as i32, (i / n) as i32);
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let (u, v) = (x + dx, y + dy);
+            if u < 0 || v < 0 || u >= n as i32 || v >= n as i32 {
+                continue;
+            }
+            let j = v as usize * n + u as usize;
+            if d[j] > d[i] + 1 {
+                d[j] = d[i] + 1;
+                queue.push_back(j);
+            }
+        }
+    }
+    d
+}
+
+/// The 4-connected areas of `on`, an `n` square, as lists of pixel indexes.
+fn areas(on: &[bool], n: usize) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; on.len()];
+    let mut out = Vec::new();
+    for start in 0..on.len() {
+        if seen[start] || !on[start] {
+            continue;
+        }
+        seen[start] = true;
+        let (mut area, mut stack) = (Vec::new(), vec![start]);
+        while let Some(i) = stack.pop() {
+            area.push(i);
+            let (x, y) = (i % n, i / n);
+            let near = [(x > 0).then(|| i - 1), (x + 1 < n).then(|| i + 1), (y > 0).then(|| i - n), (y + 1 < n).then(|| i + n)];
+            for j in near.into_iter().flatten() {
+                if on[j] && !seen[j] {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        out.push(area);
+    }
+    out
+}
+
 fn dots(pitch: f32, fill: f32, x: f32, y: f32) -> f32 {
     let (u, v) = ((x + y) * std::f32::consts::FRAC_1_SQRT_2, (x - y) * std::f32::consts::FRAC_1_SQRT_2);
     let fu = u / pitch - (u / pitch).round();
@@ -380,8 +448,10 @@ pub fn masks(icon: Icon, px: u32, scale: f32, t: &Treatment) -> Masks {
     let src = parse(icon.source());
     let k = px as f32 / src.grid;
     let pt = px as f32 / scale;
-    let w = t.line_at(pt) * scale;
-    let o = if (w.round() as i32) % 2 == 1 { 0.5 } else { 0.0 };
+    let w = if icon.fine() && pt <= 16.5 { t.line_at(pt).min(t.fine) } else { t.line_at(pt) } * scale;
+    // Centered so the whole pixels of the line are crisp: a 1.5 px line is one full pixel and a
+    // half-covered fringe, not two pixels three quarters covered.
+    let o = if (w.floor() as i32) % 2 == 1 { 0.5 } else { 0.0 };
     let mut pms: Vec<Pixmap> = (0..3).map(|_| Pixmap::new(px, px).unwrap()).collect();
     for (layer, path) in &src.parts {
         let Some(p) = path.clone().transform(Transform::from_scale(k, k)) else { continue };
@@ -394,23 +464,39 @@ pub fn masks(icon: Icon, px: u32, scale: f32, t: &Treatment) -> Masks {
     }
     let alpha = |pm: &Pixmap| -> Vec<u8> { pm.data().chunks(4).map(|p| p[3]).collect() };
     let (line, mut tone, solid) = (alpha(&pms[0]), alpha(&pms[1]), alpha(&pms[2]));
-    if let Tone::Dots { pitch, fill, from } = t.tone {
+    if let Tone::Dots { pitch, fill, from, span, small } = t.tone {
         if pt < from {
             tone.iter_mut().for_each(|a| *a = 0);
         } else {
             let pitch = pitch * scale * if pt >= 40.0 { 1.5 } else { 1.0 };
+            // Each area as it shows between the lines, screened only when it's wide enough.
+            let open: Vec<bool> = tone.iter().zip(&line).zip(&solid).map(|((t, l), s)| *t >= 128 && *l < 128 && *s < 128).collect();
+            let mut screened = vec![false; tone.len()];
+            let room = inset(&open, px as usize);
+            for area in areas(&open, px as usize) {
+                if area.iter().map(|&i| room[i]).max().unwrap_or(0) as f32 * 2.0 >= span * pitch {
+                    area.iter().for_each(|&i| screened[i] = true);
+                }
+            }
             for (i, a) in tone.iter_mut().enumerate() {
                 let (x, y) = ((i as u32 % px) as f32 + 0.5, (i as u32 / px) as f32 + 0.5);
-                *a = (*a as f32 * dots(pitch, fill, x, y)).round() as u8;
+                let k = if screened[i] { dots(pitch, fill, x, y) } else { small };
+                *a = (*a as f32 * k).round() as u8;
             }
         }
     }
     let mut shadow = vec![0u8; line.len()];
-    if t.shadow != Shadow::None && pt <= 16.5 {
+    if t.shadow != Shadow::None && pt <= 16.5 && (t.dense_shadow || !icon.dense()) {
         let s = scale.round().max(1.0) as usize;
         let n = px as usize;
+        let ink = |x: usize, y: usize| x < n && y < n && line[y * n + x].max(solid[y * n + x]) >= 64;
         for y in s..n {
             for x in s..n {
+                // The shadow never fills a gap: none where it would touch another part beside or
+                // below it.
+                if [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (0, 2)].iter().any(|&(dx, dy)| ink(x + dx, y + dy)) {
+                    continue;
+                }
                 let i = (y - s) * n + (x - s);
                 shadow[y * n + x] = line[i].max(solid[i]);
             }
@@ -550,6 +636,110 @@ mod tests {
         a.iter().filter(|&&v| v > 0).count()
     }
 
+    /// The separate parts of a mask and the counters they enclose: (parts, counters). A pixel a
+    /// quarter covered is ink, so two parts with no clear pixel between them are one; parts are
+    /// 8-connected, counters 4-connected background that doesn't reach the edge.
+    fn shape(a: &[u8], n: usize) -> (usize, usize) {
+        let on: Vec<bool> = a.iter().map(|&v| v >= 64).collect();
+        let mut seen = vec![false; n * n];
+        let (mut parts, mut holes) = (0, 0);
+        for start in 0..n * n {
+            if seen[start] {
+                continue;
+            }
+            let fg = on[start];
+            let mut stack = vec![start];
+            seen[start] = true;
+            let mut edge = false;
+            while let Some(i) = stack.pop() {
+                let (x, y) = ((i % n) as i32, (i / n) as i32);
+                edge |= x == 0 || y == 0 || x == n as i32 - 1 || y == n as i32 - 1;
+                let near: &[(i32, i32)] = if fg { &[(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] } else { &[(1, 0), (-1, 0), (0, 1), (0, -1)] };
+                for (dx, dy) in near {
+                    let (u, v) = (x + dx, y + dy);
+                    if u < 0 || v < 0 || u >= n as i32 || v >= n as i32 {
+                        continue;
+                    }
+                    let j = v as usize * n + u as usize;
+                    if !seen[j] && on[j] == fg {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+            if fg {
+                parts += 1;
+            } else if !edge {
+                holes += 1;
+            }
+        }
+        (parts, holes)
+    }
+
+    fn ink(m: &Masks) -> Vec<u8> {
+        m.line.iter().zip(&m.solid).zip(&m.shadow).map(|((a, b), c)| (*a).max(*b).max(*c)).collect()
+    }
+
+    /// Where an icon loses a part or a counter: at 16, 24 and 48 it has at least the parts and
+    /// counters Modern at 48 has, its shadow included.
+    fn merged(t: &Treatment) -> Vec<String> {
+        let mut bad = Vec::new();
+        for icon in Icon::ALL {
+            let want = shape(&ink(&masks(icon, 48, 1.0, &MODERN)), 48);
+            for px in [16, 24, 48] {
+                let got = shape(&ink(&masks(icon, px, 1.0, t)), px as usize);
+                if got.0 < want.0 || got.1 < want.1 {
+                    bad.push(format!("{} at {px}: {got:?} parts and counters, not {want:?}", icon.name()));
+                }
+            }
+        }
+        bad
+    }
+
+    /// For an icon that merges in Retro: which flags would fix it at 16, or that it needs redrawing.
+    #[test]
+    #[ignore]
+    fn suggest_flags() {
+        let ok = |icon: Icon, px: u32, t: &Treatment| {
+            let want = shape(&ink(&masks(icon, 48, 1.0, &MODERN)), 48);
+            let got = shape(&ink(&masks(icon, px, 1.0, t)), px as usize);
+            got.0 >= want.0 && got.1 >= want.1
+        };
+        let fine = Treatment { line: [1.0, RETRO.line[1], RETRO.line[2]], ..RETRO };
+        let dense = Treatment { shadow: Shadow::None, ..RETRO };
+        let both = Treatment { shadow: Shadow::None, ..fine };
+        for icon in Icon::ALL {
+            for px in [24, 48] {
+                if !ok(icon, px, &RETRO) {
+                    println!("{} REDRAW at {px}", icon.name());
+                }
+            }
+            if ok(icon, 16, &RETRO) {
+                continue;
+            }
+            let s = if ok(icon, 16, &dense) {
+                "dense"
+            } else if ok(icon, 16, &fine) {
+                "fine"
+            } else if ok(icon, 16, &both) {
+                "dense,fine"
+            } else if ok(icon, 16, &MODERN) {
+                "REDRAW16"
+            } else {
+                "REDRAW16 (Modern too)"
+            };
+            println!("{} {s}", icon.name());
+        }
+    }
+
+    #[test]
+    fn no_icon_merges_or_closes_up() {
+        for t in [&MODERN, &RETRO] {
+            let bad = merged(t);
+            assert!(bad.is_empty(), "redraw these, or flag them fine or dense in icons/index.tsv (cargo test -p rivet-look --lib suggest_flags -- --ignored --nocapture):\n{}", bad.join("\n"));
+        }
+    }
+
     #[test]
     fn every_icon_draws_at_every_size_in_both_styles() {
         for icon in Icon::ALL {
@@ -595,9 +785,26 @@ mod tests {
     fn retro_casts_a_shadow_at_sixteen_only() {
         let small = masks(Icon::Folder, 16, 1.0, &RETRO);
         assert!(covered(&small.shadow) > 0);
-        assert!(covered(&small.line) < covered(&masks(Icon::Folder, 16, 1.0, &Treatment { line: [2.0, 3.0, 4.5], ..RETRO }).line), "1.5 px at 16");
+        let ink = |m: &Masks| m.line.iter().map(|&v| v as u32).sum::<u32>();
+        assert!(ink(&small) < ink(&masks(Icon::Folder, 16, 1.0, &Treatment { line: [2.0, 3.0, 4.5], ..RETRO })), "1.5 px at 16");
+        assert!(ink(&small) > ink(&masks(Icon::Folder, 16, 1.0, &MODERN)), "heavier than Modern");
+        assert!(Icon::List.fine() && ink(&masks(Icon::List, 16, 1.0, &RETRO)) == ink(&masks(Icon::List, 16, 1.0, &MODERN)), "a fine icon is Modern's weight at 16");
         assert_eq!(covered(&masks(Icon::Folder, 24, 1.0, &RETRO).shadow), 0);
         assert_eq!(covered(&masks(Icon::Folder, 16, 1.0, &MODERN).shadow), 0);
+        assert!(Icon::List.dense() && !Icon::Folder.dense());
+        let no_dense = Treatment { dense_shadow: false, ..RETRO };
+        assert_eq!(covered(&masks(Icon::List, 16, 1.0, &no_dense).shadow), 0);
+        assert!(covered(&masks(Icon::Folder, 16, 1.0, &no_dense).shadow) > 0);
+    }
+
+    #[test]
+    fn retro_screens_only_areas_wide_enough_for_dots() {
+        let darkest = |m: &Masks| m.tone.iter().copied().max().unwrap_or(0);
+        // Copy's front page at 48 is a few dots across: a light flat tint, no dots.
+        let copy = darkest(&masks(Icon::Copy, 48, 1.0, &RETRO));
+        assert!(copy > 0 && copy <= 64, "{copy}");
+        // Bookmark's is tall and wide enough: a screen, whose dots are solid.
+        assert!(darkest(&masks(Icon::Bookmark, 48, 1.0, &RETRO)) > 200);
     }
 
     #[test]

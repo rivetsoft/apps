@@ -198,7 +198,7 @@ Every icon Rivet draws, by name, with the call that draws it. Each set has its o
 
 | Set | For |
 | --- | --- |
-| [Rivet icons](#rivet-icons) ({family_count}) | The icon family every set is moving to: one source per icon, a thin line with an accent second tone in Modern, a heavier line with a dot screen in Retro (crates/rivet-look/icons) |
+| [Rivet icons](#rivet-icons) ({family_count}) | The icon family every set is moving to: one source per icon, a thin line with an accent second tone in Modern, a stronger line with a dot screen in larger areas in Retro (crates/rivet-look/icons) |
 | [Glyphs](#glyphs) ({glyph_count}) | Controls: toolbar buttons, player controls, close, find, zoom. A glyph with a Rivet icon is drawn by it; the rest are painted shapes, a fifth heavier in Retro |
 | [Symbolic icons](#symbolic-icons) ({symbolic_count}) | Rivet's own icons for an app's toolbar, sidebar and Preferences, by freedesktop icon name, tinted with the text |
 | [Color icons](#color-icons) ({color_count}) | Files, folders, drives and places, colored from the palette |

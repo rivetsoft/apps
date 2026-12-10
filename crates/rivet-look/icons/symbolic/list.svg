@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <g fill="#00f"><path d="M3 4H7V8H3ZM3 10H7V14H3ZM3 16H7V20H3Z"/></g>
-  <g fill="none" stroke="#000" stroke-width="2"><path d="M3 4H7V8H3ZM3 10H7V14H3ZM3 16H7V20H3Z"/><path d="M10 6H21M10 12H21M10 18H21"/></g>
+  <g fill="none" stroke="#000" stroke-width="2"><path d="M10 6H21M10 12H21M10 18H21"/></g>
+  <g fill="#000"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2"/></g>
 </svg>
