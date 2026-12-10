@@ -67,17 +67,58 @@ pub fn grid(p: &egui::Painter, c: Pos2, col: Color32) {
     }
 }
 
+/// Rivetsoft's mark at 16 px, its hand-tuned pixel master: a rivet tilted in a thin ring, its head
+/// slipping out at the top left through a gap in the ring. Ring and shank in the text color, the
+/// head in the accent with a lighter shine. The Rivet menu's own symbol.
+const RIVET_MARK: [&str; 16] = [
+    "................",
+    ".....PP.........",
+    "...PPPPd.oo.....",
+    "..PPPPd....oo...",
+    ".PtPPd.......o..",
+    ".tPPddd.......o.",
+    ".PPd.dd.......o.",
+    "..d...dd.......o",
+    ".......dd......o",
+    "..o.....dd.....o",
+    "..o......d.....o",
+    "...o..........o.",
+    "...o..........o.",
+    "....o........o..",
+    ".....oo....oo...",
+    ".......oooo.....",
+];
 
-/// A rivet from the side: a domed head on a short shank. The Rivet menu's own symbol.
-pub fn rivet(p: &egui::Painter, c: Pos2, col: Color32) {
-    let (hw, hh) = (7.5, 5.5);
-    let base = c.y - 0.8;
-    let dome: Vec<Pos2> = (0..=16).map(|i| {
-        let a = std::f32::consts::PI * i as f32 / 16.0;
-        Pos2::new(c.x - hw * a.cos(), base - hh * a.sin())
-    }).collect();
-    p.add(egui::Shape::convex_polygon(dome, col, Stroke::NONE));
-    p.rect_filled(Rect::from_min_max(Pos2::new(c.x - 2.6, base - 0.5), Pos2::new(c.x + 2.6, base + 7.0)), 1.2, col);
+pub fn rivet(p: &egui::Painter, c: Pos2, col: Color32, accent: Color32) {
+    let ppp = p.ctx().pixels_per_point();
+    let snap = |v: f32| (v * ppp).round() / ppp;
+    let origin = Pos2::new(snap(c.x - 8.0), snap(c.y - 8.0));
+    let shine = rivet_look::palette::mix(accent, Color32::WHITE, 0.55);
+    // Plain quads, not rect_filled: its feathering would fade the one-pixel runs away.
+    let mut mesh = egui::Mesh::default();
+    for (y, row) in RIVET_MARK.iter().enumerate() {
+        let row = row.as_bytes();
+        let mut x = 0;
+        while x < row.len() {
+            let ch = row[x];
+            let mut end = x + 1;
+            while end < row.len() && row[end] == ch {
+                end += 1;
+            }
+            let fill = match ch {
+                b'P' => Some(accent),
+                b't' => Some(shine),
+                b'd' | b'o' => Some(col),
+                _ => None,
+            };
+            if let Some(fill) = fill {
+                let r = Rect::from_min_max(origin + Vec2::new(x as f32, y as f32), origin + Vec2::new(end as f32, y as f32 + 1.0));
+                mesh.add_colored_rect(r, fill);
+            }
+            x = end;
+        }
+    }
+    p.add(Shape::mesh(mesh));
 }
 
 pub fn gear(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -374,7 +415,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "launcher" => grid(p, c, col),
         "workspaces" => pills(p, c, col, accent),
         "window-title" => title(p, c, col),
-        "app-menu" => rivet(p, c, col),
+        "app-menu" => rivet(p, c, col, accent),
         "clock" => clock(p, c, col),
         "media" => play(p, c, true, col),
         "system" => chip(p, c, col),

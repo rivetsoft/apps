@@ -1,0 +1,1 @@
+- **The Rivet menu's symbol is Rivetsoft's new mark**: a rivet in a thin ring with its head slipping out, drawn pixel for pixel at 16 px in the panel's text color with the head in the accent. It's the same in the item's options and on About This Computer.

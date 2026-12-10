@@ -327,7 +327,7 @@ fn app_menu(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
     tiles(ui, &mut s.appmenu_icon, &choices, accent, |p, r, c, col| {
         let at = r.center();
         match c {
-            RivetIcon::Rivet => glyph::rivet(p, at, col),
+            RivetIcon::Rivet => glyph::rivet(p, at, col, accent),
             RivetIcon::System => {
                 p.circle_stroke(at, 7.5, egui::Stroke::new(1.6, col));
                 p.circle_filled(at, 2.8, col);

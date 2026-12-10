@@ -1429,7 +1429,7 @@ fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
                 Some(t) => {
                     p.image(t.id(), Rect::from_center_size(pr.center(), Vec2::splat(RIVET_ICON)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                 }
-                None => glyph::rivet(&p, pr.center(), fg),
+                None => glyph::rivet(&p, pr.center(), fg, b.accent),
             }
         } else {
             p.text(pr.center(), egui::Align2::CENTER_CENTER, &label, ui_font(13.0), fg);
