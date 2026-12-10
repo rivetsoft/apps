@@ -125,6 +125,7 @@ impl DocsApp {
                 });
                 card(ui, "Window", |ui| {
                     ui.checkbox(&mut s.show_menubar, "Show the menu bar");
+                    ui.checkbox(&mut s.show_statusbar, "Show the status bar");
                 });
             }
             Page::Appearance => {

@@ -240,15 +240,29 @@ impl MailApp {
     /// The folders the list's conversations are from: the open folder, or for newsletters and
     /// promotions the inbox and the folder they're moved to.
     pub(super) fn homes(&self) -> Vec<usize> {
-        let (Some(a), Some(cache)) = (self.accounts.get(self.acct), self.caches.get(self.acct)) else { return Vec::new() };
-        match self.view {
-            View::Folder => cache.find(&self.folder).into_iter().collect(),
+        self.homes_for(self.acct, &self.folder, self.view)
+    }
+
+    /// The folders an account's folder or view shows: a standard folder with those merged into
+    /// it (a plain Sent beside Gmail's Sent Mail), or for newsletters and promotions the inbox
+    /// and the folder they're moved to.
+    pub(super) fn homes_for(&self, ai: usize, folder: &str, view: View) -> Vec<usize> {
+        let (Some(a), Some(cache)) = (self.accounts.get(ai), self.caches.get(ai)) else { return Vec::new() };
+        match view {
+            View::Folder => {
+                let Some(fi) = cache.find(folder) else { return Vec::new() };
+                match super::folders::side(&cache.folders).merged(fi) {
+                    Some(s) if s.main == fi => s.all.clone(),
+                    _ => vec![fi],
+                }
+            }
             _ => homes_of(a, cache),
         }
     }
 
     /// Show newsletters, promotions or the Senders list of an account.
     pub(super) fn show_view(&mut self, ai: usize, view: View) {
+        self.combined = None;
         self.acct = ai;
         self.view = view;
         if let Some(i) = self.caches.get(ai).and_then(|c| c.by_role(Role::Inbox)) {
@@ -549,7 +563,7 @@ impl MailApp {
                 View::Kind(k) => unread.get(&k).copied().unwrap_or(0),
                 _ => 0,
             };
-            let selected = ai == self.acct && self.view == view && self.searched.is_none();
+            let selected = self.combined.is_none() && ai == self.acct && self.view == view && self.searched.is_none();
             if self.side_row(ui, icon, shown, n, selected).clicked() {
                 self.show_view(ai, view);
             }

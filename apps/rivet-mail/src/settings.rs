@@ -12,12 +12,22 @@ pub const PROGRAM: &str = "rivet-mail";
 /// The accent before a person picks one.
 const ACCENT: [u8; 3] = [0x3f, 0x8f, 0xe0];
 
+/// Between the keys of the sidebar's groups, which hold folder names, in the settings file.
+const SEP: &str = "\u{1f}";
+
+fn keys(v: Option<&str>) -> Vec<String> {
+    v.unwrap_or("").split(SEP).filter(|k| !k.is_empty()).map(String::from).collect()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// The style, light or dark, the accent and the text size.
     pub look: Appearance,
     /// The menu bar above the toolbar, in place of the toolbar's menu button.
     pub show_menubar: bool,
+    /// The person turned the menu bar on or off. Mail saved `show_menubar=false` on every quit
+    /// while the bar was off by default, so the key counts only beside `menubar_chosen=true`.
+    pub menubar_chosen: bool,
     /// A notification for new mail in an inbox.
     pub notify: bool,
     /// How often to check for new mail when the server can't say (minutes).
@@ -52,6 +62,12 @@ pub struct Settings {
     pub reply_window: bool,
     /// Accounts whose new mail shows no notification (their ids).
     pub quiet: Vec<String>,
+    /// All Inboxes and the other combined views above the accounts, with two or more of them.
+    pub combined: bool,
+    /// Groups of the sidebar the person folded shut, and those they opened, by key (see
+    /// `is_open`); a group in neither starts as it was made to.
+    pub shut: Vec<String>,
+    pub opened: Vec<String>,
 }
 
 /// When pictures from the internet are fetched. Ask is the default: hidden until Show Images.
@@ -134,12 +150,13 @@ impl Settings {
         };
         Settings {
             look,
-            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY).filter(|_| f.get("menubar_chosen") == Some("true")), PROGRAM),
+            menubar_chosen: f.get("menubar_chosen") == Some("true"),
             notify: f.flag("notify", true),
             check_minutes: f.value("check_minutes", 10u32).clamp(1, 240),
             first_sync: f.value("first_sync", 500usize).clamp(50, 100_000),
             last: f.text_or("last", ""),
-            sidebar_width: f.value("sidebar_width", rivet_look::sidebar::NAV_WIDTH),
+            sidebar_width: f.value("sidebar_width", rivet_look::sidebar::TREE_WIDTH),
             list_width: f.value("list_width", 360.0),
             toolbar,
             pictures: Pictures::parse(f.get("remote_pictures").unwrap_or("")),
@@ -152,6 +169,9 @@ impl Settings {
             sign_replies: f.get("sign_replies") == Some("true"),
             reply_window: f.get("replies") == Some("window"),
             quiet: f.get("quiet").unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+            combined: f.get("combined") != Some("false"),
+            shut: keys(f.get("sidebar_shut")),
+            opened: keys(f.get("sidebar_open")),
         }
     }
 
@@ -159,6 +179,7 @@ impl Settings {
     fn store(&self, f: &mut rivet_xdg::settings::Settings) {
         self.look.store(f);
         f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("menubar_chosen", self.menubar_chosen);
         f.set("notify", self.notify);
         f.set("check_minutes", self.check_minutes);
         f.set("first_sync", self.first_sync);
@@ -176,6 +197,27 @@ impl Settings {
         f.set("sign_replies", self.sign_replies);
         f.set("replies", if self.reply_window { "window" } else { "inline" });
         f.set("quiet", self.quiet.join(","));
+        f.set("combined", self.combined);
+        f.set("sidebar_shut", self.shut.join(SEP));
+        f.set("sidebar_open", self.opened.join(SEP));
+    }
+
+    /// Whether a group of the sidebar is open: an account (`account:ID`), its own folders
+    /// (`folders:ID`) or a folder with folders in it (`folder:ID:PATH`).
+    pub fn is_open(&self, key: &str, default: bool) -> bool {
+        if self.shut.iter().any(|k| k == key) {
+            false
+        } else if self.opened.iter().any(|k| k == key) {
+            true
+        } else {
+            default
+        }
+    }
+
+    pub fn set_open(&mut self, key: &str, open: bool) {
+        self.shut.retain(|k| k != key);
+        self.opened.retain(|k| k != key);
+        if open { &mut self.opened } else { &mut self.shut }.push(key.to_string());
     }
 
     #[cfg(test)]
@@ -341,7 +383,8 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             look: Appearance { style: Some(rivet_look::style::Style::Retro), mode: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0 },
-            show_menubar: true,
+            show_menubar: false,
+            menubar_chosen: true,
             notify: false,
             check_minutes: 5,
             first_sync: 200,
@@ -359,6 +402,9 @@ mod tests {
             sign_replies: true,
             reply_window: true,
             quiet: vec!["rivet".into(), "work".into()],
+            combined: false,
+            shut: vec!["account:work".into(), "folder:rivet:Clients, old".into()],
+            opened: vec!["folders:rivet".into()],
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());
@@ -367,6 +413,13 @@ mod tests {
         assert_eq!(Settings::parse("remote_pictures=nope\n").pictures, Pictures::Ask);
         assert!(!Settings::parse("replies=inline\n").reply_window);
         assert!(!Settings::parse("replies=nope\n").reply_window);
+        let mut s = Settings::default();
+        assert!(s.combined && s.is_open("account:a", true) && !s.is_open("folders:a", false));
+        s.set_open("account:a", false);
+        s.set_open("folders:a", true);
+        s.set_open("folders:a", true);
+        assert!(!s.is_open("account:a", true) && s.is_open("folders:a", false));
+        assert_eq!((s.shut.len(), s.opened.len()), (1, 1));
     }
 
     #[test]
@@ -375,7 +428,9 @@ mod tests {
         let s = Settings::parse(old);
         assert_eq!((s.look.mode, s.look.accent, s.look.follow_desktop_colors, s.look.text_size), (Mode::Light, [0x11, 0x22, 0x33], false, 13.5));
         assert_eq!(s.look.style, Some(rivet_look::style::Style::Retro));
-        assert!(!s.notify && s.compact && s.reply_window && !s.show_menubar);
+        assert!(!s.notify && s.compact && s.reply_window && s.show_menubar);
+        assert!(Settings::parse("show_menubar=false\n").show_menubar);
+        assert!(!Settings::parse("show_menubar=false\nmenubar_chosen=true\n").show_menubar);
         assert_eq!(s.check_minutes, 15);
         let mut f = rivet_xdg::settings::Settings::parse(old);
         s.store(&mut f);

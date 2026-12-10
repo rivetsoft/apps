@@ -39,8 +39,10 @@ use crate::worker::{Opened, Reply, Worker};
 mod bulk;
 mod composer;
 mod editor;
+mod folders;
 mod prefs;
 mod recipients;
+mod side;
 mod signatures;
 mod sorting;
 mod status;
@@ -67,9 +69,14 @@ enum Want {
 }
 
 /// A conversation in the list: its messages (folder and place in it), newest last.
+/// What a search matched in one account: folder places and uids.
+type Hits = Vec<(usize, u32)>;
+
 #[derive(Clone, Debug)]
 struct Conv {
     key: u64,
+    /// The account it's in, which its items' places are in.
+    acct: usize,
     items: Vec<(usize, usize)>,
     latest: i64,
     unread: usize,
@@ -176,7 +183,12 @@ pub struct MailApp {
     selected: Option<u64>,
     open: Option<OpenConv>,
     query: String,
-    searched: Option<(String, Vec<(usize, u32)>)>,
+    /// The search field takes the keyboard on the next frame (Ctrl+F, Edit ▸ Search).
+    find: bool,
+    /// The words searched for, and what matched in each account, by folder place and uid.
+    searched: Option<(String, Vec<Hits>)>,
+    /// The combined view across accounts shown, in place of one account's folder.
+    combined: Option<folders::Combined>,
     asked: String,
     composer: Option<Composer>,
     /// What's typed in the box at the end of a conversation, which opens a reply with it.
@@ -362,7 +374,16 @@ impl MailApp {
         } else if scene == "empty" {
             (Vec::new(), Vec::new())
         } else {
-            (vec![crate::sample::account(), crate::sample::work_account()], crate::sample::caches(scene.starts_with("sample-")))
+            let mut caches = crate::sample::caches(scene.starts_with("sample-"));
+            // Checks: RIVET_MAIL_FOLDERS=many gives both accounts many folders.
+            if std::env::var("RIVET_MAIL_FOLDERS").is_ok_and(|v| v.starts_with("many")) {
+                crate::sample::crowd(&mut caches);
+            }
+            // =many-open opens the work account's Folders, which start shut with that many.
+            if std::env::var("RIVET_MAIL_FOLDERS").is_ok_and(|v| v == "many-open") {
+                s.set_open("folders:rivet-work-example", true);
+            }
+            (vec![crate::sample::account(), crate::sample::work_account()], caches)
         };
         let n = accounts.len();
         let caches = if checking { caches } else { accounts.iter().map(|a| Cache { dir: rivet_mailbox::cache::account_dir(&a.id), folders: Vec::new() }).collect() };
@@ -386,7 +407,9 @@ impl MailApp {
             selected: None,
             open: None,
             query: String::new(),
+            find: false,
             searched: None,
+            combined: None,
             asked: String::new(),
             composer: None,
             quick: String::new(),
@@ -429,6 +452,10 @@ impl MailApp {
         {
             app.acct = i;
             app.folder = folder.to_string();
+        }
+        // With two or more accounts Mail opens on All Inboxes; checks only in their main scene.
+        if app.show_combined() && (!checking || matches!(scene.as_str(), "" | "main" | "combined")) {
+            app.combined = Some(folders::Combined::Inboxes);
         }
         if !checking {
             for a in &app.accounts {
@@ -579,7 +606,7 @@ impl MailApp {
             "newsletter" => self.select(pick(self, "arrivals")),
             "search" => {
                 self.query = "report".into();
-                self.searched = Some(("report".into(), self.caches[0].search("report")));
+                self.searched = Some(("report".into(), vec![self.caches[0].search("report")]));
                 self.refresh_convs();
                 self.select(pick(self, "Q4"));
             }
@@ -688,22 +715,54 @@ impl MailApp {
         self.version += 1;
     }
 
-    /// The conversations of the open folder (or matching the search), newest first.
+    /// The conversations of the open folder or combined view (or matching the search), newest
+    /// first.
     fn refresh_convs(&mut self) {
-        let want = (self.acct, self.folder.clone(), self.version, self.searched.as_ref().map(|(q, _)| q.clone()).unwrap_or_default(), self.view);
+        if self.combined.is_some() && !self.show_combined() {
+            self.combined = None;
+        }
+        let query = self.searched.as_ref().map(|(q, _)| q.clone()).unwrap_or_default();
+        let want = match self.combined {
+            Some(c) => (usize::MAX, c.label().to_string(), self.version, query, c.view()),
+            None => (self.acct, self.folder.clone(), self.version, query, self.view),
+        };
         if self.convs_for.as_ref() == Some(&want) {
             return;
         }
         self.convs_for = Some(want);
-        self.convs.clear();
-        let sorter = self.sorter(self.acct);
-        let sorting = self.sorting(self.acct);
-        let homes = self.homes();
-        let view = self.view;
-        let Some(cache) = self.caches.get(self.acct) else { return };
-        let Some(fi) = cache.find(&self.folder) else { return };
+        self.convs = match self.combined {
+            Some(c) => {
+                let mut lists = Vec::new();
+                for ai in 0..self.accounts.len() {
+                    let Some(fi) = self.caches.get(ai).and_then(|k| k.by_role(c.role())) else { continue };
+                    if c.view() != sorting::View::Folder && !self.sorting(ai) {
+                        continue;
+                    }
+                    let folder = self.caches[ai].folders[fi].folder.name.clone();
+                    lists.push(self.convs_in(ai, &folder, c.view(), true));
+                }
+                folders::newest_first(lists, |c| c.latest)
+            }
+            None => {
+                let folder = self.folder.clone();
+                let mut convs = self.convs_in(self.acct, &folder, self.view, false);
+                convs.sort_by_key(|c| std::cmp::Reverse(c.latest));
+                convs
+            }
+        };
+    }
+
+    /// One account's conversations in a folder or view. A search takes in every folder of the
+    /// account, or with `scoped` (a combined view's) only the view's own.
+    fn convs_in(&mut self, ai: usize, folder: &str, view: sorting::View, scoped: bool) -> Vec<Conv> {
+        let mut out = Vec::new();
+        let sorter = self.sorter(ai);
+        let sorting = self.sorting(ai);
+        let homes = self.homes_for(ai, folder, view);
+        let Some(cache) = self.caches.get(ai) else { return out };
+        let Some(fi) = cache.find(folder) else { return out };
         let role = cache.folders[fi].folder.role;
-        let hits: Option<HashSet<(usize, u32)>> = self.searched.as_ref().map(|(_, h)| h.iter().copied().collect());
+        let hits = self.hits_for(ai);
         // Trash, Junk and Drafts keep to themselves; other folders' conversations take in each
         // other's messages (a reply in Sent beside the message in the inbox). A draft opens in the
         // composer, so it isn't shown as a message too.
@@ -711,15 +770,15 @@ impl MailApp {
         let together = self.s.conversations;
         let mut all: Vec<(usize, usize)> = Vec::new();
         for (i, k) in cache.folders.iter().enumerate() {
-            let take = if hits.is_some() {
+            let take = if hits.is_some() && !scoped {
                 true
             } else if separate(role) || !together {
-                i == fi
+                homes.contains(&i)
             } else {
                 !separate(k.folder.role)
             };
             if take {
-                let hidden = self.hidden_in(self.acct, &k.folder.name);
+                let hidden = self.hidden_in(ai, &k.folder.name);
                 all.extend((0..k.messages.len()).filter(|&j| hidden.is_none_or(|h| !h.contains(&k.messages[j].uid))).map(|j| (i, j)));
             }
         }
@@ -732,7 +791,7 @@ impl MailApp {
         }
         for (_, mut items) in by_group {
             let shown = match &hits {
-                Some(h) => items.iter().any(|&(i, j)| h.contains(&(i, cache.folders[i].messages[j].uid))),
+                Some(h) => items.iter().any(|&(i, j)| (!scoped || homes.contains(&i)) && h.contains(&(i, cache.folders[i].messages[j].uid))),
                 None => items.iter().any(|&(i, _)| homes.contains(&i)),
             };
             if !shown {
@@ -743,7 +802,7 @@ impl MailApp {
             let mut seen_ids: HashSet<String> = HashSet::new();
             items.retain(|p| msg(p).message_id.is_empty() || seen_ids.insert(msg(p).message_id.clone()));
             // Newsletters and promotions have views of their own, apart from the inbox.
-            if hits.is_none() {
+            if hits.is_none() || scoped {
                 let kind = sorting::conv_kind(&sorter, cache, &items);
                 let keep = match view {
                     sorting::View::Kind(k) => kind == k,
@@ -774,8 +833,9 @@ impl MailApp {
                 (Role::Drafts, None) => (vec!["No one yet".to_string()], sender),
                 _ => (people, sender),
             };
-            self.convs.push(Conv {
-                key: key_of(first, &cache.folders[items[0].0].folder.name),
+            out.push(Conv {
+                key: folders::key_in(key_of(first, &cache.folders[items[0].0].folder.name), ai),
+                acct: ai,
                 latest: last.date,
                 unread: items.iter().filter(|p| !msg(p).seen()).count(),
                 flagged: items.iter().any(|p| msg(p).flagged()),
@@ -787,7 +847,12 @@ impl MailApp {
                 items,
             });
         }
-        self.convs.sort_by_key(|c| std::cmp::Reverse(c.latest));
+        out
+    }
+
+    /// What a search matched in an account.
+    pub(super) fn hits_for(&self, ai: usize) -> Option<HashSet<(usize, u32)>> {
+        self.searched.as_ref().map(|(_, h)| h.get(ai).map(|h| h.iter().copied().collect()).unwrap_or_default())
     }
 
     /// Open the conversation a message is in, once its account's mail has been read; the
@@ -799,6 +864,7 @@ impl MailApp {
             return;
         }
         let Some(fi) = self.caches[i].find(&folder) else { return };
+        self.combined = None;
         self.acct = i;
         self.folder = folder;
         self.query.clear();
@@ -818,6 +884,9 @@ impl MailApp {
     /// A reply being written under the conversation left is kept as a draft and comes back
     /// with it; a composer in a window of its own stays open.
     fn select(&mut self, key: Option<u64>) {
+        if let Some(ai) = key.and_then(|k| self.conv(k)).map(|c| c.acct) {
+            self.follow(ai);
+        }
         if key.is_some_and(|k| self.resume_draft(k)) {
             return;
         }
@@ -849,7 +918,7 @@ impl MailApp {
 
     fn load_open(&mut self, key: u64, again: bool) {
         let Some(conv) = self.conv(key).cloned() else { return };
-        let cache = &self.caches[self.acct];
+        let cache = &self.caches[conv.acct];
         let items: Vec<PathBuf> = conv.items.iter().map(|&(i, j)| cache.folder_dir(&cache.folders[i].folder.name).join(format!("{}.eml", cache.folders[i].messages[j].uid))).collect();
         let unread: Vec<bool> = conv.items.iter().map(|&(i, j)| !cache.folders[i].messages[j].seen()).collect();
         let n = items.len();
@@ -876,7 +945,7 @@ impl MailApp {
 
     /// Set a flag on a conversation's messages (those not set already).
     fn mark(&mut self, conv: &Conv, flag: &str, on: bool) {
-        let cache = &mut self.caches[self.acct];
+        let cache = &mut self.caches[conv.acct];
         let mut by_folder: HashMap<String, Vec<u32>> = HashMap::new();
         for &(i, j) in &conv.items {
             let m = &cache.folders[i].messages[j];
@@ -892,7 +961,7 @@ impl MailApp {
             let _ = cache.apply(Action::Flag { folder, uids, flag: flag.to_string(), on });
         }
         self.changed();
-        self.push(self.acct);
+        self.push(conv.acct);
     }
 
     /// The open conversation's messages in the folders the list shows, by folder.
@@ -1119,9 +1188,17 @@ impl MailApp {
                 }
                 Reply::Unsubscribed { email, result } => self.unsubscribed(&email, result),
                 r @ (Reply::BulkProgress { .. } | Reply::BulkDone { .. } | Reply::BulkUndone { .. } | Reply::Matched { .. }) => self.bulk_reply(r),
-                Reply::Searched { query, hits } => {
-                    if query == self.query.trim() {
-                        self.searched = Some((query, hits));
+                Reply::Searched { id, query, hits } => {
+                    if query == self.query.trim()
+                        && let Some(i) = self.accounts.iter().position(|a| a.id == id)
+                    {
+                        let n = self.accounts.len();
+                        let found = self.searched.get_or_insert_with(|| (query.clone(), vec![Vec::new(); n]));
+                        if found.0 != query {
+                            *found = (query, vec![Vec::new(); n]);
+                        }
+                        found.1.resize(n, Vec::new());
+                        found.1[i] = hits;
                         self.changed();
                     }
                 }
@@ -1177,8 +1254,12 @@ impl MailApp {
                 if self.view == sorting::View::Senders {
                     self.view = sorting::View::Folder;
                 }
-                let sorter = self.sorter(self.acct);
-                self.worker.search(self.caches[self.acct].clone(), q, sorter);
+                // A combined view searches every account; else the open one.
+                let which: Vec<usize> = if self.combined.is_some() { (0..self.caches.len()).collect() } else { vec![self.acct] };
+                for ai in which {
+                    let sorter = self.sorter(ai);
+                    self.worker.search(self.accounts[ai].id.clone(), self.caches[ai].clone(), q.clone(), sorter);
+                }
             }
         }
     }
@@ -1201,6 +1282,12 @@ impl MailApp {
         }
         if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
             self.compose(Draft { from: self.me(self.acct), ..Default::default() }, Writing::New);
+        }
+        if cmd && !shift && pressed(egui::Key::F) {
+            self.find = true;
+        }
+        if pressed(egui::Key::F5) {
+            self.sync_all();
         }
         if self.open.is_some() && !typing {
             if cmd && pressed(egui::Key::R) {
@@ -1306,6 +1393,17 @@ impl eframe::App for MailApp {
         self.move_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
+        }
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(shot) = &self.shot {
+            rivet_kit::scripted_click("RIVET_MAIL", shot.frames(), raw);
+            if shot.frames() >= 30
+                && let Some((x, y)) = std::env::var("RIVET_MAIL_HOVER").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?))))
+            {
+                raw.events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+            }
         }
     }
 
@@ -1431,7 +1529,7 @@ impl MailApp {
         let enabled = !self.accounts.is_empty();
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
         let hits = if enabled { self.search_suggestions() } else { Vec::new() };
-        let out = rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail, or from: is:unread…").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).results(!hits.is_empty(), false).focus(self.bulk.focus_search).show(ui);
+        let out = rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail, or from: is:unread…").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).results(!hits.is_empty(), false).focus(self.bulk.focus_search || std::mem::take(&mut self.find)).show(ui);
         self.suggest_popup(&out, &hits);
     }
 
@@ -1547,17 +1645,20 @@ impl MailApp {
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let some = !self.accounts.is_empty();
         let reading = self.reading();
+        let one = reading && !self.many();
+        let state = self.target_state();
         m.menu("File", |m| {
             if m.item("New Message", "Ctrl+N", some) {
                 let d = Draft { from: self.me(self.acct), ..Default::default() };
                 self.compose(d, Writing::New);
             }
-            if m.item("Check for Mail", "", some) {
-                for i in 0..self.accounts.len() {
-                    self.sync(i);
-                }
+            if m.item("Check for Mail", "F5", some) {
+                self.sync_all();
             }
             m.separator();
+            if m.item("Accounts…", "", true) {
+                self.open_prefs(Page::Accounts);
+            }
             if m.item("Add Account…", "", true) {
                 self.setup = Some(Setup::new());
             }
@@ -1570,6 +1671,13 @@ impl MailApp {
             }
         });
         m.menu("Edit", |m| {
+            if m.item("Select All", "Ctrl+A", !self.convs.is_empty()) {
+                self.pick_all();
+            }
+            if m.item("Search", "Ctrl+F", some) {
+                self.find = true;
+            }
+            m.separator();
             if m.item("Preferences", "Ctrl+,", true) {
                 self.open_prefs(Page::Accounts);
             }
@@ -1584,14 +1692,57 @@ impl MailApp {
             }
         });
         m.menu("Message", |m| {
-            if m.item("Reply", "Ctrl+R", reading) {
+            if m.item("New Message", "Ctrl+N", some) {
+                let d = Draft { from: self.me(self.acct), ..Default::default() };
+                self.compose(d, Writing::New);
+            }
+            if m.item("Reply", "Ctrl+R", one) {
                 self.reply_to(None, false);
             }
-            if m.item("Reply to All", "Ctrl+Shift+R", reading) {
+            if m.item("Reply to All", "Ctrl+Shift+R", one) {
                 self.reply_to(None, true);
             }
-            if m.item("Forward", "Ctrl+L", reading) {
+            if m.item("Forward", "Ctrl+L", one) {
                 self.forward_msg(None);
+            }
+            m.separator();
+            let any = state.is_some();
+            if m.item("Archive", "E", any) {
+                self.act(bulk::Change::Archive);
+            }
+            if m.item("Delete", "#", any) {
+                self.act(bulk::Change::Delete);
+            }
+            let folders = if any { self.move_folders() } else { Vec::new() };
+            if folders.is_empty() {
+                m.item("Move To", "V", false);
+            } else {
+                m.menu("Move To", |m| {
+                    for (name, shown) in &folders {
+                        if m.item(shown, "", true) {
+                            self.act(bulk::Change::Move(name.clone()));
+                        }
+                    }
+                    m.separator();
+                    if m.item("Choose Folder…", "V", true) {
+                        self.bulk.moving = true;
+                    }
+                });
+            }
+            m.separator();
+            let starred = state.is_some_and(|(_, s)| s);
+            if m.item("Mark as Read", "Shift+I", any) {
+                self.act(bulk::Change::Read(true));
+            }
+            if m.item("Mark as Unread", "Shift+U", any) {
+                self.act(bulk::Change::Read(false));
+            }
+            if m.item(if starred { "Unstar" } else { "Star" }, "S", any) {
+                self.act(bulk::Change::Star(!starred));
+            }
+            let junk = self.in_junk();
+            if m.item(if junk { "Not Junk" } else { "Junk" }, "!", any) {
+                self.act(bulk::Change::Junk(!junk));
             }
         });
         m.menu("Help", |m| {
@@ -1604,8 +1755,15 @@ impl MailApp {
         });
     }
 
+    fn sync_all(&mut self) {
+        for i in 0..self.accounts.len() {
+            self.sync(i);
+        }
+    }
+
     fn toggle_menubar(&mut self) {
         self.s.show_menubar = !self.s.show_menubar;
+        self.s.menubar_chosen = true;
         self.s.save();
     }
 
@@ -1627,58 +1785,12 @@ impl MailApp {
         }
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for ai in 0..self.accounts.len() {
-                let a = self.accounts[ai].clone();
-                let head = ui.add(egui::Label::new(egui::RichText::new(a.email.clone()).small().color(v.weak_text_color()).strong()).truncate().sense(Sense::click()));
-                rivet_menu::context(&head, |m| {
-                    if m.item("Check for Mail", "", true) {
-                        self.sync(ai);
-                    }
-                    if m.item("Remove Account…", "", true) {
-                        self.remove_ask = Some(ai);
-                    }
-                });
-                ui.add_space(2.0);
-                let folders: Vec<(String, String, Role, usize)> = self.caches[ai]
-                    .folders
-                    .iter()
-                    .filter(|k| k.folder.selectable() && !matches!(k.folder.role, Role::All | Role::Flagged))
-                    .map(|k| (k.folder.name.clone(), k.folder.shown(), k.folder.role, if matches!(k.folder.role, Role::Sent | Role::Trash | Role::Drafts) { 0 } else { k.unread() }))
-                    .collect();
-                if folders.is_empty() {
-                    let word = if self.syncing.get(ai).copied().unwrap_or(false) { "Bringing your folders down…" } else { "No folders yet." };
-                    ui.label(egui::RichText::new(word).small().color(v.weak_text_color()));
-                }
-                let sorting = self.sorting(ai);
-                let inbox_bulk = if sorting { self.sorted(ai).map(|s| s.inbox_unread).unwrap_or(0) } else { 0 };
-                for (name, shown, role, unread) in folders {
-                    let selected = ai == self.acct && name == self.folder && (self.view == sorting::View::Folder || self.searched.is_some());
-                    let unread = if role == Role::Inbox { unread.saturating_sub(inbox_bulk) } else { unread };
-                    if self.side_row(ui, role_icon(role), &shown, unread, selected).clicked() {
-                        self.acct = ai;
-                        self.folder = name.clone();
-                        self.view = sorting::View::Folder;
-                        self.query.clear();
-                        self.searched = None;
-                        self.select(None);
-                    }
-                    if role == Role::Inbox && sorting {
-                        self.sort_rows(ui, ai);
-                    }
-                }
-                ui.add_space(12.0);
-            }
-        });
-    }
-
     fn list(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let fname = match self.view {
-            sorting::View::Kind(rivet_mailbox::sort::Kind::Promotion) => "Promotions".to_string(),
-            sorting::View::Kind(_) => "Newsletters".to_string(),
+        let fname = match (self.combined, self.view) {
+            (Some(c), _) => c.label().to_string(),
+            (None, sorting::View::Kind(rivet_mailbox::sort::Kind::Promotion)) => "Promotions".to_string(),
+            (None, sorting::View::Kind(_)) => "Newsletters".to_string(),
             _ => self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.shown())).unwrap_or_else(|| "Inbox".into()),
         };
         let title = match &self.searched {
@@ -1728,6 +1840,7 @@ impl MailApp {
         let compact = self.s.compact;
         let pictures = self.s.sender_pictures;
         let row_h = if compact { 54.0 } else { 74.0 };
+        let dots: Vec<Option<Color32>> = self.accounts.iter().map(|a| self.combined.map(|_| side::account_color(&a.email))).collect();
         let n = self.convs.len();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, n, |ui, range| {
             for k in range {
@@ -1736,10 +1849,16 @@ impl MailApp {
                 let r = full.with_min_x(full.left() + 6.0);
                 let p = ui.painter_at(full.expand(4.0));
                 let sel = if many { picked.contains(&c.key) } else { selected == Some(c.key) };
+                // The box to pick the row with has one hit area, the picture's size, every frame,
+                // so hovering it never takes the row's hover away and a click on it never opens.
+                let radius = if compact { 15.0 } else { 17.0 };
+                let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
+                let b = ui.interact(Rect::from_center_size(box_at, Vec2::splat(2.0 * radius)), egui::Id::unique(("mail-pick", c.key)), Sense::click());
+                let hovered = resp.hovered() || b.hovered();
                 let ink = if sel {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
                 } else {
-                    if resp.hovered() {
+                    if hovered {
                         p.rect_filled(r, corner(retro, r_md()), rivet_look::list::hover_fill(&v, v.panel_fill));
                     }
                     v.text_color()
@@ -1748,19 +1867,16 @@ impl MailApp {
                 let mut left = r.left() + 12.0;
                 // A box to pick the row with: on its picture, else at its start, while the row is
                 // hovered or something is picked.
-                let show_box = picking || resp.hovered();
-                let radius = if compact { 15.0 } else { 17.0 };
-                let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
+                let show_box = picking || hovered;
+                if !pictures {
+                    left += 22.0;
+                }
+                if b.clicked() {
+                    boxed = Some((c.key, ui.input(|i| i.modifiers.shift)));
+                }
                 if show_box {
-                    let br = Rect::from_center_size(box_at, Vec2::splat(2.0 * radius));
-                    let b = ui.interact(br, egui::Id::unique(("mail-pick", c.key)), Sense::click()).on_hover_text(if picked.contains(&c.key) { "Deselect" } else { "Select" });
-                    bulk::paint_box(&p, box_at, picked.contains(&c.key), b.hovered(), &v);
-                    if b.clicked() {
-                        boxed = Some(c.key);
-                    }
-                    if !pictures {
-                        left += 22.0;
-                    }
+                    let tip = b.clone().on_hover_text(if picked.contains(&c.key) { "Deselect" } else { "Select" });
+                    bulk::paint_box(&p, box_at, picked.contains(&c.key), tip.hovered(), &v);
                 } else if pictures {
                     avatar(&p, &v, box_at, radius, &c.sender);
                 }
@@ -1770,11 +1886,18 @@ impl MailApp {
                 let date = when(c.latest);
                 let dg = p.layout_no_wrap(date.clone(), ui_font(12.0), weak);
                 p.galley(egui::pos2(r.right() - 8.0 - dg.size().x, r.top() + 9.0), dg.clone(), weak);
+                // In a combined view each conversation shows its account's dot.
+                let dot = if let Some(color) = dots.get(c.acct).copied().flatten() {
+                    side::paint_dot(&p, egui::pos2(r.right() - 16.0 - dg.size().x, r.top() + 9.0 + dg.size().y / 2.0), color);
+                    12.0
+                } else {
+                    0.0
+                };
                 let mut people = c.people.clone();
                 if c.items.len() > 1 {
                     people = format!("{people}  {}", c.items.len());
                 }
-                let width = r.right() - left - dg.size().x - 16.0;
+                let width = r.right() - left - dg.size().x - 16.0 - dot;
                 // Unread: sender and subject in the heaviest face; read: a medium sender, a regular subject.
                 let unread = c.unread > 0;
                 let strong = if unread { ink } else { ink.gamma_multiply(0.92) };
@@ -1799,18 +1922,20 @@ impl MailApp {
                 if resp.clicked() {
                     clicked = Some((key, ui.input(|i| i.modifiers)));
                 }
-                if resp.secondary_clicked() && !(many && picked.contains(&key)) {
-                    menu_for = Some(key);
+                for r in [&resp, &b] {
+                    if r.secondary_clicked() && !(many && picked.contains(&key)) {
+                        menu_for = Some(key);
+                    }
+                    rivet_menu::context(r, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
                 }
-                rivet_menu::context(&resp, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
             }
         });
         if let Some(k) = menu_for {
             self.clear_picks();
             self.select(Some(k));
         }
-        if let Some(k) = boxed {
-            self.pick_toggle(k);
+        if let Some((k, shift)) = boxed {
+            self.pick_box(k, shift);
         } else if let Some((k, mods)) = clicked {
             self.row_click(k, mods);
         }
@@ -2940,7 +3065,9 @@ mod tests {
             selected: None,
             open: None,
             query: String::new(),
+            find: false,
             searched: None,
+            combined: None,
             asked: String::new(),
             composer: None,
             quick: String::new(),
@@ -2971,6 +3098,40 @@ mod tests {
             view: sorting::View::Folder,
             sort: sorting::State::default(),
         }
+    }
+
+    #[test]
+    fn all_inboxes_merges_the_accounts_and_acts_in_each_ones_own() {
+        let mut app = sample_app();
+        crate::sample::crowd(&mut app.caches);
+        assert!(app.show_combined());
+        app.show_combined_view(folders::Combined::Inboxes);
+        app.refresh_convs();
+        let dates: Vec<i64> = app.convs.iter().map(|c| c.latest).collect();
+        assert!(dates.windows(2).all(|w| w[0] >= w[1]), "newest first");
+        assert!(app.convs.iter().any(|c| c.acct == 0) && app.convs.iter().any(|c| c.acct == 1));
+        // Opening a work conversation makes the work account the one replies and actions use.
+        let standup = app.convs.iter().find(|c| c.subject == "Standup moved to 9:30").map(|c| c.key);
+        app.select(standup);
+        assert_eq!((app.acct, app.folder.as_str()), (1, "INBOX"));
+        assert_eq!(app.me(app.acct).email, "rivet@work.example");
+        app.act(bulk::Change::Archive);
+        let work = &app.caches[1];
+        let inbox = work.by_role(Role::Inbox).unwrap();
+        assert!(work.folders[inbox].messages.iter().all(|m| m.subject != "Standup moved to 9:30"));
+        assert!(app.caches[0].folders.iter().flat_map(|k| &k.messages).all(|m| m.subject != "Standup moved to 9:30"));
+        assert!(app.caches[0].folders[0].messages.iter().any(|m| m.subject == "Re: Lunch on Friday?"), "the other account's inbox is left as it was");
+        assert_eq!(app.combined, Some(folders::Combined::Inboxes), "the view stays combined");
+        // A search there looks in every account, within the inboxes.
+        app.searched = Some(("budget".into(), vec![Vec::new(), app.caches[1].search("budget")]));
+        app.changed();
+        app.refresh_convs();
+        assert_eq!(app.convs.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), vec!["Lighthouse budget, second pass"]);
+        // With one account the section and the view go.
+        app.accounts.truncate(1);
+        app.caches.truncate(1);
+        app.refresh_convs();
+        assert_eq!(app.combined, None);
     }
 
     #[test]

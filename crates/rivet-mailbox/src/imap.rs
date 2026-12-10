@@ -253,16 +253,26 @@ pub struct Folder {
 }
 
 impl Folder {
-    /// Its name as a person reads it: the last part, decoded.
+    /// Its name as a person reads it: the last part, decoded, without spaces at either end.
     pub fn shown(&self) -> String {
         let name = codec::utf7_decode(&self.name);
         if self.role == Role::Inbox {
             return "Inbox".into();
         }
-        match self.delim {
-            Some(d) => name.rsplit(d).next().unwrap_or(&name).to_string(),
-            None => name,
+        let last = match self.delim {
+            Some(d) => name.rsplit(d).next().unwrap_or(&name),
+            None => &name,
+        };
+        match last.trim() {
+            "" => last.to_string(),
+            t => t.to_string(),
         }
+    }
+
+    /// The server marks it as its role's folder (special-use, RFC 6154), rather than its role
+    /// being guessed from the name. The inbox always is.
+    pub fn special_use(&self) -> bool {
+        self.role == Role::Inbox || (self.role != Role::Other && role_of("", &self.attrs) == self.role)
     }
 
     /// Whether messages can be in it.
@@ -664,6 +674,15 @@ mod tests {
         assert_eq!(copied("OK Done"), None);
         assert_eq!(role_of("INBOX", &[]), Role::Inbox);
         assert_eq!(role_of("[Gmail]/Sent Mail", &["\\hasnochildren".into(), "\\sent".into()]), Role::Sent);
+        let f = |name: &str, attrs: &[&str]| {
+            let attrs: Vec<String> = attrs.iter().map(|a| a.to_string()).collect();
+            Folder { name: name.into(), delim: Some('/'), role: role_of(name, &attrs), attrs }
+        };
+        assert!(f("[Gmail]/Sent Mail", &["\\sent"]).special_use());
+        assert!(!f("Sent", &[]).special_use());
+        assert!(!f("Projects", &[]).special_use());
+        assert_eq!(f(" Outcast", &[]).shown(), "Outcast");
+        assert_eq!(f("Clients/ Harbor Labs ", &[]).shown(), "Harbor Labs");
         assert_eq!(role_of("Deleted Items", &[]), Role::Trash);
         assert_eq!(role_of("INBOX.Junk", &[]), Role::Junk);
         let f = Folder { name: "Work/Entw&APw-rfe".into(), delim: Some('/'), attrs: vec![], role: Role::Other };
