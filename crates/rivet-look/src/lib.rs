@@ -21,6 +21,7 @@ pub mod highlight;
 pub mod ink;
 pub mod list;
 pub mod live;
+pub mod icon;
 pub mod icons;
 pub mod mdi;
 pub mod nerd;

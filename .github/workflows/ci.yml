@@ -63,6 +63,8 @@ jobs:
       # report-only list show their findings here; any other app fails on one.
       - name: check-app's rules find what they're for
         run: python3 utilities/lib/check-app-test.py
+      - name: Icons are on the grid
+        run: python3 utilities/lib/check-icons.py
 
       - name: Apps match the shared crates (check-app)
         run: python3 utilities/lib/check-app.py all

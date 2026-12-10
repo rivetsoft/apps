@@ -241,6 +241,33 @@ impl Glyph {
     }
 }
 
+impl Glyph {
+    /// The icon from Rivet's icon family that draws it (`crate::icon`). Glyphs without one are
+    /// still painted here until their group is drawn (plans/icons.md, phase 2).
+    pub fn family(self) -> Option<crate::icon::Icon> {
+        use crate::icon::Icon;
+        Some(match self {
+            Glyph::Back => Icon::Back,
+            Glyph::Forward => Icon::Forward,
+            Glyph::Close => Icon::Close,
+            Glyph::Add => Icon::Add,
+            Glyph::Menu => Icon::Menu,
+            Glyph::Find => Icon::Search,
+            Glyph::ZoomIn => Icon::ZoomIn,
+            Glyph::Open => Icon::Open,
+            Glyph::Save => Icon::Save,
+            Glyph::Trash => Icon::Trash,
+            Glyph::Settings => Icon::Settings,
+            Glyph::Play => Icon::Play,
+            Glyph::Pause => Icon::Pause,
+            Glyph::Picture => Icon::Picture,
+            Glyph::Music => Icon::Music,
+            Glyph::Calendar => Icon::Calendar,
+            _ => return None,
+        })
+    }
+}
+
 /// The usual size of a symbol on a button, in points.
 pub const SIZE: f32 = 16.0;
 
@@ -261,7 +288,16 @@ pub fn show(ui: &mut egui::Ui, g: Glyph, size: f32) -> egui::Response {
 
 /// Paint `g` in `color`, as big as fits in `r` (kept square, centered).
 pub fn paint(p: &Painter, r: Rect, g: Glyph, color: Color32) {
-    paint_weighted(p, r, g, color, weight(r.width().min(r.height())));
+    paint_active(p, r, g, color, false);
+}
+
+/// [`paint`] on an active item (a pressed or selected button), which the icon family marks with
+/// a stronger second tone.
+pub fn paint_active(p: &Painter, r: Rect, g: Glyph, color: Color32, active: bool) {
+    match g.family() {
+        Some(icon) => crate::icon::paint(p, r, icon, color, active),
+        None => paint_weighted(p, r, g, color, weight(r.width().min(r.height()))),
+    }
 }
 
 /// [`paint`] with a line weight of its own, for a surface drawn without the theme (a
