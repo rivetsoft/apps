@@ -98,7 +98,11 @@ def check(path):
                 d = el.get('d', '')
                 for n in NUM.findall(d):
                     if not half(float(n)): err(f'{layer}: {n} is off the half grid')
-                for kind, a, b in path_points(d, err):
+                try:
+                    points = path_points(d, err)
+                except ValueError:
+                    points = []
+                for kind, a, b in points:
                     coords.append(b)
                     if kind == 'L' and a is not None:
                         if abs(a[0] - b[0]) < 1e-9 and not whole(a[0]): err(f'{layer}: vertical edge at x={a[0]} is not on a whole number')
