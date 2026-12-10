@@ -344,6 +344,13 @@ impl MailApp {
                         ui.add_space(4.0);
                         hint(ui, "A conversation shows a message with its replies, your own from Sent included.");
                     });
+                    if self.accounts.len() >= 2 {
+                        section(ui, "Accounts", &mut |ui| {
+                            ui.checkbox(&mut self.s.combined, "Show All Inboxes above your accounts");
+                            ui.add_space(4.0);
+                            hint(ui, "Drafts, Sent and Spam are combined there too, and Mail opens on All Inboxes.");
+                        });
+                    }
                 }
                 Page::Writing => {
                     section(ui, "New messages", &mut |ui| {
@@ -473,6 +480,11 @@ impl MailApp {
         }
         if self.s.conversations != before.conversations {
             self.changed();
+        }
+        if !self.s.combined && self.combined.is_some() {
+            let ai = self.acct;
+            let name = self.caches.get(ai).and_then(|c| c.by_role(rivet_mailbox::imap::Role::Inbox).map(|i| c.folders[i].folder.name.clone())).unwrap_or_else(|| "INBOX".into());
+            self.open_folder(ai, name);
         }
         if self.s != before {
             self.s.save();

@@ -298,12 +298,32 @@ is caught up with behind it; signing in to Google and Microsoft in the browser r
 app passwords; changes applied here at once and taken to the server later; remote pictures held
 back by default, with the tracking pixels counted.
 
+## The folder list
+
+With two or more accounts, **All Accounts** comes first: All Inboxes, Newsletters, Promotions,
+Drafts, Sent and Spam, each merging that folder from every account, newest first, with a dot in
+the account's color on each conversation and beside each account's name. Mail opens on All
+Inboxes. What's done to a conversation there (reply, archive, move, delete, the bulk actions) is
+done in its own account, and a reply is written from it. A search there looks through the
+view's folders in every account; Select All Matching, which asks the server, works in one
+account's folders only. Preferences, Reading, turns the section off (`combined=false`).
+
+Each account's header folds it shut, with its unread mail beside it. Inside, the standard folders
+come first: Inbox, Newsletters, Promotions, Senders, Drafts, Sent, Archive, Spam and Trash. The
+folders sharing a role are one entry: the one the server marks for it (special-use, such as
+Gmail's [Gmail]/Sent Mail) opens, and the others (a plain Sent label, a second Drafts) are merged
+into it, their mail shown and acted on with its. Where new mail is kept for a role
+(`Cache::by_role`) is that marked folder too. Gmail's All Mail, Starred and Important are left
+out. The person's own folders are under **Folders**, a tree by the server's separator, in name
+order, shut at the start when there are more than eight; a shut group or folder shows the unread
+mail inside it. Names are shown without spaces at either end; nothing is renamed on the server.
+What's folded is kept in the settings file (`sidebar_shut`, `sidebar_open`).
+
 Left out, for now or for good:
 
 - **A web engine.** Geary draws mail in WebKitGTK and Aerion in a webview. Rivet has no GTK and no
   web engine, so mail's HTML is made into formatted text (below). Most mail reads well this way;
   heavily designed newsletters lose their layout but keep their words, links and pictures.
-- **Unified inbox.** Each account's folders stand alone. A combined inbox is a later step.
 - **A full rich-text editor.** The composer formats a little Markdown as it's typed (bold,
   italic, links, lists, quotes) rather than offering fonts, colors and tables.
 - **Plugins inside the app.** Rivet Shell's plugin (below) is the way in from outside.
@@ -519,8 +539,7 @@ Shell's Mail plugin.
 Later, roughly in order:
 
 1. Moving to any folder by dragging, and folder management.
-2. A unified inbox.
-3. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
-4. PGP, JMAP and Exchange (EWS) accounts.
-5. One window: `--open` and `--search` from the plugin open a new window even when one is
+2. Showing calendar invitations as events with Accept and Decline, through Rivet Calendar.
+3. PGP, JMAP and Exchange (EWS) accounts.
+4. One window: `--open` and `--search` from the plugin open a new window even when one is
    open, as Rivet FTP's plugin does.

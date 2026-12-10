@@ -307,8 +307,11 @@ impl Cache {
         self.folders.iter().position(|k| k.folder.name == name)
     }
 
+    /// The folder for a role: the one the server marks for it (special-use) before one whose
+    /// role is only guessed from its name, such as a plain Sent beside Gmail's Sent Mail.
     pub fn by_role(&self, role: Role) -> Option<usize> {
-        self.folders.iter().position(|k| k.folder.role == role)
+        let of_role = || self.folders.iter().enumerate().filter(|(_, k)| k.folder.role == role);
+        of_role().find(|(_, k)| k.folder.special_use()).or_else(|| of_role().next()).map(|(i, _)| i)
     }
 
     pub fn save_folders(&self) -> std::io::Result<()> {
@@ -603,6 +606,21 @@ mod tests {
         c.save_folder(0).unwrap();
         assert!(Cache::open_at(&dir).folders.is_empty() || std::fs::read_to_string(c.folder_dir("Sent").join("index")).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_roles_flagged_folder_comes_before_one_named_for_it() {
+        let kept = |name: &str, attrs: &[&str]| {
+            let attrs: Vec<String> = attrs.iter().map(|a| a.to_string()).collect();
+            Kept { folder: Folder { name: name.into(), delim: Some('/'), role: crate::imap::role_of(name, &attrs), attrs }, ..Default::default() }
+        };
+        let c = Cache { dir: PathBuf::new(), folders: vec![kept("INBOX", &[]), kept("Sent", &[]), kept("Drafts", &[]), kept("[Gmail]/Sent Mail", &["\\sent"]), kept("[Gmail]/Drafts", &["\\drafts"])] };
+        assert_eq!(c.by_role(Role::Sent), Some(3));
+        assert_eq!(c.by_role(Role::Drafts), Some(4));
+        assert_eq!(c.by_role(Role::Inbox), Some(0));
+        assert_eq!(c.by_role(Role::Trash), None);
+        let plain = Cache { dir: PathBuf::new(), folders: vec![kept("Sent", &[]), kept("Sent Items", &[])] };
+        assert_eq!(plain.by_role(Role::Sent), Some(0));
     }
 
     #[test]

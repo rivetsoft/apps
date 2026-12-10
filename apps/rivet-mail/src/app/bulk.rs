@@ -189,6 +189,9 @@ pub(super) struct Batch {
     pub failed: Vec<Job>,
     /// Started by Mail itself (`start_batch`).
     pub quiet: bool,
+    /// Batches started by one change are one group, undone together: a change to conversations
+    /// in several accounts makes a batch for each.
+    pub group: u64,
 }
 
 #[derive(Default)]
@@ -197,6 +200,8 @@ pub(super) struct State {
     pub matching: Option<Matching>,
     pub batches: Vec<Batch>,
     pub next: u64,
+    /// The group the next batches join, while one change starts several.
+    pub group: Option<u64>,
     /// Messages hidden while a change takes them away, by account id and folder.
     pub hidden: HashMap<(String, String), HashSet<u32>>,
     /// The Move To window is open.
@@ -304,12 +309,22 @@ impl MailApp {
 
     /// The open folder is the Junk folder.
     pub(super) fn in_junk(&self) -> bool {
+        if let Some(c) = self.combined {
+            return c == super::folders::Combined::Spam;
+        }
         self.caches.get(self.acct).and_then(|c| c.find(&self.folder).map(|i| c.folders[i].folder.role)) == Some(Role::Junk)
     }
 
     /// The folders a message can be moved to, by name and as shown.
+    /// In a combined view, the account the targets are in; none when they're in several.
     pub(super) fn move_folders(&self) -> Vec<(String, String)> {
-        let Some(c) = self.caches.get(self.acct) else { return Vec::new() };
+        let mut accts = self.targets().into_iter().map(|c| c.acct);
+        let ai = match (self.combined, accts.next()) {
+            (Some(_), Some(first)) if accts.all(|a| a == first) => first,
+            (Some(_), _) => return Vec::new(),
+            (None, _) => self.acct,
+        };
+        let Some(c) = self.caches.get(ai) else { return Vec::new() };
         c.folders.iter().filter(|k| k.folder.selectable() && !matches!(k.folder.role, Role::All | Role::Flagged | Role::Drafts)).map(|k| (k.folder.name.clone(), k.folder.shown())).collect()
     }
 
@@ -473,19 +488,35 @@ impl MailApp {
             }
         }
         let convs: Vec<Conv> = self.targets().into_iter().cloned().collect();
-        let plan = self.plan(&change, &convs);
-        let what = match self.bulk.matching.as_ref().filter(|m| m.on) {
-            Some(_) => count(bulk::total(&plan.jobs), "message"),
-            None => count(convs.len(), "conversation"),
-        };
-        self.run_plan(change, plan, what);
+        // In a combined view each account's conversations are changed in that account.
+        let mut accts: Vec<usize> = convs.iter().map(|c| c.acct).collect();
+        accts.dedup();
+        accts.sort_unstable();
+        accts.dedup();
+        if accts.len() > 1 {
+            self.bulk.group = Some(self.bulk.next);
+        }
+        let open = (self.acct, self.folder.clone(), self.view);
+        for ai in accts {
+            self.follow(ai);
+            let mine: Vec<Conv> = convs.iter().filter(|c| c.acct == ai).cloned().collect();
+            let plan = self.plan(&change, &mine);
+            let what = match self.bulk.matching.as_ref().filter(|m| m.on) {
+                Some(_) => count(bulk::total(&plan.jobs), "message"),
+                None => count(convs.len(), "conversation"),
+            };
+            self.run_plan(change.clone(), plan, what);
+        }
+        if self.bulk.group.take().is_some() {
+            (self.acct, self.folder, self.view) = open;
+        }
     }
 
     /// The batches a change to these conversations makes, with what's done here at once.
     pub(super) fn plan(&self, change: &Change, convs: &[Conv]) -> Plan {
         let Some(cache) = self.caches.get(self.acct) else { return Plan::default() };
         let homes = self.homes();
-        let hits: Option<HashSet<(usize, u32)>> = self.searched.as_ref().map(|(_, h)| h.iter().copied().collect());
+        let hits = self.hits_for(self.acct);
         let flag = matches!(change, Change::Read(_) | Change::Star(_));
         let mut by: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
         for c in convs {
@@ -590,7 +621,8 @@ impl MailApp {
         let removes = change.removes();
         // A quiet batch leaves the person's last change there to undo.
         self.bulk.batches.retain(|b| b.running || (quiet && !b.quiet));
-        self.bulk.batches.push(Batch { id, acct: acct.id, change, what, doing, done_word, missed_word, plan, total, stop, running: true, done: Vec::new(), failed: Vec::new(), quiet });
+        let group = self.bulk.group.unwrap_or(id);
+        self.bulk.batches.push(Batch { id, acct: acct.id, change, what, doing, done_word, missed_word, plan, total, stop, running: true, done: Vec::new(), failed: Vec::new(), quiet, group });
         if removes && !quiet {
             self.clear_picks();
             self.bulk.matching = None;
@@ -743,9 +775,19 @@ impl MailApp {
         }
     }
 
-    /// Undo the newest batch: shown as it was here at once, then taken back on the server.
+    /// Undo the newest change: its batches shown as they were here at once, then taken back on
+    /// the server.
     pub(super) fn undo_batch(&mut self) {
-        let Some(bi) = self.bulk.batches.iter().rposition(|b| !b.quiet) else { return };
+        let Some(newest) = self.bulk.batches.iter().rfind(|b| !b.quiet) else { return };
+        let group = newest.group;
+        let ids: Vec<u64> = self.bulk.batches.iter().filter(|b| !b.quiet && b.group == group).map(|b| b.id).collect();
+        for id in ids {
+            self.undo_one(id);
+        }
+    }
+
+    fn undo_one(&mut self, batch: u64) {
+        let Some(bi) = self.bulk.batches.iter().position(|b| b.id == batch) else { return };
         let (acct, hide, local, running, id, done) = {
             let b = &self.bulk.batches[bi];
             (b.acct.clone(), b.plan.hide.clone(), b.plan.local.clone(), b.running, b.id, b.done.clone())
@@ -797,11 +839,15 @@ impl MailApp {
     /// match on the server too.
     pub(super) fn matching_bar(&mut self, ui: &mut egui::Ui) {
         let Some((_, hits)) = self.searched.as_ref() else { return };
+        // Every match on the server is looked for in one account, never across a combined view.
+        if self.combined.is_some() {
+            return;
+        }
         let all_here = !self.convs.is_empty() && self.bulk.picks.keys.len() == self.convs.len();
         if !all_here {
             return;
         }
-        let here = hits.len();
+        let here = hits.iter().map(Vec::len).sum::<usize>();
         self.look_for_matching();
         let Some(m) = self.bulk.matching.as_ref() else { return };
         let (total, on) = (m.total(), m.on);
@@ -1072,7 +1118,7 @@ impl MailApp {
                 self.asked = q.trim().into();
                 self.bulk.focus_search = matches!(scene, "bulk-suggest" | "bulk-people");
                 let hits = self.caches[0].search(q);
-                self.searched = Some((q.trim().into(), hits.clone()));
+                self.searched = Some((q.trim().into(), vec![hits.clone()]));
                 self.changed();
                 self.refresh_convs();
                 if scene == "bulk-matching" {

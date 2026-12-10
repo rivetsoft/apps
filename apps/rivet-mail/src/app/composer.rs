@@ -418,7 +418,7 @@ impl MailApp {
     /// folder when it's there, else the folder the message is in.
     fn conv_of(&mut self, acct: usize, message_id: &str) -> Option<u64> {
         let fi = self.caches.get(acct)?.folders.iter().position(|k| k.messages.iter().any(|m| m.message_id == message_id))?;
-        let find = |app: &MailApp| app.convs.iter().find(|c| c.items.iter().any(|&(i, j)| app.caches[acct].folders[i].messages[j].message_id == message_id)).map(|c| c.key);
+        let find = |app: &MailApp| app.convs.iter().find(|c| c.acct == acct && c.items.iter().any(|&(i, j)| app.caches[acct].folders[i].messages[j].message_id == message_id)).map(|c| c.key);
         if self.acct != acct || self.caches[acct].find(&self.folder).is_none() {
             self.acct = acct;
             self.folder = self.caches[acct].folders[fi].folder.name.clone();

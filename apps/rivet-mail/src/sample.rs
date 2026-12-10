@@ -367,3 +367,90 @@ fn bulk_mail(me: &str) -> Vec<(Mail<'_>, String)> {
 pub fn root() -> PathBuf {
     std::env::temp_dir().join(format!("rivet-mail-sample-{}", std::process::id()))
 }
+
+/// Checks: two accounts with many folders, as people's grow. A Gmail account keeps its plain
+/// Drafts, Sent and Junk beside the folders the server marks for them, and a folder named with a
+/// space in front; a work account has about twenty folders of its own, some inside others, and
+/// mail in its inbox for All Inboxes.
+pub fn crowd(caches: &mut [Cache]) {
+    let folder = |name: &str, attrs: &[&str]| {
+        let attrs: Vec<String> = attrs.iter().map(|a| a.to_string()).collect();
+        Kept { folder: Folder { name: name.into(), delim: Some('/'), role: rivet_mailbox::imap::role_of(name, &attrs), attrs }, uidvalidity: 1, uidnext: 100, messages: Vec::new() }
+    };
+    let me = "Rivet <rivet@work.example>";
+    let mail = |from: &'static str, subject: &'static str, ago: i64, id: &'static str, body: &'static str, seen: bool| Mail { from, to: me, subject, ago, id, cc: "", reply_to: "", body, html: None, attach: None, seen, flagged: false };
+    if let Some(c) = caches.get_mut(0) {
+        for (name, attrs) in [
+            ("[Gmail]", &["\\noselect"][..]),
+            ("[Gmail]/All Mail", &["\\all"][..]),
+            ("[Gmail]/Drafts", &["\\drafts"][..]),
+            ("[Gmail]/Sent Mail", &["\\sent"][..]),
+            ("[Gmail]/Spam", &["\\junk"][..]),
+            ("[Gmail]/Starred", &["\\flagged"][..]),
+            ("[Gmail]/Important", &["\\important"][..]),
+            ("[Gmail]/Trash", &["\\trash"][..]),
+            (" Outcast", &[][..]),
+            ("Family", &[][..]),
+            ("Travel", &[][..]),
+            ("Taxes 2026", &[][..]),
+        ] {
+            c.folders.push(folder(name, attrs));
+        }
+        let i = c.folders.iter().position(|k| k.folder.name == "Family").unwrap_or(0);
+        let _ = c.put(i, 10, Vec::new(), &raw(&Mail { to: "Rivet <rivet@example.com>", ..mail("Lee Chen <lee@example.org>", "Photos from Sunday", 26, "crowd-family", "The good ones are in the shared album.", false) }));
+        for i in 0..c.folders.len() {
+            let _ = c.save_folder(i);
+        }
+        let _ = c.save_folders();
+    }
+    if let Some(c) = caches.get_mut(1) {
+        for (name, attrs) in [
+            ("Drafts", &["\\drafts"][..]),
+            ("Junk Email", &["\\junk"][..]),
+            ("Archive", &["\\archive"][..]),
+            ("Clients", &["\\noselect"][..]),
+            ("Clients/Acme", &[][..]),
+            ("Clients/Harbor Labs", &[][..]),
+            ("Clients/Northwind", &[][..]),
+            ("Clients/Tidewater", &[][..]),
+            ("Projects", &[][..]),
+            ("Projects/Lighthouse", &[][..]),
+            ("Projects/Ferry App", &[][..]),
+            ("Projects/Ferry App/Design", &[][..]),
+            ("Projects/Ferry App/Release", &[][..]),
+            ("Team", &[][..]),
+            ("Team/Standups", &[][..]),
+            ("Team/Hiring", &[][..]),
+            ("Team/Offsite", &[][..]),
+            ("Invoices", &[][..]),
+            ("Invoices/2025", &[][..]),
+            ("Invoices/2026", &[][..]),
+            ("Vendors", &[][..]),
+            ("Conferences", &[][..]),
+            ("Expenses", &[][..]),
+            ("Legal", &[][..]),
+        ] {
+            c.folders.push(folder(name, attrs));
+        }
+        let at = |c: &Cache, name: &str| c.folders.iter().position(|k| k.folder.name == name).unwrap_or(0);
+        let list = [
+            ("INBOX", mail("Marcus Bell <marcus@harborlabs.example>", "Ferry app: release notes for 2.4", 1, "work-release", "Draft notes are in the doc. Can you look before Friday?", false)),
+            ("INBOX", mail("Ada Moreno <ada@example.net>", "Standup moved to 9:30", 3, "work-standup", "Room 2B is taken at 9.", false)),
+            ("INBOX", mail("Priya Nair <priya@harborlabs.example>", "Lighthouse budget, second pass", 8, "work-budget", "I trimmed the travel line. Numbers attached tomorrow.", true)),
+            ("INBOX", mail("Facilities <facilities@work.example>", "Badge readers on the third floor", 30, "work-badges", "They're being replaced on Thursday afternoon.", true)),
+            ("Clients/Harbor Labs", mail("Marcus Bell <marcus@harborlabs.example>", "Invoice 2026-118", 12, "work-invoice", "Paid today, thanks.", false)),
+            ("Clients/Harbor Labs", mail("Marcus Bell <marcus@harborlabs.example>", "Kickoff dates", 50, "work-kickoff", "The 14th works for us.", false)),
+            ("Projects/Ferry App/Release", mail("Build Server <ci@work.example>", "Release 2.4 built", 2, "work-build", "All checks passed.", false)),
+            ("Team/Hiring", mail("Kim Park <kim@example.org>", "Two more candidates", 20, "work-hiring", "Both can come in next week.", false)),
+        ];
+        for (n, (name, m)) in list.iter().enumerate() {
+            let i = at(c, name);
+            let flags = if m.seen { vec!["\\Seen".to_string()] } else { Vec::new() };
+            let _ = c.put(i, 10 + n as u32, flags, &raw(m));
+        }
+        for i in 0..c.folders.len() {
+            let _ = c.save_folder(i);
+        }
+        let _ = c.save_folders();
+    }
+}

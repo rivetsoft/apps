@@ -134,6 +134,8 @@ fn main() -> ExitCode {
         // them into its search.
         // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
         // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
+        // RIVET_MAIL_FOLDERS=many gives both sample accounts many folders, duplicates of Drafts,
+        // Sent and Junk among them. Mail opens on All Inboxes in the main scene (and "combined").
         // RIVET_MAIL_CLICK=X,Y clicks there once the window has settled (a menu on the bar);
         // RIVET_MAIL_HOVER=X,Y holds the pointer there.
         rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot, None)));
