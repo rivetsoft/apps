@@ -157,6 +157,41 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
             Ok(Value::Array(out))
         }
         ["workspaces"] => Ok(workspaces(state)),
+        ["workspace-homes"] => Ok(workspace_homes(state)),
+        ["lid"] => {
+            let panels: Vec<Value> = state.outputs.iter().map(|o| o.name()).chain(state.off_outputs.iter().map(|o| o.name.clone())).filter(|n| crate::lid::is_panel(n)).map(|n| json!({"name": n, "on": state.output_named(&n).is_some()})).collect();
+            Ok(json!({"closed": state.lid_closed, "off_when_docked": state.config.lid_off_when_docked, "panels": panels}))
+        }
+        // Displays in memory plugged in and out, and the lid, for trying what they do: only
+        // with --headless, which has no real ones.
+        ["debug", rest @ ..] => {
+            let Some(crate::backend::Backend::Headless(mut h)) = state.backend.take() else {
+                return Err("debug works only in a headless Softcore (--headless)".into());
+            };
+            let done = match rest {
+                ["plug", name, size, about @ ..] => {
+                    let word = |i: usize, or: &str| about.get(i).map_or(or.to_string(), |s| s.to_string());
+                    match size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) {
+                        Some(wh) => h.plug(state, name, wh, [word(0, "Softcore"), word(1, "Memory"), word(2, "Unknown")]),
+                        None => Err(format!("{size:?} isn't WIDTHxHEIGHT")),
+                    }
+                }
+                ["unplug", name] => h.unplug(state, name),
+                ["lid", "closed"] => {
+                    state.backend = Some(crate::backend::Backend::Headless(h));
+                    state.set_lid(true);
+                    return Ok(Value::Null);
+                }
+                ["lid", "open"] => {
+                    state.backend = Some(crate::backend::Backend::Headless(h));
+                    state.set_lid(false);
+                    return Ok(Value::Null);
+                }
+                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, or lid closed|open".into()),
+            };
+            state.backend = Some(crate::backend::Backend::Headless(h));
+            done.map(|()| Value::Null)
+        }
         ["windows"] => Ok(windows(state)),
         ["overview-state"] => Ok(json!({"is_open": state.overview.on})),
         ["switcher"] => {
@@ -223,6 +258,29 @@ pub fn workspaces(state: &State) -> Value {
                 "active_window_id": ws.active_window(),
                 "scroll": if m.ws_vertical(ws, &state.layout.opts) { "vertical" } else { "horizontal" },
                 "layout": if m.ws_floats(ws, &state.layout.opts) { "floating" } else { "scrolling" },
+            }));
+        }
+    }
+    Value::Array(out)
+}
+
+/// Each workspace, the display it is on and the one it belongs on (by that display's make,
+/// model and serial number, or its connector's name), and whether that one is connected.
+pub fn workspace_homes(state: &State) -> Value {
+    let mut out = Vec::new();
+    for m in &state.layout.mons {
+        for (wi, ws) in m.wss.iter().enumerate() {
+            let home = state.layout.mons.iter().find(|h| !h.orphan && (h.ident == ws.home || h.name == ws.home));
+            out.push(json!({
+                "id": ws.id,
+                "idx": wi + 1,
+                "name": ws.name,
+                "output": m.name,
+                "output_identity": m.ident,
+                "home": ws.home,
+                "home_output": home.map(|h| h.name.clone()),
+                "at_home": home.is_some_and(|h| h.name == m.name),
+                "windows": ws.windows().collect::<Vec<_>>(),
             }));
         }
     }
@@ -360,7 +418,9 @@ pub fn client(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "-j" || a == "--json");
     let words: Vec<&String> = args.iter().filter(|a| *a != "-j" && *a != "--json").collect();
     if words.is_empty() {
-        eprintln!("softcore msg: say what to ask: outputs, workspaces, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version");
+        eprintln!(
+            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
+        );
         return 2;
     }
     let Some(path) = std::env::var_os("SOFTCORE_SOCKET") else {

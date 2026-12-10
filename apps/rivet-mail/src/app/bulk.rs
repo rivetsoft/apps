@@ -379,6 +379,16 @@ impl MailApp {
         self.after_pick(cursor);
     }
 
+    /// A click on a row's box: picks or lets go of it, and with Shift picks every row from
+    /// the last one picked.
+    pub(super) fn pick_box(&mut self, k: u64, shift: bool) {
+        if shift && !self.bulk.picks.keys.is_empty() {
+            self.pick_range(k);
+        } else {
+            self.pick_toggle(k);
+        }
+    }
+
     /// A click on a row, with the keys held.
     pub(super) fn row_click(&mut self, k: u64, mods: egui::Modifiers) {
         if mods.command {

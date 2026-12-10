@@ -1,0 +1,4 @@
+- **Mail opens with its menu bar**, under the toolbar, as Files does, and the toolbar's menu button is left out while it shows. It still hides while Rivet Shell's panel shows Mail's menus, and View, Menu Bar (Ctrl+M) turns it off, and Mail remembers that.
+- **Every action is in the menus, with its keys.** Message has New Message, Reply, Reply to All, Forward, Archive, Delete, Move To, Mark as Read, Mark as Unread, Star and Junk; File has Check for Mail (F5) and Accounts; Edit has Select All and Search (Ctrl+F).
+- **Ctrl+F goes to the search field, and F5 checks for mail.**
+- **Picking a conversation by its picture is steady.** The box that replaces the picture no longer flickers under the pointer, a click on it never opens the conversation, and Shift-clicking a box picks every conversation from the last one picked.
