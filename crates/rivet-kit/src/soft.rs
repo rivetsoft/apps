@@ -12,6 +12,8 @@ use eframe::epaint::{ClippedPrimitive, ImageData, Mesh, Primitive};
 #[derive(Default)]
 pub struct Textures {
     map: HashMap<TextureId, ColorImage>,
+    /// The textures sampled at their nearest texel when made smaller, as a GPU painter does.
+    nearest: std::collections::HashSet<TextureId>,
     to_free: Vec<TextureId>,
 }
 
@@ -20,6 +22,7 @@ impl Textures {
     pub fn update(&mut self, delta: &TexturesDelta) {
         for id in self.to_free.drain(..) {
             self.map.remove(&id);
+            self.nearest.remove(&id);
         }
         for (id, deltas) in &delta.set {
             for d in deltas {
@@ -27,6 +30,11 @@ impl Textures {
                 match d.pos {
                     None => {
                         self.map.insert(*id, (**img).clone());
+                        if d.options.minification == eframe::egui::TextureFilter::Nearest {
+                            self.nearest.insert(*id);
+                        } else {
+                            self.nearest.remove(id);
+                        }
                     }
                     Some([x, y]) => {
                         if let Some(t) = self.map.get_mut(id) {
@@ -72,7 +80,7 @@ pub fn draw(buf: &mut [u8], w: usize, h: usize, order: Order, prims: &[ClippedPr
         if clip.width() <= 0.0 || clip.height() <= 0.0 {
             continue;
         }
-        draw_mesh(buf, w, h, order, mesh, clip, textures.get(&mesh.texture_id), scale);
+        draw_mesh(buf, w, h, order, mesh, clip, textures.get(&mesh.texture_id).map(|t| (t, textures.nearest.contains(&mesh.texture_id))), scale);
     }
 }
 
@@ -125,7 +133,7 @@ impl Edge {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip: Rect, tex: Option<&ColorImage>, scale: f32) {
+fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip: Rect, tex: Option<(&ColorImage, bool)>, scale: f32) {
     let (ri, bi) = match order {
         Order::Rgba => (0, 2),
         Order::Bgra => (2, 0),
@@ -145,7 +153,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
         // egui draws plain shapes through its font texture too, all corners at one white texel:
         // a triangle whose corners share one spot of the texture has one texture colour, looked
         // up once here, so it can take the solid fast path below instead of sampling per pixel.
-        let texel = tex.filter(|_| v[0].uv == v[1].uv && v[1].uv == v[2].uv).map(|t| sample(t, v[0].uv.x, v[0].uv.y));
+        let texel = tex.filter(|_| v[0].uv == v[1].uv && v[1].uv == v[2].uv).map(|(t, near)| sample(t, v[0].uv.x, v[0].uv.y, near));
         let tex = if texel.is_some() { None } else { tex };
         let tint = |c: Color32| -> [f32; 4] {
             let s = texel.unwrap_or([255.0; 4]);
@@ -259,10 +267,10 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
                     }
                     col
                 };
-                if let Some(t) = tex {
+                if let Some((t, near)) = tex {
                     let u = v[0].uv.x * w0 + v[1].uv.x * w1 + v[2].uv.x * w2;
                     let vv = v[0].uv.y * w0 + v[1].uv.y * w1 + v[2].uv.y * w2;
-                    let s = sample(t, u, vv);
+                    let s = sample(t, u, vv, near);
                     for k in 0..4 {
                         col[k] = col[k] * s[k] / 255.0;
                     }
@@ -290,9 +298,14 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
     }
 }
 
-/// Bilinear texture lookup (clamped), premultiplied values 0–255.
-fn sample(t: &ColorImage, u: f32, v: f32) -> [f32; 4] {
+/// Bilinear texture lookup (clamped), premultiplied values 0–255; the nearest texel when `near`.
+fn sample(t: &ColorImage, u: f32, v: f32, near: bool) -> [f32; 4] {
     let (tw, th) = (t.size[0] as f32, t.size[1] as f32);
+    if near {
+        let (x, y) = (((u * tw) as usize).min(t.size[0] - 1), ((v * th) as usize).min(t.size[1] - 1));
+        let p = t.pixels[y * t.size[0] + x];
+        return [p.r() as f32, p.g() as f32, p.b() as f32, p.a() as f32];
+    }
     let x = (u * tw - 0.5).clamp(0.0, tw - 1.0);
     let y = (v * th - 0.5).clamp(0.0, th - 1.0);
     let (x0, y0) = (x.floor() as usize, y.floor() as usize);

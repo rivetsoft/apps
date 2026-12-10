@@ -179,7 +179,7 @@ impl<'a> Row<'a> {
                 p.image(t.id(), Rect::from_center_size(c, Vec2::splat(size)), uv, Color32::WHITE);
             }
             Lead::Symbol(t) => {
-                p.image(t.id(), Rect::from_center_size(c, Vec2::splat(16.0)), uv, ink.text);
+                crate::theme::paint_tex(p, t, Rect::from_center_size(c, Vec2::splat(16.0)), ink.text);
             }
             Lead::Avatar { name, color } => paint_avatar(p, &v, c, size / 2.0, name, color),
             Lead::Swatch(col) => {

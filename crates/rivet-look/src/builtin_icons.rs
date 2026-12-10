@@ -449,7 +449,7 @@ fn symbolic(key: &str) -> String {
         "s:clipboard" => r##"<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1.2" fill="#fff"/><path d="M9 12h6M9 16h4"/>"##,
         "s:default-apps" => r##"<rect x="4" y="4" width="7" height="7" rx="1.6" fill="#fff"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>"##,
         "s:plugin" => r##"<path d="M4.5 8h4a2.5 2.5 0 1 1 5 0h4v4a2.5 2.5 0 1 1 0 5v3.5h-13z"/>"##,
-        "s:softcore" => r##"<rect x="2.5" y="5" width="6.5" height="14" rx="1.6"/><rect x="11" y="5" width="7" height="14" rx="1.6" fill="#fff"/><path d="M20 5.5h.5a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H20"/>"##,
+        "s:softcore" => r##"<rect x="8" y="3" width="8" height="14" rx="1.6" fill="#fff"/><path d="M2 5h3v10H2M22 5h-3v10h3M2 21h20"/>"##,
         "s:contrast" => r##"<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="#fff"/>"##,
         "s:moon" => r##"<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>"##,
         "s:cup" => r##"<path d="M4.5 9.5h11V14a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M15.5 11h1.5a2.5 2.5 0 0 1 0 5h-1.5 M8 3.5v3M11.5 3.5v3"/>"##,

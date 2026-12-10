@@ -286,9 +286,9 @@ fn group_label(ui: &mut egui::Ui, name: &str) {
     ui.painter().text(Pos2::new(r.left() + 12.0, r.bottom() - 9.0), egui::Align2::LEFT_CENTER, name.to_uppercase(), ui_font(10.5), ui.visuals().weak_text_color().gamma_multiply(0.8));
 }
 
-/// One page in the sidebar: its symbol in the accent color (the text's on the chosen page),
-/// and its name. True when it's clicked. `quiet`: the symbol in the weak text color, for the
-/// row over the pages.
+/// One page in the sidebar: its symbol and its name in the text color, as an app's sidebar
+/// draws them. True when it's clicked. `quiet`: the symbol in the weak text color, for the row
+/// over the pages.
 fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, quiet: bool) -> bool {
     let v = ui.visuals().clone();
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::hover());
@@ -304,23 +304,12 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, qui
         }
         v.text_color()
     };
+    let tint = if quiet && !sel { v.weak_text_color() } else { fg };
     if let Some(t) = tab.icon {
-        let tint = if sel {
-            fg
-        } else if quiet {
-            v.weak_text_color()
-        } else {
-            v.selection.bg_fill
-        };
-        paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), tint);
+        let at = Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0));
+        crate::icon::paint_tone(ui.painter(), t.id(), at, tint, sel);
+        paint_tex(ui.painter(), t, at, tint);
     } else if let Some(g) = tab.glyph {
-        let tint = if sel {
-            fg
-        } else if quiet {
-            v.weak_text_color()
-        } else {
-            v.selection.bg_fill
-        };
         crate::glyphs::paint(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), g, tint);
     }
     ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, tab.label, ui_font(13.5), fg);

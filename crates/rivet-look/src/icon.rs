@@ -519,6 +519,8 @@ struct Drawn {
     shadow: Option<egui::TextureHandle>,
     /// Line and solid as one mask, for an icon handed out as a texture.
     both: Option<egui::TextureHandle>,
+    /// The icon drawn, so a texture handed out at one size is drawn again at the size it's shown.
+    icon: Option<Icon>,
 }
 
 /// An icon, its size in pixels, the screen's scale (its bits) and whether it's Retro.
@@ -546,9 +548,9 @@ fn drawn(ctx: &egui::Context, icon: Icon, px: u32) -> Drawn {
     let t = if retro { &RETRO } else { &MODERN };
     let m = masks(icon, px, scale, t);
     let style = if retro { "retro" } else { "modern" };
-    let load = |layer: &str, a: &[u8]| a.iter().any(|&v| v > 0).then(|| ctx.load_texture(format!("icon:{}:{px}:{scale}:{style}:{layer}", icon.name()), image(px, a), egui::TextureOptions::NEAREST));
+    let load = |layer: &str, a: &[u8]| a.iter().any(|&v| v > 0).then(|| ctx.load_texture(format!("icon:{}:{px}:{scale}:{style}:{layer}", icon.name()), image(px, a), egui::TextureOptions::LINEAR));
     let both: Vec<u8> = m.line.iter().zip(&m.solid).map(|(a, b)| (*a).max(*b)).collect();
-    let d = Drawn { line: load("line", &m.line), tone: load("tone", &m.tone), solid: load("solid", &m.solid), shadow: load("shadow", &m.shadow), both: load("both", &both) };
+    let d = Drawn { line: load("line", &m.line), tone: load("tone", &m.tone), solid: load("solid", &m.solid), shadow: load("shadow", &m.shadow), both: load("both", &both), icon: Some(icon) };
     if let Some(b) = &d.both {
         c.under.lock().unwrap().insert(b.id(), d.clone());
     }
@@ -572,19 +574,39 @@ pub fn tone_color(v: &egui::Visuals, color: Color32, active: bool) -> Color32 {
 /// Paint `icon` as big as fits in `r` (square, centered, on whole pixels), its line in `color`.
 /// `active`: it's on a selected or pressed item, which strengthens Modern's second tone.
 pub fn paint(p: &egui::Painter, r: Rect, icon: Icon, color: Color32, active: bool) {
-    let ctx = p.ctx();
-    let ppp = ctx.pixels_per_point();
-    let side = r.width().min(r.height());
-    let px = (side * ppp).round().max(1.0) as u32;
-    let size = px as f32 / ppp;
-    let min = r.center() - Vec2::splat(size / 2.0);
-    let min = Pos2::new((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
-    let rect = Rect::from_min_size(min, Vec2::splat(size));
-    let d = drawn(ctx, icon, px);
+    let (rect, px) = on_pixels(p.ctx(), r);
+    let d = drawn(p.ctx(), icon, px);
     paint_under(p, &d, rect, color, active);
     for t in [&d.solid, &d.line].into_iter().flatten() {
         p.image(t.id(), rect, UV, color);
     }
+}
+
+/// The square an icon fills in `r`, on whole pixels, and how many pixels across it is.
+fn on_pixels(ctx: &egui::Context, r: Rect) -> (Rect, u32) {
+    let ppp = ctx.pixels_per_point();
+    let px = (r.width().min(r.height()) * ppp).round().max(1.0) as u32;
+    let size = px as f32 / ppp;
+    let min = r.center() - Vec2::splat(size / 2.0);
+    let min = Pos2::new((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
+    (Rect::from_min_size(min, Vec2::splat(size)), px)
+}
+
+/// The icon a texture from [`texture`] draws, if it's one.
+fn handed(ctx: &egui::Context, tex: egui::TextureId) -> Option<Icon> {
+    cache(ctx).under.lock().unwrap().get(&tex).and_then(|d| d.icon)
+}
+
+/// Paint a texture from [`texture`] into `r` drawn again for the pixels it covers there, so a
+/// texture made at another size or scale keeps whole, crisp lines. False, painting nothing, for
+/// any other texture.
+pub fn paint_texture(p: &egui::Painter, tex: egui::TextureId, r: Rect, color: Color32) -> bool {
+    let Some(icon) = handed(p.ctx(), tex) else { return false };
+    let (rect, px) = on_pixels(p.ctx(), r);
+    if let Some(t) = drawn(p.ctx(), icon, px).both {
+        p.image(t.id(), rect, UV, color);
+    }
+    true
 }
 
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
@@ -622,9 +644,9 @@ pub fn texture(ctx: &egui::Context, icon: Icon, px: u32) -> Option<egui::Texture
 /// Paint what goes under a texture from [`texture`] into `r`, before the texture: its second
 /// tone, and Retro's shadow at small sizes. Nothing for any other texture.
 pub fn paint_tone(p: &egui::Painter, tex: egui::TextureId, r: Rect, color: Color32, active: bool) {
-    let under = cache(p.ctx()).under.lock().unwrap().get(&tex).cloned();
-    if let Some(d) = under {
-        paint_under(p, &d, r, color, active);
+    if let Some(icon) = handed(p.ctx(), tex) {
+        let (rect, px) = on_pixels(p.ctx(), r);
+        paint_under(p, &drawn(p.ctx(), icon, px), rect, color, active);
     }
 }
 
