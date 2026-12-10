@@ -15,7 +15,10 @@ and names the crate behind each part of an app's window.
 - [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
-- [Making a new app](new-app.md): `rivet-dev new`, `rivet-dev check-app` and the rivet-app skill
+- [The rivet command](cli.md): `rivet new`, `dev`, `check`, `shot`, `bundle` and `release`
+- [Making a new app](new-app.md): `rivet new`, `rivet check` and the rivet-app skill
+- [Components](components.md): every shared part, drawn, with the call that draws it
+- [Icons](icons.md): every icon by name, with the call that draws it
 
 ## Rivet Shell (alpha)
 

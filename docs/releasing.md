@@ -6,8 +6,8 @@ Softcore, the compositor, is released from here too, with a few differences: see
 [Softcore](#softcore) below.
 
 The commands below are the `rivet` command's ([cli.md](cli.md)): install it with `cargo install
---locked --path apps/rivet-cli`. Each one runs the same script `utilities/rivet-dev` does, so
-`utilities/rivet-dev bump notes` and the rest still work. Each app's names, channel and tags are in
+--locked --path apps/rivet-cli`. Each one runs the same script `utilities/rivet-dev`, its old
+name, does, so `utilities/rivet-dev bump notes` and the rest still work. Each app's names, channel and tags are in
 the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a release here is in
 `rivet.toml` (`rivet release targets` lists it).
 

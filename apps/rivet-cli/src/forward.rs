@@ -38,6 +38,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("shell-screenshots", "Rivet Shell's picture over a wallpaper"),
     ("ftp-screenshots", "Rivet FTP's pictures"),
     ("edit-screenshots", "Rivet Edit's pictures"),
+    ("doc-pictures", "The anatomy pictures and the component gallery in docs/"),
     ("app-screenshots", "Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail, Bookmarks and Recap's pictures"),
     ("cinema-screenshots", "Rivet Cinema's pictures"),
     ("flatpak-sources", "Add new crates from Cargo.lock to the Flatpak's offline list"),

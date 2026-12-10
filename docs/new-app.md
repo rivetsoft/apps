@@ -9,12 +9,21 @@ share this way, and what each crate is for, is in [the ecosystem](ecosystem.md) 
 Three tools keep a new app on that path. They're written so that a model with little context
 (or a person new to the code) can follow them and still get it right.
 
-## 1. The generator: `rivet-dev new`
+They're `rivet` commands ([cli.md](cli.md)). Install it once from the repository's top folder:
 
 ```sh
-utilities/rivet-dev new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
-cargo build -p rivet-stopwatch
-utilities/rivet-dev app-shot stopwatch /tmp/stopwatch.png
+cargo install --locked --path apps/rivet-cli     # ~/.cargo/bin/rivet
+```
+
+`utilities/rivet-dev` is its old name. Every command below works there too (`utilities/rivet-dev
+new`, `check-app`, `app-shot`), and `rivet` runs the same scripts.
+
+## 1. The generator: `rivet new`
+
+```sh
+rivet new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
+rivet dev stopwatch                       # build it and open the window
+rivet shot stopwatch /tmp/stopwatch.png   # draw it with its sample data
 ```
 
 It makes `apps/rivet-stopwatch` from the template in `utilities/lib/new-app/`: a window that
@@ -38,17 +47,18 @@ builds, passes clippy and `check-app`, and renders with a sample scene. It has:
 It also lists the app where every app is listed: `ALL_APPS` and `app_select` in
 `utilities/lib/apps.sh` (with `HOLD=1`, so it can't be released by accident), Rivet Manager's
 catalog (held), the map in `AGENTS.md` and the list at the top of `Cargo.toml`.
-`utilities/rivet-dev new NAME --remove` takes all of it out again. Releasing it later follows
+`rivet new NAME --remove` takes all of it out again. Releasing it later follows
 [Releasing](releasing.md#adding-a-new-app-to-the-releases).
 
-## 2. The check: `rivet-dev check-app`
+## 2. The check: `rivet check`
 
 ```sh
-utilities/rivet-dev check-app stopwatch     # one app
-utilities/rivet-dev check-app all           # every app, as CI runs it
+rivet check stopwatch     # one app
+rivet check all           # every app, as CI runs it
 ```
 
-It reads an app's code and files and lists what drifts from the crates and from Rivet's words,
+It checks the app's `[package.metadata.rivet]`, then runs `check-app`, which reads an app's code
+and files and lists what drifts from the crates and from Rivet's words,
 one line each (`FILE:LINE: RULE: what`), then the fix for each rule:
 
 | Rule | Finds |
@@ -80,7 +90,11 @@ result is not a review. Look at the render.
 
 [`SKILL.md`](../.claude/skills/rivet-app/SKILL.md) is the step-by-step: generate, build and
 render before changing anything, fill in the data, page, sidebar, toolbar, menus and settings in
-that order, run `check-app`, render and compare with the reference pictures
+that order, run `rivet check`, render and compare with the reference pictures
 (`docs/screenshots/rivet-calendar-wide.png`, `readme-notes-modern.png`, `readme-files-modern.png`).
 Its "use this, not that" table names the crate function for each common piece. AI assistants load
 it when they start an app; it reads as well for people.
+
+To see what a piece looks like before using it, [Components](components.md) shows each shared part
+in light and dark with the call that draws it, and [the anatomy](ecosystem.md#anatomy-of-a-rivet-app-window)
+numbers every part of a window.

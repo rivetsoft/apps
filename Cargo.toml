@@ -24,7 +24,7 @@
 # `-p rivet-notes` for the others, or `--workspace` for everything.
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "apps/softcore/crates/*"]
+members = ["crates/*", "apps/*", "apps/softcore/crates/*", "utilities/gallery"]
 default-members = ["apps/rivet-files"]
 
 # Debug builds run close to release speed and still rebuild as fast: our own crates at

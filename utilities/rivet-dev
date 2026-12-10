@@ -112,6 +112,8 @@ Docs and checks
                                    in the colors matugen makes from it (needs matugen)
   ftp-screenshots                  Regenerate Rivet FTP's screenshots (demo server, no network)
   edit-screenshots                 Regenerate Rivet Edit's screenshots (demo project)
+  doc-pictures [--only NAME]       Draw the anatomy pictures and the component gallery in docs/
+                                   from the shared crates, light, dark and Retro
   app-screenshots                  Regenerate Snip, Vice, Calendar, Color, Long Shot, Fetch and Reader' pictures
   cinema-screenshots                 Regenerate Rivet Cinema's pictures (sample media it makes)
   flatpak-sources                  Add new crates from Cargo.lock to the Flatpak's offline list
@@ -178,6 +180,7 @@ case "$cmd" in
     edit-bench)    cd "$HERE/.." && exec cargo test --release -p rivet-edit edit_bench -- --ignored --nocapture ;;
     qa)            exec sh "$LIB/qa.sh" "$@" ;;
     app-shot)      exec sh "$LIB/app-shot.sh" "$@" ;;
+    doc-pictures)  exec sh "$LIB/doc-pictures.sh" "$@" ;;
     new)           exec python3 "$LIB/new-app.py" "$@" ;;
     check-app)     exec python3 "$LIB/check-app.py" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
