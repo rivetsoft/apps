@@ -298,3 +298,51 @@ split-vertical	terminal	Split Right
 broadcast	terminal	Type in Every Pane		dense,fine
 scrollback	terminal	Scrollback		fine
 profile	terminal	Profile		fine
+source	code	Source File	text-x-script	fine
+branch	code	Branch
+commit	code	Commit
+merge-branch	code	Merge
+pull-request	code	Pull Request
+diff	code	Changes		dense,fine
+git	code	Git
+bug	code	Bug
+run	code	Run	system-run	fine
+debug	code	Debug
+build	code	Build		fine
+test	code	Test
+format	code	Format	format-justify-fill	dense,fine
+symbol	code	Symbol
+function	code	Function
+variable	code	Variable		fine
+class	code	Class
+problems	code	Problems		dense
+outline-view	code	Outline		fine
+minimap	code	Minimap		dense,fine
+context	code	Context		fine
+transfer	transfer	Transfers		fine
+upload-file	transfer	Upload	document-send	fine
+download-file	transfer	Download File		fine
+sync	transfer	Sync	emblem-synchronizing
+sync-error	transfer	Sync Problem		fine
+sync-paused	transfer	Sync Paused		dense,fine
+conflict	transfer	Conflict		fine
+queue-transfer	transfer	Waiting to Transfer		fine
+server	transfer	Server	network-server	fine
+ftp	transfer	FTP	folder-remote	fine
+sftp	transfer	SFTP
+connect	transfer	Connect	network-connect
+disconnect	transfer	Disconnect	network-disconnect	fine
+bandwidth	transfer	Speed Limit
+account	accounts	Account	avatar-default	fine
+account-add	accounts	Add Account
+sign-in	accounts	Sign In
+sign-out	accounts	Sign Out		fine
+cloud	accounts	Rivet Cloud
+cloud-off	accounts	Offline
+cloud-sync	accounts	Syncing		dense,fine
+cloud-upload	accounts	Upload to the Cloud		fine
+cloud-done	accounts	Synced		fine
+devices	accounts	Devices		fine
+pair-device	accounts	Pair a Device		fine
+share	accounts	Share	emblem-shared,send-to	fine
+shared	accounts	Shared
