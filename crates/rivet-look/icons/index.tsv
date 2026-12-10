@@ -346,3 +346,43 @@ devices	accounts	Devices		fine
 pair-device	accounts	Pair a Device		fine
 share	accounts	Share	emblem-shared,send-to	fine
 shared	accounts	Shared
+rivet	ai	Rivet		fine
+rivets	ai	Rivets		dense,fine
+chat	ai	Chat	s:chat
+room	ai	Room
+side-conversation	ai	Side Conversation		fine
+memory-ai	ai	Memory	s:memory	fine
+routines	ai	Routines	s:routines	dense,fine
+task-board	ai	Task Board
+spark	ai	Spark		fine
+tool	ai	Tool	applications-utilities
+integration	ai	Integration
+rivet-computer	ai	Rivet's Computer		fine
+screen-view	ai	Watch the Screen
+take-over	ai	Take Over
+usage	ai	Usage	s:gauge
+transcribe	ai	Transcribe		dense,fine
+summarize	ai	Summarize		dense,fine
+lock-open	security	Unlocked	changes-allow
+key	security	Key	dialog-password
+password	security	Password		dense,fine
+shield	security	Protected	security-high
+shield-check	security	Verified		fine
+fingerprint	security	Fingerprint		fine
+secret	security	Secret		fine
+certificate	security	Certificate		fine
+privacy	security	Privacy
+tracker-blocked	security	Trackers Blocked
+permissions-ask	security	Ask First		fine
+ok	status	Done	emblem-ok	fine
+warning	status	Warning	dialog-warning	fine
+error	status	Error	dialog-error	fine
+busy	status	Working	process-working
+offline	status	Offline	network-offline	fine
+blocked	status	Blocked	action-unavailable	fine
+new-badge	status	New
+update-available	status	Update Available	software-update-available	fine
+installing	status	Installing		dense,fine
+installed	status	Installed		fine
+pending	status	Pending
+paused	status	Paused	media-playback-paused	fine
