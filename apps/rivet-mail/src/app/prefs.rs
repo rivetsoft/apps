@@ -79,6 +79,9 @@ impl Page {
 /// The keys, for the Keyboard page. Keep it in step with `keys`, the menus and the toolbar.
 const KEYS: &[(&str, &str)] = &[
     ("Write a message", "Ctrl+N"),
+    ("Check for mail", "F5"),
+    ("Search", "Ctrl+F"),
+    ("Select all", "Ctrl+A"),
     ("Reply", "Ctrl+R"),
     ("Reply to all", "Ctrl+Shift+R"),
     ("Forward", "Ctrl+L"),

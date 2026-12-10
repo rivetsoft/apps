@@ -176,6 +176,8 @@ pub struct MailApp {
     selected: Option<u64>,
     open: Option<OpenConv>,
     query: String,
+    /// The search field takes the keyboard on the next frame (Ctrl+F, Edit ▸ Search).
+    find: bool,
     searched: Option<(String, Vec<(usize, u32)>)>,
     asked: String,
     composer: Option<Composer>,
@@ -386,6 +388,7 @@ impl MailApp {
             selected: None,
             open: None,
             query: String::new(),
+            find: false,
             searched: None,
             asked: String::new(),
             composer: None,
@@ -1202,6 +1205,12 @@ impl MailApp {
         if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
             self.compose(Draft { from: self.me(self.acct), ..Default::default() }, Writing::New);
         }
+        if cmd && !shift && pressed(egui::Key::F) {
+            self.find = true;
+        }
+        if pressed(egui::Key::F5) {
+            self.sync_all();
+        }
         if self.open.is_some() && !typing {
             if cmd && pressed(egui::Key::R) {
                 self.reply_to(None, shift);
@@ -1306,6 +1315,17 @@ impl eframe::App for MailApp {
         self.move_window(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
+        }
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(shot) = &self.shot {
+            rivet_kit::scripted_click("RIVET_MAIL", shot.frames(), raw);
+            if shot.frames() >= 30
+                && let Some((x, y)) = std::env::var("RIVET_MAIL_HOVER").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?))))
+            {
+                raw.events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+            }
         }
     }
 
@@ -1431,7 +1451,7 @@ impl MailApp {
         let enabled = !self.accounts.is_empty();
         let tex = self.icon(ui.ctx(), "edit-find-symbolic");
         let hits = if enabled { self.search_suggestions() } else { Vec::new() };
-        let out = rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail, or from: is:unread…").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).results(!hits.is_empty(), false).focus(self.bulk.focus_search).show(ui);
+        let out = rivet_look::search::SearchBox::new(&mut self.query, "mail-search", "Search mail, or from: is:unread…").width(SEARCH_WIDTH + 8.0).icon(tex.as_ref()).enabled(enabled).results(!hits.is_empty(), false).focus(self.bulk.focus_search || std::mem::take(&mut self.find)).show(ui);
         self.suggest_popup(&out, &hits);
     }
 
@@ -1547,17 +1567,20 @@ impl MailApp {
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let some = !self.accounts.is_empty();
         let reading = self.reading();
+        let one = reading && !self.many();
+        let state = self.target_state();
         m.menu("File", |m| {
             if m.item("New Message", "Ctrl+N", some) {
                 let d = Draft { from: self.me(self.acct), ..Default::default() };
                 self.compose(d, Writing::New);
             }
-            if m.item("Check for Mail", "", some) {
-                for i in 0..self.accounts.len() {
-                    self.sync(i);
-                }
+            if m.item("Check for Mail", "F5", some) {
+                self.sync_all();
             }
             m.separator();
+            if m.item("Accounts…", "", true) {
+                self.open_prefs(Page::Accounts);
+            }
             if m.item("Add Account…", "", true) {
                 self.setup = Some(Setup::new());
             }
@@ -1570,6 +1593,13 @@ impl MailApp {
             }
         });
         m.menu("Edit", |m| {
+            if m.item("Select All", "Ctrl+A", !self.convs.is_empty()) {
+                self.pick_all();
+            }
+            if m.item("Search", "Ctrl+F", some) {
+                self.find = true;
+            }
+            m.separator();
             if m.item("Preferences", "Ctrl+,", true) {
                 self.open_prefs(Page::Accounts);
             }
@@ -1584,14 +1614,57 @@ impl MailApp {
             }
         });
         m.menu("Message", |m| {
-            if m.item("Reply", "Ctrl+R", reading) {
+            if m.item("New Message", "Ctrl+N", some) {
+                let d = Draft { from: self.me(self.acct), ..Default::default() };
+                self.compose(d, Writing::New);
+            }
+            if m.item("Reply", "Ctrl+R", one) {
                 self.reply_to(None, false);
             }
-            if m.item("Reply to All", "Ctrl+Shift+R", reading) {
+            if m.item("Reply to All", "Ctrl+Shift+R", one) {
                 self.reply_to(None, true);
             }
-            if m.item("Forward", "Ctrl+L", reading) {
+            if m.item("Forward", "Ctrl+L", one) {
                 self.forward_msg(None);
+            }
+            m.separator();
+            let any = state.is_some();
+            if m.item("Archive", "E", any) {
+                self.act(bulk::Change::Archive);
+            }
+            if m.item("Delete", "#", any) {
+                self.act(bulk::Change::Delete);
+            }
+            let folders = if any { self.move_folders() } else { Vec::new() };
+            if folders.is_empty() {
+                m.item("Move To", "V", false);
+            } else {
+                m.menu("Move To", |m| {
+                    for (name, shown) in &folders {
+                        if m.item(shown, "", true) {
+                            self.act(bulk::Change::Move(name.clone()));
+                        }
+                    }
+                    m.separator();
+                    if m.item("Choose Folder…", "V", true) {
+                        self.bulk.moving = true;
+                    }
+                });
+            }
+            m.separator();
+            let starred = state.is_some_and(|(_, s)| s);
+            if m.item("Mark as Read", "Shift+I", any) {
+                self.act(bulk::Change::Read(true));
+            }
+            if m.item("Mark as Unread", "Shift+U", any) {
+                self.act(bulk::Change::Read(false));
+            }
+            if m.item(if starred { "Unstar" } else { "Star" }, "S", any) {
+                self.act(bulk::Change::Star(!starred));
+            }
+            let junk = self.in_junk();
+            if m.item(if junk { "Not Junk" } else { "Junk" }, "!", any) {
+                self.act(bulk::Change::Junk(!junk));
             }
         });
         m.menu("Help", |m| {
@@ -1604,8 +1677,15 @@ impl MailApp {
         });
     }
 
+    fn sync_all(&mut self) {
+        for i in 0..self.accounts.len() {
+            self.sync(i);
+        }
+    }
+
     fn toggle_menubar(&mut self) {
         self.s.show_menubar = !self.s.show_menubar;
+        self.s.menubar_chosen = true;
         self.s.save();
     }
 
@@ -1736,10 +1816,16 @@ impl MailApp {
                 let r = full.with_min_x(full.left() + 6.0);
                 let p = ui.painter_at(full.expand(4.0));
                 let sel = if many { picked.contains(&c.key) } else { selected == Some(c.key) };
+                // The box to pick the row with has one hit area, the picture's size, every frame,
+                // so hovering it never takes the row's hover away and a click on it never opens.
+                let radius = if compact { 15.0 } else { 17.0 };
+                let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
+                let b = ui.interact(Rect::from_center_size(box_at, Vec2::splat(2.0 * radius)), egui::Id::unique(("mail-pick", c.key)), Sense::click());
+                let hovered = resp.hovered() || b.hovered();
                 let ink = if sel {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
                 } else {
-                    if resp.hovered() {
+                    if hovered {
                         p.rect_filled(r, corner(retro, r_md()), rivet_look::list::hover_fill(&v, v.panel_fill));
                     }
                     v.text_color()
@@ -1748,19 +1834,16 @@ impl MailApp {
                 let mut left = r.left() + 12.0;
                 // A box to pick the row with: on its picture, else at its start, while the row is
                 // hovered or something is picked.
-                let show_box = picking || resp.hovered();
-                let radius = if compact { 15.0 } else { 17.0 };
-                let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
+                let show_box = picking || hovered;
+                if !pictures {
+                    left += 22.0;
+                }
+                if b.clicked() {
+                    boxed = Some((c.key, ui.input(|i| i.modifiers.shift)));
+                }
                 if show_box {
-                    let br = Rect::from_center_size(box_at, Vec2::splat(2.0 * radius));
-                    let b = ui.interact(br, egui::Id::unique(("mail-pick", c.key)), Sense::click()).on_hover_text(if picked.contains(&c.key) { "Deselect" } else { "Select" });
-                    bulk::paint_box(&p, box_at, picked.contains(&c.key), b.hovered(), &v);
-                    if b.clicked() {
-                        boxed = Some(c.key);
-                    }
-                    if !pictures {
-                        left += 22.0;
-                    }
+                    let tip = b.clone().on_hover_text(if picked.contains(&c.key) { "Deselect" } else { "Select" });
+                    bulk::paint_box(&p, box_at, picked.contains(&c.key), tip.hovered(), &v);
                 } else if pictures {
                     avatar(&p, &v, box_at, radius, &c.sender);
                 }
@@ -1799,18 +1882,20 @@ impl MailApp {
                 if resp.clicked() {
                     clicked = Some((key, ui.input(|i| i.modifiers)));
                 }
-                if resp.secondary_clicked() && !(many && picked.contains(&key)) {
-                    menu_for = Some(key);
+                for r in [&resp, &b] {
+                    if r.secondary_clicked() && !(many && picked.contains(&key)) {
+                        menu_for = Some(key);
+                    }
+                    rivet_menu::context(r, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
                 }
-                rivet_menu::context(&resp, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
             }
         });
         if let Some(k) = menu_for {
             self.clear_picks();
             self.select(Some(k));
         }
-        if let Some(k) = boxed {
-            self.pick_toggle(k);
+        if let Some((k, shift)) = boxed {
+            self.pick_box(k, shift);
         } else if let Some((k, mods)) = clicked {
             self.row_click(k, mods);
         }
@@ -2940,6 +3025,7 @@ mod tests {
             selected: None,
             open: None,
             query: String::new(),
+            find: false,
             searched: None,
             asked: String::new(),
             composer: None,

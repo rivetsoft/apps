@@ -18,6 +18,9 @@ pub struct Settings {
     pub look: Appearance,
     /// The menu bar above the toolbar, in place of the toolbar's menu button.
     pub show_menubar: bool,
+    /// The person turned the menu bar on or off. Mail saved `show_menubar=false` on every quit
+    /// while the bar was off by default, so the key counts only beside `menubar_chosen=true`.
+    pub menubar_chosen: bool,
     /// A notification for new mail in an inbox.
     pub notify: bool,
     /// How often to check for new mail when the server can't say (minutes).
@@ -134,7 +137,8 @@ impl Settings {
         };
         Settings {
             look,
-            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
+            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY).filter(|_| f.get("menubar_chosen") == Some("true")), PROGRAM),
+            menubar_chosen: f.get("menubar_chosen") == Some("true"),
             notify: f.flag("notify", true),
             check_minutes: f.value("check_minutes", 10u32).clamp(1, 240),
             first_sync: f.value("first_sync", 500usize).clamp(50, 100_000),
@@ -159,6 +163,7 @@ impl Settings {
     fn store(&self, f: &mut rivet_xdg::settings::Settings) {
         self.look.store(f);
         f.set(rivet_menu::bar::KEY, self.show_menubar);
+        f.set("menubar_chosen", self.menubar_chosen);
         f.set("notify", self.notify);
         f.set("check_minutes", self.check_minutes);
         f.set("first_sync", self.first_sync);
@@ -341,7 +346,8 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             look: Appearance { style: Some(rivet_look::style::Style::Retro), mode: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0 },
-            show_menubar: true,
+            show_menubar: false,
+            menubar_chosen: true,
             notify: false,
             check_minutes: 5,
             first_sync: 200,
@@ -375,7 +381,9 @@ mod tests {
         let s = Settings::parse(old);
         assert_eq!((s.look.mode, s.look.accent, s.look.follow_desktop_colors, s.look.text_size), (Mode::Light, [0x11, 0x22, 0x33], false, 13.5));
         assert_eq!(s.look.style, Some(rivet_look::style::Style::Retro));
-        assert!(!s.notify && s.compact && s.reply_window && !s.show_menubar);
+        assert!(!s.notify && s.compact && s.reply_window && s.show_menubar);
+        assert!(Settings::parse("show_menubar=false\n").show_menubar);
+        assert!(!Settings::parse("show_menubar=false\nmenubar_chosen=true\n").show_menubar);
         assert_eq!(s.check_minutes, 15);
         let mut f = rivet_xdg::settings::Settings::parse(old);
         s.store(&mut f);

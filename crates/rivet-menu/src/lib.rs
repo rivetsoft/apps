@@ -160,13 +160,13 @@ impl Placement {
 }
 
 /// The menu bar switch every app with menus reads from its settings file. The bar is on by
-/// default only in the apps people use with it (Files, Edit, Notes and FTP); every other app
+/// default only in the apps people use with it (Files, Edit, Notes, FTP and Mail); every other app
 /// opens with its hamburger, and a person can turn the bar on in any of them.
 pub mod bar {
     /// The settings key: `show_menubar=true` or `false`.
     pub const KEY: &str = "show_menubar";
     /// The programs whose bar is on when the key isn't set (Files is the `rivet-files` program).
-    pub const ON_BY_DEFAULT: &[&str] = &["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp"];
+    pub const ON_BY_DEFAULT: &[&str] = &["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp", "rivet-mail"];
     /// The shortcut that shows and hides the bar.
     pub const SHORTCUT: &str = "Ctrl+M";
 
@@ -484,13 +484,13 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_on_by_default_in_four_apps() {
-        for p in ["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp"] {
+    fn the_bar_is_on_by_default_in_five_apps() {
+        for p in ["rivet-files", "rivet-edit", "rivet-notes", "rivet-ftp", "rivet-mail"] {
             assert!(bar::shown(None, p), "{p}");
             assert!(!bar::shown(Some("false"), p), "{p}");
             assert!(bar::shown(Some("maybe"), p), "{p}");
         }
-        for p in ["rivet-terminal", "rivet-calendar", "rivet-mail", "rivet-cinema"] {
+        for p in ["rivet-terminal", "rivet-calendar", "rivet-contacts", "rivet-cinema"] {
             assert!(!bar::shown(None, p), "{p}");
             assert!(bar::shown(Some("true"), p), "{p}");
             assert!(bar::shown(Some(" 1 "), p), "{p}");

@@ -409,7 +409,7 @@ is true.
   (`rivet_menu::context`) draw from it in `rivet_menu::menu_style`; no app keeps a menu style or
   an `egui::Response::context_menu` of its own. Where they go is `AppMenu::placement`, from the
   `show_menubar` key read with `rivet_menu::bar::shown`: the bar is on by default only in Files,
-  Edit, Notes and FTP. Greeter, a login screen, has no menu.
+  Edit, Notes, FTP and Mail. Greeter, a login screen, has no menu.
 - [x] **Crash notes:** installed, and the notice shown once after a crash. Greeter's waits
   for its first release.
 - [x] **Drops:** files come in through `rivet_kit::wldrop::show`, so drops work on Wayland and
