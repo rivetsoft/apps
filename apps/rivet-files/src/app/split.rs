@@ -5,7 +5,7 @@
 //! swapped in only while it is drawn. Clicking a pane (or dropping files on it) makes it the
 //! active one. `split_right` says which side the active pane is on.
 
-use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Pos2, Sense, Stroke, Vec2};
 
 use super::RivetApp;
 use crate::model::{Location, Tab};
@@ -65,11 +65,7 @@ impl RivetApp {
     /// Both panes, side by side, each on its own card with a header naming its folder.
     pub(super) fn split_panes(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, frame: egui::Frame, term: bool) -> usize {
         let full = ui.available_rect_before_wrap();
-        let half = (full.width() - GAP) / 2.0;
-        let rects = [
-            Rect::from_min_size(full.min, Vec2::new(half, full.height())),
-            Rect::from_min_size(Pos2::new(full.min.x + half + GAP, full.min.y), Vec2::new(half, full.height())),
-        ];
+        let rects = rivet_look::panes::Layout::SideBySide.rects(full, 2, 0, GAP).into_iter().flatten();
         let mut cols = 1;
         let corner = if term { egui::CornerRadius::ZERO } else { egui::CornerRadius::same(super::r_lg()) };
         for (side, rect) in rects.into_iter().enumerate() {
