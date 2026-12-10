@@ -31,6 +31,7 @@ pub mod panes;
 pub mod prefs;
 pub mod qt;
 pub mod quick;
+pub mod reading;
 pub mod schemes;
 pub mod search;
 pub mod sidebar;

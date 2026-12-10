@@ -130,6 +130,7 @@ What "the same in every app" means in practice is a module of `rivet-look`:
   subtitle at its top, the cards, the Keyboard page's rows. Every app with Preferences draws it
   with `prefs::show`; Rivet Manager's Settings view uses `prefs::layout` inside its window.
 - `widgets`, `tabdrag`: small drawn controls, and dragging tabs to reorder them.
+- `reading`: text an app lays out itself (Mail's messages) drawn so it can be selected across blocks, a word or line with a double- or triple-click, all of it with Ctrl+A, and copied in reading order; links in it still open on a click.
 - `panes`: split panes: how a tab's panes are arranged, moving between them, and the focused one's edge. Terminal's panes and Mail's splits.
 - `schemes`: color schemes for code and terminals. Edit, Terminal and the Shell's palette
   picker all read the one list, which is how Terminal has Edit's themes.

@@ -22,7 +22,7 @@ use rivet_look::theme::{paint_tex, r_button, r_md, r_sm, retro_line};
 use rivet_look::toolbar::Icon;
 use rivet_look::widgets::{self, one_line};
 use rivet_look::windows::{self, WinState};
-use rivet_look::{dialog, ink, sidebar};
+use rivet_look::{dialog, ink, reading, sidebar};
 use rivet_mailbox::account::{self, Account, Auth, Security, Server};
 use rivet_mailbox::autoconfig::Found;
 use rivet_mailbox::cache::{Action, Cache, Summary};
@@ -2162,39 +2162,43 @@ impl MailApp {
                             }
                             ui.add_space(6.0);
                         }
-                        ui.label(egui::RichText::new(&date).size(12.5).color(v.weak_text_color()));
+                        ui.add(egui::Label::new(egui::RichText::new(&date).size(12.5).color(v.weak_text_color())).selectable(expanded));
                     };
-                    let head = ui.horizontal_top(|ui| {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                        avatar(ui.painter(), &v, r.center(), 17.0, &from);
-                        let right = if narrow { 0.0 } else { (if expanded { 126.0 } else { 0.0 }) + ui.painter().layout_no_wrap(date.clone(), ui_font(12.5), v.weak_text_color()).size().x + 16.0 };
-                        let names = (ui.available_width() - right).max(60.0);
-                        ui.allocate_ui_with_layout(Vec2::new(names, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                            ui.set_max_width(names);
-                            ui.horizontal(|ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(from.shown()).strong().color(v.strong_text_color())).truncate());
-                                if !from.name.is_empty() {
-                                    ui.add(egui::Label::new(egui::RichText::new(&from.email).size(12.5).color(v.weak_text_color())).truncate());
+                    // The header folds and opens the message. It takes clicks under what's drawn on
+                    // it, so an open message's names and addresses can be selected and copied.
+                    let head = ui.scope_builder(egui::UiBuilder::new().id_salt(("head", mi)).sense(Sense::click()), |ui| {
+                        ui.horizontal_top(|ui| {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                            avatar(ui.painter(), &v, r.center(), 17.0, &from);
+                            let right = if narrow { 0.0 } else { (if expanded { 126.0 } else { 0.0 }) + ui.painter().layout_no_wrap(date.clone(), ui_font(12.5), v.weak_text_color()).size().x + 16.0 };
+                            let names = (ui.available_width() - right).max(60.0);
+                            ui.allocate_ui_with_layout(Vec2::new(names, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_max_width(names);
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Label::new(egui::RichText::new(from.shown()).strong().color(v.strong_text_color())).selectable(expanded).truncate());
+                                    if !from.name.is_empty() {
+                                        ui.add(egui::Label::new(egui::RichText::new(&from.email).size(12.5).color(v.weak_text_color())).selectable(expanded).truncate());
+                                    }
+                                });
+                                if expanded {
+                                    let mut to: Vec<String> = m.msg.to.iter().map(|a| a.shown().to_string()).collect();
+                                    to.extend(m.msg.cc.iter().map(|a| a.shown().to_string()));
+                                    ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color())).truncate());
+                                    if let Some(Some(l)) = lines.get(mi) {
+                                        ui.add_space(2.0);
+                                        sorting::line_ui(ui, l, mi, menu_open, &mut line_act);
+                                    }
+                                } else {
+                                    ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5).color(v.weak_text_color())).selectable(false).truncate());
                                 }
                             });
-                            if expanded {
-                                let mut to: Vec<String> = m.msg.to.iter().map(|a| a.shown().to_string()).collect();
-                                to.extend(m.msg.cc.iter().map(|a| a.shown().to_string()));
-                                ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color())).truncate());
-                                if let Some(Some(l)) = lines.get(mi) {
-                                    ui.add_space(2.0);
-                                    sorting::line_ui(ui, l, mi, menu_open, &mut line_act);
-                                }
-                            } else {
-                                ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5).color(v.weak_text_color())).truncate());
+                            if !narrow {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                                    actions(ui, &mut act);
+                                    actions_left = ui.min_rect().left();
+                                });
                             }
-                        });
-                        if !narrow {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                                actions(ui, &mut act);
-                                actions_left = ui.min_rect().left();
-                            });
-                        }
+                        })
                     });
                     if narrow {
                         ui.horizontal(|ui| {
@@ -2202,12 +2206,10 @@ impl MailApp {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui, &mut act));
                         });
                     }
-                    // The header folds and opens the message, except where its buttons are.
-                    let mut fold = head.response.rect;
-                    fold.max.x = fold.max.x.min(actions_left);
-                    let head_resp = ui.interact(fold, ui.scope_id().with(("head", mi)), Sense::click());
+                    let head_resp = head.response;
                     rivet_menu::context(&head_resp, |m| message_menu(m, mi, html, &mut act));
-                    let toggled = head_resp.clicked();
+                    // Not where its buttons are.
+                    let toggled = head_resp.clicked() && head_resp.interact_pointer_pos().is_some_and(|p| p.x < actions_left);
                     if !expanded {
                         return toggled;
                     }
@@ -2236,7 +2238,7 @@ impl MailApp {
                         ui.label(egui::RichText::new(format!("{} tracker{} removed.", m.doc.trackers, if m.doc.trackers == 1 { "" } else { "s" })).size(12.0).color(v.weak_text_color()));
                     }
                     let mut quoted = open.quoted.get(mi).copied().unwrap_or(false);
-                    draw_doc(ui, &m.doc, &self.pictures, show, accent, &mut quoted);
+                    reading::area(ui, ("mail-body", key, mi), |ui| draw_doc(ui, &m.doc, &self.pictures, show, accent, &mut quoted));
                     if let Some(q) = open.quoted.get_mut(mi) {
                         *q = quoted;
                     }
@@ -2934,11 +2936,12 @@ fn draw_table(ui: &mut egui::Ui, rows: &[Vec<rivet_mailbox::html::Cell>], look: 
         widths[widest] = (room - others).max(60.0);
     }
     let width = total(&widths).min(room);
-    let mut y = ui.cursor().top();
+    let top = ui.cursor().top();
+    let mut y = top;
     let left = ui.cursor().left();
-    // Each cell's words as drawn: where, the laid-out text, its links, and where it starts.
-    type Hit = (Rect, Arc<egui::Galley>, Vec<(std::ops::Range<usize>, String)>, egui::Pos2);
-    let mut hits: Vec<Hit> = Vec::new();
+    // Each cell's words as drawn: where, the laid-out text and its links.
+    let mut cells: Vec<(Rect, Arc<egui::Galley>, Vec<reading::Link>)> = Vec::new();
+    let mut lines = Vec::new();
     for (ri, r) in rows.iter().enumerate() {
         let mut col = 0;
         let mut x = left;
@@ -2956,28 +2959,23 @@ fn draw_table(ui: &mut egui::Ui, rows: &[Vec<rivet_mailbox::html::Cell>], look: 
         }
         let row_rect = Rect::from_min_size(egui::pos2(left, y), Vec2::new(width, row_h));
         for (at, g, links) in placed {
-            ui.painter().galley(at, g.clone(), look.visuals.text_color());
-            hits.push((Rect::from_min_size(at, g.size()), g, links, at));
+            cells.push((Rect::from_min_size(at, g.size()), g, links));
         }
         y += row_h + 6.0;
         if r.iter().all(|c| c.head) && ri + 1 < rows.len() {
-            ui.painter().hline(row_rect.x_range(), y - 3.0, egui::Stroke::new(1.0, look.visuals.widgets.noninteractive.bg_stroke.color));
+            lines.push((row_rect.x_range(), y - 3.0));
             y += 3.0;
         }
     }
-    let (_, resp) = ui.allocate_exact_size(Vec2::new(width, (y - ui.cursor().top() - 6.0).max(0.0)), Sense::click());
-    let at = |pos: egui::Pos2| hits.iter().filter(|h| h.0.expand(2.0).contains(pos)).find_map(|(_, g, links, origin)| link_at(g, pos - *origin, links));
-    if let Some(pos) = resp.hover_pos()
-        && let Some(url) = at(pos)
-    {
-        resp.clone().on_hover_text(&url);
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    let (_, resp) = ui.allocate_exact_size(Vec2::new(width, (y - top - 6.0).max(0.0)), Sense::hover());
+    for (x, y) in lines {
+        ui.painter().hline(x, y, egui::Stroke::new(1.0, look.visuals.widgets.noninteractive.bg_stroke.color));
     }
-    if resp.clicked()
-        && let Some(pos) = resp.interact_pointer_pos()
-        && let Some(url) = at(pos)
-    {
-        open_link(&url);
+    // Each cell is selectable text of its own, so a selection runs across a row and down the table.
+    for (n, (rect, g, links)) in cells.into_iter().enumerate() {
+        if let Some(url) = reading::placed(ui, resp.id.with(("cell", n)), rect, rect.min, g, &links) {
+            open_link(&url);
+        }
     }
 }
 
@@ -3061,35 +3059,10 @@ fn draw_spans(ui: &mut egui::Ui, spans: &[rivet_mailbox::html::Span], prefix: &s
     }
     let (galley, links) = layout_job(ui, spans, prefix, nest, width, false, &look);
     // Right-to-left text is lined up on the right of the room, so it takes all of it.
-    let right = galley.job.halign == egui::Align::RIGHT;
-    let size = if right { Vec2::new(width, galley.size().y) } else { galley.size() };
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let origin = if right { rect.right_top() } else { rect.min };
-    ui.painter().galley(origin, galley.clone(), look.visuals.text_color());
-    let at = |pos: egui::Pos2| link_at(&galley, pos - origin, &links);
-    if let Some(pos) = resp.hover_pos()
-        && let Some(url) = at(pos)
-    {
-        resp.clone().on_hover_text(&url);
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    if resp.clicked()
-        && let Some(pos) = resp.interact_pointer_pos()
-        && let Some(url) = at(pos)
-    {
+    let size = if galley.job.halign == egui::Align::RIGHT { Vec2::new(width, galley.size().y) } else { galley.size() };
+    if let Some(url) = reading::text(ui, galley, size, &links) {
         open_link(&url);
     }
-}
-
-/// The link under a point in a wrapped block, if the point is on its text.
-fn link_at(galley: &egui::Galley, rel: egui::Vec2, links: &[(std::ops::Range<usize>, String)]) -> Option<String> {
-    let row = galley.rows.iter().find(|r| r.min_y() <= rel.y && rel.y <= r.max_y())?;
-    let rect = row.rect();
-    if rel.x < rect.left() - 1.0 || rel.x > rect.right() + 1.0 {
-        return None;
-    }
-    let i = galley.cursor_from_pos(rel).index.0;
-    links.iter().find(|(range, _)| range.contains(&i) || i > 0 && range.contains(&(i - 1))).map(|(_, url)| url.clone())
 }
 
 /// The corners of rows, cards and banners: Retro's, or `modern` in the Modern style.
@@ -3314,6 +3287,127 @@ mod tests {
         };
         assert!(reply(&mut app, 0).starts_with("**Rivet**"));
         assert!(reply(&mut app, 1).is_empty());
+    }
+
+    /// The reading pane on a conversation, run a pass at a time, to select and copy from.
+    struct Reading {
+        app: MailApp,
+        ctx: egui::Context,
+        time: f64,
+        out: Option<egui::FullOutput>,
+    }
+
+    impl Reading {
+        fn new(subject: &str) -> Reading {
+            let mut app = sample_app();
+            app.refresh_convs();
+            let key = app.convs.iter().find(|c| c.subject == subject).map(|c| c.key).expect(subject);
+            app.select(Some(key));
+            let ctx = egui::Context::default();
+            rivet_look::a11y::setup(&ctx, false);
+            let mut r = Reading { app, ctx, time: 0.0, out: None };
+            r.pass(vec![]);
+            r.pass(vec![]);
+            r
+        }
+
+        fn pass(&mut self, events: Vec<egui::Event>) -> Option<String> {
+            self.time += 0.05;
+            let input = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(760.0, 900.0))), events, ..Default::default() };
+            let app = &mut self.app;
+            let mut out = self.ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE));
+            out.textures_delta.clear();
+            let copied = out.platform_output.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            });
+            self.out = Some(out);
+            copied
+        }
+
+        /// Where the drawn text `words` starts (or, with `end`, ends), halfway down its line.
+        fn at(&self, words: &str, end: bool) -> egui::Pos2 {
+            self.nth(words, 0, end)
+        }
+
+        /// The same for the `n`th place `words` is drawn, in the order drawn.
+        fn nth(&self, words: &str, n: usize, end: bool) -> egui::Pos2 {
+            fn walk(s: &egui::Shape, f: &mut dyn FnMut(&egui::epaint::TextShape)) {
+                match s {
+                    egui::Shape::Text(t) => f(t),
+                    egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, f)),
+                    _ => {}
+                }
+            }
+            let mut found = Vec::new();
+            for c in &self.out.as_ref().expect("drawn").shapes {
+                walk(&c.shape, &mut |t| {
+                    let text = t.galley.text();
+                    if let Some(b) = text.find(words) {
+                        let i = text[..if end { b + words.len() } else { b }].chars().count();
+                        let r = t.galley.pos_from_cursor(egui::text::CCursor::new(i));
+                        found.push(t.pos + Vec2::new(r.left() + if end { -0.5 } else { 0.5 }, r.center().y));
+                    }
+                });
+            }
+            *found.get(n).unwrap_or_else(|| panic!("{words:?} isn't drawn {} times", n + 1))
+        }
+
+        fn press(&mut self, at: egui::Pos2, pressed: bool) {
+            self.pass(vec![egui::Event::PointerMoved(at), egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }]);
+        }
+
+        fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
+            self.pass(vec![egui::Event::PointerMoved(from)]);
+            self.press(from, true);
+            for n in 1..=6 {
+                self.pass(vec![egui::Event::PointerMoved(from + (to - from) * n as f32 / 6.0)]);
+            }
+            self.press(to, false);
+            self.pass(vec![]);
+        }
+
+        fn copy(&mut self) -> Option<String> {
+            self.pass(vec![egui::Event::Copy])
+        }
+    }
+
+    #[test]
+    fn a_message_is_selected_across_its_blocks_and_copied_as_plain_text() {
+        let mut r = Reading::new("Ten new arrivals this week");
+        // The subject is drawn first, then the message's heading.
+        let (from, to) = (r.nth("Ten new arrivals this week", 1, false), r.at("10% off all week", true));
+        r.drag(from, to);
+        let copied = r.copy().expect("copied");
+        assert!(copied.starts_with("Ten new arrivals this week\n\nWinter is here, and so is a shelf of new arrivals:"), "{copied}");
+        assert!(copied.ends_with("•  Reading night: Thursday at 7\n•  Members get 10% off all week"), "{copied}");
+        // Links are words like the rest.
+        let (from, to) = (r.at("See the whole list", false), r.at("See the whole list", true));
+        r.drag(from, to);
+        assert_eq!(r.copy().as_deref(), Some("See the whole list"));
+    }
+
+    #[test]
+    fn ctrl_a_selects_the_message_clicked_in_and_the_names_are_selectable() {
+        let mut r = Reading::new("Ten new arrivals this week");
+        let inside = r.at("Winter is here", false);
+        r.press(inside, true);
+        r.press(inside, false);
+        assert!(rivet_look::reading::has_keys(&r.ctx));
+        r.pass(vec![egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        r.pass(vec![]);
+        let all = r.copy().expect("copied");
+        assert!(all.starts_with("Ten new arrivals this week\n\nWinter is here"), "{all}");
+        assert!(all.ends_with("field-guide-to-clouds-and-the-harbor-cookbook"), "{all}");
+        // The sender's name and address, from the header that folds the message.
+        let (from, to) = (r.at("Harbor Books", false), r.at("news@books.example", true));
+        r.drag(from, to);
+        assert_eq!(r.copy().as_deref(), Some("Harbor Books news@books.example"));
+        assert!(r.app.open.as_ref().is_some_and(|o| o.expanded.iter().all(|e| *e)), "a drag on the header doesn't fold it");
+        // The subject over the conversation.
+        let (from, to) = (r.at("Ten new arrivals this week", false), r.at("Ten new arrivals this week", true));
+        r.drag(from, to);
+        assert_eq!(r.copy().as_deref(), Some("Ten new arrivals this week"));
     }
 
     #[test]
