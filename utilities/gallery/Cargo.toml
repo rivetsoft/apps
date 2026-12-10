@@ -1,0 +1,21 @@
+[package]
+name = "rivet-gallery"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Draws the pictures of the shared parts in docs/: the anatomy of an app window and the component gallery"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Not an app: `utilities/rivet-dev doc-pictures` (utilities/lib/doc-pictures.sh) runs it.
+[[bin]]
+name = "rivet-gallery"
+path = "src/main.rs"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "wayland", "x11"] }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
+rivet-look = { path = "../../crates/rivet-look" }
+rivet-menu = { path = "../../crates/rivet-menu" }
+rivet-xdg = { path = "../../crates/rivet-xdg" }

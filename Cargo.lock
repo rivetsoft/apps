@@ -4366,6 +4366,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-gallery"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "image",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-menu",
+ "rivet-xdg",
+]
+
+[[package]]
 name = "rivet-git"
 version = "0.1.0"
 

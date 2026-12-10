@@ -234,24 +234,53 @@ without an error. An app with no shell, or the shell with none of the apps, stil
 
 ## Anatomy of a Rivet app window
 
-![A Rivet app window and its Preferences, each part numbered with the crate that draws it](screenshots/app-anatomy.png)
+Every Rivet app is built from the same parts. The pictures below are drawn by the crates
+themselves (`rivet doc-pictures`, from `utilities/gallery`), so they show what the parts look
+like today, with each part numbered and the call that draws it. [Components](components.md) shows
+each part on its own, in light and dark.
 
-Every Rivet app is built from the same parts, top to bottom. The table names the crate and
-module behind each part, and which apps still draw it themselves (December 2026).
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="screenshots/app-anatomy-light.png">
+  <img src="screenshots/app-anatomy.png" alt="A Rivet app window, each shared part numbered with the call that draws it">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="screenshots/app-anatomy-prefs-light.png">
+  <img src="screenshots/app-anatomy-prefs.png" alt="Preferences on its Keyboard and Appearance pages, each part numbered">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="screenshots/app-anatomy-states-light.png">
+  <img src="screenshots/app-anatomy-states.png" alt="The hamburger with a menu tip, a question that deletes, three answers, a toast with Undo, an empty page and About">
+</picture>
+
+The same window in the Retro style: [app-anatomy-retro.png](screenshots/app-anatomy-retro.png),
+[light](screenshots/app-anatomy-retro-light.png).
+
+The table names the crate and module behind each part, and which apps still draw it themselves
+(December 2026).
 
 | # | Part | Drawn by | Still drawn by the app itself |
 |---|---|---|---|
-| 1 | **Menu bar** | `rivet_menu::Menus`: the menus are written once, then drawn as the bar or the hamburger (`rivet_menu::hamburger`), or exported to the panel's App Menu. Right-click menus are `rivet_menu::context`, in the same `menu_style` | Mail, Calendar, Contacts, Bookmarks, Riveting, Recap, Manager and the media apps build a hamburger menu by hand |
-| 2 | **Toolbar** | `rivet_look::toolbar`: `panel` (50 tall), `icon_button` with an icon or a `glyphs::Glyph`, `menu_button`, `flex_row`, the toolbar `editor` | Edit, Terminal, FTP, Notes, Snip, Long Shot, Cinema, Reader, Color |
-| 3 | **Location and search** | `toolbar::location_frame` and `crumb`; `search::SearchBox` | Files, Notes, Edit, Terminal, Vice and Reader have their own search fields |
-| 4 | **Sidebar** | `rivet_look::sidebar`: `frame`, `heading`, `row` (32 high), `empty`; two widths, `NAV_WIDTH` (220) for navigation and `TREE_WIDTH` (260) for trees and two-line rows | Most apps (this module is new) |
-| 5 | **Content** | The app's own view, colored by `rivet_look::theme`. Its lists are `rivet_look::list`, whose selected row is `theme::paint_selected` | Rows and selection are drawn in five different styles today |
-| 6 | **Status bar** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button; `Lines` keeps them and takes finished ones down on time; `toast` floats the same lines for an app with no bar. Rivet Cloud's `sync_status` sits at its end | Files, Edit, Notes, FTP, Contacts, Riveting, Snip, Vice, Color |
-| 7 | **Preferences sidebar** | `rivet_look::prefs::show`: pages, groups, search from seven pages | Shell's Settings keeps a hand copy |
-| 8 | **Page title** | `prefs::Tab::about`: the page's title and one-line subtitle | |
-| 9 | **Cards** | `prefs::card`, `prefs::grid`, `prefs::keys`; Appearance is `prefs::appearance` | Most apps copy the card and the Appearance page |
-| 10 | **In-app windows** | `rivet_look::windows::show_bare` / `show`: drag, resize, Esc closes | |
-| | **Under all of it** | `rivet_look::live`, `palette`, `theme`: the desktop's colors, light or dark, the accent, corner radii. `fonts`, `icons`, `builtin_icons`. `rivet_xdg::settings`: the settings file. `rivet_kit::app::run`: the window and `--screenshot` | Vice, Cinema, Reader and Color pick their own accent |
+| 1 | **Menu bar** | `rivet_menu::Menus::draw`: the menus are written once, then drawn as the bar, as the hamburger (13), or exported to the panel's App Menu. Right-click menus are `rivet_menu::context`, in the same `menu_style` | |
+| 2 | **Toolbar and glyph buttons** | `rivet_look::toolbar`: `panel` (50 tall), `icon_button` with a `glyphs::Glyph`, `menu_button`, `flex_row`, the toolbar `editor` | Files, Bookmarks, Cinema, Recap and Riveting lay out their own toolbar panel |
+| 3 | **Search box** | `search::SearchBox`; a location is `toolbar::location_frame` and `crumb` | |
+| 4 | **Sidebar rows** | `rivet_look::sidebar`: `frame`, `heading`, `row` (32 high), `empty`; two widths, `NAV_WIDTH` (220) for navigation and `TREE_WIDTH` (260) for trees and two-line rows | Contacts, FTP and Mail use `sidebar::row` so far |
+| 5 | **Sortable header** | `list::header` with `list::Column` and `list::Sort` | |
+| 6 | **List rows** | `list::Row`: the tint-and-border selection of `theme::paint_selected`, stripes, `.tree(depth, open)` for disclosure; `list::paint` for an app that draws its own rows | Edit's and Notes' own rows, and Files' views |
+| 7 | **Status bar with Undo** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button; `Lines` keeps them and takes finished ones down on time. Rivet Cloud's `sync_status` sits at its end | Calendar, Notes, Snip and Manager |
+| 8 | **Preferences sidebar** | `rivet_look::prefs::show`: pages the window's full height, groups, search from seven pages | |
+| 9 | **Page title** | `prefs::Tab::about`: the page's title and one-line subtitle | |
+| 10 | **Keyboard page** | `prefs::card` with `prefs::keys` | Manager has no Keyboard page |
+| 11 | **In-app window** | `rivet_look::windows::show_bare` / `show`: drag, resize, Esc closes | |
+| 12 | **Appearance page and cards** | `prefs::appearance`; cards are `prefs::card` and `prefs::grid` | Files keeps its own Appearance page, on `prefs::card` |
+| 13 | **Hamburger and menu tips** | `rivet_menu::hamburger`, from the same menus; `Menus::item_tip` for a row with a line of explanation | |
+| 14 | **A question that deletes** | `dialog::confirm` with `Question::danger`: an outlined danger button and Keep It | |
+| 15 | **Three answers** | `dialog::choose`: Save, Don't Save in red, Cancel | |
+| 16 | **Toast with Undo** | `status::toast` (`Lines::toast`) for an app with no status bar | |
+| 17 | **Empty page** | `empty::page(icon, title, line, action)` | |
+| 18 | **About** | `prefs::about` | |
+| | **Under all of it** | `rivet_look::live`, `palette`, `theme`: the desktop's colors, light or dark, the accent, corner radii. `fonts`, `icons`, `builtin_icons`. `rivet_xdg::settings`: the settings file. `rivet_kit::app::run`: the window and `--screenshot` | |
 
 Inside the content, an app shares a few more things:
 - **Lists:** rows, selection, empty states (`sidebar::empty` in a pane, `empty::page` for a
@@ -323,7 +352,7 @@ The small controls in `rivet_look::widgets` replace each app's own copy:
 
 | Part | Comes from | Status |
 |---|---|---|
-| Colors, light or dark, accent, style (Modern or Retro), text size | `rivet_look::live`, `prefs::appearance` | Shared; every app's Appearance page is `prefs::appearance` |
+| Colors, light or dark, accent, style (Modern or Retro), text size | `rivet_look::live`, `prefs::appearance` | Shared; every app's Appearance page is `prefs::appearance` but Files', which has its own on `prefs::card` |
 | Window start and `--screenshot` | `rivet_kit::app::run`, `rivet_kit::headless` | Shared |
 | Settings file | `rivet_xdg::settings` | Shared |
 | Toolbar, tabs, search, status bar | `rivet_look::{toolbar, tabs, search, status}` | Search shared; Files, Bookmarks, Cinema, Recap and Riveting still lay out their own toolbar panel |

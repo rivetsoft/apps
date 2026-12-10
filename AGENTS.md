@@ -139,10 +139,13 @@ second app will want (a control, a dialog, a file-type rule, a way to launch thi
 the crate. A piece that is still written as part of one app's window needs lifting out first;
 `docs/shared-crates.md` describes that work and what is still to move.
 
-**A new app** starts from `utilities/rivet-dev new NAME --line "…"`, never from a copy of another
-app, and follows `.claude/skills/rivet-app/SKILL.md`. `utilities/rivet-dev check-app APP` lists what
+**A new app** starts from `rivet new NAME --line "…"` (the `rivet` command, `docs/cli.md`), never
+from a copy of another app, and follows `.claude/skills/rivet-app/SKILL.md`. `rivet check APP` lists what
 drifts from the crates (its own colors, radii, fonts, Preferences or menus) and from Rivet's words;
-CI fails a new app on any finding. `docs/new-app.md` has the details.
+CI fails a new app on any finding. `rivet shot APP OUT.png` draws it, and `rivet release` releases it.
+`utilities/rivet-dev` is the old name: its commands still work, and `rivet` runs them.
+`docs/new-app.md` has the details, and `docs/components.md` shows every shared part with the call that
+draws it.
 
 ### 2. Files on disk
 
@@ -240,7 +243,7 @@ When one is missing, the feature that needs it is left out quietly.
 cargo build -p rivet-shell          # one app
 cargo test -p rivet-shell           # its tests
 cargo clippy --workspace --all-targets -- -D warnings   # what CI runs: warnings fail it
-utilities/rivet-dev help            # releases, installs, screenshots, benchmarks
+rivet help                          # new, check, shot, release, and the rest (docs/cli.md)
 ```
 
 CI builds, tests and lints the whole workspace with `--locked`, so commit `Cargo.lock` with any
