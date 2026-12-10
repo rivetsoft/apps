@@ -242,3 +242,59 @@ weather-rain	panel	Rain	weather-showers	dense,fine
 weather-snow	panel	Snow	weather-snow
 weather-storm	panel	Storm	weather-storm
 weather-fog	panel	Fog	weather-fog	fine
+inbox	mail	Inbox	s:inbox,mail-inbox
+send	mail	Send	s:send,mail-send
+reply	mail	Reply	s:reply,mail-reply-sender
+reply-all	mail	Reply All	s:reply-all,mail-reply-all	fine
+mail-forward	mail	Forward	s:mail-forward,mail-forward
+archive-mail	mail	Archive	mail-archive	dense,fine
+attach	mail	Attach	s:attach,mail-attachment
+flag	mail	Flag	s:flag,mail-mark-important
+draft	mail	Draft	s:draft	fine
+junk	mail	Junk	s:junk,mail-mark-junk
+compose	mail	Compose	s:compose,mail-message-new	fine
+mark-read	mail	Mark as Read	mail-read
+mark-unread	mail	Mark as Unread	mail-unread
+sent	mail	Sent	mail-sent	dense,fine
+outbox	mail	Outbox	mail-outbox	fine
+label	mail	Label	s:tag,tag	fine
+move-to	mail	Move To		fine
+remote-images	mail	Remote Pictures
+today	calendar	Today
+event	calendar	Event		dense,fine
+event-new	calendar	New Event	appointment-new	dense,fine
+repeat-event	calendar	Repeats		dense,fine
+alarm	calendar	Alarm	alarm	fine
+reminder	calendar	Reminder		dense,fine
+timezone	calendar	Time Zone		fine
+day-view	calendar	Day	view-calendar-day	fine
+week-view	calendar	Week	view-calendar-week	fine
+month-view	calendar	Month	view-calendar-month	fine
+agenda-view	calendar	Agenda	view-calendar-list	dense,fine
+subscribe-feed	calendar	Subscribe	application-rss+xml
+contact-new	contacts	New Contact	contact-new	fine
+contacts	contacts	Contacts	x-office-address-book	dense,fine
+group	contacts	Group	system-users	fine
+phone-call	contacts	Call	call-start
+address	contacts	Address	mark-location	fine
+birthday	contacts	Birthday		fine
+merge	contacts	Merge
+vcard	contacts	Contact Card	text-x-vcard	fine
+note-new	notes	New Note	s:note-new	fine
+notebook	notes	Vault	s:vault	dense,fine
+pin-note	notes	Pin Note
+wiki-link	notes	Wiki Link		fine
+hashtag	notes	Tag
+todo	notes	To Do		fine
+reading-view	notes	Reading View	view-reader
+editing-view	notes	Editing View
+live-mode	notes	Live Preview		fine
+outline	notes	Outline
+backlinks	notes	Backlinks
+terminal-new	terminal	New Terminal		fine
+ssh	terminal	Remote Shell		fine
+split-horizontal	terminal	Split Down
+split-vertical	terminal	Split Right
+broadcast	terminal	Type in Every Pane		dense,fine
+scrollback	terminal	Scrollback		fine
+profile	terminal	Profile		fine
