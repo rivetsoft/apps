@@ -1103,7 +1103,7 @@ fn decode(cmd: &Command, data: Vec<u8>) -> Result<(u32, u32, Vec<u8>), String> {
                 return Ok((w, h, data));
             }
             let mut rgba = Vec::with_capacity(n * 4);
-            for p in data[..n * 3].chunks_exact(3) {
+            for p in data[..n * 3].as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
             }
             Ok((w, h, rgba))
@@ -1122,8 +1122,8 @@ fn decode(cmd: &Command, data: Vec<u8>) -> Result<(u32, u32, Vec<u8>), String> {
             buf.truncate(info.buffer_size());
             let rgba = match info.color_type {
                 png::ColorType::Rgba => buf,
-                png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
-                png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+                png::ColorType::Rgb => buf.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+                png::ColorType::GrayscaleAlpha => buf.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
                 png::ColorType::Grayscale => buf.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
                 png::ColorType::Indexed => return Err("EINVAL:the PNG could not be read".into()),
             };
@@ -1390,7 +1390,7 @@ mod tests {
         s.feed(b"\x1b_Ga=d,d=i,i=2\x1b\\");
         assert_eq!(s.shown(), [(0, 0)]);
         assert_eq!(s.gfx().usage().0, 2);
-        s.feed(format!("{}", at(5, 10, 2)).as_bytes());
+        s.feed(at(5, 10, 2).as_bytes());
         assert_eq!(s.shown(), [(0, 0), (4, 9)]);
         // Upper case lets go of the data too.
         s.feed(b"\x1b_Ga=d,d=I,i=2\x1b\\");
