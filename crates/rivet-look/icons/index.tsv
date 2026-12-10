@@ -1,71 +1,71 @@
 # Rivet's icons: one line per source in symbolic/, tab-separated.
-# name	group	label	aliases (built-in keys and freedesktop icon names it stands in for, comma-separated)
+# name	group	label	aliases (built-in keys and freedesktop icon names it stands in for, comma-separated)	flags: dense (close lines, which a small shadow would fill in: no shadow at 16), fine (parts too close for Retro's line at 16: drawn finer there)
 back	controls	Back	s:back
 forward	controls	Forward	s:forward
 close	controls	Close	s:close
-menu	controls	Menu	s:menu
+menu	controls	Menu	s:menu	dense
 search	controls	Find	s:search
-zoom-in	controls	Zoom In	
+zoom-in	controls	Zoom In		fine
 open	controls	Open	s:open
-settings	controls	Preferences	s:settings
+settings	controls	Preferences	s:settings	fine
 add	controls	Add	s:add
-bookmark	controls	Bookmark	
-save	files	Save	
-trash	places	Move to Trash	s:trash
-play	media	Play	
-pause	media	Pause	
+bookmark	controls	Bookmark
+save	files	Save
+trash	places	Move to Trash	s:trash	dense,fine
+play	media	Play
+pause	media	Pause		fine
 folder	files	Folder	s:folder
-document	files	Document	
-picture	files	Picture	
-music	files	Music	
-video	files	Video	
+document	files	Document		dense,fine
+picture	files	Picture		fine
+music	files	Music
+video	files	Video
 archive	files	Archive	s:archive
-code	code	Code	s:code
-drive	places	Drive	s:drive
-home	places	Home	s:home
-download	places	Download	
+code	code	Code	s:code	fine
+drive	places	Drive	s:drive	fine
+home	places	Home	s:home	fine
+download	places	Download
 mail	mail	Mail	s:mail
 calendar	calendar	Calendar	s:today
 contact	contacts	Contact	s:user
-note	notes	Note	
-terminal	terminal	Terminal	s:terminal
+note	notes	Note		fine
+terminal	terminal	Terminal	s:terminal	fine
 up	controls	Up	s:up
 down	controls	Down	go-down
-chevron-left	controls	Previous	
-chevron-right	controls	Next	
-chevron-up	controls	Show Less	
+chevron-left	controls	Previous
+chevron-right	controls	Next
+chevron-up	controls	Show Less
 chevron-down	controls	Show More	s:chevron-down
 remove	controls	Remove	list-remove
 check	controls	Done	s:check,object-select
-more	controls	More	view-more-horizontal
+more	controls	More	view-more-horizontal	dense
 more-vertical	controls	More	view-more
 filter	controls	Filter	view-filter
 sort	controls	Sort	s:sort
 refresh	controls	Reload	s:reload
-reset	controls	Reset	
+reset	controls	Reset
 undo	controls	Undo	edit-undo
 redo	controls	Redo	edit-redo
-open-external	controls	Open Elsewhere	external-link
-pop-out	controls	Pop Out	s:pop-out
-pop-in	controls	Pop In	s:pop-in
-expand	controls	Expand	
-collapse	controls	Collapse	
-drag-handle	controls	Drag	
-pin	controls	Pin	
-unpin	controls	Unpin	
+open-external	controls	Open Elsewhere	external-link	fine
+pop-out	controls	Pop Out	s:pop-out	dense,fine
+pop-in	controls	Pop In	s:pop-in	fine
+expand	controls	Expand
+collapse	controls	Collapse
+drag-handle	controls	Drag		dense
+pin	controls	Pin
+unpin	controls	Unpin
 star	controls	Star	s:star
-star-filled	controls	Starred	
-bookmark-add	controls	Add Bookmark	bookmark-new
-sliders	controls	Adjust	s:sliders
-info	controls	About	s:info
-help	controls	Help	help-browser
-eye	controls	Show	s:eye,view-reveal,view-visible
+star-filled	controls	Starred
+bookmark-add	controls	Add Bookmark	bookmark-new	dense,fine
+sliders	controls	Adjust	s:sliders	fine
+info	controls	About	s:info	dense,fine
+help	controls	Help	help-browser	fine
+eye	controls	Show	s:eye,view-reveal,view-visible	fine
 eye-off	controls	Hide	view-conceal
-grid	controls	Grid	s:grid
-list	controls	List	s:list
-tree	controls	Tree	s:tree
-columns	controls	Columns	s:columns
-compact	controls	Compact	s:compact
+grid	controls	Grid	s:grid	dense,fine
+list	controls	List	s:list	dense,fine
+tree	controls	Tree	s:tree	dense
+columns	controls	Columns	s:columns	dense
+compact	controls	Compact	s:compact	dense
 sidebar	controls	Sidebar	s:sidebar,sidebar-show,view-sidebar
 sidebar-right	controls	Side Panel	s:sidebar-right,sidebar-show-right,view-right-pane
 fullscreen	controls	Full Screen	view-fullscreen
@@ -73,62 +73,62 @@ windowed	controls	Leave Full Screen	view-restore
 minimize	controls	Minimize	s:min,window-minimize
 maximize	controls	Maximize	s:max,window-maximize
 restore	controls	Restore	s:restore,window-restore
-on-top	controls	Keep on Top	
-floating	controls	Float	
-zoom-out	controls	Zoom Out	zoom-out
-zoom-fit	controls	Fit	zoom-fit-best
+on-top	controls	Keep on Top
+floating	controls	Float		fine
+zoom-out	controls	Zoom Out	zoom-out	fine
+zoom-fit	controls	Fit	zoom-fit-best	fine
 zoom-actual	controls	Actual Size	zoom-original
-pane-one	controls	One Pane	
+pane-one	controls	One Pane
 pane-split	controls	Split	view-dual
-pane-tall	controls	Tall Pane	
-pane-wide	controls	Wide Pane	
-pane-grid	controls	Grid of Panes	
-pane-columns	controls	Panes in Columns	
-pane-rows	controls	Panes in Rows	
-width-full	controls	Full Width	s:width-full
-width-center	controls	Centered	s:width-center
-board	controls	Board	s:board
-keyboard	controls	Keyboard	input-keyboard
-command	controls	Command	
-launcher	controls	Apps	
+pane-tall	controls	Tall Pane
+pane-wide	controls	Wide Pane
+pane-grid	controls	Grid of Panes
+pane-columns	controls	Panes in Columns		dense
+pane-rows	controls	Panes in Rows		dense
+width-full	controls	Full Width	s:width-full	dense,fine
+width-center	controls	Centered	s:width-center	fine
+board	controls	Board	s:board	dense
+keyboard	controls	Keyboard	input-keyboard	dense,fine
+command	controls	Command		dense,fine
+launcher	controls	Apps		dense
 cut	editing	Cut	edit-cut
 copy	editing	Copy	edit-copy
-paste	editing	Paste	s:clipboard,edit-paste
-duplicate	editing	Duplicate	
-rename	editing	Rename	edit-rename
-edit	editing	Edit	s:edit
-select-all	editing	Select All	edit-select-all
-find-replace	editing	Find and Replace	edit-find-replace
+paste	editing	Paste	s:clipboard,edit-paste	fine
+duplicate	editing	Duplicate		fine
+rename	editing	Rename	edit-rename	fine
+edit	editing	Edit	s:edit	fine
+select-all	editing	Select All	edit-select-all	dense,fine
+find-replace	editing	Find and Replace	edit-find-replace	fine
 bold	editing	Bold	format-text-bold
 italic	editing	Italic	format-text-italic
 underline	editing	Underline	format-text-underline
 strikethrough	editing	Strikethrough	format-text-strikethrough
-heading	editing	Heading	
-list-bulleted	editing	Bulleted List	
-list-numbered	editing	Numbered List	s:list-numbered
-checklist	editing	Checklist	
-quote	editing	Quote	s:quote
-link	editing	Link	s:link
-link-add	editing	Add Link	s:link-add
-unlink	editing	Remove Link	
-table	editing	Table	
-image-insert	editing	Insert Picture	
-align-left	editing	Align Left	format-justify-left
-align-center	editing	Align Center	format-justify-center
-indent	editing	Indent	format-indent-more
-outdent	editing	Outdent	format-indent-less
-text	editing	Text	
-number	editing	Number	
-checkbox	editing	Check Box	
-crop	editing	Crop	
-rotate-left	editing	Turn Left	object-rotate-left
-rotate-right	editing	Turn Right	object-rotate-right
-flip	editing	Flip	object-flip-horizontal
-draw	editing	Draw	
-highlighter	editing	Highlight	
-eyedropper	editing	Pick a Color	
-palette	editing	Colors	
-shape	editing	Shapes	
-arrow-tool	editing	Arrow	
-blur	editing	Blur	
-clear	editing	Erase	
+heading	editing	Heading
+list-bulleted	editing	Bulleted List		dense,fine
+list-numbered	editing	Numbered List	s:list-numbered	dense,fine
+checklist	editing	Checklist		dense,fine
+quote	editing	Quote	s:quote	fine
+link	editing	Link	s:link	dense,fine
+link-add	editing	Add Link	s:link-add	fine
+unlink	editing	Remove Link
+table	editing	Table		dense,fine
+image-insert	editing	Insert Picture
+align-left	editing	Align Left	format-justify-left	dense
+align-center	editing	Align Center	format-justify-center	dense
+indent	editing	Indent	format-indent-more	dense,fine
+outdent	editing	Outdent	format-indent-less	dense,fine
+text	editing	Text
+number	editing	Number
+checkbox	editing	Check Box		fine
+crop	editing	Crop
+rotate-left	editing	Turn Left	object-rotate-left	fine
+rotate-right	editing	Turn Right	object-rotate-right	fine
+flip	editing	Flip	object-flip-horizontal	dense,fine
+draw	editing	Draw
+highlighter	editing	Highlight		fine
+eyedropper	editing	Pick a Color		fine
+palette	editing	Colors
+shape	editing	Shapes
+arrow-tool	editing	Arrow
+blur	editing	Blur
+clear	editing	Erase

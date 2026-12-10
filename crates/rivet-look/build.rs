@@ -5,8 +5,8 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-/// A line of the index: name, group, label and aliases.
-type Row = (String, String, String, Vec<String>);
+/// A line of the index: name, group, label, aliases and flags.
+type Row = (String, String, String, Vec<String>, Vec<String>);
 
 fn camel(name: &str) -> String {
     name.split('-').map(|w| w[..1].to_uppercase() + &w[1..]).collect()
@@ -22,7 +22,11 @@ fn main() {
         assert!(f.len() >= 3, "icons/index.tsv: {line:?} needs a name, a group and a label");
         let aliases: Vec<&str> = f.get(3).map(|a| a.split(',').map(str::trim).filter(|a| !a.is_empty()).collect()).unwrap_or_default();
         assert!(dir.join("symbolic").join(format!("{}.svg", f[0])).is_file(), "icons/index.tsv lists {}, which has no icons/symbolic/{}.svg", f[0], f[0]);
-        rows.push((f[0].to_string(), f[1].to_string(), f[2].to_string(), aliases.iter().map(|s| s.to_string()).collect::<Vec<_>>()));
+        let flags: Vec<String> = f.get(4).map(|a| a.split(',').map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).collect()).unwrap_or_default();
+        for flag in &flags {
+            assert!(flag == "dense" || flag == "fine", "icons/index.tsv: {} has the unknown flag {flag:?}", f[0]);
+        }
+        rows.push((f[0].to_string(), f[1].to_string(), f[2].to_string(), aliases.iter().map(|s| s.to_string()).collect::<Vec<_>>(), flags));
     }
     for e in std::fs::read_dir(dir.join("symbolic")).expect("icons/symbolic") {
         let p = e.unwrap().path();
@@ -41,6 +45,8 @@ fn main() {
     write!(out, "\n    /// The inventory group it belongs to.\n    pub fn group(self) -> &'static str {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("{:?}", r.1))).unwrap();
     write!(out, "\n    /// What a screen reader calls it.\n    pub fn label(self) -> &'static str {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("{:?}", r.2))).unwrap();
     write!(out, "\n    /// The built-in icon keys it stands in for.\n    pub fn aliases(self) -> &'static [&'static str] {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("&[{}]", r.3.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>().join(", ")))).unwrap();
+    write!(out, "\n    /// Whether its lines are close together (List, Columns), which a small shadow would fill in.\n    pub fn dense(self) -> bool {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("{}", r.4.iter().any(|f| f == "dense")))).unwrap();
+    write!(out, "\n    /// Whether its parts are too close for Retro's line at 16 px, which draws it finer.\n    pub fn fine(self) -> bool {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("{}", r.4.iter().any(|f| f == "fine")))).unwrap();
     write!(out, "\n    /// Its source SVG.\n    pub fn source(self) -> &'static str {{\n        match self {{\n{}        }}\n    }}\n", arm(&|r| format!("include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/icons/symbolic/{}.svg\"))", r.0))).unwrap();
     out.push_str("}\n");
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("icon_set.rs"), out).unwrap();
