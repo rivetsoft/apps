@@ -189,7 +189,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `animation_speed`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
-`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`,
+`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
@@ -439,6 +439,21 @@ file is saved: a display whose resolution changes, or that is turned off or on, 
 down and set up again, and its workspaces come straight back to it. A display turned off
 is still listed by `softcore msg outputs`, so it can be turned on again.
 
+When a display goes away (unplugged, turned off, or a laptop's dock pulled out), its
+workspaces, with every window on them, move to a display that is still there. Each workspace
+remembers the display it belongs on by the display's make, model and serial number (or its
+connector's name when it has no serial number), so it goes back when that display returns,
+even on another connector, in the order it had and with the same one in view. Displays can
+come back one at a time, any number of times. Workspaces made while a display was away stay
+where they were made, and the focus stays on the window that had it. Floating windows that
+wouldn't fit on the smaller display are moved onto it, and stand where they stood once back
+home.
+
+Closing a laptop's lid with another display connected turns the laptop's screen off, the same
+as unplugging it: its workspaces move to another display, and come back when the lid opens.
+With no other display, closing the lid leaves the screen alone, and suspending is logind's to
+do. `lid_off_when_docked=false` turns this off.
+
 Rivet Shell's Displays page and its window look settings write these lines, and the look's
 own (`gaps`, `border`, `radius`, …), into `rivet-shell.settings` next to the settings file,
 which includes it with one line at its end: `include=rivet-shell.settings`. What you write
@@ -620,6 +635,8 @@ Where that program isn't installed, E does nothing.
 ```sh
 softcore msg windows            # also: outputs, workspaces, layers, focused-window, focused-output
 softcore msg -j workspaces      # as one line of JSON
+softcore msg workspace-homes    # each workspace's display, and the display it belongs on
+softcore msg lid                # whether the lid is closed, and the laptop's screen is on
 softcore msg action focus-workspace 2
 softcore msg action close-window --id 4
 softcore msg screenshot shot.png
@@ -628,6 +645,10 @@ softcore msg event-stream       # a line whenever workspaces, windows or the foc
 
 The socket is `$SOFTCORE_SOCKET`, set for everything Softcore starts. A request is one line, a
 JSON array of words; the answer is `{"ok": …}` or `{"error": "…"}`.
+
+With `--headless`, `softcore msg debug plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL]`, `debug
+unplug NAME` and `debug lid closed|open` plug displays in memory in and out, and close the lid,
+to try what they do.
 
 `windows` says where each window shown now is in `on_screen`: its display, and its place and
 size in that display's pixels, as in a screenshot of it (`null` when it isn't shown). A script

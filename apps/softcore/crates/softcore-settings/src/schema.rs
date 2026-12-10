@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, LayerRule, ScratchpadRule, WindowRule, WorkspaceRule, Scroll, TitleBars, WindowLayout, DEFAULT_BINDS, ModKey, Options, OutputRule, Theme, parse_bind, parse_color, parse_output};
+use crate::{Bind, DEFAULT_BINDS, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color, parse_output};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +124,7 @@ pub const SETTINGS: &[Setting] = &[
     s("xkb_options", Group::Keyboard, "Layout options", "As xkb names them: caps:escape,grp:alt_shift_toggle.", Kind::Text, ""),
     s("repeat_delay", Group::Keyboard, "Delay before a held key repeats", "In milliseconds.", Kind::Int { min: 50, max: 5000 }, "600"),
     s("repeat_rate", Group::Keyboard, "Repeats a second", "", Kind::Int { min: 1, max: 200 }, "25"),
+    s("lid_off_when_docked", Group::Windows, "Closing the lid turns the laptop's screen off", "When another display is connected: its workspaces move there until the lid opens.", Kind::Bool, "true"),
     s("tap_to_click", Group::Pointer, "Tap to click", "On touchpads.", Kind::Bool, "true"),
     s("natural_scroll", Group::Pointer, "Natural scrolling", "The page follows the fingers.", Kind::Bool, "false"),
     s("screenshot_dir", Group::Look, "Where screenshots go", "A folder. Empty: Screenshots in your Pictures.", Kind::Text, ""),
@@ -230,6 +231,7 @@ pub struct Config {
     pub xkb_options: String,
     pub natural_scroll: bool,
     pub tap_to_click: bool,
+    pub lid_off_when_docked: bool,
     pub cursor_theme: String,
     pub screenshot_dir: String,
     pub screenshot_edit: String,
@@ -300,6 +302,7 @@ impl Default for Config {
             xkb_options: String::new(),
             natural_scroll: false,
             tap_to_click: true,
+            lid_off_when_docked: true,
             cursor_theme: String::new(),
             screenshot_dir: String::new(),
             screenshot_edit: "rivet-snip --replace".into(),
@@ -541,6 +544,7 @@ impl Config {
             "repeat_delay" => self.repeat_delay = int().unwrap_or(600),
             "repeat_rate" => self.repeat_rate = int().unwrap_or(25),
             "tap_to_click" => self.tap_to_click = boolean(),
+            "lid_off_when_docked" => self.lid_off_when_docked = boolean(),
             "natural_scroll" => self.natural_scroll = boolean(),
             "cursor_theme" => self.cursor_theme = v.to_string(),
             "screenshot_dir" => self.screenshot_dir = v.to_string(),
