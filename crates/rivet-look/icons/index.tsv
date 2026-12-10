@@ -173,3 +173,72 @@ wallpaper	display	Wallpaper	s:wallpaper,preferences-desktop-wallpaper	fine
 appearance	display	Appearance	s:appearance,preferences-desktop-theme
 themed-apps	display	Themed Apps	s:themed-apps	fine
 color-picker	display	Pick a Color from the Screen	color-select
+wifi	network	Wi-Fi	s:wifi,network-wireless	dense,fine
+wifi-1	network	Weak Signal	network-wireless-signal-weak	dense,fine
+wifi-2	network	Fair Signal	network-wireless-signal-ok	dense,fine
+wifi-3	network	Strong Signal	network-wireless-signal-excellent	dense,fine
+wifi-off	network	Wi-Fi Off	network-wireless-offline,network-wireless-disabled	fine
+wifi-locked	network	Secured Network	network-wireless-encrypted	fine
+wired	network	Wired	network-wired	dense,fine
+wired-off	network	Unplugged	network-wired-disconnected
+network	network	Network	s:network,network-workgroup	fine
+vpn	network	VPN	s:vpn,network-vpn	fine
+vpn-off	network	VPN Off	network-vpn-disconnected
+hotspot	network	Hotspot	network-wireless-hotspot	dense,fine
+airplane	network	Airplane Mode	airplane-mode
+proxy	network	Proxy		fine
+globe	network	Web	web-browser,applications-internet
+cellular	network	Mobile Data	network-cellular
+bluetooth	bluetooth	Bluetooth	s:bluetooth,bluetooth-active	fine
+bluetooth-off	bluetooth	Bluetooth Off	bluetooth-disabled	fine
+bluetooth-connected	bluetooth	Connected		fine
+bluetooth-searching	bluetooth	Searching	bluetooth-acquiring	fine
+pair	bluetooth	Pair
+battery-full	power	Battery Full	battery-full	dense,fine
+battery-high	power	Battery High	battery-good	dense,fine
+battery-medium	power	Battery Half	battery-medium	dense,fine
+battery-low	power	Battery Low	battery-low	dense,fine
+battery-empty	power	Battery Empty	battery-empty,battery-caution	dense,fine
+battery-charging	power	Charging	battery-full-charging	dense,fine
+plug	power	Plugged In	ac-adapter
+power	power	Shut Down	system-shutdown	fine
+restart	power	Restart	system-reboot
+suspend	power	Suspend	system-suspend
+hibernate	power	Hibernate	system-hibernate
+log-out	power	Log Out	system-log-out
+lock	power	Lock	s:lock,system-lock-screen
+power-saver	power	Power Saver	power-profile-power-saver	fine
+balanced	power	Balanced	power-profile-balanced	fine
+performance	power	Performance	s:bolt,power-profile-performance
+keep-awake	power	Keep Awake	s:cup	fine
+bell	notifications	Notifications	s:bell,preferences-system-notifications	dense,fine
+bell-off	notifications	Notifications Off	s:bell-off,notifications-disabled	fine
+do-not-disturb	notifications	Do Not Disturb		fine
+quick-settings	notifications	Quick Settings
+toggles	notifications	Switch		fine
+tiles	notifications	Tiles		fine
+clipboard	notifications	Clipboard		dense,fine
+clipboard-clear	notifications	Clear the Clipboard		fine
+screenshot-tool	notifications	Take a Screenshot
+accessibility	notifications	Accessibility	preferences-desktop-accessibility
+panel	panel	Panel	s:panel	fine
+dock	panel	Dock	s:dock	fine
+tray	panel	Tray
+workspaces	panel	Workspaces		dense
+window-title	panel	Window Title		fine
+app-menu	panel	App Menu		fine
+clock	panel	Clock	preferences-system-time	fine
+system-monitor	panel	System Monitor	utilities-system-monitor	fine
+widgets	panel	Widgets	s:widgets	dense,fine
+plugin	panel	Plugin	s:plugin,application-x-addon
+spacer	panel	Spacer		dense,fine
+softcore	panel	Softcore	s:softcore	dense,fine
+overview	panel	Overview		dense,fine
+default-apps	panel	Default Apps	s:default-apps	fine
+weather-clear	panel	Clear	weather-clear	dense,fine
+weather-partly	panel	Partly Cloudy	weather-few-clouds	fine
+weather-cloudy	panel	Cloudy	weather-overcast
+weather-rain	panel	Rain	weather-showers	dense,fine
+weather-snow	panel	Snow	weather-snow
+weather-storm	panel	Storm	weather-storm
+weather-fog	panel	Fog	weather-fog	fine

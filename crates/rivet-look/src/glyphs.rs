@@ -308,6 +308,8 @@ impl Glyph {
             Glyph::Queue => Icon::Queue,
             Glyph::Subtitles => Icon::Subtitles,
             Glyph::Moon => Icon::NightLight,
+            Glyph::Lock => Icon::Lock,
+            Glyph::Power => Icon::Power,
             _ => return None,
         })
     }
