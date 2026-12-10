@@ -80,7 +80,7 @@ fn toggles(m: &Model) -> Vec<Toggle> {
         t.push(Toggle { title: "Floating Windows", icon: "", sub: if on { "On for this workspace" } else { "Off" }.into(), on, glyph: glyph::floating, act: Act::FloatingLayout });
     }
     let dark = m.s.color_mode == Mode::Dark;
-    t.push(Toggle { title: "Dark Style", icon: "preferences-desktop-appearance-symbolic", sub: if dark { "On" } else { "Off" }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
+    t.push(Toggle { title: "Dark Style", icon: "rivet-dark-style-symbolic", sub: if dark { "On" } else { "Off" }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
     t
 }
 

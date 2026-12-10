@@ -90,7 +90,7 @@ width-center	controls	Centered	s:width-center	fine
 board	controls	Board	s:board	dense
 keyboard	controls	Keyboard	input-keyboard	dense,fine
 command	controls	Command		dense,fine
-launcher	controls	Apps		dense
+launcher	controls	Launcher	s:launcher	fine
 cut	editing	Cut	edit-cut
 copy	editing	Copy	edit-copy
 paste	editing	Paste	s:clipboard,edit-paste	fine
@@ -164,8 +164,8 @@ brightness	display	Brightness	display-brightness	fine
 brightness-low	display	Dimmer		fine
 night-light	display	Night Light	s:moon,night-light
 dark-mode	display	Dark Style	weather-clear-night
-contrast	display	Contrast
-displays	display	Displays	video-display
+contrast	display	Contrast	s:contrast
+displays	display	Displays	s:displays,video-display
 scale	display	Scale
 rotate-display	display	Rotate
 mirror-display	display	Mirror		dense,fine

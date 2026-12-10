@@ -1,0 +1,1 @@
+- **Clearer icons in Settings.** Displays now has the same line as the other pages. Applications is an app window with a color drop, Launcher is an app grid with a search glass, and Plugins is a full-size puzzle piece. In the Retro style, Quick Settings' Dark Style uses the half-dark circle that the Modern style shows.
