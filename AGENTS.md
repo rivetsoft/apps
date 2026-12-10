@@ -71,7 +71,7 @@ app, or `--workspace` for everything.
 | `rivet-tools` | App tools for AI assistants with no interface: an app declares each tool once (`Tool`: name, title, description, schema, and whether it reads, changes or destroys), and `App::serve` is its `PROGRAM mcp` (MCP over stdio, the same protocol code and errors everywhere). The person's AI Tools switches in the app's settings file (`Switches`: `ai_tools`, `ai_tools_ask`, `ai_tools_off`), asking before a change through MCP elicitation, the controller's side that lists and calls apps' tools (`client`, used by rivetctl and computer-mcp) and the apps with tools (`known`, held to `tools = true` in their metadata). Design in `docs/app-tools.md`. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
 
-Each app has its own `README.md`, `CHANGELOG.md`, `data/` (its `.desktop` file and icon) and a
+Each app has its own `README.md`, `CHANGELOG.md`, `data/` (its `.desktop` file, its Retro icon `PROGRAM.svg` and Modern icon `PROGRAM-modern.svg`, picked by `rivet_look::app_icon`) and a
 `[package.metadata.rivet]` table in its Cargo.toml that says what it is (`docs/cli.md`).
 Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`.
 

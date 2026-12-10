@@ -112,7 +112,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-shell-settings.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-shell.svg");
     let text = include_str!("../data/rivet-shell-settings.desktop").replace("Exec=rivet-shell", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, settings_app::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, settings_app::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -172,9 +172,8 @@ fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
     }
     rivet_xdg::crash::install(CRASH);
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]);
-    if let Some(img) = rivet_look::icons::render_svg(settings_app::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&settings_app::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet Shell Settings", options, Box::new(|cc| Ok(Box::new(settings_app::SettingsApp::new(cc, None))))) {

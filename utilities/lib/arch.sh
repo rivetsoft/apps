@@ -114,7 +114,10 @@ write_pkgbuild() {
     else
         desktop="  # A program for the terminal, so no launcher entry."
     fi
-    icons="  install -Dm644 $APP/data/$DIST_NAME.svg \"\$pkgdir/usr/share/icons/hicolor/scalable/apps/$DIST_NAME.svg\""
+    # The Modern icon is the system one; a source from before it was drawn has only the Retro one.
+    icons="  icon=$APP/data/$DIST_NAME-modern.svg
+  [ -f \"\$icon\" ] || icon=$APP/data/$DIST_NAME.svg
+  install -Dm644 \"\$icon\" \"\$pkgdir/usr/share/icons/hicolor/scalable/apps/$DIST_NAME.svg\""
     [ "$APP_ID" = files ] && icons="  mkdir -p \"\$pkgdir/usr/share/icons\"
   cp -a $APP/data/icons/hicolor \"\$pkgdir/usr/share/icons/\""
     # Plugins that come with the program (Rivet Shell), where the shell looks.

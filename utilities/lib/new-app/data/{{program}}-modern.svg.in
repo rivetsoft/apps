@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- A placeholder, Modern: replace it with the Modern version of the app's own icon before it's released. -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="#d53f8c"/>
+  <rect x="8" y="8" width="112" height="56" rx="28" fill="#ffffff" fill-opacity="0.12"/>
+  <circle cx="64" cy="64" r="26" fill="#ffffff"/>
+  <circle cx="64" cy="64" r="10" fill="#d53f8c"/>
+</svg>

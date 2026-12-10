@@ -209,7 +209,7 @@ pub fn route(method: &str, path: &str, host: &str, site: &Site) -> Resp {
     match path {
         "/" | "/index.html" => Resp { status: 200, ctype: "text/html; charset=utf-8", body: page(site, &stamp(site)).into_bytes() },
         "/stamp" => Resp::text(200, &stamp(site)),
-        "/favicon.svg" | "/favicon.ico" => Resp { status: 200, ctype: "image/svg+xml", body: crate::gui::ICON_SVG.as_bytes().to_vec() },
+        "/favicon.svg" | "/favicon.ico" => Resp { status: 200, ctype: "image/svg+xml", body: crate::gui::ICON.desktop().as_bytes().to_vec() },
         "/wallpaper" => match site.wallpaper.as_ref().and_then(|p| std::fs::read(p).ok().map(|b| (p, b))) {
             Some((p, b)) => Resp { status: 200, ctype: picture_type(p), body: b },
             None => Resp::text(404, "No wallpaper."),

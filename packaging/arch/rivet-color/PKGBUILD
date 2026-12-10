@@ -34,7 +34,9 @@ package() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-color" "$pkgdir/usr/bin/rivet-color"
   install -Dm644 apps/rivet-color/data/rivet-color.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm644 apps/rivet-color/data/rivet-color.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-color.svg"
+  icon=apps/rivet-color/data/rivet-color-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-color/data/rivet-color.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-color.svg"
 
   install -Dm644 apps/rivet-color/README.md apps/rivet-color/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"

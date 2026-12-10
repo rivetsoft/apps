@@ -53,7 +53,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-calendar.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-calendar.svg");
     let text = include_str!("../data/rivet-calendar.desktop").replace("Exec=rivet-calendar", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -272,9 +272,8 @@ fn main() -> ExitCode {
         rivet_xdg::instance::Claim::Alone => None,
     };
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Calendar").with_app_id("rivet-calendar").with_inner_size([1100.0, 740.0]).with_min_inner_size([640.0, 460.0]);
-    if let Some(img) = rivet_look::icons::render_svg(app::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet Calendar", options, Box::new(move |cc| Ok(Box::new(app::CalendarApp::new(cc, launch, None, inbox))))) {

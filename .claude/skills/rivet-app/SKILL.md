@@ -39,7 +39,7 @@ What you get, and what each file is for:
 | `src/app.rs` | the window: toolbar, sidebar, page, menus, keys, sample data | put in your data and your page |
 | `src/prefs.rs` | Preferences: General, Appearance, Keyboard, About | add your settings to General (or a page) |
 | `src/settings.rs` | `~/.config/rivet-stopwatch/settings` | add a field per setting |
-| `data/rivet-stopwatch.desktop`, `.svg` | launcher entry, placeholder icon | leave; the icon is replaced before release |
+| `data/rivet-stopwatch.desktop`, `.svg`, `-modern.svg` | launcher entry, placeholder icons (Retro and Modern) | leave; both icons are replaced before release |
 | `README.md`, `CHANGELOG.md` | the README, "## Unreleased" | add a sentence or two |
 
 ## 2. Build it and look at it before changing anything

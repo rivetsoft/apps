@@ -118,7 +118,7 @@ def create(args):
         "\n        Entry {\n            held: true,\n            ..entry(\n"
         f'                "{name}",\n                "{title}",\n                "{n["program"]}",\n                "{n["program"]}",\n'
         f'                "{n["program"]}-v",\n                "{blurb}",\n                Kind::App,\n'
-        f'                include_str!("../../../apps/{n["program"]}/data/{n["program"]}.svg"),\n            )\n        }},'
+        f'                icons!("{n["program"]}", "{n["program"]}"),\n            )\n        }},'
     )
     write(CATALOG, cat[: m.start()] + entry + cat[m.start() :])
 

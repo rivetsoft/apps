@@ -19,7 +19,8 @@ The rules, and the fix each one asks for:
   screenshot  No --screenshot hook (rivet_kit::app::run or rivet_kit::headless).
   alloc       main() doesn't call rivet_kit::mem::alloc::setup() first.
   changelog   No CHANGELOG.md, or no "## Unreleased" (or released version) section in it.
-  desktop     No data/PROGRAM.desktop (with Name, Exec=PROGRAM and Icon=PROGRAM) or data/PROGRAM.svg.
+  desktop     No data/PROGRAM.desktop (with Name, Exec=PROGRAM and Icon=PROGRAM), data/PROGRAM.svg
+              or data/PROGRAM-modern.svg.
   readme      No README.md.
   tools       Tools for AI assistants (PROGRAM mcp) served without rivet-tools, or an app marked
               tools = true that serves none. Declare the tools with rivet_tools (docs/app-tools.md).
@@ -77,7 +78,7 @@ FIX = {
     "screenshot": "start the window with rivet_kit::app::run(&window, screenshot, …) and step the Shot each frame",
     "alloc": "call rivet_kit::mem::alloc::setup() as the first line of main()",
     "changelog": "keep CHANGELOG.md with a \"## Unreleased\" section (changes go in changes/NAME.md fragments)",
-    "desktop": "add data/PROGRAM.desktop (Name=, Exec=PROGRAM, Icon=PROGRAM) and data/PROGRAM.svg",
+    "desktop": "add data/PROGRAM.desktop (Name=, Exec=PROGRAM, Icon=PROGRAM), data/PROGRAM.svg (Retro) and data/PROGRAM-modern.svg (Modern)",
     "readme": "add README.md: the app's name, one line on what it does, its screenshot, how to build it",
     "copy": "follow .claude/skills/rivet-copy: no !, no simply/just/easily/please/we, sentence case for labels",
     "long": "one short sentence; move the rest to docs/guide-backlog.md",
@@ -250,6 +251,8 @@ def check_structure(app, srcs):
         svg = os.path.join(app.dir, "data", entry + ".svg")
         if not os.path.exists(svg):
             app.add(svg, 0, "desktop", "no icon")
+        elif not os.path.exists(os.path.join(app.dir, "data", entry + "-modern.svg")):
+            app.add(svg, 0, "desktop", "no Modern icon (data/PROGRAM-modern.svg)")
     cl = os.path.join(app.dir, "CHANGELOG.md")
     ctext = read(cl)
     if not ctext:

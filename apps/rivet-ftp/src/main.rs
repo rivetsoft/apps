@@ -94,9 +94,8 @@ fn window(open: Option<String>, screenshot: Option<PathBuf>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet FTP").with_app_id("rivet-ftp").with_inner_size([1100.0, 720.0]).with_min_inner_size([640.0, 420.0]);
-    if let Some(img) = rivet_look::icons::render_svg(gui::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet FTP", options, Box::new(move |cc| Ok(Box::new(gui::FtpApp::new(cc, open, None))))) {
@@ -116,7 +115,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-ftp.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-ftp.svg");
     let text = include_str!("../data/rivet-ftp.desktop").replace("Exec=rivet-ftp", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }

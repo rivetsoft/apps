@@ -37,7 +37,10 @@ pub struct Entry {
     pub kind: Kind,
     /// What "Open" runs the program with.
     pub open_args: Vec<String>,
+    /// Its icon, Retro (`data/PROGRAM.svg`), for an app this catalog knows.
     pub icon: Option<&'static str>,
+    /// Its Modern icon (`data/PROGRAM-modern.svg`).
+    pub icon_modern: Option<&'static str>,
     /// Held back from release (HOLD=1 in utilities/lib/apps.sh): known here, never offered.
     pub held: bool,
     /// Held, but its nightly edge builds go out (EDGE_WHILE_HELD=1 in utilities/lib/apps.sh):
@@ -52,6 +55,11 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Its icon for a style: Modern's when `modern` and it has one, else Retro's.
+    pub fn icon_svg(&self, modern: bool) -> Option<&'static str> {
+        if modern { self.icon_modern.or(self.icon) } else { self.icon }
+    }
+
     /// Whether a name someone typed is this app's: its id, program, archive name or title, now
     /// or before a rename.
     pub fn named(&self, name: &str) -> bool {
@@ -59,6 +67,13 @@ impl Entry {
         let before = self.was.is_some_and(|w| n == w || w.strip_prefix("rivet-") == Some(n.as_str()) || n == w.replace('-', " "));
         before || self.id == n || self.bin == n || self.dist == n || self.title.to_lowercase() == n
     }
+}
+
+/// An app's icons, Retro and Modern, from its `data/` folder.
+macro_rules! icons {
+    ($dir:literal, $program:literal) => {
+        (include_str!(concat!("../../../apps/", $dir, "/data/", $program, ".svg")), include_str!(concat!("../../../apps/", $dir, "/data/", $program, "-modern.svg")))
+    };
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -70,7 +85,7 @@ fn entry(
     tag_prefix: &str,
     blurb: &str,
     kind: Kind,
-    icon: &'static str,
+    icon: (&'static str, &'static str),
 ) -> Entry {
     Entry {
         id: id.into(),
@@ -85,7 +100,8 @@ fn entry(
         } else {
             Vec::new()
         },
-        icon: Some(icon),
+        icon: Some(icon.0),
+        icon_modern: Some(icon.1),
         held: false,
         edge_while_held: false,
         was: None,
@@ -107,7 +123,7 @@ pub fn known() -> Vec<Entry> {
                 "v",
                 "A file manager: Peek previews, split view, filters, bulk rename and Quick Open.",
                 Kind::App,
-                include_str!("../../../apps/rivet-files/data/rivet-files.svg"),
+                icons!("rivet-files", "rivet-files"),
             )
         },
         entry(
@@ -118,7 +134,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-notes-v",
             "Markdown notes in plain folders, with links, backlinks, tags, daily notes and todos.",
             Kind::App,
-            include_str!("../../../apps/rivet-notes/data/rivet-notes.svg"),
+            icons!("rivet-notes", "rivet-notes"),
         ),
         entry(
             "edit",
@@ -128,7 +144,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-edit-v",
             "A lightweight code editor with tree-sitter colors, Go to File and Commands.",
             Kind::App,
-            include_str!("../../../apps/rivet-edit/data/rivet-edit.svg"),
+            icons!("rivet-edit", "rivet-edit"),
         ),
         entry(
             "terminal",
@@ -138,7 +154,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-terminal-v",
             "A terminal with tabs and split panes in layouts, in your desktop's colors.",
             Kind::App,
-            include_str!("../../../apps/rivet-terminal/data/rivet-terminal.svg"),
+            icons!("rivet-terminal", "rivet-terminal"),
         ),
         entry(
             "ftp",
@@ -148,7 +164,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-ftp-v",
             "Two panes, this computer and the server, with saved connections and a transfer queue.",
             Kind::App,
-            include_str!("../../../apps/rivet-ftp/data/rivet-ftp.svg"),
+            icons!("rivet-ftp", "rivet-ftp"),
         ),
         entry(
             "snip",
@@ -158,7 +174,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-snip-v",
             "Crop and mark up screenshots, with arrows, text and blur.",
             Kind::App,
-            include_str!("../../../apps/rivet-snip/data/rivet-snip.svg"),
+            icons!("rivet-snip", "rivet-snip"),
         ),
         entry(
             "color",
@@ -168,7 +184,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-color-v",
             "Pick a color from the screen, with its shades, harmonies, contrast and palettes.",
             Kind::App,
-            include_str!("../../../apps/rivet-color/data/rivet-color.svg"),
+            icons!("rivet-color", "rivet-color"),
         ),
         entry(
             "vice",
@@ -178,7 +194,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-vice-v",
             "Look inside archives, take out all or some of what's in them, and make new ones.",
             Kind::App,
-            include_str!("../../../apps/rivet-vice/data/rivet-vice.svg"),
+            icons!("rivet-vice", "rivet-vice"),
         ),
         Entry {
             held: true,
@@ -191,7 +207,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-cinema-v",
                 "Play videos and music from files and folders, with a queue, subtitles and resume.",
                 Kind::App,
-                include_str!("../../../apps/rivet-cinema/data/rivet-cinema.svg"),
+                icons!("rivet-cinema", "rivet-cinema"),
             )
         },
         entry(
@@ -202,7 +218,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-calendar-v",
             "Your events by month, week or day, kept in plain folders or synced with your online calendars.",
             Kind::App,
-            include_str!("../../../apps/rivet-calendar/data/rivet-calendar.svg"),
+            icons!("rivet-calendar", "rivet-calendar"),
         ),
         Entry {
             held: true,
@@ -215,7 +231,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-longshot-v",
                 "Look through the pictures in a folder, with zoom, slideshows and camera details.",
                 Kind::App,
-                include_str!("../../../apps/rivet-longshot/data/rivet-longshot.svg"),
+                icons!("rivet-longshot", "rivet-longshot"),
             )
         },
         Entry {
@@ -229,7 +245,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-reader-v",
                 "Read PDFs and comics, with thumbnails, the outline, search and dark pages.",
                 Kind::App,
-                include_str!("../../../apps/rivet-reader/data/rivet-reader.svg"),
+                icons!("rivet-reader", "rivet-reader"),
             )
         },
         // A login screen needs a one-time setup as root and greetd's settings changed, so even
@@ -244,7 +260,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-greeter-v",
                 "A login screen for greetd in Rivet Shell's look, over the wallpaper you chose last.",
                 Kind::Command,
-                include_str!("../../../apps/rivet-greeter/data/rivet-greeter.svg"),
+                icons!("rivet-greeter", "rivet-greeter"),
             )
         },
         Entry {
@@ -257,7 +273,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-mail-v",
                 "Read and send mail from Google, Microsoft and IMAP accounts, as conversations.",
                 Kind::App,
-                include_str!("../../../apps/rivet-mail/data/rivet-mail.svg"),
+                icons!("rivet-mail", "rivet-mail"),
             )
         },
         Entry {
@@ -270,7 +286,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-contacts-v",
                 "People you write to and meet, in address books on this computer.",
                 Kind::App,
-                include_str!("../../../apps/rivet-contacts/data/rivet-contacts.svg"),
+                icons!("rivet-contacts", "rivet-contacts"),
             )
         },
         Entry {
@@ -283,7 +299,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-bookmarks-v",
                 "Bookmarks in groups, and a start page drawn from them for your browser's home page.",
                 Kind::App,
-                include_str!("../../../apps/rivet-bookmarks/data/rivet-bookmarks.svg"),
+                icons!("rivet-bookmarks", "rivet-bookmarks"),
             )
         },
         Entry {
@@ -296,7 +312,7 @@ pub fn known() -> Vec<Entry> {
                 "riveting-v",
                 "Read the room your Rivets share, and the tasks they are doing.",
                 Kind::App,
-                include_str!("../../../apps/riveting/data/riveting.svg"),
+                icons!("riveting", "riveting"),
             )
         },
         Entry {
@@ -309,7 +325,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-recap-v",
                 "Record meetings on this computer, with notes as they happen.",
                 Kind::App,
-                include_str!("../../../apps/rivet-recap/data/rivet-recap.svg"),
+                icons!("rivet-recap", "rivet-recap"),
             )
         },
         Entry {
@@ -322,7 +338,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-cloud-v",
                 "The Rivet server you host yourself, for your Rivets, your phone and your data.",
                 Kind::Command,
-                include_str!("../../../apps/rivet-cloud/data/rivet-cloud.svg"),
+                icons!("rivet-cloud", "rivet-cloud"),
             )
         },
         entry(
@@ -333,7 +349,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-fetch-v",
             "This computer at a glance in the terminal, beside Rivet the mascot.",
             Kind::Command,
-            include_str!("../../../apps/rivet-fetch/data/rivet-fetch.svg"),
+            icons!("rivet-fetch", "rivet-fetch"),
         ),
         // The terminal's Rivet Manager: installs and updates the apps, and serves them over MCP.
         entry(
@@ -344,7 +360,7 @@ pub fn known() -> Vec<Entry> {
             "rivetctl-v",
             "Install, update and build the Rivet apps from the terminal, or let an AI assistant do it.",
             Kind::Command,
-            include_str!("../../../apps/rivetctl/data/rivetctl.svg"),
+            icons!("rivetctl", "rivetctl"),
         ),
         entry(
             "shell",
@@ -354,7 +370,7 @@ pub fn known() -> Vec<Entry> {
             "rivet-shell-v",
             "A panel, dock, launcher, widgets and wallpaper for niri, Hyprland, Sway and other Wayland desktops.",
             Kind::Shell,
-            include_str!("../../../apps/rivet-shell/data/rivet-shell.svg"),
+            icons!("rivet-shell", "rivet-shell"),
         ),
         // A download with no installer to run: the program goes in ~/.local/bin and the login
         // screen lists it (see `session`). Its tags keep the softcore-v names it had before it
@@ -367,7 +383,7 @@ pub fn known() -> Vec<Entry> {
             "softcore-v",
             "A scrolling-tiling compositor for Rivet Shell, which you choose on the login screen.",
             Kind::Compositor,
-            include_str!("../../../apps/softcore/data/softcore.svg"),
+            icons!("softcore", "softcore"),
         ),
         // Rivet Welcome before it was renamed. Its releases from then are rivet-welcome-vX.Y.Z, and each
         // Rivet Manager release has one of those too, for a Rivet Welcome to update itself into
@@ -382,7 +398,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-manager-v",
                 "This app: installs and updates the others, and tells you when there's something new.",
                 Kind::Manager,
-                include_str!("../../../apps/rivet-manager/data/rivet-manager.svg"),
+                icons!("rivet-manager", "rivet-manager"),
             )
         },
     ]
@@ -539,6 +555,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             kind: Kind::App,
             open_args: Vec::new(),
             icon: None,
+            icon_modern: None,
             held: false,
             edge_while_held: false,
             was: None,

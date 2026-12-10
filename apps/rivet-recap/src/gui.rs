@@ -29,7 +29,7 @@ use crate::meeting::{self, Meeting, Phase};
 use crate::settings::Settings;
 use crate::transcribe::Saved;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-recap.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-recap", retro: include_str!("../data/rivet-recap.svg"), modern: include_str!("../data/rivet-recap-modern.svg") };
 
 /// A transcript's phase and progress, by when the transcript last changed.
 type Phases = (Option<SystemTime>, Option<(String, f32)>);

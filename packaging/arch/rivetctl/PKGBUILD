@@ -34,7 +34,9 @@ package() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivetctl" "$pkgdir/usr/bin/rivetctl"
   # A program for the terminal, so no launcher entry.
-  install -Dm644 apps/rivetctl/data/rivetctl.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivetctl.svg"
+  icon=apps/rivetctl/data/rivetctl-modern.svg
+  [ -f "$icon" ] || icon=apps/rivetctl/data/rivetctl.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivetctl.svg"
 
   install -Dm644 apps/rivetctl/README.md apps/rivetctl/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"

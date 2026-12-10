@@ -127,24 +127,26 @@ fn transcribing(last: &Option<std::path::PathBuf>) -> Option<String> {
     matches!(meeting::Phase::of(m.state, phase.as_ref().map(|(p, n)| (p.as_str(), *n))), meeting::Phase::Transcribing(_)).then_some(m.title)
 }
 
-/// The tray's pictures for the panel as it is now, drawn again when the panel turns light or dark.
+/// The tray's pictures for the panel as it is now, drawn again when the panel turns light or dark
+/// or the desktop's style changes.
 struct Icons {
     dark: bool,
+    style: rivet_look::style::Style,
     checked: Instant,
     made: Vec<(Shown, tray::Pixmaps)>,
 }
 
 impl Icons {
     fn new() -> Icons {
-        Icons { dark: trayicon::panel_dark(), checked: Instant::now(), made: Vec::new() }
+        Icons { dark: trayicon::panel_dark(), style: rivet_look::style::desktop(), checked: Instant::now(), made: Vec::new() }
     }
 
     fn get(&mut self, shown: Shown) -> tray::Pixmaps {
         if self.checked.elapsed() >= Duration::from_secs(10) {
             self.checked = Instant::now();
-            let dark = trayicon::panel_dark();
-            if dark != self.dark {
-                self.dark = dark;
+            let (dark, style) = (trayicon::panel_dark(), rivet_look::style::desktop());
+            if (dark, style) != (self.dark, self.style) {
+                (self.dark, self.style) = (dark, style);
                 self.made.clear();
             }
         }

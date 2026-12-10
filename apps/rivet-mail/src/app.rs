@@ -51,7 +51,7 @@ use composer::{Composer, Outgoing, Place, Writing};
 use prefs::{Page, Prefs};
 use status::{Fix, Level};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-mail.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-mail", retro: include_str!("../data/rivet-mail.svg"), modern: include_str!("../data/rivet-mail-modern.svg") };
 /// The search field's width on the toolbar, and the room on each side of it.
 const SEARCH_WIDTH: f32 = 250.0;
 const SEARCH_PAD: f32 = 8.0;

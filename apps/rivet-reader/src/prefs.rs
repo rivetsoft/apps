@@ -84,13 +84,11 @@ pub struct Prefs {
     pub open: bool,
     pub page: Page,
     win: WinState,
-    /// The app's icon for the About page, made the first time it's shown.
-    icon: Option<Option<egui::TextureHandle>>,
 }
 
 impl Prefs {
     pub fn new() -> Prefs {
-        Prefs { open: false, page: Page::default(), win: WinState::new(52, Vec2::new(720.0, 540.0)), icon: None }
+        Prefs { open: false, page: Page::default(), win: WinState::new(52, Vec2::new(720.0, 540.0)) }
     }
 }
 
@@ -107,7 +105,7 @@ impl DocsApp {
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.symbol(ctx, p.icons(), 16.0)).collect();
         let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
-        let app_icon = self.prefs.icon.get_or_insert_with(|| rivet_look::icons::svg_texture(ctx, "rivet-reader-icon", crate::gui::ICON_SVG, 192)).clone();
+        let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
         let before = self.settings.clone();
         let mut win = std::mem::replace(&mut self.prefs.win, WinState::new(52, Vec2::ZERO));

@@ -28,7 +28,7 @@ use crate::prefs::{Page, Prefs};
 use crate::save::{self, How};
 use crate::settings::Settings;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-longshot.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-longshot", retro: include_str!("../data/rivet-longshot.svg"), modern: include_str!("../data/rivet-longshot-modern.svg") };
 
 /// What the window opens on.
 #[derive(Default)]

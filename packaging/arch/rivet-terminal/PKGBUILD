@@ -33,7 +33,9 @@ package() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-terminal" "$pkgdir/usr/bin/rivet-terminal"
   install -Dm644 apps/rivet-terminal/data/rivet-terminal.desktop -t "$pkgdir/usr/share/applications"
-  install -Dm644 apps/rivet-terminal/data/rivet-terminal.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-terminal.svg"
+  icon=apps/rivet-terminal/data/rivet-terminal-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-terminal/data/rivet-terminal.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-terminal.svg"
 
   install -Dm644 apps/rivet-terminal/README.md apps/rivet-terminal/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"

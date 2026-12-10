@@ -13,8 +13,8 @@ use crate::Shot;
 pub struct Window {
     pub program: &'static str,
     pub title: &'static str,
-    /// The app's icon, `data/PROGRAM.svg`, for the window and the About page.
-    pub icon_svg: &'static str,
+    /// The app's icon, `data/PROGRAM.svg` and `data/PROGRAM-modern.svg`, for the window and the About page.
+    pub icon: &'static rivet_look::app_icon::AppIcon,
     pub size: [f32; 2],
     pub min_size: [f32; 2],
 }
@@ -43,9 +43,8 @@ pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::C
         return ExitCode::SUCCESS;
     }
     let mut viewport = egui::ViewportBuilder::default().with_title(w.title).with_app_id(w.program).with_inner_size(w.size).with_min_inner_size(w.min_size);
-    if let Some(img) = rivet_look::icons::render_svg(w.icon_svg.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(w.icon) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native(w.title, options, Box::new(|cc| Ok(make(cc, None)))) {

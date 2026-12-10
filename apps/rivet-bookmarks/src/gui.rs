@@ -26,7 +26,7 @@ use crate::icons::{self, Fetcher};
 use crate::import;
 use crate::store::{self, Book, Group, Link, Settings};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-bookmarks.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-bookmarks", retro: include_str!("../data/rivet-bookmarks.svg"), modern: include_str!("../data/rivet-bookmarks-modern.svg") };
 
 const CARD_W: f32 = 232.0;
 const CARD_H: f32 = 58.0;

@@ -42,7 +42,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-mail.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-mail.svg");
     let text = include_str!("../data/rivet-mail.desktop").replace("Exec=rivet-mail", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON_SVG)] {
+    for (p, body) in [(&entry, text.as_str()), (&icon, app::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -153,9 +153,8 @@ fn main() -> ExitCode {
         rivet_xdg::instance::Claim::Alone => None,
     };
     let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]);
-    if let Some(img) = rivet_look::icons::render_svg(app::ICON_SVG.as_bytes(), 128) {
-        let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
-        viewport = viewport.with_icon(eframe::egui::IconData { rgba, width: 128, height: 128 });
+    if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
+        viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, start, None, inbox))))) {

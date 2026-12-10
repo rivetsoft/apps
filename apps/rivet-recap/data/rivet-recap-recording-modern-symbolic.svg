@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Recording, Modern: the bubble with a red dot at its corner, cut clear of the lines -->
+  <defs>
+    <mask id="clear" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+      <rect width="16" height="16" fill="#fff"/>
+      <circle cx="12.5" cy="12.5" r="4" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#clear)">
+    <path d="M5 2.5h6a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5H8.2l-2.6 2.6c-.3.3-.9.1-.9-.4V10.5A2.5 2.5 0 0 1 2.5 8V5A2.5 2.5 0 0 1 5 2.5z" fill="#222222" fill-opacity="0.3"/>
+    <g fill="none" stroke="#222222" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 2.5h6a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5H8.2l-2.6 2.6c-.3.3-.9.1-.9-.4V10.5A2.5 2.5 0 0 1 2.5 8V5A2.5 2.5 0 0 1 5 2.5z"/>
+      <path d="M5.5 5.5h5M5.5 7.5h3"/>
+    </g>
+  </g>
+  <circle cx="12.5" cy="12.5" r="3" fill="#e5484d"/>
+</svg>

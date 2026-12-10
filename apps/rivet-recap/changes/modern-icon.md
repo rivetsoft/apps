@@ -1,0 +1,1 @@
+- **A Modern icon.** Rivet Recap has a cleaner Modern icon beside its Retro one, and the tray icon is drawn with a thin line and a tone in Modern. The window, the tray, About and the launcher show the one for your style and change when it does.

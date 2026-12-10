@@ -32,6 +32,9 @@ pub struct LiveLook {
     style: Option<crate::style::Style>,
     /// The interface font's weights the app draws in (see `set_weights`).
     weights: Vec<fonts::Weight>,
+    /// The style the window's icon was last set for, and the desktop style the installed icon
+    /// was last put in place for (see `app_icon::start`).
+    icon_styles: (Option<crate::style::Style>, Option<crate::style::Style>),
 }
 
 fn mtime(p: &std::path::Path) -> Option<SystemTime> {
@@ -247,6 +250,23 @@ impl LiveLook {
         self.style = style;
     }
 
+    /// The window's icon in the window's style, and the installed icon in the desktop's, for an
+    /// app that gave its icon to `app_icon::start`.
+    fn follow_app_icon(&mut self, ctx: &egui::Context, style: crate::style::Style) {
+        let Some(icon) = crate::app_icon::window() else { return };
+        if self.icon_styles.0 != Some(style) {
+            if self.icon_styles.0.is_some() || style != crate::style::desktop() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Icon(icon.window_icon(style, 128).map(Arc::new)));
+            }
+            self.icon_styles.0 = Some(style);
+        }
+        let desktop = crate::style::desktop();
+        if self.icon_styles.1 != Some(desktop) {
+            self.icon_styles.1 = Some(desktop);
+            std::thread::spawn(move || crate::app_icon::restyle_installed(&icon, desktop));
+        }
+    }
+
     fn has_own(&self) -> bool {
         self.own.iter().any(|p| p.is_some())
     }
@@ -333,6 +353,7 @@ impl LiveLook {
                         own_key: std::mem::take(&mut self.own_key),
                         style: self.style,
                         weights: std::mem::take(&mut self.weights),
+                        icon_styles: self.icon_styles,
                         checked: now,
                         watcher: self.watcher.take(),
                         no_watcher: self.no_watcher,
@@ -350,6 +371,9 @@ impl LiveLook {
         let pal = if self.has_own() { self.own_palette(ctx, c.mode) } else { palette::shown(self.palette.as_ref(), c.follow_desktop_colors) }.cloned();
         let pal = pal.as_ref();
         let style = crate::style::current(self.style);
+        if live {
+            self.follow_app_icon(ctx, style);
+        }
         let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}", c.mode, crate::style::strength(), crate::a11y::generation());
         if self.key.as_ref() == Some(&key) {
             return;

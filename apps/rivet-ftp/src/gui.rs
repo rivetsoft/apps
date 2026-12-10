@@ -12,7 +12,7 @@ mod tabs;
 mod preview;
 mod toolbar;
 
-pub use prefs::ICON_SVG;
+pub use prefs::ICON;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;

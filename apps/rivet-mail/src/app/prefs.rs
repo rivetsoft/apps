@@ -139,8 +139,8 @@ impl MailApp {
         let Some(mut pr) = self.prefs.take() else { return };
         // Icon themes without a keyboard symbol show the find symbol there, as Notes does.
         let tab_icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icon(ctx, p.icon()).or_else(|| (*p == Page::Keyboard).then(|| self.icon(ctx, "edit-find-symbolic")).flatten())).collect();
-        if pr.page == Page::About && pr.about_icon.is_none() {
-            pr.about_icon = rivet_look::icons::render_svg(super::ICON_SVG.as_bytes(), 192).map(|img| ctx.load_texture("rivet-mail-about", img, egui::TextureOptions::LINEAR));
+        if pr.page == Page::About {
+            pr.about_icon = rivet_look::app_icon::texture(ctx, &super::ICON, 192);
         }
         pr.acct = pr.acct.min(self.accounts.len().saturating_sub(1));
         let page_now = pr.page;

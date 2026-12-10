@@ -27,7 +27,7 @@ use crate::prefs::{Page, Prefs};
 use crate::settings::Settings;
 use crate::store::{self, Palette};
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-color.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-color", retro: include_str!("../data/rivet-color.svg"), modern: include_str!("../data/rivet-color-modern.svg") };
 
 /// Tints and shades each side of the color.
 const SHADES: usize = 5;

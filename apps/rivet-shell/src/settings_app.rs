@@ -43,7 +43,7 @@ mod softcore_page;
 mod weather_opts;
 mod window_look;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-shell.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-shell", retro: include_str!("../data/rivet-shell.svg"), modern: include_str!("../data/rivet-shell-modern.svg") };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 enum Page {
@@ -533,9 +533,7 @@ impl eframe::App for SettingsApp {
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&self.s.choice());
         self.icons.set_builtin(Some(rivet_look::builtin_icons::BuiltinColors { accent, bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode }));
-        if self.app_icon.is_none() {
-            self.app_icon = rivet_look::icons::render_svg(ICON_SVG.as_bytes(), (96.0 * ctx.pixels_per_point()) as u32).map(|img| ctx.load_texture("rivet-shell-icon", img, egui::TextureOptions::LINEAR));
-        }
+        self.app_icon = rivet_look::app_icon::texture(&ctx, &ICON, (96.0 * ctx.pixels_per_point()) as u32);
         let before = self.s.clone();
         self.file_picker.watch(frame);
         if let Some((want, paths)) = self.file_picker.show(&ctx) {

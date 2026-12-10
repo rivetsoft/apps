@@ -129,7 +129,7 @@ pub(super) fn load(ctx: &egui::Context, sig: &Signature, pictures: &mut HashMap<
 /// The sample's signatures, for checks: Rivet's with a logo, its alias signing the same, and the
 /// work account's without one.
 pub(super) fn sample() -> HashMap<String, Choice> {
-    let logo = rivet_look::icons::render_svg(super::ICON_SVG.as_bytes(), 44).and_then(|img| super::composer::png(&img)).unwrap_or_default();
+    let logo = rivet_look::icons::render_svg(super::ICON.modern.as_bytes(), 44).and_then(|img| super::composer::png(&img)).unwrap_or_default();
     let mut out = HashMap::new();
     out.insert("rivet@example.com".to_string(), Choice::Own(Signature { text: "**Rivet**\nRivetsoft · [rivetsoft.github.io](https://rivetsoft.github.io)\n![Rivet Mail](logo.png)".into(), pictures: vec![Picture { name: "logo.png".into(), mime: "image/png".into(), data: logo }] }));
     out.insert("rivet@work.example".to_string(), Choice::Own(Signature::plain("Rivet\n*Design team*, Work Example\n+1 555 0100")));

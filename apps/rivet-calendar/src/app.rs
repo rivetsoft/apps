@@ -28,7 +28,7 @@ use crate::settings::{Settings, View};
 
 mod prefs;
 
-pub const ICON_SVG: &str = include_str!("../data/rivet-calendar.svg");
+pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-calendar", retro: include_str!("../data/rivet-calendar.svg"), modern: include_str!("../data/rivet-calendar-modern.svg") };
 
 /// Colours for calendars that have none, and to choose from for a new one.
 pub use rivet_cal::face::COLORS;
