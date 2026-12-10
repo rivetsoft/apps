@@ -12,6 +12,7 @@ use alacritty_terminal::term::cell::Flags;
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 
+use crate::graphics::{self, PLACEHOLDER};
 use crate::{Session, Size, TermColors};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -112,7 +113,8 @@ pub fn paste(session: &Session, text: &str) {
 
 /// The selected text, if any.
 pub fn selection_text(session: &Session) -> Option<String> {
-    session.term.lock().selection_to_string().filter(|s| !s.is_empty())
+    // Without the hidden marks of pictures shown over the text.
+    session.term.lock().selection_to_string().map(|s| s.chars().filter(|c| !graphics::is_mark(*c)).collect::<String>()).filter(|s| !s.is_empty())
 }
 
 pub fn clear_selection(session: &Session) {
@@ -531,6 +533,53 @@ struct Glyph {
     wide: bool,
 }
 
+/// A Unicode placeholder cell (U+10EEEE): the picture it shows (its id's low 24 bits in the
+/// foreground color, the top byte as a third diacritic), the placement (in the underline
+/// color), and which of the placement's cells it is (its first two diacritics).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Holder {
+    row: usize,
+    col: usize,
+    fg: u32,
+    ul: u32,
+    prow: u32,
+    pcol: u32,
+    msb: u32,
+}
+
+impl Holder {
+    /// A placeholder from its colors and diacritics, taking what it leaves out from the
+    /// placeholder on its left, as the protocol describes.
+    fn new(row: usize, col: usize, fg: u32, ul: u32, digits: &[u32], left: Option<&Holder>) -> Holder {
+        let left = left.filter(|l| l.row == row && l.col + 1 == col && l.fg == fg && l.ul == ul);
+        let (prow, pcol, msb) = match (digits, left) {
+            ([], Some(l)) => (l.prow, l.pcol + 1, l.msb),
+            ([], None) => (0, 0, 0),
+            ([r], Some(l)) if l.prow == *r => (*r, l.pcol + 1, l.msb),
+            ([r], _) => (*r, 0, 0),
+            ([r, c], Some(l)) if l.prow == *r && l.pcol + 1 == *c => (*r, *c, l.msb),
+            ([r, c], _) => (*r, *c, 0),
+            ([r, c, m, ..], _) => (*r, *c, *m),
+        };
+        Holder { row, col, fg, ul, prow, pcol, msb }
+    }
+
+    fn image(&self) -> u32 {
+        self.msb << 24 | (self.fg & 0xFF_FFFF)
+    }
+}
+
+/// A picture (or part of one) to paint: where, which part of its texture, and its z-index.
+struct Shown {
+    texture: egui::TextureId,
+    rect: Rect,
+    uv: Rect,
+    z: i32,
+}
+
+/// Pictures below this z-index go under cells' own backgrounds too.
+const UNDER_BACKGROUNDS: i32 = -1_073_741_824;
+
 /// What's on screen, taken while the terminal is locked so it can be laid out and painted
 /// without holding up the reader thread (output keeps streaming in while a frame is drawn).
 struct Snapshot {
@@ -547,6 +596,9 @@ struct Snapshot {
     cursor_shape: alacritty_terminal::vte::ansi::CursorShape,
     history: usize,
     screen_lines: usize,
+    /// Placements of pictures with a cell on screen, and the row and column of their first cell.
+    marks: std::collections::HashMap<u32, (i32, i32)>,
+    holders: Vec<Holder>,
 }
 
 /// Add columns `a..b` of `row` to the last span when they continue it in the same colour.
@@ -573,7 +625,7 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
     let sel = content.selection;
     let cur = content.cursor;
     let show_cursor = content.mode.contains(TermMode::SHOW_CURSOR) && offset == 0;
-    let mut snap = Snapshot { bg, fills: Vec::new(), underlines: Vec::new(), doubles: Vec::new(), strikes: Vec::new(), runs: Vec::new(), glyphs: Vec::new(), offset, cursor: None, cursor_shape: cur.shape, history: 0, screen_lines: 0 };
+    let mut snap = Snapshot { bg, fills: Vec::new(), underlines: Vec::new(), doubles: Vec::new(), strikes: Vec::new(), runs: Vec::new(), glyphs: Vec::new(), offset, cursor: None, cursor_shape: cur.shape, history: 0, screen_lines: 0, marks: Default::default(), holders: Vec::new() };
     // A cell's colours (before the selection), from its own and its look.
     let colors_of = |cfg: Color, cbg: Color, flags: Flags| {
         let mut fg = c.resolve(cfg, &set);
@@ -606,6 +658,12 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
         let col = indexed.point.column.0;
         // Most of a screen is blank: nothing to draw there.
         let ch = cell.c;
+        let zerowidth = cell.zerowidth();
+        if let Some(z) = zerowidth {
+            graphics::each_mark(z, |serial, r, c| {
+                snap.marks.entry(serial).or_insert((row as i32 - r as i32, col as i32 - c as i32));
+            });
+        }
         let selected = sel.is_some_and(|s| s.contains(indexed.point));
         if (ch == ' ' || ch == '\0') && cell.bg == blank && !selected && !flags.intersects(Flags::INVERSE | Flags::ALL_UNDERLINES) && !(show_cursor && cur.point == indexed.point) {
             continue;
@@ -637,10 +695,16 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
         if ch == ' ' || ch == '\0' || flags.contains(Flags::HIDDEN) {
             continue;
         }
+        if ch == PLACEHOLDER {
+            let digits: Vec<u32> = zerowidth.unwrap_or_default().iter().filter_map(|c| graphics::diacritic(*c)).collect();
+            let h = Holder::new(row, col, graphics::color_number(Some(cell.fg)), graphics::color_number(cell.underline_color()), &digits, snap.holders.last());
+            snap.holders.push(h);
+            continue;
+        }
         if flags.contains(Flags::STRIKEOUT) {
             extend(&mut snap.strikes, row, col, end, fg);
         }
-        let zerowidth = cell.zerowidth();
+        let zerowidth = zerowidth.filter(|z| !z.iter().all(|c| graphics::is_mark(*c)));
         let bold = flags.contains(Flags::BOLD);
         let italic = flags.contains(Flags::ITALIC);
         if ch.is_ascii() && !wide && zerowidth.is_none() {
@@ -677,7 +741,7 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
             let mut text = String::new();
             text.push(ch);
             if let Some(z) = zerowidth {
-                text.extend(z);
+                text.extend(z.iter().filter(|c| !graphics::is_mark(**c)));
             }
             snap.glyphs.push(Glyph { row, col, text, fg, wide });
         }
@@ -688,6 +752,34 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
     snap.history = term.grid().history_size();
     snap.screen_lines = term.grid().screen_lines();
     snap
+}
+
+/// The pictures on screen, in the order they're painted (z-index, then picture id): those
+/// placed with the graphics protocol, then the parts shown in Unicode placeholders.
+fn pictures(ctx: &egui::Context, snap: &Snapshot, session: &Session, origin: Pos2, cell: Vec2) -> (Vec<Shown>, Vec<Shown>) {
+    if snap.marks.is_empty() && snap.holders.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let mut gfx = session.graphics.lock().unwrap_or_else(|e| e.into_inner());
+    let at = |row: f32, col: f32| origin + Vec2::new(col * cell.x, row * cell.y);
+    let uv = |src: Rect, size: Vec2| Rect::from_min_max(Pos2::new(src.min.x / size.x, src.min.y / size.y), Pos2::new(src.max.x / size.x, src.max.y / size.y));
+    let mut placed = Vec::new();
+    for (serial, (row, col)) in &snap.marks {
+        let Some(p) = gfx.placement(*serial).cloned() else { continue };
+        let Some((texture, size)) = gfx.texture(ctx, p.key) else { continue };
+        let corner = at(*row as f32 + p.dest.min.y, *col as f32 + p.dest.min.x);
+        placed.push((p.z, p.image, Shown { texture, rect: Rect::from_min_size(corner, p.dest.size() * cell), uv: uv(p.src, size), z: p.z }));
+    }
+    placed.sort_by_key(|(z, image, _)| (*z, *image));
+    let mut parts = Vec::new();
+    for h in &snap.holders {
+        let Some(v) = gfx.virtual_for(h.image(), h.ul) else { continue };
+        let Some((part, src)) = graphics::placeholder_part(&v, h.prow, h.pcol, cell) else { continue };
+        let Some((texture, size)) = gfx.texture(ctx, v.key) else { continue };
+        let corner = at(h.row as f32 + part.min.y, h.col as f32 + part.min.x);
+        parts.push(Shown { texture, rect: Rect::from_min_size(corner, part.size() * cell), uv: uv(src, size), z: 0 });
+    }
+    (placed.into_iter().map(|(_, _, s)| s).collect(), parts)
 }
 
 /// Block elements (U+2580 to U+259F, but not the shades) as parts of their cell, each as
@@ -732,9 +824,19 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
     let at = |row: usize, col: usize| Pos2::new(x0 + col as f32 * cell.x, y0 + row as f32 * cell.y);
     let radius = if rivet_look::theme::retro() { rivet_look::theme::r_button() as f32 } else { style.radius };
     p.rect_filled(rect, radius, bg);
+    let (pictures, holders) = pictures(ui.ctx(), &snap, session, inner.min, cell);
+    let pics = p.with_clip_rect(inner.intersect(p.clip_rect()));
+    let paint = |list: &[Shown], layer: &dyn Fn(i32) -> bool| {
+        for s in list.iter().filter(|s| layer(s.z)) {
+            pics.image(s.texture, s.rect, s.uv, Color32::WHITE);
+        }
+    };
+    paint(&pictures, &|z| z < UNDER_BACKGROUNDS);
     for s in &snap.fills {
         p.rect_filled(Rect::from_min_max(at(s.row, s.a), at(s.row + 1, s.b)), 0.0, s.color);
     }
+    paint(&pictures, &|z| (UNDER_BACKGROUNDS..0).contains(&z));
+    paint(&holders, &|_| true);
     for r in snap.runs {
         let pos = at(r.row, r.col);
         let mut job = egui::text::LayoutJob { text: r.text, ..Default::default() };
@@ -770,6 +872,7 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
     line(&snap.underlines, cell.y - 1.5);
     line(&snap.doubles, cell.y - 4.0);
     line(&snap.strikes, cell.y * 0.55);
+    paint(&pictures, &|z| z >= 0);
     // The link under the pointer (Ctrl held).
     if let Some((row, a, b)) = link {
         let y = y0 + (row as f32 + 1.0) * cell.y - 1.0;
@@ -832,6 +935,21 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placeholders_take_what_they_leave_out_from_the_one_on_their_left() {
+        let first = Holder::new(3, 0, 42, 0, &[1], None);
+        assert_eq!((first.prow, first.pcol, first.msb), (1, 0, 0));
+        let next = Holder::new(3, 1, 42, 0, &[], Some(&first));
+        assert_eq!((next.prow, next.pcol), (1, 1));
+        let third = Holder::new(3, 2, 42, 0, &[1, 2, 2], Some(&next));
+        assert_eq!((third.pcol, third.image()), (2, 2 << 24 | 42));
+        let fourth = Holder::new(3, 3, 42, 0, &[1], Some(&third));
+        assert_eq!((fourth.pcol, fourth.image()), (3, 2 << 24 | 42));
+        // Another picture's cell, or a gap, starts again.
+        assert_eq!(Holder::new(3, 4, 7, 0, &[], Some(&fourth)).pcol, 0);
+        assert_eq!(Holder::new(3, 6, 42, 0, &[], Some(&fourth)).pcol, 0);
+    }
 
     #[test]
     fn block_elements_fill_their_cell() {

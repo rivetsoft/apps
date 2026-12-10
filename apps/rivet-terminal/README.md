@@ -18,6 +18,10 @@ A terminal with tabs and split panes, in the Rivet apps' look. **Released**
   Night…); Color Theme in the command list shows each as you move through.
 - **A real terminal.** 24-bit color, the alternate screen (vim, htop, less), mouse reporting,
   bracketed paste, wide characters, titles set by programs, and a large scrollback with search.
+- **Pictures.** Programs that use kitty's graphics protocol show real images: `kitten icat`,
+  chafa and timg (`-f kitty`, `-pk`), yazi's previews, and apps built on ratatui-image. Pictures
+  scroll with the text and go when the screen is cleared. Sixel and iTerm2 pictures aren't
+  supported yet.
 - **The quick panel.** Ctrl+Shift+P runs any command, like the other Rivet apps.
 
 ## Keys
@@ -58,5 +62,6 @@ that draws it), so Rivet Edit can have a terminal panel with the same code.
 ## Credits
 
 Terminal emulation by [alacritty_terminal](https://github.com/alacritty/alacritty) (Apache
-License 2.0). Tabs, panes, layouts and the Ctrl+Shift keys follow
+License 2.0). Pictures follow kitty's
+[graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/). Tabs, panes, layouts and the Ctrl+Shift keys follow
 [kitty](https://github.com/kovidgoyal/kitty)'s lead.
