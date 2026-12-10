@@ -366,7 +366,11 @@ impl ColorApp {
                     }
                     self.typed = self.color.format(self.format);
                 }
-                ui.label(egui::RichText::new("Copy as").color(ui.visuals().weak_text_color()));
+                let label = egui::RichText::new("Copy as").color(ui.visuals().weak_text_color());
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                if ui.available_width() >= ui.painter().layout_no_wrap("Copy as".into(), font, ui.visuals().weak_text_color()).size().x + ui.spacing().item_spacing.x {
+                    ui.label(label);
+                }
             });
         });
     }
@@ -475,6 +479,8 @@ impl ColorApp {
         let desktop = self.desktop_colors();
         let n = self.palettes.len();
         self.chosen = self.chosen.min(if desktop.is_empty() { n.saturating_sub(1) } else { n });
+        let buttons_id = egui::Id::unique("rivet-color-palette-buttons");
+        let mut fit = false;
         ui.horizontal(|ui| {
             heading(ui, "Palettes", 2);
             ui.add_space(6.0);
@@ -493,23 +499,14 @@ impl ColorApp {
                 self.renaming = None;
                 self.confirm_delete = false;
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("New Palette").on_hover_text("Start a palette with this color").clicked() {
-                    todo.push(Do::NewPaletteWith(self.color));
-                }
-                if self.chosen < n {
-                    if ui.small_button("Delete").clicked() {
-                        self.confirm_delete = true;
-                    }
-                    if ui.small_button("Rename").clicked() {
-                        self.renaming = Some(self.palettes[self.chosen].name.clone());
-                    }
-                    if ui.small_button("Add Color").on_hover_text("Add this color to the palette").clicked() {
-                        todo.push(Do::AddTo(self.chosen, self.color));
-                    }
-                }
-            });
+            if ui.available_width() >= ui.data(|d| d.get_temp::<f32>(buttons_id)).unwrap_or(0.0) {
+                self.palette_buttons(ui, todo, n, buttons_id);
+                fit = true;
+            }
         });
+        if !fit {
+            ui.horizontal(|ui| self.palette_buttons(ui, todo, n, buttons_id));
+        }
         ui.add_space(4.0);
         if self.chosen < n {
             let colors: Vec<Rgb> = self.palettes[self.chosen].colors.iter().map(|(c, _)| *c).collect();
@@ -522,6 +519,32 @@ impl ColorApp {
             grid(ui, &desktop, From::Elsewhere, names, todo);
         } else {
             quiet(ui, "No palettes yet. New Palette starts one with this color.");
+        }
+    }
+
+    /// The palette's buttons, on the right: beside the palette's name when they fit there (their
+    /// width last frame, kept under `id`), else on a row of their own.
+    fn palette_buttons(&mut self, ui: &mut egui::Ui, todo: &mut Vec<Do>, n: usize, id: egui::Id) {
+        let shown = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("New Palette").on_hover_text("Start a palette with this color").clicked() {
+                todo.push(Do::NewPaletteWith(self.color));
+            }
+            if self.chosen < n {
+                if ui.small_button("Delete").clicked() {
+                    self.confirm_delete = true;
+                }
+                if ui.small_button("Rename").clicked() {
+                    self.renaming = Some(self.palettes[self.chosen].name.clone());
+                }
+                if ui.small_button("Add Color").on_hover_text("Add this color to the palette").clicked() {
+                    todo.push(Do::AddTo(self.chosen, self.color));
+                }
+            }
+            ui.min_rect().width()
+        });
+        if ui.data(|d| d.get_temp::<f32>(id)) != Some(shown.inner) {
+            ui.data_mut(|d| d.insert_temp(id, shown.inner));
+            ui.ctx().request_repaint();
         }
     }
 

@@ -89,6 +89,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     if held() {
         return Ok(());
     }
+    rivet_xdg::install::refuse_dev("a sign-in entry")?;
     let p = rivet_install::paths::tray_autostart();
     // Rivet Welcome's entry, from before the rename, is replaced either way.
     let old = rivet_install::paths::old_tray_autostart();

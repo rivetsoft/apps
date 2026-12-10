@@ -68,6 +68,7 @@ pub fn is_installed() -> bool {
 
 /// Write the launcher entry pointing at the program that is running now.
 pub fn install() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a launcher entry")?;
     let exe = this_build().ok_or("Could not find this program's own location.")?;
     let p = entry_path();
     if let Some(d) = p.parent() {

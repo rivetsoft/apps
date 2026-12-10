@@ -61,6 +61,9 @@ impl Raise {
 /// entry are replaced by Rivet Manager's. Nothing happens on a computer that never had it.
 fn take_over() {
     rivet_install::paths::migrate();
+    if rivet_xdg::install::is_dev_build() {
+        return;
+    }
     if rivet_xdg::places::data_home().join("applications/rivet-welcome.desktop").exists() {
         if let Err(e) = install_desktop_entry() {
             eprintln!("rivet-manager: {e}");
@@ -74,6 +77,7 @@ fn take_over() {
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a launcher entry")?;
     let exe = local::this_exe().ok_or("couldn't find this program")?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-manager.desktop");

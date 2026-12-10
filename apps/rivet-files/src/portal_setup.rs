@@ -194,7 +194,7 @@ pub fn status() -> Status {
 /// When the program Rivet was the file picker with is gone (an update renamed it `rivet-files`,
 /// or moved it), point the session bus at this one, so other apps' Open windows keep working.
 pub fn repair() {
-    if places::in_flatpak() || !state_file().is_file() {
+    if places::in_flatpak() || !state_file().is_file() || rivet_xdg::install::is_dev_build() {
         return;
     }
     let Ok(text) = std::fs::read_to_string(service_file()) else { return };
@@ -206,6 +206,7 @@ pub fn repair() {
 
 /// Make Rivet the file picker.
 pub fn enable() -> Result<(), String> {
+    rivet_xdg::install::refuse_dev("the file picker")?;
     if let Status::Unavailable(why) = status() {
         return Err(why);
     }

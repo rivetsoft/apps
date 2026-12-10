@@ -106,6 +106,7 @@ Hyprland, Sway, river, labwc, Wayfire and COSMIC, not GNOME, and needs matugen f
 from the wallpaper.";
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a launcher entry")?;
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-shell-settings.desktop");
@@ -131,6 +132,7 @@ fn systemctl(args: &[&str]) -> Result<(), String> {
 /// Write the service for this user (with this program's own path) and turn it on, so the
 /// shell starts with the graphical session.
 fn install_service() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a service")?;
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let unit = rivet_xdg::places::config_home().join("systemd/user").join(SERVICE);
     // Quoted as systemd reads it, for a path with spaces.

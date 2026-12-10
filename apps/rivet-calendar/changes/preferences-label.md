@@ -1,0 +1,1 @@
+- **Preferences** in the View menu drops its ellipsis, as in the other apps.

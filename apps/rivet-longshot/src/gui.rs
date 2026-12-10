@@ -103,6 +103,9 @@ pub struct ViewApp {
     /// Drops are taken (started once the window exists).
     drops: bool,
     checking: bool,
+    /// How wide the top bar's buttons on the right were last frame, so the picture's name and
+    /// count leave them room.
+    bar_right: f32,
 }
 
 /// A time on this computer's clock: "2026-11-27 13:05".
@@ -159,6 +162,7 @@ impl ViewApp {
             appmenu: if checking { AppMenu::inert() } else { AppMenu::start() },
             drops: false,
             checking,
+            bar_right: 0.0,
             s: Settings::default(),
         };
         let mut path = start.path;
@@ -667,11 +671,23 @@ impl ViewApp {
             ui.add_space(8.0);
             if let Some(item) = self.current().cloned() {
                 let v = ui.visuals().clone();
-                ui.label(RichText::new(&item.name).strong().color(v.strong_text_color()));
-                ui.add_space(4.0);
-                ui.label(RichText::new(format!("{} of {}", idx + 1, n)).color(v.weak_text_color()));
+                let count = format!("{} of {}", idx + 1, n);
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let count_w = ui.painter().layout_no_wrap(count.clone(), font, v.weak_text_color()).size().x;
+                let room = ui.available_width() - self.bar_right - toolbar::GROUP_GAP;
+                if room >= count_w {
+                    let name_w = room - count_w - 4.0 - ui.spacing().item_spacing.x;
+                    if name_w >= 24.0 {
+                        ui.scope(|ui| {
+                            ui.set_max_width(name_w);
+                            ui.add(egui::Label::new(RichText::new(&item.name).strong().color(v.strong_text_color())).truncate());
+                        });
+                        ui.add_space(4.0);
+                    }
+                    ui.label(RichText::new(count).color(v.weak_text_color()));
+                }
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if hamburger {
                     rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
@@ -715,7 +731,12 @@ impl ViewApp {
                 if Self::tool_button(ui, Glyph::ZoomOut, "Zoom out (−)", has, false) {
                     self.stage.zoom_by(0.8);
                 }
+                ui.min_rect().width()
             });
+            if (right.inner - self.bar_right).abs() > 0.5 {
+                self.bar_right = right.inner;
+                ctx.request_repaint();
+            }
         });
     }
 

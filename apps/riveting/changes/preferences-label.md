@@ -1,0 +1,1 @@
+- **Preferences** in the File menu drops its ellipsis, as in the other apps.

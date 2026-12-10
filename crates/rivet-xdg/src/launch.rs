@@ -341,6 +341,7 @@ pub fn rivet_program(name: &str) -> Option<PathBuf> {
 /// `data/PROGRAM.desktop`, with `Exec=PROGRAM` pointed at this very program) and its icon, for this
 /// user. Returns where the entry went.
 pub fn install_entry(program: &str, desktop: &str, icon_svg: &str) -> Result<PathBuf, String> {
+    crate::install::refuse_dev("a launcher entry")?;
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let data = places::data_home();
     let entry = data.join(format!("applications/{program}.desktop"));

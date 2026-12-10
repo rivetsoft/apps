@@ -22,6 +22,7 @@ pub struct Window {
 /// Takes `--screenshot FILE` out of the arguments, and gives FILE.
 pub fn screenshot_arg(args: &mut Vec<String>) -> Option<PathBuf> {
     let i = args.iter().position(|a| a == "--screenshot")?;
+    rivet_xdg::install::mark_dev();
     args.remove(i);
     (i < args.len()).then(|| PathBuf::from(args.remove(i)))
 }
@@ -32,6 +33,7 @@ pub fn screenshot_arg(args: &mut Vec<String>) -> Option<PathBuf> {
 pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::CreationContext, Option<Shot>) -> Box<dyn eframe::App> + 'static) -> ExitCode {
     if let Some(path) = screenshot {
         rivet_xdg::settings::hold();
+        rivet_xdg::install::mark_dev();
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
             let (a, b) = v.split_once('x')?;
