@@ -315,8 +315,12 @@ fn raised(fill: Color32, below: [Color32; 2], fg: Color32, dark: bool) -> Color3
     (0..=30).map(|i| mix(fill, toward, i as f32 / 100.0)).find(|c| palette::luminance(*c) >= target).unwrap_or_else(|| mix(fill, toward, 0.3))
 }
 
-/// Paint a texture fitted (aspect kept) and centred in `rect`, tinted.
+/// Paint a texture fitted (aspect kept) and centred in `rect`, tinted. One of Rivet's icons is
+/// drawn again for the pixels it covers.
 pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect, tint: Color32) {
+    if crate::icon::paint_texture(painter, tex.id(), rect, tint) {
+        return;
+    }
     let size = tex.size_vec2();
     let scale = (rect.width() / size.x).min(rect.height() / size.y);
     let r = Rect::from_center_size(rect.center(), size * scale);

@@ -572,7 +572,7 @@ impl eframe::App for SettingsApp {
                 let at = order.iter().position(|x| *x == p).unwrap_or(0);
                 ctx.memory_mut(|m| m.request_focus(prefs::row_id(nav::layout_id(), at)));
             }
-            let px = (32.0 * ctx.pixels_per_point()).round() as u32;
+            let px = (16.0 * ctx.pixels_per_point()).round() as u32;
             let icons: Vec<Option<egui::TextureHandle>> = order.iter().map(|p| self.icons.symbolic(&ctx, nav::icon_name(*p), px)).collect();
             let back = self.icons.symbolic(&ctx, "go-previous-symbolic", px);
             let mut grouped = Vec::new();

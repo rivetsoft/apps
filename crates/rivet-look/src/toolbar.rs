@@ -86,7 +86,7 @@ fn paint_glyph(ui: &egui::Ui, icon: Icon, r: egui::Rect, fg: Color32, enabled: b
         Icon::Glyph(g) => glyphs::paint_active(ui.painter(), at, g, fg, active),
         Icon::Texture(t) => {
             crate::icon::paint_tone(ui.painter(), t.id(), at, fg, active);
-            ui.painter().image(t.id(), at, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), fg);
+            crate::theme::paint_tex(ui.painter(), t, at, fg);
         }
         Icon::None => {}
     }
