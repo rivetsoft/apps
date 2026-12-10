@@ -507,6 +507,9 @@ impl IconTheme {
         if let Some(t) = self.nerd_texture(ctx, names, px, false) {
             return t;
         }
+        if let Some(icon) = control(names) {
+            return crate::icon::texture(ctx, icon, px);
+        }
         if let Some(colors) = self.builtin {
             for n in names {
                 if let Some((key, _)) = crate::builtin_icons::lookup(n) {
@@ -604,9 +607,16 @@ impl IconTheme {
     }
 }
 
-/// The icon from Rivet's family a symbolic name reaches, through the built-in key it stands in for.
+/// The icon from Rivet's family a name reaches: through the built-in key it stands in for, else by
+/// the freedesktop name itself.
 fn family(name: &str) -> Option<crate::icon::Icon> {
-    crate::builtin_icons::lookup(name).filter(|(k, _)| k.starts_with("s:")).and_then(|(k, _)| crate::icon::Icon::for_key(k))
+    crate::builtin_icons::lookup(name).filter(|(k, _)| k.starts_with("s:")).and_then(|(k, _)| crate::icon::Icon::for_key(k)).or_else(|| crate::icon::Icon::for_key(name.strip_suffix("-symbolic").unwrap_or(name)))
+}
+
+/// The family's icon for a control by any of `names` (Back, Copy, Full Screen): controls come from
+/// the family whatever the icon theme, which is for files and apps.
+fn control(names: &[&str]) -> Option<crate::icon::Icon> {
+    names.iter().find_map(|n| family(n)).filter(|i| matches!(i.group(), "controls" | "editing"))
 }
 
 /// Turn a full-colour icon into a white silhouette (premultiplied), to tint. Its light parts are
