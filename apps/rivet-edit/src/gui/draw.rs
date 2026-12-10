@@ -273,6 +273,7 @@ impl EditApp {
         m.menu("Help", |m| {
             if m.item("About Rivet Edit", "", true) {
                 self.prefs_open = true;
+                self.prefs_page = super::prefs::Page::About;
             }
         });
     }
