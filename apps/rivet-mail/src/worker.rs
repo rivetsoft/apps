@@ -70,7 +70,9 @@ pub enum Reply {
         url: String,
         image: Option<ColorImage>,
     },
+    /// What a search matched in the account with this id.
     Searched {
+        id: String,
         query: String,
         hits: Vec<(usize, u32)>,
     },
@@ -339,10 +341,10 @@ impl Worker {
         });
     }
 
-    pub fn search(&self, cache: Cache, query: String, sorter: Arc<Sorter>) {
+    pub fn search(&self, id: String, cache: Cache, query: String, sorter: Arc<Sorter>) {
         self.spawn(move |say| {
             let hits = cache.search_sorted(&Filter::parse(&query), filter::today(), &sorter);
-            say(Reply::Searched { query, hits });
+            say(Reply::Searched { id, query, hits });
         });
     }
 
