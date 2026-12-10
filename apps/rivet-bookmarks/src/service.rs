@@ -85,6 +85,7 @@ fn start_now() -> Result<(), String> {
 
 /// Write the unit, and start it now and with each session.
 pub fn install() -> Result<(), String> {
+    rivet_xdg::install::refuse_dev("a service")?;
     let port = Settings::load().port;
     if answering(port) == Answer::Other {
         return Err(taken(port));
@@ -126,6 +127,9 @@ pub fn stop() -> Result<(), String> {
 /// changed or `restart` asks (an update, whose new program should serve the page). Nothing when
 /// the start page isn't turned on, or the unit is someone's own. What it did, in words.
 pub fn repair(restart: bool) -> Result<Option<String>, String> {
+    if rivet_xdg::install::is_dev_build() {
+        return Ok(None);
+    }
     let Ok(text) = std::fs::read_to_string(unit_path()) else { return Ok(None) };
     if !text.starts_with(MADE_BY) {
         return Ok(None);

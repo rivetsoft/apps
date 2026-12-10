@@ -1,0 +1,1 @@
+- **The top bar in a narrow window** shortens the picture's name, and drops the name and then the count, so they no longer run under the zoom buttons.

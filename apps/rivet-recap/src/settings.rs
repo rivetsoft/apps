@@ -269,6 +269,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     if NO_SAVE.load(Ordering::Relaxed) {
         return Ok(());
     }
+    rivet_xdg::install::refuse_dev("a sign-in entry")?;
     let p = autostart_path();
     if !on {
         return match std::fs::remove_file(&p) {

@@ -191,7 +191,7 @@ impl CalendarApp {
                 self.toggle_menubar();
             }
             m.separator();
-            if m.item("Preferences…", "Ctrl+,", true) {
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.open_prefs(Page::General);
             }
         });

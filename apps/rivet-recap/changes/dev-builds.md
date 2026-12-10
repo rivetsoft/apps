@@ -1,0 +1,1 @@
+- **A build from source leaves sign-in alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Recap no longer adds its tray to the apps that start when you sign in. `RIVET_DEV=0` lets a build add it.

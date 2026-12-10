@@ -37,6 +37,7 @@ Address books are kept in ~/.local/share/rivet-contacts, one folder each and one
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Contacts", id: "contacts", state: "rivet-contacts", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a launcher entry")?;
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-contacts.desktop");

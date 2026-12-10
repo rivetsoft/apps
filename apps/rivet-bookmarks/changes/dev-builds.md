@@ -1,0 +1,1 @@
+- **A build from source leaves the start page's service alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Bookmarks no longer points the start page's service at itself, or adds a launcher entry. `RIVET_DEV=0` lets a build do both.

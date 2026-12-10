@@ -1543,7 +1543,7 @@ impl App {
             if m.item("Integrations…", "", true) {
                 self.open_integrations();
             }
-            if m.item("Preferences…", "Ctrl+,", true) {
+            if m.item("Preferences", "Ctrl+,", true) {
                 self.open_prefs(Page::Providers);
             }
         });

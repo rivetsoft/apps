@@ -646,6 +646,7 @@ impl ManagerApp {
             for (view, label) in VIEWS {
                 if m.radio(label, "", self.view == view) {
                     self.view = view;
+                    self.leave_intro();
                 }
             }
         });
@@ -660,8 +661,17 @@ impl ManagerApp {
             if m.item("About Rivet Manager", "", true) {
                 self.view = View::Settings;
                 self.settings_page = SettingsPage::About;
+                self.leave_intro();
             }
         });
+    }
+
+    /// Closes the introduction, as its own Skip does, so a view picked from the menus shows.
+    fn leave_intro(&mut self) {
+        if self.intro.take().is_some() && self.shot.is_none() {
+            self.s.intro_seen = true;
+            self.s.save();
+        }
     }
 
     /// What the last look for updates found, or what went wrong.

@@ -1,0 +1,1 @@
+- **A build from source leaves the launcher and the file picker alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Files no longer adds its launcher entry or points the file picker at itself. `RIVET_DEV=0` lets a build do both.

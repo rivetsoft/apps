@@ -91,6 +91,10 @@ order. Each is a button the height of the panel, highlighted while its menu is o
   and a panel short of room squeezes it further. Menus that don't fit go into a `»` button at
   the end, whose menu lists them as submenus. The app's name is cut short with an ellipsis
   before any menu is moved.
+- **The app's name** is the Name of its launcher entry (the .desktop file matching its app ID).
+  An app with no entry, such as one run from source and never installed, shows its program name
+  (`rivet-contacts`). That's expected: installing it, or `--install-desktop-entry` from an
+  installed copy, gives it its name.
 - **Side panels** have no room for a row of words, so there the item is the Rivet icon alone,
   and its menu lists the app's menus as submenus under the Rivet entries.
 - **Keyboard.** `rivet-shell msg app-menu` opens the first menu (the Rivet menu) with the

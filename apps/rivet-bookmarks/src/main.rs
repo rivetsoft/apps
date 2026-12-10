@@ -56,6 +56,7 @@ pub fn open_link(url: &str) -> Result<(), String> {
 }
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
+    rivet_xdg::install::refuse_dev("a launcher entry")?;
     let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-bookmarks.desktop");
