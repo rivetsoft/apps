@@ -71,7 +71,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::Panel => "rivet-panel-symbolic",
         Page::Dock => "rivet-dock-symbolic",
         Page::Widgets => "rivet-widgets-symbolic",
-        Page::Launcher => "view-app-grid-symbolic",
+        Page::Launcher => "rivet-launcher-symbolic",
         Page::Notifications => "preferences-system-notifications-symbolic",
         Page::Displays => "video-display-symbolic",
         Page::Idle => "system-lock-screen-symbolic",
