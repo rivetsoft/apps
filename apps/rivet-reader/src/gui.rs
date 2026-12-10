@@ -141,6 +141,7 @@ enum Cmd {
     RotateLeft,
     Continuous,
     DarkPages,
+    StatusBar,
     Sidebar,
     Find,
     Print,
@@ -188,6 +189,8 @@ pub struct DocsApp {
     hover_link: Option<String>,
     page_field: String,
     page_field_on: bool,
+    /// How wide the toolbar's right-hand buttons were last frame, so the name stops short of them.
+    bar_right: f32,
     outline_open: HashSet<Vec<usize>>,
     thumb_follow: bool,
     quick: Option<QuickPanel>,
@@ -260,6 +263,7 @@ impl DocsApp {
             hover_link: None,
             page_field: String::new(),
             page_field_on: false,
+            bar_right: 0.0,
             outline_open: HashSet::new(),
             thumb_follow: true,
             quick: None,
@@ -650,6 +654,10 @@ impl DocsApp {
                 self.settings.dark_pages = if dark_now { DarkPages::Off } else { DarkPages::On };
                 self.save_settings();
             }
+            Cmd::StatusBar => {
+                self.settings.show_statusbar = !self.settings.show_statusbar;
+                self.save_settings();
+            }
             Cmd::Sidebar => {
                 self.sidebar = if self.sidebar == Side::Hidden { if self.settings.sidebar == Side::Hidden { Side::Pages } else { self.settings.sidebar } } else { Side::Hidden };
                 self.moved = Some(Instant::now());
@@ -826,13 +834,12 @@ fn outline_rows(items: &[OutlineItem], at: &mut Vec<usize>, open: Option<&HashSe
 }
 
 impl DocsApp {
-    /// The toolbar: the sidebar and Open, the document's name; then where you are, the zoom,
-    /// turning and the page views, Find, and the menu.
+    /// The toolbar: the sidebar and Open, the document's name; then turning, the page views,
+    /// Find, and the menu.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let v = ui.visuals().clone();
         let hamburger = self.appmenu.placement(self.settings.show_menubar) == Placement::Hamburger;
-        let doc = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.path.display().to_string(), d.sizes.len(), d.kind));
+        let doc = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.path.display().to_string(), d.kind));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
             if doc.is_some() && tool(ui, Glyph::Sidebar, "Sidebar (F9)", true, self.sidebar != Side::Hidden).clicked() {
@@ -841,33 +848,69 @@ impl DocsApp {
             if tool(ui, Glyph::Open, "Open a document (Ctrl+O)", !self.chooser.busy(), false).clicked() {
                 self.pick();
             }
-            if let Some((name, path, ..)) = &doc {
+            if let Some((name, path, _)) = &doc {
                 ui.add_space(toolbar::GROUP_GAP);
-                ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0)).truncate()).on_hover_text(path);
+                let room = ui.available_width() - self.bar_right - toolbar::GROUP_GAP;
+                if room >= 24.0 {
+                    ui.scope(|ui| {
+                        ui.set_max_width(room);
+                        ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0)).truncate()).on_hover_text(path);
+                    });
+                }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = toolbar::SPACING;
                 if hamburger {
                     rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
                 }
-                let Some((_, _, n, kind)) = doc else { return };
-                if tool(ui, Glyph::Find, "Find (Ctrl+F)", true, self.find.open).clicked() {
-                    if self.find.open {
-                        self.find.open = false;
-                    } else {
-                        self.run(Cmd::Find);
+                if let Some((_, _, kind)) = doc {
+                    if tool(ui, Glyph::Find, "Find (Ctrl+F)", true, self.find.open).clicked() {
+                        if self.find.open {
+                            self.find.open = false;
+                        } else {
+                            self.run(Cmd::Find);
+                        }
+                    }
+                    if kind == Kind::Pdf && tool(ui, Glyph::DarkPage, "Dark Pages: light text on dark pages", true, self.dark_pages.is_some()).clicked() {
+                        self.run(Cmd::DarkPages);
+                    }
+                    if tool(ui, Glyph::SinglePage, "Single Page: one page at a time, instead of a scroll", true, !self.continuous).clicked() {
+                        self.run(Cmd::Continuous);
+                    }
+                    if tool(ui, Glyph::RotateRight, "Rotate (Ctrl+R)", true, false).clicked() {
+                        self.run(Cmd::RotateRight);
                     }
                 }
-                if kind == Kind::Pdf && toggle(ui, "Dark Pages", "Light text on dark pages, with pictures as they are", self.dark_pages.is_some()).clicked() {
-                    self.run(Cmd::DarkPages);
-                }
-                if toggle(ui, "Single Page", "One page at a time, instead of all in a scroll", !self.continuous).clicked() {
-                    self.run(Cmd::Continuous);
-                }
-                if tool(ui, Glyph::RotateRight, "Rotate (Ctrl+R)", true, false).clicked() {
-                    self.run(Cmd::RotateRight);
-                }
-                ui.add_space(toolbar::GROUP_GAP);
+                ui.min_rect().width()
+            });
+            if (right.inner - self.bar_right).abs() > 0.5 {
+                self.bar_right = right.inner;
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// The bar along the bottom: the page you're on, what just happened, and the zoom.
+    fn bottom_bar(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let v = ui.visuals().clone();
+        let n = self.doc.as_ref().map_or(0, |d| d.sizes.len());
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = toolbar::SPACING;
+            if !self.page_field_on {
+                self.page_field = (self.current + 1).to_string();
+            }
+            let field = ui.add(egui::TextEdit::singleline(&mut self.page_field).desired_width(38.0).align(Align2::CENTER_CENTER)).accessible_name("Page number");
+            self.page_field_on = field.has_focus();
+            if field.lost_focus()
+                && ui.input(|i| i.key_pressed(Key::Enter))
+                && let Ok(p) = self.page_field.trim().parse::<usize>()
+            {
+                self.follow(p.clamp(1, n) - 1, None);
+            }
+            ui.label(egui::RichText::new(format!("of {n}")).color(v.weak_text_color()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = toolbar::SPACING;
                 if tool(ui, Glyph::ZoomIn, "Zoom In (Ctrl+Plus)", true, false).clicked() {
                     self.run(Cmd::ZoomIn);
                 }
@@ -882,18 +925,10 @@ impl DocsApp {
                     self.run(Cmd::ZoomOut);
                 }
                 ui.add_space(toolbar::GROUP_GAP);
-                ui.label(egui::RichText::new(format!("of {n}")).color(v.weak_text_color()));
-                if !self.page_field_on {
-                    self.page_field = (self.current + 1).to_string();
-                }
-                let field = ui.add(egui::TextEdit::singleline(&mut self.page_field).desired_width(38.0).align(Align2::CENTER_CENTER)).accessible_name("Page number");
-                self.page_field_on = field.has_focus();
-                if field.lost_focus()
-                    && ui.input(|i| i.key_pressed(Key::Enter))
-                    && let Ok(p) = self.page_field.trim().parse::<usize>()
-                {
-                    self.follow(p.clamp(1, n) - 1, None);
-                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add_space(toolbar::GROUP_GAP);
+                    self.lines.bar(ui);
+                });
             });
         });
     }
@@ -962,6 +997,9 @@ impl DocsApp {
             }
             if m.check("Single Page", "", !self.continuous) {
                 self.run(Cmd::Continuous);
+            }
+            if m.check("Status Bar", "", self.settings.show_statusbar) {
+                self.run(Cmd::StatusBar);
             }
             m.menu("Dark Pages", |m| {
                 for (label, what) in [("With the Desktop", DarkPages::Auto), ("Always", DarkPages::On), ("Never", DarkPages::Off)] {
@@ -1645,6 +1683,7 @@ impl DocsApp {
                 ("View", "Rotate Left", "Ctrl+Shift+R", Cmd::RotateLeft),
                 ("View", "Single Page", "", Cmd::Continuous),
                 ("View", "Sidebar", "F9", Cmd::Sidebar),
+                ("View", "Status Bar", "", Cmd::StatusBar),
                 ("Find", "Find", "Ctrl+F", Cmd::Find),
                 ("File", "Properties", "Alt+Enter", Cmd::Properties),
             ]);
@@ -1662,6 +1701,7 @@ impl DocsApp {
                 let state = match c {
                     Cmd::Continuous => Some(!self.continuous),
                     Cmd::DarkPages => Some(self.dark_pages.is_some()),
+                    Cmd::StatusBar => Some(self.settings.show_statusbar),
                     _ => None,
                 };
                 let s = fuzzy_score(&l, &q).or_else(|| fuzzy_score(&format!("{g} {l}"), &q).map(|v| v - 200))?;
@@ -1762,6 +1802,10 @@ impl eframe::App for DocsApp {
             let find = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 0, bottom: 8 });
             egui::Panel::top("docs-find").show_separator_line(false).resizable(false).exact_size(toolbar::BUTTON.y + 8.0).frame(find).show(ui, |ui| self.find_bar(ui));
         }
+        let status_bar = self.settings.show_statusbar && self.doc.is_some();
+        if status_bar {
+            egui::Panel::bottom("docs-status").show_separator_line(false).frame(rivet_look::status::frame(&v)).show(ui, |ui| self.bottom_bar(ui));
+        }
         if self.doc.is_some() && self.sidebar != Side::Hidden {
             let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 8 });
             egui::Panel::left("docs-side").show_separator_line(false).resizable(false).exact_size(sidebar::NAV_WIDTH).frame(side).show(ui, |ui| self.sidebar(ui));
@@ -1774,7 +1818,9 @@ impl eframe::App for DocsApp {
         if let Some(p) = dropped.into_iter().find(|p| rivet_doc::can_open(p)) {
             self.open(p, None);
         }
-        self.lines.toast(&ctx, "reader");
+        if !status_bar {
+            self.lines.toast(&ctx, "reader");
+        }
         self.password_window(&ctx);
         self.properties_window(&ctx);
         self.prefs_window(&ctx);

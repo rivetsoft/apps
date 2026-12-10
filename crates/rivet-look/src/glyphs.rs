@@ -38,6 +38,7 @@ pub enum Glyph {
     Refresh,
     Undo,
     Redo,
+    /// A folder open with a page coming out of it: open a file.
     Open,
     Save,
     Copy,
@@ -91,11 +92,15 @@ pub enum Glyph {
     PaneColumns,
     /// Panes in rows.
     PaneRows,
+    /// One page between the edges of the view: a page at a time, not a scroll.
+    SinglePage,
+    /// A page half dark: light text on dark pages.
+    DarkPage,
 }
 
 impl Glyph {
     /// Every symbol, in the order a sheet of them is drawn.
-    pub const ALL: [Glyph; 64] = [
+    pub const ALL: [Glyph; 66] = [
         Glyph::Play,
         Glyph::Pause,
         Glyph::Stop,
@@ -160,6 +165,8 @@ impl Glyph {
         Glyph::PaneGrid,
         Glyph::PaneColumns,
         Glyph::PaneRows,
+        Glyph::SinglePage,
+        Glyph::DarkPage,
     ];
 
     /// What it is called: a screen reader's name for a button with no tooltip of its own, and
@@ -228,6 +235,8 @@ impl Glyph {
             Glyph::PaneGrid => "Grid",
             Glyph::PaneColumns => "Side by Side",
             Glyph::PaneRows => "Stacked",
+            Glyph::SinglePage => "Single Page",
+            Glyph::DarkPage => "Dark Pages",
         }
     }
 }
@@ -378,7 +387,21 @@ pub fn paint_weighted(p: &Painter, r: Rect, g: Glyph, c: Color32, w: f32) {
             add(fill(&[(-0.2, -0.6), (-0.2, 0.6), (-0.85, 0.6)]));
             add(closed(&[(0.2, -0.6), (0.85, 0.6), (0.2, 0.6)]));
         }
-        Glyph::Open => add(closed(&[(-0.85, -0.62), (-0.3, -0.62), (-0.12, -0.42), (0.85, -0.42), (0.85, 0.65), (-0.85, 0.65)])),
+        Glyph::Open => {
+            add(poly(&[(-0.85, 0.75), (-0.85, -0.62), (-0.52, -0.62), (-0.4, -0.48), (-0.3, -0.48)]));
+            add(poly(&[(0.42, -0.48), (0.68, -0.48), (0.68, 0.02)]));
+            add(poly(&[(-0.3, 0.02), (-0.3, -0.88), (0.18, -0.88), (0.42, -0.64), (0.42, 0.02)]));
+            add(closed(&[(-0.85, 0.75), (-0.58, 0.02), (0.95, 0.02), (0.68, 0.75)]));
+        }
+        Glyph::SinglePage => {
+            add(frame(-0.48, -0.6, 0.48, 0.6));
+            add(poly(&[(-0.85, -0.88), (0.85, -0.88)]));
+            add(poly(&[(-0.85, 0.88), (0.85, 0.88)]));
+        }
+        Glyph::DarkPage => {
+            add(fill(&[(0.0, -0.85), (0.25, -0.85), (0.65, -0.45), (0.65, 0.85), (0.0, 0.85)]));
+            add(closed(&[(-0.65, -0.85), (0.25, -0.85), (0.65, -0.45), (0.65, 0.85), (-0.65, 0.85)]));
+        }
         Glyph::Save => {
             add(poly(&[(0.0, -0.82), (0.0, 0.25)]));
             add(head(at(0.0, 0.25), Vec2::Y));
