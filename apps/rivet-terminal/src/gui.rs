@@ -15,8 +15,8 @@ use rivet_look::glyphs::Glyph;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::search::{SearchBox, SearchKey};
-use rivet_look::theme::{r_button, r_lg, r_md, r_xs, retro_ink, retro_line};
-use rivet_look::{dialog, fonts, status, toolbar, windows};
+use rivet_look::theme::{r_button, r_lg, r_md, r_xs, retro_ink};
+use rivet_look::{dialog, fonts, panes, status, toolbar, windows};
 use rivet_term::{Notice, Session, Size, Spawn, TermColors, view};
 
 use crate::settings::Settings;
@@ -34,91 +34,7 @@ pub struct Start {
     pub demo: Option<(PathBuf, PathBuf)>,
 }
 
-/// How a tab's panes are arranged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Layout {
-    /// The first pane on the left, the others stacked on the right.
-    #[default]
-    Tall,
-    /// The first pane on top, the others side by side below.
-    Fat,
-    Grid,
-    SideBySide,
-    Stacked,
-    /// Only the focused pane (the others keep running).
-    One,
-}
-
-impl Layout {
-    pub const ALL: [Layout; 6] = [Layout::Tall, Layout::Fat, Layout::Grid, Layout::SideBySide, Layout::Stacked, Layout::One];
-    pub fn name(self) -> &'static str {
-        match self {
-            Layout::Tall => "Tall",
-            Layout::Fat => "Fat",
-            Layout::Grid => "Grid",
-            Layout::SideBySide => "Side by Side",
-            Layout::Stacked => "Stacked",
-            Layout::One => "One at a Time",
-        }
-    }
-    /// The picture of the layout on its toolbar button.
-    fn glyph(self) -> Glyph {
-        match self {
-            Layout::Tall => Glyph::PaneTall,
-            Layout::Fat => Glyph::PaneFat,
-            Layout::Grid => Glyph::PaneGrid,
-            Layout::SideBySide => Glyph::PaneColumns,
-            Layout::Stacked => Glyph::PaneRows,
-            Layout::One => Glyph::PaneOne,
-        }
-    }
-    fn next(self) -> Layout {
-        let i = Self::ALL.iter().position(|l| *l == self).unwrap_or(0);
-        Self::ALL[(i + 1) % Self::ALL.len()]
-    }
-    /// Where each of `n` panes goes in `area` (None: hidden), `gap` apart.
-    pub fn rects(self, area: Rect, n: usize, focus: usize, gap: f32) -> Vec<Option<Rect>> {
-        if n == 0 {
-            return Vec::new();
-        }
-        if n == 1 {
-            return vec![Some(area)];
-        }
-        let split = |r: Rect, parts: usize, across: bool| -> Vec<Rect> {
-            let total = if across { r.width() } else { r.height() } - gap * (parts as f32 - 1.0);
-            let each = total / parts as f32;
-            (0..parts)
-                .map(|i| {
-                    let start = i as f32 * (each + gap);
-                    if across { Rect::from_min_size(Pos2::new(r.left() + start, r.top()), Vec2::new(each, r.height())) } else { Rect::from_min_size(Pos2::new(r.left(), r.top() + start), Vec2::new(r.width(), each)) }
-                })
-                .collect()
-        };
-        match self {
-            Layout::One => (0..n).map(|i| (i == focus).then_some(area)).collect(),
-            Layout::SideBySide => split(area, n, true).into_iter().map(Some).collect(),
-            Layout::Stacked => split(area, n, false).into_iter().map(Some).collect(),
-            Layout::Tall | Layout::Fat => {
-                let across = self == Layout::Tall;
-                let halves = split(area, 2, across);
-                let mut out = vec![Some(halves[0])];
-                out.extend(split(halves[1], n - 1, !across).into_iter().map(Some));
-                out
-            }
-            Layout::Grid => {
-                let cols = (n as f32).sqrt().ceil() as usize;
-                let rows = n.div_ceil(cols);
-                let row_rects = split(area, rows, false);
-                let mut out = Vec::new();
-                for (r, rr) in row_rects.iter().enumerate() {
-                    let in_row = (n - r * cols).min(cols);
-                    out.extend(split(*rr, in_row, true).into_iter().map(Some));
-                }
-                out
-            }
-        }
-    }
-}
+pub use rivet_look::panes::Layout;
 
 /// One terminal.
 pub(crate) struct Pane {
@@ -609,8 +525,7 @@ impl TermApp {
 
     pub(crate) fn focus_pane(&mut self, step: i32) {
         if let Some(t) = self.w.tabs.get_mut(self.w.active) {
-            let n = t.panes.len() as i32;
-            t.focus = ((t.focus as i32 + step).rem_euclid(n.max(1))) as usize;
+            t.focus = panes::step(t.focus, t.panes.len(), step);
             self.w.refocus = true;
         }
     }
@@ -627,10 +542,9 @@ impl TermApp {
     /// way to what dragging a pane by its grip does.
     pub(crate) fn move_pane(&mut self, step: i32) {
         let Some(t) = self.w.tabs.get_mut(self.w.active) else { return };
-        let to = t.focus as i32 + step;
-        if (0..t.panes.len() as i32).contains(&to) {
-            t.panes.swap(t.focus, to as usize);
-            t.focus = to as usize;
+        if let Some(to) = panes::swap_with(t.focus, t.panes.len(), step) {
+            t.panes.swap(t.focus, to);
+            t.focus = to;
             self.w.refocus = true;
         }
     }
@@ -1197,11 +1111,11 @@ impl TermApp {
         let v = ui.visuals().clone();
         let colors = self.term_colors(&v);
         // Retro is hard-edged: panes take the 4 px corner, as buttons do.
-        let card = if rivet_look::style::retro(&ctx) { r_button() } else { r_lg() };
+        let card = panes::radius(&ctx);
         let style = rivet_term::Style { font: self.font(), colors, cursor: self.s.cursor, padding: self.s.padding, bold_is_bright: self.s.bold_is_bright, visual_bell: self.s.visual_bell, radius: card as f32 };
         let area = ui.max_rect();
         let Some(t) = self.w.tabs.get(self.w.active) else { return };
-        let rects = t.layout.rects(area, t.panes.len(), t.focus, 8.0);
+        let rects = t.layout.rects(area, t.panes.len(), t.focus, panes::GAP);
         let focus = t.focus;
         let many = t.panes.len() > 1;
         // A pane can be dragged by its grip when there's somewhere for it to go.
@@ -1246,16 +1160,7 @@ impl TermApp {
                 menu = menu.or(Some((resp, i)).filter(|(r, _)| r.secondary_clicked() || egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(r))));
             }
             // With several panes, the focused one has a quiet accent edge; the others are dimmed.
-            if retro {
-                let edge = if many && i == focus { accent } else { retro_line(&v) };
-                ui.painter().rect_stroke(r, card, Stroke::new(1.5, edge), egui::StrokeKind::Inside);
-            } else if many {
-                if i == focus {
-                    ui.painter().rect_stroke(r, r_lg(), Stroke::new(1.5, accent.gamma_multiply(0.75)), egui::StrokeKind::Inside);
-                } else {
-                    ui.painter().rect_filled(r, r_lg(), v.panel_fill.gamma_multiply(0.18));
-                }
-            }
+            panes::edge(ui.painter(), r, &v, accent, retro, i == focus, many);
             if p.session.exited {
                 ui.painter().text(r.center_bottom() - Vec2::new(0.0, 14.0), Align2::CENTER_BOTTOM, "The program ended", fonts::ui_font(12.0), v.weak_text_color());
             }
@@ -1827,26 +1732,6 @@ impl TermApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn layouts_place_every_pane() {
-        let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0));
-        for l in Layout::ALL {
-            for n in 1..=5 {
-                let r = l.rects(area, n, 0, 8.0);
-                assert_eq!(r.len(), n);
-                let shown = r.iter().flatten().count();
-                assert_eq!(shown, if l == Layout::One { 1 } else { n }, "{l:?} {n}");
-                for x in r.iter().flatten() {
-                    assert!(area.expand(0.5).contains_rect(*x), "{l:?} {n} {x:?}");
-                }
-            }
-        }
-        // Tall: the first on the left half.
-        let r = Layout::Tall.rects(area, 3, 0, 8.0);
-        assert!(r[0].unwrap().width() < 500.0 && r[1].unwrap().left() > 500.0);
-        assert_eq!(Layout::One.next(), Layout::Tall);
-    }
 
     fn pane(id: u64) -> Pane {
         let spawn = Spawn { program: Some(("sleep".into(), vec!["5".into()])), ..Default::default() };

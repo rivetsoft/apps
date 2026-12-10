@@ -627,9 +627,11 @@ impl MailApp {
         let Some(c) = self.composer.as_ref().filter(|c| c.popped) else { return };
         let subject = c.draft.subject.trim();
         let title = if subject.is_empty() { c.kind.title().to_string() } else { format!("{}: {subject}", c.kind.title()) };
+        // One window for each draft, so splits each with a draft popped out keep theirs apart.
+        let id = egui::ViewportId::from_hash_of(("rivet-mail-composer", &c.id));
         let builder = egui::ViewportBuilder::default().with_title(title).with_app_id("rivet-mail").with_inner_size([720.0, 620.0]).with_min_inner_size([420.0, 360.0]);
         let mut close = false;
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("rivet-mail-composer"), builder, |ui, _| {
+        ctx.show_viewport_immediate(id, builder, |ui, _| {
             let fill = ui.visuals().panel_fill;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.composer_ui(ui, accent, Place::Window));
             if ui.input(|i| i.viewport().close_requested()) {

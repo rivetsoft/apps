@@ -150,7 +150,10 @@ impl MailApp {
         }
         for (c, unread) in rows {
             let selected = self.combined == Some(c) && self.searched.is_none();
-            if self.side_row(ui, c.icon(), c.label(), unread, selected).clicked() {
+            let row = self.side_row(ui, c.icon(), c.label(), unread, selected);
+            if row.middle_clicked() {
+                self.combined_in_tab(c);
+            } else if row.clicked() {
                 self.show_combined_view(c);
             }
         }
@@ -191,7 +194,10 @@ impl MailApp {
             let (name, shown) = (k.folder.name.clone(), k.folder.shown());
             let unread: usize = st.all.iter().map(|&i| counts[i]).sum();
             let selected = here.is_some_and(|h| st.all.contains(&h));
-            if self.side_row(ui, role_icon(st.role), &shown, unread, selected).clicked() {
+            let row = self.side_row(ui, role_icon(st.role), &shown, unread, selected);
+            if row.middle_clicked() {
+                self.folder_in_tab(ai, name);
+            } else if row.clicked() {
                 self.open_folder(ai, name);
             }
             if st.role == Role::Inbox && sorting {
@@ -236,6 +242,12 @@ impl MailApp {
             let selected = node.index.is_some() && node.index == here;
             let row = Row::new(&node.label).lead(lead).detail(&detail).selected(selected);
             let resp = if parent { row.tree(depth, Some(&mut open)) } else { row.tree(depth, None) }.show(ui);
+            if resp.middle_clicked()
+                && let Some(i) = node.index
+            {
+                let name = self.caches[ai].folders[i].folder.name.clone();
+                self.folder_in_tab(ai, name);
+            }
             if resp.clicked() {
                 match node.index {
                     Some(i) => {
