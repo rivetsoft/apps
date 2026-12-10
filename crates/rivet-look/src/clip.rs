@@ -47,6 +47,16 @@ pub fn without_menu(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(menu_off_id(), true));
 }
 
+/// Text selected some other way than egui's label selection (`reading`'s Ctrl+A), for this pass's
+/// right-click menu to copy.
+pub(crate) fn offer(ctx: &Context, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(offered_id(), text.to_string()));
+}
+
+fn offered_id() -> Id {
+    Id::unique("rivet-text-offered")
+}
+
 fn menu_off_id() -> Id {
     Id::unique("rivet-text-menu-off")
 }
@@ -93,7 +103,7 @@ struct Menu {
 pub(crate) struct TextMenu {
     open: Option<Menu>,
     /// What egui last said is selected in labels.
-    selected: String,
+    pub(crate) selected: String,
     /// Chosen in the menu, done at the start of the next pass.
     chosen: Option<(Act, Target)>,
     /// The field that had the keyboard when the right button went down, as it was: the press
@@ -189,7 +199,9 @@ impl egui::Plugin for TextMenu {
         if ctx.data(|d| d.get_temp::<bool>(menu_off_id())).unwrap_or(false) {
             return;
         }
-        if !ctx.plugin_opt::<egui::text_selection::LabelSelectionState>().is_some_and(|p| p.lock().has_selection()) {
+        if let Some(offered) = ctx.data_mut(|d| d.remove_temp::<String>(offered_id())) {
+            self.selected = offered;
+        } else if !ctx.plugin_opt::<egui::text_selection::LabelSelectionState>().is_some_and(|p| p.lock().has_selection()) {
             self.selected.clear();
         }
         let (right_click, at) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));

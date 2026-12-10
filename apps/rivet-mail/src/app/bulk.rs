@@ -421,7 +421,7 @@ impl MailApp {
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
         let typed = |s: &str| ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == s)));
-        if cmd && pressed(egui::Key::A) && !self.convs.is_empty() {
+        if cmd && pressed(egui::Key::A) && !self.convs.is_empty() && !rivet_look::reading::has_keys(ctx) {
             self.pick_all();
             return;
         }
