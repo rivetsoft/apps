@@ -1236,38 +1236,15 @@ impl EditApp {
     }
 }
 
-/// A question with three answers (save, lose the changes, or keep going), which `dialog`
-/// doesn't ask: the first is the action, the second loses something, the third keeps things as
-/// they are. Esc or a click outside answers the third; Return with nothing focused, the first.
+/// A question with three answers: save (the action), lose the changes, or keep going. Esc or a
+/// click outside answers the third; Return with nothing focused, the first.
 fn three(ctx: &egui::Context, title: &str, line: &str, labels: [&str; 3]) -> Option<usize> {
-    let ret = rivet_look::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
-    let mut hit = ret.then_some(0);
-    let shown = egui::Modal::new(egui::Id::unique("edit-three")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (three answers; dialog::confirm has two)
-        ui.set_width(dialog::WIDTH);
-        let v = ui.visuals().clone();
-        ui.label(egui::RichText::new(title).heading().color(v.strong_text_color()));
-        if !line.is_empty() {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(line).font(fonts::ui_font(13.5)).color(v.weak_text_color()));
-        }
-        ui.add_space(18.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-            if rivet_look::widgets::primary_button(ui, labels[0]).clicked() {
-                hit = Some(0);
-            }
-            if ui.add(egui::Button::new(labels[2]).corner_radius(r_button())).clicked() {
-                hit = Some(2);
-            }
-            if rivet_look::widgets::danger_button(ui, labels[1]).clicked() {
-                hit = Some(1);
-            }
-        });
-    });
-    if hit.is_none() && shown.should_close() {
-        hit = Some(2);
-    }
-    hit
+    let q = dialog::Question::new(title, labels[0]).line(line).no(labels[2]);
+    dialog::choose(ctx, "edit-three", &q, labels[1]).map(|c| match c {
+        dialog::Choice::Yes => 0,
+        dialog::Choice::Lose => 1,
+        dialog::Choice::Keep => 2,
+    })
 }
 
 /// Something a question's answer does to the app.

@@ -395,6 +395,26 @@ pub fn install_fallback(ctx: &eframe::egui::Context) {
     ctx.set_font_providers(vec![std::sync::Arc::new(FcFallback)]);
 }
 
+/// Set an app's fonts from faces it has already loaded (one loaded on a worker, so the window
+/// opens without waiting): `ui` first for the interface (None: the usual), `mono` first for
+/// monospace, and with `mono_everywhere` (a terminal look) first for the interface too.
+pub fn set_loaded(ctx: &eframe::egui::Context, ui: Option<Arc<eframe::egui::FontData>>, mono: Option<Arc<eframe::egui::FontData>>, mono_everywhere: bool) {
+    use eframe::egui::{FontDefinitions, FontFamily};
+    let mut defs = FontDefinitions::default();
+    if let Some(data) = ui {
+        defs.font_data.insert("ui-font".into(), data);
+        defs.families.entry(FontFamily::Proportional).or_default().insert(0, "ui-font".into());
+    }
+    if let Some(data) = mono {
+        defs.font_data.insert("mono-font".into(), data);
+        defs.families.entry(FontFamily::Monospace).or_default().insert(0, "mono-font".into());
+        if mono_everywhere {
+            defs.families.entry(FontFamily::Proportional).or_default().insert(0, "mono-font".into());
+        }
+    }
+    ctx.set_fonts(defs);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

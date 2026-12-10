@@ -98,15 +98,9 @@ fn due_color(ctx: &egui::Context, d: NaiveDate, done: bool) -> Color32 {
     }
 }
 
-/// A small calendar.
-fn calendar_glyph(p: &egui::Painter, c: Pos2, s: f32, col: Color32) { // check-app: allow (rivet_look::glyphs has no calendar)
-    let st = Stroke::new(1.2, col);
-    let r = Rect::from_center_size(c + Vec2::new(0.0, s * 0.06), Vec2::new(s, s * 0.85));
-    p.rect_stroke(r, rivet_look::theme::r_xs(), st, egui::StrokeKind::Inside);
-    p.line_segment([Pos2::new(r.left(), r.top() + s * 0.28), Pos2::new(r.right(), r.top() + s * 0.28)], st);
-    for x in [r.left() + s * 0.28, r.right() - s * 0.28] {
-        p.line_segment([Pos2::new(x, r.top() - s * 0.14), Pos2::new(x, r.top() + s * 0.12)], st);
-    }
+/// A small calendar, `s` across, centered on `c`.
+fn calendar(p: &egui::Painter, c: Pos2, s: f32, col: Color32) {
+    rivet_look::glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(s)), rivet_look::glyphs::Glyph::Calendar, col);
 }
 
 /// A due date as a pill (calendar and words), its left edge's middle at `left`. Returns its
@@ -119,7 +113,7 @@ pub(super) fn due_pill(p: &egui::Painter, left: Pos2, d: NaiveDate, done: bool, 
     let h = g.size().y + 6.0;
     let r = Rect::from_min_size(Pos2::new(left.x, left.y - h / 2.0), Vec2::new(g.size().x + 30.0, h));
     p.rect_filled(r, h / 2.0, col.gamma_multiply(0.14));
-    calendar_glyph(p, Pos2::new(r.left() + 13.0, r.center().y), 10.0, col);
+    calendar(p, Pos2::new(r.left() + 13.0, r.center().y), 10.0, col);
     p.galley(Pos2::new(r.left() + 22.0, r.center().y - g.size().y / 2.0), g, col);
     r
 }
@@ -424,7 +418,7 @@ fn caption(ui: &mut egui::Ui, icon: Caption, text: &str) {
         let c = r.center();
         match icon {
             Caption::Progress => mini_state(p, r, 1, weak, weak),
-            Caption::Due => calendar_glyph(p, c, 11.0, weak),
+            Caption::Due => calendar(p, c, 11.0, weak),
             Caption::Priority => flag(p, c + Vec2::new(0.0, 0.5), weak),
             Caption::Tags => {
                 p.text(c, egui::Align2::CENTER_CENTER, "#", fonts::ui_font(12.5), weak);
@@ -644,7 +638,7 @@ impl NotesApp {
                             ui.close();
                         }
                     });
-                    calendar_glyph(ui.painter(), Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), 10.0, v.text_color());
+                    calendar(ui.painter(), Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), 10.0, v.text_color());
                 });
                 // ---- priority: flags
                 caption(ui, Caption::Priority, "PRIORITY");

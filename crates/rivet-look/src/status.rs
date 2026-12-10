@@ -4,7 +4,7 @@
 //! floating over the bottom of its window (`toast`). `Lines` keeps them and takes a finished one
 //! down on time, so a note lasts as long in every app.
 
-use eframe::egui::{self, Rect, Sense, Vec2};
+use eframe::egui::{self, Sense, Vec2};
 
 use crate::a11y::Access;
 
@@ -18,27 +18,31 @@ pub const UNDO: &str = "Undo";
 const TOAST_WIDTH: f32 = 520.0;
 
 /// What a line is: under way, finished, or a problem that stays until it's fixed or dismissed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mark {
     Working,
+    #[default]
     Done,
     Problem,
 }
 
 /// One line. `fix` is the button that fixes it, or empty for none. `detail` is the server's or
-/// the system's own words, shown after the plain sentence in weaker text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// the system's own words, shown after the plain sentence in weaker text. `slot` tells apart two
+/// lines about the same `who` that stay up together (an account's sync problem and its Undo
+/// Send); it isn't shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Line {
     pub who: String,
     pub mark: Mark,
     pub text: String,
     pub detail: String,
     pub fix: String,
+    pub slot: String,
 }
 
 impl Line {
     fn new(mark: Mark, text: impl Into<String>) -> Line {
-        Line { who: String::new(), mark, text: text.into(), detail: String::new(), fix: String::new() }
+        Line { mark, text: text.into(), ..Line::default() }
     }
 
     /// Something under way, with a spinner, until the app takes it down.
@@ -65,6 +69,11 @@ impl Line {
     /// The same line, about `who` (an account, a server), named at its start.
     pub fn about(self, who: impl Into<String>) -> Line {
         Line { who: who.into(), ..self }
+    }
+
+    /// The same line in its own slot, so it stays up beside the other lines about its `who`.
+    pub fn slot(self, slot: impl Into<String>) -> Line {
+        Line { slot: slot.into(), ..self }
     }
 
     /// How long it stays up, in seconds. None while it's under way (the app takes it down when
@@ -112,12 +121,18 @@ pub fn bar(ui: &mut egui::Ui, lines: &[Line]) -> Option<Click> {
 /// raised card (the Retro ink in the Retro style), the newest at the bottom. Draws nothing
 /// while there are no lines. `id` tells it apart from the rest of the window.
 pub fn toast(ctx: &egui::Context, id: &str, lines: &[Line]) -> Option<Click> {
+    toast_at(ctx, id, lines, egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -24.0))
+}
+
+/// `toast`, placed elsewhere: at `anchor` of the window, moved by `offset` (a player lifts it
+/// above its controls, `CENTER_TOP` puts it under a toolbar).
+pub fn toast_at(ctx: &egui::Context, id: &str, lines: &[Line], anchor: egui::Align2, offset: Vec2) -> Option<Click> {
     if lines.is_empty() {
         return None;
     }
     let width = TOAST_WIDTH.min(ctx.content_rect().width() - 48.0).max(200.0);
     let mut act = None;
-    egui::Area::new(egui::Id::unique(("rivet-toast", id))).anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -24.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique(("rivet-toast", id))).anchor(anchor, offset).order(egui::Order::Foreground).show(ctx, |ui| {
         crate::dialog::frame(ctx).inner_margin(egui::Margin { left: 12, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(width);
             act = bar(ui, lines);
@@ -136,12 +151,10 @@ fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
         match n.mark {
-            Mark::Working => {
-                egui::Spinner::new().size(13.0).paint_at(ui, Rect::from_center_size(r.center(), Vec2::splat(13.0)));
-            }
+            Mark::Working => crate::widgets::paint_spinner(ui, r.center(), false),
             Mark::Problem => {
                 ui.painter().circle_filled(r.center(), 7.5, warning);
-                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "!", crate::fonts::ui_font(12.0), crate::theme::StatusColors::on(warning));
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "!", crate::fonts::ui_font(12.0), crate::theme::on(warning));
             }
             Mark::Done => {
                 let c = r.center();
@@ -182,6 +195,7 @@ fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
 /// dismissed, and work under way until the app ends it. Times are the window's clock.
 #[derive(Clone, Debug, Default)]
 pub struct Lines {
+    /// Each line and when it was said (NaN: posted, and timed from the next frame).
     said: Vec<(Line, f64)>,
 }
 
@@ -190,25 +204,37 @@ impl Lines {
         Lines::default()
     }
 
-    /// Put up a line, in place of the one about the same `who` (an app that says one thing at a
-    /// time leaves `who` empty, so each line replaces the last).
+    /// Put up a line, in place of the one about the same `who` and `slot` (an app that says one
+    /// thing at a time leaves both empty, so each line replaces the last).
     pub fn say(&mut self, ctx: &egui::Context, line: Line) {
         self.say_at(line, ctx.input(|i| i.time));
     }
 
+    /// `say`, from code with no `egui::Context` at hand (a worker's reply, a settings change): the
+    /// line's time starts at the next frame that shows the lines.
+    pub fn post(&mut self, line: Line) {
+        self.say_at(line, f64::NAN);
+    }
+
     fn say_at(&mut self, line: Line, now: f64) {
-        self.said.retain(|(l, _)| l.who != line.who);
+        self.said.retain(|(l, _)| l.who != line.who || l.slot != line.slot);
         self.said.push((line, now));
     }
 
-    /// Take down the work under way about `who`, once it has ended without a line of its own.
+    /// Take down the work under way about `who` (in no slot of its own), once it has ended
+    /// without a line of its own.
     pub fn done_working(&mut self, who: &str) {
-        self.said.retain(|(l, _)| l.who != who || l.mark != Mark::Working);
+        self.said.retain(|(l, _)| l.who != who || !l.slot.is_empty() || l.mark != Mark::Working);
     }
 
     /// Take down every line about `who`.
     pub fn clear(&mut self, who: &str) {
         self.said.retain(|(l, _)| l.who != who);
+    }
+
+    /// Take down the line about `who` in `slot`, leaving its other lines up.
+    pub fn clear_slot(&mut self, who: &str, slot: &str) {
+        self.said.retain(|(l, _)| l.who != who || l.slot != slot);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -222,6 +248,9 @@ impl Lines {
 
     /// Take down the lines whose time is up. Gives the seconds until the next one goes.
     fn expire_at(&mut self, now: f64) -> Option<f64> {
+        for (_, at) in self.said.iter_mut().filter(|(_, at)| at.is_nan()) {
+            *at = now;
+        }
         self.said.retain(|(l, at)| l.lasts().is_none_or(|t| now - at < t));
         self.said.iter().filter_map(|(l, at)| l.lasts().map(|t| t - (now - at))).reduce(f64::min)
     }
@@ -256,9 +285,23 @@ impl Lines {
 
     /// Show the lines as a toast (as `toast`). Gives the line whose fix was pressed.
     pub fn toast(&mut self, ctx: &egui::Context, id: &str) -> Option<Line> {
+        self.toast_at(ctx, id, egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -24.0))
+    }
+
+    /// Show the lines as a toast placed elsewhere (as `toast_at`).
+    pub fn toast_at(&mut self, ctx: &egui::Context, id: &str, anchor: egui::Align2, offset: Vec2) -> Option<Line> {
         self.tick(ctx);
         let lines: Vec<Line> = self.lines().cloned().collect();
-        let click = toast(ctx, id, &lines);
+        let click = toast_at(ctx, id, &lines, anchor, offset);
+        self.answer(click)
+    }
+
+    /// Show the lines in a bar the app lays out itself (as `bar`). Gives the line whose fix was
+    /// pressed.
+    pub fn bar(&mut self, ui: &mut egui::Ui) -> Option<Line> {
+        self.tick(ui.ctx());
+        let lines: Vec<Line> = self.lines().cloned().collect();
+        let click = bar(ui, &lines);
         self.answer(click)
     }
 }
@@ -309,6 +352,28 @@ mod tests {
     }
 
     #[test]
+    fn a_line_in_its_own_slot_stays_beside_the_others_about_the_same_who() {
+        let mut l = Lines::new();
+        l.say_at(Line::problem("Couldn't sync.", "", "Retry").about("me@example.com"), 0.0);
+        l.say_at(Line::undo("Sending in 4 seconds.").about("me@example.com").slot("sending"), 0.0);
+        assert_eq!(l.lines().count(), 2);
+        l.say_at(Line::undo("Sending in 3 seconds.").about("me@example.com").slot("sending"), 1.0);
+        assert_eq!(l.lines().count(), 2);
+        l.clear_slot("me@example.com", "sending");
+        assert_eq!(l.lines().map(|n| n.text.as_str()).collect::<Vec<_>>(), ["Couldn't sync."]);
+    }
+
+    #[test]
+    fn a_posted_line_is_timed_from_the_next_frame() {
+        let mut l = Lines::new();
+        l.post(Line::done("Saved."));
+        assert_eq!(l.expire_at(100.0), Some(DONE_FOR));
+        assert_eq!(l.expire_at(105.0), Some(1.0));
+        assert_eq!(l.expire_at(106.5), None);
+        assert!(l.is_empty());
+    }
+
+    #[test]
     fn a_fix_gives_the_line_back_and_dismiss_takes_it_down() {
         let mut l = Lines::new();
         l.say_at(Line::undo("Deleted.").about("a"), 0.0);
@@ -320,7 +385,7 @@ mod tests {
 
     /// One frame of an 800×600 window with a toast. Gives how many shapes it drew.
     fn run(ctx: &egui::Context, lines: &[Line]) -> usize {
-        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 600.0))), ..Default::default() }, |ui| {
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(800.0, 600.0))), ..Default::default() }, |ui| {
             toast(ui.ctx(), "test", lines);
         });
         out.textures_delta.clear();

@@ -2861,7 +2861,7 @@ fn message_menu(m: &mut Menus, mi: usize, html: bool, act: &mut Option<(usize, A
     }
     if html {
         m.separator();
-        if m.item("Open in Browser", "", true) {
+        if m.item_tip("Open in Browser", "", true, "Shows the message as the sender laid it out, with the same pictures held back") {
             *act = Some((mi, Act::Original));
         }
     }

@@ -334,9 +334,8 @@ impl RivetApp {
         };
         let mut go = false;
         let mut back = false;
-        let frame = rivet_look::dialog::frame(ctx);
         let enter = rivet_look::widgets::return_default(ctx);
-        let r = egui::Modal::new(Id::unique("picker-replace")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "picker-replace", |ui| {
             ui.set_width(380.0);
             ui.label(egui::RichText::new(title).heading());
             ui.add_space(8.0);

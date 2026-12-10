@@ -321,7 +321,8 @@ pub struct RivetApp {
     mounts: Vec<Mount>,
     trash_empty: bool,
     places_checked: Instant,
-    status_msg: Option<(String, Instant)>,
+    /// Messages: in the status bar, or floating over the window without one.
+    lines: rivet_look::status::Lines,
     pending: Vec<Action>,
     screenshot: Option<PathBuf>,
     frames: u32,
@@ -616,7 +617,7 @@ impl RivetApp {
             demo_dir: demo,
             trash_empty: places::trash_is_empty(),
             places_checked: Instant::now(),
-            status_msg: None,
+            lines: rivet_look::status::Lines::new(),
             pending: Vec::new(),
             screenshot,
             frames: 0,
@@ -718,6 +719,7 @@ impl RivetApp {
             Ok("about") => app.open_about(),
             Ok("shortcuts") => app.open_keyboard(),
             Ok("connect") => app.open_connect_dialog(),
+            Ok("undo") => app.lines.post(rivet_look::status::Line::undo("Moved 3 items to the Trash.")),
             Ok("compress") => {
                 let sel = app.tab().selected_paths();
                 app.pending.push(Action::Compress(sel));
@@ -845,11 +847,10 @@ impl RivetApp {
             return;
         }
         self.applied_font = Some(key);
-        let mut defs = egui::FontDefinitions::default(); // check-app: allow (terminal mode puts the monospace font first, loaded in the background, with Nerd Font icons)
+        let mut ui_face = None;
         if let Some((name, path)) = crate::fonts::resolve(&self.s.ui_font)
             && let Some(data) = crate::fonts::data(&path) {
-                defs.font_data.insert("ui-font".into(), data);
-                defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
+                ui_face = Some(data);
                 self.font_name = name;
             }
         // The monospace font: text previews, and every label in terminal mode. Only terminal mode
@@ -878,19 +879,16 @@ impl RivetApp {
             }
         };
         let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, p, _)| (n.clone(), p.clone()));
+        let mut mono_face = None;
         if let Some((name, _, bytes)) = &mono {
-            defs.font_data.insert("mono-font".into(), Arc::new(egui::FontData::from_blob(bytes.clone(), 0)));
-            defs.families.entry(egui::FontFamily::Monospace).or_default().insert(0, "mono-font".into());
-            if self.s.terminal {
-                defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "mono-font".into());
-            }
+            mono_face = Some(Arc::new(egui::FontData::from_blob(bytes.clone(), 0)));
             self.mono_name = name.clone();
         }
         // Nerd Font glyphs for terminal mode's icons: from the monospace font if it has them.
         if self.s.terminal && self.nerd_font.as_ref().is_none_or(|f| mono_path.as_ref().is_some_and(|(_, p)| *p != f.path)) {
             self.nerd_font = crate::nerd::find(mono_path.as_ref().map(|(_, p)| p.as_path())).map(Arc::new);
         }
-        ctx.set_fonts(defs); // check-app: allow (see the FontDefinitions above)
+        crate::fonts::set_loaded(ctx, ui_face, mono_face, self.s.terminal);
     }
 
     /// The theme's three colors: primary (accent), secondary and tertiary.
@@ -1228,7 +1226,7 @@ impl RivetApp {
     }
 
     fn flash(&mut self, msg: &str) {
-        self.status_msg = Some((msg.to_string(), Instant::now()));
+        self.lines.post(rivet_look::status::Line::done(msg));
     }
 
     fn message(&mut self, title: &str, body: &str) {
@@ -1764,6 +1762,7 @@ impl RivetApp {
         let mut changed = false;
         let mut created: Vec<PathBuf> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
+        let mut undoable: Vec<String> = Vec::new();
         let history = &mut self.history;
         self.ops.retain(|op| {
             if op.finished.load(Ordering::Acquire) {
@@ -1771,6 +1770,12 @@ impl RivetApp {
                 if op.kind == OpKind::EmptyTrash {
                     history.forget_trash();
                 } else if let Some(step) = crate::undo::Step::from_op(op.kind, op.done.lock().unwrap_or_else(|e| e.into_inner()).clone()) {
+                    // An undo or redo says so itself; anything else can be taken back from its message.
+                    if op.role == 0
+                        && let Some(words) = step.done()
+                    {
+                        undoable.push(words);
+                    }
                     history.record_role(step, op.role);
                 }
                 created.extend(op.created.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
@@ -1780,6 +1785,9 @@ impl RivetApp {
                 true
             }
         });
+        for words in undoable {
+            self.lines.say(ctx, rivet_look::status::Line::undo(words));
+        }
         if !self.ops.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
@@ -1826,19 +1834,9 @@ impl RivetApp {
         watched.push(places::trash_dir().join("files"));
         watched.extend(self.color_watch.files().iter().cloned());
         self.watch.set_paths(watched);
-        // A status message goes after rivet_look::status::DONE_FOR, as in every app; wake up for
-        // that only while one is shown. With no status bar it floats over the window as a toast.
-        if let Some((m, t)) = &self.status_msg {
-            let lasts = std::time::Duration::from_secs_f64(rivet_look::status::DONE_FOR);
-            let shown = t.elapsed();
-            if shown >= lasts {
-                self.status_msg = None;
-            } else {
-                ctx.request_repaint_after(lasts - shown + std::time::Duration::from_millis(20));
-                if (!self.s.show_statusbar || self.s.zen) && rivet_look::status::toast(ctx, "files-flash", &[rivet_look::status::Line::done(m.clone())]).is_some() {
-                    self.status_msg = None;
-                }
-            }
+        // With no status bar, messages float over the window as a toast.
+        if (!self.s.show_statusbar || self.s.zen) && self.lines.toast(ctx, "files-flash").is_some_and(|l| l.fix == rivet_look::status::UNDO) {
+            self.pending.push(Action::Undo);
         }
         // Files dropped from other applications (X11, and Wayland through rivet_kit::wldrop):
         // copy into the current folder.

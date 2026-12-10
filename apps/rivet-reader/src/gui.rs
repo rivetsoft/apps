@@ -1573,13 +1573,8 @@ impl DocsApp {
         let name = pw.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let title = format!("{name} is locked");
         let line = if pw.wrong { "That password didn't open it. Try again." } else { "Type its password to open it." };
-        let mut enter = false;
-        let answer = dialog::confirm_with(ctx, "docs-password", &Question::new(&title, "Open").line(line), |ui| {
-            let edit = ui.add(egui::TextEdit::singleline(&mut pw.text).password(true).hint_text("Password").desired_width(f32::INFINITY)).accessible_name("Password");
-            edit.request_focus();
-            enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        });
-        if (answer == Some(Answer::Yes) || enter) && !pw.text.is_empty() {
+        let answer = dialog::ask_secret(ctx, "docs-password", &Question::new(&title, "Open").line(line), &mut pw.text, "Password");
+        if answer == Some(Answer::Yes) && !pw.text.is_empty() {
             self.open(pw.path, Some(pw.text));
         } else if answer != Some(Answer::No) {
             self.password = Some(pw);
@@ -1611,26 +1606,13 @@ impl DocsApp {
         if let Ok(m) = std::fs::metadata(&d.path) {
             rows.push(("File size", rivet_xdg::text::human_size(m.len())));
         }
-        let mut close = false;
-        egui::Modal::new(egui::Id::unique("docs-properties")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (facts with one Close button, laid out in dialog::frame: dialog only asks questions)
-            ui.set_width(dialog::WIDTH);
-            ui.label(egui::RichText::new("Properties").heading().color(ui.visuals().strong_text_color()));
-            ui.add_space(14.0);
+        let close = dialog::info(ctx, "docs-properties", "Properties", |ui| {
             egui::Grid::new("docs-props").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 for (k, v) in &rows {
                     ui.label(egui::RichText::new(*k).color(ui.visuals().weak_text_color()));
                     ui.add(egui::Label::new(v.as_str()).wrap());
                     ui.end_row();
                 }
-            });
-            ui.add_space(18.0);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-                    if ui.add(egui::Button::new("Close").corner_radius(rivet_look::theme::r_button())).clicked() || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter)) {
-                        close = true;
-                    }
-                });
             });
         });
         if close {

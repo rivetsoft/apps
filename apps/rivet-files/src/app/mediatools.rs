@@ -1,7 +1,7 @@
 //! The Media tools windows (need ffmpeg): Convert To… and Resize…
 
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Id, Key, Vec2};
+use eframe::egui::{self, Key, Vec2};
 use std::path::PathBuf;
 
 use super::{Dialog, RivetApp, r_md};
@@ -94,10 +94,6 @@ fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-fn frame(ctx: &egui::Context) -> egui::Frame {
-    rivet_look::dialog::frame(ctx)
-}
-
 impl RivetApp {
     /// Convert To…: returns true when the window should close.
     pub(super) fn convert_dialog(&mut self, ctx: &egui::Context) -> bool {
@@ -105,7 +101,7 @@ impl RivetApp {
         let Dialog::Convert(st) = &mut self.dialog else { return true };
         let mut ok = false;
         let mut cancel = false;
-        let r = egui::Modal::new(Id::unique("convert")).frame(frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "convert", |ui| {
             ui.set_width(520.0);
             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
@@ -172,7 +168,7 @@ impl RivetApp {
         let mut ok = false;
         let mut cancel = false;
         let size = if st.by_percent { Size::Percent(st.percent.max(1)) } else { Size::Fit(st.width.max(1), st.height.max(1)) };
-        let r = egui::Modal::new(Id::unique("resize")).frame(frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "resize", |ui| {
             ui.set_width(520.0);
             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);

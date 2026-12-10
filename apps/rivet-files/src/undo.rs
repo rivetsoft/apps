@@ -27,6 +27,10 @@ pub enum Step {
     Created(PathBuf),
 }
 
+fn name(p: &std::path::Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
 fn count(n: usize) -> String {
     if n == 1 { String::new() } else { format!(" ({n} items)") }
 }
@@ -43,6 +47,22 @@ impl Step {
             Step::Renamed(_, to) => format!("Rename to “{}”", to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
             Step::Created(p) => format!("Create “{}”", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
         }
+    }
+
+    /// What the step did, for its message with Undo ("Moved 3 items to the Trash."). None for a
+    /// new item, which shows itself.
+    pub fn done(&self) -> Option<String> {
+        let items = |n: usize, one: &[(PathBuf, PathBuf)]| if n == 1 { format!("“{}”", name(&one[0].1)) } else { format!("{n} items") };
+        Some(match self {
+            Step::Copied(v) if v.len() == 1 => format!("Copied “{}”.", name(&v[0])),
+            Step::Copied(v) => format!("Copied {} items.", v.len()),
+            Step::Moved(v) => format!("Moved {}.", items(v.len(), v)),
+            Step::Trashed(v) => format!("Moved {} to the Trash.", if v.len() == 1 { format!("“{}”", name(&v[0].0)) } else { format!("{} items", v.len()) }),
+            Step::Restored(v) => format!("Restored {}.", items(v.len(), v)),
+            Step::RenamedMany(v) => format!("Renamed {} items.", v.len()),
+            Step::Renamed(_, to) => format!("Renamed to “{}”.", name(to)),
+            Step::Created(_) => return None,
+        })
     }
 
     /// The step a finished background action amounts to (None if nothing to undo).

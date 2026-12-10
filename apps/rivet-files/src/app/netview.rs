@@ -327,8 +327,7 @@ impl RivetApp {
         let Some(ask) = &mut self.connect_ask else { return };
         let mut submit = false;
         let mut cancel = false;
-        let frame = rivet_look::dialog::frame(ctx);
-        let r = egui::Modal::new(Id::unique("connect")).frame(frame).show(ctx, |ui| { // check-app: allow (laid out by Files in dialog::frame)
+        let r = rivet_look::dialog::modal(ctx, "connect", |ui| {
             ui.set_width(420.0);
             let v = ui.visuals().clone();
             let title = match &ask.for_place {

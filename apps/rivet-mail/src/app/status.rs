@@ -66,11 +66,9 @@ impl Fix {
     }
 }
 
-/// The line of a message waiting out Undo is kept apart from the account's other line, so a
-/// check for mail meanwhile leaves its Undo there: it's about the account, with a space after it.
-pub(super) fn sending_key(who: &str) -> String {
-    format!("{who} ")
-}
+/// The slot of a message waiting out Undo, kept apart from the account's other line so a check
+/// for mail meanwhile leaves its Undo there.
+pub(super) const SENDING: &str = "sending";
 
 /// Whether an account's problem is its sign-in being turned down or missing, rather than the
 /// server being out of reach: the words rivet-accounts and rivet-mailbox use for those.
@@ -90,8 +88,8 @@ impl MailApp {
             Level::Done => Mark::Done,
             Level::Problem => Mark::Problem,
         };
-        let who = if fix == Fix::Undo { sending_key(who) } else { who.to_string() };
-        let line = Line { who, mark, text: text.into(), detail: detail.into(), fix: fix.label().into() };
+        let slot = if fix == Fix::Undo { SENDING } else { "" };
+        let line = Line { who: who.to_string(), mark, text: text.into(), detail: detail.into(), fix: fix.label().into(), slot: slot.into() };
         self.lines.say(&self.ctx, line);
     }
 
@@ -102,8 +100,8 @@ impl MailApp {
 
     /// Take down an account's line unless it says something finished.
     pub(super) fn clear_unless_done(&mut self, who: &str) {
-        if self.lines.lines().any(|l| l.who == who && l.mark != Mark::Done) {
-            self.lines.clear(who);
+        if self.lines.lines().any(|l| l.who == who && l.slot.is_empty() && l.mark != Mark::Done) {
+            self.lines.clear_slot(who, "");
         }
     }
 
@@ -222,6 +220,6 @@ mod tests {
             assert_eq!(Fix::of(&Line { fix: f.label().into(), ..Line::done("") }), f);
         }
         assert_eq!(Fix::of(&Line::undo("Archived 4 conversations.")), Fix::UndoBatch);
-        assert_eq!(Fix::of(&Line::undo("Sending to Sam Lee in 4 seconds.").about(sending_key("rivet@example.com"))), Fix::Undo);
+        assert_eq!(Fix::of(&Line::undo("Sending to Sam Lee in 4 seconds.").about("rivet@example.com").slot(SENDING)), Fix::Undo);
     }
 }

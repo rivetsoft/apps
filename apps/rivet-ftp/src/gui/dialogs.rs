@@ -152,7 +152,7 @@ impl FtpApp {
         }
         let accent = ctx.global_style().visuals.selection.bg_fill;
         // Laid out here (a whole form), in the shared dialog frame.
-        egui::Modal::new(egui::Id::unique("conn-form")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a form of its own, in dialog::frame)
+        rivet_look::dialog::modal(ctx, "conn-form", |ui| {
             ui.set_width(460.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -406,7 +406,7 @@ impl FtpApp {
         let mut create = false;
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let icon = self.icons.texture(ctx, &["dialog-password", "channel-secure", "security-high", "dialog-password-symbolic"], (40.0 * ctx.pixels_per_point()) as u32);
-        egui::Modal::new(egui::Id::unique("new-key")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (a form of its own, in dialog::frame)
+        rivet_look::dialog::modal(ctx, "new-key", |ui| {
             ui.set_width(440.0);
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -521,7 +521,7 @@ impl FtpApp {
         // Return is the highlighted button when no field or button has the keyboard.
         let ret = rivet_look::widgets::return_default(ctx);
         // Laid out here (a password, permissions, a three-way choice), in the shared dialog frame.
-        egui::Modal::new(egui::Id::unique("prompt")).frame(dialog::frame(ctx)).show(ctx, |ui| { // check-app: allow (laid out here, in dialog::frame)
+        rivet_look::dialog::modal(ctx, "prompt", |ui| {
             ui.set_width(dialog::WIDTH);
             let esc = ui.input(|i| i.key_pressed(Key::Escape));
             match prompt {

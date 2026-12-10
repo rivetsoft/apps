@@ -16,6 +16,9 @@ use crate::windows::{self, WinState};
 pub struct Tab<'a> {
     pub label: &'a str,
     pub icon: Option<&'a egui::TextureHandle>,
+    /// The symbol drawn when there's no `icon` (the icon theme has none): the Keyboard and
+    /// About pages have their own.
+    pub glyph: Option<crate::glyphs::Glyph>,
     /// Set apart from the pages above it by a gap, as About is.
     pub apart: bool,
     /// A small heading over this page, starting a group of pages.
@@ -28,7 +31,17 @@ pub struct Tab<'a> {
 
 impl<'a> Tab<'a> {
     pub fn new(label: &'a str, icon: Option<&'a egui::TextureHandle>) -> Self {
-        Tab { label, icon, apart: false, group: None, about: "", keywords: "" }
+        let glyph = match label {
+            "Keyboard" => Some(crate::glyphs::Glyph::Keyboard),
+            "About" => Some(crate::glyphs::Glyph::Info),
+            _ => None,
+        };
+        Tab { label, icon, glyph, apart: false, group: None, about: "", keywords: "" }
+    }
+
+    /// The symbol drawn when there's no icon.
+    pub fn glyph(self, glyph: crate::glyphs::Glyph) -> Self {
+        Tab { glyph: Some(glyph), ..self }
     }
 
     pub fn about(self, about: &'a str) -> Self {
@@ -300,6 +313,15 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, qui
             v.selection.bg_fill
         };
         paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), tint);
+    } else if let Some(g) = tab.glyph {
+        let tint = if sel {
+            fg
+        } else if quiet {
+            v.weak_text_color()
+        } else {
+            v.selection.bg_fill
+        };
+        crate::glyphs::paint(ui.painter(), Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0)), g, tint);
     }
     ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, tab.label, ui_font(13.5), fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
@@ -395,11 +417,7 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
         grid(ui, "rivet-appearance", |ui| {
             ui.label("Light or dark");
             ui.add_enabled_ui(manual, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut a.mode, Mode::System, "Follow System");
-                    ui.selectable_value(&mut a.mode, Mode::Light, "Light");
-                    ui.selectable_value(&mut a.mode, Mode::Dark, "Dark");
-                });
+                crate::widgets::segmented(ui, &mut a.mode, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
             });
             ui.end_row();
             ui.label("Accent");
@@ -421,16 +439,7 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
             });
             ui.end_row();
             ui.label("Text size");
-            ui.horizontal(|ui| {
-                if ui.selectable_label(a.text_size == 0.0, "Like the Desktop").clicked() {
-                    a.text_size = 0.0;
-                }
-                for (pt, label) in [(12.5, "Small"), (13.5, "Medium"), (15.0, "Large")] {
-                    if ui.selectable_label(a.text_size == pt, label).clicked() {
-                        a.text_size = pt;
-                    }
-                }
-            });
+            crate::widgets::segmented(ui, &mut a.text_size, &[(0.0, "Like the Desktop"), (12.5, "Small"), (13.5, "Medium"), (15.0, "Large")]);
             ui.end_row();
         });
         if !manual {

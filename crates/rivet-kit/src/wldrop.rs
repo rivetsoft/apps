@@ -15,6 +15,8 @@
 //! // Each frame:
 //! for path in rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to open", "") { … }
 //! ```
+//!
+//! A link dragged from a browser comes in the same list; `show_links` takes the links too.
 
 use std::io::Read;
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
@@ -42,6 +44,8 @@ struct Shared {
     hovering: AtomicBool,
     /// Files dropped and not yet taken.
     dropped: Mutex<Vec<PathBuf>>,
+    /// Links (web addresses) dropped and not yet taken.
+    links: Mutex<Vec<String>>,
 }
 
 static SHARED: OnceLock<Option<Arc<Shared>>> = OnceLock::new();
@@ -73,6 +77,11 @@ pub fn take_dropped() -> Vec<PathBuf> {
     SHARED.get().and_then(|s| s.as_ref()).and_then(|s| s.dropped.lock().ok().map(|mut v| std::mem::take(&mut *v))).unwrap_or_default()
 }
 
+/// The links (web addresses, not files) dropped since last asked.
+pub fn take_links() -> Vec<String> {
+    SHARED.get().and_then(|s| s.as_ref()).and_then(|s| s.links.lock().ok().map(|mut v| std::mem::take(&mut *v))).unwrap_or_default()
+}
+
 static PREVIEW: AtomicBool = AtomicBool::new(false);
 
 /// Files coming in this frame, from either path.
@@ -82,6 +91,8 @@ pub struct Incoming {
     pub hovering: bool,
     /// Files dropped since the last frame.
     pub files: Vec<PathBuf>,
+    /// Links dropped since the last frame (a link dragged from a browser).
+    pub links: Vec<String>,
 }
 
 /// What's coming in: the toolkit's hovered and dropped files (X11) and this worker's (Wayland),
@@ -89,7 +100,16 @@ pub struct Incoming {
 pub fn poll(ctx: &egui::Context) -> Incoming {
     let (hovering, mut files) = ctx.input(|i| (!i.raw.hovered_files.is_empty(), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>()));
     files.extend(take_dropped());
-    Incoming { hovering: hovering || self::hovering() || PREVIEW.load(Ordering::Relaxed), files }
+    Incoming { hovering: hovering || self::hovering() || PREVIEW.load(Ordering::Relaxed), files, links: take_links() }
+}
+
+/// `show`, for a window that takes links as well as files: gives both.
+pub fn show_links(ctx: &egui::Context, area: egui::Rect, title: &str, hint: &str) -> Incoming {
+    let d = poll(ctx);
+    if d.hovering {
+        highlight(ctx, area, title, hint);
+    }
+    d
 }
 
 /// Take what's dropped on `area` (the window's content, or the part that takes drops) and
@@ -154,6 +174,11 @@ fn percent_decode(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The web links (http and https) in a `text/uri-list`, as they were written.
+pub fn parse_uri_links(text: &str) -> Vec<String> {
+    text.lines().map(str::trim).filter(|l| l.starts_with("https://") || l.starts_with("http://")).map(str::to_string).collect()
 }
 
 /// The local files in a `text/uri-list`.
@@ -298,7 +323,8 @@ impl Dispatch<WlDataDevice, ()> for State {
                             Ok(n) => buf.extend_from_slice(&chunk[..n]),
                         }
                     }
-                    let files = parse_uri_list(&String::from_utf8_lossy(&buf));
+                    let text = String::from_utf8_lossy(&buf);
+                    let (files, links) = (parse_uri_list(&text), parse_uri_links(&text));
                     if offer.version() >= 3 {
                         offer.finish();
                     }
@@ -306,6 +332,9 @@ impl Dispatch<WlDataDevice, ()> for State {
                     let _ = conn.flush();
                     if let Ok(mut v) = shared.dropped.lock() {
                         v.extend(files);
+                    }
+                    if let Ok(mut v) = shared.links.lock() {
+                        v.extend(links);
                     }
                     repaint.request_repaint();
                 });
@@ -377,5 +406,6 @@ mod tests {
     fn reads_uri_lists() {
         let t = "# comment\r\nfile:///home/me/My%20Photo.png\r\nfile://localhost/tmp/a.txt\r\nhttps://x.org/b\r\n";
         assert_eq!(parse_uri_list(t), [PathBuf::from("/home/me/My Photo.png"), PathBuf::from("/tmp/a.txt")]);
+        assert_eq!(parse_uri_links(t), ["https://x.org/b"]);
     }
 }

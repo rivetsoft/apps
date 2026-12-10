@@ -1,0 +1,2 @@
+- **Messages** float just above the playing controls while they're up, so neither covers the other.
+- **Details** opens in the same dialog as the other apps, with a Close button.

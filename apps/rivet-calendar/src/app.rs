@@ -913,6 +913,7 @@ impl CalendarApp {
                     Some(Fix::Stop) => "Stop".into(),
                     None => String::new(),
                 },
+                slot: String::new(),
             })
             .collect();
         let Some(act) = rivet_look::status::panel(ui, "calendar-status", &lines) else { return };

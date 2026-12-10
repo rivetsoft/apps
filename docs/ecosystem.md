@@ -299,7 +299,9 @@ drawn with `rivet_look::list`, never with its own selected color, hover or row h
 - `list::header` with `Column` and `Sort` for sortable column headings, and `list::disclosure`
   (or `paint_disclosure`) for anything that folds open.
 - Selection is always the tint with a 1px accent edge (`theme::paint_selected`), never a
-  solid accent fill. Hover is `list::hover_fill`.
+  solid accent fill. Hover is `list::hover_fill`. A choice of a few (`widgets::segmented`) and
+  a menu's chosen option (`Menus::radio`, a dot) follow the same rule. Files' path bar keeps a
+  solid accent on the folder you're in: it says where you are, not what's chosen.
 
 Side panels use `sidebar::row`, 32 high, in a panel `sidebar::NAV_WIDTH` (220) wide for
 navigation or `sidebar::TREE_WIDTH` (260) for trees and two-line rows.
@@ -376,15 +378,20 @@ is true.
 - [x] **Dialogs:** `rivet_look::dialog`: `confirm` (yes or no), `confirm_with` (more under
   the line) and `ask` (a line of text), each from a `Question` with buttons named for the
   action. `Question::danger` shows an outlined danger button and "Keep It", and Return never
-  confirms it; Esc keeps. Every question with one action and one way out uses it in place of
-  its own `egui::Modal`; `dialog::frame` is the frame for a bigger dialog an app lays out
-  itself.
+  confirms it; Esc keeps. `choose` asks with three answers (Save, Don't Save in red, Cancel;
+  Esc keeps), `info` shows a sheet with one Close button (Return and Esc close it), and
+  `ask_secret` asks for a password. Every question with one action and one way out uses it in
+  place of its own `egui::Modal`; `dialog::modal` is a bigger dialog an app lays out itself,
+  in `dialog::frame`.
 - [ ] **Toasts and Undo:** `rivet_look::status`. An app keeps its notes in `status::Lines`
   (`Line::done`, `Line::undo`, `Line::problem`, `Line::working`), which sets one set of
   timings: a done line goes after 6 s, one with Undo after 10 s, a problem stays until it's
-  fixed or dismissed. `Lines::panel` shows them in a status bar, and `Lines::toast` floats
-  them over the bottom of the window for an app with none. Undo is the line's fix button.
-  Still open: Files, Calendar, Notes, Snip and Manager.
+  fixed or dismissed. `Lines::panel` shows them in a status bar, `Lines::bar` in a bar the app
+  lays out itself, and `Lines::toast` floats them over the bottom of the window for an app with
+  none (`toast_at` puts them elsewhere, as Cinema does above its controls). A line replaces the
+  one about the same `who` and `slot`, so two lines about one account stay up side by side
+  (Mail's Undo Send). `Lines::post` says a line from code with no `egui::Context`. Undo is the
+  line's fix button. Still open: Calendar, Notes, Snip and Manager.
 - [x] **Search:** `search::SearchBox` for every search and filter field.
 - [ ] **Progress:** one progress bar and one spinner size, from `rivet_look::widgets`. Still
   open: Files' operations bar is egui's.
@@ -440,7 +447,7 @@ it for every app on every push.
 | `own-color`, `own-radius`, `own-font` | a color, corner radius or font made in the app | `ui.visuals()`, `theme::status`, `theme::r_*`, `fonts::ui_font` |
 | `own-accent` | an accent written into the code (a settings file's default is fine) | `live::Appearance`, shown with `prefs::appearance` |
 | `own-on-color` | text color on a fill worked out by the app (`StatusColors::on`, `ink::on`, its own) | `theme::on` |
-| `own-dialog` | an `egui::Modal` of the app's own | `dialog::confirm`, `ask`, `dialog::frame` |
+| `own-dialog` | an `egui::Modal` of the app's own | `dialog::confirm`, `choose`, `info`, `ask`, `ask_secret`, `dialog::modal` |
 | `own-search` | a text field hinted "Search…", "Find…" or "Filter…" | `search::SearchBox` |
 | `own-spinner` | egui's spinner | `widgets::spinner`, `widgets::page_spinner` |
 | `own-glyphs` | an icon set painted by the app (`enum Glyph`, `fn …glyph(…)`) | `rivet_look::glyphs`, `toolbar::icon_button(ui, Glyph::…)` |

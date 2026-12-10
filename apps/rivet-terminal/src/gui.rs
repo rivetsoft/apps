@@ -61,6 +61,17 @@ impl Layout {
             Layout::One => "One at a Time",
         }
     }
+    /// The picture of the layout on its toolbar button.
+    fn glyph(self) -> Glyph {
+        match self {
+            Layout::Tall => Glyph::PaneTall,
+            Layout::Fat => Glyph::PaneFat,
+            Layout::Grid => Glyph::PaneGrid,
+            Layout::SideBySide => Glyph::PaneColumns,
+            Layout::Stacked => Glyph::PaneRows,
+            Layout::One => Glyph::PaneOne,
+        }
+    }
     fn next(self) -> Layout {
         let i = Self::ALL.iter().position(|l| *l == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
@@ -960,7 +971,6 @@ impl TermApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let v = ui.visuals().clone();
         let mut select = None;
         let mut close = None;
         let mut new = false;
@@ -1030,13 +1040,11 @@ impl TermApp {
                 }
                 let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
                 let tip = format!("Layout: {} (Ctrl+Shift+L for the next)", layout.name());
-                let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", &tip, true, false, true, toolbar::BUTTON);
-                layout_glyph(ui.painter(), resp.rect.center(), Some(layout), v.text_color());
+                let resp = toolbar::icon_button(ui, layout.glyph(), "", &tip, true, false, true, toolbar::BUTTON);
                 if resp.clicked() {
                     self.next_layout();
                 }
-                let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", "New pane beside this one (Ctrl+Shift+Enter)", true, false, true, toolbar::BUTTON);
-                layout_glyph(ui.painter(), resp.rect.center(), None, v.text_color());
+                let resp = toolbar::icon_button(ui, Glyph::PaneSplit, "", "New pane beside this one (Ctrl+Shift+Enter)", true, false, true, toolbar::BUTTON);
                 if resp.clicked() {
                     self.split();
                 }
@@ -1652,46 +1660,6 @@ impl TermApp {
         } else {
             self.carry_pane(f.pane, dest, f.size);
         }
-    }
-}
-
-/// A small drawing of a layout for its button, or of a pane split in two (None) for New Pane.
-/// The shared glyphs have no pictures of pane layouts.
-fn layout_glyph(p: &egui::Painter, c: Pos2, l: Option<Layout>, col: Color32) { // check-app: allow (pane layouts are Terminal's own; rivet_look::glyphs has none)
-    let b = Rect::from_center_size(c, Vec2::new(16.0, 13.0));
-    let s = Stroke::new(rivet_look::glyphs::weight(rivet_look::glyphs::SIZE), col);
-    p.rect_stroke(b, r_xs(), s, egui::StrokeKind::Inside);
-    let (x, y) = (b.center().x, b.center().y);
-    let Some(l) = l else {
-        p.line_segment([Pos2::new(x, b.top()), Pos2::new(x, b.bottom())], s);
-        return;
-    };
-    match l {
-        Layout::Tall => {
-            p.line_segment([Pos2::new(x, b.top()), Pos2::new(x, b.bottom())], s);
-            p.line_segment([Pos2::new(x, y), Pos2::new(b.right(), y)], s);
-        }
-        Layout::Fat => {
-            p.line_segment([Pos2::new(b.left(), y), Pos2::new(b.right(), y)], s);
-            p.line_segment([Pos2::new(x, y), Pos2::new(x, b.bottom())], s);
-        }
-        Layout::Grid => {
-            p.line_segment([Pos2::new(x, b.top()), Pos2::new(x, b.bottom())], s);
-            p.line_segment([Pos2::new(b.left(), y), Pos2::new(b.right(), y)], s);
-        }
-        Layout::SideBySide => {
-            for k in [1.0, 2.0] {
-                let xx = b.left() + b.width() * k / 3.0;
-                p.line_segment([Pos2::new(xx, b.top()), Pos2::new(xx, b.bottom())], s);
-            }
-        }
-        Layout::Stacked => {
-            for k in [1.0, 2.0] {
-                let yy = b.top() + b.height() * k / 3.0;
-                p.line_segment([Pos2::new(b.left(), yy), Pos2::new(b.right(), yy)], s);
-            }
-        }
-        Layout::One => {}
     }
 }
 

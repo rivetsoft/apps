@@ -65,11 +65,37 @@ pub enum Glyph {
     Power,
     /// Suspend.
     Moon,
+    /// A page of a calendar: a date, a due date, an event.
+    Calendar,
+    /// A keyboard: shortcuts, the Keyboard page.
+    Keyboard,
+    /// A box with a tick: a yes-or-no value.
+    CheckBox,
+    /// A T: a text value.
+    Text,
+    /// A #: a number.
+    Number,
+    /// Three bulleted lines: a list.
+    List,
+    /// One pane: nothing split.
+    PaneOne,
+    /// A pane split in two side by side: a new pane.
+    PaneSplit,
+    /// Panes: a tall one on the left, the rest stacked on the right.
+    PaneTall,
+    /// Panes: a wide one on top, the rest side by side under it.
+    PaneFat,
+    /// Panes in a grid.
+    PaneGrid,
+    /// Panes in columns.
+    PaneColumns,
+    /// Panes in rows.
+    PaneRows,
 }
 
 impl Glyph {
     /// Every symbol, in the order a sheet of them is drawn.
-    pub const ALL: [Glyph; 51] = [
+    pub const ALL: [Glyph; 64] = [
         Glyph::Play,
         Glyph::Pause,
         Glyph::Stop,
@@ -121,6 +147,19 @@ impl Glyph {
         Glyph::Lock,
         Glyph::Power,
         Glyph::Moon,
+        Glyph::Calendar,
+        Glyph::Keyboard,
+        Glyph::CheckBox,
+        Glyph::Text,
+        Glyph::Number,
+        Glyph::List,
+        Glyph::PaneOne,
+        Glyph::PaneSplit,
+        Glyph::PaneTall,
+        Glyph::PaneFat,
+        Glyph::PaneGrid,
+        Glyph::PaneColumns,
+        Glyph::PaneRows,
     ];
 
     /// What it is called: a screen reader's name for a button with no tooltip of its own, and
@@ -176,6 +215,19 @@ impl Glyph {
             Glyph::Lock => "Lock",
             Glyph::Power => "Shut Down",
             Glyph::Moon => "Suspend",
+            Glyph::Calendar => "Date",
+            Glyph::Keyboard => "Keyboard",
+            Glyph::CheckBox => "Yes or No",
+            Glyph::Text => "Text",
+            Glyph::Number => "Number",
+            Glyph::List => "List",
+            Glyph::PaneOne => "One Pane",
+            Glyph::PaneSplit => "New Pane",
+            Glyph::PaneTall => "Tall",
+            Glyph::PaneFat => "Wide",
+            Glyph::PaneGrid => "Grid",
+            Glyph::PaneColumns => "Side by Side",
+            Glyph::PaneRows => "Stacked",
         }
     }
 }
@@ -459,6 +511,71 @@ pub fn paint_weighted(p: &Painter, r: Rect, g: Glyph, c: Color32, w: f32) {
             let mut pts = arc_pts(0.0, 0.0, big, toward + a, toward + 360.0 - a);
             pts.extend(arc_pts(cx, cy, small, toward + 180.0 + b, toward + 180.0 - b));
             add(Shape::closed_line(pts, line));
+        }
+        Glyph::Calendar => {
+            add(frame(-0.82, -0.62, 0.82, 0.82));
+            add(poly(&[(-0.82, -0.2), (0.82, -0.2)]));
+            add(poly(&[(-0.4, -0.88), (-0.4, -0.42)]));
+            add(poly(&[(0.4, -0.88), (0.4, -0.42)]));
+        }
+        Glyph::Keyboard => {
+            add(frame(-0.9, -0.55, 0.9, 0.55));
+            for y in [-0.22, 0.05] {
+                for x in [-0.55, -0.18, 0.18, 0.55] {
+                    add(dot(x, y, 0.08));
+                }
+            }
+            add(poly(&[(-0.4, 0.3), (0.4, 0.3)]));
+        }
+        Glyph::CheckBox => {
+            add(frame(-0.75, -0.75, 0.75, 0.75));
+            add(poly(&[(-0.4, 0.0), (-0.1, 0.32), (0.42, -0.3)]));
+        }
+        Glyph::Text => {
+            add(poly(&[(-0.65, -0.7), (0.65, -0.7)]));
+            add(poly(&[(0.0, -0.7), (0.0, 0.75)]));
+        }
+        Glyph::Number => {
+            add(poly(&[(-0.25, -0.75), (-0.4, 0.75)]));
+            add(poly(&[(0.38, -0.75), (0.23, 0.75)]));
+            add(poly(&[(-0.7, -0.28), (0.72, -0.28)]));
+            add(poly(&[(-0.75, 0.28), (0.67, 0.28)]));
+        }
+        Glyph::List => {
+            for y in [-0.55, 0.0, 0.55] {
+                add(dot(-0.7, y, 0.11));
+                add(poly(&[(-0.38, y), (0.8, y)]));
+            }
+        }
+        Glyph::PaneOne | Glyph::PaneSplit | Glyph::PaneTall | Glyph::PaneFat | Glyph::PaneGrid | Glyph::PaneColumns | Glyph::PaneRows => {
+            let (l, t, r, b) = (-0.88, -0.7, 0.88, 0.7);
+            add(frame(l, t, r, b));
+            let v = |x: f32, y0: f32, y1: f32| poly(&[(x, y0), (x, y1)]);
+            let h = |y: f32, x0: f32, x1: f32| poly(&[(x0, y), (x1, y)]);
+            match g {
+                Glyph::PaneSplit => add(v(0.0, t, b)),
+                Glyph::PaneTall => {
+                    add(v(0.0, t, b));
+                    add(h(0.0, 0.0, r));
+                }
+                Glyph::PaneFat => {
+                    add(h(0.0, l, r));
+                    add(v(0.0, 0.0, b));
+                }
+                Glyph::PaneGrid => {
+                    add(v(0.0, t, b));
+                    add(h(0.0, l, r));
+                }
+                Glyph::PaneColumns => {
+                    add(v(l + (r - l) / 3.0, t, b));
+                    add(v(l + (r - l) * 2.0 / 3.0, t, b));
+                }
+                Glyph::PaneRows => {
+                    add(h(t + (b - t) / 3.0, l, r));
+                    add(h(t + (b - t) * 2.0 / 3.0, l, r));
+                }
+                _ => {}
+            }
         }
     }
 }
