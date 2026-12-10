@@ -9,14 +9,14 @@ use rivet_mailbox::sort::Kind;
 use super::sorting::View;
 
 /// The standard folders, in the order the sidebar lists them.
-pub(super) const ORDER: [Role; 6] = [Role::Inbox, Role::Drafts, Role::Sent, Role::Archive, Role::Junk, Role::Trash];
+pub(crate) const ORDER: [Role; 6] = [Role::Inbox, Role::Drafts, Role::Sent, Role::Archive, Role::Junk, Role::Trash];
 
 /// Own folders past this many start with the Folders group shut.
 pub(super) const MANY: usize = 8;
 
 /// One standard folder: the folder it opens, and every folder merged into it.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Standard {
+pub(crate) struct Standard {
     pub role: Role,
     pub main: usize,
     pub all: Vec<usize>,
@@ -25,7 +25,7 @@ pub(super) struct Standard {
 /// A folder in the tree of the person's own folders. A part of a path the server has no
 /// folder for (or one that holds no mail) has no index and only folds its children.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Node {
+pub(crate) struct Node {
     pub index: Option<usize>,
     /// The path from the top, by the server's names, for remembering whether it's open.
     pub path: String,
@@ -46,7 +46,7 @@ impl Node {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Side {
+pub(crate) struct Side {
     pub standard: Vec<Standard>,
     pub own: Vec<Node>,
 }
@@ -61,7 +61,7 @@ impl Side {
 /// An account's sidebar: one entry per standard role, the folder the server marks for it
 /// (special-use) first and any other folder of that role merged in; Gmail's All Mail, Starred
 /// and Important are left out; the rest are the person's own, as a tree.
-pub(super) fn side(folders: &[Kept]) -> Side {
+pub(crate) fn side(folders: &[Kept]) -> Side {
     let mut standard: Vec<Standard> = Vec::new();
     for role in ORDER {
         let all: Vec<usize> = (0..folders.len()).filter(|&i| folders[i].folder.role == role && folders[i].folder.selectable()).collect();

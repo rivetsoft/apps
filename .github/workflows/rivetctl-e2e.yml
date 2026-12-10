@@ -2,11 +2,14 @@ name: rivetctl end to end
 
 # rivetctl installs, updates and removes apps with Rivet Manager's engine, so a change to it, to
 # that engine or to what it reads from the release scripts runs it against a stand-in GitHub
-# (utilities/lib/rivetctl-e2e.sh), including an AI assistant's session over MCP.
+# (utilities/lib/rivetctl-e2e.sh), including an AI assistant's session over MCP, with Rivet
+# Mail's tools for real.
 on:
   pull_request:
     paths:
       - "apps/rivetctl/**"
+      - "apps/rivet-mail/**"
+      - "crates/rivet-mailbox/**"
       - "crates/rivet-install/**"
       - "crates/rivet-tools/**"
       - "crates/rivet-xdg/**"
@@ -18,6 +21,8 @@ on:
     branches: [main]
     paths:
       - "apps/rivetctl/**"
+      - "apps/rivet-mail/**"
+      - "crates/rivet-mailbox/**"
       - "crates/rivet-install/**"
       - "crates/rivet-tools/**"
       - "crates/rivet-xdg/**"
@@ -50,13 +55,19 @@ jobs:
           cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
           echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
 
-      - name: Build rivetctl, and the stand-in app tool server
+      # Rivet Mail's window needs the keyboard library to build; its tools are checked for real.
+      - name: Install the keyboard library
+        run: sh utilities/lib/ci-apt.sh libxkbcommon-dev
+
+      - name: Build rivetctl, the stand-in app tool server and Rivet Mail
         run: |
           cargo build --locked -p rivetctl
           cargo build --locked -p rivet-tools --example stand-in
+          cargo build --locked -p rivet-mail
 
       - name: List, install, change channel, keep, update and remove apps, and do it over MCP
         env:
           RIVETCTL_BIN: target/debug/rivetctl
           TOOLS_BIN: target/debug/examples/stand-in
+          MAIL_BIN: target/debug/rivet-mail
         run: rivet rivetctl-e2e

@@ -9,13 +9,16 @@
 # at a version and lets it go, refuses a damaged download, waits its turn behind Rivet Manager's
 # lock, has an AI assistant install and remove an app through rivetctl mcp (nothing changes
 # until it confirms) and use an installed app's tools through it (a change waits for the
-# person's OK, and a tool turned off isn't offered), updates a Rivet Files installed as `rivet` from before its program was
+# person's OK, and a tool turned off isn't offered), checks the mail through Rivet Mail's real
+# tools, updates a Rivet Files installed as `rivet` from before its program was
 # renamed (and leaves another program called `rivet` alone), and removes the app. After each step
 # it checks what --version says and the launcher entry.
 #
 # RIVETCTL_BIN=PATH tests that program instead of building target/debug/rivetctl, and
 # TOOLS_BIN=PATH that stand-in tool server instead of building rivet-tools' example stand-in
-# (the stand-in Rivet Notes answers `mcp` with it, so rivetctl offers its tools).
+# (the stand-in Rivet Notes answers `mcp` with it, so rivetctl offers its tools), and
+# MAIL_BIN=PATH that Rivet Mail instead of building target/debug/rivet-mail (an assistant checks
+# its sample mail through rivetctl mcp).
 # KEEP=1 keeps the throwaway folder to look at afterwards.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -34,6 +37,12 @@ if [ -z "$TOOLS" ]; then
     TOOLS=target/debug/examples/stand-in
 fi
 TOOLS=$(realpath "$TOOLS")
+MAIL=${MAIL_BIN:-}
+if [ -z "$MAIL" ]; then
+    cargo build --locked -p rivet-mail
+    MAIL=target/debug/rivet-mail
+fi
+MAIL=$(realpath "$MAIL")
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/rivetctl-e2e.XXXXXX")
 SERVER_PID=
@@ -273,6 +282,59 @@ assert "turned off notes_search" in answers[2]["result"]["content"][0]["text"], 
 PY
 rm "$XDG_CONFIG_HOME/rivet-notes/settings"
 ok "a tool turned off in Rivet Notes isn't offered, and a call to it is refused"
+
+# ---------------------------------------------------------------------------------------------
+step "An AI assistant checks the mail through rivetctl mcp, with Rivet Mail closed"
+# The real Rivet Mail on the PATH, and an account's mail as Mail keeps it on this computer: an
+# accounts file, and an inbox with its index and two messages, one unread.
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$MAIL" > "$BIN/rivet-mail"
+chmod +x "$BIN/rivet-mail"
+mkdir -p "$XDG_CONFIG_HOME/rivet-mail"
+printf '[rivet-example-com]\nemail=rivet@example.com\nname=Rivet\nuser=rivet@example.com\nimap=imap.example.com:993:tls\nsmtp=smtp.example.com:465:tls\n' > "$XDG_CONFIG_HOME/rivet-mail/accounts"
+python3 - "$XDG_DATA_HOME/rivet-mail/rivet-example-com" <<'PY'
+import os, sys, time
+from email.utils import formatdate
+acct = sys.argv[1]
+inbox = os.path.join(acct, "INBOX")
+os.makedirs(inbox)
+open(os.path.join(acct, "folders"), "w").write("INBOX\tinbox\t/\t\n")
+open(os.path.join(inbox, "state"), "w").write("uidvalidity=1\nuidnext=43\n")
+now = int(time.time())
+mail = [
+    (41, "\\Seen", now - 7200, "lunch@example.org", "Sam Lee <sam@example.org>", "Lunch on Friday?", "Are you free for lunch on Friday?"),
+    (42, "", now - 600, "q4@example.org", "Kim Park <kim@example.org>", "Q4 report draft", "The numbers on page 3 need a second look."),
+]
+index = []
+for uid, flags, date, mid, sender, subject, text in mail:
+    raw = f"From: {sender}\r\nTo: Rivet <rivet@example.com>\r\nSubject: {subject}\r\nDate: {formatdate(date)}\r\nMessage-ID: <{mid}>\r\n\r\n{text}\r\n"
+    open(os.path.join(inbox, f"{uid}.eml"), "w").write(raw)
+    open(os.path.join(inbox, f"{uid}.txt"), "w").write(text)
+    index.append("\t".join([str(uid), flags, str(date), str(len(raw)), mid, "", sender, "Rivet <rivet@example.com>", "", subject, text, "0", "0"]))
+open(os.path.join(inbox, "index"), "w").write("\n".join(index) + "\n")
+PY
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mail_latest","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mail_read","arguments":{"id":"rivet-example-com:INBOX:42"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mail_mark","arguments":{"ids":["rivet-example-com:INBOX:42"],"read":true}}}' \
+    > "$WORK/mail-out"
+python3 - "$WORK/mail-out" <<'PY' || fail "rivetctl mcp didn't check the mail through Rivet Mail's tools as it should"
+import json, sys
+answers = {m["id"]: m for m in map(json.loads, open(sys.argv[1]))}
+tools = {t["name"]: t for t in answers[1]["result"]["tools"]}
+assert {"mail_latest", "mail_unread", "mail_read", "mail_search", "mail_draft", "mail_send"} <= set(tools), sorted(tools)
+assert tools["mail_send"]["annotations"]["destructiveHint"] is True, tools["mail_send"]
+latest = answers[2]["result"]
+assert latest["isError"] is False, latest
+got = [(m["subject"], m["unread"], m["id"]) for m in latest["structuredContent"]["messages"]]
+assert got == [("Q4 report draft", True, "rivet-example-com:INBOX:42"), ("Lunch on Friday?", False, "rivet-example-com:INBOX:41")], got
+assert latest["content"][0]["text"].startswith("2 messages in the inbox (1 unread):"), latest
+text = answers[3]["result"]["content"][0]["text"]
+assert text.startswith("From: Kim Park <kim@example.org>") and "The numbers on page 3 need a second look." in text, text
+assert answers[4]["result"]["isError"] is True and "can't ask them" in answers[4]["result"]["content"][0]["text"], answers[4]
+PY
+[ ! -e "$XDG_DATA_HOME/rivet-mail/rivet-example-com/pending" ] || fail "a change to the mail went ahead without the person's OK"
+rm "$BIN/rivet-mail"
+ok "it listed the latest mail and read a message, and marking it read waits for an OK"
 
 # ---------------------------------------------------------------------------------------------
 step "Rivet Files installed as rivet, from before its program was renamed, updates to rivet-files"

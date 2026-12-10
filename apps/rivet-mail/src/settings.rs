@@ -68,6 +68,8 @@ pub struct Settings {
     /// `is_open`); a group in neither starts as it was made to.
     pub shut: Vec<String>,
     pub opened: Vec<String>,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    pub ai: rivet_tools::Switches,
 }
 
 /// When pictures from the internet are fetched. Ask is the default: hidden until Show Images.
@@ -172,6 +174,7 @@ impl Settings {
             combined: f.get("combined") != Some("false"),
             shut: keys(f.get("sidebar_shut")),
             opened: keys(f.get("sidebar_open")),
+            ai: rivet_tools::Switches::from_file(f),
         }
     }
 
@@ -200,6 +203,7 @@ impl Settings {
         f.set("combined", self.combined);
         f.set("sidebar_shut", self.shut.join(SEP));
         f.set("sidebar_open", self.opened.join(SEP));
+        self.ai.store(f);
     }
 
     /// Whether a group of the sidebar is open: an account (`account:ID`), its own folders
@@ -405,6 +409,7 @@ mod tests {
             combined: false,
             shut: vec!["account:work".into(), "folder:rivet:Clients, old".into()],
             opened: vec!["folders:rivet".into()],
+            ai: rivet_tools::Switches { on: true, ask: false, off: vec!["mail_send".into()] },
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());

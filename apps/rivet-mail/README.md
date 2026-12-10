@@ -40,10 +40,18 @@ cargo run -p rivet-mail                     # the window
 rivet-mail mailto:sam@example.org           # write to someone
 rivet-mail account                          # the accounts
 rivet-mail sync                             # bring every account's new mail down now
+rivet-mail mcp                              # tools for AI assistants, no window
 rivet-mail --search lunch                   # the window, searching
 rivet-mail --open ACCOUNT INBOX 42          # the window on one message's conversation
 rivet-mail --install-desktop-entry          # into the app launcher, and the app for email links
 ```
+
+`rivet-mail mcp` is a tool server for AI assistants (MCP, over standard input and output): the
+latest and unread mail, a message or conversation as text, search, the accounts and folders,
+marking, archiving and moving, drafts, and sending a draft, which always asks you first. It reads
+the mail kept on this computer, so it works with Mail closed. `rivetctl mcp` offers the same tools
+with the other apps'. The tools and their rules are in `docs/app-tools.md`; Preferences, AI Tools
+turns them on and off.
 
 Checks: `rivet-mail --screenshot out.png` draws sample mail for an account called Rivet, never
 your own. `RIVET_MAIL_SCENE` picks what it shows: `compose` (a reply under its conversation),
