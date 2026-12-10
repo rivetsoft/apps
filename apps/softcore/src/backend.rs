@@ -68,12 +68,27 @@ pub struct Winit {
 
 pub struct Headless {
     renderer: GlesRenderer,
-    /// Each display in memory, side by side: the frame it is drawn into, and what changed on it.
-    screens: Vec<(Output, GlesRenderbuffer, OutputDamageTracker)>,
+    /// Each display in memory in use, side by side: the frame it is drawn into, and what changed on it.
+    screens: Vec<HeadlessScreen>,
+    /// Every display in memory plugged in, in use or not: its name, size, make, model and
+    /// serial number. `softcore msg debug plug` and `unplug` change these, to try what
+    /// plugging displays in and out does.
+    plugged: Vec<(String, (i32, i32), [String; 3])>,
+}
+
+struct HeadlessScreen {
+    output: Output,
+    global: smithay::reexports::wayland_server::backend::GlobalId,
+    target: GlesRenderbuffer,
+    tracker: OutputDamageTracker,
 }
 
 fn new_output(name: &str, model: &str) -> Output {
-    Output::new(name.to_string(), PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "Softcore".into(), model: model.into(), serial_number: "Unknown".into() })
+    new_output_from(name, "Softcore", model, "Unknown")
+}
+
+fn new_output_from(name: &str, make: &str, model: &str, serial: &str) -> Output {
+    Output::new(name.to_string(), PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: make.into(), model: model.into(), serial_number: serial.into() })
 }
 
 /// What both need once there is a renderer: the shaders, and buffers straight from the GPU.
@@ -307,19 +322,13 @@ pub fn init_headless(event_loop: &EventLoop<'static, State>, state: &mut State, 
         },
     };
     renderer_ready(state, &mut renderer);
-    let mut screens = Vec::new();
-    for (i, size) in sizes.iter().enumerate() {
-        let target: GlesRenderbuffer = renderer.create_buffer(Fourcc::Abgr8888, (size.0, size.1).into()).map_err(|e| format!("couldn't make a frame to draw into: {e}"))?;
-        let mode = Mode { size: (*size).into(), refresh: 60_000 };
-        let output = new_output(&if i == 0 { "headless".to_string() } else { format!("headless-{}", i + 1) }, "Memory");
-        let _global = output.create_global::<State>(&state.dh);
-        output.change_current_state(Some(mode), Some(Transform::Normal), None, None);
-        output.set_preferred(mode);
-        let tracker = OutputDamageTracker::from_output(&output);
-        state.add_output(output.clone());
-        screens.push((output, target, tracker));
+    let plugged = sizes.iter().enumerate().map(|(i, size)| (if i == 0 { "headless".to_string() } else { format!("headless-{}", i + 1) }, *size, ["Softcore".to_string(), "Memory".to_string(), "Unknown".to_string()])).collect();
+    let mut headless = Headless { renderer, screens: Vec::new(), plugged };
+    headless.reconfigure(state);
+    if headless.screens.is_empty() {
+        return Err("couldn't make a frame to draw into".into());
     }
-    state.backend = Some(Backend::Headless(Headless { renderer, screens }));
+    state.backend = Some(Backend::Headless(headless));
     start_frames(event_loop)
 }
 
@@ -362,8 +371,69 @@ fn nothing_to_draw_with(tried: &[String]) -> String {
 }
 
 impl Headless {
+    /// Put each display in memory in use or not, as the settings and the lid say.
+    pub fn reconfigure(&mut self, state: &mut State) {
+        let names: Vec<String> = self.plugged.iter().map(|p| p.0.clone()).collect();
+        for (name, size, [make, model, serial]) in self.plugged.clone() {
+            let off = state.wants_off(&name, &names);
+            let on = self.screens.iter().any(|s| s.output.name() == name);
+            if off && on {
+                self.take_down(state, &name);
+            }
+            state.off_outputs.retain(|o| o.name != name);
+            if off {
+                state.off_outputs.push(crate::state::OffOutput { name, make, model, modes: vec![(size.0, size.1, 60_000, true)] });
+            } else if !on {
+                let target: GlesRenderbuffer = match self.renderer.create_buffer(Fourcc::Abgr8888, (size.0, size.1).into()) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        tracing::warn!("couldn't make a frame to draw {name} into: {e}");
+                        continue;
+                    }
+                };
+                let mode = Mode { size: size.into(), refresh: 60_000 };
+                let output = new_output_from(&name, &make, &model, &serial);
+                let global = output.create_global::<State>(&state.dh);
+                output.change_current_state(Some(mode), Some(Transform::Normal), None, None);
+                output.set_preferred(mode);
+                let tracker = OutputDamageTracker::from_output(&output);
+                state.add_output(output.clone());
+                self.screens.push(HeadlessScreen { output, global, target, tracker });
+            }
+        }
+        state.queue_redraw();
+    }
+
+    fn take_down(&mut self, state: &mut State, name: &str) {
+        if let Some(i) = self.screens.iter().position(|s| s.output.name() == name) {
+            let s = self.screens.remove(i);
+            state.dh.remove_global::<State>(s.global);
+            state.remove_output(&s.output);
+        }
+    }
+
+    /// A display in memory plugged in, as a real one would be.
+    pub fn plug(&mut self, state: &mut State, name: &str, size: (i32, i32), about: [String; 3]) -> Result<(), String> {
+        if self.plugged.iter().any(|p| p.0 == name) {
+            return Err(format!("{name} is plugged in already"));
+        }
+        self.plugged.push((name.to_string(), size, about));
+        self.reconfigure(state);
+        Ok(())
+    }
+
+    /// A display in memory pulled out.
+    pub fn unplug(&mut self, state: &mut State, name: &str) -> Result<(), String> {
+        let Some(i) = self.plugged.iter().position(|p| p.0 == name) else { return Err(format!("no display {name}")) };
+        self.plugged.remove(i);
+        self.take_down(state, name);
+        state.off_outputs.retain(|o| o.name != name);
+        self.reconfigure(state);
+        Ok(())
+    }
+
     fn draw(&mut self, state: &mut State) {
-        for (output, target, tracker) in &mut self.screens {
+        for HeadlessScreen { output, target, tracker, .. } in &mut self.screens {
             let (elements, clear) = render::elements(state, &mut self.renderer, output, true, true);
             {
                 let Ok(mut fb) = self.renderer.bind(target) else { continue };

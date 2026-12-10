@@ -62,9 +62,13 @@ pub struct Workspace {
     /// The floating window that has the focus, when one does.
     pub float_focus: Option<WinId>,
     pub fullscreen: Option<WinId>,
-    /// The display it belongs on: where it goes back to when that display returns after
-    /// being away. An empty workspace belongs wherever it is.
+    /// The display it belongs on, by that display's identity (`Monitor::ident`): where it
+    /// goes back to when that display returns after being away. An empty workspace belongs
+    /// wherever it is.
     pub home: String,
+    /// Its place among its home display's workspaces when it last left that display, so
+    /// they come back in the order they had.
+    pub rank: usize,
     /// Which way it scrolls, when it was told: it keeps that wherever it goes. None: as
     /// the display it is on does.
     pub scroll: Option<Scroll>,
@@ -81,7 +85,7 @@ pub struct Workspace {
 
 impl Workspace {
     fn new(id: u64) -> Workspace {
-        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, home: String::new(), scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
+        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, home: String::new(), rank: 0, scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -191,6 +195,9 @@ impl Workspace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monitor {
     pub name: String,
+    /// The display itself, whichever connector it is on: its make, model and serial number,
+    /// or the connector's name when it doesn't say them.
+    pub ident: String,
     pub wss: Vec<Workspace>,
     pub active: usize,
     /// The workspace shown, as a number that slides from one to the next.
@@ -200,6 +207,9 @@ pub struct Monitor {
     pub area: Rect,
     /// Its display is gone; the next one to appear takes its workspaces.
     pub orphan: bool,
+    /// The workspace it had in view before one from a display that went was put in view
+    /// here, to show again when that one goes home.
+    pub before: Option<u64>,
     /// Which way its windows scroll, when its own line in the settings says. None: as the
     /// `scroll` setting says.
     pub scroll: Option<Scroll>,
@@ -339,6 +349,11 @@ pub struct Layout {
     cascade: HashMap<WinId, i32>,
     /// Fingers on the touchpad, moving what is in view.
     swipe: Option<Swipe>,
+    /// The workspace each display had in view when it went away, by its identity.
+    left_active: HashMap<String, u64>,
+    /// Floating windows moved to fit another display while theirs is away: that display's
+    /// identity and where they stood on it, to stand there again when it comes back.
+    parked: HashMap<WinId, (String, (i32, i32))>,
 }
 
 /// A swipe on the touchpad, from fingers down to fingers up.
@@ -382,7 +397,26 @@ pub enum Scratch {
 
 impl Layout {
     pub fn new(opts: Options) -> Layout {
-        Layout { chosen: HashMap::new(), bar_rules: HashMap::new(), cascade: HashMap::new(), mons: Vec::new(), active_mon: 0, opts, next_ws: 1, places: HashMap::new(), offsets: HashMap::new(), heights: HashMap::new(), floats: HashMap::new(), scratch: Vec::new(), shown: Vec::new(), scratch_names: HashMap::new(), scratch_sizes: HashMap::new(), swipe: None }
+        Layout {
+            chosen: HashMap::new(),
+            bar_rules: HashMap::new(),
+            cascade: HashMap::new(),
+            mons: Vec::new(),
+            active_mon: 0,
+            opts,
+            next_ws: 1,
+            places: HashMap::new(),
+            offsets: HashMap::new(),
+            heights: HashMap::new(),
+            floats: HashMap::new(),
+            scratch: Vec::new(),
+            shown: Vec::new(),
+            scratch_names: HashMap::new(),
+            scratch_sizes: HashMap::new(),
+            swipe: None,
+            left_active: HashMap::new(),
+            parked: HashMap::new(),
+        }
     }
 
     fn new_ws(&mut self) -> Workspace {
@@ -393,34 +427,82 @@ impl Layout {
 
     // ---- displays ----
 
+    #[cfg(test)]
     pub fn add_monitor(&mut self, name: &str, size: (i32, i32)) {
+        self.add_monitor_as(name, name, size);
+    }
+
+    /// A display came: `ident` is the display itself (`Monitor::ident`). The workspaces that
+    /// belong on it and went elsewhere while it was away come back, in the order they had,
+    /// with the one it had in view in view again.
+    pub fn add_monitor_as(&mut self, name: &str, ident: &str, size: (i32, i32)) {
         let area = Rect::new(0, 0, size.0, size.1);
+        // Two displays that say the same make, model and serial are told apart by connector.
+        let ident = if self.mons.iter().any(|m| !m.orphan && m.ident == ident && m.name != name) { name } else { ident };
         if let Some(m) = self.mons.iter_mut().find(|m| m.orphan) {
             m.name = name.to_string();
+            m.ident = ident.to_string();
             m.orphan = false;
             m.size = size;
             m.area = area;
-        } else if !self.mons.iter().any(|m| m.name == name) {
-            let ws = self.new_ws();
-            let mut new = Monitor { name: name.to_string(), wss: vec![ws], active: 0, pos: 0.0, size, area, orphan: false, scroll: None, layout: None };
-            // Back after being away: the workspaces that went to other displays come home.
-            for m in &mut self.mons {
-                let mut i = 0;
-                while i < m.wss.len() {
-                    if m.wss[i].home == name && (!m.wss[i].is_empty() || m.wss[i].name.is_some()) {
-                        let at = new.wss.len() - 1;
-                        new.wss.insert(at, m.wss.remove(i));
-                        // The one in view stays in view, or the one that took its place.
-                        if i < m.active {
-                            m.active -= 1;
-                            m.pos = (m.pos - 1.0).max(0.0);
-                        }
-                    } else {
-                        i += 1;
+            // Everything was on it already: what is in view stays in view.
+            self.left_active.remove(ident);
+            self.settle();
+            return;
+        }
+        if self.mons.iter().any(|m| m.name == name) {
+            self.settle();
+            return;
+        }
+        let focused = self.active_monitor().and_then(|m| m.wss.get(m.active)).map(|w| w.id);
+        let ws = self.new_ws();
+        let mut new = Monitor { name: name.to_string(), ident: ident.to_string(), wss: vec![ws], active: 0, pos: 0.0, size, area, orphan: false, before: None, scroll: None, layout: None };
+        // Back after being away: the workspaces that went to other displays come home.
+        let mut back = Vec::new();
+        for m in &mut self.mons {
+            let shown_left = m.wss.get(m.active).is_some_and(|w| (w.home == ident || w.home == name) && (!w.is_empty() || w.name.is_some()));
+            let mut i = 0;
+            while i < m.wss.len() {
+                let w = &m.wss[i];
+                if (w.home == ident || w.home == name) && (!w.is_empty() || w.name.is_some()) {
+                    back.push(m.wss.remove(i));
+                    // The one in view stays in view, or the one that took its place.
+                    if i < m.active {
+                        m.active -= 1;
+                        m.pos = (m.pos - 1.0).max(0.0);
                     }
+                } else {
+                    i += 1;
                 }
             }
-            self.mons.push(new);
+            m.active = m.active.min(m.wss.len().saturating_sub(1));
+            // What it had in view before a display that went brought its own along.
+            if shown_left && let Some(wi) = m.before.take().and_then(|id| m.wss.iter().position(|w| w.id == id)) {
+                m.active = wi;
+                m.pos = wi as f64;
+            }
+        }
+        back.sort_by_key(|w| w.rank);
+        for ws in back {
+            self.unpark(&ws, ident, area);
+            let at = new.wss.len() - 1;
+            new.wss.insert(at, ws);
+        }
+        if let Some(i) = self.left_active.remove(ident).and_then(|id| new.wss.iter().position(|w| w.id == id)) {
+            new.active = i;
+            new.pos = i as f64;
+        }
+        self.mons.push(new);
+        // The focus stays with the workspace it was on, wherever that went.
+        if let Some(id) = focused
+            && let Some(mi) = self.mons.iter().position(|m| m.wss.iter().any(|w| w.id == id))
+        {
+            self.active_mon = mi;
+            let m = &mut self.mons[mi];
+            if let Some(wi) = m.wss.iter().position(|w| w.id == id) {
+                m.active = wi;
+                m.pos = wi as f64;
+            }
         }
         self.settle();
     }
@@ -430,21 +512,91 @@ impl Layout {
         let Some(i) = self.mons.iter().position(|m| m.name == name) else { return };
         if self.mons.len() == 1 {
             self.mons[0].orphan = true;
+            let m = &self.mons[0];
+            if let Some(w) = m.wss.get(m.active) {
+                self.left_active.insert(m.ident.clone(), w.id);
+            }
             return;
         }
         let gone = self.mons.remove(i);
+        let shown = gone.wss.get(gone.active).map(|w| w.id);
+        if let Some(id) = shown {
+            self.left_active.insert(gone.ident.clone(), id);
+        }
         let to = if i == 0 { 0 } else { i - 1 };
+        let area = self.mons[to].area;
+        let mut moving: Vec<Workspace> = Vec::new();
+        for (k, mut ws) in gone.wss.into_iter().enumerate() {
+            if ws.is_empty() && ws.name.is_none() {
+                continue;
+            }
+            if ws.home == gone.ident || ws.home == gone.name {
+                ws.rank = k;
+            }
+            self.park(&ws, &gone.ident, gone.area, area);
+            moving.push(ws);
+        }
         let m = &mut self.mons[to];
         let at = m.wss.len() - 1;
-        for (k, ws) in gone.wss.into_iter().filter(|w| !w.is_empty() || w.name.is_some()).enumerate() {
+        for (k, ws) in moving.into_iter().enumerate() {
             m.wss.insert(at + k, ws);
         }
-        if self.active_mon >= self.mons.len() || self.active_mon == i {
+        if self.active_mon == i {
             self.active_mon = to;
+            // The person was on the display that went: what they had in view comes along in view.
+            let m = &mut self.mons[to];
+            if let Some(wi) = shown.and_then(|id| m.wss.iter().position(|w| w.id == id)) {
+                m.before = m.before.or(m.wss.get(m.active).map(|w| w.id));
+                m.active = wi;
+                m.pos = wi as f64;
+            }
         } else if self.active_mon > i {
             self.active_mon -= 1;
         }
+        self.active_mon = self.active_mon.min(self.mons.len() - 1);
         self.settle();
+    }
+
+    /// A workspace's floating windows move from a display with room `from` to one with room
+    /// `to`: any that wouldn't be wholly on the new one is moved there, as far across and
+    /// down as it was. Leaving its home display, where each stood there is kept.
+    fn park(&mut self, ws: &Workspace, from_ident: &str, from: Rect, to: Rect) {
+        let at_home = ws.home == from_ident;
+        for &id in &ws.floating {
+            let f = self.float(id);
+            let Some((x, y)) = f.pos else { continue };
+            if at_home {
+                self.parked.insert(id, (from_ident.to_string(), (x, y)));
+            }
+            let (w, h) = f.size.unwrap_or((HOLD, HOLD));
+            if x >= 0 && y >= 0 && x + w <= to.w && y + h <= to.h {
+                continue;
+            }
+            let across = |at: i32, room: i32, len: i32, to_room: i32| {
+                let part = if room > len { (at as f64 / (room - len) as f64).clamp(0.0, 1.0) } else { 0.5 };
+                (part * (to_room - len.min(to_room)) as f64).round() as i32
+            };
+            let pos = (across(x, from.w, w, to.w), across(y, from.h, h, to.h));
+            self.floats.insert(id, Float { pos: Some(pos), ..f });
+        }
+    }
+
+    /// A workspace is home again: its floating windows stand where they stood before it left,
+    /// unless they were moved by hand since.
+    fn unpark(&mut self, ws: &Workspace, ident: &str, area: Rect) {
+        for &id in &ws.floating {
+            if self.parked.get(&id).is_some_and(|(home, _)| home == ident) {
+                let (_, pos) = self.parked.remove(&id).unwrap_or_default();
+                let f = self.float(id);
+                self.floats.insert(id, Float { pos: Some(pos), ..f });
+            } else if let Some((x, y)) = self.float(id).pos {
+                // Never left where it can't be reached.
+                let f = self.float(id);
+                let (w, h) = f.size.unwrap_or((HOLD, HOLD));
+                let pos = (x.min(area.w - w.min(area.w)).max(0), y.min(area.h - h.min(area.h)).max(0));
+                self.floats.insert(id, Float { pos: Some(pos), ..f });
+            }
+        }
     }
 
     pub fn set_geometry(&mut self, name: &str, size: (i32, i32), area: Rect) -> bool {
@@ -798,6 +950,7 @@ impl Layout {
         self.shown.retain(|w| *w != id);
         self.scratch_names.remove(&id);
         self.floats.remove(&id);
+        self.parked.remove(&id);
         for m in &mut self.mons {
             for ws in &mut m.wss {
                 if ws.remove(id) {
@@ -1175,6 +1328,7 @@ impl Layout {
             };
             let pos = (across(r.x - from.x, from.w, r.w, area.w), across(r.y - from.y, from.h, r.h, area.h));
             let size = self.float(id).size;
+            self.parked.remove(&id);
             self.floats.insert(id, Float { pos: Some(pos), size, ..Default::default() });
         }
         let width = self.opts.default_width;
@@ -1275,6 +1429,7 @@ impl Layout {
     /// Put a floating window somewhere, or give it a size; it stays there, and that size,
     /// through being put in a column and floated again.
     pub fn set_float(&mut self, id: WinId, f: Float) {
+        self.parked.remove(&id);
         self.floats.insert(id, Float { size: f.size.map(|(w, h)| (w.max(80), h.max(60))), ..f });
     }
 
@@ -1332,6 +1487,7 @@ impl Layout {
     /// Make a floating window fill `outer` (on its display, as its area is), its border and
     /// title bar inside it, remembering where it was to go back to.
     pub fn snap_float(&mut self, id: WinId, outer: Rect) {
+        self.parked.remove(&id);
         let Some(area) = self.area_of(id) else { return };
         let (b, t) = (self.opts.border, self.bar_for(id, true));
         let r = Rect::new(outer.x + b, outer.y + b + t, (outer.w - 2 * b).max(1), (outer.h - 2 * b - t).max(1));
@@ -1342,6 +1498,7 @@ impl Layout {
 
     /// A floating window fills the room on its display, or goes back to how it was.
     pub fn toggle_float_maximized(&mut self, id: WinId) {
+        self.parked.remove(&id);
         if self.float(id).before.is_some() {
             self.unsnap(id);
             return;
@@ -1600,7 +1757,7 @@ impl Layout {
             m.active = m.active.min(m.wss.len() - 1);
             if !m.orphan {
                 for ws in m.wss.iter_mut().filter(|w| (w.is_empty() && w.name.is_none()) || w.home.is_empty()) {
-                    ws.home.clone_from(&m.name);
+                    ws.home.clone_from(&m.ident);
                 }
             }
             for wi in 0..m.wss.len() {
@@ -2601,6 +2758,196 @@ mod tests {
         l.add_monitor("B", (800, 600));
         assert_eq!((l.find(1).map(|p| p.0), l.find(3).map(|p| p.0)), (Some(0), Some(1)));
     }
+    /// Where each window is: its display's name and its workspace's place there.
+    fn spots(l: &Layout, ids: &[WinId]) -> Vec<(String, usize)> {
+        ids.iter().map(|id| l.find(*id).map(|(mi, wi)| (l.mons[mi].name.clone(), wi)).unwrap()).collect()
+    }
+
+    /// A laptop panel and three displays on a dock, each with two workspaces of windows:
+    /// windows 10 and 11 on the panel, 20 and 21 on the first, and so on.
+    fn docked() -> Layout {
+        let mut l = Layout::new(Options::default());
+        l.add_monitor_as("eDP-1", "eDP-1", (1000, 600));
+        l.add_monitor_as("DP-5", "Dell U2720Q AAA", (1600, 900));
+        l.add_monitor_as("DP-6", "Dell U2720Q BBB", (1600, 900));
+        l.add_monitor_as("DP-7", "LG 27UL850 CCC", (1600, 900));
+        for (k, out) in ["eDP-1", "DP-5", "DP-6", "DP-7"].iter().enumerate() {
+            let base = (k as u32 + 1) * 10;
+            l.add_window(base, false, Some(out));
+            l.focus_window(base);
+            l.focus_workspace_by(1);
+            l.add_window(base + 1, false, None);
+        }
+        l
+    }
+
+    const ALL: [WinId; 8] = [10, 11, 20, 21, 30, 31, 40, 41];
+
+    #[test]
+    fn undocking_moves_every_workspace_and_docking_brings_each_home() {
+        let mut l = docked();
+        let before = spots(&l, &ALL);
+        assert_eq!(before[2], ("DP-5".to_string(), 0));
+        // Pulled out: everything is on the panel, nothing left behind.
+        l.remove_monitor("DP-5");
+        l.remove_monitor("DP-6");
+        l.remove_monitor("DP-7");
+        assert_eq!(l.mons.len(), 1);
+        assert!(spots(&l, &ALL).iter().all(|(o, _)| o == "eDP-1"));
+        // The person was on the last display to go: they stay with what they had in view.
+        assert_eq!(l.active_window(), Some(41));
+        // The dock numbers its connectors anew; the displays are still the same ones, and
+        // they come one at a time, in another order.
+        l.add_monitor_as("DP-9", "Dell U2720Q BBB", (1600, 900));
+        assert_eq!(spots(&l, &[30, 31]), vec![("DP-9".to_string(), 0), ("DP-9".to_string(), 1)]);
+        assert_eq!(spots(&l, &[20, 40]).iter().map(|s| s.0.as_str()).collect::<Vec<_>>(), ["eDP-1", "eDP-1"]);
+        l.add_monitor_as("DP-8", "Dell U2720Q AAA", (1600, 900));
+        l.add_monitor_as("DP-10", "LG 27UL850 CCC", (1600, 900));
+        let renamed = |o: &str| -> String {
+            match o {
+                "DP-5" => "DP-8",
+                "DP-6" => "DP-9",
+                "DP-7" => "DP-10",
+                o => o,
+            }
+            .to_string()
+        };
+        let after = spots(&l, &ALL);
+        assert_eq!(after, before.iter().map(|(o, w)| (renamed(o), *w)).collect::<Vec<_>>());
+        // Each display shows the workspace it showed when it went.
+        for m in &l.mons {
+            assert_eq!(m.active, 1, "{}", m.name);
+        }
+    }
+
+    #[test]
+    fn closing_the_lid_and_opening_it_is_the_same_rule() {
+        let mut l = docked();
+        let before = spots(&l, &ALL);
+        l.focus_window(31);
+        // The panel turned off for the lid: its workspaces go to a display that is on.
+        l.remove_monitor("eDP-1");
+        assert!(spots(&l, &ALL).iter().all(|(o, _)| o != "eDP-1"));
+        assert_eq!(l.active_window(), Some(31));
+        // Opened: they come back, and the focus stays where the person is.
+        l.add_monitor_as("eDP-1", "eDP-1", (1000, 600));
+        assert_eq!(spots(&l, &ALL), before);
+        assert_eq!(l.active_window(), Some(31));
+        assert_eq!(l.active_monitor().map(|m| m.name.as_str()), Some("DP-6"));
+    }
+
+    #[test]
+    fn the_focus_goes_along_with_its_workspace_when_that_goes_home() {
+        let mut l = docked();
+        l.remove_monitor("DP-7");
+        l.focus_window(40);
+        assert_eq!(l.active_monitor().map(|m| m.name.as_str()), Some("DP-6"));
+        l.add_monitor_as("DP-7", "LG 27UL850 CCC", (1600, 900));
+        assert_eq!((l.active_window(), l.active_monitor().map(|m| m.name.as_str())), (Some(40), Some("DP-7")));
+    }
+
+    #[test]
+    fn any_number_of_cycles_ends_where_it_started() {
+        let mut l = docked();
+        let before = spots(&l, &ALL);
+        for round in 0..6 {
+            // Lid closed while docked, then pulled out, which turns the panel back on.
+            l.remove_monitor("eDP-1");
+            for out in ["DP-7", "DP-5", "DP-6"] {
+                l.remove_monitor(out);
+            }
+            assert_eq!(l.mons.len(), 1);
+            l.add_monitor_as("eDP-1", "eDP-1", (1000, 600));
+            assert_eq!(l.mons.iter().filter(|m| !m.orphan).count(), 1);
+            assert!(spots(&l, &ALL).iter().all(|(o, _)| o == "eDP-1"), "round {round}");
+            // Docked again, displays one at a time; every other round the lid is closed.
+            let names = if round % 2 == 0 { ["DP-5", "DP-6", "DP-7"] } else { ["DP-11", "DP-12", "DP-13"] };
+            l.add_monitor_as(names[2], "LG 27UL850 CCC", (1600, 900));
+            l.add_monitor_as(names[0], "Dell U2720Q AAA", (1600, 900));
+            l.add_monitor_as(names[1], "Dell U2720Q BBB", (1600, 900));
+            let rename = |o: &str| -> String {
+                match o {
+                    "DP-5" => names[0],
+                    "DP-6" => names[1],
+                    "DP-7" => names[2],
+                    o => o,
+                }
+                .to_string()
+            };
+            let now: Vec<_> = spots(&l, &ALL);
+            let want: Vec<_> = before.iter().map(|(o, w)| (rename(o), *w)).collect();
+            assert_eq!(now, want, "round {round}");
+            // Back to the first names for the next round.
+            for n in names {
+                l.remove_monitor(n);
+            }
+            for (n, id) in [("DP-5", "Dell U2720Q AAA"), ("DP-6", "Dell U2720Q BBB"), ("DP-7", "LG 27UL850 CCC")] {
+                l.add_monitor_as(n, id, (1600, 900));
+            }
+            assert_eq!(spots(&l, &ALL), before, "round {round}");
+        }
+        // No display is left with empty workspaces piling up.
+        assert!(l.mons.iter().all(|m| m.wss.len() == 3));
+    }
+
+    #[test]
+    fn a_workspace_made_while_undocked_stays_where_it_was_made() {
+        let mut l = docked();
+        for out in ["DP-5", "DP-6", "DP-7"] {
+            l.remove_monitor(out);
+        }
+        let m = &l.mons[0];
+        l.focus_workspace(m.wss.len() - 1);
+        l.add_window(50, false, None);
+        l.add_monitor_as("DP-5", "Dell U2720Q AAA", (1600, 900));
+        l.add_monitor_as("DP-6", "Dell U2720Q BBB", (1600, 900));
+        assert_eq!(l.find(50).map(|p| l.mons[p.0].name.as_str()), Some("eDP-1"));
+        // A window moved by hand while away stays where it was moved.
+        l.focus_window(41);
+        let to_dp5 = l.monitor("DP-5").unwrap() as i32 - l.find(41).unwrap().0 as i32;
+        l.move_column_to_monitor(to_dp5, &fs);
+        l.add_monitor_as("DP-7", "LG 27UL850 CCC", (1600, 900));
+        assert_eq!((l.find(41).map(|p| l.mons[p.0].name.as_str()), l.find(40).map(|p| l.mons[p.0].name.as_str())), (Some("DP-5"), Some("DP-7")));
+    }
+
+    #[test]
+    fn two_displays_alike_are_told_apart_by_their_connectors() {
+        let mut l = Layout::new(Options::default());
+        l.add_monitor_as("DP-1", "Acme X 0", (800, 600));
+        l.add_monitor_as("DP-2", "Acme X 0", (800, 600));
+        assert_eq!(l.mons.iter().map(|m| m.ident.as_str()).collect::<Vec<_>>(), ["Acme X 0", "DP-2"]);
+        l.add_window(1, false, Some("DP-2"));
+        l.remove_monitor("DP-2");
+        l.add_monitor_as("DP-2", "Acme X 0", (800, 600));
+        assert_eq!(l.find(1).map(|p| l.mons[p.0].name.as_str()), Some("DP-2"));
+    }
+
+    #[test]
+    fn floating_windows_fit_the_display_they_go_to_and_stand_where_they_were_back_home() {
+        let mut l = docked();
+        l.focus_window(20);
+        l.open_window(60, Open { floating: Some(true), ..Default::default() });
+        l.set_float(60, Float { pos: Some((1300, 700)), size: Some((250, 150)), ..Default::default() });
+        l.open_window(61, Open { floating: Some(true), ..Default::default() });
+        l.set_float(61, Float { pos: Some((100, 100)), size: Some((300, 200)), ..Default::default() });
+        l.remove_monitor("DP-5");
+        // On the panel (1000x600) it is all on screen, as far across and down as it was.
+        let on = l.mons[l.find(60).unwrap().0].area;
+        let p = l.float(60).pos.unwrap();
+        assert!(p.0 >= 0 && p.1 >= 0 && p.0 + 250 <= on.w && p.1 + 150 <= on.h, "{p:?}");
+        assert_eq!(p, (722, 420));
+        // One that fits anyway stays put.
+        assert_eq!(l.float(61).pos, Some((100, 100)));
+        l.add_monitor_as("DP-5", "Dell U2720Q AAA", (1600, 900));
+        assert_eq!(l.float(60).pos, Some((1300, 700)));
+        assert_eq!(l.mons[l.find(60).unwrap().0].name, "DP-5");
+        // Moved by hand while away: where it was put is where it stays.
+        l.remove_monitor("DP-5");
+        l.set_float(60, Float { pos: Some((10, 10)), size: Some((250, 150)), ..Default::default() });
+        l.add_monitor_as("DP-5", "Dell U2720Q AAA", (1600, 900));
+        assert_eq!(l.float(60).pos, Some((10, 10)));
+    }
+
     #[test]
     fn a_workspace_floats_every_window_where_it_stands() {
         let mut l = layout();

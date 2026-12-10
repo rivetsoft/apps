@@ -18,6 +18,7 @@ mod input;
 mod install;
 mod ipc;
 mod layout;
+mod lid;
 mod overview;
 mod picker;
 mod portal;

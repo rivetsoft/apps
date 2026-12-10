@@ -10,7 +10,7 @@ use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements};
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, NodeType};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
-use smithay::backend::input::InputEvent;
+use smithay::backend::input::{InputEvent, Switch, SwitchState, SwitchToggleEvent};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
@@ -107,6 +107,11 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
     libinput.udev_assign_seat(&seat).map_err(|_| "couldn't find the input devices".to_string())?;
     handle
         .insert_source(LibinputInputBackend::new(libinput.clone()), |mut event, _, state| {
+            if let InputEvent::SwitchToggle { event: toggle } = &event
+                && SwitchToggleEvent::switch(toggle) == Some(Switch::Lid)
+            {
+                state.set_lid(SwitchToggleEvent::state(toggle) == SwitchState::On);
+            }
             if let InputEvent::DeviceAdded { device } = &mut event {
                 let _ = device.config_tap_set_enabled(state.config.tap_to_click);
                 let _ = device.config_scroll_set_natural_scroll_enabled(state.config.natural_scroll);
@@ -176,22 +181,33 @@ impl Udev {
     /// See which displays are there now.
     fn scan(&mut self, state: &mut State) {
         let Ok(found) = self.scanner.scan_connectors(self.manager.device()) else { return };
+        let mut changed = false;
         for event in found {
             match event {
                 DrmScanEvent::Connected { connector, crtc: Some(crtc) } => {
                     self.known.retain(|(c, _)| c.handle() != connector.handle());
                     self.known.push((connector.clone(), crtc));
                     self.connected(state, connector, crtc);
+                    changed = true;
                 }
                 DrmScanEvent::Disconnected { connector, crtc: Some(crtc) } => {
                     self.known.retain(|(c, _)| c.handle() != connector.handle());
                     let name = Self::name(&connector);
                     state.off_outputs.retain(|o| o.name != name);
                     self.gone(state, crtc);
+                    changed = true;
                 }
                 _ => {}
             }
         }
+        // A display coming or going can turn the laptop's panel off or on, with the lid closed.
+        if changed {
+            self.reconfigure(state);
+        }
+    }
+
+    fn connected_names(&self) -> Vec<String> {
+        self.known.iter().map(|(c, _)| Self::name(c)).collect()
     }
 
     fn name(connector: &connector::Info) -> String {
@@ -220,13 +236,13 @@ impl Udev {
         }
     }
 
-    /// The settings changed: displays turned off or on, and resolutions. A display whose
+    /// The settings or the lid changed: displays turned off or on, and resolutions. A display whose
     /// resolution changes is taken down and set up again; its workspaces go next door for
     /// the moment and come straight home.
     pub fn reconfigure(&mut self, state: &mut State) {
         for (connector, crtc) in self.known.clone() {
             let name = Self::name(&connector);
-            let off = state.config.outputs.iter().any(|r| r.name == name && r.off);
+            let off = state.wants_off(&name, &self.connected_names());
             let current = self.screens.get(&crtc).and_then(|s| s.output.current_mode());
             let same = current.is_some() && current == Self::pick(state, &connector).map(Mode::from);
             let on = current.is_some();
@@ -254,7 +270,7 @@ impl Udev {
         let Some(drm_mode) = Self::pick(state, &connector) else { return };
         let mode = Mode::from(drm_mode);
         state.off_outputs.retain(|o| o.name != name);
-        if state.config.outputs.iter().any(|r| r.name == name && r.off) {
+        if state.wants_off(&name, &self.connected_names()) {
             // Not used, but still told about, so it can be turned on again.
             let info = display_info::for_connector(self.manager.device(), connector.handle());
             state.off_outputs.push(crate::state::OffOutput {

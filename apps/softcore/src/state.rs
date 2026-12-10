@@ -19,7 +19,7 @@ use smithay::reexports::wayland_server::backend::{ClientData, ClientId, Disconne
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle};
 use smithay::utils::{IsAlive, Logical, Point, Rectangle, SERIAL_COUNTER, Size};
-use smithay::wayland::compositor::{BufferAssignment, SurfaceAttributes, add_destruction_hook, add_pre_commit_hook, CompositorClientState, CompositorState, send_surface_state, with_states, with_surface_tree_downward, TraversalAction};
+use smithay::wayland::compositor::{BufferAssignment, CompositorClientState, CompositorState, SurfaceAttributes, TraversalAction, add_destruction_hook, add_pre_commit_hook, send_surface_state, with_states, with_surface_tree_downward};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
 use smithay::wayland::dmabuf::{DmabufGlobal, DmabufState};
 use smithay::wayland::foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListState};
@@ -166,6 +166,8 @@ pub struct State {
     /// Displays that are plugged in and turned off in the settings: still listed, so they
     /// can be turned on again.
     pub off_outputs: Vec<OffOutput>,
+    /// The laptop's lid is closed (as libinput last said; open until it says otherwise).
+    pub lid_closed: bool,
     /// The window that gets every key while it has the focus, Softcore's own bindings
     /// included (all but the one that takes them back): a compositor being tried out in a
     /// window, a remote desktop, a virtual machine.
@@ -325,6 +327,7 @@ impl State {
             bars: Default::default(),
             overview: Default::default(),
             off_outputs: Vec::new(),
+            lid_closed: false,
             all_keys: None,
             casts: Default::default(),
             picker: None,
@@ -410,7 +413,9 @@ impl State {
         let scale = rule.as_ref().and_then(|r| r.scale).map(smithay::output::Scale::Fractional);
         output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, Some(loc.into()));
         let size = Self::output_size(&output);
-        self.layout.add_monitor(&output.name(), (size.w, size.h));
+        let props = output.physical_properties();
+        let ident = crate::lid::identity(&output.name(), &props.make, &props.model, &props.serial_number);
+        self.layout.add_monitor_as(&output.name(), &ident, (size.w, size.h));
         self.layout.set_scroll(&output.name(), rule.as_ref().and_then(|r| r.scroll));
         self.layout.set_output_layout(&output.name(), rule.as_ref().and_then(|r| r.layout));
         self.apply_names();
@@ -420,6 +425,36 @@ impl State {
         self.outputs.push(output);
         self.update_areas();
         self.queue_redraw();
+    }
+
+    /// Whether a connected display is to be off: turned off in the settings, or the laptop's
+    /// panel with the lid closed and another display there. `connected`: every display
+    /// plugged in, on or off.
+    pub fn wants_off(&self, name: &str, connected: &[String]) -> bool {
+        let ruled_off = |n: &str| self.config.outputs.iter().any(|r| r.name == n && r.off);
+        ruled_off(name) || crate::lid::panel_off(name, self.lid_closed, self.config.lid_off_when_docked, connected.iter().map(String::as_str).filter(|n| !ruled_off(n)))
+    }
+
+    /// The lid closed or opened: the laptop's panel goes off or comes on to match.
+    pub fn set_lid(&mut self, closed: bool) {
+        if self.lid_closed == closed {
+            return;
+        }
+        tracing::info!("the lid is {}", if closed { "closed" } else { "open" });
+        self.lid_closed = closed;
+        self.reconfigure_outputs();
+    }
+
+    /// Resolutions, and displays turned off and on, as the settings and the lid say now.
+    pub fn reconfigure_outputs(&mut self) {
+        if let Some(mut backend) = self.backend.take() {
+            match &mut backend {
+                crate::backend::Backend::Udev(u) => u.reconfigure(self),
+                crate::backend::Backend::Headless(h) => h.reconfigure(self),
+                crate::backend::Backend::Winit(_) => {}
+            }
+            self.backend = Some(backend);
+        }
     }
 
     pub fn remove_output(&mut self, output: &Output) {
@@ -823,13 +858,7 @@ impl State {
                 self.output_resized(&o);
             }
         }
-        // Resolutions, and displays turned off and on: real displays only.
-        if let Some(mut backend) = self.backend.take() {
-            if let crate::backend::Backend::Udev(u) = &mut backend {
-                u.reconfigure(self);
-            }
-            self.backend = Some(backend);
-        }
+        self.reconfigure_outputs();
         self.ui.settings_changed(&self.config);
         if !self.config.errors.is_empty() {
             self.ui.show(Panel::Errors);
