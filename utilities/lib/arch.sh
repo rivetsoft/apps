@@ -17,11 +17,12 @@ REPO_NAME=rivet
 OUT=dist/arch
 
 # Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
-# now or the one before), not held, and not Softcore, which has no package yet. An app that has
+# now or the one before), not held, not Softcore, which has no package yet, and not Rivet Greeter
+# (SYSTEM=1), which its own install.sh installs for everyone. An app that has
 # just stopped being held has no tag until its first release, so it waits until then.
 released_apps() {
     for a in $ALL_APPS; do
-        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && has_release); then echo "$a"; fi
+        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && [ -z "$SYSTEM" ] && has_release); then echo "$a"; fi
     done
 }
 

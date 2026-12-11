@@ -77,6 +77,10 @@ pub struct Release {
     /// Held, but its nightly edge builds still go out.
     #[serde(default)]
     pub edge_while_held: bool,
+    /// Installed for everyone, as root, by the install.sh in its archive (Rivet Greeter): no
+    /// AppImage, no edge builds, and Rivet Manager doesn't install it.
+    #[serde(default)]
+    pub system: bool,
     /// Libraries the release carries beside the program.
     #[serde(default)]
     pub bundle: Vec<String>,
@@ -266,7 +270,7 @@ impl Project {
         let arch = std::env::consts::ARCH;
         let r = &self.meta.release;
         let mut out = vec![format!("{}-{version}-{arch}-linux.tar.gz", r.dist)];
-        if self.meta.kind != AppKind::Compositor {
+        if self.meta.kind != AppKind::Compositor && !self.meta.release.system {
             out.push(format!("{}-{version}-{arch}.AppImage", self.meta.name.replace(' ', "_")));
         }
         out
@@ -292,6 +296,7 @@ impl Project {
             ("HOLD", flag(r.held)),
             ("EDGE_WHILE_HELD", flag(r.edge_while_held)),
             ("COMPOSITOR", flag(m.kind == AppKind::Compositor)),
+            ("SYSTEM", flag(r.system)),
             ("BUNDLE", r.bundle.join(" ")),
             ("OLD_NAME", r.old_name.clone().unwrap_or_default()),
             ("LINK_GLIBC", r.glibc.clone().unwrap_or_default()),
@@ -362,6 +367,9 @@ impl Project {
         }
         if r.edge_while_held && !r.held {
             say("edge-while-held is for a held app".into());
+        }
+        if r.system && !self.dir.join("install.sh").is_file() {
+            say("system = true needs its own install.sh, which installs it for everyone".into());
         }
         for d in &m.system_deps {
             if crate::doctor::dep(d).is_none() {

@@ -119,6 +119,9 @@ pub fn plan(ws: &Workspace, p: &Project) -> Result<()> {
     if m.kind == AppKind::Compositor {
         println!("                  built on Ubuntu 24.04 by the Release workflow; no AppImage");
     }
+    if r.system {
+        println!("                  installed for everyone by its own install.sh; no AppImage");
+    }
     if let Some(old) = &r.old_name {
         println!("                  and {old}-{}-{}-linux.tar.gz under its old name", p.version, std::env::consts::ARCH);
     }

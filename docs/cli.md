@@ -87,6 +87,7 @@ tag = "rivet-notes-v"             # tags are this and the version
 dist = "rivet-notes"              # downloads are rivet-notes-0.5.0-x86_64-linux.tar.gz and so on
 held = false                      # held back: release commands refuse it and pass over it
 edge-while-held = false           # held, but its nightly edge builds still go out
+system = false                    # installed for everyone by its own install.sh (Rivet Greeter): no AppImage or edge builds
 bundle = []                       # libraries the release carries (pdfium)
 old-name = "rivet-welcome"        # the name it was released under before (Rivet Manager)
 glibc = "2.33"                    # when the release program needs a newer glibc than 2.31

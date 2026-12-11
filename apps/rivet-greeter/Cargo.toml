@@ -41,5 +41,5 @@ short = "A login screen in the wallpaper and colors you chose last"
 channel = "alpha"
 tag = "rivet-greeter-v"
 dist = "rivet-greeter"
-held = true
+system = true
 glibc = "2.33"

@@ -71,6 +71,18 @@ pub fn find<'a>(rows: &'a [Row], name: &str, held: bool) -> Result<&'a Row, Stri
     if let Some(r) = rows.iter().find(|r| matches(&r.entry, &n)) {
         return Ok(r);
     }
+    // Named, but installed for everyone by its own installer: say how.
+    if let Some(e) = catalog::known()
+        .into_iter()
+        .find(|e| e.system && matches(e, &n))
+    {
+        return Err(format!(
+            "{} is installed for everyone, not by rivetctl: download {}-VERSION-{}-linux.tar.gz from its release (https://github.com/rivetsoft/apps/releases) and run ./install.sh in it",
+            e.title,
+            e.dist,
+            std::env::consts::ARCH
+        ));
+    }
     // Named, but held back: say so rather than "no app called".
     if !held
         && let Some(e) = catalog::known()
@@ -369,5 +381,22 @@ pub fn up_to_date(rows: &[Row]) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_for_everyone_says_how_to_install_it() {
+        for held in [false, true] {
+            let e = find(&[], "greeter", held).unwrap_err();
+            assert!(
+                e.starts_with("Rivet Greeter is installed for everyone")
+                    && e.contains("./install.sh"),
+                "{e}"
+            );
+        }
     }
 }

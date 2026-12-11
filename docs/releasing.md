@@ -84,6 +84,24 @@ glibc than 2.39. A pull request that changes the workflow, `release-softcore.sh`
 Softcore 0.1.0 was released from rivetsoft/softcore before Softcore moved here (December 2026);
 every later version is released here.
 
+## Rivet Greeter
+
+Rivet Greeter is a login screen: greetd runs it as its own user, which can't reach anyone's
+`~/.local/bin`, and it needs `/var/lib/rivet-greeter` made as root. So it's installed for
+everyone, and `utilities/lib/apps.sh` marks it `SYSTEM=1` (`system = true` in its Cargo.toml's
+release table), which changes these:
+
+| Thing | Rivet Greeter |
+| --- | --- |
+| Download | `rivet-greeter-0.1.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since greetd starts it and it needs root to set up |
+| Inside | the program, its own `install.sh` (`apps/rivet-greeter/install.sh`: the program in `/usr/local/bin` with sudo, then `rivet-greeter --setup`; `--uninstall` takes it away), README, changelog and licenses |
+| Edge builds | none (`edge_ok`, and `except` on the edge target in `rivet.toml`) |
+| Rivet Manager and rivetctl | know it (`system: true` in `catalog.rs`) but never list or install it; rivetctl says how to install it when it's named |
+
+The Release workflow runs its `install.sh` and `--uninstall` on the runner, as root, in place of
+the per-person install and the AppImage check. Editing greetd's settings stays with the person:
+`--setup` prints the lines.
+
 ## Releasing an app
 
 1. **As you work**, add each change's notes as a fragment, `changes/<short-name>.md` in the app's
@@ -178,8 +196,7 @@ edge build, though its number is lower.
 ## Holding an app back
 
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
-`app_select` (`utilities/lib/apps.sh`). Rivet Cinema, Rivet Greeter and Rivet Mail
-are held this way.
+`app_select` (`utilities/lib/apps.sh`). Rivet Cinema and Rivet Mail are held this way.
 
 - `rivet release build mail` and `rivet release bump mail` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
