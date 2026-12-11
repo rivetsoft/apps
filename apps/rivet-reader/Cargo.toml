@@ -36,9 +36,7 @@ system-deps = ["xkbcommon", "pdfium"]
 screenshots = "app-screenshots"
 
 [package.metadata.rivet.release]
-channel = "alpha"
+channel = "stable"
 tag = "rivet-reader-v"
 dist = "rivet-reader"
-held = true
-edge-while-held = true
 bundle = ["pdfium"]

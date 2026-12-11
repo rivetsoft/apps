@@ -360,6 +360,19 @@ jobs:
           # No FUSE on the runner: unpack the payload and run it.
           APPIMAGE_EXTRACT_AND_RUN=1 "$image" --version | grep -q "$(app_version)"
 
+      # Rivet Reader draws PDFs with PDFium, which its AppImage carries beside the program
+      # (BUNDLE=pdfium in utilities/lib/apps.sh): it's there, with its licenses, and loads here.
+      - name: Rivet Reader carries PDFium
+        if: matrix.app == 'reader'
+        run: |
+          set -eu
+          image=$(echo "$GITHUB_WORKSPACE"/dist/Rivet_Reader-*.AppImage)
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract >/dev/null
+          test -s squashfs-root/usr/lib/rivet-reader/libpdfium.so
+          test -s squashfs-root/usr/share/licenses/rivet-reader/pdfium/pdfium-binaries.txt
+          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).FPDF_InitLibrary()' squashfs-root/usr/lib/rivet-reader/libpdfium.so
+
       - name: Rivet Files' own checks
         if: matrix.app == 'files'
         run: |
