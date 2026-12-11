@@ -255,7 +255,7 @@ impl App {
                                 return;
                             }
                             if service.is_some() && self.settings.on_cloud {
-                                hint(ui, "Your Rivets run on Burrow Bubble, so OpenCode's key and models are set in its web app, in Preferences.");
+                                hint(ui, "Your Rivets run on your Burrow, so OpenCode's key and models are set in its web app, in Preferences.");
                                 return;
                             }
                             ui.add_space(6.0);

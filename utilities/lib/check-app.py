@@ -116,7 +116,7 @@ SHARED = [
 ]
 
 # Names that are capitalized wherever they are, so they don't make a label Title Case.
-NAMES = set("""Rivet Riveting Cloud Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
+NAMES = set("""Rivet Riveting Cloud Burrow Bubble Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
 Vice Color Fetch Reader Cinema Greeter Manager Softcore Long Shot FTP SFTP FTPS Google Microsoft
 Outlook Gmail CalDAV CardDAV IMAP SMTP Wayland Linux GTK Qt KDE GNOME Hyprland Sway Niri PipeWire
 Firefox Chromium Chrome Markdown PDF PDFs AppImage Flatpak Docker Podman Incus Boat Composio Claude
