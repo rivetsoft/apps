@@ -1,1 +1,0 @@
-- `rivetctl install cli` installs the Rivet CLI, the `rivet` command, now that it has releases. A `rivet` in `~/.local/bin` that is an older Rivet Files is never taken for it, installed over or removed.
