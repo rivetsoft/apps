@@ -1,6 +1,0 @@
-- **The menu bar is off by default.** The menus are in the menu button on the tab bar. Show Menu Bar (Ctrl+Shift+M) brings the bar back.
-- Find, the tab and pane menus, the questions before closing and the notes along the bottom now look and behave as they do in the other Rivet apps. Return never closes a tab with something running; it keeps it.
-- Dropping files on a pane types their paths into it, quoted for the shell, under a highlight that says so.
-- One Pane at a Time is now called Zoom Pane.
-- After Rivet Terminal stops because of a bug, it offers to report it the next time it starts.
-- The toolbar's buttons and Preferences' Appearance, Keyboard and About pages are the shared ones, with the same sizes, icons and wording as the other apps.

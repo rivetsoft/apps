@@ -1,1 +1,0 @@
-- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Terminal's menus show there and the window leaves out its own menu bar and menu button. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
