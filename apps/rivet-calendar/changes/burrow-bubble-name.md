@@ -1,1 +1,0 @@
-- **Rivet Cloud is now Burrow Bubble.** Its page in Preferences and its account type have the new name. This computer's pairing and a Rivet Cloud account carry over, so there's nothing to pair or add again.

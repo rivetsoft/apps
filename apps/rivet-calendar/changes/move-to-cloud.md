@@ -1,1 +1,0 @@
-- **Move an account to Burrow Bubble.** Right-click a calendar of a Google, Microsoft or CalDAV account and choose Move to Burrow Bubble. The server keeps the sign-in and syncs the calendars, even when Rivet Calendar isn't open. The account leaves this computer. Add a Burrow Bubble account to see its calendars here again.
