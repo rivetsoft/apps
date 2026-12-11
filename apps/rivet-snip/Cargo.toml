@@ -42,9 +42,9 @@ screenshots = "app-screenshots"
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Clip and mark up a screenshot."
-line = "Clip and mark up a screenshot, then copy or save it: crop, arrows, boxes, text, numbered steps, and blur for what shouldn't be read."
+line = "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off."
 short = "Clip and mark up screenshots"
-# Aaron hasn't picked its headline yet; this is the text from before.
+# Aaron hasn't picked its headline yet; this is the text from before. The line is the sheet's.
 pending = true
 
 [package.metadata.rivet.release]

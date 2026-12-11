@@ -61,7 +61,7 @@ system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Open way too many windows. Keep scrolling."
-line = "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows and an overview."
+line = "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all."
 short = "A scrolling compositor: windows in columns on a strip you scroll through"
 promo = "A scrolling Wayland compositor"
 

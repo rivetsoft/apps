@@ -107,7 +107,7 @@ class Source:
 
     def export(self):
         def pick(c):
-            out = {k: c[k] for k in FIELDS if c.get(k)}
+            out = {k: c[k] for k in FIELDS + ("note",) if c.get(k)}
             if c.get("pending"):
                 out["pending"] = True
             return out

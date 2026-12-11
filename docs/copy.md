@@ -25,7 +25,8 @@ pending = false
   check-copy lists its findings and doesn't fail on them.
 
 The site's home page words and the call to action are `[copy.home]` and `[copy.cta]` in
-`rivet.toml`, beside the rules. The Captain's rivet-voice skill says how to write each field;
+`rivet.toml`, beside the rules. The call to action can have a `note`, the small print under it.
+The Captain's rivet-voice skill says how to write each field;
 the rules below are what a machine can check.
 
 ## Where each field goes

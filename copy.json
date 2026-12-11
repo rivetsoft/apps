@@ -7,7 +7,8 @@
     "promo": "Use one app, or use them all"
   },
   "cta": {
-    "headline": "Get Ready for a Riveting Experience Like Never Before!",
+    "headline": "Get Ready for a Desktop Experience Like Never Before!*",
+    "note": "*Results may vary. He's a rivet.",
     "pending": true
   },
   "apps": {
@@ -81,7 +82,7 @@
     "greeter": {
       "name": "Rivet Greeter",
       "headline": "Look good before you log in.",
-      "line": "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. The end of the password field names the desktop to start. Change it, and it remembers.",
+      "line": "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.",
       "short": "A login screen in the wallpaper and colors you chose last"
     },
     "longshot": {
@@ -134,7 +135,7 @@
     "snip": {
       "name": "Rivet Snip",
       "headline": "Clip and mark up a screenshot.",
-      "line": "Clip and mark up a screenshot, then copy or save it: crop, arrows, boxes, text, numbered steps, and blur for what shouldn't be read.",
+      "line": "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.",
       "short": "Clip and mark up screenshots",
       "pending": true
     },
@@ -167,7 +168,7 @@
     "softcore": {
       "name": "Softcore",
       "headline": "Open way too many windows. Keep scrolling.",
-      "line": "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows and an overview.",
+      "line": "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all.",
       "short": "A scrolling compositor: windows in columns on a strip you scroll through",
       "promo": "A scrolling Wayland compositor"
     }

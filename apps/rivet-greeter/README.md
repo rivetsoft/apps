@@ -1,7 +1,7 @@
 # <img src="data/rivet-greeter.svg" width="40" alt=""> Rivet Greeter
 
 <!-- copy:lead -->
-**Look good before you log in.** The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. The end of the password field names the desktop to start. Change it, and it remembers.
+**Look good before you log in.** The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.
 <!-- /copy:lead -->
 
 **Alpha.** Not there yet: a keyboard layout switch, sign-ins that ask for a second code after

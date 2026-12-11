@@ -10,7 +10,7 @@
 ![Status: early](https://img.shields.io/badge/status-early-yellow)
 
 <!-- copy:lead -->
-**Open way too many windows. Keep scrolling.** Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows and an overview.
+**Open way too many windows. Keep scrolling.** Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all.
 <!-- /copy:lead -->
 
 It is the compositor of the [Rivet desktop](../../README.md), written in Rust on

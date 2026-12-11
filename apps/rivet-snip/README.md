@@ -1,7 +1,7 @@
 # <img src="data/rivet-snip.svg" width="40" alt=""> Rivet Snip
 
 <!-- copy:lead -->
-**Clip and mark up a screenshot.** Clip and mark up a screenshot, then copy or save it: crop, arrows, boxes, text, numbered steps, and blur for what shouldn't be read.
+**Clip and mark up a screenshot.** Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.
 <!-- /copy:lead -->
 
 **Alpha**: its releases are pre-releases ([every version](https://rivetsoft.github.io/releases/?app=snip)).
