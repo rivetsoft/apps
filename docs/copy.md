@@ -62,5 +62,7 @@ rules, read from the export.
 | name | A product's name used as an ordinary word in another product's words: riveting, a long shot, a recap, snip, fetch, peek, a vice. A product may play on its own name. |
 | form | A short ending in a period, or a field left empty. |
 
+`rivet check` also holds the block's shape: no empty field, and no period at the end of the short.
+
 The lists are in `rivet.toml`'s `[copy]`, so adding a word is a data change, and the site reads the
 same lists from the export.
