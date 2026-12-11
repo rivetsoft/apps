@@ -88,21 +88,21 @@ note.
 
 | Written | Means | Shows as | On the Todos page |
 | --- | --- | --- | --- |
-| `- [ ]` | Task | an empty box | open |
-| `- [/]` | Task in progress | a half-filled box | open (In progress) |
+| `- [ ]` | Todo | an empty box | open |
+| `- [/]` | Todo in progress | a half-filled box | open (In progress) |
 | `- [x]` | Done | a ticked box | done |
 | `- [>]` | Migrated: moved on to a later day | a box with ›, words faint | not listed |
 | `- [<]` | Scheduled: put in the future log | a box with ‹, words faint | not listed |
 | `- [-]` | Cancelled | a crossed box, words struck through | not listed |
-| `- [o]` | Event | a circle | not a task |
-| `- ` (or `- [n]`) | Note | a bullet | not a task |
+| `- [o]` | Event | a circle | not a todo |
+| `- ` (or `- [n]`) | Note | a bullet | not a todo |
 
-  A migrated, scheduled or cancelled task is closed where it is: it isn't open, because its
+  A migrated, scheduled or cancelled todo is closed where it is: it isn't open, because its
   work lives somewhere else now (or nowhere), and it isn't done either, so it leaves the Todos
   page, the counts in Peek and on Rivet Shell's panel. `[o]` is Notes' own choice for events
   (there's no common one); other apps show it as a list item starting with `[o]`.
-- **Migrate to Today** (right-click an open task, with the Daily notes module on) marks it
-  `[>]` and adds the same task, with its tags and details, to the end of today's daily note.
+- **Migrate to Today** (right-click an open todo, with the Daily notes module on) marks it
+  `[>]` and adds the same todo, with its tags and details, to the end of today's daily note.
 
 ### Links to a bullet
 

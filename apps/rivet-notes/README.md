@@ -14,17 +14,18 @@ import and nothing locked in; any other Markdown app can open the same notes.
 
 ## Features
 
+- **Journal blocks: long form and short form in one note.** Most editors make you pick a page
+  or an outliner. Here a note can be a paragraph, a few bullets, back to prose, then another
+  block. Bullets fold, move and indent with the outliner's keys, carry bullet-journal
+  signifiers (`- [>]` migrated, `- [o]` event…) and take a link of their own
+  (`[[Note#^id]]`), all in plain Markdown that Obsidian and GitHub read as a list. Folds stay
+  out of the file.
 - **Live mode**: write Markdown, see it rendered on every line but the one you're on. Or
   **Source** mode for the Markdown as written, colored. Ctrl+Space shows the whole note rendered.
 - **Properties** from the frontmatter, typed (text, number, checkbox, date, list, tags, link).
 - **Links between notes** with `[[Note]]`; Peek lists the backlinks. Renaming a note updates
   the links to it.
 - **Folders and tags** in the sidebar, as tabs or stacked; drag notes between folders.
-- **Journal blocks**: long-form and short-form in the same note. Write a paragraph, log a
-  few bullets, back to prose, another block. Bullets fold, move and indent with the outliner's
-  keys, carry bullet-journal signifiers (`- [>]` migrated, `- [o]` event…) and take a link of
-  their own (`[[Note#^id]]`), all in plain Markdown that Obsidian and GitHub read as a list.
-  Folds stay out of the file.
 - **Slash menu** (`/`) for headings, lists, todos, code and more; **drag lines** by their handle.
 - **Quick Open** (Ctrl+P) and **Quick Actions** (Shift+Ctrl+P).
 - **Pictures and attachments**: drop files on a note; pictures show in place.

@@ -1516,7 +1516,7 @@ enum BulletAct {
 }
 
 /// The signifiers the text's menu offers, with the mark each writes in the box.
-const SIGNIFIERS: [(&str, Option<char>); 7] = [("Task", Some(' ')), ("Done", Some('x')), ("Event", Some('o')), ("Note", None), ("Migrated", Some('>')), ("Scheduled", Some('<')), ("Cancelled", Some('-'))];
+const SIGNIFIERS: [(&str, Option<char>); 7] = [("Todo", Some(' ')), ("Done", Some('x')), ("Event", Some('o')), ("Note", None), ("Migrated", Some('>')), ("Scheduled", Some('<')), ("Cancelled", Some('-'))];
 
 fn icon_or(icon: &Option<egui::TextureHandle>, glyph: Glyph) -> toolbar::Icon<'_> {
     match icon {

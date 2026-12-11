@@ -794,7 +794,7 @@ impl NotesApp {
                 Some(path)
             }
             Err(e) => {
-                self.note_msg = Some((format!("Couldn't make today's note: {e}"), true));
+                self.note_msg = Some((format!("Couldn't make today's note. Check that you can write to the daily notes folder. ({e})"), true));
                 None
             }
         }
