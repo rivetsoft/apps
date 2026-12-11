@@ -34,7 +34,7 @@ system-deps = ["xkbcommon-dev"]
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Look good before you log in."
-line = "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start."
+line = "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. The end of the password field names the desktop to start. Change it, and it remembers."
 short = "A login screen in the wallpaper and colors you chose last"
 
 [package.metadata.rivet.release]
