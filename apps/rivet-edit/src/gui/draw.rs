@@ -3,8 +3,9 @@
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::glyphs::Glyph;
-use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_ink, retro_line, selected_tile, status};
+use rivet_look::glyphs::{self, Glyph};
+use rivet_look::icon::Icon;
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_ink, retro_line, status};
 use rivet_look::{builtin_icons, dialog, fonts, highlight, list, palette, sidebar, toolbar};
 
 use super::*;
@@ -345,19 +346,18 @@ impl EditApp {
             ui.set_min_height(26.0);
             ui.spacing_mut().item_spacing.x = 2.0;
             let changes = self.git.status.as_ref().map(|s| s.entries.len()).unwrap_or(0);
-            let git_label = if changes > 0 { format!("GIT {changes}") } else { "GIT".to_string() };
-            for (side, label, tip) in [(editing::Side::Files, "FILES", "The folder's files"), (editing::Side::Search, "SEARCH", "Search the folder (Shift+Ctrl+F)"), (editing::Side::Git, git_label.as_str(), "Changes, commits and branches (Shift+Ctrl+G)")] {
+            let px = (glyphs::SIZE * ctx.pixels_per_point()).round() as u32;
+            let git = if changes > 0 { format!("Git, {changes} changed") } else { "Git".to_string() };
+            for (side, icon, name, keys) in [(editing::Side::Files, Icon::Folder, "Files", ""), (editing::Side::Search, Icon::Search, "Search", "Shift+Ctrl+F"), (editing::Side::Git, Icon::Branch, git.as_str(), "Shift+Ctrl+G")] {
                 let on = self.side == side;
-                let col = if on { v.text_color() } else { v.weak_text_color() };
-                let b = egui::Button::new(egui::RichText::new(label).font(fonts::ui_font(11.5)).strong().color(col)).frame_when_inactive(false).corner_radius(r_button());
-                let b = if on {
-                    let (fill, edge) = selected_tile(&v, v.panel_fill);
-                    if rivet_look::style::retro(&ctx) { b.fill(fill).stroke(edge) } else { b.fill(fill) }
-                } else {
-                    b
-                };
-                let name = format!("{}{}", &label[..1], label[1..].to_lowercase());
-                if ui.add(b).role(Role::Tab, name).selected(on).on_hover_text(tip).clicked() {
+                let tex = rivet_look::icon::texture(&ctx, icon, px);
+                let tip = if keys.is_empty() { name.to_string() } else { format!("{name} ({keys})") };
+                let resp = toolbar::icon_button(ui, tex.as_ref(), name, &tip, true, on, true, Vec2::new(32.0, 26.0)).role(Role::Tab, name).selected(on);
+                let resp = if keys.is_empty() { resp } else { resp.described(keys) };
+                if side == editing::Side::Git && changes > 0 {
+                    count_badge(ui, &v, resp.rect, changes);
+                }
+                if resp.clicked() {
                     self.side = side;
                     if side == editing::Side::Search {
                         self.search.focus = true;
@@ -1389,4 +1389,16 @@ fn status_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     };
     ui.painter().galley(r.center() - g.size() / 2.0, g, fg);
     resp.role(Role::Button, text).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The number of changed files on the Git tab, in a small accent pill over its corner.
+fn count_badge(ui: &egui::Ui, v: &egui::Visuals, tab: Rect, n: usize) {
+    let text = if n > 99 { "99+".to_string() } else { n.to_string() };
+    let g = ui.painter().layout_no_wrap(text, fonts::ui_font(9.5), v.selection.stroke.color);
+    let size = Vec2::new((g.size().x + 6.0).max(14.0), 14.0);
+    let r = Rect::from_center_size(Pos2::new(tab.right() - 3.0, tab.top() + 3.0), size);
+    let r = Rect::from_min_size(Pos2::new(r.min.x.round(), r.min.y.round()), size);
+    let stroke = if rivet_look::style::retro(ui.ctx()) { Stroke::new(1.0, retro_ink(v)) } else { Stroke::NONE };
+    ui.painter().rect(r, r.height() / 2.0, v.selection.bg_fill, stroke, egui::StrokeKind::Inside);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, v.selection.stroke.color);
 }
