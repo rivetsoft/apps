@@ -668,6 +668,14 @@ impl NotesApp {
         // The editor's own font; code (fenced blocks and `inline`) in the monospace one.
         let font = egui::FontId::new(editor_size * fonts::scale(), rivet_look::live::editor_family()); // check-app: allow (the note font the person picked; ui_font is the interface font)
         let mono = egui::FontId::monospace(editor_size * 0.92 * fonts::scale());
+        // Another note's text (or this one's, read again): undo starts over, so it can't bring
+        // the text that was here before.
+        if std::mem::take(&mut d.fresh)
+            && let Some(mut st) = egui::TextEdit::load_state(&ctx, egui::Id::unique("note-body"))
+        {
+            st.clear_undoer();
+            st.store(&ctx, egui::Id::unique("note-body"));
+        }
         // Live mode: rendered except on the line being edited.
         let live_raw = if live_on { super::live_edit::raw_range(&ctx, egui::Id::unique("note-body"), &d.body) } else { None };
         // The line being edited keeps the look it had when the cursor came to it.
@@ -1364,7 +1372,13 @@ impl NotesApp {
                             self.open_note(&p);
                         }
                     }
-                    Some(Answer::No) => self.save_now(),
+                    // Theirs is written over: the change on disk is taken as seen.
+                    Some(Answer::No) => {
+                        if let Some(d) = self.doc.as_mut() {
+                            d.disk = super::mtime(&d.path);
+                        }
+                        self.save_now();
+                    }
                     None => self.prompt = Some(Prompt::Conflict),
                 }
             }
@@ -2037,5 +2051,30 @@ mod tests {
         e.pass(vec![egui::Event::Paste("there".into())]);
         e.settle();
         assert_eq!(e.text(), " there line\n");
+    }
+
+    #[test]
+    fn undo_never_brings_another_notes_text() {
+        let mut e = Editor::new("undo", "Groceries\n");
+        let typed = |e: &mut Editor, t: &str| {
+            e.pass(vec![egui::Event::Text(t.into())]);
+            // A pause, so the typing is a step undo can go back to.
+            e.time += 2.0;
+            e.settle();
+        };
+        e.select(9, 9);
+        typed(&mut e, " and milk");
+        assert_eq!(e.text(), "Groceries and milk\n");
+        let other = std::env::temp_dir().join(format!("rivet-notes-menu-undo-{}", std::process::id())).join("other.md");
+        std::fs::write(&other, "Plans\n").unwrap();
+        e.app.open_note(&other);
+        e.settle();
+        e.select(5, 5);
+        typed(&mut e, " for May");
+        for _ in 0..3 {
+            e.pass(vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+            e.settle();
+        }
+        assert_eq!(e.text(), "Plans\n");
     }
 }
