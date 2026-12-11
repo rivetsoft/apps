@@ -11,7 +11,8 @@
 #   utilities/rivet-dev edge-changed         the apps changed since their last edge build
 #
 # A held app (HOLD=1 in apps.sh) gets no edge build, and asking for one fails, unless its line
-# also has EDGE_WHILE_HELD=1. Softcore (COMPOSITOR=1) gets none yet.
+# also has EDGE_WHILE_HELD=1. Softcore (COMPOSITOR=1) gets none yet, and nor does an app installed
+# for everyone (SYSTEM=1: Rivet Greeter), which no Edge channel installs.
 #
 # The version, its changelog section and a commit are made in a throwaway worktree that shares
 # target/ with this one, so the branch here is never touched; the local tag the release scripts
@@ -44,6 +45,10 @@ fi
 app_select "${RIVET_APP:?which app: utilities/rivet-dev edge APP}"
 if [ -n "$COMPOSITOR" ]; then
     echo "$TITLE has no edge builds yet: its release is built by release-softcore.sh, not the app scripts." >&2
+    exit 1
+fi
+if [ -n "$SYSTEM" ]; then
+    echo "$TITLE has no edge builds: it's installed for everyone by its own install.sh, which no Edge channel runs." >&2
     exit 1
 fi
 if ! edge_ok; then

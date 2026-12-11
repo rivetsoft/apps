@@ -1,1 +1,0 @@
-- **Ctrl+V pastes into the password field.** Before, it did nothing.

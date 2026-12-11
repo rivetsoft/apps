@@ -46,6 +46,10 @@ pub struct Entry {
     /// Held, but its nightly edge builds go out (EDGE_WHILE_HELD=1 in utilities/lib/apps.sh):
     /// offered to people on the Edge channel only.
     pub edge_while_held: bool,
+    /// Installed for everyone, as root, by the install.sh in its download (SYSTEM=1 in
+    /// utilities/lib/apps.sh: Rivet Greeter, which greetd's own user runs, so a copy in someone's
+    /// ~/.local/bin is no use to it): known here, never offered, and named with how to install it.
+    pub system: bool,
     /// Its name before a rename (Rivet Manager was rivet-welcome): an install from then is found
     /// and updated, and its old releases aren't taken for another app.
     pub was: Option<&'static str>,
@@ -110,6 +114,7 @@ fn entry(
         icon_modern: Some(icon.1),
         held: false,
         edge_while_held: false,
+        system: false,
         was: None,
         bin_was: None,
     }
@@ -246,17 +251,17 @@ pub fn known() -> Vec<Entry> {
             Kind::App,
             icons!("rivet-reader", "rivet-reader"),
         ),
-        // A login screen needs a one-time setup as root and greetd's settings changed, so even
-        // once it's released it isn't an install like the others.
+        // A login screen is installed for everyone, as root, and greetd's settings changed, so it
+        // isn't an install like the others: its download's install.sh does it.
         Entry {
-            held: true,
+            system: true,
             ..entry(
                 "greeter",
                 "Rivet Greeter",
                 "rivet-greeter",
                 "rivet-greeter",
                 "rivet-greeter-v",
-                "A login screen for greetd in Rivet Shell's look, over the wallpaper you chose last.",
+                "A login screen in the wallpaper and colors you chose last.",
                 Kind::Command,
                 icons!("rivet-greeter", "rivet-greeter"),
             )
@@ -568,6 +573,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             icon_modern: None,
             held: false,
             edge_while_held: false,
+            system: false,
             was: None,
             bin_was: None,
         };
@@ -575,7 +581,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             out.push(e);
         }
     }
-    out.retain(|e| held || !e.held);
+    out.retain(|e| (held || !e.held) && !e.system);
     out
 }
 
@@ -808,7 +814,7 @@ mod tests {
         // An edge release is never taken for an app of its own.
         assert_eq!(
             with_discovered(&list).len(),
-            known().iter().filter(|e| !e.held).count()
+            known().iter().filter(|e| !e.held && !e.system).count()
         );
     }
 
@@ -902,6 +908,21 @@ mod tests {
             assert!(e.held || !e.edge_while_held, "{} isn't held", e.id);
         }
         assert!(with_discovered(&[]).iter().all(|e| !e.held));
+        // And the apps installed for everyone (SYSTEM=1) are those here, never offered.
+        let system: Vec<&str> = script
+            .lines()
+            .filter(|l| l.contains("SYSTEM=1") && l.contains("APP_ID="))
+            .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
+            .collect();
+        for e in &k {
+            assert_eq!(
+                e.system,
+                system.contains(&e.id.as_str()),
+                "{} installed for everyone",
+                e.id
+            );
+        }
+        assert!(with_discovered(&[]).iter().all(|e| !e.system));
     }
 
     #[test]

@@ -38,9 +38,9 @@ for a in $LIST; do
     VERSION=$(git show "origin/main:$APP/Cargo.toml" | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)
     TAG=$TAG_PREFIX$VERSION
     state=$(gh release view "$TAG" --json isDraft,assets -q '"\(.isDraft) \(.assets | length)"' 2>/dev/null || true)
-    # The archive and the AppImage with their sums; Softcore has no AppImage.
+    # The archive and the AppImage with their sums; Softcore and Rivet Greeter have no AppImage.
     files=4
-    [ -n "$COMPOSITOR" ] && files=2
+    [ -n "$COMPOSITOR$SYSTEM" ] && files=2
     case "$state" in
         "true $files") ;;
         "false "*)

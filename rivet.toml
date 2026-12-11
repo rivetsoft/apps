@@ -25,6 +25,8 @@ name = "manager"
 after = "publish"
 what = "Rivet Manager and rivetctl offer it on its channel at their next check"
 by = "the catalog in crates/rivet-install/src/catalog.rs, which a test holds to the apps"
+# Rivet Greeter installs for everyone with its own install.sh, which they don't run.
+except = ["greeter"]
 
 [[target]]
 name = "arch"
@@ -57,4 +59,4 @@ after = "nightly"
 what = "builds main into the app's rolling edge pre-release, for the Edge channel"
 by = "the Edge builds workflow (rivet edge APP on a computer)"
 workflow = "edge.yml"
-except = ["softcore"]
+except = ["softcore", "greeter"]
