@@ -318,7 +318,7 @@ impl Action {
             Action::ToggleTabbed => "The windows of the column as tabs, or all showing".into(),
             Action::FullscreenWindow => "Full screen".into(),
             Action::WindowedFullscreen => "Full screen as the program sees it, in its place".into(),
-            Action::CenterColumn => "Centre the column".into(),
+            Action::CenterColumn => "Center the column".into(),
             Action::ToggleFloating => "Float the window, or put it back".into(),
             Action::MoveToScratchpad(None) => "Put the window away in the scratchpad".into(),
             Action::MoveToScratchpad(Some(n)) => format!("Put the window away in the {n} scratchpad"),
