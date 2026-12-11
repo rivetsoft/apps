@@ -11,8 +11,8 @@
 ![No GTK or Qt](https://img.shields.io/badge/GTK%20%2F%20Qt-none-success)
 ![Status: early](https://img.shields.io/badge/status-early-yellow)
 
-A scrolling Wayland compositor that feels oh so good. Windows sit in columns on a strip that
-runs off both sides of the screen, and you scroll through them: side to side, or up and down.
+Your windows sit in columns on a strip that runs off both sides of the screen, and you scroll
+through them: side to side, or up and down.
 It is the compositor of the [Rivet desktop](../../README.md), written in Rust on
 [Smithay](https://github.com/Smithay/smithay), and lives in the Rivet apps' repository beside
 Rivet Shell and the apps.
@@ -54,9 +54,9 @@ the app in front.
 
 ![The Softcore overview, with two workspaces drawn at half size over the wallpaper](../../docs/screenshots/softcore-overview.jpg)
 
-### Push all the right buttons
+### Bind anything to anything
 
-- **Bind anything to anything,** in one settings file of plain `key=value` lines. Save it and
+- **One settings file** of plain `key=value` lines. Save it and
   Softcore reads it again.
 - **Chords:** one key, then another. A panel shows what can come next, and H, J, K and L work
   in it.
@@ -65,7 +65,7 @@ the app in front.
 
 ![A chord in Softcore: after Mod+G, a panel lists Terminal, Files, Edit, Notes and Internet with their keys](../../docs/screenshots/softcore-chords.jpg)
 
-### Put on a show
+### Share your screen
 
 - **Screen sharing is built in.** Every display and window gets a card with a live preview;
   share a window and the stream stays with it, even off screen.

@@ -60,7 +60,7 @@ caught code being used by anyone else.
 
 ## Microsoft
 
-1. In the Microsoft Entra admin centre (or Azure portal), App registrations, New registration.
+1. In the Microsoft Entra admin center (or Azure portal), App registrations, New registration.
 2. Supported account types: **Accounts in any organizational directory and personal Microsoft
    accounts** (so Outlook.com and work accounts both sign in). Someone registering for one
    organisation only can pick that instead, but Rivet signs in through `common`, so personal

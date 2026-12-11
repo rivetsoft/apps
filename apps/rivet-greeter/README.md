@@ -1,7 +1,9 @@
 # <img src="data/rivet-greeter.svg" width="40" alt=""> Rivet Greeter
 
 A login screen for greetd that looks like Rivet Shell's lock screen, over the wallpaper and in
-the colors each person chose last. **Just started**: not released yet; build it from source.
+the colors each person chose last. **Early alpha**, held back from release: build it from source.
+Not there yet: accounts that aren't in `/etc/passwd`, such as network logins, because it lists
+the computer's own accounts and has no field for typing a user name.
 
 ![Rivet Greeter: the time, the person who changed their wallpaper last, and the password field](../../docs/screenshots/rivet-greeter-wide.png)
 
