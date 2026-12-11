@@ -7,4 +7,3 @@
 - Asking for a new folder, a rename, a delete or a category uses the shared dialogs; Return never confirms a delete.
 - Toolbar buttons with no icon in your icon theme show Rivet's own icons, or a word, instead of symbols.
 - After a crash, Rivet FTP shows what went wrong the next time it opens, with a way to report it on GitHub.
-- Settings Rivet FTP doesn't know are kept when it saves.
