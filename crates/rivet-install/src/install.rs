@@ -206,6 +206,7 @@ pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, Strin
         )
     })?;
     let _lock = lock(&e.id)?;
+    local::name_taken(e)?;
     let dir = work_dir(e);
     std::fs::create_dir_all(&dir)
         .map_err(|err| format!("couldn't make {}: {err}", dir.display()))?;

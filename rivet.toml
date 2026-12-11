@@ -35,7 +35,7 @@ what = "builds, signs and adds it to the rivet pacman repository"
 by = "the Arch repository workflow; then rivet arch-pkgbuild APP in a pull request"
 workflow = "arch.yml"
 # The apps with a PKGBUILD in packaging/arch.
-apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "vice", "calendar", "color", "fetch", "manager", "rivetctl"]
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "vice", "calendar", "color", "fetch", "reader", "longshot", "manager", "rivetctl"]
 
 [[target]]
 name = "aur"

@@ -1,1 +1,0 @@
-- **New toolbar and sidebar icons.** Back, Forward, Find, Open, Save, Preferences, Move to Trash, the folders and places and more now come from Rivet's own icon set: a thin line with a soft accent tone in Modern, and a stronger line in Retro, with a dot screen in larger areas and a hard accent shadow at small sizes.

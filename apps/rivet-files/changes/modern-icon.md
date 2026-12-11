@@ -1,1 +1,0 @@
-- **A Modern icon.** Rivet Files has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does. The AppImage, Flatpak and AUR packages install the Modern one.

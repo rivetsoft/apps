@@ -16,7 +16,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch longshot reader cinema greeter mail contacts bookmarks recap rivetctl riveting burrow-bubble manager"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting burrow-bubble manager"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -88,6 +88,8 @@ app_select() {
             APP_ID=recap TITLE="Rivet Recap" HOLD=1 ;;
         rivetctl | ctl)
             APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
+        cli | rivet-cli)
+            APP_ID=cli TITLE="Rivet CLI" ;;
         riveting)
             APP_ID=riveting TITLE="Riveting" HOLD=1 ;;
         burrow-bubble | cloud | rivet-cloud)
@@ -101,6 +103,9 @@ app_select() {
     # rivetctl is its own name everywhere: apps/rivetctl, tags rivetctl-vX.Y.Z.
     if [ "$APP_ID" = rivetctl ]; then
         PKG=rivetctl BIN=rivetctl DIST_NAME=rivetctl TAG_PREFIX=rivetctl-v
+    elif [ "$APP_ID" = cli ]; then
+        # The rivet command: its program is `rivet`, which was Rivet Files' until 0.13.0.
+        PKG=rivet-cli BIN=rivet DIST_NAME=rivet-cli TAG_PREFIX=rivet-cli-v
     elif [ "$APP_ID" = riveting ]; then
         # This program is `riveting`, not `rivet-riveting`.
         PKG=riveting BIN=riveting DIST_NAME=riveting TAG_PREFIX=riveting-v
@@ -128,7 +133,7 @@ app_select() {
     # A program for the terminal (rivetfetch, rivetctl) gets no launcher entry when installed,
     # and neither does the login screen (greetd starts Rivet Greeter) or the server (Burrow Bubble).
     LAUNCHER=1
-    case "$APP_ID" in fetch | greeter | rivetctl | burrow-bubble | softcore) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | greeter | rivetctl | cli | burrow-bubble | softcore) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.

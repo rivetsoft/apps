@@ -1,1 +1,0 @@
-- **The layout buttons** use Rivet's own symbols for each pane layout.

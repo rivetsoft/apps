@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+Rivet Vice dresses like the rest of the family now: your accent, your style, light or dark.
+
+- Show in Files opens the folder in the file manager chosen for folders, else Rivet Files, where away from GNOME and KDE it could open in another app that lists folders.
+- Rivet Vice follows your accent color, style and light or dark choice, set in its new Preferences, which also has a Keyboard page and About.
+- The menus are in the toolbar's menu button, or on the panel's App Menu in Rivet Shell; the menu bar can be turned on with Ctrl+M.
+- Selected rows use the tint and thin accent edge used across Rivet, and the headings, find box, empty window and New Archive dialog match the other apps.
+- Messages along the bottom go after 6 seconds; a problem stays, with the archive tool's own words after it.
+- Files can be dropped on the window on Wayland too.
+- Crash reports are kept on this computer and shown once on the next start.
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+
 ## 0.2.0
 
 - **The file picker works**: Open Archive shows archives in the desktop's own file picker, which

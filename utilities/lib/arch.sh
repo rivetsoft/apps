@@ -70,6 +70,10 @@ app_meta() {
             DESC="Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
+        reader) DESC="Read PDFs and comics, continuous or page by page" ;;
+        longshot)
+            DESC="Look through the pictures in a folder"
+            OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
         manager)
             DESC="Install and update the Rivet apps from their GitHub releases"
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
@@ -108,6 +112,27 @@ write_pkgbuild() {
         PKG=$was BIN=$was
     fi
     rm -rf "$tmp"
+    # Libraries the release carries beside the program (Rivet Reader's PDFium): the same pinned
+    # build utilities/lib/pdfium.sh fetches, checked against the same sums, in /usr/lib/$BIN.
+    extra_src= bundle=
+    if [ "$BUNDLE" = pdfium ]; then
+        pb=$(sed -n 's/^BUILD=//p' utilities/lib/pdfium.sh)
+        px=$(sed -n 's/.*x86_64) asset=[^ ]* sum=\([0-9a-f]*\).*/\1/p' utilities/lib/pdfium.sh)
+        pa=$(sed -n 's/.*aarch64 | arm64) asset=[^ ]* sum=\([0-9a-f]*\).*/\1/p' utilities/lib/pdfium.sh)
+        [ -n "$pb" ] && [ -n "$px" ] && [ -n "$pa" ] || { echo "Couldn't read PDFium's build and sums from utilities/lib/pdfium.sh." >&2; return 1; }
+        extra_src="
+source_x86_64=(\"pdfium-$pb-x64.tgz::https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-x64.tgz\")
+sha256sums_x86_64=('$px')
+source_aarch64=(\"pdfium-$pb-arm64.tgz::https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-arm64.tgz\")
+sha256sums_aarch64=('$pa')
+noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
+        bundle="
+  mkdir -p \"\$srcdir/pdfium\"
+  tar -C \"\$srcdir/pdfium\" -xzf \"\$srcdir\"/pdfium-$pb-*.tgz
+  install -Dm755 \"\$srcdir/pdfium/lib/libpdfium.so\" -t \"\$pkgdir/usr/lib/$BIN\"
+  install -Dm644 \"\$srcdir/pdfium/LICENSE\" \"\$pkgdir/usr/share/licenses/\$pkgname/pdfium/pdfium-binaries.txt\"
+  install -Dm644 \"\$srcdir\"/pdfium/licenses/* -t \"\$pkgdir/usr/share/licenses/\$pkgname/pdfium\""
+    fi
     dir=packaging/arch/$DIST_NAME
     mkdir -p "$dir"
     if [ -n "$LAUNCHER" ]; then
@@ -147,10 +172,13 @@ write_pkgbuild() {
         echo "_dir=$top"
         cat <<EOF
 source=("\$pkgname-\$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/\$_tag.tar.gz")
-sha256sums=('$sum')
+sha256sums=('$sum')$extra_src
 
 prepare() {
   cd "\$_dir"
+  # The archive's files keep their commit times, and cargo tells this release's crates from
+  # another's built in a shared target folder (arch-repo) by those times alone: make them new.
+  find . -type f -exec touch {} +
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "\$(rustc -vV | sed -n 's/host: //p')"
 }
@@ -168,7 +196,7 @@ package() {
   install -Dm755 "\${CARGO_TARGET_DIR:-target}/release/$BIN" "\$pkgdir/usr/bin/$BIN"
 $desktop
 $icons
-$plugins
+$plugins$bundle
   install -Dm644 $APP/README.md $APP/CHANGELOG.md -t "\$pkgdir/usr/share/doc/\$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "\$pkgdir/usr/share/licenses/\$pkgname"
 }

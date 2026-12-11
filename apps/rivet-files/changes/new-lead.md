@@ -1,1 +1,0 @@
-- **New description.** Rivet Files introduces itself as "The file manager your friends will want" in the app launcher, software centers and the AUR.

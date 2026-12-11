@@ -105,7 +105,7 @@ pub const SETTINGS: &[Setting] = &[
     s("scroll", Group::Columns, "Windows scroll", "horizontal: columns side by side, scrolling left and right. vertical: rows one under the other, scrolling up and down. auto: vertical on a display taller than it is wide.", Kind::Choice(&["horizontal", "vertical", "auto"]), "horizontal"),
     s("column_widths", Group::Columns, "Column widths", "The widths the next-width key steps through, as parts of the screen.", Kind::Widths, "0.3333,0.5,0.6667"),
     s("default_width", Group::Columns, "A new column's width", "As a part of the screen.", Kind::Float { min: 0.1, max: 1.0, step: 0.05 }, "0.5"),
-    s("center_short_columns", Group::Columns, "Centre short columns", "A column made shorter than the screen sits in the middle of its height. Off: at the top.", Kind::Bool, "true"),
+    s("center_short_columns", Group::Columns, "Center short columns", "A column made shorter than the screen sits in the middle of its height. Off: at the top.", Kind::Bool, "true"),
     s("overview_zoom", Group::Columns, "Overview size", "How small the workspaces are drawn in the overview, as a part of their usual size.", Kind::Float { min: 0.2, max: 0.9, step: 0.05 }, "0.5"),
     s("tab_bar", Group::Columns, "Tab strip thickness", "The strip over a tabbed column, a piece for each of its windows.", Kind::Int { min: 2, max: 40 }, "8"),
     s("scratchpad_size", Group::Columns, "Scratchpad window size", "How much of the screen a window shown from the scratchpad takes, each way.", Kind::Float { min: 0.2, max: 1.0, step: 0.05 }, "0.7"),

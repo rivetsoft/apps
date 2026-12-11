@@ -1,1 +1,0 @@
-- Rivet Reader is in the list on every channel, now that it's released. It was on the Edge channel only before.

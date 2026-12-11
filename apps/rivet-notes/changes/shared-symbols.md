@@ -1,1 +1,0 @@
-- **Property types and due dates** use Rivet's own symbols for text, numbers, yes or no, dates and lists.

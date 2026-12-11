@@ -157,7 +157,7 @@ fn release_targets_pick_their_apps() {
     assert_eq!(names("mail"), Vec::<&str>::new(), "a held app gets nothing");
     assert_eq!(names("cinema"), vec!["edge"], "held, but on edge");
     for id in ["reader", "longshot"] {
-        assert_eq!(names(id), vec!["website", "manager", "edge"], "{id}: released, with no Arch package yet");
+        assert_eq!(names(id), vec!["website", "manager", "arch", "edge"], "{id}: released, with an Arch package");
     }
 }
 

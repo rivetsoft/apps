@@ -1,1 +1,0 @@
-- Return no longer deletes from the server or replaces files there: in "Delete from the server?" and "Replace?", Return now closes the dialog without doing anything. Deleting or replacing takes a click on its button.

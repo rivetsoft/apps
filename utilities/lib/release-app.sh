@@ -155,7 +155,7 @@ chmod +x $APPIMAGE
 \`\`\`sh
 tar xzf $NAME.tar.gz
 cd $NAME
-./install.sh          # $BIN in ~/.local/bin, and $TITLE in your app launcher
+./install.sh          # $BIN in ~/.local/bin${LAUNCHER:+, and $TITLE in your app launcher}
 \`\`\`
 
 Portable $ARCH build, linked against glibc ${LINK_GLIBC:-$GLIBC_LINK_VERSION}. Or build from source: \`cargo build --release -p $PKG\`.

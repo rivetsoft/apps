@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.1
+
+Three more for the list: Rivet Reader, Rivet Long Shot and the Rivet CLI. Settings gets a sidebar, too.
+
+- When a Rivet Welcome from before the rename is still on the computer beside Rivet Manager, Rivet Manager's own row offers Remove Rivet Welcome in its … menu, and `rivet-manager remove-welcome` does it from a terminal. Its settings are Rivet Manager's already and stay.
+- rivetctl is in the list on the Stable channel, now that it has releases.
+- **Settings looks like Rivet Shell's Settings.** Its parts are pages in a sidebar that runs the view's full height: Updates, Style, Look, Where apps go and About, each with its title and a line on what it's for at its top.
+- **Softcore updates reach your session.** When the login screen starts a copy of Softcore other than the one Rivet Manager installed (as an install by hand with `install.sh` did), installing or updating Softcore points the login screen at the installed one, after asking for your password. The entry it replaces is kept beside it as `softcore.desktop.before-rivet`, and the copy in `/usr/local/bin` stays. Doctor says "Your Softcore session runs … , not the installed …" with a Use the Installed One button, and says when the session running now started from an older copy.
+- Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.
+- **A toolbar like the other apps'.** The title block is gone: the views are a switch in the toolbar, beside a menu button with Check for Updates, Update All, the views, the introduction and About. On Rivet Shell, the menus show on the panel's App Menu instead.
+- **Appearance page.** Style and Look are one page, the one every Rivet app has, which adds the accent color and the text size.
+- The release channel is a switch, and About shows Rivet Manager's icon.
+- Progress bars, spinners, buttons and the Remove button are the ones every Rivet app shares.
+- After a crash, Rivet Manager shows what went wrong the next time it opens, with a way to report it on GitHub.
+- Rivet Files' command is now `rivet-files`. Updating it takes the old `rivet` away when that is Rivet Files, and leaves any other program by that name alone.
+- **A build from source leaves the launcher alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Manager no longer puts its launcher entry or its tray's sign-in entry in your folders, so they never point at a build that `cargo clean` deletes. `RIVET_DEV=0` lets a build write them.
+- **Help > About Rivet Manager and the View menu** close the introduction when it's showing, so what you picked comes up.
+- **AI Tools in Settings.** A new page lists what AI assistants can do through rivetctl (list, install, update, pin and remove apps). You can turn any of these tools off.
+- **New toolbar and sidebar icons.** Refresh, the Settings pages and the rest now come from Rivet's own icon set: a thin line with a soft accent tone in Modern, and a stronger line in Retro, with a dot screen in larger areas and a hard accent shadow at small sizes.
+- **A Modern icon.** Rivet Manager and the apps it lists show their cleaner Modern icons in Modern and their Retro ones in Retro. The window, the tray and the launcher change when the style does.
+- **Rivet Cloud is now Burrow Bubble.** Its view has the new name. This computer's pairing carries over the first time Rivet Manager reaches the server, so there's nothing to pair again.
+- Rivet Reader is in the list on every channel, now that it's released. It was on the Edge channel only before.
+- The Rivet CLI is in the list, as an alpha: `rivet`, the command for making, checking and releasing Rivet apps. A `rivet` that is an older Rivet Files, in `~/.local/bin` or from a package, is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.
+- Rivet Long Shot is in the list on every channel, marked Alpha, now that it has releases. Before, only the Edge channel had it.
+
 ## 0.5.0
 
 - Rivet Welcome is now Rivet Manager. Rivet Welcome updates itself into Rivet Manager and keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.

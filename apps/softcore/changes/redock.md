@@ -1,4 +1,0 @@
-- Windows come back to their screens after undocking and docking again. Each workspace remembers its display by make, model and serial number, so it returns even when the dock gives the display another connector, in its old order, one display at a time and after any number of cycles.
-- Closing the laptop's lid with another display connected turns the laptop's screen off and moves its workspaces to another display; opening it brings them back. `lid_off_when_docked=false` turns this off.
-- Unplugging a display no longer moves the focus away from the window you were on, and floating windows are moved onto a smaller display instead of hanging off its edge.
-- `softcore msg workspace-homes` shows the display each workspace belongs on, and `softcore msg lid` shows the lid.

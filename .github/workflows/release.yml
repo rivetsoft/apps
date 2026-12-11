@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, manager)"
+        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, cli, manager)"
         required: true
 
 permissions:

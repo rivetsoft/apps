@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+Your AI assistant can now use Files, Notes, Edit and the other Rivet apps with tools, and it asks before it changes anything.
+
+- **Use the installed Rivet apps from your AI program.** `rivetctl mcp` now offers every installed app's tools beside its own, named for the app (`notes_search`, `files_list`, `calendar_add_event`), and they work with the apps' windows closed. Before one of them changes something, rivetctl asks you through your AI program (Claude Code asks in its own window). A tool that destroys something always asks. Add it with `claude mcp add rivet -- rivetctl mcp`.
+- **Turn tools off.** Rivet Manager's Settings has an AI Tools page for rivetctl's own tools, and each app's Preferences has one for its tools. A tool that's off isn't offered.
+- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
+- `rivetctl install cli` installs the Rivet CLI, the `rivet` command, now that it has releases. A `rivet` that is an older Rivet Files, in `~/.local/bin` or from a package, is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.
+- `rivetctl list` and `rivetctl install longshot` have Rivet Long Shot on every channel, now that it has releases. Before, only the Edge channel had it.
+
 ## 0.3.0
 
 - **Rivet Files under its new command.** Rivet Files' command is now `rivet-files`. Installing, updating or removing it takes the old `rivet` away when that is Rivet Files, and leaves any other program by that name alone.

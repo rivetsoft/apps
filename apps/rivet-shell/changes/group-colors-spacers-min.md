@@ -1,5 +1,0 @@
-- **More colors for groups.** A group's Background and Text offer every color of the desktop's palette: primary, secondary and tertiary, their containers, the surface's levels, error and outline, laid out as a grid with each name on pointing at it. A color chosen this way follows the wallpaper as it changes. A color of your own is still below them. The panel, dock and sub panel handle colors open the same grid.
-- **Group opacity.** A group's background has an Opacity, from 10% to 100%.
-- **Spacers split groups.** A spacer that isn't in a group now ends the shapes on either side of it: fused groups end in their own rounded ends at a spacer, and as islands a spacer is plain room between islands instead of a small pill of its own.
-- **Min width for groups.** A group can be kept at least a set width (height, on a side panel), with its items in the middle, so a group with the App Menu or a window title stops changing size, and moving the panel's center, with each app.
-- **Rivet's colors in matugen** now carry the palette's containers, outline and surface levels. Appearance offers to update an older template; until then, those colors are made from the accents.
