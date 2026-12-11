@@ -1,8 +1,11 @@
 # <img src="data/rivet-longshot.svg" width="40" alt=""> Rivet Long Shot
 
-Looks through the pictures in a folder, in the Rivet apps' look. **Just started**: not released
-yet. Rivet Manager and rivetctl install its nightly edge builds on the Edge channel, or build it
-from source.
+**Open one picture, then arrow through the whole folder.** Zoom with the wheel, a pinch or a
+double-click, turn a JPEG without losing a pixel, and play slideshows and animations.
+
+**Alpha**: its releases are pre-releases
+([every version](https://rivetsoft.github.io/releases/?app=longshot)). Install it with Rivet
+Manager or rivetctl, or [download it](https://rivetsoft.github.io/longshot/).
 
 ![Rivet Long Shot with a photo of a lake and its camera details](../../docs/screenshots/rivet-longshot-wide.png)
 
@@ -22,6 +25,8 @@ from source.
 - **Copy**, **Open With**, **Set as Wallpaper** (with Rivet Shell running) and **Move to
   Trash**, with Undo.
 
+![Rivet Long Shot zoomed to 100% on a photo of a coast at dusk](../../docs/screenshots/rivet-longshot-zoom-wide.png)
+
 ## What it opens
 
 | Pictures | How |
@@ -35,6 +40,8 @@ from source.
 
 Turning and flipping change only what you see until you choose Save, and moving to another
 picture asks first.
+
+![Rivet Long Shot with a picture turned, offering to save it](../../docs/screenshots/rivet-longshot-turn-wide.png)
 
 - **JPEG**: only the note inside the file that says which way is up (its EXIF orientation)
   changes. No pixel is decoded or written again, so nothing is lost.
