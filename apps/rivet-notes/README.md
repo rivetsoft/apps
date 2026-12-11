@@ -78,3 +78,4 @@ the vaults, search them, read and write notes, and check or uncheck todos. It op
 it works with no display.
 
 Screenshots come from a throwaway demo vault: `utilities/rivet-dev notes-screenshots`.
+
