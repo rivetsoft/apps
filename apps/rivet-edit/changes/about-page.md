@@ -1,1 +1,0 @@
-- **Help > About Rivet Edit** opens Preferences on its About page, not on Appearance.

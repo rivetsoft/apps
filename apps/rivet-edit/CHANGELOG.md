@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0
+
+- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Edit's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
+- Rivet Edit no longer offers to open folders, so a folder opened by another program goes to the file manager instead of the editor. Rivet Files' right-click menu has Open in Rivet Edit for a folder.
+- Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.
+- Find, folder search, the file tree, the Git panel's buttons and menus, and the questions before saving, renaming, discarding or deleting now look and behave as they do in the other Rivet apps. Return never confirms discarding changes or moving a file to the Trash.
+- Notes about what just happened show along the bottom of the window, above the status bar, as in Rivet Notes.
+- Opening a file while Rivet Edit is already running opens it in a tab of that window. A folder opens in it when no folder is open there yet, or in a new window when one is.
+- Dropping files on the window opens them, under a highlight that says so, on Wayland too.
+- Open Folder in New Window… is now called Open in New Window….
+- After Rivet Edit stops because of a bug, it offers to report it the next time it starts.
+- The toolbar's buttons, the tree's rows and the sidebar's width, and Preferences' Appearance, Keyboard and About pages are the shared ones. Some hints in Preferences are shorter.
+- **"Save changes?"** asks in the same dialog as the other apps: Save, Don't Save in red, and Cancel (also Esc) to keep editing.
+- **Help > About Rivet Edit** opens Preferences on its About page, not on Appearance.
+- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Edit. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default). Saving a file's whole text always asks.
+- **The tools have the app's name in front.** For an AI program connected to `rivet-edit mcp`, the tools are now `edit_open_file`, `edit_apply_edit` and `edit_save` (they were `open_file`, `apply_edit` and `save`).
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+- **Rivet Cloud is now Burrow Bubble.** Its page in Preferences has the new name. This computer's pairing carries over the first time the app reaches the server, so there's nothing to pair again.
+
 ## 0.4.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
