@@ -271,7 +271,7 @@ impl MailApp {
         self.query.clear();
         self.searched = None;
         self.clear_picks();
-        self.select(None);
+        self.list_moved();
         self.changed();
     }
 
