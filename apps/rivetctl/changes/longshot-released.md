@@ -1,0 +1,1 @@
+- `rivetctl list` and `rivetctl install longshot` have Rivet Long Shot on every channel, now that it has releases. Before, only the Edge channel had it.

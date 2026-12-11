@@ -1455,7 +1455,7 @@ mod tests {
         u.key(KeyCode::Up, KeyModifiers::NONE);
         assert_eq!(u.selected.as_ref(), Some(&first));
         // Held apps stay out.
-        assert!(!s.contains("Rivet Long Shot"));
+        assert!(!s.contains("Rivet Mail"));
     }
 
     #[test]
