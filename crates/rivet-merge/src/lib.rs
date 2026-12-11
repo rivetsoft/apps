@@ -1,4 +1,4 @@
-//! What Rivet Notes and Rivet Cloud share about a note changed on two devices: the merge that
+//! What Rivet Notes and Burrow Bubble share about a note changed on two devices: the merge that
 //! keeps both sides' changes when it safely can (`merge3`, `merge2`), the name of the copy kept
 //! when it can't (`copy`), and how a note and its copy compare, for resolving one (`compare`).
 //!

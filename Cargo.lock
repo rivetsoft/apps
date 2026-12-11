@@ -622,6 +622,40 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 
 [[package]]
+name = "burrow-bubble"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures-util",
+ "image",
+ "ring",
+ "rivet-accounts",
+ "rivet-cal",
+ "rivet-computer",
+ "rivet-engine",
+ "rivet-integrations",
+ "rivet-marks",
+ "rivet-md",
+ "rivet-merge",
+ "rivet-team",
+ "rusqlite",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "burrow-bubble-client"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "rivet-look",
+ "rivet-marks",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "by_address"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4089,10 +4123,10 @@ name = "rivet-bookmarks"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "burrow-bubble-client",
  "eframe",
  "egui",
  "image",
- "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
  "rivet-marks",
@@ -4106,10 +4140,10 @@ dependencies = [
 name = "rivet-cal"
 version = "0.1.0"
 dependencies = [
+ "burrow-bubble-client",
  "chrono",
  "chrono-tz",
  "rivet-accounts",
- "rivet-cloud-client",
  "rivet-xdg",
  "rrule",
  "serde_json",
@@ -4119,11 +4153,11 @@ dependencies = [
 name = "rivet-calendar"
 version = "0.2.0"
 dependencies = [
+ "burrow-bubble-client",
  "chrono",
  "eframe",
  "rivet-cal",
  "rivet-card",
- "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4171,40 +4205,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "toml",
-]
-
-[[package]]
-name = "rivet-cloud"
-version = "0.1.0"
-dependencies = [
- "axum",
- "chrono",
- "futures-util",
- "image",
- "ring",
- "rivet-accounts",
- "rivet-cal",
- "rivet-computer",
- "rivet-engine",
- "rivet-integrations",
- "rivet-marks",
- "rivet-md",
- "rivet-merge",
- "rivet-team",
- "rusqlite",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "rivet-cloud-client"
-version = "0.1.0"
-dependencies = [
- "egui",
- "rivet-look",
- "rivet-marks",
- "rivet-xdg",
- "serde_json",
 ]
 
 [[package]]
@@ -4281,10 +4281,10 @@ name = "rivet-edit"
 version = "0.4.0"
 dependencies = [
  "arboard",
+ "burrow-bubble-client",
  "chrono",
  "eframe",
  "regex",
- "rivet-cloud-client",
  "rivet-git",
  "rivet-kit",
  "rivet-look",
@@ -4520,8 +4520,8 @@ dependencies = [
 name = "rivet-manager"
 version = "0.5.0"
 dependencies = [
+ "burrow-bubble-client",
  "eframe",
- "rivet-cloud-client",
  "rivet-install",
  "rivet-kit",
  "rivet-look",
@@ -4582,9 +4582,9 @@ version = "0.1.0"
 name = "rivet-notes"
 version = "0.5.0"
 dependencies = [
+ "burrow-bubble-client",
  "chrono",
  "eframe",
- "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
  "rivet-md",
@@ -4693,8 +4693,8 @@ name = "rivet-terminal"
 version = "0.4.0"
 dependencies = [
  "arboard",
+ "burrow-bubble-client",
  "eframe",
- "rivet-cloud-client",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4762,11 +4762,11 @@ dependencies = [
 name = "riveting"
 version = "0.1.0"
 dependencies = [
+ "burrow-bubble-client",
  "chrono",
  "chrono-tz",
  "eframe",
  "rivet-accounts",
- "rivet-cloud-client",
  "rivet-computer",
  "rivet-engine",
  "rivet-integrations",

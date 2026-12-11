@@ -6,7 +6,7 @@
 //! Disconnect. An app Composio can't sign in to by itself waits behind Show Apps That Need Setup,
 //! and its page says what it needs.
 //!
-//! The same screens show the apps of Rivets on a Rivet Cloud server ([Source::Server]): the data
+//! The same screens show the apps of Rivets on a Burrow Bubble server ([Source::Server]): the data
 //! then comes from the server's API ([server]), which holds the owner's key, so this window holds
 //! none. Only what the server lets this device change is offered.
 
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use rivet_integrations::composio::{self, Account, Library, SignIn, Status, Tool, Toolkit};
 use rivet_kit::mem::ByteCache;
 use rivet_look::fonts::ui_font;
@@ -65,7 +65,7 @@ enum Connected {
 pub(super) enum Source {
     /// This computer's own Composio key, in the keyring.
     Own,
-    /// The paired Rivet Cloud server the Rivets live on, which holds the key.
+    /// The paired Burrow Bubble server the Rivets live on, which holds the key.
     Server(Box<Remote>),
 }
 
@@ -588,7 +588,7 @@ impl Integrations {
                         tries += 1;
                         std::thread::sleep(Duration::from_secs(3));
                     }
-                    Ok((_, true)) => break Err("Your Rivet Cloud server hasn't read Composio's apps yet. Try again in a minute.".to_string()),
+                    Ok((_, true)) => break Err("Your Burrow hasn't read Composio's apps yet. Try again in a minute.".to_string()),
                     Ok((apps, false)) => break Ok(apps),
                     Err(e) => break Err(e),
                 }
@@ -1061,7 +1061,7 @@ impl App {
         }
         ui.add_space(8.0);
         if server.is_some_and(|(_, change)| !change) {
-            ui.label(RichText::new("Your Rivet Cloud server doesn't let this computer connect apps.").color(weak));
+            ui.label(RichText::new("Your Burrow doesn't let this computer connect apps.").color(weak));
             return;
         }
         let busy = self.integrations.composio.connecting.is_some();
@@ -1267,7 +1267,7 @@ impl App {
                 "Add your Composio project key, and everyone on your server can connect their own apps.".to_string()
             } else {
                 let owner = if o.owner.is_empty() { "the server's owner".to_string() } else { o.owner.clone() };
-                format!("Ask {owner} to add a Composio key to your Rivet Cloud server. Then you can connect apps such as Gmail and Slack here.")
+                format!("Ask {owner} to add a Composio key to your Burrow. Then you can connect apps such as Gmail and Slack here.")
             };
             ui.add(egui::Label::new(text).wrap());
             if !o.problem.is_empty() {
@@ -1352,7 +1352,7 @@ impl App {
                             }
                         });
                         let sub = if !o.sealing {
-                            "Your server can't keep keys, because RIVET_CLOUD_SECRET_KEY isn't set there.".to_string()
+                            "Your server can't keep keys, because BURROW_BUBBLE_SECRET_KEY isn't set there.".to_string()
                         } else if !o.key {
                             "Only you can see this. Nobody else on your server types a key.".to_string()
                         } else {

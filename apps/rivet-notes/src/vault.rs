@@ -381,7 +381,7 @@ pub fn rivet_memories() -> PathBuf {
     rivet_xdg::places::data_home().join("riveting/memory")
 }
 
-/// Where Notes keeps Rivet memories while the Rivets run on Rivet Cloud: synced with the server's.
+/// Where Notes keeps Rivet memories while the Rivets run on Burrow Bubble: synced with the server's.
 pub fn rivet_memories_synced() -> PathBuf {
     rivet_xdg::places::data_home().join("rivet-notes").join(RIVET_MEMORIES)
 }
@@ -396,12 +396,12 @@ pub fn is_local_rivet_memories(p: &Path) -> bool {
     same_folder(p, &rivet_memories())
 }
 
-/// Whether a vault is Notes' synced copy of the Rivet memories on Rivet Cloud.
+/// Whether a vault is Notes' synced copy of the Rivet memories on Burrow Bubble.
 pub fn is_synced_rivet_memories(p: &Path) -> bool {
     same_folder(p, &rivet_memories_synced())
 }
 
-/// Whether a vault is Rivet memories, on this computer or synced from Rivet Cloud.
+/// Whether a vault is Rivet memories, on this computer or synced from Burrow Bubble.
 pub fn is_rivet_memories(p: &Path) -> bool {
     is_local_rivet_memories(p) || is_synced_rivet_memories(p)
 }

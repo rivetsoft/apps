@@ -5,7 +5,7 @@ Calendar read the same files when they suggest an address.
 
 **Early alpha**, held back from release: build it from source. Syncing with a CardDAV server,
 Google or Microsoft is new and has only been tested against stand-in servers. Not there yet:
-Rivet Cloud address books, and the later history of being in touch.
+Burrow Bubble address books, and the later history of being in touch.
 [docs/contacts.md](../../docs/contacts.md) is the design and the plan.
 
 ![Rivet Contacts with a contact open](../../docs/screenshots/rivet-contacts-wide-light.png)

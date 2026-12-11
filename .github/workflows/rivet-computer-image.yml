@@ -5,13 +5,13 @@ name: Rivet computer image
 # runners, so a server never has to compile it. From main (a push or a manual run), and only while
 # the repository variable RIVET_COMPUTER_PUBLISH is 1, it is pushed to
 # ghcr.io/rivetsoft/rivet-computer as :<version> (crates/rivet-computer/image/version), :edge and
-# :sha-<short commit>; never :latest. Rivet Cloud pulls :<version>, and bootstrap.sh takes the
+# :sha-<short commit>; never :latest. Burrow Bubble pulls :<version>, and bootstrap.sh takes the
 # apps from it. Without the variable, and on pull requests that change the image, it is built and
 # checked, then dropped.
 #
 # Once a week it is built from main on a schedule too. Every build passes the week as REFRESH, so
 # the first build of a week fetches Debian's packages and the web browser again and not from the
-# cache, security fixes included, and publishes them under the same :<version>. Rivet Cloud
+# cache, security fixes included, and publishes them under the same :<version>. Burrow Bubble
 # fetches that tag again once a day and makes a sleeping computer again from the newer build.
 
 on:

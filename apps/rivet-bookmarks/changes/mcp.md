@@ -1,1 +1,1 @@
-- **Tools for AI assistants.** `rivet-bookmarks mcp` lets an assistant, such as a Rivet on its own computer, list your groups and the links in one, and add a link, with no window open. A group Rivet Cloud keeps from AI is left out.
+- **Tools for AI assistants.** `rivet-bookmarks mcp` lets an assistant, such as a Rivet on its own computer, list your groups and the links in one, and add a link, with no window open. A group Burrow Bubble keeps from AI is left out.

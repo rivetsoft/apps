@@ -116,7 +116,7 @@ SHARED = [
 ]
 
 # Names that are capitalized wherever they are, so they don't make a label Title Case.
-NAMES = set("""Rivet Riveting Cloud Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
+NAMES = set("""Rivet Riveting Cloud Burrow Bubble Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
 Vice Color Fetch Reader Cinema Greeter Manager Softcore Long Shot FTP SFTP FTPS Google Microsoft
 Outlook Gmail CalDAV CardDAV IMAP SMTP Wayland Linux GTK Qt KDE GNOME Hyprland Sway Niri PipeWire
 Firefox Chromium Chrome Markdown PDF PDFs AppImage Flatpak Docker Podman Incus Boat Composio Claude
@@ -140,7 +140,7 @@ class App:
         pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
         self.program = bins[0] if bins else (pkg.group(1) if pkg else dirname)
         # The window rules are for kind = "gui" in [package.metadata.rivet] (docs/cli.md); a tui,
-        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Rivet Cloud) is held to
+        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Burrow Bubble) is held to
         # the changelog and README rules only. Without the metadata, what it builds with decides.
         meta = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?kind\s*=\s*\"([a-z-]+)\"", cargo, re.M)
         self.kind = meta.group(1) if meta else None

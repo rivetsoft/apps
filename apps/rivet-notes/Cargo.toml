@@ -13,12 +13,12 @@ name = "rivet-notes"
 path = "src/main.rs"
 
 [dependencies]
-rivet-cloud-client = { path = "../../crates/rivet-cloud-client", features = ["ui"] }
+burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-merge = { path = "../../crates/rivet-merge" }
-# Markdown read for showing (the reading view, Peek), shared with Rivet Cloud.
+# Markdown read for showing (the reading view, Peek), shared with Burrow Bubble.
 rivet-md = { path = "../../crates/rivet-md" }
 rivet-team = { path = "../../crates/rivet-team", default-features = false }
 rivet-tools = { path = "../../crates/rivet-tools" }

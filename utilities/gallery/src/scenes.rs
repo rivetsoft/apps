@@ -239,7 +239,7 @@ pub fn preferences(page: Page, marks: bool) -> Draw {
             ("Appearance", &["preferences-desktop-appearance-symbolic"], "Colors, style and text size"),
             ("Views", &["view-grid-symbolic"], "Icons, list and columns"),
             ("Keyboard", &[], "Keys and what they do"),
-            ("Sync", &["view-refresh-symbolic"], "Rivet Cloud"),
+            ("Sync", &["view-refresh-symbolic"], "Burrow Bubble"),
             ("Advanced", &["rivet-sliders"], "Rarely changed"),
             ("About", &[], ""),
         ];

@@ -1,5 +1,5 @@
 //! The model chip under a Rivet's message field, and the picker it opens: the models of each
-//! provider that is installed (on this computer, or on Rivet Cloud while the Rivets run there),
+//! provider that is installed (on this computer, or on Burrow Bubble while the Rivets run there),
 //! under their provider's mark, with a search, favorites at the top and older models apart. The
 //! model under the pointer gets a card beside the list with what the person's sign-in says about
 //! their plan, a reasoning level for models that have one, and a favorite button. A pick is the
@@ -60,7 +60,7 @@ enum Act {
 const UV: Rect = Rect { min: Pos2::ZERO, max: Pos2 { x: 1.0, y: 1.0 } };
 
 impl App {
-    /// The providers the picker offers. On Rivet Cloud, those installed on the server; here,
+    /// The providers the picker offers. On Burrow Bubble, those installed on the server; here,
     /// those turned on and installed (any, before the first look).
     fn offered(&self) -> Vec<Protocol> {
         if self.settings.on_cloud {

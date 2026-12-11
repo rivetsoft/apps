@@ -1,15 +1,15 @@
-//! The Rivet Cloud page: whether this computer is paired and with whom, pairing and the
+//! The Burrow Bubble page: whether this computer is paired and with whom, pairing and the
 //! connection's actions, and for each installed app that syncs, its switches, its last sync and
-//! which of its things AI can read. Every switch goes through rivet-cloud-client, the same ones
+//! which of its things AI can read. Every switch goes through burrow-bubble-client, the same ones
 //! each app's Preferences turn, so the page never reads an app's own files.
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
+use burrow_bubble_client::apps::{self, App, Part};
+use burrow_bubble_client::ui::page::{self, Page};
+use burrow_bubble_client::{Server, ai, settings, status};
 use eframe::egui::{self, RichText};
-use rivet_cloud_client::apps::{self, App, Part};
-use rivet_cloud_client::ui::page::{self, Page};
-use rivet_cloud_client::{Server, ai, settings, status};
 use rivet_look::fonts;
 use rivet_look::theme::status as colors;
 
@@ -147,7 +147,7 @@ impl CloudPage {
                             }
                         });
                     };
-                    let app = page::App { id: "manager", why: "Rivet Cloud is a server you host yourself. Pair this computer with it to keep your apps the same on every device.", settings: None, status: None, ai: None };
+                    let app = page::App { id: "manager", why: "Burrow Bubble is a server you host yourself. Pair this computer with it to keep your apps the same on every device.", settings: None, status: None, ai: None };
                     let mut page = std::mem::take(&mut self.page);
                     page.show_with(ui, &section, &app, None, &mut |ui| {
                         if let Some(url) = &url {

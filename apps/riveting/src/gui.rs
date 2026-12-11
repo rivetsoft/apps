@@ -66,7 +66,7 @@ pub enum View {
     Memory,
     /// Every file attached in a conversation or made by a Rivet.
     Files,
-    /// Every Rivet's routines, and the webhooks while they run on Rivet Cloud.
+    /// Every Rivet's routines, and the webhooks while they run on Burrow Bubble.
     Routines,
 }
 
@@ -218,7 +218,7 @@ pub struct App {
     scroll_found: bool,
     /// Whether Podman or Docker is here, and which Rivets' computers are awake.
     pub(crate) computers: rivet_computer::Watch,
-    /// Rivet Cloud: the paired server, and the Rivets on it when they run there.
+    /// Burrow Bubble: the paired server, and the Rivets on it when they run there.
     pub(crate) cloud: crate::remote::Cloud,
     /// What the Rivets can reach outside Riveting, and the changes waiting to be allowed.
     pub(crate) integrations: crate::integrations_view::Integrations,
@@ -476,7 +476,7 @@ impl App {
         app.settings.desk.twelve = if checking { Some(true) } else { rivet_team::routines::local_twelve() };
         app.cloud_base();
         app.cloud_sync();
-        // Test hook: RIVET_RIVETING_CLOUD=here|server|offline|pair draws Rivet Cloud with a
+        // Test hook: RIVET_RIVETING_CLOUD=here|server|offline|pair draws Burrow Bubble with a
         // sample server: paired with the Rivets here, the Rivets on it (an engine signing in),
         // the server out of reach, or the pairing window open.
         if let Some(c) = hook("RIVET_RIVETING_CLOUD") {
@@ -1508,7 +1508,7 @@ pub(crate) struct Row {
     writing: bool,
     pub(crate) faces: Vec<Face>,
     dim: bool,
-    /// A room someone shares with this person, by its share: it opens through Rivet Cloud.
+    /// A room someone shares with this person, by its share: it opens through Burrow Bubble.
     pub(crate) share: Option<String>,
     /// A small tag after the name: Lead for a team's lead, Leads all for the Rivet leading every team.
     tag: Option<&'static str>,
@@ -1607,9 +1607,9 @@ impl App {
                     self.toggle_details(ui.ctx());
                 }
                 if let Some(s) = self.cloud_sync_status() {
-                    match rivet_cloud_client::ui::sync_status::show(ui, &s) {
-                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => self.cloud_sync(),
-                        Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => self.open_prefs(Page::Cloud),
+                    match burrow_bubble_client::ui::sync_status::show(ui, &s) {
+                        Some(burrow_bubble_client::ui::sync_status::Pressed::SyncNow) => self.cloud_sync(),
+                        Some(burrow_bubble_client::ui::sync_status::Pressed::Preferences) => self.open_prefs(Page::Cloud),
                         _ => {}
                     }
                 }
@@ -2919,7 +2919,7 @@ impl App {
     }
 
     /// Here, moves Rivets set to a model that's turned off to their provider's default, and
-    /// says so in their chats. On Rivet Cloud the server does it.
+    /// says so in their chats. On Burrow Bubble the server does it.
     fn fall_back(&mut self) {
         if self.settings.on_cloud || self.settings.providers.models_off.is_empty() {
             return;

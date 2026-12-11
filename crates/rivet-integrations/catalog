@@ -1,16 +1,16 @@
 # The integrations library: every integration Riveting offers, one section each. The window,
-# Rivet Cloud's web app and the tool server all read this one file (rivet_integrations::catalog).
+# Burrow Bubble's web app and the tool server all read this one file (rivet_integrations::catalog).
 #
 # auth    how the person gets in: api_key (a key in the secure form), oauth (sign in through an
 #         OAuth app; app= says whose), mcp_oauth (the MCP server's own sign-in), or none
 # engine  what runs its tools: mcp (an MCP server at address=), account (rivet-accounts), api
-#         (Riveting's request tool), activepieces (Activepieces on Rivet Cloud), onepassword
+#         (Riveting's request tool), activepieces (Activepieces on Burrow Bubble), onepassword
 #         (1Password through its op command, with a service account token as the key), composio
 #         (Composio's tool router on the person's own Composio account, with either kind of its keys as the key),
 #         local-mcp (an MCP server started as a command on the person's computer)
 # note    one sentence the person needs before adding it, shown under what it reaches
 # app     for oauth: the provider whose sign-in it uses, as rivet-accounts names it (google)
-# needs   cloud: shown, but only works with a Rivet Cloud server paired
+# needs   cloud: shown, but only works with a Burrow Bubble server paired
 # address empty means the person types one in. An mcp_oauth server must let Riveting register
 #         itself (RFC 7591): the ignored test in src/signin.rs checks each one online
 # color   the tile's color, behind its mark or first letters
@@ -40,7 +40,7 @@ color=#6d28d9
 [activepieces]
 name=Activepieces
 category=Many apps
-about=Hundreds of apps through Activepieces on your Rivet Cloud server, each one connected there.
+about=Hundreds of apps through Activepieces on your Burrow, each one connected there.
 auth=mcp_oauth
 engine=activepieces
 needs=cloud
@@ -229,15 +229,15 @@ key_help=Make a read token on Hugging Face, in Settings under Access Tokens.
 color=#ff9d00
 icon=huggingface
 
-[rivet-cloud]
-name=Your Rivet Cloud
+[burrow-bubble]
+name=Burrow Bubble
 category=Rivet
-about=Your notes on your own Rivet Cloud server.
+about=Your notes on your own Burrow Bubble server.
 auth=api_key
 engine=mcp
 needs=cloud
 key=Agent token
-key_help=Make one on your Rivet Cloud server's page, under AI agents, and tick what your Rivets may do.
+key_help=Make one on your Burrow's page, under AI agents, and tick what your Rivets may do.
 color=#d53f8c
 
 [mcp]

@@ -91,7 +91,7 @@ pub enum AppKind {
     Tui,
     /// A command in a terminal (rivetfetch, rivet).
     Cli,
-    /// A server, with no interface of its own on this computer (Rivet Cloud).
+    /// A server, with no interface of its own on this computer (Burrow Bubble).
     Server,
     /// The compositor the session runs (Softcore).
     Compositor,

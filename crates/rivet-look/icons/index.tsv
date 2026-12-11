@@ -337,7 +337,7 @@ account	accounts	Account	avatar-default	fine
 account-add	accounts	Add Account
 sign-in	accounts	Sign In
 sign-out	accounts	Sign Out		fine
-cloud	accounts	Rivet Cloud
+cloud	accounts	Burrow Bubble
 cloud-off	accounts	Offline
 cloud-sync	accounts	Syncing		dense,fine
 cloud-upload	accounts	Upload to the Cloud		fine

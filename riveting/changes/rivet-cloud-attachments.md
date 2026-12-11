@@ -1,2 +1,0 @@
-- Attachments go to Rivets on Rivet Cloud, from the same message field as on your computer, and files sent from your phone or another computer show in the chat.
-- A message with only an attachment reaches the Rivet.

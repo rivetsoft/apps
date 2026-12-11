@@ -5,7 +5,7 @@
 //! computer is made again for it. Both directions are lines of text, so they cross a provider
 //! that carries only text, as Boat's command call does.
 //!
-//! This is the same for whoever shows the terminal: Rivet Cloud runs it for a paired computer's
+//! This is the same for whoever shows the terminal: Burrow Bubble runs it for a paired computer's
 //! window, and passes the bytes on.
 
 use std::io::BufRead;

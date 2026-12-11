@@ -41,7 +41,7 @@ impl Page {
             Page::Providers => "Providers",
             Page::Profile => "Profile",
             Page::Appearance => "Appearance",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Integrations => "Integrations",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -55,7 +55,7 @@ impl Page {
             Page::Providers => "The AI services your Rivets answer through",
             Page::Profile => "How the window shows you, and what your Rivets call you",
             Page::Appearance => "The style, light or dark, and your messages' color",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Integrations => "What your Rivets can reach outside Riveting",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
@@ -255,7 +255,7 @@ impl App {
                                 return;
                             }
                             if service.is_some() && self.settings.on_cloud {
-                                hint(ui, "Your Rivets run on Rivet Cloud, so OpenCode's key and models are set in its web app, in Preferences.");
+                                hint(ui, "Your Rivets run on your Burrow, so OpenCode's key and models are set in its web app, in Preferences.");
                                 return;
                             }
                             ui.add_space(6.0);
@@ -290,7 +290,7 @@ impl App {
                                 });
                             }
                             // Each model with a switch: a model that's off is offered in no picker. On
-                            // Rivet Cloud the switches are the server's.
+                            // Burrow Bubble the switches are the server's.
                             let models: Vec<(&'static providers::Model, bool, Option<String>)> = if self.settings.on_cloud {
                                 let row = self.cloud.engines.iter().find(|e| e["id"] == providers::id(p));
                                 let listed = row.and_then(|e| e["models"].as_array()).cloned().unwrap_or_default();
@@ -317,7 +317,7 @@ impl App {
                                         }
                                     }
                                     if self.settings.on_cloud {
-                                        hint(ui, "Your Rivets run on Rivet Cloud, so these are the server's models.");
+                                        hint(ui, "Your Rivets run on Burrow Bubble, so these are the server's models.");
                                     }
                                 });
                             }
@@ -382,7 +382,7 @@ impl App {
                         ui.checkbox(&mut self.settings.late_notes, "Tell me when a card is late");
                         if self.settings.on_cloud {
                             ui.add_space(2.0);
-                            hint(ui, "Phones and browsers paired with Rivet Cloud have their own switch on its Devices page.");
+                            hint(ui, "Phones and browsers paired with Burrow Bubble have their own switch on its Devices page.");
                         }
                     });
                 }

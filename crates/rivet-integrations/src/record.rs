@@ -236,7 +236,7 @@ pub fn safe_id(id: &str) -> bool {
     (1..=32).contains(&id.len()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// An integration as Rivet Cloud takes and gives it. Never a key.
+/// An integration as Burrow Bubble takes and gives it. Never a key.
 pub fn to_json(i: &Integration) -> serde_json::Value {
     serde_json::json!({
         "id": i.id, "name": i.name, "entry": i.entry, "source": i.source, "address": i.address,

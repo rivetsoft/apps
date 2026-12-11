@@ -1,5 +1,5 @@
 //! Bookmarks with no interface: the file Rivet Bookmarks keeps, the start page drawn from it, and
-//! what syncing it with Rivet Cloud needs. Rivet Bookmarks' window, its start page server and Rivet
+//! what syncing it with Burrow Bubble needs. Rivet Bookmarks' window, its start page server and Rivet
 //! Cloud all read and write the one format through this crate.
 //!
 //! The bookmarks are ~/.local/share/rivet-bookmarks/bookmarks: a [Group] line starts a group,
@@ -82,7 +82,7 @@ pub struct Group {
     pub name: String,
     /// A character or two shown before the name (such as an emoji).
     pub icon: String,
-    /// Whether AI may read the group on Rivet Cloud: "yes", "no", or empty to follow the
+    /// Whether AI may read the group on Burrow Bubble: "yes", "no", or empty to follow the
     /// Bookmarks switch there. Only the server changes it; a computer keeps what it was told.
     pub ai: String,
     pub links: Vec<Link>,

@@ -1,12 +1,12 @@
 //! Routines that start when something happens in an app connected through Composio (an app
-//! event), while the Rivets run on a Rivet Cloud server whose owner turned app events on. The
+//! event), while the Rivets run on a Burrow Bubble server whose owner turned app events on. The
 //! server makes each one's trigger at Composio with the owner's project key, which the window
 //! never holds or asks for: the window reads what the routines list says (`events`, and
 //! `app_events`: whether they're on and whether this device may make one), the person's connected
 //! apps from the server's Composio overview and an app's kinds of event, and sends what the
 //! editor made. A server from before app events sends neither, and the window stays as it was.
 
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use rivet_integrations::Integration;
 use rivet_integrations::composio::{self, triggers::Field, triggers::FieldKind};
 use rivet_team::routines::Run;
@@ -193,7 +193,7 @@ pub(crate) fn read_kinds(server: &Server, app: &str) -> Result<Vec<Kind>, String
 /// The person's apps connected through the server's Composio with an account, which are the
 /// ones that can have app events.
 pub(crate) fn read_apps(server: &Server) -> Result<Vec<Integration>, String> {
-    let o = crate::integrations_view::composio_view::server::read_overview(server)?.ok_or("Your Rivet Cloud server has no apps through Composio.")?;
+    let o = crate::integrations_view::composio_view::server::read_overview(server)?.ok_or("Your Burrow has no apps through Composio.")?;
     Ok(o.apps.into_iter().filter(|a| a.source == composio::APP_SOURCE && !a.account.is_empty()).collect())
 }
 
@@ -315,7 +315,7 @@ pub(crate) mod tests {
         ] })
     }
 
-    /// The Rivet Cloud API for routines and app events as far as the window uses it, in memory:
+    /// The Burrow Bubble API for routines and app events as far as the window uses it, in memory:
     /// what apps#328's server answers, with one connected app, Gmail. \`events\` false answers as a
     /// server from before app events; \`make\` false as a phone's pairing would be told.
     struct StandIn {

@@ -3,7 +3,7 @@
 //! with what the card holds and its history; and New Card, changes, moves and Delete, which are
 //! the person's own hand on the board.
 //!
-//! On the person's own desk every change is made here. While the Rivets run on Rivet Cloud the
+//! On the person's own desk every change is made here. While the Rivets run on Burrow Bubble the
 //! board is the server's: a change goes to it (`crate::cloud_board`), and only what the server
 //! says this computer may do is drawn, which on a server from before the board's API is
 //! nothing that changes a card. An answer to a Needs you card is sent as any message is.
@@ -649,7 +649,7 @@ impl App {
     }
 
     /// Gives a card to another Rivet, who is told in its chat: by this computer's team on the
-    /// person's own desk, by the server on Rivet Cloud.
+    /// person's own desk, by the server on Burrow Bubble.
     fn give_card(&mut self, before: Task, to: &str) {
         if !self.cards_reachable() {
             return;
@@ -941,7 +941,7 @@ impl App {
         if submit && self.cards_reachable() {
             let now = self.settings.desk.time();
             let due = read_due(&d.due, &now).map(|due| d.edit.due = due);
-            // On Rivet Cloud the server makes the card and tells its Rivet; what was typed comes
+            // On Burrow Bubble the server makes the card and tells its Rivet; what was typed comes
             // back here with why if it can't.
             if due.is_ok() && self.settings.on_cloud {
                 d.error.clear();

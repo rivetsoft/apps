@@ -46,7 +46,7 @@ mod team_view;
 mod terminal;
 mod usage;
 
-// Riveting's core is the rivet-team crate, which Rivet Cloud's server runs too. Its modules are
+// Riveting's core is the rivet-team crate, which Burrow Bubble's server runs too. Its modules are
 // used here under their own names.
 use rivet_team::{desk, memory, providers, talk, team};
 
@@ -68,8 +68,8 @@ Usage:
                                     hand-offs (6 at most, and by default). --reasoning also
                                     prints what each Rivet thought first. Only what the
                                     Rivets add to their memory is saved. --server sends it
-                                    to Rivets on a Rivet Cloud server instead, with the
-                                    device token in RIVET_CLOUD_TOKEN; there the server
+                                    to Rivets on a Burrow Bubble server instead, with the
+                                    device token in BURROW_BUBBLE_TOKEN; there the server
                                     saves the conversation, and --model and --hops are
                                     the server's.
   riveting computer-mcp RIVET SETTINGS

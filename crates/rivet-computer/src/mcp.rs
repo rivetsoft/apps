@@ -77,7 +77,7 @@ pub const SEND: &str = "send_file";
 /// The most files a Rivet sends with one reply.
 pub const SEND_FILES: usize = 10;
 /// The biggest file a Rivet sends where nothing else says, in bytes: what a person can attach
-/// to a message on a Rivet Cloud server whose owner set no size.
+/// to a message on a Burrow Bubble server whose owner set no size.
 pub const SEND_MAX: u64 = 25_000_000;
 /// What send_file's path is for a fresh picture of the screen.
 const SEND_SCREEN: &str = "screen";

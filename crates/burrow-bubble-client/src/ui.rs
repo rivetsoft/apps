@@ -1,0 +1,115 @@
+//! What an app shows of Burrow Bubble, drawn the same in every app: the Burrow Bubble page of its
+//! Preferences (`page`), the pairing form, the sync status icon and the AI access switches.
+
+pub mod ai;
+pub mod page;
+pub mod sync_status;
+
+use crate::Server;
+use egui::RichText;
+use std::sync::mpsc::{Receiver, channel};
+
+pub mod address;
+
+/// Pairing this computer, for the page (`page::Page`): the form while it isn't paired, and once
+/// it is, what Change Address…, Forget This Server… and Pair a Device… keep.
+#[derive(Default)]
+pub struct Pairing {
+    /// The paired server's address: None while looking (it's in the keyring), Some(None) when
+    /// this computer isn't paired.
+    server: Option<Option<String>>,
+    looking: Option<Receiver<Option<String>>>,
+    pair_url: String,
+    pair_code: String,
+    pair_name: String,
+    pairing: Option<Receiver<Result<String, String>>>,
+    error: Option<String>,
+    /// For screenshots: no threads.
+    sample: bool,
+    address: address::Address,
+    pair_device: address::PairCode,
+}
+
+impl Pairing {
+    pub fn new() -> Pairing {
+        Pairing { pair_name: std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default(), ..Pairing::default() }
+    }
+
+    /// For screenshots: paired with cloud.example.org, or not paired.
+    pub fn sample(paired: bool) -> Pairing {
+        Pairing { server: Some(paired.then(|| "https://cloud.example.org".to_string())), pair_name: "Latitude".into(), sample: true, address: address::Address::sample().unwrap_or_default(), pair_device: address::PairCode::sample().unwrap_or_default(), ..Pairing::default() }
+    }
+
+    /// The paired server's address as last looked at: None while looking or not paired.
+    pub fn server(&self) -> Option<&str> {
+        self.server.as_ref()?.as_deref()
+    }
+
+    /// Whether it has looked yet.
+    pub fn looked(&self) -> bool {
+        self.server.is_some()
+    }
+
+    /// The form that pairs this computer, with the hint under it saying where a code comes from.
+    fn form(&mut self, ui: &mut egui::Ui, id: &str, hint: &str) {
+        let weak = ui.visuals().weak_text_color();
+        let pairing = self.pairing.is_some();
+        ui.add_enabled_ui(!pairing, |ui| {
+            egui::Grid::new(("cloud-pair", id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                ui.label("Server");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0)).accessible_name("Server");
+                ui.end_row();
+                ui.label("Pairing code");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0)).accessible_name("Pairing code");
+                ui.end_row();
+                ui.label("This computer");
+                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0)).accessible_name("This computer");
+                ui.end_row();
+            });
+        });
+        ui.add(egui::Label::new(RichText::new(hint).small().color(weak)).wrap());
+        let ready = [&self.pair_url, &self.pair_code, &self.pair_name].iter().all(|s| !s.trim().is_empty());
+        if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() && !self.sample {
+            let (u, c, n) = (self.pair_url.clone(), self.pair_code.clone(), self.pair_name.clone());
+            let (tx, rx) = channel();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Server::pair(&u, &c, &n).map(|s| s.url));
+                ctx.request_repaint();
+            });
+            self.pairing = Some(rx);
+        }
+    }
+
+    /// Looks for the paired server on a thread, and takes a pairing's result.
+    fn look(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.pairing
+            && let Ok(r) = rx.try_recv()
+        {
+            self.pairing = None;
+            match r {
+                Ok(url) => {
+                    self.server = Some(Some(url));
+                    self.pair_code.clear();
+                    self.error = None;
+                }
+                Err(e) => self.error = Some(e),
+            }
+        }
+        if let Some(rx) = &self.looking
+            && let Ok(s) = rx.try_recv()
+        {
+            self.server = Some(s);
+            self.looking = None;
+        }
+        if self.server.is_none() && self.looking.is_none() {
+            let (tx, rx) = channel();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(Server::saved().map(|s| s.url));
+                ctx.request_repaint();
+            });
+            self.looking = Some(rx);
+        }
+    }
+}

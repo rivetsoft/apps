@@ -116,7 +116,7 @@ pub struct NotesApp {
     prefs_win: windows::WinState,
     prefs_page: prefs::Page,
     about_open: bool,
-    /// Share by link, for a note in a vault that syncs with Rivet Cloud.
+    /// Share by link, for a note in a vault that syncs with Burrow Bubble.
     share: Option<share::SharePanel>,
     shot: Option<rivet_kit::Shot>,
     /// The menus on a panel (Rivet Shell's app menu), when one shows them.
@@ -170,7 +170,7 @@ pub struct NotesApp {
     crash: Option<Box<rivet_look::crash::Notice>>,
     /// Riveting's memory folder, while Notes asks whether to add it as a vault.
     memories_offer: Option<PathBuf>,
-    /// Rivet Cloud: pairing, and syncing the vaults whose switch is on.
+    /// Burrow Bubble: pairing, and syncing the vaults whose switch is on.
     pub(crate) cloud: crate::cloud::Ui,
     /// The vault's conflict copies, found on each scan.
     conflicts: Vec<crate::conflicts::Conflict>,
@@ -507,7 +507,7 @@ impl NotesApp {
     }
 
     /// Rivet memories follows the Rivets: Riveting's folder while they run on this computer, the
-    /// server's, synced into Notes' own folder, while they run on Rivet Cloud. A computer that
+    /// server's, synced into Notes' own folder, while they run on Burrow Bubble. A computer that
     /// isn't paired keeps Riveting's folder.
     fn follow_memories(&mut self, ctx: &egui::Context) {
         if self.shot.is_some() {
@@ -530,11 +530,11 @@ impl NotesApp {
                 return;
             }
             self.cloud.kick();
-            (Some(vault::rivet_memories_synced()), "Your Rivets run on Rivet Cloud now, so Rivet memories shows their memories from there.")
+            (Some(vault::rivet_memories_synced()), "Your Rivets run on Burrow Bubble now, so Rivet memories shows their memories from there.")
         } else {
             let _ = crate::cloud::turn_off(&was);
             let here = vault::rivet_memories();
-            if here.is_dir() { (Some(here), "Your Rivets run on this computer again, so Rivet memories shows their memories here.") } else { (None, "Your Rivets no longer run on Rivet Cloud, so Rivet memories stopped syncing. Its notes stay on this computer.") }
+            if here.is_dir() { (Some(here), "Your Rivets run on this computer again, so Rivet memories shows their memories here.") } else { (None, "Your Rivets no longer run on Burrow Bubble, so Rivet memories stopped syncing. Its notes stay on this computer.") }
         };
         self.note_msg = Some((said.into(), false));
         let Some(now) = now else {

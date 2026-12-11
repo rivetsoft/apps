@@ -1,4 +1,4 @@
-//! Composio's apps for Rivets on a Rivet Cloud server, through the server's API
+//! Composio's apps for Rivets on a Burrow Bubble server, through the server's API
 //! (`/api/v1/composio`) as this paired computer. The server holds the owner's project key and
 //! each person's Composio user, so the window never holds a key: it reads the library, an app's
 //! page and its tools, starts a connect, changes who can use an app and its switches, and
@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use rivet_integrations::composio::{self, Account, Library, SignIn, Status, Tool, Toolkit};
 use rivet_integrations::{Changes, Integration, Who};
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ const CONNECT_WAIT: Duration = Duration::from_secs(10 * 60);
 pub(crate) struct Overview {
     /// The server has a project key that opens.
     pub key: bool,
-    /// The server can keep a key (it has RIVET_CLOUD_SECRET_KEY).
+    /// The server can keep a key (it has BURROW_BUBBLE_SECRET_KEY).
     pub sealing: bool,
     pub problem: String,
     /// The server's owner, by name, for asking them to add a key.
@@ -210,7 +210,7 @@ pub(crate) fn read_overview(server: &Server) -> Result<Option<Overview>, String>
     match server.send("GET", "/api/v1/composio", None)? {
         (200, v) if v.get("key").is_some() => Ok(Some(overview(&v))),
         (404 | 405, _) => Ok(None),
-        (200, _) => Err("Your Rivet Cloud server sent an answer Riveting can't read.".into()),
+        (200, _) => Err("Your Burrow sent an answer Riveting can't read.".into()),
         (s, v) => Err(v["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("The server answered {s}."))),
     }
 }
@@ -255,7 +255,7 @@ pub(super) fn connect(server: &Server, slug: &str, name: &str, cancel: &AtomicBo
     if let Some(i) = app(&v["added"]) {
         return Ok((i, None));
     }
-    let url = v["url"].as_str().filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or("Your Rivet Cloud server sent no link for Composio's page.")?;
+    let url = v["url"].as_str().filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or("Your Burrow sent no link for Composio's page.")?;
     open(url);
     let start = std::time::Instant::now();
     loop {
@@ -379,19 +379,19 @@ mod tests {
         assert_eq!(changes(&chosen, &more), vec![json!({ "tool": "B", "on": true })]);
     }
 
-    /// Run by hand against a scratch server, as the test in `remote` is: RIVET_CLOUD_E2E_URL and
-    /// RIVET_CLOUD_E2E_TOKEN (a paired computer's token), on a server with a Composio key.
-    /// RIVET_CLOUD_E2E_COMPOSIO_APP names the app (gmail by default; an app that needs no account,
+    /// Run by hand against a scratch server, as the test in `remote` is: BURROW_BUBBLE_E2E_URL and
+    /// BURROW_BUBBLE_E2E_TOKEN (a paired computer's token), on a server with a Composio key.
+    /// BURROW_BUBBLE_E2E_COMPOSIO_APP names the app (gmail by default; an app that needs no account,
     /// such as hackernews, against Composio itself). With a stand-in for Composio,
-    /// RIVET_CLOUD_E2E_COMPOSIO_FINISH is its address, and opening the link there finishes the
+    /// BURROW_BUBBLE_E2E_COMPOSIO_FINISH is its address, and opening the link there finishes the
     /// connect as a browser would. Drives the window's own requests: the overview, the library,
     /// the app's page, Connect, its tools, a switch changed, who can use it, and Disconnect.
     #[test]
     #[ignore]
     fn an_app_is_connected_changed_and_disconnected_through_a_live_server() {
-        let server = Server::with_token(&std::env::var("RIVET_CLOUD_E2E_URL").unwrap(), &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
-        let slug = std::env::var("RIVET_CLOUD_E2E_COMPOSIO_APP").unwrap_or_else(|_| "gmail".into());
-        let finish = std::env::var("RIVET_CLOUD_E2E_COMPOSIO_FINISH").ok();
+        let server = Server::with_token(&std::env::var("BURROW_BUBBLE_E2E_URL").unwrap(), &std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap()).unwrap();
+        let slug = std::env::var("BURROW_BUBBLE_E2E_COMPOSIO_APP").unwrap_or_else(|_| "gmail".into());
+        let finish = std::env::var("BURROW_BUBBLE_E2E_COMPOSIO_FINISH").ok();
         let o = read_overview(&server).unwrap().expect("the server has Composio's API");
         assert!(o.key && o.can_change, "a paired computer on a server with a key: {o:?}");
         assert!(o.apps.iter().all(|a| a.entry != slug), "{slug} is connected already");

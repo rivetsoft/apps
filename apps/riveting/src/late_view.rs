@@ -5,7 +5,7 @@
 //!
 //! On the person's own desk the window notices: each frame tells about the cards that turned
 //! late ([`rivet_team::late`]), marks them told and saves, and a frame is asked for when the
-//! next one will. While the Rivets run on Rivet Cloud the server notices, and its board event
+//! next one will. While the Rivets run on Burrow Bubble the server notices, and its board event
 //! carries the mark; the window notifies for a card whose mark the event brought, so one card is
 //! never told twice. Someone a room is shared with is told nothing, and sees only the mark on a
 //! card's face.
@@ -38,7 +38,7 @@ pub(crate) fn newly_told(before: &[Task], after: &[Task]) -> Vec<String> {
     after.iter().filter(|t| t.told.is_some() && t.told == t.due && !before.iter().any(|b| b.id == t.id && b.told == t.told)).map(|t| t.id.clone()).collect()
 }
 
-/// A new line from Rivet Cloud that is a one-off's run starting ("Reminder: NAME"), which the
+/// A new line from Burrow Bubble that is a one-off's run starting ("Reminder: NAME"), which the
 /// window tells about as it does a one-off run here: its Rivet's id and the notification. The
 /// line saying a reminder was set opens the same routine, and is no news.
 pub(crate) fn due_heard(book: &rivet_team::routines::Book, desk: &rivet_team::desk::Desk, line: &rivet_team::desk::Line) -> Option<(String, (String, String))> {
@@ -90,7 +90,7 @@ impl App {
         }
     }
 
-    /// A board event from Rivet Cloud changed the window's copy from `before`: the cards the
+    /// A board event from Burrow Bubble changed the window's copy from `before`: the cards the
     /// server just told about are told here too.
     pub(crate) fn late_heard(&mut self, before: &[Task]) {
         let told = newly_told(before, &self.settings.desk.tasks);

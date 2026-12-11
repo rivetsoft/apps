@@ -39,7 +39,7 @@ flowchart LR
 
 ### The audit (December 2026)
 
-| | Notes, Files, Calendar, Edit, Bookmarks | rivetctl | computer-mcp | Rivet Cloud `/mcp` |
+| | Notes, Files, Calendar, Edit, Bookmarks | rivetctl | computer-mcp | Burrow Bubble `/mcp` |
 | --- | --- | --- | --- | --- |
 | Protocol code | The same `handle`/`serve_on` copied into each app, with the same versions list and error codes | Another copy, formatted differently | Its own loop: bad lines skipped, not answered | Its own, over HTTP with OAuth |
 | Tool names | Short (`search`, `move`, `save`) | Short (`list_apps`) | Prefixed the apps' names itself (`notes_search`) | Its own (Notes first) |
@@ -174,7 +174,7 @@ args = ["mcp"]
 
 One app on its own works too (`claude mcp add notes -- rivet-notes mcp`), with the same names and the same switches.
 
-### Rivet Cloud's `/mcp`
+### Burrow Bubble's `/mcp`
 
 It speaks MCP over HTTP, with its own OAuth sign-in and rights per agent, so it doesn't share the stdio server. Sharing `rivet_tools`' message handling with it is a follow-up. That needs a public `server::handle` that answers one message (with `server::NoAsker`), plus a `Provider` built for each request from the agent's rights.
 
@@ -218,7 +218,7 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 `riveting_list_rivets` [reads], `riveting_read_chat` [reads], `riveting_send_message` [destroys: it starts a Rivet's turn, which spends], `riveting_list_board` [reads], `riveting_add_task` [changes].
 
-**Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivetctl: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Rivet Cloud, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivetctl into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
+**Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivetctl: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Burrow Bubble, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivetctl into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
 
 ### Terminal
 

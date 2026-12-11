@@ -1,7 +1,7 @@
 //! A Rivet changing a Rivet's name, title or face. A change the person hasn't let it make on its
 //! own waits as a card at the end of the chat or room it was asked in, showing the Rivet before
 //! and after; only Apply Change makes it. A change it may make on its own, and one the person
-//! applied, is a line in the conversation with Undo. On Rivet Cloud the server keeps the cards
+//! applied, is a line in the conversation with Undo. On Burrow Bubble the server keeps the cards
 //! and makes the changes, so every device shows the same ones.
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
@@ -93,7 +93,7 @@ impl App {
             .role(Role::Group, format!("{label}: {}, {}", look.name, look.title));
     }
 
-    /// The person's answer to a change card. On Rivet Cloud the server makes the change, and the
+    /// The person's answer to a change card. On Burrow Bubble the server makes the change, and the
     /// window hears it back.
     pub(crate) fn answer_change(&mut self, id: &str, apply: bool) {
         if self.checking {
@@ -101,7 +101,7 @@ impl App {
         }
         if self.settings.on_cloud {
             if self.cloud.online != Some(true) {
-                self.note = Some("Rivet Cloud can't be reached, so the change wasn't answered. Try again once it's back.".into());
+                self.note = Some("Burrow Bubble can't be reached, so the change wasn't answered. Try again once it's back.".into());
                 return;
             }
             self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/changes/{id}"), Some(json!({ "apply": apply })));
@@ -120,7 +120,7 @@ impl App {
         }
         if self.settings.on_cloud {
             if self.cloud.online != Some(true) {
-                self.note = Some("Rivet Cloud can't be reached, so the change stays until it's back.".into());
+                self.note = Some("Burrow Bubble can't be reached, so the change stays until it's back.".into());
                 return;
             }
             self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/changes/{id}/undo"), None);

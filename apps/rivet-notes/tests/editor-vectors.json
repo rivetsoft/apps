@@ -1,5 +1,5 @@
 {
- "about": "What Rivet Notes' editor commands write, for Rivet Notes (src/vectors.rs) and for Rivet Cloud's web editor (src/app/md.js, checked in src/app.rs). ▮ marks the cursor, or the two ends of a selection. A change to a command changes its lines here, and both editors follow.",
+ "about": "What Rivet Notes' editor commands write, for Rivet Notes (src/vectors.rs) and for Burrow Bubble's web editor (src/app/md.js, checked in src/app.rs). ▮ marks the cursor, or the two ends of a selection. A change to a command changes its lines here, and both editors follow.",
  "items": [
   ["H1","Heading 1","H1","Big section heading"],
   ["H2","Heading 2","H2","Medium heading"],

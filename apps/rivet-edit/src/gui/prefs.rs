@@ -1,5 +1,5 @@
 //! Preferences, on the shared layout like Rivet Shell's Settings: a sidebar of pages (Appearance,
-//! Editor, Window, Rivet Cloud, Keyboard, About) beside the chosen page's settings in titled cards.
+//! Editor, Window, Burrow Bubble, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
 use rivet_look::theme::r_xs;
@@ -26,7 +26,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Editor => "Editor",
             Page::Window => "Window",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -38,7 +38,7 @@ impl Page {
             Page::Appearance => "Light or dark, the accent, text size and icons",
             Page::Editor => "How code looks, and how typing and indenting work",
             Page::Window => "What the window shows, and your recent folders",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
@@ -49,7 +49,7 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic", "preferences-desktop-theme"],
             Page::Editor => &["accessories-text-editor-symbolic", "text-editor-symbolic", "document-edit-symbolic", "text-x-generic-symbolic"],
             Page::Window => &["preferences-system-windows-symbolic", "view-dual-symbolic", "window-new-symbolic", "view-grid-symbolic"],
-            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -284,8 +284,8 @@ impl EditApp {
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());
-                    let app = rivet_cloud_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Rivet Cloud server to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status, ai: None };
-                    if self.cloud.show(ui, &section, &app, None) == Some(rivet_cloud_client::ui::page::Did::Sync)
+                    let app = burrow_bubble_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Burrow to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status, ai: None };
+                    if self.cloud.show(ui, &section, &app, None) == Some(burrow_bubble_client::ui::page::Did::Sync)
                         && let Some(s) = &self.sync
                     {
                         s.kick();

@@ -1,4 +1,4 @@
-//! The words, colors and view names Rivet Calendar and Rivet Cloud's web Calendar share.
+//! The words, colors and view names Rivet Calendar and Burrow Bubble's web Calendar share.
 //! The web page asks the server for this, so it doesn't keep a second copy.
 
 /// Calendar colors, in the order a new calendar takes the next one.

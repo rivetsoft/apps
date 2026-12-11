@@ -110,9 +110,9 @@ def create(args):
 
     # Rivet Manager's catalog: known, and held like the app.
     cat = read(CATALOG)
-    m = re.search(r'\n        Entry \{\n            held: true,\n            \.\.entry\(\n                "cloud",', cat)
+    m = re.search(r'\n        Entry \{\n            held: true,\n            \.\.entry\(\n                "burrow-bubble",', cat)
     if not m:
-        fail("couldn't find Rivet Cloud's entry in crates/rivet-install/src/catalog.rs to put the app before")
+        fail("couldn't find Burrow Bubble's entry in crates/rivet-install/src/catalog.rs to put the app before")
     blurb = n["line"].replace('"', '\\"')
     entry = (
         "\n        Entry {\n            held: true,\n            ..entry(\n"

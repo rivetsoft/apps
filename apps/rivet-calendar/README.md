@@ -32,12 +32,12 @@ calendar in Rivet Shell.
 - **On the panel.** Turn on the Calendar plugin in Rivet Shell's Settings, Plugins: days with
   events get a dot in the panel's calendar, and the chosen day's events are listed under it.
   Click one to open it here.
-- **Rivet Cloud.** A Rivet Cloud server's calendars sync like any account's, signed in as this
-  computer. Preferences, Rivet Cloud pairs the computer, adds the calendars, turns their sync
+- **Burrow Bubble.** A Burrow Bubble server's calendars sync like any account's, signed in as this
+  computer. Preferences, Burrow Bubble pairs the computer, adds the calendars, turns their sync
   on or off and chooses which calendars AI can read.
 - **The menu and Preferences.** The toolbar's menu button adds calendars, subscriptions and
   accounts (as + beside Calendars does), switches views and opens Preferences: General,
-  Accounts, Rivet Cloud and Keyboard. The view button at the right of the toolbar switches
+  Accounts, Burrow Bubble and Keyboard. The view button at the right of the toolbar switches
   views too, and the foot of the sidebar says when your accounts last synced.
 - **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+,
   for Preferences, Esc to close a window.

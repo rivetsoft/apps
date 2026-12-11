@@ -1,4 +1,4 @@
-//! Riveting with no window. The Riveting window and Rivet Cloud's server run the same code:
+//! Riveting with no window. The Riveting window and Burrow Bubble's server run the same code:
 //! the Rivets and their conversations (`desk`), how the room routes a message and hands work on
 //! (`team`), one engine per Rivet on its own thread (`talk`), the board's cards (`board`, what a card holds in `card`, the person's own changes to them in `cards`, and late ones in `late`), each
 //! Rivet's and each room's memory (`memory`), the providers a Rivet answers through and the

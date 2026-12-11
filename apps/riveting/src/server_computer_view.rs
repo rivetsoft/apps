@@ -1,4 +1,4 @@
-//! The Computer section of a Rivet's page while the Rivets run on Rivet Cloud: the Rivet's
+//! The Computer section of a Rivet's page while the Rivets run on Burrow Bubble: the Rivet's
 //! computer is the server's (beside it, in the owner's Incus or at Boat), so this shows what the
 //! server says about it and sends each change there. The server keeps a size within its limits.
 
@@ -18,7 +18,7 @@ fn place(wher: &str) -> &'static str {
     match wher {
         "boat" => "at Boat",
         "incus" => "in the server's Incus",
-        _ => "on your Rivet Cloud server",
+        _ => "on your Burrow",
     }
 }
 

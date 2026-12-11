@@ -12,7 +12,7 @@
 //! way back never makes a second computer the person pays for.
 //!
 //! Boat stops a computer on its own after [Boat::ttl] (set here, and set again on each wake and
-//! while it's used), as a backstop for a server that stopped: Rivet Cloud stops idle ones itself.
+//! while it's used), as a backstop for a server that stopped: Burrow Bubble stops idle ones itself.
 //! A stopped computer's disk is kept by Boat for at least 14 days; one that Boat removed
 //! answers a resume with `409 snapshot_data_expired`, and is then made again from scratch.
 //!
@@ -62,12 +62,12 @@ const INPUT_MAX: usize = 5_000_000;
 const COMMAND_MAX: u64 = 600;
 /// How often a computer that's used has its auto-stop moved back.
 const EXTEND_EVERY: Duration = Duration::from_secs(30 * 60);
-const UNREACHABLE: &str = "Rivet Cloud couldn't reach Boat";
+const UNREACHABLE: &str = "Burrow Bubble couldn't reach Boat";
 /// Boat refused the key itself, as a sentence for whoever reads a Rivet's tool result.
 pub const KEY_REFUSED: &str = "Boat didn't accept this server's key. The owner can replace it in Preferences, under Computers.";
 /// The key's lifetime ran out.
 pub const KEY_EXPIRED: &str = "This server's Boat key has expired. The owner can make a new one and replace it in Preferences, under Computers.";
-const OPEN: &str = "Boat made a computer that's open to incoming connections, so Rivet Cloud removed it again. The owner can make a Boat key with the network.write action, as Preferences says under Computers.";
+const OPEN: &str = "Boat made a computer that's open to incoming connections, so Burrow Bubble removed it again. The owner can make a Boat key with the network.write action, as Preferences says under Computers.";
 const STOPPED: &str = "The computer stopped before the command ran. Try again.";
 const NO_CURL: &str = "Reaching Boat needs curl, which isn't installed on this server.";
 /// How long one of a followed program's short commands may take in the computer, in seconds.

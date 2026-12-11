@@ -1,5 +1,5 @@
 //! The files in a server Rivet's computer, in the Files view: its home folder, a folder at a
-//! time, as Rivet Cloud lists it. A file opens in the desktop's app for it or is saved as a copy,
+//! time, as Burrow Bubble lists it. A file opens in the desktop's app for it or is saved as a copy,
 //! and a computer the server lets write can add one to the folder shown. Every request runs on a
 //! thread of its own.
 //!
@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use burrow_bubble_client::Server;
 use eframe::egui::{self, RichText};
-use rivet_cloud_client::Server;
 use rivet_look::theme::r_md;
 use serde_json::Value;
 

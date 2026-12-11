@@ -32,7 +32,7 @@ impl Page {
             Page::Sidebar => "Sidebar",
             Page::Vaults => "Vaults",
             Page::Modules => "Modules",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -46,7 +46,7 @@ impl Page {
             Page::Sidebar => "How folders and tags share the sidebar",
             Page::Vaults => "Your vaults, and vaults shared with you",
             Page::Modules => "Super todos and daily notes",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
@@ -73,7 +73,7 @@ impl Page {
             Page::Sidebar => &["sidebar-show-symbolic", "view-sidebar-symbolic"],
             Page::Vaults => &["folder-symbolic", "folder-documents-symbolic"],
             Page::Modules => &["view-grid-symbolic", "application-x-addon-symbolic"],
-            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic", "edit-find-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -128,12 +128,12 @@ impl NotesApp {
         let memories_on_server = self.shot.is_none() && self.cloud.rivets_on_server(ctx).is_some_and(|(on, _)| on);
         let can_add_memories = !self.s.vaults.iter().any(|v| crate::vault::is_rivet_memories(v)) && (memories_on_server || crate::vault::rivet_memories().is_dir() || (self.shot.is_some() && std::env::var_os("RIVET_NOTES_MEMORIES").is_some()));
         let mut add_memories = false;
-        // The open vault's sync, for the Rivet Cloud page's status line.
+        // The open vault's sync, for the Burrow Bubble page's status line.
         let cloud_status = self.vault.clone().filter(|_| page_now == Page::Cloud).and_then(|v| {
             let (conflicts, obvious) = self.conflict_rows();
             self.cloud.sync_status(&v, &self.s.vaults, conflicts, obvious)
         });
-        // Rivet Cloud's part of Preferences: what it shows, and what was chosen there.
+        // Burrow Bubble's part of Preferences: what it shows, and what was chosen there.
         let mut cloud = std::mem::take(&mut self.cloud);
         cloud.refresh(&self.s.vaults, ctx);
         let mut toggle: Option<(PathBuf, bool)> = None;
@@ -349,7 +349,7 @@ impl NotesApp {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new(name).strong());
                                         if cloud.hidden(p) {
-                                            rivet_cloud_client::ui::ai::hidden_tag(ui);
+                                            burrow_bubble_client::ui::ai::hidden_tag(ui);
                                         }
                                     });
                                     ui.label(egui::RichText::new(p.display().to_string()).small().color(weak));
@@ -417,10 +417,10 @@ impl NotesApp {
                     let vaults = self.s.vaults.clone();
                     // The vaults AI access lists: those that sync and are this person's own.
                     let items: Vec<(String, String)> = vaults.iter().filter(|p| cloud.syncs(p) && cloud.share_line(p).is_none()).map(|p| (crate::vault::vault_name(p), cloud.vault_id(p))).collect();
-                    let ai = vaults.iter().any(|p| cloud.syncs(p)).then_some(rivet_cloud_client::ui::page::Ai { shared: &cloud.ai, app: "notes", items: &items });
-                    let app = rivet_cloud_client::ui::page::App {
+                    let ai = vaults.iter().any(|p| cloud.syncs(p)).then_some(burrow_bubble_client::ui::page::Ai { shared: &cloud.ai, app: "notes", items: &items });
+                    let app = burrow_bubble_client::ui::page::App {
                         id: "rivet-notes",
-                        why: "Pair this computer with your Rivet Cloud server to keep your vaults the same on every device.",
+                        why: "Pair this computer with your Burrow to keep your vaults the same on every device.",
                         settings: Some("Keeps Notes' look, fonts and editor choices the same on every paired computer."),
                         status: cloud_status.clone(),
                         ai,
@@ -491,13 +491,13 @@ impl NotesApp {
         }
         let live = self.shot.is_none();
         match cloud_did {
-            Some(rivet_cloud_client::ui::page::Did::Sync) => {
+            Some(burrow_bubble_client::ui::page::Did::Sync) => {
                 self.cloud.kick();
                 if let Some(s) = &self.cloud.settings {
                     s.kick();
                 }
             }
-            Some(rivet_cloud_client::ui::page::Did::Connection) => self.cloud.connection_changed(),
+            Some(burrow_bubble_client::ui::page::Did::Connection) => self.cloud.connection_changed(),
             None => {}
         }
         if let Some((p, on)) = toggle
@@ -508,7 +508,7 @@ impl NotesApp {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let ctx = ctx.clone();
                 std::thread::spawn(move || {
-                    let r = rivet_cloud_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::turn_on(&p, &s));
+                    let r = burrow_bubble_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Burrow Bubble server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::turn_on(&p, &s));
                     let _ = tx.send(r);
                     ctx.request_repaint();
                 });
@@ -531,7 +531,7 @@ impl NotesApp {
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                let r = rivet_cloud_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Rivet Cloud server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::add_shared(&p, &sv, &s));
+                let r = burrow_bubble_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Burrow Bubble server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::add_shared(&p, &sv, &s));
                 let _ = tx.send(r);
                 ctx.request_repaint();
             });

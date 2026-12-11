@@ -127,7 +127,7 @@ pub struct Integrations {
     error: String,
     checks: Checks,
     removing: bool,
-    /// Set when the page's Open Rivet Cloud is clicked: Preferences turns to Rivet Cloud.
+    /// Set when the page's Open Burrow Bubble is clicked: Preferences turns to Burrow Bubble.
     pub(crate) to_cloud: bool,
     signing: Option<Signing>,
     pub(crate) proposals: Vec<Proposed>,
@@ -1033,7 +1033,7 @@ impl App {
         let on_server: Vec<Integration> = server.iter().flat_map(|o| o.apps.iter()).filter(|i| shows(i)).cloned().collect();
         if !on_server.is_empty() {
             ui.add_space(14.0);
-            ui.label(RichText::new("Connected on your Rivet Cloud server").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Connected on your Burrow").size(12.0).strong().color(weak));
             ui.add_space(2.0);
             for i in on_server {
                 if self.added_row(ui, &i) {
@@ -1122,7 +1122,7 @@ impl App {
                         let badge = if added {
                             Some("Added")
                         } else if e.ready(cloud) == Ready::NeedsCloud {
-                            Some("Needs Rivet Cloud")
+                            Some("Needs Burrow Bubble")
                         } else if e.engine == onepassword::SOURCE && !self.integrations.op_installed {
                             Some("Needs the 1Password CLI")
                         } else {
@@ -1266,8 +1266,8 @@ impl App {
         ui.add_space(10.0);
         let cloud = self.cloud.server.clone();
         if e.ready(cloud.is_some()) == Ready::NeedsCloud {
-            ui.add(egui::Label::new(RichText::new("This one needs a Rivet Cloud server. Pair this computer with yours, then add it.").color(theme::status(ui.ctx()).warning)).wrap());
-            if ui.button("Open Rivet Cloud").clicked() {
+            ui.add(egui::Label::new(RichText::new("This one needs a Burrow Bubble server. Pair this computer with yours, then add it.").color(theme::status(ui.ctx()).warning)).wrap());
+            if ui.button("Open Burrow Bubble").clicked() {
                 self.integrations.to_cloud = true;
             }
             return;
@@ -1367,7 +1367,7 @@ impl App {
         self.waiting_part(ui, &e.id);
     }
 
-    /// Where Activepieces is on the paired Rivet Cloud server, as the server says; it asks the
+    /// Where Activepieces is on the paired Burrow Bubble server, as the server says; it asks the
     /// server when it hasn't yet.
     fn activepieces_url(&mut self) -> Option<String> {
         if self.cloud.integrations.is_none() && !self.cloud.reading_integrations && self.cloud.online == Some(true) {
@@ -1380,7 +1380,7 @@ impl App {
     fn activepieces_part(&mut self, ui: &mut egui::Ui, e: &Entry) {
         let weak = ui.visuals().weak_text_color();
         let Some(url) = self.activepieces_url() else {
-            let text = if self.cloud.integrations.is_none() { "Asking your Rivet Cloud server about Activepieces…" } else { "Your Rivet Cloud server doesn't run Activepieces. Its owner can add it beside the server." };
+            let text = if self.cloud.integrations.is_none() { "Asking your Burrow about Activepieces…" } else { "Your Burrow doesn't run Activepieces. Its owner can add it beside the server." };
             ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
             return;
         };

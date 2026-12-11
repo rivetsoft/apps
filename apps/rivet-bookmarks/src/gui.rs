@@ -120,17 +120,17 @@ pub struct BookmarksApp {
     /// An import reading on its thread.
     importing: Option<Receiver<Result<Book, String>>>,
     pub(crate) ps: crate::prefs::State,
-    /// Syncs with Rivet Cloud while Preferences has it on; idle otherwise.
+    /// Syncs with Burrow Bubble while Preferences has it on; idle otherwise.
     pub(crate) syncer: Option<crate::cloud::Syncer>,
-    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the status bar's cloud icon.
-    sync_sample: Option<rivet_cloud_client::status::Status>,
+    /// Checks: the sync status BURROW_BUBBLE_STATUS names, for the status bar's cloud icon.
+    sync_sample: Option<burrow_bubble_client::status::Status>,
     /// Rivet's own toolbar icons, the same in every icon theme.
     pub(crate) icons: IconTheme,
     /// The groups other people share with this person, while sync is on and this computer is paired.
     shared: Vec<crate::cloud::Shared>,
     shared_seen: Option<SystemTime>,
-    /// Which synced groups AI can read, as Rivet Cloud said.
-    pub(crate) ai: rivet_cloud_client::ai::Shared,
+    /// Which synced groups AI can read, as Burrow Bubble said.
+    pub(crate) ai: burrow_bubble_client::ai::Shared,
     /// A change to a shared group on its way to the server.
     sending: Option<Receiver<Result<(), String>>>,
 }
@@ -152,7 +152,7 @@ impl BookmarksApp {
         let ctx = cc.egui_ctx.clone();
         let synced = cc.egui_ctx.clone();
         let woken = cc.egui_ctx.clone();
-        let ai = if live { rivet_cloud_client::ai::Shared::new(Some(std::sync::Arc::new(move || woken.request_repaint())), None) } else { rivet_cloud_client::ai::Shared::default() };
+        let ai = if live { burrow_bubble_client::ai::Shared::new(Some(std::sync::Arc::new(move || woken.request_repaint())), None) } else { burrow_bubble_client::ai::Shared::default() };
         let mut app = BookmarksApp {
             look: LiveLook::new(),
             shot,
@@ -192,7 +192,7 @@ impl BookmarksApp {
             icons: IconTheme::new("hicolor"),
             syncer: live.then(|| crate::cloud::Syncer::start(move || synced.request_repaint(), Some(ai.clone()))),
             ai,
-            sync_sample: if live { None } else { rivet_cloud_client::status::Status::sample("your bookmarks") },
+            sync_sample: if live { None } else { burrow_bubble_client::status::Status::sample("your bookmarks") },
             shared: Vec::new(),
             shared_seen: None,
             sending: None,
@@ -207,7 +207,7 @@ impl BookmarksApp {
         app
     }
 
-    /// Whether a synced group is hidden from AI on Rivet Cloud. Before the server's answer is in,
+    /// Whether a synced group is hidden from AI on Burrow Bubble. Before the server's answer is in,
     /// the group's own switch says.
     fn hidden_from_ai(&self, g: &Group) -> bool {
         if !self.s.sync || g.id.is_empty() {
@@ -218,7 +218,7 @@ impl BookmarksApp {
 
     /// Checks show made-up bookmarks. RIVET_BOOKMARKS_SCENE picks a state: `empty`, `edit` (a
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
-    /// (Preferences), `sync` (Preferences' Rivet Cloud page with sync on), `drag` (a card on its way to another place)
+    /// (Preferences), `sync` (Preferences' Burrow Bubble page with sync on), `drag` (a card on its way to another place)
     /// or `shared` (groups other people share, one to read and one to edit), or `ai` (groups synced,
     /// some hidden from AI).
     fn scene(&mut self) {
@@ -242,7 +242,7 @@ impl BookmarksApp {
                 }
                 let items: Vec<(String, bool)> = self.book.groups.iter().map(|g| (g.id.clone(), g.name == "Daily" || g.name == "Work")).collect();
                 let items: Vec<(&str, bool, bool)> = items.iter().map(|(id, on)| (id.as_str(), *on, false)).collect();
-                self.ai = rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("bookmarks", false, &items));
+                self.ai = burrow_bubble_client::ai::Shared::sample(burrow_bubble_client::ai::Access::sample("bookmarks", false, &items));
             }
             "drag" => {
                 self.drag = Some(Drag::Link(1, 0));
@@ -394,7 +394,7 @@ impl BookmarksApp {
     }
 
     fn shows_shared(&self) -> bool {
-        self.s.sync && rivet_cloud_client::status::Status::paired().is_some()
+        self.s.sync && burrow_bubble_client::status::Status::paired().is_some()
     }
 
     /// Saves a shared group's links as `group` has them, on a thread: the server takes the change
@@ -463,8 +463,8 @@ impl BookmarksApp {
         if !self.live() {
             return;
         }
-        // The sync switch is Rivet Cloud's, so Rivet Manager can turn it too.
-        if let Some(on) = rivet_cloud_client::apps::switch(rivet_cloud_client::apps::BOOKMARKS.id) {
+        // The sync switch is Burrow Bubble's, so Rivet Manager can turn it too.
+        if let Some(on) = burrow_bubble_client::apps::switch(burrow_bubble_client::apps::BOOKMARKS.id) {
             self.s.sync = on;
         }
         let now = store::changed(&store::book_path());
@@ -734,7 +734,7 @@ impl BookmarksApp {
                 }
                 ui.label(egui::RichText::new(count.to_string()).font(ui_font(12.0)).color(mix(v.weak_text_color(), v.panel_fill, 0.3)));
                 if hidden {
-                    rivet_cloud_client::ui::ai::hidden_tag(ui);
+                    burrow_bubble_client::ui::ai::hidden_tag(ui);
                 }
                 if ui.small_button("+").on_hover_text("Add a link to this group").clicked() {
                     self.new_link(gi);
@@ -761,8 +761,8 @@ impl BookmarksApp {
             if synced && let Some(ui) = m.ui() {
                 ui.separator();
                 let id = self.book.groups[gi].id.clone();
-                rivet_cloud_client::ui::ai::item_switch(ui, &self.ai, "bookmarks", &id);
-                rivet_cloud_client::ui::ai::error(ui, &self.ai);
+                burrow_bubble_client::ui::ai::item_switch(ui, &self.ai, "bookmarks", &id);
+                burrow_bubble_client::ui::ai::error(ui, &self.ai);
             }
             m.separator();
             if m.item("Remove Group…", "", true) {
@@ -1254,17 +1254,17 @@ impl BookmarksApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(count).font(ui_font(12.5)).color(v.weak_text_color()));
                     if let Some(s) = &cloud {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pressed = rivet_cloud_client::ui::sync_status::show(ui, s));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pressed = burrow_bubble_client::ui::sync_status::show(ui, s));
                     }
                 });
             });
             match pressed {
-                Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                Some(burrow_bubble_client::ui::sync_status::Pressed::SyncNow) => {
                     if let Some(s) = &self.syncer {
                         s.kick();
                     }
                 }
-                Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                Some(burrow_bubble_client::ui::sync_status::Pressed::Preferences) => {
                     self.prefs_open = true;
                     self.prefs_page = crate::prefs::Page::Cloud;
                 }

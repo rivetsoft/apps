@@ -28,7 +28,7 @@ enum Pick {
     Trash(PathBuf),
     CopyPath(PathBuf),
     ShowInFiles(PathBuf),
-    /// Share a note by link, through Rivet Cloud.
+    /// Share a note by link, through Burrow Bubble.
     Share(PathBuf),
     /// Show only notes with this tag (in the search field).
     OnlyTag(String),
@@ -84,7 +84,7 @@ fn note_menu(m: &mut rivet_menu::Menus, root: &Path, n: &Note, pick: &mut Option
         *pick = Some(Pick::Trash(n.path.clone()));
     }
     m.separator();
-    // Only for a vault that syncs with Rivet Cloud (set by the sidebar each frame).
+    // Only for a vault that syncs with Burrow Bubble (set by the sidebar each frame).
     let can_link = m.ui().is_some_and(|ui| ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::unique(CAN_LINK))).unwrap_or(false));
     if can_link && m.item("Share…", "", true) {
         *pick = Some(Pick::Share(n.path.clone()));
@@ -326,22 +326,22 @@ impl NotesApp {
             }
             let todos_shown = self.todo_page && self.s.super_todos;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // The open vault's sync with Rivet Cloud.
+                // The open vault's sync with Burrow Bubble.
                 if let Some(vault) = self.vault.clone() {
                     let (conflicts, obvious) = self.conflict_rows();
                     if let Some(s) = self.cloud.sync_status(&vault, &self.s.vaults, conflicts, obvious) {
-                        match rivet_cloud_client::ui::sync_status::show(ui, &s) {
-                            Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => self.cloud.kick(),
-                            Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                        match burrow_bubble_client::ui::sync_status::show(ui, &s) {
+                            Some(burrow_bubble_client::ui::sync_status::Pressed::SyncNow) => self.cloud.kick(),
+                            Some(burrow_bubble_client::ui::sync_status::Pressed::Preferences) => {
                                 self.prefs_open = true;
                                 self.prefs_page = super::prefs::Page::Cloud;
                             }
-                            Some(rivet_cloud_client::ui::sync_status::Pressed::Resolve(i)) => {
+                            Some(burrow_bubble_client::ui::sync_status::Pressed::Resolve(i)) => {
                                 if let Some(p) = s.conflicts.get(i).and_then(|c| c.path.clone()) {
                                     self.start_resolve(&p);
                                 }
                             }
-                            Some(rivet_cloud_client::ui::sync_status::Pressed::ResolveAll) => self.resolve_all(ui.input(|i| i.time)),
+                            Some(burrow_bubble_client::ui::sync_status::Pressed::ResolveAll) => self.resolve_all(ui.input(|i| i.time)),
                             None => {}
                         }
                     }

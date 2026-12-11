@@ -1,8 +1,8 @@
-//! `riveting say --server`: one message to Rivets that live on a Rivet Cloud server, printed as
-//! `riveting say` prints it here, through `rivet-cloud-client`. The device token comes from
-//! `RIVET_CLOUD_TOKEN`, or from this computer's pairing when it's paired with that server.
+//! `riveting say --server`: one message to Rivets that live on a Burrow Bubble server, printed as
+//! `riveting say` prints it here, through `burrow-bubble-client`. The device token comes from
+//! `BURROW_BUBBLE_TOKEN`, or from this computer's pairing when it's paired with that server.
 
-use rivet_cloud_client::{Heard, Server};
+use burrow_bubble_client::{Heard, Server};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::time::Duration;
@@ -43,10 +43,12 @@ fn board_text(board: &Value) -> String {
 }
 
 pub fn say(url: &str, to: Option<String>, room: Option<String>, show_reasoning: bool, text: &str) -> Result<(), String> {
-    let wanted = rivet_cloud_client::address(url)?;
-    let server = match std::env::var("RIVET_CLOUD_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
+    let wanted = burrow_bubble_client::address(url)?;
+    let token = |name: &str| std::env::var(name).ok().filter(|t| !t.trim().is_empty());
+    // RIVET_CLOUD_TOKEN is the name from before the server was Burrow Bubble.
+    let server = match token("BURROW_BUBBLE_TOKEN").or_else(|| token("RIVET_CLOUD_TOKEN")) {
         Some(token) => Server::with_token(&wanted, &token)?,
-        None => Server::saved().filter(|s| s.url == wanted).ok_or("--server needs this computer paired with that server (Preferences, Rivet Cloud), or its device token in RIVET_CLOUD_TOKEN")?,
+        None => Server::saved().filter(|s| s.url == wanted).ok_or("--server needs this computer paired with that server (Preferences, Burrow Bubble), or its device token in BURROW_BUBBLE_TOKEN")?,
     };
     let overview = server.call("GET", "/api/v1/riveting", None)?;
     let named = |list: &str, name: &str| overview[list].as_array().and_then(|a| a.iter().find(|r| r["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name.trim_start_matches('@')))).cloned());

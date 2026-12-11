@@ -1,7 +1,7 @@
-//! What the desktop makes of a look, written down for Rivet Cloud's web app to be checked against.
+//! What the desktop makes of a look, written down for Burrow Bubble's web app to be checked against.
 //! The web app draws the same palettes, accents and surfaces in a browser, where none of this
-//! crate runs, so its color maths is JavaScript (apps/rivet-cloud/src/app/look.js). This test
-//! keeps apps/rivet-cloud/tests/web/look-vectors.json equal to what this crate gives for the same
+//! crate runs, so its color maths is JavaScript (apps/burrow-bubble/src/app/look.js). This test
+//! keeps apps/burrow-bubble/tests/web/look-vectors.json equal to what this crate gives for the same
 //! inputs, and the web app's own test (tests/web/look-math.mjs) holds look.js to that file.
 //!
 //! After a change to the colors here, write the file again and commit it:
@@ -131,13 +131,13 @@ fn vectors() -> String {
 
 #[test]
 fn the_web_apps_vectors_are_what_the_desktop_makes() {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/rivet-cloud/tests/web/look-vectors.json");
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/burrow-bubble/tests/web/look-vectors.json");
     let made = vectors();
     if std::env::var_os("RIVET_WRITE_VECTORS").is_some() {
         std::fs::write(&file, &made).unwrap();
     }
     let kept = std::fs::read_to_string(&file).unwrap_or_default();
-    assert!(kept == made, "{} is not what rivet-look makes now. Write it again with RIVET_WRITE_VECTORS=1 and check the web app against it (node apps/rivet-cloud/tests/web/look-math.mjs).", file.display());
+    assert!(kept == made, "{} is not what rivet-look makes now. Write it again with RIVET_WRITE_VECTORS=1 and check the web app against it (node apps/burrow-bubble/tests/web/look-math.mjs).", file.display());
 }
 
 #[test]

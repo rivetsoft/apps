@@ -1,4 +1,4 @@
-//! Syncing the bookmarks with Rivet Cloud, when Preferences turns it on. Every minute, and soon
+//! Syncing the bookmarks with Burrow Bubble, when Preferences turns it on. Every minute, and soon
 //! after a change here, this computer sends what changed in the bookmarks file since the last
 //! sync and takes what changed on the others (rivet-marks' sync, field by field). The window and
 //! the start page's server both sync while either runs; a busy file keeps them from doing it at
@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use rivet_marks::sync::{self, Change, Clock, Records};
 use rivet_marks::{Book as Marks, Group};
 use serde_json::{Value, json};
@@ -97,7 +97,7 @@ impl Drop for Busy {
 
 /// One sync with the server this computer is paired with. Gives what it did, in a sentence.
 pub fn sync_once() -> Result<String, String> {
-    let server = Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server. Pair it in Preferences.")?;
+    let server = Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server. Pair it in Preferences.")?;
     sync_with(&server)
 }
 
@@ -261,7 +261,7 @@ fn sync_shared(server: &Server) -> Result<(), String> {
 
 /// Saves a shared group's links as `group` has them, through its share.
 pub fn change_shared(share: &str, group: &Group) -> Result<(), String> {
-    let server = Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server. Pair it in Preferences.")?;
+    let server = Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server. Pair it in Preferences.")?;
     let mut all = shared_from(Some(&server));
     let s = all.iter_mut().find(|s| s.share == share).ok_or("That group isn't shared with you any more.")?;
     let mut book = Marks { groups: vec![group.clone()] };
@@ -306,7 +306,7 @@ pub struct Syncer {
 
 impl Syncer {
     /// `ai` takes the server's AI access answer after each pass that worked.
-    pub fn start(on_done: impl Fn() + Send + 'static, ai: Option<rivet_cloud_client::ai::Shared>) -> Syncer {
+    pub fn start(on_done: impl Fn() + Send + 'static, ai: Option<burrow_bubble_client::ai::Shared>) -> Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
@@ -319,7 +319,7 @@ impl Syncer {
                     if Settings::load().sync {
                         pr.lock().unwrap_or_else(|e| e.into_inner()).since = Some(SystemTime::now());
                         let r = sync_once();
-                        rivet_cloud_client::apps::note(rivet_cloud_client::apps::BOOKMARKS.id, rivet_cloud_client::apps::Part::Data, &r);
+                        burrow_bubble_client::apps::note(burrow_bubble_client::apps::BOOKMARKS.id, burrow_bubble_client::apps::Part::Data, &r);
                         let left = Server::saved().map_or(0, |s| waiting(&s));
                         {
                             let mut p = pr.lock().unwrap_or_else(|e| e.into_inner());
@@ -331,7 +331,7 @@ impl Syncer {
                         }
                         if r.is_ok()
                             && let Some(ai) = &ai
-                            && let Some(Ok(access)) = Server::saved().map(|s| rivet_cloud_client::ai::get(&s))
+                            && let Some(Ok(access)) = Server::saved().map(|s| burrow_bubble_client::ai::get(&s))
                         {
                             ai.put(access);
                         }
@@ -354,14 +354,14 @@ impl Syncer {
 
     /// How sync is going, for the status bar's cloud icon; None while it's off or this computer
     /// isn't paired, so nothing shows.
-    pub fn status(&self, on: bool) -> Option<rivet_cloud_client::status::Status> {
-        let s = rivet_cloud_client::status::Status { what: "your bookmarks".into(), ..rivet_cloud_client::status::Status::for_pairing(on)? };
+    pub fn status(&self, on: bool) -> Option<burrow_bubble_client::status::Status> {
+        let s = burrow_bubble_client::status::Status { what: "your bookmarks".into(), ..burrow_bubble_client::status::Status::for_pairing(on)? };
         if !on {
             return Some(s);
         }
         let p = self.progress.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let last = self.last.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        Some(rivet_cloud_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
+        Some(burrow_bubble_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
     }
 
     pub fn kick(&self) {
@@ -408,13 +408,13 @@ mod tests {
         assert_eq!(s.group().name, "Design");
     }
 
-    /// Against a running server: RIVET_CLOUD_E2E_URL, and RIVET_CLOUD_E2E_TOKEN for a computer
+    /// Against a running server: BURROW_BUBBLE_E2E_URL, and BURROW_BUBBLE_E2E_TOKEN for a computer
     /// already paired (the owner's). It pairs a second computer, as Preferences does, and syncs
     /// the two bookmarks files through the server.
     #[test]
     #[ignore]
     fn two_computers_through_a_live_server() {
-        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-bookmarks-e2e-{}", std::process::id()));
         let at = |who: &str| unsafe { std::env::set_var("XDG_DATA_HOME", tmp.join(who)) };
         unsafe { std::env::set_var("XDG_CONFIG_HOME", tmp.join("config")) };

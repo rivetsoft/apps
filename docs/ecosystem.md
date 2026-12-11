@@ -100,14 +100,14 @@ flowchart LR
     engine[rivet-engine]
     computer[rivet-computer]
     integ[rivet-integrations]
-    cloudc[rivet-cloud-client]
+    cloudc[burrow-bubble-client]
     marks[rivet-marks]
     usage[rivet-usage]
   end
   lock[rivet-lockscreen]
   install[rivet-install]
 
-  cal --> Calendar & Recap & Cloud[Rivet Cloud]
+  cal --> Calendar & Recap & Cloud[Burrow Bubble]
   card --> Contacts & Mail & Calendar
   accounts --> cal & card & mailbox & integ
   mailbox --> Mail
@@ -150,7 +150,7 @@ flowchart LR
 
   settings["~/.config/rivet-APP/settings<br/>key=value, one per app"] --> app["That app"]
 
-  calfiles["~/.local/share/rivet-calendar<br/>one .ics per event"] -->|rivet-cal| calapp["Calendar, its shell plugin,<br/>Recap, Rivet Cloud"]
+  calfiles["~/.local/share/rivet-calendar<br/>one .ics per event"] -->|rivet-cal| calapp["Calendar, its shell plugin,<br/>Recap, Burrow Bubble"]
   vcf["~/.local/share/rivet-contacts<br/>one .vcf per contact"] -->|rivet-card| cards["Contacts, Mail, Calendar"]
   bm["~/.local/share/rivet-bookmarks/bookmarks"] --> bmapp["Bookmarks window, start page,<br/>shell plugin"]
   ftpconn["~/.config/rivet-ftp/connections.conf"] -->|rivet-connections| ftp["FTP window and command line,<br/>plain ssh through ssh config"]
@@ -226,8 +226,8 @@ flowchart TB
 - **Softcore.** The shell asks `softcore msg` about workspaces and windows, as it asks `niri msg`
   on niri. The shell's Settings draws Softcore's page from `softcore settings describe`, so
   Softcore owns its own settings file.
-- **Rivet Cloud.** Apps that sync reach the person's own server over HTTPS through
-  `rivet-cloud-client`. No app needs it.
+- **Burrow Bubble.** Apps that sync reach the person's own server over HTTPS through
+  `burrow-bubble-client`. No app needs it.
 
 When one of the other programs is missing, the feature that needs it stays out of the way
 without an error. An app with no shell, or the shell with none of the apps, still works.
@@ -268,7 +268,7 @@ The table names the crate and module behind each part, and which apps still draw
 | 4 | **Sidebar rows** | `rivet_look::sidebar`: `frame`, `heading`, `row` (32 high), `empty`; two widths, `NAV_WIDTH` (220) for navigation and `TREE_WIDTH` (260) for trees and two-line rows | Contacts, FTP and Mail use `sidebar::row` so far |
 | 5 | **Sortable header** | `list::header` with `list::Column` and `list::Sort` | |
 | 6 | **List rows** | `list::Row`: the tint-and-border selection of `theme::paint_selected`, stripes, `.tree(depth, open)` for disclosure; `list::paint` for an app that draws its own rows | Edit's and Notes' own rows, and Files' views |
-| 7 | **Status bar with Undo** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button; `Lines` keeps them and takes finished ones down on time. Rivet Cloud's `sync_status` sits at its end | Calendar, Notes, Snip and Manager |
+| 7 | **Status bar with Undo** | `rivet_look::status`: `bar`, `panel`, a line each for work and problems, with a fix button; `Lines` keeps them and takes finished ones down on time. Burrow Bubble's `sync_status` sits at its end | Calendar, Notes, Snip and Manager |
 | 8 | **Preferences sidebar** | `rivet_look::prefs::show`: pages the window's full height, groups, search from seven pages | |
 | 9 | **Page title** | `prefs::Tab::about`: the page's title and one-line subtitle | |
 | 10 | **Keyboard page** | `prefs::card` with `prefs::keys` | Manager has no Keyboard page |
@@ -365,7 +365,7 @@ The small controls in `rivet_look::widgets` replace each app's own copy:
 | Single instance | `rivet_xdg::instance::{claim, Inbox::serve}` | Mail, Calendar, Contacts, Edit, Terminal and Riveting; not Notes yet, and Recap keeps its own socket |
 | Notifications | `rivet_xdg::notify` (`notify`, `ask`, or `Note` for replacing and buttons) | Manager calls D-Bus itself |
 | Sizes and home paths | `rivet_xdg::text::{human_size, tidy_path, expand_home}` | Shared |
-| Rivet Cloud status | `rivet_cloud_client::ui::{sync_status, page}` | Every app that syncs |
+| Burrow Bubble status | `burrow_bubble_client::ui::{sync_status, page}` | Every app that syncs |
 | Words | the `rivet-copy` skill, checked by `rivet-dev check-app` | Checked for every app |
 
 When an app must use the plumbing:

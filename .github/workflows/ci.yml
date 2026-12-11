@@ -52,8 +52,8 @@ jobs:
       # The web app's color maths is JavaScript; this holds it to what rivet-look makes for the
       # same choices (tests/web/look-vectors.json, which the tests above keep current) and checks
       # that text meets WCAG AA in every palette.
-      - name: Rivet Cloud's web colors match rivet-look
-        run: node apps/rivet-cloud/tests/web/look-math.mjs
+      - name: Burrow Bubble's web colors match rivet-look
+        run: node apps/burrow-bubble/tests/web/look-math.mjs
 
       # Common mistakes Rust's linter knows about; any warning fails the check.
       - name: Lint (clippy)
@@ -156,33 +156,33 @@ jobs:
       - name: Lint (clippy)
         run: cargo clippy --locked -p softcore -p softcore-settings --all-targets -- -D warnings
 
-  # Rivet Cloud's image builds from this checkout, starts, and answers its health check. It isn't
+  # Burrow Bubble's image builds from this checkout, starts, and answers its health check. It isn't
   # published anywhere yet.
   cloud-image:
-    name: Rivet Cloud image
+    name: Burrow Bubble image
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the image
-        run: docker build -f apps/rivet-cloud/Dockerfile -t rivet-cloud:ci .
+        run: docker build -f apps/burrow-bubble/Dockerfile -t burrow-bubble:ci .
 
       - name: The image starts and answers /health
         run: |
           set -eu
-          docker run -d --name rivet-cloud -p 127.0.0.1:8080:8080 rivet-cloud:ci
+          docker run -d --name burrow-bubble -p 127.0.0.1:8080:8080 burrow-bubble:ci
           for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 && break; sleep 1; done
           curl -fsS http://127.0.0.1:8080/health | grep -q '"status":"ok"'
-          docker exec rivet-cloud rivet-cloud health
-          docker logs rivet-cloud 2>&1 | grep -q 'ready to set up'
-          docker rm -f rivet-cloud
+          docker exec burrow-bubble burrow-bubble health
+          docker logs burrow-bubble 2>&1 | grep -q 'ready to set up'
+          docker rm -f burrow-bubble
 
-  # Every view of Rivet Cloud's web app, in both looks, light and dark, on a phone and a wide
+  # Every view of Burrow Bubble's web app, in both looks, light and dark, on a phone and a wide
   # screen, draws its text in the app's own fonts: no dropdown or field falls back to the
   # browser's.
   cloud-web-fonts:
-    name: Rivet Cloud web fonts
+    name: Burrow Bubble web fonts
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -192,10 +192,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: rivet-cloud
+          key: burrow-bubble
 
       - name: Build
-        run: cargo build --locked -p rivet-cloud
+        run: cargo build --locked -p burrow-bubble
 
       - name: Install Playwright
         working-directory: ${{ runner.temp }}
@@ -203,93 +203,93 @@ jobs:
 
       - name: Check the fonts
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/fonts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/fonts.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Preferences, Look: palettes, an accent and surface, following a computer's desktop, the
       # look reaching the person's other devices, and text at WCAG AA in every view.
       - name: Check the look
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/look.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/look.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       - name: Check Home and the bar
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/home.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/home.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # A picture of the person's own behind Home: choosing and removing it, a second device, a
       # guest, a dropped connection, and Home's text at WCAG AA over a bright, a dark and a busy one.
       - name: Check Home's picture
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/picture.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/picture.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # OpenCode on the Providers page, with a stand-in for the command and a saved list of
       # models: the key is saved and never comes back, and models are off until turned on.
       - name: Check OpenCode on the Providers page
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/providers.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/providers.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # A Rivet's memories in its details, and every way into the Memory and Routines views.
       - name: Check memories in a Rivet's details
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/memories.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/memories.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Changing a Rivet's details and routines from a browser paired as a phone, wide and narrow,
       # kept after a reload; Advanced stays with a computer, and a guest changes nothing.
       - name: Check changing a Rivet from a browser
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/edits.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/edits.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Sharing a note by link from a browser: the Share panel, the Shared marker, the page anyone
       # opens with the link, and no Share Note for a phone or a guest.
       - name: Check sharing a note by link
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/links.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/links.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Two clients on one note: what one changes shows in the other in place, typing is never
       # replaced, and a note renamed, moved or deleted elsewhere is followed.
       - name: Check that an open note follows changes
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/live.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/live.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # The board from a browser: a card's face, opening it wide and on a phone, New Card, changing,
       # moving, giving and deleting, a change put back when refused, a guest, and an older server.
       - name: Check the web app's board
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/board.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/board.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # A Rivet's suggestion of a new Rivet answered from a browser paired as a computer and as a
       # phone; a guest sees no card and makes nothing.
       - name: Check answering a Rivet's suggestion
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/offers.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/offers.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # "Remind me in 10 minutes" from a phone and a computer: the browser's time zone and clock
       # reach the server, the reminder is set with no card, and its line opens it in Routines.
       - name: Check reminders set from a chat
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/reminders.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/reminders.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # A note opened from the tree takes typing and saves it, with a mouse and with touch, and the
       # editor's commands write what Rivet Notes writes.
       - name: Check typing in a note
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/notes.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/notes.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # A note changed on two devices: the two versions marked, compared and resolved, with Undo.
       - name: Check conflict copies
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/conflicts.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/conflicts.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Composio under the owner's key, against a stand-in for Composio: the key, the library,
       # an app connected and disconnected, its tools, a phone that changes nothing and a guest.
       - name: Check Composio's apps on the Integrations page
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/composio.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/composio.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
       # Routines that start with an app event, against a stand-in for Composio: the owner's switch
       # in each state, the editor's When, a signed delivery, a routine paused at its cap, a phone.
       - name: Check routines that start with an app event
         working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/apps/rivet-cloud/tests/web/events.mjs" "$GITHUB_WORKSPACE/target/debug/rivet-cloud"
+        run: node "$GITHUB_WORKSPACE/apps/burrow-bubble/tests/web/events.mjs" "$GITHUB_WORKSPACE/target/debug/burrow-bubble"
 
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer

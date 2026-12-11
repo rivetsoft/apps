@@ -1,1 +1,1 @@
-- A room shared with you on Rivet Cloud shows its board and memory when the person who shared it chooses to. Shared to talk in, you can add cards to its board.
+- A room shared with you on Burrow Bubble shows its board and memory when the person who shared it chooses to. Shared to talk in, you can add cards to its board.

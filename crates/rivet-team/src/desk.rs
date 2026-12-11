@@ -463,7 +463,7 @@ pub struct Desk {
     /// Rivets' changes to Rivets' names, titles and faces: the cards waiting for the person,
     /// and the newest applied ones, for Undo.
     pub changes: Vec<crate::changes::Change>,
-    /// True where no Rivet can have a computer, whatever its settings say: a Rivet Cloud server
+    /// True where no Rivet can have a computer, whatever its settings say: a Burrow Bubble server
     /// whose owner hasn't set computers up. Rivets are then told they have none. Not saved.
     pub no_computers: bool,
     /// The time the board goes by in place of this computer's: a test or a screenshot sets one,

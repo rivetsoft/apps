@@ -1,4 +1,4 @@
-//! The window when the Rivets run on Rivet Cloud: it stops running engines and shows the
+//! The window when the Rivets run on Burrow Bubble: it stops running engines and shows the
 //! server's Rivets, drawn the same way. It reads them once into the read cache (the data
 //! folder's files, from the server's export), then follows the event stream and applies each
 //! line as it comes. Sending, Stop and the token form go to the server. Attachments go up with
@@ -9,8 +9,8 @@
 
 use crate::gui::App;
 use crate::settings;
+use burrow_bubble_client::{Follow, Heard, Server};
 use eframe::egui;
-use rivet_cloud_client::{Follow, Heard, Server};
 use rivet_team::desk::{Aside, Conv, Desk, Layout, Line, LineState, Rivet, Room};
 use rivet_team::memory::Whose;
 use serde_json::{Value, json};
@@ -119,8 +119,8 @@ pub(crate) struct Cloud {
     /// Attachments asked for from the server since the last read, by where they go in the cache.
     pub(crate) fetching: BTreeSet<PathBuf>,
     /// Change Address…, for a server that moved.
-    /// The Rivet Cloud page of Preferences.
-    pub(crate) page: rivet_cloud_client::ui::page::Page,
+    /// The Burrow Bubble page of Preferences.
+    pub(crate) page: burrow_bubble_client::ui::page::Page,
     /// The server's integrations as last read, and whether a read is under way.
     pub integrations: Option<Value>,
     pub reading_integrations: bool,
@@ -144,11 +144,11 @@ impl Cloud {
         let (tx, rx) = channel();
         // This desktop's colors, for the web app's "Follow your desktop" (only while paired).
         if !checking {
-            rivet_cloud_client::desktop::keep_sending();
+            burrow_bubble_client::desktop::keep_sending();
         }
         Cloud {
             server: if checking { None } else { Server::saved() },
-            page: if checking { rivet_cloud_client::ui::page::Page::sample("none") } else { rivet_cloud_client::ui::page::Page::new() },
+            page: if checking { burrow_bubble_client::ui::page::Page::sample("none") } else { burrow_bubble_client::ui::page::Page::new() },
             follow: None,
             online: None,
             down: None,
@@ -509,7 +509,7 @@ impl App {
         }
         let Some(server) = self.cloud.server.clone() else {
             self.cloud.online = Some(false);
-            self.cloud.down = Some("This computer isn't paired with a Rivet Cloud server. Pair it in Preferences, under Rivet Cloud.".into());
+            self.cloud.down = Some("This computer isn't paired with a Burrow Bubble server. Pair it in Preferences, under Burrow Bubble.".into());
             return;
         };
         self.cloud.syncing = true;
@@ -670,7 +670,7 @@ impl App {
                 Done::Pushed(result) => {
                     self.cloud.pushing = false;
                     if let Err(e) = result {
-                        self.note = Some(format!("A change couldn't be saved on Rivet Cloud, so the window shows the server's Rivets again. {e}"));
+                        self.note = Some(format!("A change couldn't be saved on Burrow Bubble, so the window shows the server's Rivets again. {e}"));
                         self.cloud.want_sync = true;
                     }
                 }
@@ -779,7 +779,7 @@ impl App {
                 }
             }
             self.cloud.changed_at = None;
-            self.note = Some("Rivet Cloud can't be reached, so your Rivets can't be changed until it's back.".into());
+            self.note = Some("Burrow Bubble can't be reached, so your Rivets can't be changed until it's back.".into());
             self.save();
             return;
         }
@@ -945,7 +945,7 @@ impl App {
     /// naming them. One that doesn't go is given back to the composer.
     pub(crate) fn cloud_send(&mut self, conv: &Conv, text: String, files: Vec<PathBuf>) -> bool {
         let Some(server) = self.cloud.server.clone().filter(|_| self.cloud.online == Some(true)) else {
-            self.note = Some("Rivet Cloud isn't reachable, so the message wasn't sent.".into());
+            self.note = Some("Burrow Bubble isn't reachable, so the message wasn't sent.".into());
             return false;
         };
         let key = conv.key();
@@ -1005,7 +1005,7 @@ impl App {
             return false;
         }
         if self.cloud.online != Some(true) {
-            self.note = Some("Rivet Cloud can't be reached, so the reaction wasn't added.".into());
+            self.note = Some("Burrow Bubble can't be reached, so the reaction wasn't added.".into());
             return true;
         }
         self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/lines/{i}/reactions", conv.key()), Some(json!({ "emoji": emoji })));
@@ -1018,7 +1018,7 @@ impl App {
             return false;
         }
         if self.cloud.online != Some(true) {
-            self.note = Some("Rivet Cloud can't be reached, so the note stays until it's back.".into());
+            self.note = Some("Burrow Bubble can't be reached, so the note stays until it's back.".into());
             return true;
         }
         self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/chats/{}/lines/{i}/undo-note", conv.key()), None);
@@ -1059,7 +1059,7 @@ impl App {
         }
         let data = settings::data_dir();
         let count = self.settings.desk.rivets.len();
-        self.cloud.working = Some("Moving your Rivets to Rivet Cloud…".into());
+        self.cloud.working = Some("Moving your Rivets to Burrow Bubble…".into());
         self.cloud.run(&self.ctx, move || Done::Moved(move_up(&server, &data, count)));
     }
 
@@ -1081,7 +1081,7 @@ impl App {
         if scene == "offline" {
             self.cloud.down = Some("The server can't be reached.".into());
         }
-        self.cloud.page = rivet_cloud_client::ui::page::Page::sample(if scene == "pair" { "none" } else { "" });
+        self.cloud.page = burrow_bubble_client::ui::page::Page::sample(if scene == "pair" { "none" } else { "" });
         if scene == "pair" {
             self.cloud.server = None;
         }
@@ -1105,20 +1105,20 @@ impl App {
         self.cloud.integrations = Some(json!({ "keys": true, "catalog": catalog, "added": [{ "id": "github", "key": true }], "activepieces": { "url": "https://automations.example.com", "up": true } }));
     }
 
-    /// How the window's link with Rivet Cloud stands, for the sync icon in the toolbar: only
+    /// How the window's link with Burrow Bubble stands, for the sync icon in the toolbar: only
     /// while the Rivets run on the server.
-    pub(crate) fn cloud_sync_status(&self) -> Option<rivet_cloud_client::status::Status> {
+    pub(crate) fn cloud_sync_status(&self) -> Option<burrow_bubble_client::status::Status> {
         use std::time::{Duration, SystemTime};
         let server = self.cloud.server.as_ref().filter(|_| self.settings.on_cloud)?;
         let now = SystemTime::now();
-        Some(rivet_cloud_client::status::Status {
+        Some(burrow_bubble_client::status::Status {
             server: server.url.clone(),
             device: server.device_name.clone(),
             on: true,
             what: "your Rivets".into(),
             syncing: self.cloud.online.is_none().then(|| now - Duration::from_secs(1)),
             synced: (self.cloud.online == Some(true)).then_some(now),
-            error: (self.cloud.online == Some(false)).then(|| rivet_cloud_client::status::UNREACHABLE.to_string()),
+            error: (self.cloud.online == Some(false)).then(|| burrow_bubble_client::status::UNREACHABLE.to_string()),
             sample: self.checking,
             ..Default::default()
         })
@@ -1130,20 +1130,20 @@ impl App {
         if !self.settings.on_cloud {
             return false;
         }
-        use rivet_cloud_client::status::{State, UNREACHABLE};
+        use burrow_bubble_client::status::{State, UNREACHABLE};
         let weak = ui.visuals().weak_text_color();
         // The states and words every app's sync icon uses: syncing while it connects, offline
         // with what that means here.
         let (state, text) = match self.cloud.online {
             Some(true) => return false,
-            None => (State::Syncing, "Connecting to Rivet Cloud…".to_string()),
+            None => (State::Syncing, "Connecting to Burrow Bubble…".to_string()),
             Some(false) => (State::Offline, format!("{UNREACHABLE} This shows your Rivets as you last saw them.{}", self.cloud.down.as_ref().filter(|d| d.contains("Pair")).map(|d| format!(" {d}")).unwrap_or_default())),
         };
         ui.horizontal(|ui| {
             let ctx = ui.ctx().clone();
             let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
             let turn = (ctx.input(|i| i.time) as f32 * 0.9).fract();
-            rivet_cloud_client::ui::sync_status::paint(&ctx, ui.painter(), r, state, ui.visuals().extreme_bg_color, turn);
+            burrow_bubble_client::ui::sync_status::paint(&ctx, ui.painter(), r, state, ui.visuals().extreme_bg_color, turn);
             if state == State::Syncing {
                 ctx.request_repaint_after(std::time::Duration::from_millis(33));
             }
@@ -1245,14 +1245,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Against a running server: RIVET_CLOUD_E2E_URL and RIVET_CLOUD_E2E_TOKEN, for an
+    /// Against a running server: BURROW_BUBBLE_E2E_URL and BURROW_BUBBLE_E2E_TOKEN, for an
     /// instance with no Rivets yet. Moves the sample Rivets up, reads them as the window does,
     /// and brings them back.
     #[test]
     #[ignore]
     fn rivets_move_to_a_live_server_and_back() {
-        let url = std::env::var("RIVET_CLOUD_E2E_URL").unwrap();
-        let server = Server::with_token(&url, &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+        let url = std::env::var("BURROW_BUBBLE_E2E_URL").unwrap();
+        let server = Server::with_token(&url, &std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap()).unwrap();
         let dir = folder("live");
         let data = dir.join("riveting");
         let desk = Desk::sample();

@@ -356,7 +356,7 @@ impl Memories {
     }
 
     /// Whether a file, by its place in the folder and its bytes, is a memory a Rivet reads and
-    /// keeps adding to: Rivet Cloud refuses a change that isn't, and Rivet Notes says why.
+    /// keeps adding to: Burrow Bubble refuses a change that isn't, and Rivet Notes says why.
     pub fn check(path: &str, bytes: &[u8]) -> Result<Whose, Unfit> {
         let whose = Memories::whose_of(path).ok_or(Unfit::NotAMemory)?;
         if std::str::from_utf8(bytes).is_err() {

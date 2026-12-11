@@ -1,5 +1,5 @@
 //! A terminal in a server Rivet's computer, over the whole window, opened by Open Terminal in
-//! the Rivet's Computer section. Rivet Cloud runs a login shell in the computer and this follows
+//! the Rivet's Computer section. Burrow Bubble runs a login shell in the computer and this follows
 //! its event stream and posts the typing to it; the terminal itself is `rivet-term`'s, the one
 //! Rivet Terminal draws, fed the bytes that arrive.
 //!
@@ -15,8 +15,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use burrow_bubble_client::{Follow, Heard, Server};
 use eframe::egui::{self, Align, Layout, Rect, RichText, Vec2};
-use rivet_cloud_client::{Follow, Heard, Server};
 use rivet_look::theme;
 use rivet_term::{Feed, Notice, Out, Session, Size, TermColors};
 use serde_json::{Value, json};
@@ -505,17 +505,17 @@ mod tests {
         }
     }
 
-    /// Against a scratch Rivet Cloud server with computers (apps/rivet-cloud/tests/terminal-live.py
-    /// starts one and runs this): RIVET_CLOUD_E2E_URL, a computer's RIVET_CLOUD_E2E_TOKEN, the
+    /// Against a scratch Burrow Bubble server with computers (apps/burrow-bubble/tests/terminal-live.py
+    /// starts one and runs this): BURROW_BUBBLE_E2E_URL, a computer's BURROW_BUBBLE_E2E_TOKEN, the
     /// Rivet in RIVET_TERMINAL_LIVE_RIVET, whose computer is on and asleep, a phone's token in
     /// RIVET_TERMINAL_LIVE_PHONE, an agent's in RIVET_TERMINAL_LIVE_AGENT, and in
     /// RIVET_TERMINAL_LIVE_IDLE the seconds the server closes an unused terminal after.
     #[test]
-    #[ignore = "needs a scratch Rivet Cloud server with computers"]
+    #[ignore = "needs a scratch Burrow Bubble server with computers"]
     fn a_server_rivets_terminal_and_files_live() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is set"));
-        let url = var("RIVET_CLOUD_E2E_URL");
-        let server = Server::with_token(&url, &var("RIVET_CLOUD_E2E_TOKEN")).unwrap();
+        let url = var("BURROW_BUBBLE_E2E_URL");
+        let server = Server::with_token(&url, &var("BURROW_BUBBLE_E2E_TOKEN")).unwrap();
         let rivet = var("RIVET_TERMINAL_LIVE_RIVET");
         let idle: u64 = var("RIVET_TERMINAL_LIVE_IDLE").parse().unwrap();
         let ctx = egui::Context::default();

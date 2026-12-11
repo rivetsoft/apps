@@ -17,7 +17,7 @@ pub const STEPS: [Step; 5] = [
     Step { pose: "welcome", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/welcome.svg"), heading: "Hello, I'm Rivet", body: "Rivet Manager installs the Rivet apps and keeps them up to date. Here's the short tour." },
     Step { pose: "files", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/files.svg"), heading: "Install and update", body: "Pick an app on the Apps page and choose Install. When a new version is out, Update shows on its card, and the tray icon lets you know." },
     Step { pose: "docs", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/docs.svg"), heading: "Ask the Doctor", body: "Some apps do more with a program or two from your system. The Doctor page lists what's missing and the command that adds it." },
-    Step { pose: "island", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/island.svg"), heading: "Rivet Cloud, if you want it", body: "Rivet Cloud is a server you host yourself, so your apps stay the same on every computer. Every app works without it." },
+    Step { pose: "island", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/island.svg"), heading: "Burrow Bubble, if you want it", body: "Burrow Bubble is a server you host yourself, so your apps stay the same on every computer. Every app works without it." },
     Step { pose: "hello", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/hello.svg"), heading: "Find it all later", body: "Settings has the tray, updates and the look. This tour waits there too, under Show the Introduction." },
 ];
 

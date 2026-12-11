@@ -1,5 +1,5 @@
 //! Preferences, on the shared layout like Rivet Shell's Settings: a sidebar of pages (Appearance,
-//! Terminal, Behavior, Rivet Cloud, Keyboard, About) beside the chosen page's settings in titled cards.
+//! Terminal, Behavior, Burrow Bubble, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
 use rivet_look::theme::r_xs;
@@ -26,7 +26,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Terminal => "Terminal",
             Page::Behavior => "Behavior",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -37,7 +37,7 @@ impl Page {
             Page::Appearance => "Light or dark, the accent, text size and the menu bar",
             Page::Terminal => "The terminal's colors, font and cursor",
             Page::Behavior => "What runs in a new tab, the scrollback, and closing",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -47,7 +47,7 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Terminal => &["utilities-terminal-symbolic", "terminal-symbolic"],
             Page::Behavior => &["preferences-system-symbolic", "emblem-system-symbolic"],
-            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -212,14 +212,9 @@ impl TermApp {
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());
-                    let app = rivet_cloud_client::ui::page::App {
-                        id: "rivet-terminal",
-                        why: "Pair this computer with your Rivet Cloud server to keep Terminal's settings the same on every computer.",
-                        settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."),
-                        status,
-                        ai: None,
-                    };
-                    if self.cloud.show(ui, &section, &app, None) == Some(rivet_cloud_client::ui::page::Did::Sync)
+                    let app =
+                        burrow_bubble_client::ui::page::App { id: "rivet-terminal", why: "Pair this computer with your Burrow to keep Terminal's settings the same on every computer.", settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."), status, ai: None };
+                    if self.cloud.show(ui, &section, &app, None) == Some(burrow_bubble_client::ui::page::Did::Sync)
                         && let Some(s) = &self.sync
                     {
                         s.kick();

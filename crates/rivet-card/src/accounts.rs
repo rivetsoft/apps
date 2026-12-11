@@ -18,7 +18,7 @@ pub struct Account {
     pub provider: Option<Provider>,
     /// The client ID it signs in with when it's someone's own; empty for Rivet's.
     pub client: String,
-    /// Rivet Cloud: signs in as this computer's pairing with the server instead of a password.
+    /// Burrow Bubble: signs in as this computer's pairing with the server instead of a password.
     pub cloud: bool,
 }
 
@@ -41,7 +41,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "url" => a.url = v.trim().to_string(),
                 "user" => a.user = v.trim().to_string(),
                 "name" => a.name = v.trim().to_string(),
-                "kind" if v.trim() == "rivet-cloud" => a.cloud = true,
+                "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
                 _ => {}
@@ -56,7 +56,7 @@ pub fn text(list: &[Account]) -> String {
         .map(|a| {
             let kind = match a.provider {
                 Some(p) => format!("kind={}\n", p.key()),
-                None if a.cloud => "kind=rivet-cloud\n".into(),
+                None if a.cloud => "kind=burrow-bubble\n".into(),
                 None => String::new(),
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };

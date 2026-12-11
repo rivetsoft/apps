@@ -1,11 +1,11 @@
 //! The menus and Preferences: what the + beside Calendars adds, the views, and the pages for
-//! the settings, the look, the accounts and Rivet Cloud. The menus are written once
+//! the settings, the look, the accounts and Burrow Bubble. The menus are written once
 //! (`rivet_menu`), for the menu bar, the toolbar's menu button and a panel's App Menu.
-//! Preferences is drawn by `rivet_look::prefs`, as in the other apps, and its Rivet Cloud page by
-//! the pieces every app shares (`rivet_cloud_client::ui`).
+//! Preferences is drawn by `rivet_look::prefs`, as in the other apps, and its Burrow Bubble page by
+//! the pieces every app shares (`burrow_bubble_client::ui`).
 
 use super::*;
-use rivet_cloud_client::ui::page;
+use burrow_bubble_client::ui::page;
 use rivet_look::prefs;
 
 /// Preferences' pages, down the sidebar.
@@ -29,7 +29,7 @@ impl Page {
             Page::General => "General",
             Page::Appearance => "Appearance",
             Page::Accounts => "Accounts",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -42,7 +42,7 @@ impl Page {
             Page::General => "How the calendar shows days and times",
             Page::Appearance => "The style, colors and text size",
             Page::Accounts => "Online calendars kept in step with this computer",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
@@ -78,7 +78,7 @@ impl Page {
 /// The keys, for the Keyboard page.
 const KEYS: [(&str, &str); 11] = [("New event", "N"), ("Go to today", "T"), ("Earlier", "Left or J"), ("Later", "Right or K"), ("Day", "D"), ("Week", "W"), ("Month", "M"), ("Agenda", "A"), ("Menu bar", rivet_menu::bar::SHORTCUT), ("Preferences", "Ctrl+,"), ("Close a window", "Esc")];
 
-/// Preferences: whether it's open, on which page, and its Rivet Cloud page.
+/// Preferences: whether it's open, on which page, and its Burrow Bubble page.
 pub struct Prefs {
     pub open: bool,
     pub page: Page,
@@ -95,7 +95,7 @@ impl Prefs {
         Prefs { open: false, page: Page::default(), win: WinState::new(48, Vec2::new(720.0, 540.0)), cloud: page::Page::new(), show_menu: false, about_icon: None }
     }
 
-    /// For checks: the Rivet Cloud page as `page::Page::sample` takes it.
+    /// For checks: the Burrow Bubble page as `page::Page::sample` takes it.
     pub fn sample(&mut self, mode: &str) {
         self.cloud = page::Page::sample(mode);
     }
@@ -107,7 +107,7 @@ fn hint(ui: &mut egui::Ui, text: &str) {
 }
 
 impl CalendarApp {
-    /// Adding the Rivet Cloud account: its window on a paired computer, and Preferences' Rivet
+    /// Adding the Burrow Bubble account: its window on a paired computer, and Preferences' Rivet
     /// Cloud page, which pairs it first, on one that isn't.
     fn add_cloud_account(&mut self) {
         match rivet_cal::caldav::paired_cloud() {
@@ -170,7 +170,7 @@ impl CalendarApp {
             if m.item("Add a CalDAV Account…", "", true) {
                 self.account_edit = Some(AccountEdit::new(None));
             }
-            if m.item("Add a Rivet Cloud Account…", "", true) {
+            if m.item("Add a Burrow Bubble Account…", "", true) {
                 self.add_cloud_account();
             }
         });
@@ -292,7 +292,7 @@ impl CalendarApp {
                 }
                 let count = self.store.calendars.iter().filter(|c| c.account.as_deref() == Some(a.id.as_str())).count();
                 let kind = match a.provider {
-                    _ if a.cloud => "Rivet Cloud",
+                    _ if a.cloud => "Burrow Bubble",
                     Some(p) => p.name(),
                     None => "CalDAV",
                 };
@@ -337,7 +337,7 @@ impl CalendarApp {
                 if ui.button("CalDAV…").role(Role::Button, "Add a CalDAV account").clicked() {
                     self.account_edit = Some(AccountEdit::new(None));
                 }
-                if ui.button("Rivet Cloud…").role(Role::Button, "Add a Rivet Cloud account").clicked() {
+                if ui.button("Burrow Bubble…").role(Role::Button, "Add a Burrow Bubble account").clicked() {
                     self.add_cloud_account();
                 }
             });
@@ -351,24 +351,18 @@ impl CalendarApp {
         }
     }
 
-    /// Rivet Cloud: the page every app shows, with the switch that syncs the calendars, or Add
+    /// Burrow Bubble: the page every app shows, with the switch that syncs the calendars, or Add
     /// Its Calendars before the account is here.
     fn cloud_page(&mut self, ui: &mut egui::Ui) {
         let shot = self.shot.is_some();
         let account = self.accounts().iter().any(|a| a.cloud);
         let busy = self.job.is_some();
-        let was = shot || rivet_cloud_client::apps::on(&rivet_cloud_client::apps::CALENDAR);
+        let was = shot || burrow_bubble_client::apps::on(&burrow_bubble_client::apps::CALENDAR);
         let mut on = was;
         let mut add = false;
         let ai = self.ai.clone();
         let items: Vec<(String, String)> = self.store.calendars.iter().filter_map(|c| Some((c.name.clone(), self.cloud_id(&c.dir)?))).collect();
-        let app = page::App {
-            id: "rivet-calendar",
-            why: "Pair this computer with your Rivet Cloud server to keep your calendars the same on every device.",
-            settings: None,
-            status: self.cloud_status().filter(|_| account),
-            ai: (account && on).then_some(page::Ai { shared: &ai, app: "calendar", items: &items }),
-        };
+        let app = page::App { id: "rivet-calendar", why: "Pair this computer with your Burrow to keep your calendars the same on every device.", settings: None, status: self.cloud_status().filter(|_| account), ai: (account && on).then_some(page::Ai { shared: &ai, app: "calendar", items: &items }) };
         let mut cloud = std::mem::take(&mut self.prefs.cloud);
         let did = cloud.show(
             ui,
@@ -381,8 +375,8 @@ impl CalendarApp {
                     hint(ui, "Calendar adds them and syncs them both ways. Your other calendars stay as they are.");
                     return;
                 }
-                ui.checkbox(&mut on, rivet_cloud_client::apps::CALENDAR.data.map_or("", |d| d.label));
-                hint(ui, "Every calendar of the Rivet Cloud account. Your other accounts keep syncing.");
+                ui.checkbox(&mut on, burrow_bubble_client::apps::CALENDAR.data.map_or("", |d| d.label));
+                hint(ui, "Every calendar of the Burrow Bubble account. Your other accounts keep syncing.");
                 ui.add_space(4.0);
             }),
         );
@@ -393,11 +387,11 @@ impl CalendarApp {
         if add {
             let root = self.root.clone();
             let ctx = ui.ctx().clone();
-            self.run(&ctx, "Adding Rivet Cloud…", move || rivet_cal::caldav::add_cloud(&root).map(|d| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" })));
+            self.run(&ctx, "Adding Burrow Bubble…", move || rivet_cal::caldav::add_cloud(&root).map(|d| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" })));
         }
         let mut sync_now = did.is_some();
         if on != was {
-            match rivet_cloud_client::apps::set(rivet_cloud_client::apps::CALENDAR.id, on) {
+            match burrow_bubble_client::apps::set(burrow_bubble_client::apps::CALENDAR.id, on) {
                 Ok(()) => sync_now |= on,
                 Err(e) => self.fail(e),
             }

@@ -451,7 +451,7 @@ fn sign_in_of(a: &Account) -> Option<signins::SignIn> {
 /// How an account's requests sign in: its password, or a current token from the shared sign-in.
 pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
-        return Err("Rivet Cloud address books don't sync yet.".into());
+        return Err("Burrow Bubble address books don't sync yet.".into());
     }
     let Some(p) = a.provider else {
         return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() });

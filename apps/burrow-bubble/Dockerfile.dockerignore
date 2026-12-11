@@ -1,0 +1,7 @@
+# What the image build leaves out of the repository (used next to apps/burrow-bubble/Dockerfile).
+target
+dist
+.git
+docs
+packaging
+**/node_modules

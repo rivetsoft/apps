@@ -763,7 +763,7 @@ impl Library {
     }
 
     /// Whether a library shows Composio's app in place of this entry of Rivet's own: an app
-    /// Composio has too, never the plain MCP server or what needs Rivet Cloud.
+    /// Composio has too, never the plain MCP server or what needs Burrow Bubble.
     pub fn covers(&self, e: &crate::catalog::Entry) -> bool {
         matches!(e.engine.as_str(), "mcp" | "account") && e.id != "mcp" && e.needs != "cloud" && (self.find(&e.name).is_some() || self.find(&e.id).is_some())
     }

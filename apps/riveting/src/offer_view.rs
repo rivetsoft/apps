@@ -1,6 +1,6 @@
 //! A Rivet suggesting a new Rivet: the card at the end of the chat or room it suggested it in,
 //! with who it would be. Only Make Rivet makes it; the Rivet who suggested it then asks it what
-//! it wanted first, in a side conversation. On Rivet Cloud the server keeps the card, so the
+//! it wanted first, in a side conversation. On Burrow Bubble the server keeps the card, so the
 //! same card shows on every device and an answer on one closes it on the others.
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
@@ -69,7 +69,7 @@ impl App {
         }
     }
 
-    /// The person's answer to a card. On Rivet Cloud the server makes the Rivet, and the window
+    /// The person's answer to a card. On Burrow Bubble the server makes the Rivet, and the window
     /// hears it back; here the Rivet is made and asked what its maker wanted first.
     pub(crate) fn answer_offer(&mut self, id: &str, make: bool) {
         if self.checking {
@@ -77,7 +77,7 @@ impl App {
         }
         if self.settings.on_cloud {
             if self.cloud.online != Some(true) {
-                self.note = Some("Rivet Cloud can't be reached, so the suggestion wasn't answered. Try again once it's back.".into());
+                self.note = Some("Burrow Bubble can't be reached, so the suggestion wasn't answered. Try again once it's back.".into());
                 return;
             }
             self.cloud.call(&self.ctx, "POST", format!("/api/v1/riveting/offers/{id}"), Some(json!({ "make": make })));

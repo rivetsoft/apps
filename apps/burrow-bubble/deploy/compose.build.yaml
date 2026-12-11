@@ -1,0 +1,16 @@
+# WARNING: this compiles Rust. It needs about 4 GB of RAM and takes many minutes, and while it runs
+# it can starve everything else on the machine. Never use it on a production host or on a server
+# that runs other sites or services, such as a Coolify server: use compose.yaml there, which pulls
+# the image GitHub builds.
+#
+# Use it on a computer of your own, to run Burrow Bubble from a checkout or a branch:
+#
+#   BURROW_BUBBLE_SOURCE=../../.. docker compose -f compose.yaml -f compose.build.yaml -f compose.local.yaml up -d --build
+#
+# Without BURROW_BUBBLE_SOURCE, Docker fetches the source from GitHub's main branch.
+services:
+  burrow-bubble:
+    build:
+      context: ${BURROW_BUBBLE_SOURCE:-${RIVET_CLOUD_SOURCE:-https://github.com/rivetsoft/apps.git#main}}
+      dockerfile: apps/burrow-bubble/Dockerfile
+    image: burrow-bubble:local

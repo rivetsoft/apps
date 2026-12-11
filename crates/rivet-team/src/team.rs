@@ -129,7 +129,7 @@ pub type Pick<'a> = &'a dyn Fn(&Rivet) -> Result<Job, String>;
 
 /// The job for a Rivet from the person's settings: its own provider and model, or the defaults
 /// in `providers` (or `model`, for every Rivet), and its folders under the data folder
-/// (Riveting's, or an instance's on Rivet Cloud).
+/// (Riveting's, or an instance's on Burrow Bubble).
 pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&str>, data: &std::path::Path) -> Result<Job, String> {
     let engine = providers.engine(model.unwrap_or(&r.model), &r.name)?;
     if r.computer.on
@@ -142,7 +142,7 @@ pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&st
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
-/// `PROGRAM computer-mcp RIVET SETTINGS` (Riveting, and later Rivet Cloud).
+/// `PROGRAM computer-mcp RIVET SETTINGS` (Riveting, and later Burrow Bubble).
 pub fn computer_tools(r: &Rivet) -> Option<rivet_engine::Tools> {
     if !r.computer.on {
         return None;

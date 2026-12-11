@@ -60,6 +60,12 @@ impl Entry {
         if modern { self.icon_modern.or(self.icon) } else { self.icon }
     }
 
+    /// Its icon for a style, drawn `px` pixels square: Burrow Bubble's Retro icon is drawn for 64 px
+    /// and up, and its Modern one below that.
+    pub fn icon_svg_at(&self, modern: bool, px: u32) -> Option<&'static str> {
+        self.icon_svg(modern || (px < 64 && self.dist == "burrow-bubble"))
+    }
+
     /// Whether a name someone typed is this app's: its id, program, archive name or title, now
     /// or before a rename.
     pub fn named(&self, name: &str) -> bool {
@@ -331,14 +337,14 @@ pub fn known() -> Vec<Entry> {
         Entry {
             held: true,
             ..entry(
-                "cloud",
-                "Rivet Cloud",
-                "rivet-cloud",
-                "rivet-cloud",
-                "rivet-cloud-v",
+                "burrow-bubble",
+                "Burrow Bubble",
+                "burrow-bubble",
+                "burrow-bubble",
+                "burrow-bubble-v",
                 "The Rivet server you host yourself, for your Rivets, your phone and your data.",
                 Kind::Command,
-                icons!("rivet-cloud", "rivet-cloud"),
+                icons!("burrow-bubble", "burrow-bubble"),
             )
         },
         entry(
@@ -837,6 +843,11 @@ mod tests {
                     "riveting-v".to_string(),
                     "riveting".to_string(),
                     "riveting".to_string(),
+                ),
+                "burrow-bubble" => (
+                    "burrow-bubble-v".to_string(),
+                    "burrow-bubble".to_string(),
+                    "burrow-bubble".to_string(),
                 ),
                 "softcore" => (
                     "softcore-v".to_string(),
