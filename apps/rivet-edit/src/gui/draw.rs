@@ -1153,7 +1153,7 @@ impl EditApp {
                     None => next = Some(Prompt::RenameSymbol { path, ch, old, name }),
                 }
             }
-            Prompt::EditPreview { title: head, edit, utf8, rows } => {
+            Prompt::EditPreview { title: head, edit, utf8, rows, stamp } => {
                 let files = edit.iter().filter(|f| !f.edits.is_empty()).count();
                 let changes: usize = edit.iter().map(|f| f.edits.len()).sum();
                 let closed = edit.iter().filter(|f| !f.edits.is_empty() && !names_paths.contains(&f.path)).count();
@@ -1186,9 +1186,9 @@ impl EditApp {
                     });
                 });
                 match answer {
-                    Some(Answer::Yes) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8))),
+                    Some(Answer::Yes) => act = Some(Box::new(move |a: &mut EditApp| a.apply_edit(edit, utf8, Some(&stamp)))),
                     Some(Answer::No) => {}
-                    None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows }),
+                    None => next = Some(Prompt::EditPreview { title: head, edit, utf8, rows, stamp }),
                 }
             }
             Prompt::Discard { tracked, untracked } => {
@@ -1213,7 +1213,7 @@ impl EditApp {
             Prompt::Trash { rel, dir } => {
                 let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
                 let title = format!("Move {name} to the Trash?");
-                let line = if dir { "The folder and everything in it. You can restore it from the Trash." } else { "You can restore it from the Trash. Its tab, if open, closes." };
+                let line = if dir { "The folder and everything in it. You can restore it from the Trash." } else { "You can restore it from the Trash. Its tab closes unless it has unsaved changes." };
                 match dialog::confirm(ctx, id, &Question::danger(&title, "Move to Trash").line(line)) {
                     Some(Answer::Yes) => {
                         let r = rel.clone();
