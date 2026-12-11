@@ -199,17 +199,20 @@ fn stamp(p: &Path) -> (u128, u64) {
 }
 
 /// The vault's files that sync, by their place in it: everything but what starts with a dot
-/// (.rivet, .git, .obsidian) and Notes' own files on their way to being saved.
-fn files(root: &Path) -> BTreeMap<String, PathBuf> {
+/// (.rivet, .git, .obsidian) and Notes' own files on their way to being saved. A folder that
+/// can't be read is an error, never an empty folder, so its files aren't deleted on the server.
+fn files(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut out = BTreeMap::new();
     let mut dirs = vec![root.to_path_buf()];
     while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+        let unread = |e: std::io::Error| format!("Couldn't read {}: {e}", d.display());
+        for e in std::fs::read_dir(&d).map_err(unread)? {
+            let e = e.map_err(unread)?;
             let name = e.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || name.ends_with(".rivet-tmp") {
                 continue;
             }
-            let Ok(kind) = e.file_type() else { continue };
+            let kind = e.file_type().map_err(unread)?;
             if kind.is_dir() {
                 dirs.push(e.path());
             } else if kind.is_file()
@@ -220,7 +223,7 @@ fn files(root: &Path) -> BTreeMap<String, PathBuf> {
             }
         }
     }
-    out
+    Ok(out)
 }
 
 fn enc(s: &str) -> String {
@@ -311,7 +314,7 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
         Some(id) => format!("/api/v1/shared-notes/{}", enc(id)),
         None => format!("/api/v1/notes/{}", enc(&j.vault)),
     };
-    let here = files(root);
+    let here = files(root)?;
     // Each file's fingerprint now, read again only when its time or size moved.
     let mut now: HashMap<String, String> = HashMap::new();
     for (rel, p) in &here {
@@ -363,9 +366,20 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
         j.files.insert(rel.to_string(), Entry { version: v, fp: fingerprint(&theirs), mtime, size });
         Ok(())
     };
-    let take = |rel: &str, v: i64, j: &mut Journal, pass: &mut Pass| -> Result<(), String> {
+    // Takes the server's copy, unless the file here changed since the pass read it (`expect`, its
+    // fingerprint then): that change is sent on the next pass instead of being written over.
+    let take = |rel: &str, v: i64, expect: Option<&String>, j: &mut Journal, pass: &mut Pass| -> Result<(), String> {
         let path = root.join(rel);
-        server.download(&format!("{base}/file?path={}", enc(rel)), &path)?;
+        let tmp = root.join(".rivet/incoming");
+        server.download(&format!("{base}/file?path={}", enc(rel)), &tmp)?;
+        if std::fs::read(&path).ok().map(|b| fingerprint(&b)).as_ref() != expect {
+            let _ = std::fs::remove_file(&tmp);
+            return Ok(());
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
         let (mtime, size) = stamp(&path);
         j.files.insert(rel.to_string(), Entry { version: v, fp: fingerprint(&std::fs::read(&path).map_err(|e| e.to_string())?), mtime, size });
         pass.got += 1;
@@ -373,6 +387,8 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
     };
     let send = |rel: &str, base_v: i64, j: &mut Journal, pass: &mut Pass, extra: &mut Vec<String>| -> Result<(), String> {
         let path = root.join(rel);
+        // The time and size from before the read: a save during the upload reads as a change.
+        let (mtime, size) = stamp(&path);
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let (status, answer) = server.send("PUT", &file_url(rel, base_v), Some(&bytes))?;
         match status {
@@ -392,7 +408,6 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
                 Ok(())
             }
             200 => {
-                let (mtime, size) = stamp(&path);
                 j.files.insert(rel.to_string(), Entry { version: answer["version"].as_i64().unwrap_or(0), fp: fingerprint(&bytes), mtime, size });
                 pass.sent += 1;
                 Ok(())
@@ -402,75 +417,91 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
         }
     };
 
+    // One file the server refuses (too big, timed out) doesn't stop the others; the pass ends
+    // with the first error, and the vault's version stays so the next pass tries again.
+    let mut failed: Option<String> = None;
     for rel in &paths {
-        let was = j.files.get(rel).cloned();
-        let fp = now.get(rel);
-        let mine = match (&was, fp) {
-            (Some(e), Some(f)) => e.fp != *f,
-            (None, Some(_)) | (Some(_), None) => true,
-            (None, None) => false,
-        };
-        // A vault shared to read sends nothing: a note changed here is kept beside the server's
-        // copy, and a file only here stays only here.
-        if read_only && mine {
-            match remote.get(rel).copied().or_else(|| was.as_ref().filter(|e| e.version > 0).map(|e| (e.version, false))) {
-                Some((v, false)) => {
-                    if let Some(f) = fp {
-                        let copy = conflict_path(rel, device, &|p| root.join(p).exists());
-                        std::fs::rename(root.join(rel), root.join(&copy)).map_err(|e| e.to_string())?;
-                        let (mtime, size) = stamp(&root.join(&copy));
-                        j.files.insert(copy.clone(), Entry { version: 0, fp: f.clone(), mtime, size });
-                        pass.conflicts.push(copy);
+        let one = (|| -> Result<(), String> {
+            let was = j.files.get(rel).cloned();
+            let fp = now.get(rel);
+            let mine = match (&was, fp) {
+                (Some(e), Some(f)) => e.fp != *f,
+                (None, Some(_)) | (Some(_), None) => true,
+                (None, None) => false,
+            };
+            // A vault shared to read sends nothing: a note changed here is kept beside the server's
+            // copy, and a file only here stays only here.
+            if read_only && mine {
+                match remote.get(rel).copied().or_else(|| was.as_ref().filter(|e| e.version > 0).map(|e| (e.version, false))) {
+                    Some((v, false)) => {
+                        if let Some(f) = fp {
+                            let copy = conflict_path(rel, device, &|p| root.join(p).exists());
+                            std::fs::rename(root.join(rel), root.join(&copy)).map_err(|e| e.to_string())?;
+                            let (mtime, size) = stamp(&root.join(&copy));
+                            j.files.insert(copy.clone(), Entry { version: 0, fp: f.clone(), mtime, size });
+                            pass.conflicts.push(copy);
+                        }
+                        take(rel, v, None, j, pass)?;
                     }
-                    take(rel, v, j, pass)?;
+                    Some((_, true)) => {
+                        j.files.remove(rel);
+                    }
+                    None => {}
                 }
-                Some((_, true)) => {
+                return Ok(());
+            }
+            let theirs = remote.get(rel).copied().filter(|(v, _)| was.as_ref().is_none_or(|e| e.version != *v));
+            match (mine, theirs, fp.is_some()) {
+                (false, None, _) => {}
+                (false, Some((_, true)), here) => {
+                    if here {
+                        rivet_xdg::trash::trash(&root.join(rel)).map_err(|e| format!("Couldn't move {rel} to the Trash: {e}"))?;
+                        pass.got += 1;
+                    }
                     j.files.remove(rel);
                 }
-                None => {}
-            }
-            continue;
-        }
-        let theirs = remote.get(rel).copied().filter(|(v, _)| was.as_ref().is_none_or(|e| e.version != *v));
-        match (mine, theirs, fp.is_some()) {
-            (false, None, _) => {}
-            (false, Some((_, true)), here) => {
-                if here {
-                    rivet_xdg::trash::trash(&root.join(rel)).map_err(|e| format!("Couldn't move {rel} to the Trash: {e}"))?;
-                    pass.got += 1;
-                }
-                j.files.remove(rel);
-            }
-            (false, Some((v, false)), _) => take(rel, v, j, pass)?,
-            (true, None, true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
-            (true, None, false) => {
-                let Some(e) = was else { continue };
-                let (status, answer) = server.send("DELETE", &file_url(rel, e.version), None)?;
-                match status {
-                    200 | 404 => {
-                        j.files.remove(rel);
-                        pass.sent += 1;
+                (false, Some((v, false)), _) => take(rel, v, fp, j, pass)?,
+                (true, None, true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
+                (true, None, false) => {
+                    let Some(e) = was else { return Ok(()) };
+                    let (status, answer) = server.send("DELETE", &file_url(rel, e.version), None)?;
+                    match status {
+                        200 | 404 => {
+                            j.files.remove(rel);
+                            pass.sent += 1;
+                        }
+                        // Changed on another device since: the edit wins, and comes back.
+                        409 => take(rel, answer["version"].as_i64().unwrap_or(0), None, j, pass)?,
+                        s => return Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {s}."))),
                     }
-                    // Changed on another device since: the edit wins, and comes back.
-                    409 => take(rel, answer["version"].as_i64().unwrap_or(0), j, pass)?,
-                    s => return Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {s}."))),
                 }
+                // Removed elsewhere and changed here: the edit wins.
+                (true, Some((_, true)), true) => send(rel, 0, j, pass, &mut extra)?,
+                (true, Some((_, true)), false) => {
+                    j.files.remove(rel);
+                }
+                // Removed here and changed elsewhere: the edit wins.
+                (true, Some((v, false)), false) => take(rel, v, None, j, pass)?,
+                // Changed on both: the server merges them, or both copies are kept.
+                (true, Some((_, false)), true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
             }
-            // Removed elsewhere and changed here: the edit wins.
-            (true, Some((_, true)), true) => send(rel, 0, j, pass, &mut extra)?,
-            (true, Some((_, true)), false) => {
-                j.files.remove(rel);
-            }
-            // Removed here and changed elsewhere: the edit wins.
-            (true, Some((v, false)), false) => take(rel, v, j, pass)?,
-            // Changed on both: the server merges them, or both copies are kept.
-            (true, Some((_, false)), true) => send(rel, was.as_ref().map_or(0, |e| e.version), j, pass, &mut extra)?,
+            Ok(())
+        })();
+        if let Err(e) = one {
+            failed.get_or_insert(e);
         }
     }
     // Conflict copies go to the server too, so every device sees them.
     for rel in extra {
-        send(&rel, 0, j, pass, &mut Vec::new())?;
-        pass.sent -= 1;
+        match send(&rel, 0, j, pass, &mut Vec::new()) {
+            Ok(()) => pass.sent -= 1,
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    if let Some(e) = failed {
+        return Err(e);
     }
     j.version = back["version"].as_i64().unwrap_or(j.version);
     Ok(())
@@ -483,7 +514,7 @@ pub type Last = Arc<Mutex<HashMap<PathBuf, (SystemTime, Result<String, String>)>
 /// read sends nothing, so nothing waits.
 pub fn waiting(root: &Path) -> usize {
     let Some(j) = journal(root).filter(|j| j.on && !j.read_only && !j.ended) else { return 0 };
-    let here = files(root);
+    let Ok(here) = files(root) else { return 0 };
     let changed = here.iter().filter(|(rel, p)| match j.files.get(*rel) {
         None => true,
         Some(e) if (e.mtime, e.size) == stamp(p) => false,
@@ -932,7 +963,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("Plans.md"), "# Plans\n").unwrap();
         rivet_xdg::ai::mark(&root, true).unwrap();
-        assert_eq!(files(&root).keys().collect::<Vec<_>>(), ["Plans.md"]);
+        assert_eq!(files(&root).unwrap().keys().collect::<Vec<_>>(), ["Plans.md"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -972,7 +1003,7 @@ mod tests {
             std::fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
             std::fs::write(root.join(f), "x").unwrap();
         }
-        assert_eq!(files(&root).into_keys().collect::<Vec<_>>(), vec!["Attachments/p.png", "Folder/b.md", "a.md"]);
+        assert_eq!(files(&root).unwrap().into_keys().collect::<Vec<_>>(), vec!["Attachments/p.png", "Folder/b.md", "a.md"]);
         assert!(journal(&root).is_none_or(|j| !j.on));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1081,14 +1112,14 @@ mod tests {
 
         assert_eq!(sync_vault(&a, &laptop, "Laptop").unwrap().sentence(), "Up to date.");
         assert_eq!(sync_vault(&b, &desk, "Desk").unwrap().sentence(), "Up to date.");
-        let mut left: Vec<String> = files(&a).into_keys().collect();
+        let mut left: Vec<String> = files(&a).unwrap().into_keys().collect();
         left.sort();
-        assert_eq!(left, files(&b).into_keys().collect::<Vec<_>>());
+        assert_eq!(left, files(&b).unwrap().into_keys().collect::<Vec<_>>());
 
         // Turning sync off leaves every file where it is.
         turn_off(&a).unwrap();
         assert!(sync_vault(&a, &laptop, "Laptop").is_err());
-        assert_eq!(files(&a).len(), 3);
+        assert_eq!(files(&a).unwrap().len(), 3);
         laptop.forget().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -1155,7 +1186,7 @@ mod tests {
         assert_eq!(read(&b, "test.md"), "ONE\nTWO\nthree\n");
         sync_vault(&a, &laptop, "Laptop").unwrap();
         assert_eq!(read(&a, "test.md"), "ONE\nTWO\nthree\n", "what the desk added reached the laptop");
-        assert_eq!(files(&b).len(), 3, "no copies");
+        assert_eq!(files(&b).unwrap().len(), 3, "no copies");
         assert_eq!(journal(&a).unwrap().from.get("test.md").map(|f| f.0.as_str()), Some("Desk"), "the laptop knows which device the note's text is from");
 
         // The same line changed two ways is still kept as two copies.
@@ -1171,20 +1202,20 @@ mod tests {
 
         // The desk resolves it by keeping its own version: the copy goes from both computers,
         // and the laptop's note takes the desk's text, its own going to the Trash there.
-        let found = crate::conflicts::find(&b, files(&b).into_keys(), &[]);
+        let found = crate::conflicts::find(&b, files(&b).unwrap().into_keys(), &[]);
         assert_eq!(found.len(), 1);
         let (undo, _) = crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Copy).unwrap();
         sync_vault(&b, &desk, "Desk").unwrap();
         sync_vault(&a, &laptop, "Laptop").unwrap();
         assert_eq!(read(&a, "test.md"), "ONE\nTWO\nthree, said the desk\n");
-        assert!(!a.join(&copy).exists() && files(&a).len() == 3, "the copy is gone from the laptop too");
+        assert!(!a.join(&copy).exists() && files(&a).unwrap().len() == 3, "the copy is gone from the laptop too");
         // Undo on the desk puts both versions back, on both computers.
         undo.undo().unwrap();
         sync_vault(&b, &desk, "Desk").unwrap();
         sync_vault(&a, &laptop, "Laptop").unwrap();
         assert_eq!((read(&a, "test.md").as_str(), read(&a, &copy).as_str()), ("ONE\nTWO\nthree, said the laptop\n", "ONE\nTWO\nthree, said the desk\n"));
         // The laptop resolves it the other way, and the desk follows.
-        let found = crate::conflicts::find(&a, files(&a).into_keys(), &[]);
+        let found = crate::conflicts::find(&a, files(&a).unwrap().into_keys(), &[]);
         crate::conflicts::resolve(&found[0], &crate::conflicts::Keep::Note).unwrap();
         sync_vault(&a, &laptop, "Laptop").unwrap();
         sync_vault(&b, &desk, "Desk").unwrap();
@@ -1242,7 +1273,7 @@ mod tests {
         assert_eq!(read(&b, "Mine.md"), "only here\n");
         assert_eq!(sync_vault(&b, &sam, "Laptop").unwrap().sentence(), "Up to date.");
         sync_vault(&a, &owner, "Desk").unwrap();
-        assert_eq!(files(&a).len(), 1, "nothing of Sam's reached the owner");
+        assert_eq!(files(&a).unwrap().len(), 1, "nothing of Sam's reached the owner");
 
         // The owner's changes reach Sam; once Sam may change it, Sam's reach the owner.
         put(&a, "Soup.md", b"# Soup\nOnions\n");
@@ -1315,5 +1346,141 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("Trip.md")).unwrap(), "# Trip\n\n## Packing\n- [ ] Charger\n- [ ] Passport\n");
         assert_eq!(std::fs::read_to_string(root.join("Ideas/From Claude.md")).unwrap(), "Written by an agent.\n");
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A server on this computer that answers each request (method, path, body) with `answer`.
+    fn fake_server(answer: impl Fn(&str, &str, &[u8]) -> (u16, String) + Send + 'static) -> Server {
+        use std::io::{BufRead, Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for s in l.incoming() {
+                let Ok(mut s) = s else { continue };
+                let mut r = std::io::BufReader::new(s.try_clone().unwrap());
+                let mut line = String::new();
+                r.read_line(&mut line).unwrap();
+                let mut words = line.split(' ');
+                let (method, path) = (words.next().unwrap_or("").to_string(), words.next().unwrap_or("").to_string());
+                let mut len = 0;
+                loop {
+                    let mut h = String::new();
+                    r.read_line(&mut h).unwrap();
+                    if h.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((k, v)) = h.split_once(':')
+                        && k.eq_ignore_ascii_case("content-length")
+                    {
+                        len = v.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; len];
+                r.read_exact(&mut body).unwrap();
+                let (status, text) = answer(&method, &path, &body);
+                let _ = write!(s, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+            }
+        });
+        Server::with_token(&url, "token").unwrap()
+    }
+
+    fn synced_vault(name: &str, server: &Server, files: &[(&str, &str)]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("rivet-notes-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (rel, text) in files {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(root.join(rel), text).unwrap();
+        }
+        save_journal(&root, &Journal { on: true, server: server.url.clone(), vault: "Work".into(), ..Journal::default() }).unwrap();
+        root
+    }
+
+    #[test]
+    fn a_save_during_an_upload_is_sent_on_the_next_pass() {
+        let puts: Arc<Mutex<Vec<String>>> = Arc::default();
+        let saved_to: Arc<Mutex<PathBuf>> = Arc::default();
+        let (p, to) = (puts.clone(), saved_to.clone());
+        let server = fake_server(move |method, _, body| match method {
+            "PUT" => {
+                let mut p = p.lock().unwrap();
+                p.push(String::from_utf8_lossy(body).into_owned());
+                // The note is saved again while the first upload is on its way.
+                if p.len() == 1 {
+                    std::fs::write(&*to.lock().unwrap(), "one, and two\n").unwrap();
+                }
+                (200, json!({ "version": p.len() }).to_string())
+            }
+            _ => (200, json!({ "version": 0, "files": [] }).to_string()),
+        });
+        let root = synced_vault("upload-race", &server, &[("a.md", "one\n")]);
+        *saved_to.lock().unwrap() = root.join("a.md");
+        sync_vault(&root, &server, "Desk").unwrap();
+        sync_vault(&root, &server, "Desk").unwrap();
+        assert_eq!(*puts.lock().unwrap(), ["one\n", "one, and two\n"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_change_made_during_a_download_is_kept() {
+        let phase: Arc<Mutex<u8>> = Arc::default();
+        let puts: Arc<Mutex<Vec<String>>> = Arc::default();
+        let note: Arc<Mutex<PathBuf>> = Arc::default();
+        let (ph, p, n) = (phase.clone(), puts.clone(), note.clone());
+        let server = fake_server(move |method, path, body| match (method, *ph.lock().unwrap()) {
+            ("PUT", _) => {
+                p.lock().unwrap().push(String::from_utf8_lossy(body).into_owned());
+                (200, json!({ "version": 3 }).to_string())
+            }
+            ("GET", 1) if path.contains("/changes") => (200, json!({ "version": 2, "files": [{ "path": "a.md", "version": 2 }] }).to_string()),
+            ("GET", 1) => {
+                // Typed here while the other device's version downloads.
+                std::fs::write(&*n.lock().unwrap(), "mine, typed meanwhile\n").unwrap();
+                (200, "theirs\n".into())
+            }
+            _ => (200, json!({ "version": 1, "files": [] }).to_string()),
+        });
+        let root = synced_vault("download-race", &server, &[("a.md", "first\n")]);
+        *note.lock().unwrap() = root.join("a.md");
+        sync_vault(&root, &server, "Desk").unwrap();
+        *phase.lock().unwrap() = 1;
+        sync_vault(&root, &server, "Desk").unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "mine, typed meanwhile\n");
+        *phase.lock().unwrap() = 2;
+        sync_vault(&root, &server, "Desk").unwrap();
+        assert_eq!(puts.lock().unwrap().last().map(String::as_str), Some("mine, typed meanwhile\n"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn one_refused_file_doesnt_stop_the_others() {
+        let puts: Arc<Mutex<Vec<String>>> = Arc::default();
+        let p = puts.clone();
+        let server = fake_server(move |method, path, _| match method {
+            "PUT" => {
+                p.lock().unwrap().push(path.to_string());
+                if path.contains("big.bin") { (413, json!({ "error": "That file is too big." }).to_string()) } else { (200, json!({ "version": 1 }).to_string()) }
+            }
+            _ => (200, json!({ "version": 0, "files": [] }).to_string()),
+        });
+        let root = synced_vault("refused", &server, &[("Attachments/big.bin", "big"), ("a.md", "text\n")]);
+        assert_eq!(sync_vault(&root, &server, "Desk"), Err("That file is too big.".to_string()));
+        assert!(puts.lock().unwrap().iter().any(|p| p.contains("a.md")), "a.md was still sent");
+        assert!(journal(&root).unwrap().files.contains_key("a.md"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_read_isnt_taken_as_emptied() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("rivet-notes-unreadable-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Locked")).unwrap();
+        std::fs::write(root.join("Locked/a.md"), "x").unwrap();
+        std::fs::set_permissions(root.join("Locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads every folder anyway.
+        if std::fs::read_dir(root.join("Locked")).is_err() {
+            assert!(files(&root).is_err());
+        }
+        std::fs::set_permissions(root.join("Locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(files(&root).unwrap().into_keys().collect::<Vec<_>>(), ["Locked/a.md"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

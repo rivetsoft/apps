@@ -3,7 +3,7 @@
 A desktop shell for Wayland, in the Rivet apps' look: a panel, a dock, a launcher, quick
 settings, notifications, desktop widgets and the wallpaper, with a settings window. It needs a
 compositor with layer-shell, such as niri, Hyprland, Sway or Softcore. **Alpha**: its releases are pre-releases. Install it with
-Rivet Manager, or download it from the [releases page](https://rivetsoft.github.io/releases/?app=shell).
+Rivet Manager, or download it from the [releases page](https://rivetsoft.org/releases/?app=shell).
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](../../docs/screenshots/shell-wide.jpg)
 
@@ -70,7 +70,7 @@ cargo build --release -p rivet-shell
 ./target/release/rivet-shell msg wallpaper random  # also next, previous, or a picture's path
 ./target/release/rivet-shell msg subpanel Shortcuts # open (or close) the sub panel with that name
 ./target/release/rivet-shell msg quit              # stop it
-./target/release/rivet-shell --install-desktop-entry   # Rivet Shell Settings in your launcher
+utilities/rivet-dev install shell                      # into ~/.local/bin and the app launcher
 ```
 
 Start it with your session and bind a key to the launcher:

@@ -2,9 +2,9 @@
 
 Thanks for helping. The full guide is on the website:
 
-- [Contributing](https://rivetsoft.github.io/docs/contributing/): setting up, the map of the workspace, checks, screenshots, changelogs, commits and pull requests.
-- [The Rivet ethos](https://rivetsoft.github.io/docs/contributing/ethos/): what Rivet is built on, and why.
-- [Building a Rivet app](https://rivetsoft.github.io/docs/contributing/building-an-app/): an outline for a new app, from the first folder to its first release.
+- [Contributing](https://rivetsoft.org/docs/contributing/): setting up, the map of the workspace, checks, screenshots, changelogs, commits and pull requests.
+- [The Rivet ethos](https://rivetsoft.org/docs/contributing/ethos/): what Rivet is built on, and why.
+- [Building a Rivet app](https://rivetsoft.org/docs/contributing/building-an-app/): an outline for a new app, from the first folder to its first release.
 
 [AGENTS.md](AGENTS.md) has the full map of apps and crates, and [docs/development.md](docs/development.md) the build profiles and releases. The essentials:
 

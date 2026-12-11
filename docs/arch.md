@@ -11,7 +11,7 @@ the repository soon after it's published.
    repository as [`packaging/arch/rivet.asc`](../packaging/arch/rivet.asc).
 
    ```sh
-   curl -fsSLO https://rivetsoft.github.io/rivet.asc
+   curl -fsSLO https://rivetsoft.org/rivet.asc
    sudo pacman-key --add rivet.asc
    sudo pacman-key --lsign-key 9D6850C37B9F5792F8B95E9FE72BA066C6912598
    ```
@@ -142,7 +142,7 @@ doesn't make packages that only run there.
 
 The packages and the database are signed with the key in `packaging/arch/rivet.asc` (ed25519,
 expires 2029-12-09). The website serves the same file as `rivet.asc` (`public/rivet.asc` in
-rivetsoft.github.io), so change both together. Its private half is the `RIVET_ARCH_SIGNING_KEY` secret, armored and
+rivetsoft/rivetsoft.github.io), so change both together. Its private half is the `RIVET_ARCH_SIGNING_KEY` secret, armored and
 without a passphrase. The workflow refuses to publish when the secret is missing or isn't the key
 in `rivet.asc`, so the repository is never online unsigned.
 

@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Notes has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=notes).
+> [releases page](https://rivetsoft.org/releases/?app=notes).
 
 Markdown notes in plain folders. A vault is any folder of `.md` files, so there's nothing to
 import and nothing locked in; any other Markdown app can open the same notes.
@@ -70,7 +70,7 @@ cargo build --release -p rivet-notes
 ./target/release/rivet-notes [VAULT]               # the window
 ./target/release/rivet-notes tags [VAULT]          # list a vault's tags
 ./target/release/rivet-notes mcp                   # tools for AI assistants, no window
-./target/release/rivet-notes --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install notes                      # into ~/.local/bin and the app launcher
 ```
 
 `rivet-notes mcp` is a tool server for AI assistants (MCP, over standard input and output): list

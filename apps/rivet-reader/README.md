@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Reader has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=reader). Rivet Manager and rivetctl
+> [releases page](https://rivetsoft.org/releases/?app=reader). Rivet Manager and rivetctl
 > install it, and its AppImage and archive carry PDFium, the PDF engine it uses.
 
 Every PDF and comic opens on the page you left it at. Read a long document as one scroll of
@@ -33,7 +33,7 @@ To build it from source:
 cargo build -p rivet-reader
 utilities/rivet-dev pdfium                 # PDFium where target/debug/rivet-reader finds it
 target/debug/rivet-reader Guide.pdf
-target/debug/rivet-reader --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install reader                  # into ~/.local/bin and the app launcher
 ```
 
 ## What it does

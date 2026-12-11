@@ -411,7 +411,7 @@ impl ViceApp {
             let paths: Vec<String> = self.selected.iter().cloned().collect();
             let count = paths.len();
             self.work(format!("Extracting from {name}…"), move |stop| match rivet_archive::extract_some(&archive, &paths, &into, stop) {
-                Ok(()) => Msg::Said(Line::done(format!("Extracted {} into {}.", items(count), tidy_path(&into))), Some(into)),
+                Ok(_) => Msg::Said(Line::done(format!("Extracted {} into {}.", items(count), tidy_path(&into))), Some(into)),
                 Err(e) => Msg::Said(trouble("Couldn't extract.", &e), None),
             });
         } else {

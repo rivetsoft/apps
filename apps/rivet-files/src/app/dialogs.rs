@@ -369,6 +369,31 @@ impl RivetApp {
                     None => {}
                 }
             }
+            Dialog::ConfirmClose => {
+                let line = match self.ops.first() {
+                    Some(op) => format!("{} isn’t finished, and closing stops it partway.", op.kind.verb()),
+                    None => String::new(),
+                };
+                let q = rivet_look::dialog::Question::danger("Stop and Close?", "Stop and Close").line(&line).no("Keep Going");
+                match rivet_look::dialog::confirm(ctx, "confirmclose", &q) {
+                    Some(rivet_look::dialog::Answer::Yes) => {
+                        for op in &self.ops {
+                            op.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        self.allow_close = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        close = true;
+                    }
+                    Some(rivet_look::dialog::Answer::No) => close = true,
+                    // Everything finished while asking: close as asked.
+                    None if self.ops.is_empty() => {
+                        self.allow_close = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        close = true;
+                    }
+                    None => {}
+                }
+            }
             Dialog::Message(title, body) => {
                 let shown = rivet_look::dialog::info(ctx, "msg", title, |ui| {
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| ui.label(egui::RichText::new(body.as_str()).color(ui.visuals().weak_text_color())));
@@ -383,7 +408,7 @@ impl RivetApp {
                     Some(rivet_look::dialog::Answer::Yes) => {
                         if let Some(b) = self.bookmarks.get_mut(*idx) {
                             b.label = text.trim().to_string();
-                            let _ = places::save_bookmarks(&self.bookmarks);
+                            let _ = places::rename_bookmark(&b.path, &b.label);
                         }
                         close = true;
                     }

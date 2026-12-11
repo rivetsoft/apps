@@ -5,9 +5,9 @@ wheel, a pinch or a double-click, turn a JPEG without losing a pixel, and play s
 animations.
 
 **Alpha**: its releases are pre-releases
-([every version](https://rivetsoft.github.io/releases/?app=longshot)). Not there yet: cropping or
+([every version](https://rivetsoft.org/releases/?app=longshot)). Not there yet: cropping or
 editing, and saving a turned GIF, SVG, HEIC, AVIF, JPEG XL or camera raw picture. Install it with
-Rivet Manager or rivetctl, or [download it](https://rivetsoft.github.io/longshot/).
+Rivet Manager or rivetctl, or [download it](https://rivetsoft.org/longshot/).
 
 ![Rivet Long Shot with a photo of a lake and its camera details](../../docs/screenshots/rivet-longshot-wide.png)
 
@@ -131,7 +131,7 @@ Copying uses `wl-copy` or `xclip` the same way.
 
 ```sh
 cargo build --release -p rivet-longshot
-target/release/rivet-longshot --install-desktop-entry   # adds it to the app launcher
+utilities/rivet-dev install longshot                    # into ~/.local/bin and the app launcher
 target/release/rivet-longshot ~/Pictures
 ```
 
