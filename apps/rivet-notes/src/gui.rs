@@ -782,7 +782,7 @@ impl NotesApp {
             return Some(path);
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.note_msg = Some((format!("Couldn't make the daily notes folder: {e}"), true));
+            self.note_msg = Some((format!("Couldn't make the daily notes folder. Check that you can write where it goes. ({e})"), true));
             return None;
         }
         let mut fm = Frontmatter::default();
