@@ -8,6 +8,7 @@ use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::glyphs::{self, Glyph};
+use rivet_look::icon::Icon;
 use rivet_look::search::{self, SearchBox};
 use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
 use rivet_look::{builtin_icons, fonts, highlight, list, palette, sidebar, toolbar};
@@ -1725,8 +1726,8 @@ fn plain_header(ui: &mut egui::Ui, title: &str) {
     ui.painter().text(Pos2::new(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, title.to_uppercase(), fonts::ui_font(11.5), ui.visuals().weak_text_color());
 }
 
-/// A slot's title bar: its panel's name, or a tab for each of its panels. Titles drag (to move
-/// the panel); a triangle folds the slot when `open` is given; ⋯ holds the layout choices.
+/// A slot's title bar: its panel's icon, or an icon tab for each of its panels. Icons drag (to
+/// move the panel); a triangle folds the slot when `open` is given; ⋯ holds the layout choices.
 /// Returns the bar's rectangle (a drop target).
 fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open: Option<bool>, stacked: bool, pick: &mut Option<Pick>) -> Rect {
     use crate::layout::{Layout, fold_key, title};
@@ -1747,31 +1748,21 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         x += 16.0;
     }
     let tabs = slot.panels.len() > 1;
+    let px = (glyphs::SIZE * ui.ctx().pixels_per_point()).round() as u32;
     for (k, p) in slot.panels.iter().enumerate() {
         let on = k == slot.active;
-        let text = title(*p).to_uppercase();
-        let g = ui.painter().layout_no_wrap(text, fonts::ui_font(11.5), weak);
-        let w = g.size().x + if tabs { 18.0 } else { 6.0 };
-        let r = Rect::from_min_size(Pos2::new(x, rect.top() + 3.0), Vec2::new(w, rect.height() - 6.0));
-        let resp = ui.interact(r, egui::Id::unique(("panel-title", index, k)), if tabs { Sense::click_and_drag() } else { Sense::DRAG });
-        let resp = if tabs { resp.role(Role::Tab, title(*p)).selected(on) } else { resp.role(Role::Button, format!("Move {}", title(*p))) };
-        let col = if on || !tabs {
-            if resp.hovered() { v.strong_text_color() } else { v.text_color() }
-        } else if resp.hovered() {
-            v.text_color()
-        } else {
-            weak
+        let name = title(*p);
+        let icon = match p {
+            Browse::Folders => Icon::Folder,
+            Browse::Tags => Icon::Label,
         };
-        if tabs && on {
-            let (fill, stroke) = selected_tile(&v, v.panel_fill);
-            ui.painter().rect_filled(r, r_sm(), fill);
-            ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-        }
-        let tx = if tabs { r.left() + 9.0 } else { r.left() + 3.0 };
-        ui.painter().text(Pos2::new(tx, r.center().y), Align2::LEFT_CENTER, title(*p).to_uppercase(), fonts::ui_font(11.5), col);
-        let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(if tabs { "Click to show · drag to move this panel" } else { "Drag to move this panel" });
+        let tex = rivet_look::icon::texture(ui.ctx(), icon, px);
+        let tip = if tabs { format!("{name} (Ctrl+T)") } else { name.to_string() };
+        let r = Rect::from_min_size(Pos2::new(x, rect.center().y - 13.0), Vec2::new(32.0, 26.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("panel-title", index, k)).max_rect(r));
+        let resp = toolbar::icon_button(&mut child, tex.as_ref(), name, &tip, true, tabs && on, true, r.size()).interact(Sense::DRAG);
+        let resp = if tabs { resp.role(Role::Tab, name).selected(on).described("Ctrl+T") } else { resp.role(Role::Button, format!("Move {name}")) };
+        let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
         if resp.clicked() && tabs {
             *pick = Some(Pick::ShowTab(*p));
         }
@@ -1781,7 +1772,7 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         if resp.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
-        x = r.right() + 4.0;
+        x = r.right() + 2.0;
     }
     // The ⋯ menu (drawn dots), also on right-click.
     let shown = slot.shown();
