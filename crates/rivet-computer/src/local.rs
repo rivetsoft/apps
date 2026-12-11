@@ -239,14 +239,38 @@ impl Local {
     }
 
     fn network(&self, spec: &Spec) -> String {
-        let s = &spec.settings;
-        match (s.network, self.runtime.kind) {
+        self.network_for(spec.settings.network, spec.settings.host)
+    }
+
+    /// The runtime's network option for a computer. pasta keeps a computer off the host's
+    /// localhost unless the person allows it (host.containers.internal, 169.254.1.2), and
+    /// nothing more: it connects out from the host's own network, so a computer reaches
+    /// whatever the host reaches, its local network and private addresses included, unless the
+    /// host's firewall stops the runtime's user there. Docker's bridge is the same.
+    fn network_for(&self, network: bool, host: bool) -> String {
+        match (network, self.runtime.kind) {
             (false, _) => "none".into(),
-            // pasta reaches the desktop's localhost only through an address mapped to it: none
-            // here, or host.containers.internal (169.254.1.2) when the person allows it.
-            (true, Kind::Podman) => (if s.host { "pasta:--no-map-gw,--map-host-loopback,169.254.1.2" } else { "pasta:--no-map-gw" }).into(),
+            (true, Kind::Podman) => (if host { "pasta:--no-map-gw,--map-host-loopback,169.254.1.2" } else { "pasta:--no-map-gw" }).into(),
             (true, Kind::Docker) => "bridge".into(),
         }
+    }
+
+    /// Runs `script` with bash, given `args`, in a throwaway container from `image` (already
+    /// here) on the network a computer with its network on gets, and gives what it printed. The
+    /// container is removed after, and stopped past `limit`. For checking what that network
+    /// reaches.
+    pub fn try_network(&self, image: &str, script: &str, args: &[String], limit: Duration) -> Result<Ran, String> {
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let name = format!("rivet-computer-check-{}-{}", std::process::id(), RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let network = self.network_for(true, false);
+        let mut a: Vec<&str> = vec!["run", "--rm", "--pull", "never", "--name", &name, "--network", &network, "--memory", "128m", "--pids-limit", "64", "--cap-drop", "NET_RAW", "--security-opt", "no-new-privileges", "--entrypoint", "bash", image, "-c", script, "check"];
+        a.extend(args.iter().map(String::as_str));
+        let child = self.runtime.command().args(&a).spawn().map_err(|e| self.missing(e))?;
+        let ran = finish(child, None, limit)?;
+        if ran.code.is_none() {
+            let _ = self.runtime.text(&["rm", "--force", &name]);
+        }
+        Ok(ran)
     }
 
     fn missing(&self, e: std::io::Error) -> String {

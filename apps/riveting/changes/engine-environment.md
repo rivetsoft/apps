@@ -1,0 +1,1 @@
+- Rivets' providers and their tool servers now get only the environment they need from Riveting (where programs are, the language, the session bus, proxies, certificates and their own settings), not every variable in yours.
