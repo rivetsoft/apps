@@ -1,6 +1,6 @@
 [package]
 name = "rivet-longshot"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Look through the pictures in a folder: zoom, turn, slideshows, camera details and animations"
