@@ -114,7 +114,7 @@ jobs:
           else
             # A key for this run only, so the real key never signs test builds. Deleted at the end.
             as_builder gpg --batch --pinentry-mode loopback --passphrase '' \
-              --quick-gen-key "Rivet throwaway test key <noreply@rivetsoft.github.io>" ed25519 sign 1d
+              --quick-gen-key "Rivet throwaway test key <noreply@rivetsoft.org>" ed25519 sign 1d
           fi
           fpr=$(as_builder gpg --list-secret-keys --with-colons | awk -F: '/^fpr/ {print $10; exit}')
           [ -n "$fpr" ] || { echo "::error::No signing key was set up."; exit 1; }

@@ -17,7 +17,7 @@ styles = "crates/rivet-look/styles"
 [[target]]
 name = "website"
 after = "publish"
-what = "rebuilds rivetsoft.github.io, whose pages and download buttons read the releases"
+what = "rebuilds rivetsoft.org, whose pages and download buttons read the releases"
 by = "rivet release live (deploy.yml in rivetsoft/rivetsoft.github.io), and every hour"
 
 [[target]]

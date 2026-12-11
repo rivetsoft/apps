@@ -300,7 +300,7 @@ fn an_html_signature_with_a_logo_goes_and_comes_back() {
     let mut cache = Cache::open_at(&dir);
 
     let pasted = format!(
-        r#"<div style="font-family:Georgia;color:#334" onmouseover="track()"><b>Rivet</b><br><i>Rivetsoft</i> · <a href="https://rivetsoft.github.io/?utm_source=sig">rivetsoft.github.io</a></div><script>track()</script><img src="data:image/png;base64,{}" alt="Logo"><img src="https://tracker.example/open.php?u=1" width="1" height="1">"#,
+        r#"<div style="font-family:Georgia;color:#334" onmouseover="track()"><b>Rivet</b><br><i>Rivetsoft</i> · <a href="https://rivetsoft.org/?utm_source=sig">rivetsoft.org</a></div><script>track()</script><img src="data:image/png;base64,{}" alt="Logo"><img src="https://tracker.example/open.php?u=1" width="1" height="1">"#,
         rivet_mailbox::codec::b64(PNG)
     );
     let got = rivet_mailbox::signature::from_html(&pasted, &[]);
@@ -317,10 +317,10 @@ fn an_html_signature_with_a_logo_goes_and_comes_back() {
     let back = cache.folders[inbox].messages.iter().find(|m| m.message_id == id).cloned().expect("it came back");
     let m = rivet_mailbox::mime::parse(&cache.raw("INBOX", back.uid).expect("kept"));
     let html = m.html.clone().expect("HTML");
-    assert!(html.contains("<b>Rivet</b>") && html.contains("<a href=\"https://rivetsoft.github.io/\">rivetsoft.github.io</a>") && html.contains(&format!("src=\"cid:{cid}\"")), "{html}");
+    assert!(html.contains("<b>Rivet</b>") && html.contains("<a href=\"https://rivetsoft.org/\">rivetsoft.org</a>") && html.contains(&format!("src=\"cid:{cid}\"")), "{html}");
     assert!(!html.contains("script") && !html.contains("track") && !html.contains("Georgia") && !html.contains("utm_"), "{html}");
     let text = m.text.clone().expect("a plain copy").replace("\r\n", "\n");
-    assert_eq!(text.trim_end(), "With a logo.\n\n-- \nRivet\nRivetsoft · rivetsoft.github.io <https://rivetsoft.github.io/>");
+    assert_eq!(text.trim_end(), "With a logo.\n\n-- \nRivet\nRivetsoft · rivetsoft.org <https://rivetsoft.org/>");
     let logo = m.attachments.iter().find(|a| a.cid == cid).expect("the logo, inline");
     assert!(logo.inline && logo.data == PNG && logo.mime == "image/png");
     assert_eq!(m.attachments.len(), 1);
