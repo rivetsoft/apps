@@ -1,28 +1,42 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- In the Retro style, outlines are a stronger version of the text color, tinted by your colors, instead of gray: bright in dark mode and deep in light mode.
-- When printing fails because the desktop has no print dialog, Reader says so in plain words.
-- In the Retro style, the quick panel, in-app windows and menus have square 4 px corners and ink outlines, like the rest of the desktop.
-- **The file picker works**: Open shows PDFs, comics and pictures in the desktop's own file
-  picker, which didn't open before. With no file picker on the desktop, Reader shows one of its
-  own.
-- **Modern or Retro**: Reader follows the desktop's style, chosen in Rivet Shell's settings. Retro draws windows, menus and controls with ink outlines and hard shadows, as on Rivet's
-  website, with 4 px corners on buttons and selected items in solid colors outlined in ink.
-- **Retro's pages and sidebar**: in the Retro style, the pages sit in a box with square 4 px corners, an ink outline and a hard shadow, like the rest of the desktop, and each page has its own outline and shadow. The page you're on and the section you're in stand out in the sidebar with a hard shadow.
-- **Screen readers and the keyboard**: Orca and other screen readers can read the window's
-  buttons, menus, check boxes and text fields, and Tab shows a ring around the control that has
-  the keyboard. Shift+F10 opens the right-click menu of the control that has the keyboard.
-  With higher contrast or less motion asked for in the desktop's settings, edges and secondary
-  text get stronger and animations stop.
-- **Rivet Reader, a new app**: read PDFs and comic books, in one long scroll of pages or one page
-  at a time, with page thumbnails and the document's outline in the sidebar.
-- **Find** lights up every match in the document, and Enter goes from one to the next.
-- **Select and copy** text from a PDF, and follow its links, inside the document or out to the
-  web.
-- **Dark pages** show a PDF light on dark in your desktop's colors, keeping colored text in its
-  color and pictures as they are.
-- **Zoom** to the width, the whole page or any size, rotate pages, and print a PDF through the
-  desktop's print dialog.
-- Each file opens again on the page you left it at.
+Rivet Reader's first release, and a stable one: a reader for PDFs, comic books and pictures that
+opens every file on the page you left it at. The AppImage and the archive carry PDFium, the PDF
+engine it uses, so there's nothing else to install.
+
+- **One long scroll or a page at a time.** Read a document as one scroll of pages, or a comic
+  in Single Page. Zoom to the width, the whole page or anything from 10 to 800 %, and rotate a
+  quarter turn at a time.
+- **Your place in every file.** Each file opens again on the page, zoom, view and rotation you
+  left it at.
+- **Thumbnails and the outline** in the sidebar, with the page you're on and the section you're
+  in marked.
+- **Find** (Ctrl+F) lights up every match, and Enter goes to the next.
+- **Select and copy text** from a PDF: drag over it, double-click a word or triple-click a line,
+  then Ctrl+C or a right click.
+- **Links** go to their page, and Alt+Left comes back. Links to websites open in the browser.
+- **Dark pages** show a PDF light on dark in your desktop's colors. Colored text keeps its color,
+  and pictures stay as they are.
+- **Comics and pictures**: cbz, and cbr and cb7 when the computer has unrar or 7z, and single
+  pictures.
+- **Print** a PDF through the desktop's print dialog. When the desktop has none, Reader says so.
+- **Open** shows PDFs, comics and pictures in the desktop's file picker, or in Reader's own
+  when the desktop has none. Documents can also be dropped on the window.
+- **Locked PDFs** ask for their password, and **Properties** (Alt+Enter) shows a document's
+  details.
+- **Quick Actions** (Ctrl+Shift+P): every command, every section of the outline, and any page
+  number.
+- **A calm toolbar**, with the page number and the zoom in a status bar along the bottom, which
+  View > Status Bar turns off.
+- **Preferences** (Ctrl+,): dark pages, one page at a time and the menu bar on General, and your
+  accent, style and light or dark choice on Appearance, with Keyboard and About.
+- **The look of the other Rivet apps**, Modern or Retro, following the style chosen in Rivet
+  Shell's settings, with a Modern and a Retro icon. In Rivet Shell the menus are on the panel's
+  App Menu; elsewhere they're in the toolbar's menu button, and Ctrl+M shows a menu bar.
+- **Screen readers and the keyboard**: Orca reads the window's buttons, menus, check boxes and
+  text fields, Tab shows a ring around the control that has the keyboard, and Shift+F10 opens
+  its right-click menu. With higher contrast or less motion asked for in the desktop's settings,
+  edges and secondary text get stronger and animations stop.
+- If Reader crashes, the report stays on this computer and is shown once on the next start.

@@ -1,1 +1,0 @@
-- **A calmer toolbar.** The page number and the zoom are in a status bar along the bottom, which View > Status Bar turns off. Single Page and Dark Pages are buttons with icons, and Open has an open-folder icon, as in Long Shot. In a narrow window the document's name is shortened first.

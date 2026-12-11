@@ -46,9 +46,9 @@ Releasing
   release [APP] --draft            Build, then make a draft GitHub release of a tag that is
                                    already on GitHub (what the Release workflow runs)
   release [APP] --publish          Without the workflow: build here, send code + tag to GitHub and create the
-                                   GitHub release with the files (Edit, Terminal, Notes and
-                                   rivetctl as full releases, FTP, Manager and Color as pre-releases;
-                                   "latest release" stays Rivet Files')
+                                   GitHub release with the files (Edit, Terminal, Notes,
+                                   Reader and rivetctl as full releases, FTP, Manager and Color as
+                                   pre-releases; "latest release" stays Rivet Files')
   release-all [--publish] [--dry-run] [--yes] [--only edit,terminal] [--no-checks]
                                    Every app one at a time: shows its state, skips it when
                                    nothing changed, asks release / skip / stop, then runs its
