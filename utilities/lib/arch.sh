@@ -16,17 +16,11 @@ cd "$ROOT"
 REPO_NAME=rivet
 OUT=dist/arch
 
-# Every app arch-pkgbuild and arch-repo take for "all": on the arch target's list in rivet.toml,
-# released (a release tag, under its name now or the one before), not held, and not Softcore,
-# which has no package yet. An app that has just stopped being held has no tag until its first
-# release, so it waits until then; one released without a package (Rivet CLI) waits to be listed.
-arch_listed() {
-    sed -n '/^name = "arch"$/,/^apps = /s/^apps = \[\(.*\)\]$/\1/p' rivet.toml | tr -d '",'
-}
+# Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
+# now or the one before), not held, and not Softcore, which has no package yet. An app that has
+# just stopped being held has no tag until its first release, so it waits until then.
 released_apps() {
-    listed=" $(arch_listed) "
     for a in $ALL_APPS; do
-        case "$listed" in *" $a "*) ;; *) continue ;; esac
         if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && has_release); then echo "$a"; fi
     done
 }
@@ -39,8 +33,8 @@ has_release() {
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
 WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
-    # The summary is the app's short, from [package.metadata.rivet.copy] (rivet copy).
-    DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" short) || return 1
+    # The summary is the app's short, from [package.metadata.rivet.copy] (rivet copy), when it has one.
+    DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" short 2>/dev/null) || DESC=
     DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
     case "$APP_ID" in
         files)
@@ -66,6 +60,13 @@ app_meta() {
         rivetctl)
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
+        cli)
+            # A tool for developers, with no public words of its own (docs/copy.md).
+            DESC="The rivet command: make, run, check, picture, bundle and release Rivet apps"
+            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
+            OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
+            # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
+            CONFLICTS="'rivet-files<0.14.0'" ;;
         reader) ;;
         longshot)
             OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
