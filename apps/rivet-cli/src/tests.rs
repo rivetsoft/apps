@@ -155,8 +155,10 @@ fn release_targets_pick_their_apps() {
     assert!(!names("softcore").contains(&"arch"), "Softcore has no Arch package yet");
     assert!(!names("softcore").contains(&"edge"), "Softcore gets no edge builds");
     assert_eq!(names("mail"), Vec::<&str>::new(), "a held app gets nothing");
-    assert_eq!(names("longshot"), vec!["edge"], "held, but on edge");
-    assert_eq!(names("reader"), vec!["website", "manager", "edge"], "released, with no Arch package yet");
+    assert_eq!(names("cinema"), vec!["edge"], "held, but on edge");
+    for id in ["reader", "longshot"] {
+        assert_eq!(names(id), vec!["website", "manager", "edge"], "{id}: released, with no Arch package yet");
+    }
 }
 
 /// Styles come from rivet-look's list, which its own test holds to its Style::ALL.
