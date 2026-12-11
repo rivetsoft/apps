@@ -6,7 +6,7 @@
 //! rule.video=app-id=mpv floating opacity=1
 //! rule.chat=app-id=*discord* title="* - Discord" workspace=chat
 //! workspace.chat=output=DP-2 scroll=vertical layout=floating
-//! scratchpad.term=app-id=scratch-term command="rivet-terminal --class scratch-term"
+//! scratchpad.term=app-id=scratch-term command="foot --app-id scratch-term"
 //! layer.rivet-panel=opacity=0.9 blur=true
 //! ```
 //!

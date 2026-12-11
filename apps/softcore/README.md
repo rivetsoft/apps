@@ -122,8 +122,8 @@ sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24
 40, Debian 13) and the libraries a Wayland desktop usually has: libseat, libinput, libgbm, EGL,
 libxkbcommon and PipeWire.
 
-To build it from source instead, you need Rust 1.88 or newer and the same libraries with their
-headers, and libdisplay-info:
+To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
+bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
 
 ```sh
 git clone https://github.com/rivetsoft/apps.git
@@ -135,8 +135,8 @@ To try it without installing anything:
 
 ```sh
 cargo build --release -p softcore
-./target/release/softcore              # from a desktop: opens in a window. From a TTY: takes the displays.
-./target/release/softcore --headless   # a display in memory, for checks and screenshots
+../../target/release/softcore              # from a desktop: opens in a window. From a TTY: takes the displays.
+../../target/release/softcore --headless   # a display in memory, for checks and screenshots
 ```
 
 With no GPU, in a container for example, `--headless` draws in software with Mesa's llvmpipe

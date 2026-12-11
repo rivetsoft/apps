@@ -101,7 +101,7 @@ The status bar shows the mode and the `:` line. Copies go to the clipboard too.
 ```sh
 cargo build --release -p rivet-edit
 ./target/release/rivet-edit [FOLDER] [FILE...]
-./target/release/rivet-edit --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install edit                      # into ~/.local/bin and the app launcher
 ./target/release/rivet-edit mcp                    # tools for AI assistants, no window
 ```
 
