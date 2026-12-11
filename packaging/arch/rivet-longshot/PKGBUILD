@@ -18,6 +18,9 @@ sha256sums=('649b9ccb28aac380defde0e6b662fbbf2680c555b6e3d4deb247a4d5068c0967')
 
 prepare() {
   cd "$_dir"
+  # The archive's files keep their commit times, and cargo tells this release's crates from
+  # another's built in a shared target folder (arch-repo) by those times alone: make them new.
+  find . -type f -exec touch {} +
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
