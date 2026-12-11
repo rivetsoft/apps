@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - A long name, desktop name or message no longer runs out of its card on the login screen: it ends in "…" at the card's edge.
 - Sign-in errors say what happened and what to do, such as "Couldn't reach the login service. Try again.", instead of naming greetd.
@@ -28,3 +28,8 @@
 - **Your wallpaper on the login screen from any desktop**: Rivet Shell leaves yours whenever it
   changes. On another desktop, `rivet-greeter sync --wallpaper PICTURE` leaves it with your
   desktop's colors; `--clock` sets the clock's format and `--name` the name shown.
+- **Ctrl+V pastes into the password field.** Before, it did nothing.
+- **With more than one screen, the login screen is on one of them.** The others show your wallpaper. Before, cage stretched it across every screen, so the password field could sit on the edge between two, and Sway and Softcore showed it on each. It starts on the screen at the top left, and moves to any screen you click.
+- The login screen's power and player buttons use the symbols every Rivet app shares, and a wrong password is marked in the theme's danger color. Text on the accent picks white, ink or black by contrast, as the apps do.
+- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
+

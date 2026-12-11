@@ -1,1 +1,0 @@
-- The login screen's power and player buttons use the symbols every Rivet app shares, and a wrong password is marked in the theme's danger color. Text on the accent picks white, ink or black by contrast, as the apps do.
