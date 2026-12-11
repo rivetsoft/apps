@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Build and test, and Softcore, run on the runner named in the ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}_RUNNER variable (a JSON list
+  # Build and test, What changed? and Softcore run on the runner named in the ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}_RUNNER variable (a JSON list
   # of labels) while it's set, for pushes and for pull requests from branches of this repository.
   # A pull request from a fork never reaches it. On it, nothing is installed with apt, the target
   # folder is kept between runs outside the checkout, and there's no rust-cache.
@@ -78,8 +78,15 @@ jobs:
         if: github.event_name != 'pull_request'
         run: cargo build --locked --workspace --exclude softcore --exclude softcore-settings
 
+      # What failed goes in an annotation too: a job's log needs a sign-in to read, a check's
+      # annotations don't.
       - name: Test
-        run: cargo test --locked --workspace --exclude softcore --exclude softcore-settings
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked --workspace --exclude softcore --exclude softcore-settings 2>&1 | tee "$RUNNER_TEMP/test.txt" && exit 0
+          echo "::error title=Test::$(grep -E -- '^test .* FAILED$|panicked at|^error(\[|:)|^---- ' "$RUNNER_TEMP/test.txt" | head -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit 1
 
       # The web app's color maths is JavaScript; this holds it to what rivet-look makes for the
       # same choices (tests/web/look-vectors.json, which the tests above keep current) and checks
@@ -138,10 +145,12 @@ jobs:
   # A portable release is also built with the rivet command and utilities/, so a change to either
   # builds them all. Only pull requests are filtered, but Softcore, as before, is also left out of
   # pushes to main that don't touch it. Every other run checks everything.
+  # It runs on the fast runner too: it takes seconds, and every other job but Build and test
+  # waits for it, so it shouldn't wait in GitHub's queue.
   changes:
     name: What changed?
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       softcore: ${{ steps.diff.outputs.softcore }}
