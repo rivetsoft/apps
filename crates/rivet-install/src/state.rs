@@ -290,10 +290,17 @@ mod tests {
         assert!(
             !edge
                 .iter()
-                .any(|i| ["greeter", "mail"].contains(&i.as_str()))
+                .any(|i| ["mail"].contains(&i.as_str()))
         );        // Released now: on every channel.
         for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
             assert!(ids(c).contains(&"rivetctl".to_string()), "rivetctl on {c:?}");
+            // Installed for everyone by its own install.sh: never offered, held apps or not.
+            assert!(!ids(c).contains(&"greeter".to_string()), "greeter on {c:?}");
         }
+        assert!(
+            !catalog::discovered(&[], true)
+                .iter()
+                .any(|e| e.id == "greeter")
+        );
     }
 }

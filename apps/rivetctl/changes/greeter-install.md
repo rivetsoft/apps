@@ -1,0 +1,1 @@
+- `rivetctl install greeter` says how to install Rivet Greeter, now that it has releases: it's installed for everyone with the `install.sh` in its download, not by rivetctl. Before, it said Rivet Greeter was held back.

@@ -94,6 +94,7 @@ jobs:
           echo "dist=$DIST_NAME" >> "$GITHUB_OUTPUT"
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
           echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
+          echo "system=$SYSTEM" >> "$GITHUB_OUTPUT"
 
       # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
       - name: Install the rivet command
@@ -125,6 +126,15 @@ jobs:
           home=$(mktemp -d)
           mkdir "$home/unpacked"
           tar -xzf "./${{ steps.app.outputs.dist }}-$v-x86_64-linux.tar.gz" -C "$home/unpacked"
+          # Installed for everyone (Rivet Greeter): its own install.sh, as root, has no AppImage.
+          if [ -n "${{ steps.app.outputs.system }}" ]; then
+            (cd "$home"/unpacked/*/ && ./install.sh)
+            "/usr/local/bin/$bin" --version | tee /dev/stderr | grep -q "$v"
+            (cd "$home"/unpacked/*/ && ./install.sh --uninstall)
+            test ! -e "/usr/local/bin/$bin"
+            ls -l
+            exit 0
+          fi
           (cd "$home"/unpacked/*/ && HOME=$home XDG_BIN_HOME=$home/bin XDG_DATA_HOME=$home/share sh ./install.sh)
           "$home/bin/$bin" --version | tee /dev/stderr | grep -q "$v"
           # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.

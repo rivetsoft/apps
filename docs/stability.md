@@ -65,4 +65,4 @@ count the week again from that release.
 | Rivet Files, Notes, Edit, Terminal | Stable |
 | rivetctl | Stable from its first release, 0.2.0 (December 2026). Aaron waived the week as a pre-release; the other four hold: screenshots, the website's docs page, no known data-loss bugs, and `rivet-dev rivetctl-e2e` in CI. |
 | Rivet Manager | Alpha. 0.4.0 is the stable candidate: screenshots, the end-to-end test (`rivet-dev welcome-e2e`, in CI) and the data-loss fixes are in. It's promoted after its week, once the website's Welcome docs page is up to date. |
-| Rivet FTP, Color, Shell, Snip, Vice, Calendar, Fetch | Alpha |
+| Rivet FTP, Color, Shell, Snip, Vice, Calendar, Fetch, Greeter | Alpha |
