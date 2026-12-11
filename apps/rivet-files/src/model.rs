@@ -390,6 +390,7 @@ impl Tab {
             if s.sort_desc { o.reverse() } else { o }
         });
         self.visible = vis;
+        self.anchor = self.anchor.filter(|&a| a < self.visible.len());
         self.view_change = next_change();
         self.index();
     }
@@ -614,6 +615,14 @@ mod tests {
         // Everything selected.
         t.selected = t.visible.iter().map(|&i| t.entries[i].path.clone()).collect();
         assert_eq!(names(&t), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+        // A Shift-range anchor past the end of a shorter list is dropped.
+        t.anchor = Some(3);
+        std::fs::remove_file(dir.join("d.txt")).unwrap();
+        t.reload(&db, &s);
+        assert_eq!(t.anchor, None);
+        t.anchor = Some(2);
+        t.resort(&db, &s);
+        assert_eq!(t.anchor, Some(2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]

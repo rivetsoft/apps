@@ -201,7 +201,7 @@ impl RivetApp {
 
     fn picker_hidden_toggle(&mut self, ui: &mut egui::Ui) {
         if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", "Ctrl+H") {
-            self.resort_all();
+            self.pending.push(Action::Resort);
         }
     }
 
