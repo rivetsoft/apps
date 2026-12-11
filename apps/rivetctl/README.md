@@ -4,7 +4,7 @@
 **Easy app management… without the app.** Install, update, remove and build the Rivet apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.
 <!-- /copy:lead -->
 
-Rivet Manager for the terminal. **Stable** ([every version](https://rivetsoft.github.io/releases/?app=rivetctl)).
+Rivet Manager for the terminal. **Stable** ([every version](https://rivetsoft.org/releases/?app=rivetctl)).
 
 Run it on its own for a full-screen list of every app by category, with what's installed and
 what each channel offers. Give it a command and it does that one thing, for scripts. And

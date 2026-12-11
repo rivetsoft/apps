@@ -27,6 +27,7 @@ text in the composer, accepting invitations and PGP. [docs/mail.md](../../docs/m
 - **Writing.** Write, reply, reply to all and forward, with attachments, from any of your
   accounts. Email links open here once Rivet Mail is the app for them.
 - **Search** covers the mail kept on this computer, with filters such as `from:`, `is:unread`, `older_than:30d` and `in:`; Select All Matching reaches the matches only on the server.
+- **Tabs and Split.** Double-click a conversation to open it in a tab of its own. Pick two to four with Ctrl-click or Shift-click, right-click and choose Split to read them side by side, each with its own reply box; drag the gap between them to resize.
 - **Many conversations at once:** pick them with Ctrl-click, Shift-click or Ctrl+A, then archive, delete, move, mark, star or junk them together, with one Undo.
 - **Newsletters and promotions** leave the inbox for views of their own, sorted on this computer from their headers and whether you've ever written to the sender. Unsubscribe in one click, and clean up a sender's mail at once from Senders.
 - **On Rivet Shell's panel.** Turn on the Mail plugin in Rivet Shell's Settings, Plugins: the
@@ -57,7 +58,7 @@ turns them on and off.
 Checks: `rivet-mail --screenshot out.png` draws sample mail for an account called Rivet, never
 your own. `RIVET_MAIL_SCENE` picks what it shows: `compose` (a reply under its conversation),
 `compose-window`, `reply-all`, `forward`, `draft-restored`, `send-failed`, `newsletter`, `attachment`,
-`search`, `setup`, `setup-password`, `setup-google`, `empty`, or for many conversations at once
+`search`, `tabs`, `split`, `split-menu`, `setup`, `setup-password`, `setup-google`, `empty`, or for many conversations at once
 `bulk`, `bulk-filter`, `bulk-suggest`, `bulk-people`, `bulk-matching`, `bulk-progress`, `bulk-undo`
 and `bulk-failed`, or for newsletters `sorted`, `newsletters`, `promotions`, `senders`, `sender-menu`,
 `unsubscribe` and `unsubscribed`. `RIVET_MAIL_THEME=light` draws

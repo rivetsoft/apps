@@ -152,3 +152,39 @@ impl Document for Comic {
         Ok(draw(img, width, height, clip))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A .cb7 made here with the system's tools opens as pages, in order, at their sizes.
+    #[test]
+    fn opens_a_cb7() {
+        let base = std::env::temp_dir().join(format!("rivet-doc-cb7-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("pages")).unwrap();
+        for (name, w) in [("page 10.png", 30), ("page 2.png", 20)] {
+            RgbaImage::new(w, 40).save(base.join("pages").join(name)).unwrap();
+        }
+        let comic = base.join("Story.cb7");
+        let made = ["7z", "7zz", "7za"].into_iter().chain(["bsdtar"]).find_map(|tool| {
+            let mut cmd = std::process::Command::new(tool);
+            if tool == "bsdtar" {
+                cmd.args(["--format", "7zip", "-cf"]);
+            } else {
+                cmd.args(["a", "-bd", "-y"]);
+            }
+            cmd.arg(&comic).args(["page 10.png", "page 2.png"]).current_dir(base.join("pages"));
+            cmd.output().ok().filter(|o| o.status.success())
+        });
+        if made.is_none() {
+            eprintln!("no 7-Zip or bsdtar to make a .cb7 with");
+            return;
+        }
+        let mut doc = open(&comic).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(doc.page_count(), 2);
+        assert_eq!(doc.page_sizes(), [[20.0, 40.0], [30.0, 40.0]]);
+        drop(doc);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

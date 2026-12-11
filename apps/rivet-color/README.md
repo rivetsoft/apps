@@ -17,7 +17,7 @@
   copy it, add it to a palette or remove it.
 
 > **Alpha.** Rivet Color is young: things may still change or break, and its releases are
-> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=color)).
+> pre-releases ([every version](https://rivetsoft.org/releases/?app=color)).
 
 ## Install
 

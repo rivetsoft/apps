@@ -240,15 +240,22 @@ pub struct MailApp {
     view: sorting::View,
     /// Newsletters and promotions sorted out of the inbox, and unsubscribing.
     sort: sorting::State,
-    /// The tabs and their splits; the focused split's own state is the fields above.
+    /// The reading area's tabs and their panes; the focused pane's own state is the fields
+    /// above (`selected`, `open`, `composer` and the rest, with `home` and `kept`).
     tabs: Vec<tabs::MailTab>,
     active: usize,
-    /// Where each split of the open tab was drawn last frame.
+    /// Where each pane of the open tab was drawn last frame.
     pane_rects: Vec<Option<Rect>>,
-    /// A conversation a brought-back split opens once its list is read.
-    pending: Option<u64>,
-    /// The split was opened for one conversation, and its tab is named for it.
-    lone: bool,
+    /// Where the open conversation was opened from, and its place there once the list moved on:
+    /// the window's version it was found at, its key, and the conversation.
+    home: Option<tabs::Home>,
+    kept: Option<(u64, u64, Option<Conv>)>,
+    /// Closed tabs' conversations, newest last, for Ctrl+Shift+T.
+    closed: Vec<Vec<(u64, Option<tabs::Home>)>>,
+    /// The row clicked last and what the open tab showed before, so a double-click can put it back.
+    click_before: Option<(u64, Option<u64>)>,
+    /// What the open tab showed before a row was right-clicked, for the row menu's Split.
+    menu_before: Option<u64>,
 }
 
 /// A number for a conversation that stays the same as it grows: its first message's id.
@@ -452,11 +459,14 @@ impl MailApp {
             bulk: bulk::State::default(),
             view: sorting::View::Folder,
             sort: sorting::State { rules: if checking { Default::default() } else { rivet_mailbox::sort::Rules::load() }, ..Default::default() },
-            tabs: vec![tabs::MailTab::new(tabs::Pane::default())],
+            tabs: vec![tabs::MailTab::new(tabs::Reader::default())],
             active: 0,
             pane_rects: Vec::new(),
-            pending: None,
-            lone: false,
+            home: None,
+            kept: None,
+            closed: Vec::new(),
+            click_before: None,
+            menu_before: None,
             accounts,
             caches,
             s,
@@ -469,11 +479,8 @@ impl MailApp {
             app.folder = folder.to_string();
         }
         // With two or more accounts Mail opens on All Inboxes; checks only in their main scene.
-        if app.show_combined() && (!checking || matches!(scene.as_str(), "" | "main" | "combined" | "tabs" | "split" | "split-down")) {
+        if app.show_combined() && (!checking || matches!(scene.as_str(), "" | "main" | "combined" | "tabs" | "split" | "split-menu")) {
             app.combined = Some(folders::Combined::Inboxes);
-        }
-        if !checking {
-            app.bring_back_tabs();
         }
         if !checking {
             for a in &app.accounts {
@@ -629,21 +636,26 @@ impl MailApp {
                 self.select(pick(self, "Q4"));
             }
             "attachment" => self.select(pick(self, "Q4")),
-            // Two tabs: All Inboxes, and a conversation opened in a tab of its own.
+            // Two tabs: a conversation, and one double-clicked into a tab of its own.
             "tabs" => {
-                self.select(pick(self, "Lunch"));
-                if let Some(k) = pick(self, "Q4") {
-                    self.conv_in_tab(k);
+                let (a, b) = (pick(self, "Lunch"), pick(self, "Q4"));
+                self.select(a);
+                if let Some(b) = b {
+                    self.row_click(b, egui::Modifiers::NONE);
+                    self.double_clicked(b, a);
                 }
             }
-            // Two splits side by side (or one over the other): All Inboxes, and a search.
-            "split" | "split-down" => {
-                self.select(pick(self, "Lunch"));
-                self.split(if scene == "split" { rivet_look::panes::Layout::SideBySide } else { rivet_look::panes::Layout::Stacked });
-                self.query = "report".into();
-                self.searched = Some(("report".into(), vec![self.caches[0].search("report")]));
-                self.refresh_convs();
-                self.select(pick(self, "Q4"));
+            // Two conversations picked in the list and split side by side; with "split-menu"
+            // they stay picked, for RIVET_MAIL_RIGHTCLICK to show the row menu's Split.
+            "split" | "split-menu" => {
+                let (a, b) = (pick(self, "Lunch"), pick(self, "Q4"));
+                if let (Some(a), Some(b)) = (a, b) {
+                    self.row_click(a, egui::Modifiers::NONE);
+                    self.row_click(b, egui::Modifiers::COMMAND);
+                    if scene == "split" {
+                        self.split_convs(&[a, b]);
+                    }
+                }
             }
             s if s.starts_with("bulk") => self.scene_bulk(s),
             "sorted" | "newsletters" | "promotions" | "senders" | "sender-menu" | "unsubscribe" | "unsubscribed" => self.scene_sorting(scene),
@@ -911,7 +923,7 @@ impl MailApp {
     }
 
     fn conv(&self, key: u64) -> Option<&Conv> {
-        self.convs.iter().find(|c| c.key == key)
+        self.convs.iter().find(|c| c.key == key).or_else(|| self.kept.as_ref().filter(|(v, k, _)| *v == self.version && *k == key).and_then(|(_, _, c)| c.as_ref()))
     }
 
     /// Open a conversation: read its messages on a thread, and mark them read.
@@ -920,6 +932,10 @@ impl MailApp {
     fn select(&mut self, key: Option<u64>) {
         if let Some(ai) = key.and_then(|k| self.conv(k)).map(|c| c.acct) {
             self.follow(ai);
+        }
+        if key.is_some_and(|k| self.in_list(k)) {
+            self.home = Some((self.acct, self.folder.clone(), self.view));
+            self.kept = None;
         }
         if key.is_some_and(|k| self.resume_draft(k)) {
             return;
@@ -1001,8 +1017,11 @@ impl MailApp {
     /// The open conversation's messages in the folders the list shows, by folder.
     fn here(&self) -> Vec<(String, Vec<u32>)> {
         let Some(conv) = self.selected.and_then(|k| self.conv(k)) else { return Vec::new() };
-        let cache = &self.caches[self.acct];
-        let homes = self.homes();
+        let cache = &self.caches[conv.acct];
+        let homes = match &self.home {
+            Some((ai, folder, view)) if !self.in_list(conv.key) => self.homes_for(*ai, folder, *view),
+            _ => self.homes(),
+        };
         let mut by: Vec<(String, Vec<u32>)> = Vec::new();
         for &(i, j) in conv.items.iter().filter(|p| homes.contains(&p.0)) {
             let name = &cache.folders[i].folder.name;
@@ -1015,43 +1034,46 @@ impl MailApp {
     }
 
     fn archive(&mut self) {
-        let dest = sync::archive_dest(&self.accounts[self.acct], &self.caches[self.acct]);
+        let ai = self.open_acct();
+        let dest = sync::archive_dest(&self.accounts[ai], &self.caches[ai]);
         let here: Vec<(String, Vec<u32>)> = self.here().into_iter().filter(|(f, _)| *f != dest).collect();
         if here.is_empty() {
             return;
         }
         for (folder, uids) in here {
-            let _ = self.caches[self.acct].apply(Action::Move { folder, uids, dest: dest.clone() });
+            let _ = self.caches[ai].apply(Action::Move { folder, uids, dest: dest.clone() });
         }
-        self.after_removal("Archived");
+        self.after_removal("Archived", ai);
     }
 
     fn delete(&mut self) {
+        let ai = self.open_acct();
         let here = self.here();
         if here.is_empty() {
             return;
         }
         let mut word = "Moved to the Trash";
         for (folder, uids) in here {
-            let a = sync::delete_action(&self.caches[self.acct], &folder, uids);
+            let a = sync::delete_action(&self.caches[ai], &folder, uids);
             if matches!(a, Action::Delete { .. }) {
                 word = "Deleted";
             }
-            let _ = self.caches[self.acct].apply(a);
+            let _ = self.caches[ai].apply(a);
         }
-        self.after_removal(word);
+        self.after_removal(word, ai);
     }
 
-    /// After the open conversation left the folder: the next one opens.
-    fn after_removal(&mut self, word: &str) {
-        let pos = self.selected.and_then(|k| self.convs.iter().position(|c| c.key == k)).unwrap_or(0);
+    /// After the open conversation left its folder: the next one in the list opens, or, in a
+    /// tab or pane the list had moved on from, nothing.
+    fn after_removal(&mut self, word: &str, ai: usize) {
+        let pos = self.selected.and_then(|k| self.convs.iter().position(|c| c.key == k));
         self.changed();
         self.refresh_convs();
-        let next = self.convs.get(pos).or(self.convs.last()).map(|c| c.key);
-        let who = self.accounts.get(self.acct).map(|a| a.email.clone()).unwrap_or_default();
+        let next = pos.and_then(|pos| self.convs.get(pos).or(self.convs.last()).map(|c| c.key));
+        let who = self.accounts.get(ai).map(|a| a.email.clone()).unwrap_or_default();
         self.say(&who, Level::Done, word, "", Fix::None);
         self.select(next);
-        self.push(self.acct);
+        self.push(ai);
     }
 
     fn me(&self, i: usize) -> Addr {
@@ -1147,7 +1169,7 @@ impl MailApp {
                     }
                 }
                 Reply::Opened { key, messages } => {
-                    // The split with it open, in whichever tab.
+                    // The pane with it open, in whichever tab.
                     let at = self.all_panes().into_iter().find(|&(t, i)| self.with_pane(t, i, |a| a.open.as_ref().is_some_and(|o| o.key == key)));
                     let Some((t, i)) = at else { continue };
                     self.with_pane(t, i, |a| a.fill_open(ctx, key, messages));
@@ -1213,12 +1235,7 @@ impl MailApp {
                 }
                 Reply::Unsubscribed { email, result } => self.unsubscribed(&email, result),
                 r @ (Reply::BulkProgress { .. } | Reply::BulkDone { .. } | Reply::BulkUndone { .. } | Reply::Matched { .. }) => self.bulk_reply(r),
-                Reply::Searched { id, query, hits } => {
-                    // Every split searching for it, in whichever tab.
-                    for (t, p) in self.all_panes() {
-                        self.with_pane(t, p, |a| a.found(&id, &query, &hits));
-                    }
-                }
+                Reply::Searched { id, query, hits } => self.found(&id, &query, &hits),
             }
         }
     }
@@ -1395,7 +1412,6 @@ impl eframe::App for MailApp {
         self.tend(&ctx);
         self.split_follow_pointer(&ctx);
         self.refresh_convs();
-        self.take_pending();
         self.tend_picks();
         self.tab_keys(&ctx);
         self.keys(&ctx);
@@ -1412,16 +1428,22 @@ impl eframe::App for MailApp {
         if !self.accounts.is_empty() {
             let folders_most = folders_most(ui.available_width());
             egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=folders_most).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui));
-            // Added after the folders, so the tab strip starts where they end.
-            if self.tabs.len() > 1 {
-                self.tab_bar(ui, &v, accent);
+            if self.view != sorting::View::Senders || self.searched.is_some() {
+                let list_most = list_most(ui.available_width());
+                egui::Panel::left("mail-list")
+                    .show_separator_line(true)
+                    .resizable(true)
+                    .default_size(self.s.list_width)
+                    .size_range(220.0f32.min(list_most)..=list_most)
+                    .frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
+                    .show(ui, |ui| self.list(ui));
+                // Added after the list, so the tab strip starts where it ends.
+                if self.tabs.len() > 1 {
+                    self.tab_bar(ui, &v, accent);
+                }
             }
         }
-        if self.accounts.is_empty() || self.splits() < 2 {
-            self.pane_body(ui, &v, accent, None);
-        } else {
-            self.split_panes(ui, &v, accent);
-        }
+        self.reading_area(ui, &v, accent);
         self.toast_ui(&ctx);
         for (t, i) in self.all_panes() {
             self.with_pane(t, i, |a| a.composer_window(&ctx, accent));
@@ -1455,7 +1477,6 @@ impl eframe::App for MailApp {
         }
         // What's being written, and messages still waiting out Undo, are kept as drafts.
         if !self.checking {
-            self.keep_tabs();
             self.leave_all_composers();
         }
         self.s.save();
@@ -1466,39 +1487,6 @@ impl eframe::App for MailApp {
 }
 
 impl MailApp {
-    /// The list and the reading pane: the window's, or one split's (`card`: its place among the
-    /// splits and its corner).
-    fn pane_body(&mut self, ui: &mut egui::Ui, v: &egui::Visuals, accent: Color32, card: Option<(usize, u8)>) {
-        let (salt, r) = card.unwrap_or((0, 0));
-        let senders = self.view == sorting::View::Senders && self.searched.is_none();
-        let list = !self.accounts.is_empty() && !senders;
-        if list {
-            let list_most = list_most(ui.available_width());
-            let panel = if salt == 0 { egui::Panel::left("mail-list") } else { egui::Panel::left(("mail-list", salt)) };
-            panel
-                .show_separator_line(true)
-                .resizable(true)
-                .default_size(self.s.list_width)
-                .size_range(220.0f32.min(list_most)..=list_most)
-                .frame(egui::Frame::NONE.fill(v.panel_fill).corner_radius(egui::CornerRadius { nw: r, sw: r, ne: 0, se: 0 }).inner_margin(egui::Margin { left: 0, right: 6, top: 4, bottom: 6 }))
-                .show(ui, |ui| self.list(ui));
-        }
-        let corner = if list { egui::CornerRadius { nw: 0, sw: 0, ne: r, se: r } } else { egui::CornerRadius::same(r) };
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(corner).inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 12 })).show(ui, |ui| {
-            if self.accounts.is_empty() {
-                self.no_accounts(ui);
-            } else if self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
-                self.composer_ui(ui, accent, Place::Panel);
-            } else if senders {
-                self.senders_view(ui);
-            } else if self.many() {
-                self.selection_pane(ui);
-            } else {
-                self.conversation(ui, accent);
-            }
-        });
-    }
-
     fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
         match want {
             Want::Attach => {
@@ -1725,15 +1713,15 @@ impl MailApp {
                 let d = Draft { from: self.me(self.acct), ..Default::default() };
                 self.compose(d, Writing::New);
             }
-            if m.item("New Tab", "Ctrl+T", true) {
-                self.new_tab();
-            }
             if m.item("Check for Mail", "F5", some) {
                 self.sync_all();
             }
             m.separator();
             if m.item("Close Tab", "Ctrl+W", self.tabs.len() > 1) {
                 self.close_tab(self.active);
+            }
+            if m.item("Reopen Closed Tab", "Ctrl+Shift+T", !self.closed.is_empty()) {
+                self.reopen_tab();
             }
             m.separator();
             if m.item("Accounts…", "", true) {
@@ -1771,27 +1759,18 @@ impl MailApp {
                 self.open_prefs(Page::Toolbar);
             }
             m.separator();
-            let split = self.can_split();
             let splits = self.splits() > 1;
-            if m.item("Split Right", "F3", split) {
-                self.split(rivet_look::panes::Layout::SideBySide);
+            if m.item("Split", "", self.split_picks().is_some())
+                && let Some(keys) = self.split_picks()
+            {
+                self.split_convs(&keys);
             }
-            if m.item("Split Down", "Shift+F3", split) {
-                self.split(rivet_look::panes::Layout::Stacked);
+            if m.item("Close Pane", "Ctrl+Shift+W", splits) {
+                self.close_pane(self.tabs[self.active].focus);
             }
-            if m.item("Close Split", "Ctrl+Shift+W", splits) {
-                self.close_split();
-            }
-            if m.item("Next Split", "F6", splits) {
+            if m.item("Next Pane", "F6", splits) {
                 self.step_split(1);
             }
-            m.menu("Arrange Splits", |m| {
-                for l in rivet_look::panes::Layout::ALL {
-                    if m.check(l.name(), "", splits && self.layout() == l) && splits {
-                        self.set_layout(l);
-                    }
-                }
-            });
             m.separator();
             let tabs = self.tabs.len() > 1;
             if m.item("Next Tab", "Ctrl+Tab", tabs) {
@@ -1954,10 +1933,16 @@ impl MailApp {
         let folders = self.move_folders();
         let in_junk = self.in_junk();
         let mut clicked = None;
+        let mut doubled = None;
         let mut in_tab = None;
         let mut boxed = None;
         let mut menu_for = None;
         let mut chosen = None;
+        let mut menu_tab = None;
+        let mut menu_split = None;
+        let split_picks = self.split_picks().is_some();
+        let room = self.splits() < tabs::MOST;
+        let before = self.menu_before;
         let compact = self.s.compact;
         let pictures = self.s.sender_pictures;
         let row_h = if compact { 54.0 } else { 74.0 };
@@ -2040,30 +2025,66 @@ impl MailApp {
                 let label = format!("{}{}, {}, {}", if c.unread > 0 { "Unread, " } else { "" }, c.people, c.subject, date);
                 let key = c.key;
                 let resp = resp.role(egui::accesskit::Role::ListItem, label).selected(sel);
-                if resp.clicked() {
+                if resp.double_clicked() {
+                    doubled = Some(key);
+                } else if resp.clicked() {
                     clicked = Some((key, ui.input(|i| i.modifiers)));
                 }
                 if resp.middle_clicked() {
                     in_tab = Some(key);
                 }
+                let for_picks = many && picked.contains(&key);
                 for r in [&resp, &b] {
-                    if r.secondary_clicked() && !(many && picked.contains(&key)) {
+                    if r.secondary_clicked() && !for_picks {
                         menu_for = Some(key);
                     }
-                    rivet_menu::context(r, |m| bulk::row_menu(m, &folders, in_junk, &mut chosen));
+                    rivet_menu::context(r, |m| {
+                        if m.item("Open in New Tab", "", !for_picks) {
+                            menu_tab = Some(key);
+                        }
+                        let split = if for_picks { split_picks } else { room && before.is_some_and(|b| b != key) };
+                        if m.item("Split", "", split) {
+                            menu_split = Some((key, for_picks));
+                        }
+                        m.separator();
+                        bulk::row_menu(m, &folders, in_junk, &mut chosen)
+                    });
                 }
             }
         });
         if let Some(k) = menu_for {
+            self.menu_before = self.selected.filter(|_| self.open.is_some());
             self.clear_picks();
             self.select(Some(k));
         }
         if let Some(k) = in_tab {
-            self.conv_in_tab(k);
+            self.conv_in_tab(k, false);
+        }
+        if let Some(k) = menu_tab {
+            let before = self.menu_before.take();
+            self.double_clicked(k, before);
+        }
+        match menu_split {
+            Some((_, true)) => {
+                if let Some(keys) = self.split_picks() {
+                    self.split_convs(&keys);
+                }
+            }
+            Some((k, false)) => {
+                let before = self.menu_before.take();
+                self.split_beside(before, k);
+            }
+            None => {}
         }
         if let Some((k, shift)) = boxed {
             self.pick_box(k, shift);
+        } else if let Some(k) = doubled {
+            let before = self.click_before.take().filter(|(c, _)| *c == k).and_then(|(_, b)| b);
+            self.double_clicked(k, before);
         } else if let Some((k, mods)) = clicked {
+            if mods.is_none() {
+                self.click_before = Some((k, self.selected.filter(|_| self.open.is_some())));
+            }
             self.row_click(k, mods);
         }
         if let Some(c) = chosen {
@@ -2078,7 +2099,8 @@ impl MailApp {
         }
     }
 
-    fn conversation(&mut self, ui: &mut egui::Ui, accent: Color32) {
+    /// The open conversation; in one of several panes (`head`) its subject is the pane's header.
+    fn conversation(&mut self, ui: &mut egui::Ui, accent: Color32, head: bool) {
         let v = ui.visuals().clone();
         let Some(key) = self.selected else {
             ui.add_space(ui.available_height() * 0.4);
@@ -2086,7 +2108,8 @@ impl MailApp {
             return;
         };
         let subject = self.conv(key).map(|c| c.subject.clone()).unwrap_or_default();
-        let sorter = self.sorter(self.acct);
+        let ai = self.open_acct();
+        let sorter = self.sorter(ai);
         // Taken out while it's drawn, so the composer under it can be drawn too.
         let Some(mut open) = self.open.take() else { return };
         if open.key != key || open.loading {
@@ -2108,7 +2131,7 @@ impl MailApp {
         let popped_here = self.composer.as_ref().is_some_and(|c| c.conv == Some(key) && c.popped);
         let mut want_pictures: Vec<String> = Vec::new();
         let written = match self.s.pictures {
-            Pictures::Known => self.caches.get(self.acct).map(|c| people_written_to(c, self.accounts.get(self.acct).map(|a| a.email.as_str()).unwrap_or(""))).unwrap_or_default(),
+            Pictures::Known => self.caches.get(ai).map(|c| people_written_to(c, self.accounts.get(ai).map(|a| a.email.as_str()).unwrap_or(""))).unwrap_or_default(),
             _ => HashSet::new(),
         };
         let mut save: Option<(usize, usize)> = None;
@@ -2133,8 +2156,10 @@ impl MailApp {
         let shown = scroll.show(ui, |ui| {
             // Retro's hard shadows fall right and down, so the cards leave room for them.
             ui.set_max_width(ui.available_width().min(860.0) - if retro { 5.0 } else { 0.0 });
-            ui.add(egui::Label::new(egui::RichText::new(if subject.is_empty() { "(No subject)" } else { &subject }).font(ui_font(21.0)).color(v.strong_text_color())).wrap());
-            ui.add_space(10.0);
+            if !head {
+                ui.add(egui::Label::new(egui::RichText::new(if subject.is_empty() { "(No subject)" } else { &subject }).font(ui_font(21.0)).color(v.strong_text_color())).wrap());
+                ui.add_space(10.0);
+            }
             for (mi, m) in open.messages.iter().enumerate() {
                 let expanded = open.expanded.get(mi).copied().unwrap_or(true);
                 // Retro: a sticker, outlined in ink with a hard shadow.
@@ -3197,11 +3222,14 @@ mod tests {
             bulk: bulk::State::default(),
             view: sorting::View::Folder,
             sort: sorting::State::default(),
-            tabs: vec![tabs::MailTab::new(tabs::Pane::default())],
+            tabs: vec![tabs::MailTab::new(tabs::Reader::default())],
             active: 0,
             pane_rects: Vec::new(),
-            pending: None,
-            lone: false,
+            home: None,
+            kept: None,
+            closed: Vec::new(),
+            click_before: None,
+            menu_before: None,
         }
     }
 
@@ -3315,7 +3343,7 @@ mod tests {
             self.time += 0.05;
             let input = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(760.0, 900.0))), events, ..Default::default() };
             let app = &mut self.app;
-            let mut out = self.ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE));
+            let mut out = self.ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE, false));
             out.textures_delta.clear();
             let copied = out.platform_output.commands.iter().find_map(|c| match c {
                 egui::OutputCommand::CopyText(t) => Some(t.clone()),
@@ -3420,7 +3448,7 @@ mod tests {
         let frame = |app: &mut MailApp, n: usize| {
             for _ in 0..n {
                 let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(420.0, 300.0))), ..Default::default() };
-                ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE)).textures_delta.clear();
+                ctx.run_ui(input, |ui| app.conversation(ui, Color32::LIGHT_BLUE, false)).textures_delta.clear();
             }
         };
         // Read part of the way down.

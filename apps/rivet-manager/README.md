@@ -6,7 +6,7 @@
 
 It's optional: every app can still be installed by hand from its release archive. **Alpha:** released as a
 pre-release while it earns a stable release ([the bar](../../docs/stability.md);
-[every version](https://rivetsoft.github.io/releases/?app=welcome)).
+[every version](https://rivetsoft.org/releases/?app=welcome)).
 
 It was called Rivet Welcome before. A Rivet Welcome updates itself into Rivet Manager and
 keeps its settings, the versions you kept and the tray; `rivet-welcome` still starts it.

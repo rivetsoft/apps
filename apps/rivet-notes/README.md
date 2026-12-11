@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Notes has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=notes).
+> [releases page](https://rivetsoft.org/releases/?app=notes).
 
 <!-- copy:lead -->
 **Jot it down before you forget it. Again.** Markdown notes in plain folders any other app can open. Live editing, links both ways, tags, daily notes and a todos list or board.

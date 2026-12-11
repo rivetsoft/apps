@@ -5,7 +5,7 @@
 <!-- /copy:lead -->
 
 It needs a compositor with layer-shell, such as niri, Hyprland, Sway or Softcore. **Alpha**: its releases are pre-releases. Install it with
-Rivet Manager, or download it from the [releases page](https://rivetsoft.github.io/releases/?app=shell).
+Rivet Manager, or download it from the [releases page](https://rivetsoft.org/releases/?app=shell).
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](../../docs/screenshots/shell-wide.jpg)
 

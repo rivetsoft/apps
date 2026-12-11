@@ -4,7 +4,7 @@
 **Clip and mark up a screenshot.** Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.
 <!-- /copy:lead -->
 
-**Alpha**: its releases are pre-releases ([every version](https://rivetsoft.github.io/releases/?app=snip)).
+**Alpha**: its releases are pre-releases ([every version](https://rivetsoft.org/releases/?app=snip)).
 
 ![Rivet Snip with a marked-up screenshot](../../docs/screenshots/rivet-snip-wide.png)
 

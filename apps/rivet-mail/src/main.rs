@@ -131,7 +131,7 @@ fn main() -> ExitCode {
         // compose-quote | compose-plain | compose-attach | compose-forgot | sending | reply-all | forward |
         // bulk | bulk-filter | bulk-suggest | bulk-people | bulk-matching | bulk-progress | bulk-undo | bulk-failed |
         // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | tabs |
-        // split | split-down | setup |
+        // split | split-menu | setup |
         // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
         // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history; reply opens
         // a reply to it.

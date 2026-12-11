@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Edit has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=edit).
+> [releases page](https://rivetsoft.org/releases/?app=edit).
 
 <!-- copy:lead -->
 **A dope code editor.** Open a folder or one file and start typing: VS Code's keys or Vim's, syntax colors, suggestions as you type, go to definition and a Git tab.

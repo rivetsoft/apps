@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Reader has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=reader). Rivet Manager and rivetctl
+> [releases page](https://rivetsoft.org/releases/?app=reader). Rivet Manager and rivetctl
 > install it, and its AppImage and archive carry PDFium, the PDF engine it uses.
 
 <!-- copy:lead -->

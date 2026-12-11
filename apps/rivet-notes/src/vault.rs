@@ -61,7 +61,7 @@ impl Frontmatter {
         for (k, v) in &self.fields {
             match v {
                 Value::Text(t) => s.push_str(&format!("{k}: {}\n", quote(t))),
-                Value::List(l) => s.push_str(&format!("{k}: [{}]\n", l.iter().map(|x| quote(x)).collect::<Vec<_>>().join(", "))),
+                Value::List(l) => s.push_str(&format!("{k}: [{}]\n", l.iter().map(|x| quote_item(x)).collect::<Vec<_>>().join(", "))),
                 Value::Raw(r) => {
                     s.push_str(&format!("{k}:"));
                     s.push_str(r);
@@ -84,6 +84,33 @@ fn quote(t: &str) -> String {
     if needs { format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"")) } else { t.to_string() }
 }
 
+/// A list item in brackets is quoted also when it holds what would split it or end the list.
+fn quote_item(t: &str) -> String {
+    if t.contains([',', '[', ']', '{', '}', '"']) { format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"")) } else { quote(t) }
+}
+
+/// The items of a list in brackets, split at commas outside quotes.
+fn flow_items(inner: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut start, mut open, mut escaped) = (0, None, false);
+    for (i, c) in inner.char_indices() {
+        match open {
+            Some(_) if escaped => escaped = false,
+            Some('"') if c == '\\' => escaped = true,
+            Some(q) if c == q => open = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => open = Some(c),
+            None if c == ',' => {
+                out.push(unquote(&inner[start..i]));
+                start = i + 1;
+            }
+            None => {}
+        }
+    }
+    out.push(unquote(&inner[start..]));
+    out.into_iter().filter(|s| !s.is_empty()).collect()
+}
+
 fn unquote(v: &str) -> String {
     let v = v.trim();
     if v.len() >= 2 && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\''))) {
@@ -96,31 +123,60 @@ fn unquote(v: &str) -> String {
 
 /// Split a note into (frontmatter, body). Without a frontmatter block, the whole text is body.
 pub fn split(text: &str) -> (Option<Frontmatter>, &str) {
-    let t = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let Some(rest) = t.strip_prefix("---\n").or_else(|| t.strip_prefix("---\r\n")) else { return (None, text) };
+    match block(text) {
+        Some((yaml, body)) => (Some(parse_yaml(&text[yaml])), &text[body..]),
+        None => (None, text),
+    }
+}
+
+/// Where a note's frontmatter block is: the YAML between the `---` lines, and where the body
+/// starts.
+fn block(text: &str) -> Option<(std::ops::Range<usize>, usize)> {
+    let skip = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let t = &text[skip..];
+    let open = if t.starts_with("---\n") {
+        4
+    } else if t.starts_with("---\r\n") {
+        5
+    } else {
+        return None;
+    };
+    let at = skip + open;
+    let rest = &text[at..];
     // The block ends at a line that is just `---` (or `...`).
     let mut pos = 0;
     for line in rest.split_inclusive('\n') {
         let l = line.trim_end_matches(['\n', '\r']);
         if l == "---" || l == "..." {
-            let yaml = &rest[..pos];
-            let body = &rest[pos + line.len()..];
-            return (Some(parse_yaml(yaml)), body);
+            return Some((at..at + pos, at + pos + line.len()));
         }
         pos += line.len();
     }
     if rest.trim_end() == "---" {
-        return (Some(Frontmatter::default()), "");
+        return Some((at..at, text.len()));
     }
-    (None, text)
+    None
 }
 
 fn parse_yaml(yaml: &str) -> Frontmatter {
-    let mut fm = Frontmatter::default();
-    let lines: Vec<&str> = yaml.lines().collect();
+    Frontmatter { fields: entries(yaml).into_iter().map(|(k, v, _)| (k, v)).collect() }
+}
+
+/// Each field of a frontmatter block, with the bytes of the block it was read from (its line,
+/// up to its last line that isn't blank).
+fn entries(yaml: &str) -> Vec<(String, Value, std::ops::Range<usize>)> {
+    let mut out = Vec::new();
+    let mut at = Vec::new();
+    let mut pos = 0;
+    for l in yaml.split_inclusive('\n') {
+        at.push(pos..pos + l.len());
+        pos += l.len();
+    }
+    let lines: Vec<&str> = at.iter().map(|r| yaml[r.clone()].trim_end_matches(['\n', '\r'])).collect();
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
+        let first = i;
         i += 1;
         if line.trim().is_empty() || line.trim_start().starts_with('#') || line.starts_with([' ', '\t']) {
             continue;
@@ -128,14 +184,17 @@ fn parse_yaml(yaml: &str) -> Frontmatter {
         let Some((k, v)) = line.split_once(':') else { continue };
         let key = k.trim().to_string();
         let v = v.trim();
-        // The indented lines that belong to this key.
+        // The indented lines that belong to this key, and a `- item` list under it written
+        // without indenting (as PyYAML, Jekyll and Hugo write them).
         let start = i;
-        while i < lines.len() && (lines[i].starts_with([' ', '\t']) || lines[i].trim().is_empty()) {
+        while i < lines.len() && (lines[i].starts_with([' ', '\t']) || lines[i].trim().is_empty() || (v.is_empty() && (lines[i].starts_with("- ") || lines[i] == "-"))) {
             i += 1;
         }
+        let last = (first..i).rev().find(|&n| !lines[n].trim().is_empty()).unwrap_or(first);
+        let span = at[first].start..at[last].end;
         let child: Vec<&str> = lines[start..i].iter().copied().filter(|l| !l.trim().is_empty()).collect();
-        let value = if v.starts_with('[') && v.ends_with(']') {
-            Value::List(v[1..v.len() - 1].split(',').map(unquote).filter(|s| !s.is_empty()).collect())
+        let value = if v.starts_with('[') && v.ends_with(']') && !v.starts_with("[[") {
+            Value::List(flow_items(&v[1..v.len() - 1]))
         } else if v.is_empty() && !child.is_empty() && child.iter().all(|l| l.trim_start().starts_with("- ") || l.trim() == "-") {
             Value::List(child.iter().map(|l| unquote(l.trim_start().trim_start_matches('-'))).filter(|s| !s.is_empty()).collect())
         } else if v.is_empty() && child.is_empty() {
@@ -151,9 +210,9 @@ fn parse_yaml(yaml: &str) -> Frontmatter {
             }
             Value::Raw(raw)
         };
-        fm.fields.push((key, value));
+        out.push((key, value, span));
     }
-    fm
+    out
 }
 
 /// `#tags` in the text (not inside code, not headings, not `#123` numbers or URLs' anchors).
@@ -248,11 +307,7 @@ pub fn resolve<'a>(notes: &'a [Note], from: &Path, target: &str) -> Option<&'a N
         }
     }
     let stem = |n: &Note| n.path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-    notes
-        .iter()
-        .find(|n| n.rel.trim_end_matches(".md").to_lowercase() == low)
-        .or_else(|| notes.iter().find(|n| stem(n) == low))
-        .or_else(|| notes.iter().find(|n| n.title.to_lowercase() == low))
+    notes.iter().find(|n| n.rel.trim_end_matches(".md").to_lowercase() == low).or_else(|| notes.iter().find(|n| stem(n) == low)).or_else(|| notes.iter().find(|n| n.title.to_lowercase() == low))
 }
 
 /// The notes linking to `to` (not itself), with the lines the links are on.
@@ -303,7 +358,8 @@ pub fn scan(root: &Path) -> Vec<Note> {
             let Ok(t) = e.file_type() else { continue };
             if t.is_dir() && depth < 24 {
                 stack.push((p, depth + 1));
-            } else if (t.is_file() || t.is_symlink()) && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("md") || x.eq_ignore_ascii_case("markdown"))
+            } else if (t.is_file() || t.is_symlink())
+                && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("md") || x.eq_ignore_ascii_case("markdown"))
                 && let Some(n) = read_note(root, &p)
             {
                 out.push(n);
@@ -344,10 +400,105 @@ pub fn join(fm: Option<&Frontmatter>, body: &str) -> String {
     }
 }
 
+/// A note written back over the text it was read from: the frontmatter exactly as it was
+/// (comments, quotes, layout) when no property changed, and otherwise only the lines of the
+/// properties that changed written again.
+pub fn rejoin(read: &str, fm: Option<&Frontmatter>, body: &str) -> String {
+    let (Some((yaml, at)), Some(new)) = (block(read), fm) else { return join(fm, body) };
+    let (head, close) = (&read[..yaml.start], &read[yaml.end..at]);
+    let yaml = &read[yaml];
+    match edit_yaml(yaml, new) {
+        Some(y) => format!("{head}{y}{close}{body}"),
+        None => join(fm, body),
+    }
+}
+
+/// The block's text with only what changed from what it says to `new` written again: fields in
+/// the same places (changed, renamed), removed, or added at the end. None for anything else.
+fn edit_yaml(yaml: &str, new: &Frontmatter) -> Option<String> {
+    let old = entries(yaml);
+    let one = |k: &str, v: &Value| Frontmatter { fields: vec![(k.to_string(), v.clone())] }.to_yaml();
+    let mut swap: Vec<Option<String>> = Vec::with_capacity(old.len());
+    let mut added = String::new();
+    if old.len() == new.fields.len() {
+        for ((k, v, _), (nk, nv)) in old.iter().zip(&new.fields) {
+            swap.push((k != nk || v != nv).then(|| one(nk, nv)));
+        }
+    } else {
+        let key = |k: &str| k.to_lowercase();
+        let kept: Vec<String> = new.fields.iter().map(|(k, _)| key(k)).filter(|k| old.iter().any(|(o, _, _)| key(o) == *k)).collect();
+        let still: Vec<String> = old.iter().map(|(k, _, _)| key(k)).filter(|k| kept.contains(k)).collect();
+        let first_new = new.fields.iter().position(|(k, _)| !old.iter().any(|(o, _, _)| key(o) == key(k))).unwrap_or(new.fields.len());
+        if kept != still || new.fields[first_new..].iter().any(|(k, _)| old.iter().any(|(o, _, _)| key(o) == key(k))) || still.iter().enumerate().any(|(i, k)| still[i + 1..].contains(k)) {
+            return None;
+        }
+        for (k, v, _) in &old {
+            swap.push(match new.fields.iter().find(|(nk, _)| key(nk) == key(k)) {
+                None => Some(String::new()),
+                Some((nk, nv)) => (nk != k || nv != v).then(|| one(nk, nv)),
+            });
+        }
+        for (k, v) in &new.fields[first_new..] {
+            added.push_str(&one(k, v));
+        }
+    }
+    let mut out = String::new();
+    let mut pos = 0;
+    for ((_, _, span), s) in old.iter().zip(swap) {
+        out.push_str(&yaml[pos..span.start]);
+        out.push_str(&s.unwrap_or_else(|| yaml[span.clone()].to_string()));
+        pos = span.end;
+    }
+    out.push_str(&yaml[pos..]);
+    if !added.is_empty() && !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(&added);
+    Some(out)
+}
+
+/// What saving a note did.
+#[derive(Debug, PartialEq)]
+pub enum Saved {
+    /// The text was written as it was.
+    Written,
+    /// The file changed since it was read, and both changes are in it now: its text.
+    Merged(String),
+    /// The file changed on the same lines since it was read: it keeps that text, and the text
+    /// being saved went to the conflict copy beside it.
+    Copied(String, PathBuf),
+}
+
+/// Writes `text` to the note at `path`, which was `read` when its file had the date `disk`. A
+/// file something else changed since (another program, an AI tool, sync) is never written over:
+/// both changes are merged, or this text goes to a conflict copy named for `device`.
+pub fn save(path: &Path, read: &str, disk: Option<SystemTime>, text: &str, device: &str) -> std::io::Result<Saved> {
+    let now = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let theirs = if now != disk { std::fs::read_to_string(path).ok().filter(|t| t != read && t != text) } else { None };
+    let (out, saved) = match theirs {
+        None => (text.to_string(), Saved::Written),
+        Some(theirs) => match rivet_merge::merge3(read, text, &theirs) {
+            Some(m) => (m.clone(), Saved::Merged(m)),
+            None => {
+                let dir = path.parent().unwrap_or(Path::new("."));
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let copy = dir.join(rivet_merge::copy::name(&name, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), &|n| dir.join(n).exists()));
+                std::fs::write(&copy, text)?;
+                return Ok(Saved::Copied(theirs, copy));
+            }
+        },
+    };
+    let tmp = path.with_extension("md.rivet-tmp");
+    std::fs::write(&tmp, &out).and_then(|_| std::fs::rename(&tmp, path))?;
+    Ok(saved)
+}
+
 /// A file name for a new note from its title ("Plans: 2027?" → "Plans 2027.md"), not taken yet.
 pub fn note_file(dir: &Path, title: &str) -> PathBuf {
     let mut base: String = title.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '#' | '^' | '[' | ']') { ' ' } else { c }).collect();
     base = base.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A name starting with a dot is a hidden file: Notes and sync would never see it.
+    base = base.trim_start_matches(['.', ' ']).to_string();
     if base.is_empty() {
         base = "Untitled".into();
     }
@@ -487,5 +638,70 @@ mod tests {
         for d in ["Projects/.git", "Projects", ".obsidian", ""] {
             let _ = std::fs::remove_dir(dir.join(d));
         }
+    }
+
+    #[test]
+    fn saving_keeps_frontmatter_as_it_was_read() {
+        let read = "---\n# Imported from Jekyll\ntitle: Plans # for 2027\ntags:\n- work\n- ideas\nauthors: [\"Smith, John\"]\nup: [[Parent]]\nzip: \"01234\"\ndraft: \"true\"\n---\nOld text\n";
+        let (fm, _) = split(read);
+        let fm = fm.unwrap();
+        // A list written without indenting is the key's list.
+        assert_eq!(fm.get("tags"), Some(&Value::List(vec!["work".into(), "ideas".into()])));
+        assert_eq!(fm.get("authors"), Some(&Value::List(vec!["Smith, John".into()])));
+        assert_eq!(fm.get("up"), Some(&Value::Text("[[Parent]]".into())));
+        // Only the text changed: the block is written back byte for byte.
+        assert_eq!(rejoin(read, Some(&fm), "New text\n"), read.replace("Old text", "New text"));
+        // One property changed: only its lines are written again.
+        let mut edited = fm.clone();
+        edited.set("tags", Value::List(vec!["work".into(), "ideas".into(), "a, b".into()]));
+        let out = rejoin(read, Some(&edited), "Old text\n");
+        assert_eq!(out, read.replace("tags:\n- work\n- ideas\n", "tags: [work, ideas, \"a, b\"]\n"));
+        assert_eq!(split(&out).0.unwrap().get("tags"), edited.get("tags"));
+        // Renamed in place, removed, and added at the end.
+        let mut more = fm.clone();
+        more.fields[4].0 = "postcode".into();
+        more.fields.retain(|(k, _)| k != "draft");
+        more.set("status", Value::Text("open".into()));
+        let out = rejoin(read, Some(&more), "Old text\n");
+        assert_eq!(out, read.replace("zip: \"01234\"\ndraft: \"true\"\n", "postcode: 01234\nstatus: open\n"));
+        // A note without frontmatter gets a block only when it has properties.
+        assert_eq!(rejoin("Text\n", None, "Text 2\n"), "Text 2\n");
+    }
+
+    #[test]
+    fn a_note_changed_on_disk_is_never_written_over() {
+        let dir = std::env::temp_dir().join(format!("rivet-notes-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Plan.md");
+        let read = "# Plan\none\ntwo\nthree\n";
+        std::fs::write(&p, read).unwrap();
+        let disk = std::fs::metadata(&p).unwrap().modified().ok();
+        // Nothing else changed it: written as it is.
+        assert_eq!(save(&p, read, disk, "# Plan\none\ntwo\nthree\nfour\n", "Desk").unwrap(), Saved::Written);
+        let (read, disk) = (std::fs::read_to_string(&p).unwrap(), std::fs::metadata(&p).unwrap().modified().ok());
+        // Changed elsewhere on other lines: both changes are kept.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&p, "# Plan\nONE\ntwo\nthree\nfour\n").unwrap();
+        let saved = save(&p, &read, disk, "# Plan\none\ntwo\nthree\nfour\nfive\n", "Desk").unwrap();
+        assert_eq!(saved, Saved::Merged("# Plan\nONE\ntwo\nthree\nfour\nfive\n".into()));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "# Plan\nONE\ntwo\nthree\nfour\nfive\n");
+        let (read, disk) = (std::fs::read_to_string(&p).unwrap(), std::fs::metadata(&p).unwrap().modified().ok());
+        // Changed elsewhere on the same line: the file keeps that, and this text goes beside it.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&p, "# Plan\nTheirs\ntwo\nthree\nfour\nfive\n").unwrap();
+        let Saved::Copied(kept, copy) = save(&p, &read, disk, "# Plan\nMine\ntwo\nthree\nfour\nfive\n", "Desk").unwrap() else { panic!("not copied") };
+        assert_eq!((kept.as_str(), std::fs::read_to_string(&p).unwrap().as_str()), ("# Plan\nTheirs\ntwo\nthree\nfour\nfive\n", "# Plan\nTheirs\ntwo\nthree\nfour\nfive\n"));
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), "# Plan\nMine\ntwo\nthree\nfour\nfive\n");
+        assert!(rivet_merge::copy::parse(&copy.file_name().unwrap().to_string_lossy()).is_some_and(|c| c.device == "Desk" && c.note == "Plan.md"));
+        // A folder that's gone is an error, not a quiet loss.
+        assert!(save(&dir.join("Gone/Note.md"), "", None, "text", "Desk").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_title_starting_with_a_dot_makes_a_file_notes_can_see() {
+        let dir = std::env::temp_dir().join(format!("rivet-notes-dot-{}", std::process::id()));
+        assert_eq!(note_file(&dir, ".plan").file_name().unwrap(), "plan.md");
+        assert_eq!(note_file(&dir, "...").file_name().unwrap(), "Untitled.md");
     }
 }

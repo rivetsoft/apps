@@ -107,7 +107,9 @@ impl NotesApp {
     /// any other opens with its two versions side by side.
     pub(super) fn start_resolve(&mut self, copy: &Path) {
         let Some(c) = self.conflicts.iter().find(|c| c.copy == copy).cloned() else { return };
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         if let Some(keep) = c.obvious() {
             self.settle(&c, keep, Some(obvious_words(&c).to_string()));
             return;
@@ -123,7 +125,9 @@ impl NotesApp {
 
     /// Settles every conflict that can be with nothing lost, and says how many are left.
     pub(super) fn resolve_all(&mut self, now: f64) {
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let easy: Vec<Conflict> = self.conflicts.iter().filter(|c| c.obvious().is_some()).cloned().collect();
         let left = self.conflicts.len() - easy.len();
         let mut undo = conflicts::Undo::default();
