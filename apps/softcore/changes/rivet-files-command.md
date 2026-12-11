@@ -1,1 +1,0 @@
-- Mod+E runs `rivet-files`, Rivet Files' command now.
