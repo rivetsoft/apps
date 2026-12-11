@@ -29,6 +29,30 @@ impl Icon {
     pub fn named(name: &str) -> Option<Icon> {
         Icon::ALL.into_iter().find(|i| i.name() == name)
     }
+
+    /// The symbol for a place in a sidebar (Home, Documents, a drive, the Trash), by the
+    /// freedesktop name a file manager asks an icon theme for, with or without `-symbolic`. A
+    /// sidebar draws places as symbols in its text color; full-color folders are for file lists,
+    /// and their pictures can't be read at 16 px.
+    pub fn for_place(name: &str) -> Option<Icon> {
+        let name = name.strip_suffix("-symbolic").unwrap_or(name);
+        Icon::named(match name {
+            "user-home" | "go-home" => "home",
+            "user-desktop" => "displays",
+            "folder-documents" => "document",
+            "folder-music" => "music",
+            "folder-pictures" => "picture",
+            "folder-videos" => "video",
+            "folder-download" => "download",
+            "document-open-recent" | "folder-recent" => "clock",
+            "drive-harddisk" | "drive-harddisk-system" | "drive-removable-media" | "media-removable" => "drive",
+            "user-trash" | "user-trash-full" => "trash",
+            "network-workgroup" => "network",
+            "network-server" | "folder-remote" => "server",
+            "folder" => "folder",
+            _ => return None,
+        })
+    }
 }
 
 /// How the second tone is drawn.
@@ -716,6 +740,36 @@ mod tests {
             }
         }
         bad
+    }
+
+    /// Every place a file manager's sidebar shows has a symbol: the user folders, the Trash,
+    /// drives, network shares, and a plain folder for a bookmark.
+    #[test]
+    fn places_have_symbols() {
+        let places = [
+            "user-home",
+            "user-desktop",
+            "folder-documents",
+            "folder-music",
+            "folder-pictures",
+            "folder-videos",
+            "folder-download",
+            "document-open-recent",
+            "drive-harddisk",
+            "drive-harddisk-system",
+            "drive-removable-media",
+            "user-trash",
+            "user-trash-full",
+            "network-workgroup",
+            "folder-remote",
+            "folder",
+            "user-home-symbolic",
+        ];
+        for name in places {
+            assert!(Icon::for_place(name).is_some(), "{name}");
+        }
+        assert_eq!(Icon::for_place("folder-documents"), Icon::named("document"));
+        assert_eq!(Icon::for_place("folder-templates"), None);
     }
 
     /// For an icon that merges in Retro: which flags would fix it at 16, or that it needs redrawing.

@@ -1,0 +1,1 @@
+- The sidebar's places (Home, Documents, drives, the Trash) are symbols in the text color, easy to read at any icon size, whichever icon theme the files use.
