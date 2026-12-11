@@ -196,7 +196,7 @@ pub fn sample() -> Vec<Clip> {
     let text = |id, ago: i64, pinned, s: &str| Clip { id, at: t - ago, pinned, body: Body::Text(s.into()) };
     let mut list = vec![
         text(1, 20, false, "cargo build -p rivet-shell --release"),
-        text(2, 140, false, "https://rivetsoft.github.io/docs/shell/"),
+        text(2, 140, false, "https://rivetsoft.org/docs/shell/"),
         text(4, 1500, false, "The panel's items can be dragged between zones, and each zone keeps its own order when the panel moves to another edge."),
         text(5, 3 * 3600, false, "1600 Pennsylvania Avenue NW, Washington, DC 20500"),
         text(6, 26 * 3600, true, "sam.rivers@example.com"),

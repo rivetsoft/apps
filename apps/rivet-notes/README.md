@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Notes has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=notes).
+> [releases page](https://rivetsoft.org/releases/?app=notes).
 
 Markdown notes in plain folders. A vault is any folder of `.md` files, so there's nothing to
 import and nothing locked in; any other Markdown app can open the same notes.
