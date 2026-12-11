@@ -151,6 +151,24 @@ pub fn version_of(path: &Path) -> Option<Version> {
     parse_version_line(&version_text(path)?)
 }
 
+/// Whether the program at `path` is another app's under the name that app's program had before
+/// (Rivet Files' `rivet`), so it's never taken for the app that has that name now (the rivet
+/// command).
+fn anothers_old_program(path: &Path, e: &Entry) -> Option<Entry> {
+    crate::catalog::known().into_iter().find(|o| o.id != e.id && o.bin_was == Some(e.bin.as_str()) && says_it_is(path, o))
+}
+
+/// Refuses to install over another app's program from before a rename (Rivet Files' `rivet`
+/// where the rivet command would go), which that app still runs from, or to put one ahead of it
+/// on the PATH (an older Rivet Files package's /usr/bin/rivet, which its launcher entry runs).
+pub fn name_taken(e: &Entry) -> Result<(), String> {
+    let Some(bin) = find(&e.bin) else { return Ok(()) };
+    match anothers_old_program(&bin, e) {
+        Some(o) => Err(format!("{} is {} from before its program was renamed, so nothing was installed. Update {} first, then try again", bin.display(), o.title, o.title)),
+        None => Ok(()),
+    }
+}
+
 /// Whether `PROGRAM --version` names the app (`Rivet Files 0.12.0`), so a program of another
 /// app by the same name is never taken for it.
 fn says_it_is(path: &Path, e: &Entry) -> bool {
@@ -233,6 +251,7 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     // An install from before a rename (Rivet Welcome's, or Rivet Files' `rivet`) is this app,
     // to update.
     let found = find(&e.bin)
+        .filter(|p| anothers_old_program(p, e).is_none())
         .or_else(|| e.was.and_then(find))
         .or_else(|| e.bin_was.and_then(find).filter(|p| says_it_is(p, e)))
         .and_then(|path| {
@@ -350,6 +369,11 @@ pub fn launchers(bin: &Path) -> Vec<PathBuf> {
 
 /// Take the app's program, launcher entries and icons away (the caller holds its lock).
 pub fn clear(e: &Entry) -> Result<(), String> {
+    // Another app's program from before a rename has this name (Rivet Files' `rivet`): nothing
+    // here is this app's.
+    if anothers_old_program(&bin_home().join(&e.bin), e).is_some() {
+        return Ok(());
+    }
     let mut files = app_files(e);
     // Its name from before a rename, which runs it too (rivet-welcome, for Rivet Manager).
     let before = e.was.map(|w| Entry { bin: w.into(), dist: w.into(), ..e.clone() });
@@ -563,6 +587,43 @@ mod tests {
         assert!(!bin.join("rivet-welcome").exists() && !old_entry.exists() && !old_icon.exists() && !crate::paths::old_tray_autostart().exists(), "Rivet Welcome's program, entry, icon and sign-in entry are gone");
         assert!(bin.join("rivet-manager").exists() && new_entry.exists() && crate::paths::tray_autostart().exists(), "Rivet Manager's own stay");
         assert_eq!(leftover_before(&manager), None);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// The rivet command never takes Rivet Files' old `rivet` for itself, installs over it or
+    /// removes it.
+    #[test]
+    fn rivet_files_old_program_is_not_the_rivet_command() {
+        let home = std::env::temp_dir().join(format!("rivet-install-cli-{}", std::process::id()));
+        let (bin, data) = (home.join("bin"), home.join("data"));
+        if !crate::in_its_own_process("local::tests::rivet_files_old_program_is_not_the_rivet_command", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("PATH", bin.as_os_str())]) {
+            return;
+        }
+        let home = PathBuf::from(std::env::var_os("XDG_BIN_HOME").unwrap()).parent().unwrap().to_path_buf();
+        let (bin, data) = (home.join("bin"), home.join("data"));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(data.join("applications")).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let k = crate::catalog::known();
+        let (cli, files) = (k.iter().find(|e| e.id == "cli").unwrap(), k.iter().find(|e| e.id == "files").unwrap());
+        let program = |says: &str| {
+            let p = bin.join("rivet");
+            let _ = std::fs::remove_file(&p);
+            std::fs::write(&p, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        };
+        program("Rivet Files 0.11.1");
+        let entry = data.join("applications/rivet-files.desktop");
+        std::fs::write(&entry, format!("[Desktop Entry]\nExec=\"{}\"\n", bin.join("rivet").display())).unwrap();
+        assert!(detect(cli).is_none(), "Rivet Files' old program isn't the rivet command");
+        assert!(name_taken(cli).is_err(), "nothing installs over it");
+        clear(cli).unwrap();
+        assert!(bin.join("rivet").exists() && entry.exists(), "removing the rivet command leaves Rivet Files alone");
+        assert_eq!(detect(files).and_then(|i| i.version), Version::parse("0.11.1"), "it's still Rivet Files, to update");
+        program("rivet 0.1.0");
+        assert_eq!(detect(cli).and_then(|i| i.version), Version::parse("0.1.0"));
+        assert!(name_taken(cli).is_ok());
+        assert_eq!(old_program(files), None, "the rivet command isn't Rivet Files' old program");
         let _ = std::fs::remove_dir_all(&home);
     }
 

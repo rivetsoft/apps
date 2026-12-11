@@ -54,9 +54,9 @@ the app in front.
 
 ![The Softcore overview, with two workspaces drawn at half size over the wallpaper](../../docs/screenshots/softcore-overview.jpg)
 
-### Push all the right buttons
+### Bind anything to anything
 
-- **Bind anything to anything,** in one settings file of plain `key=value` lines. Save it and
+- **One settings file** of plain `key=value` lines. Save it and
   Softcore reads it again.
 - **Chords:** one key, then another. A panel shows what can come next, and H, J, K and L work
   in it.
@@ -65,7 +65,7 @@ the app in front.
 
 ![A chord in Softcore: after Mod+G, a panel lists Terminal, Files, Edit, Notes and Internet with their keys](../../docs/screenshots/softcore-chords.jpg)
 
-### Put on a show
+### Yes, everyone can see your screen
 
 - **Screen sharing is built in.** Every display and window gets a card with a live preview;
   share a window and the stream stays with it, even off screen.

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet CLI: a terminal window with a prompt, and a rivet's round head as its cursor -->
+  <defs>
+    <!-- a halftone screen, like old print, laid over the title bar -->
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <circle cx="3" cy="3" r="1.3" fill="#24121b" fill-opacity="0.35"/>
+    </pattern>
+  </defs>
+  <!-- the hard shadow, offset down and right like the website's cards -->
+  <g transform="translate(5 5)" fill="#24121b" stroke="#24121b" stroke-width="4" stroke-linejoin="round">
+    <rect x="12" y="18" width="104" height="92" rx="8"/>
+  </g>
+  <g stroke="#24121b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="12" y="18" width="104" height="92" rx="8" fill="#d53f8c"/>
+    <path d="M12 26a8 8 0 0 1 8-8h88a8 8 0 0 1 8 8v12H12z" fill="#992f64"/>
+    <path d="M12 26a8 8 0 0 1 8-8h88a8 8 0 0 1 8 8v12H12z" fill="url(#dots)" stroke="none"/>
+    <circle cx="26" cy="28" r="3.5" fill="#fff270" stroke-width="3"/>
+    <circle cx="38" cy="28" r="3.5" fill="#e07aab" stroke-width="3"/>
+    <rect x="22" y="46" width="84" height="54" rx="5" fill="#24121b"/>
+    <path d="M34 60l12 11-12 11" fill="none" stroke="#3ecf9a" stroke-width="6"/>
+    <path d="M58 86h16" stroke="#3ecf9a" stroke-width="6"/>
+    <ellipse cx="88" cy="80" rx="10" ry="8" fill="#fff270" stroke-width="3"/>
+    <path d="M83 77a6 4 0 0 1 7-3" fill="none" stroke="#ffffff" stroke-width="3"/>
+  </g>
+</svg>

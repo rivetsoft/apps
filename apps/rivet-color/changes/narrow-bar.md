@@ -1,2 +1,0 @@
-- **The top bar in a narrow window** leaves out the "Copy as" label when the color code field needs the room, rather than drawing it over the field.
-- **The palette's buttons** (Add Color, Rename, Delete, New Palette) move to a row of their own when there's no room beside the palette's name, rather than running over it.

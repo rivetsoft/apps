@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+Rivet Calendar now looks like Rivet Files, so at least something about your meetings looks good.
+
+- **A window like Rivet Files'.** The toolbar and the sidebar are one surface, with the days set into it on rounded corners, and the toolbar has Files' height and buttons.
+- **A toolbar in groups.** The menu, the sidebar's switch, Today and the arrows are at the left, the view and New Event at the right, and the month, week or day shown sits in the middle. In a narrow window the title takes a shorter form, then Today becomes an icon, so nothing is cut off.
+- **The views in one menu.** Day, Week, Month and Agenda are one button that shows the view you're on. D, W, M and A still switch views.
+- **New Event as an icon.** It's the + at the right of the toolbar, and N still makes an event.
+- **Sync at the foot of the sidebar.** It says when your accounts last synced, shows when they're syncing and when they couldn't, and its button syncs now. With the sidebar hidden, a bar at the bottom shows syncing and problems.
+- **Move an account to Burrow Bubble.** Right-click a calendar of a Google, Microsoft or CalDAV account and choose Move to Burrow Bubble. The server keeps the sign-in and syncs the calendars, even when Rivet Calendar isn't open. The account leaves this computer. Add a Burrow Bubble account to see its calendars here again.
+- **Invite** on an event suggests people from Rivet Contacts, and the ones chosen are kept on the event.
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
+- **The menu at the right of the toolbar.** Its File, Accounts and View menus are the ones a menu bar shows. Turn the menu bar on with Ctrl+M or View > Menu Bar, and Rivet Shell's App Menu shows them on the panel.
+- **Appearance and About pages in Preferences.** Appearance has the style, light or dark, the accent and the text size, as in the other apps. General keeps the days and times.
+- **Questions in one frame.** Deleting an event, moving a calendar to the Trash, unsubscribing and removing an account ask in the same dialog as the other Rivet apps. Return never deletes; Esc keeps things as they are.
+- **Drop an .ics file on the window** to add its events to a calendar.
+- **One window.** Opening an .ics file, a webcal:// link or a day while Rivet Calendar is open hands it to the open window.
+- **A note after a crash.** The next start shows what happened and how to report it.
+- **The shared sidebar.** Calendars' rows, check boxes and the selected day look as they do in the other apps, and the sidebar is as wide as theirs.
+- **A Help menu**, with Keyboard Shortcuts and About Rivet Calendar, as the other apps have, on the menu bar, the menu button and a panel's App Menu.
+- **Preferences** in the View menu drops its ellipsis, as in the other apps.
+- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Calendar. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default).
+- **The tools have the app's name in front.** For an AI program connected to `rivet-calendar mcp`, the tools are now `calendar_list_events`, `calendar_add_event` and `calendar_change_event` (they were `list_events`, `add_event` and `change_event`).
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+- **Rivet Cloud is now Burrow Bubble.** Its page in Preferences and its account type have the new name. This computer's pairing and a Rivet Cloud account carry over, so there's nothing to pair or add again.
+
 ## 0.2.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.

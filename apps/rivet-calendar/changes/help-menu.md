@@ -1,1 +1,0 @@
-- **A Help menu**, with Keyboard Shortcuts and About Rivet Calendar, as the other apps have, on the menu bar, the menu button and a panel's App Menu.

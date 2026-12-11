@@ -1,1 +1,0 @@
-- Rivet Recap's plugin puts a recording light on the panel, and Record under @recap.

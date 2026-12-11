@@ -1,1 +1,0 @@
-- Rivet Long Shot is in the list on every channel, marked Alpha, now that it has releases. Before, only the Edge channel had it.

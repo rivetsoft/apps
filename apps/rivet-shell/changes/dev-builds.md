@@ -1,1 +1,0 @@
-- **A build from source leaves the launcher and the service alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, `--install-desktop-entry` and `--install-service` say so instead of pointing your folders at the build. `RIVET_DEV=0` lets a build write them.

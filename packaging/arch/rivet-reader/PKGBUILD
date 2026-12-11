@@ -1,0 +1,55 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild reader from utilities/lib/arch.sh: change it there.
+pkgname=rivet-reader
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Read PDFs and comic books, scrolling or a page at a time'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
+makedepends=('cargo')
+options=('!lto')
+_tag=rivet-reader-v0.2.0
+_dir=apps-rivet-reader-v0.2.0
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('fcc847d5752dbb7c397f0dab5eef9769b563739e99979fb81c3bd98bdf51cc0e')
+source_x86_64=("pdfium-8125-x64.tgz::https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8125/pdfium-linux-x64.tgz")
+sha256sums_x86_64=('e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659')
+source_aarch64=("pdfium-8125-arm64.tgz::https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8125/pdfium-linux-arm64.tgz")
+sha256sums_aarch64=('8b8818f2ec57d1b213d952ca6d7f0ffeca9d0110487d0e20ad83ba918bc92efa')
+noextract=("pdfium-8125-x64.tgz" "pdfium-8125-arm64.tgz")
+
+prepare() {
+  cd "$_dir"
+  # The archive's files keep their commit times, and cargo tells this release's crates from
+  # another's built in a shared target folder (arch-repo) by those times alone: make them new.
+  find . -type f -exec touch {} +
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-reader
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-reader" "$pkgdir/usr/bin/rivet-reader"
+  install -Dm644 apps/rivet-reader/data/rivet-reader.desktop -t "$pkgdir/usr/share/applications"
+  icon=apps/rivet-reader/data/rivet-reader-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-reader/data/rivet-reader.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-reader.svg"
+
+  mkdir -p "$srcdir/pdfium"
+  tar -C "$srcdir/pdfium" -xzf "$srcdir"/pdfium-8125-*.tgz
+  install -Dm755 "$srcdir/pdfium/lib/libpdfium.so" -t "$pkgdir/usr/lib/rivet-reader"
+  install -Dm644 "$srcdir/pdfium/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/pdfium/pdfium-binaries.txt"
+  install -Dm644 "$srcdir"/pdfium/licenses/* -t "$pkgdir/usr/share/licenses/$pkgname/pdfium"
+  install -Dm644 apps/rivet-reader/README.md apps/rivet-reader/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

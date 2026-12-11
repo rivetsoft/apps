@@ -1,7 +1,0 @@
-- **The menu at the right of the toolbar.** Its File, Accounts and View menus are the ones a menu bar shows. Turn the menu bar on with Ctrl+M or View > Menu Bar, and Rivet Shell's App Menu shows them on the panel.
-- **Appearance and About pages in Preferences.** Appearance has the style, light or dark, the accent and the text size, as in the other apps. General keeps the days and times.
-- **Questions in one frame.** Deleting an event, moving a calendar to the Trash, unsubscribing and removing an account ask in the same dialog as the other Rivet apps. Return never deletes; Esc keeps things as they are.
-- **Drop an .ics file on the window** to add its events to a calendar.
-- **One window.** Opening an .ics file, a webcal:// link or a day while Rivet Calendar is open hands it to the open window.
-- **A note after a crash.** The next start shows what happened and how to report it.
-- **The shared sidebar.** Calendars' rows, check boxes and the selected day look as they do in the other apps, and the sidebar is as wide as theirs.

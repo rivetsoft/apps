@@ -1,0 +1,1 @@
+- The keys panel and Settings spell "Center the column" and "Center short columns" the American way.

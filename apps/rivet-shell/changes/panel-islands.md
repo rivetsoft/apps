@@ -1,2 +1,0 @@
-- **Islands.** A panel's Shape can now be Islands: the panel has no bar of its own, and each group, and each run of items outside a group, floats as its own pill in the panel's look. Groups that fuse make one island, and clicks between islands reach the windows under them.
-- **Group sizes.** Each group has a Size: Compact draws its items smaller in a shorter pill, Large draws them larger, on the same line as the rest of the panel.

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0
+
+Moved the wrong folder? Undo is right there for ten seconds.
+
+- **Undo on messages.** Moving, copying, renaming or trashing files says what it did with an Undo button beside it, in the status bar or floating over the window, for ten seconds.
+- **Messages and dialogs** close with the same Close button and keys as the other apps.
+- **Help > About Rivet Files** is named for the app; it said "About Rivet".
+- **A build from source leaves the launcher and the file picker alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Files no longer adds its launcher entry or points the file picker at itself. `RIVET_DEV=0` lets a build do both.
+- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Files. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default). Moving something to the trash always asks.
+- **The tools have the app's name in front.** For an AI program connected to `rivet-files mcp`, the tools are now `files_list`, `files_move`, `files_copy`, `files_trash` and `files_open_with` (they were `list`, `move`, `copy`, `trash` and `open_with`).
+- **New toolbar and sidebar icons.** Back, Forward, Find, Open, Save, Preferences, Move to Trash, the folders and places and more now come from Rivet's own icon set: a thin line with a soft accent tone in Modern, and a stronger line in Retro, with a dot screen in larger areas and a hard accent shadow at small sizes.
+- **A Modern icon.** Rivet Files has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does. The AppImage, Flatpak and AUR packages install the Modern one.
+- **New description.** Rivet Files introduces itself as "The file manager your friends will want" in the app launcher, software centers and the AUR.
+
 ## 0.13.0
 
 - **Rivet Files' command is now `rivet-files`.** On its first start it copies its settings, filters and actions from the old `rivet` folders, which stay where they were. Rivet Manager and rivetctl take the old `rivet` command away when they update Rivet Files, and the Open and Save windows it gives other apps keep working.
