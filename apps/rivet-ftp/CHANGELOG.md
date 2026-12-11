@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet FTP's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
+- Return no longer deletes from the server or replaces files there: in "Delete from the server?" and "Replace?", Return now closes the dialog without doing anything. Deleting or replacing takes a click on its button.
+- Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.
+- **Tabs drag to reorder.** The connection tabs are the shared tab strip, so they move by dragging like Files' and Terminal's.
+- **Filter a folder.** Each pane has a filter field above its list.
+- **Drop files on the window to upload them** to the server folder that's open.
+- Keyboard shortcuts are a Keyboard page in Preferences instead of a window of their own.
+- Messages show in a status bar along the bottom of the window, with Dismiss.
+- Lists, the sidebar, menus, dialogs, progress bars and spinners are the ones every Rivet app shares, so the selected row is tinted with an accent border instead of filled.
+- Asking for a new folder, a rename, a delete or a category uses the shared dialogs; Return never confirms a delete.
+- Toolbar buttons with no icon in your icon theme show Rivet's own icons, or a word, instead of symbols.
+- After a crash, Rivet FTP shows what went wrong the next time it opens, with a way to report it on GitHub.
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+
 ## 0.5.0
 
 - The connection menu's Copy SSH Command is spelled like the other menu items.
