@@ -87,7 +87,13 @@ pub fn open(path: &Path, password: Option<&str>) -> Result<Pdf, OpenError> {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => OpenError::Failed("It isn't a PDF, or it is damaged.".into()),
         other => OpenError::Failed(format!("PDFium couldn't read it ({other:?}).")),
     })?;
-    let sizes = doc.pages().page_sizes().map(|v| v.iter().map(|r| [r.width().value, r.height().value]).collect()).unwrap_or_default();
+    let count = doc.pages().len() as usize;
+    if count == 0 {
+        return Err(OpenError::Failed("There are no pages in it.".into()));
+    }
+    // A page whose size can't be read is drawn at Letter size, so every page has one.
+    let mut sizes: Vec<[f32; 2]> = doc.pages().page_sizes().map(|v| v.iter().map(|r| [r.width().value, r.height().value]).collect()).unwrap_or_default();
+    sizes.resize(count, [612.0, 792.0]);
     Ok(Pdf { doc, sizes })
 }
 

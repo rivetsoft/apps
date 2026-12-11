@@ -857,7 +857,7 @@ impl RivetApp {
             self.sort_menu(ui)
         });
         if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", "Ctrl+H") {
-            self.resort_all();
+            self.pending.push(Action::Resort);
         }
         if ui.button("Add to Bookmarks").clicked() {
             self.pending.push(Action::AddBookmark(dir.clone()));

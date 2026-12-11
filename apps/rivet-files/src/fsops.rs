@@ -117,14 +117,18 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
             let res: std::io::Result<Option<PathBuf>> = match kind {
                 OpKind::Copy => {
                     let d = dest.as_ref().unwrap();
-                    let target = unique_target(d, &src);
-                    copy_recursive(&src, &target, &pp).map(|_| Some(target))
+                    if into_itself(&src, d) {
+                        Err(std::io::Error::other("Cannot copy a folder into itself"))
+                    } else {
+                        let target = unique_target(d, &src);
+                        copy_recursive(&src, &target, &pp).map(|_| Some(target))
+                    }
                 }
                 OpKind::Move => {
                     let d = dest.as_ref().unwrap();
                     if src.parent() == Some(d.as_path()) {
                         Ok(None)
-                    } else if d.starts_with(&src) {
+                    } else if into_itself(&src, d) {
                         Err(std::io::Error::other("Cannot move a folder into itself"))
                     } else {
                         let target = unique_target(d, &src);
@@ -157,6 +161,15 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
         pp.finished.store(true, Ordering::Release);
     });
     p
+}
+
+/// Whether `dest` is the folder `src` or inside it, through symlinks too, so copying or moving `src` there would never end.
+fn into_itself(src: &Path, dest: &Path) -> bool {
+    if !std::fs::symlink_metadata(src).is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    dest.starts_with(src) || real(dest).starts_with(real(src))
 }
 
 /// "photo.jpg" -> "photo (copy).jpg", "photo (copy 2).jpg", ... if the name is taken.
@@ -347,6 +360,14 @@ mod tests {
         let p = spawn_op(OpKind::Move, vec![b.clone()], Some(b.join("sub")));
         wait(&p);
         assert_eq!(p.errors.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
+        // copying a folder into itself or its subfolder is refused, through a symlink too
+        std::os::unix::fs::symlink(b.join("sub"), root.join("link")).unwrap();
+        for dest in [b.clone(), b.join("sub"), root.join("link")] {
+            let p = spawn_op(OpKind::Copy, vec![b.clone()], Some(dest));
+            wait(&p);
+            assert_eq!(p.errors.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
+        }
+        assert!(!b.join("b").exists() && !b.join("sub/b").exists());
         // delete
         let p = spawn_op(OpKind::Delete, vec![b.join("sub")], None);
         wait(&p);

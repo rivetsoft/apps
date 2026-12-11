@@ -166,41 +166,102 @@ pub fn percent_encode_path(p: &Path) -> String {
 
 /// Bookmarks shared with other Linux file managers (the standard bookmarks file).
 pub fn load_bookmarks() -> Vec<Bookmark> {
-    let text = std::fs::read_to_string(bookmarks_file()).unwrap_or_default();
-    let mut v = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        let (uri, label) = match line.split_once(' ') {
-            Some((u, l)) => (u, Some(l.to_string())),
-            None => (line, None),
-        };
-        if let Some(p) = uri.strip_prefix("file://") {
-            let path = PathBuf::from(percent_decode(p));
-            let label = label.unwrap_or_else(|| {
-                path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into())
-            });
-            v.push(Bookmark { path, label });
-        }
-    }
-    v
+    read_bookmarks(&std::fs::read_to_string(bookmarks_file()).unwrap_or_default()).into_iter().filter_map(|(_, b)| b).collect()
 }
 
-pub fn save_bookmarks(list: &[Bookmark]) -> std::io::Result<()> {
-    let mut s = String::new();
-    for b in list {
-        let default = b.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        s.push_str(&format!("file://{}", percent_encode_path(&b.path)));
-        if b.label != default {
-            s.push(' ');
-            s.push_str(&b.label);
-        }
-        s.push('\n');
+/// Each line of a bookmarks file as written, with the folder it names when it's a `file://` one.
+fn read_bookmarks(text: &str) -> Vec<(String, Option<Bookmark>)> {
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|raw| {
+            let line = raw.trim();
+            let (uri, label) = match line.split_once(' ') {
+                Some((u, l)) => (u, Some(l.to_string())),
+                None => (line, None),
+            };
+            let place = uri.strip_prefix("file://").map(|p| {
+                let path = PathBuf::from(percent_decode(p));
+                let label = label.unwrap_or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into()));
+                Bookmark { path, label }
+            });
+            (raw.to_string(), place)
+        })
+        .collect()
+}
+
+fn bookmark_line(b: &Bookmark) -> String {
+    let default = b.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut s = format!("file://{}", percent_encode_path(&b.path));
+    if b.label != default {
+        s.push(' ');
+        s.push_str(&b.label);
     }
-    let f = bookmarks_file();
-    if let Some(parent) = f.parent() {
+    s
+}
+
+/// Change the bookmarks file as it is now on disk, not as it was read earlier: other file
+/// managers write it too, and lines this one doesn't show (sftp://, smb://) stay as they are.
+fn edit_bookmarks(file: &Path, edit: impl FnOnce(&mut Vec<(String, Option<Bookmark>)>)) -> std::io::Result<()> {
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let text = match std::fs::read_to_string(&file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let mut lines = read_bookmarks(&text);
+    edit(&mut lines);
+    let mut out = String::new();
+    for (line, _) in &lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(f, s)
+    let tmp = file.with_file_name(format!(".bookmarks.rivet-{}", std::process::id()));
+    std::fs::write(&tmp, out)?;
+    std::fs::rename(&tmp, &file).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+fn add_bookmark_in(file: &Path, path: &Path) -> std::io::Result<()> {
+    edit_bookmarks(file, |lines| {
+        if !lines.iter().any(|(_, b)| b.as_ref().is_some_and(|b| b.path == path)) {
+            let label = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            lines.push((bookmark_line(&Bookmark { path: path.to_path_buf(), label }), None));
+        }
+    })
+}
+
+fn remove_bookmark_in(file: &Path, path: &Path) -> std::io::Result<()> {
+    edit_bookmarks(file, |lines| lines.retain(|(_, b)| !b.as_ref().is_some_and(|b| b.path == path)))
+}
+
+fn rename_bookmark_in(file: &Path, path: &Path, label: &str) -> std::io::Result<()> {
+    edit_bookmarks(file, |lines| {
+        for (line, b) in lines.iter_mut() {
+            if let Some(b) = b.as_mut().filter(|b| b.path == path) {
+                b.label = label.to_string();
+                *line = bookmark_line(b);
+            }
+        }
+    })
+}
+
+/// Bookmark a folder, keeping everything else in the bookmarks file.
+pub fn add_bookmark(path: &Path) -> std::io::Result<()> {
+    add_bookmark_in(&bookmarks_file(), path)
+}
+
+/// Take a folder's bookmark out, keeping everything else in the bookmarks file.
+pub fn remove_bookmark(path: &Path) -> std::io::Result<()> {
+    remove_bookmark_in(&bookmarks_file(), path)
+}
+
+/// Give a folder's bookmark a new name, keeping everything else in the bookmarks file.
+pub fn rename_bookmark(path: &Path, label: &str) -> std::io::Result<()> {
+    rename_bookmark_in(&bookmarks_file(), path, label)
 }
 
 #[derive(Clone, Debug)]
@@ -395,5 +456,26 @@ mod tests {
         assert_eq!(xdg_base(home, Some(redirected), true, ".config"), home.join(".config"));
         assert_eq!(xdg_base(home, Some(redirected), false, ".config"), redirected);
         assert_eq!(xdg_base(home, None, false, ".local/share"), home.join(".local/share"));
+    }
+
+    #[test]
+    fn bookmark_edits_keep_the_rest_of_the_file() {
+        let dir = std::env::temp_dir().join(format!("rivet-bookmarks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("bookmarks");
+        std::fs::write(&file, "file:///home/me/Music\nsftp://me@server/srv Server\nfile:///home/me/My%20Docs Docs\nsmb://nas/share\n").unwrap();
+        add_bookmark_in(&file, Path::new("/home/me/Work Stuff")).unwrap();
+        // Another file manager adds one while this one is open.
+        let mut text = std::fs::read_to_string(&file).unwrap();
+        text.push_str("trash:///\n");
+        std::fs::write(&file, text).unwrap();
+        rename_bookmark_in(&file, Path::new("/home/me/My Docs"), "Papers").unwrap();
+        remove_bookmark_in(&file, Path::new("/home/me/Music")).unwrap();
+        add_bookmark_in(&file, Path::new("/home/me/Work Stuff")).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "sftp://me@server/srv Server\nfile:///home/me/My%20Docs Papers\nsmb://nas/share\nfile:///home/me/Work%20Stuff\ntrash:///\n");
+        let places: Vec<_> = read_bookmarks(&std::fs::read_to_string(&file).unwrap()).into_iter().filter_map(|(_, b)| b).collect();
+        assert_eq!(places.iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Papers", "Work Stuff"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

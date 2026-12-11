@@ -1,0 +1,1 @@
+- Choosing a lot of files at once in another app's Open window no longer hangs it.

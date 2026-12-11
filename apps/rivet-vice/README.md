@@ -2,14 +2,14 @@
 
 An archive manager for the Rivet desktop: open an archive, see what is in it, take out all
 or some of it, and make new ones. **Alpha**: its releases are pre-releases
-([every version](https://rivetsoft.github.io/releases/?app=vice)).
+([every version](https://rivetsoft.org/releases/?app=vice)).
 
 ![Rivet Vice inside a trip archive, with folders of photos, maps and notes](../../docs/screenshots/rivet-vice-wide.png)
 
 ```sh
 cargo build -p rivet-vice
 target/debug/rivet-vice Photos.zip
-target/debug/rivet-vice --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install vice                  # into ~/.local/bin and the app launcher
 ```
 
 ## What it does

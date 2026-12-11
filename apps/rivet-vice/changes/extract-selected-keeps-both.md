@@ -1,0 +1,1 @@
+- Extract Selected no longer writes over files already in the folder. As with extracting the whole archive, a name that's taken gets a number after it, so both are kept.

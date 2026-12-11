@@ -1,5 +1,5 @@
 //! Archives, with no user interface: what is in one, compressing and extracting, using the
-//! archive tools the system already has (zip/unzip, tar with gzip/xz/zstd, 7z). Rivet Files'
+//! archive tools the system already has (zip/unzip, tar with gzip/xz/zstd, 7z, unrar). Rivet Files'
 //! Compress and Extract and Rivet Vice's window both work through this, so they open and make
 //! the same things. Everything here runs a program and waits: call it from a thread, and set
 //! the stop flag to end it early (it then fails with "Cancelled").
@@ -81,6 +81,24 @@ pub fn archive_ext(name: &str) -> Option<&'static str> {
     ARCHIVE_EXTS.iter().copied().find(|e| lower.ends_with(e) && lower.len() > e.len())
 }
 
+/// Comic book endings and the kind of archive each one is.
+const COMIC_EXTS: &[(&str, &str)] = &[(".cbz", ".zip"), (".cbr", ".rar"), (".cb7", ".7z"), (".cbt", ".tar")];
+
+/// The archive ending to read a file as: its own, or for a comic book the kind of archive it is.
+pub(crate) fn read_as(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    archive_ext(&lower).or_else(|| COMIC_EXTS.iter().find(|(c, _)| lower.ends_with(c) && lower.len() > c.len()).map(|(_, e)| *e))
+}
+
+/// What to say when no installed tool opens this kind of archive.
+pub(crate) fn missing_tool(ext: &str) -> String {
+    match ext {
+        ".rar" => "Opening a RAR archive needs unrar or 7-Zip".into(),
+        ".7z" => "Opening a 7z archive needs 7-Zip".into(),
+        _ => "No tool to open this kind of archive is installed (try installing 7-Zip)".into(),
+    }
+}
+
 /// Whether a file name has an archive ending (no disk access).
 pub fn is_archive_name(name: &str) -> bool {
     archive_ext(name).is_some()
@@ -90,11 +108,12 @@ pub fn is_archive(path: &Path) -> bool {
     path.is_file() && path.file_name().and_then(|n| n.to_str()).and_then(archive_ext).is_some()
 }
 
-/// "photos.tar.gz" → "photos".
+/// "photos.tar.gz" → "photos", "Story.cbr" → "Story".
 pub fn stem(path: &Path) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    match archive_ext(&name) {
-        Some(e) => name[..name.len() - e.len()].to_string(),
+    let cut = archive_ext(&name).map(str::len).or_else(|| read_as(&name).and(Some(4)));
+    match cut {
+        Some(n) => name[..name.len() - n].to_string(),
         None => name,
     }
 }
@@ -268,9 +287,8 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
 /// folder, for something that would land on one that is (`free_name` is the plain one).
 pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&Path, &Path) -> PathBuf) -> Result<PathBuf, String> {
     let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let ext = archive_ext(&name).ok_or("This is not an archive Rivet knows")?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-    let tmp = into.join(format!(".rivet-extract-{}-{nanos}", std::process::id()));
+    let ext = read_as(&name).ok_or("This is not an archive Rivet knows")?;
+    let tmp = scratch_in(into);
     std::fs::create_dir_all(&tmp).map_err(|e| format!("Could not write here: {e}"))?;
     let result = (|| {
         let single_stream = matches!(ext, ".gz" | ".xz" | ".bz2" | ".zst" | ".lz" | ".lzma");
@@ -301,11 +319,14 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
         } else if let Some(z) = seven_zip() {
             cmd = Command::new(z);
             cmd.args(["x", "-bd", "-y"]).arg(format!("-o{}", tmp.display())).arg(archive);
+        } else if ext == ".rar" && has("unrar") {
+            cmd = Command::new("unrar");
+            cmd.args(["x", "-idq", "-y", "-o+", "--"]).arg(archive).arg(format!("{}/", tmp.display()));
         } else if has("bsdtar") {
             cmd = Command::new("bsdtar");
             cmd.arg("-xf").arg(archive).arg("-C").arg(&tmp);
         } else {
-            return Err("No tool to open this kind of archive is installed (try installing 7-Zip)".into());
+            return Err(missing_tool(ext));
         }
         run(cmd, cancel)
     })();
@@ -328,6 +349,12 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
     Ok(made)
 }
 
+/// A hidden folder of our own inside `into`, so what is taken out there moves into place
+/// without copying.
+pub(crate) fn scratch_in(into: &Path) -> PathBuf {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    into.join(format!(".rivet-extract-{}-{nanos}", std::process::id()))
+}
 
 /// A name that isn't taken in `dir` for what `src` is called: its own, else with a number
 /// after it ("Photos 2", "notes 2.txt").
@@ -400,6 +427,18 @@ mod tests {
             extract_some(&arc, &["Folder/two words.txt".to_string()], &some, &go).unwrap_or_else(|e| panic!("{f:?}: {e}"));
             assert_eq!(std::fs::read_to_string(some.join("Folder/two words.txt")).unwrap(), "spaced", "{f:?}");
             assert!(!some.join("Folder/inner").exists(), "{f:?}");
+            // Again, over a file of the same name that was changed: both are kept.
+            std::fs::write(some.join("Folder/two words.txt"), "mine").unwrap();
+            let made = extract_some(&arc, &["Folder/two words.txt".to_string()], &some, &go).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+            assert_eq!(made, [some.join("Folder/two words 2.txt")], "{f:?}");
+            assert_eq!(std::fs::read_to_string(some.join("Folder/two words.txt")).unwrap(), "mine", "{f:?}");
+            assert_eq!(std::fs::read_to_string(some.join("Folder/two words 2.txt")).unwrap(), "spaced", "{f:?}");
+            // A folder picked whose name is taken comes back beside it, whole.
+            let made = extract_some(&arc, &["Folder".to_string(), "Folder/inner/a.txt".to_string()], &some, &go).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+            assert_eq!(made, [some.join("Folder 2")], "{f:?}");
+            assert_eq!(std::fs::read_to_string(some.join("Folder 2/inner/a.txt")).unwrap(), "hello", "{f:?}");
+            assert_eq!(std::fs::read_to_string(some.join("Folder/two words.txt")).unwrap(), "mine", "{f:?}");
+            assert!(std::fs::read_dir(&some).unwrap().flatten().all(|d| !d.file_name().to_string_lossy().starts_with(".rivet-extract")), "{f:?}");
             // Two items come back in a folder named after the archive.
             let arc2 = out.join(format!("Both{}", f.ext()));
             compress(&[src.join("Folder"), src.join("b.txt")], &arc2, f, &go).unwrap();
@@ -440,6 +479,106 @@ mod tests {
             let size = |p: &str| l.iter().find(|e| e.path == p).map(|e| e.size).unwrap_or_else(|| panic!("{ext}: no {p} in {l:?}"));
             assert_eq!((size("Folder/a.txt"), size("Folder/a 2.txt"), size("Folder/Extra/c.txt")), (5, 6, 4), "{ext}");
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A RAR (version 4) holding `files` stored as they are, made here since no tool on most
+    /// systems writes one.
+    fn stored_rar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        fn crc32(bytes: &[u8]) -> u32 {
+            let mut c = !0u32;
+            for b in bytes {
+                c ^= *b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+                }
+            }
+            !c
+        }
+        fn block(body: &[u8]) -> Vec<u8> {
+            let mut out = ((crc32(body) & 0xFFFF) as u16).to_le_bytes().to_vec();
+            out.extend_from_slice(body);
+            out
+        }
+        let mut out = b"Rar!\x1a\x07\x00".to_vec();
+        out.extend(block(&[0x73, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0]));
+        for (name, data) in files {
+            let mut h = vec![0x74];
+            h.extend_from_slice(&0x8000u16.to_le_bytes());
+            h.extend_from_slice(&((32 + name.len()) as u16).to_le_bytes());
+            h.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            h.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            h.push(0);
+            h.extend_from_slice(&crc32(data).to_le_bytes());
+            h.extend_from_slice(&((46u32 << 25) | (1 << 21) | (1 << 16)).to_le_bytes());
+            h.extend_from_slice(&[20, 0x30]);
+            h.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            h.extend_from_slice(&0x20u32.to_le_bytes());
+            h.extend_from_slice(name.as_bytes());
+            out.extend(block(&h));
+            out.extend_from_slice(data);
+        }
+        out.extend_from_slice(&[0xC4, 0x3D, 0x7B, 0x00, 0x40, 0x07, 0x00]);
+        out
+    }
+
+    /// Comic books are archives by another name: a .cbr is a RAR, read with 7-Zip or unrar, and
+    /// a .cb7 a 7z. Without a tool for one, it says which to install.
+    #[test]
+    fn comic_books() {
+        let go = AtomicBool::new(false);
+        let base = std::env::temp_dir().join(format!("rivet-archive-comics-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("pages")).unwrap();
+        assert_eq!((read_as("Story.CBR"), read_as("Story.cb7"), read_as("Story.cbz"), read_as("cbr")), (Some(".rar"), Some(".7z"), Some(".zip"), None));
+        assert_eq!(stem(Path::new("/x/Story.cbr")), "Story");
+        assert!(!is_archive_name("Story.cbr"));
+        let mut made = Vec::new();
+        let cbr = base.join("Story.cbr");
+        std::fs::write(&cbr, stored_rar(&[("01.png", b"one"), ("02.png", b"two")])).unwrap();
+        made.push((cbr, ".rar"));
+        std::fs::write(base.join("pages/01.png"), "one").unwrap();
+        std::fs::write(base.join("pages/02.png"), "two").unwrap();
+        let cb7 = base.join("Story.cb7");
+        let packed = if let Some(z) = seven_zip() {
+            run(
+                {
+                    let mut c = Command::new(z);
+                    c.args(["a", "-bd", "-y"]).arg(&cb7).args(["01.png", "02.png"]).current_dir(base.join("pages"));
+                    c
+                },
+                &go,
+            )
+            .is_ok()
+        } else {
+            has("bsdtar")
+                && run(
+                    {
+                        let mut c = Command::new("bsdtar");
+                        c.args(["--format", "7zip", "-cf"]).arg(&cb7).args(["01.png", "02.png"]).current_dir(base.join("pages"));
+                        c
+                    },
+                    &go,
+                )
+                .is_ok()
+        };
+        if packed {
+            made.push((cb7, ".7z"));
+        }
+        for (comic, ext) in made {
+            let x = base.join(format!("x{ext}"));
+            std::fs::create_dir_all(&x).unwrap();
+            let readable = seven_zip().is_some() || has("bsdtar") || (ext == ".rar" && has("unrar"));
+            match extract(&comic, &x, &go, &free_name) {
+                Ok(dir) => {
+                    assert_eq!(dir, x.join("Story"), "{ext}");
+                    assert_eq!(std::fs::read_to_string(dir.join("01.png")).unwrap(), "one", "{ext}");
+                    assert_eq!(std::fs::read_to_string(dir.join("02.png")).unwrap(), "two", "{ext}");
+                }
+                Err(e) => assert!(!readable && e == missing_tool(ext), "{ext}: {e}"),
+            }
+        }
+        assert!(missing_tool(".rar").contains("unrar") && missing_tool(".7z").contains("7-Zip"));
         let _ = std::fs::remove_dir_all(&base);
     }
 
