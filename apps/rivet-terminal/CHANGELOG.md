@@ -4,7 +4,7 @@
 
 Pictures in the terminal: `kitten icat` finally shows you the cat.
 
-- **Pictures in the terminal.** Programs that show pictures with kitty's graphics protocol now draw real images: `kitten icat`, chafa and timg in kitty mode, yazi's previews, and apps built on ratatui-image, such as music players showing album art. Pictures scroll with the text and the scrollback, leave with it when the screen is cleared, and are kept under about 190 MB per pane, letting go of the oldest first. Sixel and iTerm2 pictures aren't supported yet.
+- **Pictures in the terminal.** Programs that show pictures with kitty's graphics protocol now draw real images: `kitten icat`, chafa and timg in kitty mode, yazi's previews, and apps built on ratatui-image, such as music players showing album art. Pictures scroll with the text and the scrollback, leave with it when the screen is cleared, and are kept under about 200 MB per pane, letting go of the oldest first. Sixel and iTerm2 pictures aren't supported yet.
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Terminal's menus show there and the window leaves out its own menu bar and menu button. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
 - **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
 - Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.

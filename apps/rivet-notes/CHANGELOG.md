@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-Notes share by link now, and AI assistants ask before they scribble in your vault.
+Notes in a vault synced with Burrow Bubble share by link now, and AI assistants ask before they scribble in your vault.
 
 - **Share a note by link from Notes.** When a vault syncs with Burrow Bubble, a note's right-click menu has Share…, with the same panel as the web app: turn the link on, copy it, choose when it expires, make a new one or turn it off. Anyone with the link reads the note on a page of your Burrow. Vaults that don't sync don't show it, and when Rivet Notes reaches the server at localhost, the switch is off.
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Notes' menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.

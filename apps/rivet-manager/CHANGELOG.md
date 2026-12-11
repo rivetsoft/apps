@@ -2,7 +2,7 @@
 
 ## 0.5.1
 
-Rivet Reader, Rivet Long Shot and the Rivet CLI join the list, and Settings gets a sidebar.
+Three more for the list: Rivet Reader, Rivet Long Shot and the Rivet CLI. Settings gets a sidebar, too.
 
 - When a Rivet Welcome from before the rename is still on the computer beside Rivet Manager, Rivet Manager's own row offers Remove Rivet Welcome in its … menu, and `rivet-manager remove-welcome` does it from a terminal. Its settings are Rivet Manager's already and stay.
 - rivetctl is in the list on the Stable channel, now that it has releases.
