@@ -16,11 +16,17 @@ cd "$ROOT"
 REPO_NAME=rivet
 OUT=dist/arch
 
-# Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
-# now or the one before), not held, and not Softcore, which has no package yet. An app that has
-# just stopped being held has no tag until its first release, so it waits until then.
+# Every app arch-pkgbuild and arch-repo take for "all": on the arch target's list in rivet.toml,
+# released (a release tag, under its name now or the one before), not held, and not Softcore,
+# which has no package yet. An app that has just stopped being held has no tag until its first
+# release, so it waits until then; one released without a package (Rivet CLI) waits to be listed.
+arch_listed() {
+    sed -n '/^name = "arch"$/,/^apps = /s/^apps = \[\(.*\)\]$/\1/p' rivet.toml | tr -d '",'
+}
 released_apps() {
+    listed=" $(arch_listed) "
     for a in $ALL_APPS; do
+        case "$listed" in *" $a "*) ;; *) continue ;; esac
         if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && has_release); then echo "$a"; fi
     done
 }
