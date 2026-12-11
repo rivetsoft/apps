@@ -65,7 +65,7 @@ the app in front.
 
 ![A chord in Softcore: after Mod+G, a panel lists Terminal, Files, Edit, Notes and Internet with their keys](../../docs/screenshots/softcore-chords.jpg)
 
-### Share your screen
+### Yes, everyone can see your screen
 
 - **Screen sharing is built in.** Every display and window gets a card with a live preview;
   share a window and the stream stays with it, even off screen.
