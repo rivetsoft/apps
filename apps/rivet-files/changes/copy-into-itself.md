@@ -1,0 +1,1 @@
+- Copying a folder into itself or one of its subfolders is refused, as moving one already was. It used to copy the folder into its own copy until the disk was full.

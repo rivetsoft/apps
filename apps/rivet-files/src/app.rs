@@ -82,6 +82,8 @@ enum Action {
     Compress(Vec<PathBuf>),
     /// Unpack these archives next to themselves.
     ExtractHere(Vec<PathBuf>),
+    /// Sort and filter the lists again, after the frame's item loops are done with them.
+    Resort,
 }
 
 /// The pages of the Preferences window.
@@ -163,6 +165,8 @@ enum Dialog {
     NewItem { folder: bool, text: String, focus: bool, template: Option<PathBuf> },
     ConfirmDelete(Box<DeleteAsk>),
     ConfirmEmptyTrash,
+    /// Closing the window while files are still being copied or moved.
+    ConfirmClose,
     OpenWith { paths: Vec<PathBuf>, mime: String, show_all: bool, filter: String, chosen: Option<usize>, remember: bool, focus: bool },
     RenameBookmark { idx: usize, text: String },
     Message(String, String),
@@ -269,6 +273,8 @@ pub struct RivetApp {
     /// Undo / redo for file actions.
     history: crate::undo::History,
     ops: Vec<Arc<Progress>>,
+    /// Close was confirmed while operations were running: let it through.
+    allow_close: bool,
     dialog: Dialog,
     prefs_open: bool,
     prefs_win: windows::WinState,
@@ -583,6 +589,7 @@ impl RivetApp {
             connect_ask: None,
             history: Default::default(),
             ops: Vec::new(),
+            allow_close: false,
             dialog: Dialog::None,
             prefs_open: false,
             prefs_win: windows::WinState::new(1, Vec2::new(800.0, 640.0)),
@@ -1505,15 +1512,15 @@ impl RivetApp {
                 Action::AddBookmark(p) => {
                     if !self.bookmarks.iter().any(|b| b.path == p) {
                         let label = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
-                        self.bookmarks.push(Bookmark { path: p, label: label.clone() });
-                        let _ = places::save_bookmarks(&self.bookmarks);
+                        self.bookmarks.push(Bookmark { path: p.clone(), label: label.clone() });
+                        let _ = places::add_bookmark(&p);
                         self.flash(&format!("Bookmarked “{label}”"));
                     }
                 }
                 Action::RemoveBookmark(i) => {
                     if i < self.bookmarks.len() {
-                        self.bookmarks.remove(i);
-                        let _ = places::save_bookmarks(&self.bookmarks);
+                        let b = self.bookmarks.remove(i);
+                        let _ = places::remove_bookmark(&b.path);
                     }
                 }
                 Action::RenameBookmark(i) => {
@@ -1529,6 +1536,7 @@ impl RivetApp {
                         self.start_op(if copy { OpKind::Copy } else { OpKind::Move }, files, Some(dest));
                     }
                 }
+                Action::Resort => self.resort_all(),
                 Action::SelectAll => {
                     let t = self.tab_mut();
                     t.selected = t.visible.iter().map(|&i| t.entries[i].path.clone()).collect();
@@ -1634,10 +1642,7 @@ impl RivetApp {
             Step::Restored(pairs) => self.ops.push(fsops::spawn_op_role(OpKind::Trash, pairs.into_iter().map(|(_, r)| r).collect(), None, role)),
             Step::RenamedMany(pairs) => {
                 // Back to the old names, with the same two-pass safety as the rename itself.
-                let back: Vec<crate::rename::Planned> = pairs
-                    .iter()
-                    .map(|(old, new)| crate::rename::Planned { from: new.clone(), to: old.clone(), problem: None })
-                    .collect();
+                let back = crate::rename::reverse(&pairs);
                 match crate::rename::apply(&back) {
                     Ok(done) => {
                         self.history.record_role(Step::RenamedMany(done.clone()), role);
@@ -1645,7 +1650,13 @@ impl RivetApp {
                         let t = self.tab_mut();
                         t.selected = done.iter().map(|(_, n)| n.clone()).collect();
                     }
-                    Err(e) => self.message("Can't undo the rename", &e),
+                    Err((done, e)) => {
+                        if !done.is_empty() {
+                            self.history.record_role(Step::RenamedMany(done), role);
+                            self.reload_all();
+                        }
+                        self.message("Can't undo the rename", &e);
+                    }
                 }
             }
             Step::Renamed(old, new) => {
@@ -2485,6 +2496,11 @@ impl eframe::App for RivetApp {
         self.apply_visuals(&ctx);
         self.sync_builtin_icons(&ctx);
         self.housekeeping(&ctx);
+        // Closing stops copies and moves partway: ask first.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close && !self.ops.is_empty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.dialog = Dialog::ConfirmClose;
+        }
         // The menus on the panel: what was chosen there runs here, and F10 opens them there.
         let appmenu = self.appmenu.clone();
         appmenu.keys(&ctx);

@@ -316,7 +316,10 @@ impl RivetApp {
                 t.scroll_to = done.first().map(|(_, new)| new.clone());
                 self.flash(&format!("Renamed {n} item{}", if n == 1 { "" } else { "s" }));
             }
-            Err(e) => {
+            Err((done, e)) => {
+                if !done.is_empty() {
+                    self.history.record(crate::undo::Step::RenamedMany(done));
+                }
                 self.reload_all();
                 self.message("Some items couldn't be renamed", &e);
                 return false;

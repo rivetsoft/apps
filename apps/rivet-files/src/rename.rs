@@ -312,50 +312,99 @@ pub fn plan(items: &[(PathBuf, bool, Option<SystemTime>)], r: &Rules) -> Vec<Pla
         if pl.problem.is_none() && seen.get(&pl.to).copied().unwrap_or(0) > 1 {
             pl.problem = Some("Same name as another item".into());
         }
-        // Already taken by something that isn't part of this rename.
-        if pl.problem.is_none() && pl.changes() && pl.to.symlink_metadata().is_ok() && !sources.contains(pl.to.as_path()) {
-            // Only a case change of the same file (on case-insensitive disks) is fine.
-            if pl.to.to_string_lossy().to_lowercase() != pl.from.to_string_lossy().to_lowercase() {
-                pl.problem = Some("A file with this name already exists".into());
-            }
-        }
+        flag_taken(pl, &sources);
     }
     out
 }
 
+/// Flag a new name already taken by something that isn't part of this rename. Only the same
+/// file under another case (on case-insensitive disks) is fine, told apart by device and inode.
+fn flag_taken(pl: &mut Planned, sources: &HashSet<&Path>) {
+    use std::os::unix::fs::MetadataExt;
+    if pl.problem.is_some() || !pl.changes() || sources.contains(pl.to.as_path()) {
+        return;
+    }
+    let Ok(there) = pl.to.symlink_metadata() else { return };
+    let same = pl.from.symlink_metadata().is_ok_and(|m| m.dev() == there.dev() && m.ino() == there.ino());
+    if !same {
+        pl.problem = Some("A file with this name already exists".into());
+    }
+}
+
+/// The plan that puts a finished rename's (old, new) pairs back, flagging any old name that
+/// something else has taken since.
+pub fn reverse(pairs: &[(PathBuf, PathBuf)]) -> Vec<Planned> {
+    let sources: HashSet<&Path> = pairs.iter().map(|(_, new)| new.as_path()).collect();
+    pairs
+        .iter()
+        .map(|(old, new)| {
+            let mut pl = Planned { from: new.clone(), to: old.clone(), problem: None };
+            flag_taken(&mut pl, &sources);
+            pl
+        })
+        .collect()
+}
+
+/// Rename `from` to `to` only if nothing is at `to`, so a file that appeared meanwhile is never replaced.
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput));
+    let (f, t) = (c(from)?, c(to)?);
+    // SAFETY: both are valid NUL-terminated paths that outlive the call.
+    if unsafe { libc::renameat2(libc::AT_FDCWD, f.as_ptr(), libc::AT_FDCWD, t.as_ptr(), libc::RENAME_NOREPLACE) } == 0 {
+        return Ok(());
+    }
+    let e = std::io::Error::last_os_error();
+    // Filesystems without RENAME_NOREPLACE: check first, then rename.
+    if matches!(e.raw_os_error(), Some(libc::EINVAL) | Some(libc::ENOSYS)) {
+        if to.symlink_metadata().is_ok() {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        }
+        return std::fs::rename(from, to);
+    }
+    Err(e)
+}
+
+/// The (old, new) pairs a rename did.
+pub type Renamed = Vec<(PathBuf, PathBuf)>;
+
 /// Rename everything that changes. First every item moves to a temporary name, then to its
-/// final name, so swaps and shifts ("1→2, 2→3") work. Returns the (old, new) pairs done.
-pub fn apply(plan: &[Planned]) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+/// final name, so swaps and shifts ("1→2, 2→3") work. Nothing already at a name is replaced.
+/// Returns the (old, new) pairs done; when some fail, the pairs that were done and the errors.
+pub fn apply(plan: &[Planned]) -> Result<Renamed, (Renamed, String)> {
     if let Some(p) = plan.iter().find(|p| p.problem.is_some()) {
-        return Err(format!("{}: {}", p.from.display(), p.problem.as_deref().unwrap_or("")));
+        return Err((Vec::new(), format!("{}: {}", p.from.display(), p.problem.as_deref().unwrap_or(""))));
     }
     let todo: Vec<&Planned> = plan.iter().filter(|p| p.changes()).collect();
     let stamp = format!("{}-{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
     let mut temps: Vec<(PathBuf, &Planned)> = Vec::new();
     for (i, p) in todo.iter().enumerate() {
         let tmp = p.from.with_file_name(format!(".rivet-rename-{stamp}-{i}"));
-        if let Err(e) = std::fs::rename(&p.from, &tmp) {
+        if let Err(e) = rename_new(&p.from, &tmp) {
             // Put back what already moved.
             for (t, q) in temps.iter().rev() {
-                let _ = std::fs::rename(t, &q.from);
+                let _ = rename_new(t, &q.from);
             }
-            return Err(format!("{}: {e}", p.from.display()));
+            return Err((Vec::new(), format!("{}: {e}", p.from.display())));
         }
         temps.push((tmp, p));
     }
     let mut done = Vec::new();
     let mut failed = Vec::new();
     for (tmp, p) in &temps {
-        match std::fs::rename(tmp, &p.to) {
+        match rename_new(tmp, &p.to) {
             Ok(()) => done.push((p.from.clone(), p.to.clone())),
             Err(e) => {
-                // Keep the file under its old name rather than a temporary one.
-                let _ = std::fs::rename(tmp, &p.from);
-                failed.push(format!("{}: {e}", p.from.display()));
+                // Keep the file under its old name rather than a temporary one, unless that's taken now.
+                if rename_new(tmp, &p.from).is_ok() {
+                    failed.push(format!("{}: {e}", p.from.display()));
+                } else {
+                    failed.push(format!("{}: {e} (kept as {})", p.from.display(), tmp.display()));
+                }
             }
         }
     }
-    if failed.is_empty() { Ok(done) } else { Err(failed.join("\n")) }
+    if failed.is_empty() { Ok(done) } else { Err((done, failed.join("\n"))) }
 }
 
 #[cfg(test)]
@@ -475,6 +524,42 @@ mod tests {
         });
         let p = plan(&items, &same);
         assert!(p.iter().all(|x| x.problem.is_some()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn never_replaces_another_file() {
+        let dir = std::env::temp_dir().join(format!("rivet-bulk-clash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("IMG_1.JPG"), "upper").unwrap();
+        std::fs::write(dir.join("img_1.jpg"), "lower").unwrap();
+        // A name that differs only by case is another file on a case-sensitive disk.
+        let items: Vec<(PathBuf, bool, Option<SystemTime>)> = vec![(dir.join("IMG_1.JPG"), false, None)];
+        let lower = r(|r| {
+            r.mode = Mode::Case;
+            r.part = Part::Both;
+        });
+        let p = plan(&items, &lower);
+        assert_eq!(p[0].to, dir.join("img_1.jpg"));
+        assert!(p[0].problem.is_some(), "{p:?}");
+        // Even a plan made before the other file appeared doesn't replace it.
+        let stale = vec![Planned { from: dir.join("IMG_1.JPG"), to: dir.join("img_1.jpg"), problem: None }];
+        assert!(apply(&stale).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("img_1.jpg")).unwrap(), "lower");
+        assert_eq!(std::fs::read_to_string(dir.join("IMG_1.JPG")).unwrap(), "upper");
+        // Undoing a rename whose old name is taken again is refused.
+        std::fs::write(dir.join("b.txt"), "renamed").unwrap();
+        std::fs::write(dir.join("a.txt"), "new a").unwrap();
+        let back = reverse(&[(dir.join("a.txt"), dir.join("b.txt"))]);
+        assert!(back[0].problem.is_some());
+        assert!(apply(&back).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "new a");
+        // A swap undoes fine: each old name is the other's new one.
+        let back = reverse(&[(dir.join("a.txt"), dir.join("b.txt")), (dir.join("b.txt"), dir.join("a.txt"))]);
+        assert!(back.iter().all(|p| p.problem.is_none()));
+        apply(&back).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "renamed");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -1,0 +1,1 @@
+- Adding, removing or renaming a bookmark changes only that bookmark in the bookmarks file shared with other file managers. It used to rewrite the file from the copy read at start, which dropped sftp:// and smb:// bookmarks and any added since.
