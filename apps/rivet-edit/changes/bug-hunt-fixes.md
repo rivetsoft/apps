@@ -1,7 +1,7 @@
 - Discard Changes, Stage and Unstage in the Git panel act on the file named and nothing else. Before, a name with `[`, `*` or `?` in it, like `pages/[id].tsx`, also discarded or staged files it matched as a pattern, such as `pages/d.tsx` and `pages/i.tsx`.
 - Discard All leaves a Git repository inside the folder alone instead of deleting it with its history.
 - Replace All, in the find bar and in Search, replaces only the matches it counted. An expression that can match nothing, like `x*` or `\s*`, no longer puts the replacement between every character.
-- Format Document, Rename Symbol and quick fixes are made only on the text they were worked out for. When the file changed while the language server worked, nothing changes and Edit asks you to try again.
+- Format Document, Rename Symbol and quick fixes change only the text they were worked out for. If the file changed while the language server worked, nothing changes and Edit asks you to try again.
 - Several changes a language server inserts at one place (like two `use` lines) keep their order.
 - Extra cursors left past the end of the text after a reload or a replace no longer crash Edit.
 - A language server that writes something other than its answers is stopped instead of taking Edit down.
