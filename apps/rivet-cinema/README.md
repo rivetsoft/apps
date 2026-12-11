@@ -83,8 +83,8 @@ compositor:
 | Compositor | Rule |
 | --- | --- |
 | Softcore | `rule.pip=app-id=rivet-cinema-pip floating` |
-| Hyprland 0.57 and later | In `hyprland.lua`: `hl.window_rule({ match = { class = "^(rivet-cinema-pip)$" }, float = true, pin = true })` |
-| Hyprland 0.53 to 0.56 | In `hyprland.conf`: `windowrule = match:class ^(rivet-cinema-pip)$, float on, pin on` |
+| Hyprland 0.55 and later, with a Lua config | In `hyprland.lua`: `hl.window_rule({ match = { class = "^(rivet-cinema-pip)$" }, float = true, pin = true })` |
+| Hyprland 0.53 and later, with `hyprland.conf` | In `hyprland.conf`: `windowrule = match:class ^(rivet-cinema-pip)$, float on, pin on` |
 | niri | `window-rule { match app-id="^rivet-cinema-pip$"; open-floating true; }` |
 | Sway | `for_window [app_id="rivet-cinema-pip"] floating enable, sticky enable` |
 
