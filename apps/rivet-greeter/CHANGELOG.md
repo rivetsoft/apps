@@ -2,34 +2,37 @@
 
 ## 0.1.0
 
-- A long name, desktop name or message no longer runs out of its card on the login screen: it ends in "…" at the card's edge.
-- Sign-in errors say what happened and what to do, such as "Couldn't reach the login service. Try again.", instead of naming greetd.
-- **A screen reader and the keyboard on the login screen**: Orca reads the password field and
-  buttons, and Tab goes through the power buttons with a ring round the one that has the
-  keyboard. Up or Down goes to the next account, so Tab is free for the buttons. Left and Right
-  still change the desktop.
-- **Pick the desktop to sign in to**: the end of the password field names the desktop, such as
-  GNOME or Softcore, and a click or Left and Right changes it. The login screen remembers each
-  person's choice for next time.
-- **GNOME from the login screen**: the session you sign in to is told it's a Wayland session and
-  which desktop it is, as GDM does, so GNOME starts instead of failing back to the login screen.
-- **Signing in to Hyprland on Arch**: a session whose program isn't installed, such as
-  Hyprland's uwsm session without uwsm, is skipped, so the login screen starts the session you
-  were using instead of one that can't start.
-- **The lock screen's new look**: the login screen takes the layout, corners, message and the
-  rest of what you chose for Rivet Shell's lock screen, in the Modern or Retro style.
-- **Rivet Greeter, a login screen for greetd**: it is Rivet Shell's lock screen as the screen you
-  sign in from, over the wallpaper and in the colors you chose last. It shows whoever changed
-  their wallpaper last, and Up or Down goes to the next account. It runs in cage, Sway
-  or Softcore and no longer needs Rivet Shell: it was `rivet-shell greeter` before.
-- Run `sudo rivet-greeter --setup` once to make the folder it reads everyone's wallpaper and look
-  from; it prints the lines for greetd's settings, and says so when they still start
-  `rivet-shell greeter`.
-- **Your wallpaper on the login screen from any desktop**: Rivet Shell leaves yours whenever it
-  changes. On another desktop, `rivet-greeter sync --wallpaper PICTURE` leaves it with your
-  desktop's colors; `--clock` sets the clock's format and `--name` the name shown.
-- **Ctrl+V pastes into the password field.** Before, it did nothing.
-- **With more than one screen, the login screen is on one of them.** The others show your wallpaper. Before, cage stretched it across every screen, so the password field could sit on the edge between two, and Sway and Softcore showed it on each. It starts on the screen at the top left, and moves to any screen you click.
-- The login screen's power and player buttons use the symbols every Rivet app shares, and a wrong password is marked in the theme's danger color. Text on the accent picks white, ink or black by contrast, as the apps do.
-- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
+The first release, an alpha. Not there yet: a keyboard layout switch, sign-ins that ask for a
+second code after the password, and installing it from Rivet Manager or rivetctl.
 
+- **Rivet Greeter, a login screen for greetd**: Rivet Shell's lock screen as the screen you sign
+  in from, over the wallpaper and in the colors you chose last. It runs in cage, Sway or Softcore
+  and doesn't need Rivet Shell.
+- **Installed for everyone**: the download's `./install.sh` puts `rivet-greeter` in
+  `/usr/local/bin` with sudo and runs `rivet-greeter --setup`, which makes the folder it reads
+  everyone's wallpaper and look from and prints the lines for greetd's settings.
+  `./install.sh --uninstall` takes it away. There's no AppImage, since greetd starts it.
+- **Everyone's own wallpaper**: it opens on whoever changed their wallpaper last, in their colors
+  and with their clock, and Up or Down goes to the next account.
+- **Your wallpaper from any desktop**: Rivet Shell leaves yours whenever it changes. On another
+  desktop, `rivet-greeter sync --wallpaper PICTURE` leaves it with your desktop's colors;
+  `--clock` sets the clock's format and `--name` the name shown.
+- **Pick the desktop to sign in to**: the end of the password field names the desktop, such as
+  GNOME or Softcore, and a click or Left and Right changes it. It remembers each person's choice.
+  A session whose program isn't installed, such as Hyprland's uwsm session without uwsm, is
+  skipped.
+- **GNOME starts from it**: the session is told it's a Wayland session and which desktop it is,
+  as GDM does.
+- **The lock screen's look**: the layout, corners, message and the rest of what you chose for
+  Rivet Shell's lock screen, in the Modern or Retro style. Its buttons use the symbols every
+  Rivet app shares, and a wrong password is marked in the theme's danger color.
+- **One screen for the password**: with more than one screen, the login screen starts on the one
+  at the top left and moves to any screen you click. The others show your wallpaper.
+- **A screen reader and the keyboard**: Orca reads the password field and buttons, and Tab goes
+  through the power buttons with a ring round the one that has the keyboard. Ctrl+V pastes into
+  the password field.
+- Sign-in errors say what happened and what to do, such as "Couldn't reach the login service.
+  Try again." A long name or message ends in "…" at the card's edge.
+- **Coming from `rivet-shell greeter`**: Rivet Shell 0.1.2's own greeter runs Rivet Greeter when
+  it's installed, and `sudo rivet-greeter --setup` says when greetd's settings still name it.
+- **A Modern icon**, with the Retro one still in `data/`.
