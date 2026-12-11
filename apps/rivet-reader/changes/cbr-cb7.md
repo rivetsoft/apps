@@ -1,0 +1,1 @@
+- .cbr and .cb7 comics open now. They're read with 7-Zip, or unrar for a .cbr, and if neither is installed the message says which one to get. Before, only a .cbr that was secretly a zip opened.
