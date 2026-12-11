@@ -60,10 +60,18 @@ jobs:
       - name: Build Rivet Manager
         run: cargo build --locked -p rivet-manager
 
-      # Reads the releases on GitHub once (the older Rivet Welcome to start from); everything
-      # else is the stand-in server on this runner.
-      - name: Older release updates itself, then installs, updates and removes apps
+      # The Rivet Welcome to start from is 0.4.0, the last one released before the rename: a
+      # Rivet Welcome that old has to find Rivet Manager under its old name. Everything else is the
+      # stand-in server on this runner.
+      - name: Download Rivet Welcome 0.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download rivet-welcome-v0.4.0 -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/welcome-0.4.0" -p "rivet-welcome-0.4.0-x86_64-linux.tar.gz*"
+          (cd "$RUNNER_TEMP/welcome-0.4.0" && sha256sum -c rivet-welcome-0.4.0-x86_64-linux.tar.gz.sha256)
+
+      - name: Rivet Welcome 0.4.0 updates itself, then installs, updates and removes apps
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RIVET_MANAGER_BIN: target/debug/rivet-manager
-        run: rivet welcome-e2e
+        run: rivet welcome-e2e --old "$RUNNER_TEMP/welcome-0.4.0/rivet-welcome-0.4.0-x86_64-linux.tar.gz"
