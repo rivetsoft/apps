@@ -70,7 +70,7 @@ cargo build --release -p rivet-shell
 ./target/release/rivet-shell msg wallpaper random  # also next, previous, or a picture's path
 ./target/release/rivet-shell msg subpanel Shortcuts # open (or close) the sub panel with that name
 ./target/release/rivet-shell msg quit              # stop it
-./target/release/rivet-shell --install-desktop-entry   # Rivet Shell Settings in your launcher
+utilities/rivet-dev install shell                      # into ~/.local/bin and the app launcher
 ```
 
 Start it with your session and bind a key to the launcher:

@@ -70,7 +70,7 @@ cargo build --release -p rivet-notes
 ./target/release/rivet-notes [VAULT]               # the window
 ./target/release/rivet-notes tags [VAULT]          # list a vault's tags
 ./target/release/rivet-notes mcp                   # tools for AI assistants, no window
-./target/release/rivet-notes --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install notes                      # into ~/.local/bin and the app launcher
 ```
 
 `rivet-notes mcp` is a tool server for AI assistants (MCP, over standard input and output): list

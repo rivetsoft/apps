@@ -8,8 +8,7 @@ calendar in Rivet Shell.
 
 - **Plain files.** Each calendar is a folder in `~/.local/share/rivet-calendar` with one `.ics`
   file per event, and its name and color in the files `displayname` and `color`. It's the
-  layout vdirsyncer and khal use, so they share the same calendars: vdirsyncer can keep them in
-  step with a CalDAV server (Nextcloud, Fastmail, iCloud) until Rivet does it itself.
+  layout vdirsyncer and khal use, so they share the same calendars.
 - **Nothing lost.** An event made elsewhere keeps its alarms, attendees and anything else Rivet
   doesn't show when you change it here.
 - **Repeating events.** Every day, weekday, week, month or year from the editor; a rule made in
@@ -53,7 +52,7 @@ rivet-calendar account add microsoft --client-id ID   # …Microsoft, as your ow
 rivet-calendar sync                         # sync every server calendar now
 rivet-calendar mcp                          # tools for AI assistants, no window
 rivet-calendar --date 2026-12-24            # the window on a day
-rivet-calendar --install-desktop-entry      # into the app launcher
+utilities/rivet-dev install calendar        # into ~/.local/bin and the app launcher
 ```
 
 `rivet-calendar mcp` is a tool server for AI assistants (MCP, over standard input and output):
