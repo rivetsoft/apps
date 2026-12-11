@@ -7,11 +7,10 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#-license)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)](#-install)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)](https://github.com/emilk/egui)
-![No GTK or Qt](https://img.shields.io/badge/GTK%20%2F%20Qt-none-success)
 
 Part of [Rivet Apps](../../README.md).
 
-A Linux file manager in the same vein as Dolphin, Nemo, Thunar and Caja, written in Rust and egui with no GTK or Qt. It can also be the Open and Save window for every app on the desktop.
+**The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo anything. It can also be the Open and Save window for every app on the desktop.
 
 Keep it minimal with a few controls, or turn on every bar, button and panel it has.
 
@@ -68,6 +67,7 @@ Keep it minimal with a few controls, or turn on every bar, button and panel it h
 - 🪟 **Title bar** — your desktop's, or Rivet's own
 
 **Under the hood**
+- 🧱 **No GTK or Qt** — written in Rust and egui, in the same family as Dolphin, Nemo, Thunar and Caja
 - ⚡ **Fast** — opens a 100,000-file folder in under 0.4 s; no CPU use when idle
 - 🦀 **Small** — one 19 MB binary or a 7 MB AppImage; ffmpeg is optional (video previews and conversion)
 - 🩹 **Crash reports** — saved on your computer and shown on the next start; nothing is sent unless you choose to share it

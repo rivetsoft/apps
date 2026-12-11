@@ -139,7 +139,7 @@ pub fn ensure_gui_libraries() -> Result<(), String> {
 pub fn usage() -> String {
     format!(
         "\
-Rivet Files {version}: a classic Linux file manager
+Rivet Files {version}: the file manager your friends will want
 
 Usage: rivet-files [OPTIONS] [FOLDER]
        rivet-files mcp

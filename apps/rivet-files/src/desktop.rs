@@ -40,7 +40,7 @@ pub fn entry_text(exe: &Path) -> String {
 Type=Application
 Name=Rivet Files
 GenericName=File Manager
-Comment=Browse and organize your files
+Comment=The file manager your friends will want
 Exec={e} %U
 Icon=rivet-files
 Terminal=false
@@ -329,7 +329,7 @@ mod tests {
     fn exec_line_quotes_spaces() {
         let t = super::entry_text(std::path::Path::new("/home/me/My Apps/rivet-files"));
         assert!(t.contains("Exec=\"/home/me/My Apps/rivet-files\" %U"));
-        assert!(t.contains("Comment=Browse and organize your files"));
+        assert!(t.contains("Comment=The file manager your friends will want"));
         assert!(!t.contains("organise"));
         let app = crate::launch::DesktopApp {
             id: "x".into(),

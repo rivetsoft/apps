@@ -3,7 +3,7 @@
 pkgname=rivet-files
 pkgver=0.13.0
 pkgrel=1
-pkgdesc='A file manager like Nemo, Thunar and Caja, without GTK or Qt'
+pkgdesc='The file manager your friends will want'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
