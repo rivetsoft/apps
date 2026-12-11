@@ -4,7 +4,7 @@
 
 Notes in a vault synced with Burrow Bubble share by link now, and AI assistants ask before they scribble in your vault.
 
-- **Share a note by link from Notes.** When a vault syncs with Burrow Bubble, a note's right-click menu has Share…, with the same panel as the web app: turn the link on, copy it, choose when it expires, make a new one or turn it off. Anyone with the link reads the note on a page of your Burrow. Vaults that don't sync don't show it, and when Rivet Notes reaches the server at localhost, the switch is off.
+- **Share a note by link from Notes.** When a vault syncs with Burrow Bubble, a note's right-click menu has Share…, with the same panel as the web app: turn the link on, copy it, choose when it expires, make a new one or turn it off. Anyone with the link reads the note on a page of your Burrow Bubble server. Vaults that don't sync don't show it, and when Rivet Notes reaches the server at localhost, the switch is off.
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Notes' menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
 - **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, each page has its title and a line on what it's for at its top, and a search field finds a page when there are many.
 - **Bold text is bold with variable fonts.** With a variable font such as Adwaita Sans, bold text and headings were drawn in the regular weight. They now use the font's real bold.
