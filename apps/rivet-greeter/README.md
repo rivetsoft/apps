@@ -7,7 +7,7 @@ with Rivet Shell's lock screen as its face.
 the password, and installing it from Rivet Manager or rivetctl. For now it's `./install.sh` and
 one line in greetd's settings.
 
-![Rivet Greeter: the time, the person who changed their wallpaper last, and the password field with the desktop to start](../../docs/screenshots/rivet-greeter-wide.png)
+![Rivet Greeter: the time, Sam Rivers and the password field over a blurred wallpaper](../../docs/screenshots/rivet-greeter-wide.png)
 
 - **The lock screen's face.** The same clock, picture, password field and power buttons as
   Rivet Shell's lock screen: both draw it from the `rivet-lockscreen` crate.
