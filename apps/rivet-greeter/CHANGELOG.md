@@ -3,7 +3,8 @@
 ## 0.1.0
 
 The first release, an alpha. Not there yet: a keyboard layout switch, sign-ins that ask for a
-second code after the password, and installing it from Rivet Manager or rivetctl.
+second code after the password, accounts that aren't on this computer's own list, such as
+network logins, and installing it from Rivet Manager or rivetctl.
 
 - **Rivet Greeter, a login screen for greetd**: Rivet Shell's lock screen as the screen you sign
   in from, over the wallpaper and in the colors you chose last. It runs in cage, Sway or Softcore
