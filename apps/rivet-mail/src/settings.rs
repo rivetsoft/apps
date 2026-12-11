@@ -36,9 +36,6 @@ pub struct Settings {
     pub first_sync: usize,
     /// The folder open when the window last closed: the account and the folder.
     pub last: String,
-    /// The open tabs and their splits, and which tab is open (`app::tabs`).
-    pub tabs: String,
-    pub tab: usize,
     /// The width of the folder list and of the conversation list.
     pub sidebar_width: f32,
     pub list_width: f32,
@@ -161,8 +158,6 @@ impl Settings {
             check_minutes: f.value("check_minutes", 10u32).clamp(1, 240),
             first_sync: f.value("first_sync", 500usize).clamp(50, 100_000),
             last: f.text_or("last", ""),
-            tabs: f.text_or("tabs", ""),
-            tab: f.value("tab", 0usize),
             sidebar_width: f.value("sidebar_width", rivet_look::sidebar::TREE_WIDTH),
             list_width: f.value("list_width", 360.0),
             toolbar,
@@ -192,8 +187,6 @@ impl Settings {
         f.set("check_minutes", self.check_minutes);
         f.set("first_sync", self.first_sync);
         f.set("last", &self.last);
-        f.set("tabs", &self.tabs);
-        f.set("tab", self.tab);
         f.set("sidebar_width", self.sidebar_width);
         f.set("list_width", self.list_width);
         f.set("toolbar_layout", Tool::text(&self.toolbar));
@@ -400,8 +393,6 @@ mod tests {
             check_minutes: 5,
             first_sync: 200,
             last: "rivet\tINBOX".replace('\t', ":"),
-            tabs: "side|rivet,INBOX,,,|rivet,Sent,,lunch%2C friday,42;stacked|,,0,,".into(),
-            tab: 1,
             sidebar_width: 200.0,
             list_width: 300.0,
             toolbar: vec![Tool::Menu, Tool::Search, Tool::Delete, Tool::Gap, Tool::Gap, Tool::Write],
