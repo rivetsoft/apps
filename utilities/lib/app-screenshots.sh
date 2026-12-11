@@ -5,7 +5,7 @@
 # they never show anyone's real files, events or desktop colors.
 set -e
 cd "$(dirname "$0")/../.."
-cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap -p rivet-contacts -p rivet-manager
+cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap -p rivet-contacts -p rivet-manager -p rivet-cli
 # Rivet Reader draws PDFs with PDFium, kept beside the program in target/lib.
 [ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
 OUT="$(pwd)/docs/screenshots"
@@ -50,6 +50,21 @@ exec sleep 600
 EOF
 shot_palette "$T/config"
 PATH="$BIN:$PATH" RIVET_FETCH_DEMO=1 RIVET_SHOT_AFTER=200 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-fetch-wide.png" -e bash "$T/fetch.sh"
+# The rivet command in Rivet Terminal, listing this repository's apps under a made-up prompt.
+cat > "$T/cli.sh" <<'EOF'
+#!/bin/bash
+e=$(printf '\033')
+p() { printf '%s[1;32mrivet%s[0m@%s[1;34mdemo%s[0m %s[36m~/apps%s[0m %s[1;35m>%s[0m %s' "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$1"; }
+cd "$REPO"
+printf '\033]0;apps\007'
+p 'rivet --version'; echo
+rivet --version
+p 'rivet manifest'; echo
+rivet manifest
+p ''
+exec sleep 600
+EOF
+PATH="$BIN:$PATH" REPO="$(pwd)" RIVET_SHOT_SIZE=1280x800 RIVET_SHOT_AFTER=300 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-cli-wide.png" -e bash "$T/cli.sh"
 # Rivet Terminal with three panes of its own demo session (a sample project, a made-up prompt).
 RIVET_TERM_SPLIT=3 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-terminal-wide.png"
 
