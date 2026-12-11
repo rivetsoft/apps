@@ -22,7 +22,7 @@
   <url type="vcs-browser">https://github.com/rivetsoft/apps</url>
   <description>
     <p>
-      The file manager your friends will want. Find any folder in a few keystrokes, preview files without opening them, and undo anything.
+      The file manager your friends will want. Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.
     </p>
     <p>
       Icon, list and compact views, tabs, a sidebar, Trash, and picture thumbnails. Colors follow matugen, Noctalia and GTK theme files. Written in Rust, with no GTK or Qt.

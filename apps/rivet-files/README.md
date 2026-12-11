@@ -10,7 +10,7 @@
 
 Part of [Rivet Apps](../../README.md).
 
-**The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo anything. It can also be the Open and Save window for every app on the desktop.
+**The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo almost anything. It can also be the Open and Save window for every app on the desktop.
 
 Keep it minimal with a few controls, or turn on every bar, button and panel it has.
 
