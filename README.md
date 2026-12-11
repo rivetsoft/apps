@@ -85,6 +85,7 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-vice/data/rivet-vice.svg" width="64" alt=""> | Rivet&nbsp;Vice | An archive manager: look inside, take out all or some, make new ones. | Alpha | [README](apps/rivet-vice/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/vice/) |
 | <img src="apps/rivet-calendar/data/rivet-calendar.svg" width="64" alt=""> | Rivet&nbsp;Calendar | A calendar in plain `.ics` folders, with CalDAV, Google and Microsoft accounts. | Alpha | [README](apps/rivet-calendar/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/calendar/) |
 | <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | A color picker, with shades, harmonies and palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/color/) |
+| <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="64" alt=""> | Rivet&nbsp;Long&nbsp;Shot | Open one picture, then arrow through the whole folder. | Alpha | [README](apps/rivet-longshot/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/longshot/) |
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | `rivetfetch`: this computer at a glance in the terminal. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/fetch/) |
 | <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | Installs and updates the shell and the apps, with a tray icon. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/welcome/) |
 | <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | Installs, updates and builds the apps from the terminal, and lets AI assistants do it over MCP. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/rivetctl/) |
@@ -92,12 +93,10 @@ Released, each with its own version and changelog:
 ### Not released yet
 
 These are on the main branch but have no release and no download. Build one from source to try
-it. Rivet Long Shot and Rivet Cinema also have nightly builds on Rivet Manager's Edge
-channel.
+it. Rivet Cinema also has nightly builds on Rivet Manager's Edge channel.
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
 | --- | --- | --- | --- |
-| <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="64" alt=""> | Rivet&nbsp;Long&nbsp;Shot | A picture viewer that steps through a folder in Rivet Files' order. | [README](apps/rivet-longshot/README.md) |
 | <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="64" alt=""> | Rivet&nbsp;Cinema | A video and music player. | [README](apps/rivet-cinema/README.md) |
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |

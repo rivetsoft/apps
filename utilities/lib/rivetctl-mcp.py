@@ -91,7 +91,7 @@ try:
     gone = tool("remove_app", app=app, confirm=True)
     assert gone["isError"], gone
 
-    held = tool("install_app", app="longshot")
+    held = tool("install_app", app="mail")
     assert held["isError"] and "held back" in held["content"][0]["text"], held
     doc = tool("doctor")
     assert doc["structuredContent"]["checks"], doc

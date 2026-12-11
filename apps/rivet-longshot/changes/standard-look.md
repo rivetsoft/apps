@@ -1,7 +1,0 @@
-- **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like the other Rivet apps. Your look choices are kept.
-- **The menus** are in the menu button at the right end of the toolbar, in place of More, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel. Turning, flipping and zooming are in the menus too.
-- **The toolbar** has the same buttons, height and symbols as the other apps, and the details panel is as wide as other apps' side panels.
-- **The picture shown in the strip** is marked the way the other apps mark what's chosen.
-- **"Save the turned picture?"** asks in the same dialog as the other apps: Save Turned, Leave As It Was, or Cancel to stay on the picture (also Esc).
-- **Messages**, such as Moved to the trash with its Undo, float over the bottom of the window as in the other apps.
-- **Dropping a picture or a folder** on the window works on Wayland too, with a highlight while it's over the window.

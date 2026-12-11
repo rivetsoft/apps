@@ -196,10 +196,9 @@ edge build, though its number is lower.
 ## Holding an app back
 
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
-`app_select` (`utilities/lib/apps.sh`). Rivet Long Shot, Rivet Cinema and Rivet Mail are held
-this way.
+`app_select` (`utilities/lib/apps.sh`). Rivet Cinema and Rivet Mail are held this way.
 
-- `rivet release build longshot` and `rivet release bump longshot` refuse it, saying it's held and
+- `rivet release build mail` and `rivet release bump mail` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
   held app takes that one-line change.
 - `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
@@ -207,12 +206,12 @@ this way.
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
-- It gets no edge build: `edge-changed` leaves it out, `rivet release edge longshot` refuses, and
+- It gets no edge build: `edge-changed` leaves it out, `rivet release edge mail` refuses, and
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
   `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
   it still gets no release, alpha or stable, and no place on the website. These are on edge
-  while held: Rivet Long Shot and Rivet Cinema. Rivet Cinema's edge build loads the
+  while held: Rivet Cinema. Its edge build loads the
   system's libmpv when it starts (`mpv-libs` on Fedora, `libmpv2` on Debian and Ubuntu, `mpv`
   on Arch), which no build carries.
 

@@ -29,6 +29,8 @@ RIVET_CALENDAR_VIEW=month "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calenda
 RIVET_RECAP_SCENE=recording "$BIN/rivet-recap" --screenshot "$OUT/rivet-recap-wide.png"
 # Rivet Long Shot makes its own sample pictures (in the throwaway home's Pictures) when given none.
 RIVET_LONGSHOT_DETAILS=1 RIVET_LONGSHOT_PICK=0 "$BIN/rivet-longshot" --screenshot "$OUT/rivet-longshot-wide.png"
+RIVET_LONGSHOT_PICK=1 RIVET_LONGSHOT_ZOOM=100 "$BIN/rivet-longshot" --screenshot "$OUT/rivet-longshot-zoom-wide.png"
+RIVET_LONGSHOT_PICK=0 RIVET_LONGSHOT_TURN=1 "$BIN/rivet-longshot" --screenshot "$OUT/rivet-longshot-turn-wide.png"
 
 # Rivet Reader with the sample field guide and comic (utilities/lib/reader-samples.py).
 python3 utilities/lib/reader-samples.py "$T/docs" >/dev/null
@@ -63,4 +65,4 @@ shot_palette "$T/config"
 RIVET_MANAGER_VIEW=doctor "$BIN/rivet-manager" --screenshot "$OUT/welcome-doctor-wide.png"
 RIVET_MANAGER_VIEW=settings RIVET_MANAGER_SETTINGS=updates "$BIN/rivet-manager" --screenshot "$OUT/welcome-settings-wide.png"
 rm -rf "$T"
-echo "Saved rivet-{snip,vice,calendar,color,longshot,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"
+echo "Saved rivet-{snip,vice,calendar,color,longshot,longshot-zoom,longshot-turn,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"

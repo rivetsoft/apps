@@ -1,1 +1,0 @@
-- **The Open button has a new icon,** an open folder with a page in it, shared with Rivet Reader.

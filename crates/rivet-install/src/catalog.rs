@@ -231,20 +231,16 @@ pub fn known() -> Vec<Entry> {
             Kind::App,
             icons!("rivet-calendar", "rivet-calendar"),
         ),
-        Entry {
-            held: true,
-            edge_while_held: true,
-            ..entry(
-                "longshot",
-                "Rivet Long Shot",
-                "rivet-longshot",
-                "rivet-longshot",
-                "rivet-longshot-v",
-                "Look through the pictures in a folder, with zoom, slideshows and camera details.",
-                Kind::App,
-                icons!("rivet-longshot", "rivet-longshot"),
-            )
-        },
+        entry(
+            "longshot",
+            "Rivet Long Shot",
+            "rivet-longshot",
+            "rivet-longshot",
+            "rivet-longshot-v",
+            "Look through the pictures in a folder, with zoom, slideshows and camera details.",
+            Kind::App,
+            icons!("rivet-longshot", "rivet-longshot"),
+        ),
         entry(
             "reader",
             "Rivet Reader",

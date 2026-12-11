@@ -1,6 +1,6 @@
 [package]
 name = "rivet-longshot"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Look through the pictures in a folder: zoom, turn, slideshows, camera details and animations"
@@ -47,9 +47,15 @@ screenshots = "app-screenshots"
 channel = "alpha"
 tag = "rivet-longshot-v"
 dist = "rivet-longshot"
-held = true
-edge-while-held = true
 
 [[package.metadata.rivet.scene]]
 out = "docs/screenshots/rivet-longshot-wide.png"
 env = { RIVET_LONGSHOT_DETAILS = "1", RIVET_LONGSHOT_PICK = "0" }
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-longshot-zoom-wide.png"
+env = { RIVET_LONGSHOT_PICK = "1", RIVET_LONGSHOT_ZOOM = "100" }
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-longshot-turn-wide.png"
+env = { RIVET_LONGSHOT_PICK = "0", RIVET_LONGSHOT_TURN = "1" }
