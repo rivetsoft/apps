@@ -1,0 +1,1 @@
+- The side panel's Files, Search and Git tabs are icons now: a folder, a magnifier and a branch, with their names and shortcuts in the tooltip. The Git tab shows how many files changed in a small badge.
