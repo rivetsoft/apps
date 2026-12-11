@@ -60,9 +60,8 @@ app_meta() {
         rivetctl)
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
-        reader) DESC="Read PDFs and comics, continuous or page by page" ;;
+        reader) ;;
         longshot)
-            DESC="Look through the pictures in a folder"
             OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
         manager)
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
