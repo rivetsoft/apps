@@ -2,6 +2,8 @@
 
 ## 0.2.3
 
+Undock, dock again, and your windows find their way home.
+
 - The key shown filled in the accent on the screenshot and chord panels reads in the apps' on-accent color, and the chosen key in a chord's list is marked the way Rivet apps mark a selected row.
 - Mod+E runs `rivet-files`, Rivet Files' command now.
 - Windows come back to their screens after undocking and docking again. Each workspace remembers its display by make, model and serial number, so it returns even when the dock gives the display another connector, in its old order, one display at a time and after any number of cycles.

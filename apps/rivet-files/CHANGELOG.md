@@ -2,6 +2,8 @@
 
 ## 0.14.0
 
+Moved the wrong folder? Undo is right there for ten seconds.
+
 - **Undo on messages.** Moving, copying, renaming or trashing files says what it did with an Undo button beside it, in the status bar or floating over the window, for ten seconds.
 - **Messages and dialogs** close with the same Close button and keys as the other apps.
 - **Help > About Rivet Files** is named for the app; it said "About Rivet".

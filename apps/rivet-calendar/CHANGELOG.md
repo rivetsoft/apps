@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Rivet Calendar now looks like Rivet Files, so at least something about your meetings looks good.
+
 - **A window like Rivet Files'.** The toolbar and the sidebar are one surface, with the days set into it on rounded corners, and the toolbar has Files' height and buttons.
 - **A toolbar in groups.** The menu, the sidebar's switch, Today and the arrows are at the left, the view and New Event at the right, and the month, week or day shown sits in the middle. In a narrow window the title takes a shorter form, then Today becomes an icon, so nothing is cut off.
 - **The views in one menu.** Day, Week, Month and Agenda are one button that shows the view you're on. D, W, M and A still switch views.

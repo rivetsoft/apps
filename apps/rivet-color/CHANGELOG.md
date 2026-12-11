@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Rivet Color gets Preferences, so it can finally pick a look for itself.
+
 - **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like the other Rivet apps. Before, Rivet Color always followed the desktop's look.
 - **The menus** are in a menu button at the right end of the toolbar, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel. A swatch's right-click menu looks like every other app's.
 - **Clearing the history, deleting a palette and renaming one** ask in the same dialogs as the other apps. Return never confirms clearing or deleting.

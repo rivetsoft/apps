@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Rivet Vice dresses like the rest of the family now: your accent, your style, light or dark.
+
 - Show in Files opens the folder in the file manager chosen for folders, else Rivet Files, where away from GNOME and KDE it could open in another app that lists folders.
 - Rivet Vice follows your accent color, style and light or dark choice, set in its new Preferences, which also has a Keyboard page and About.
 - The menus are in the toolbar's menu button, or on the panel's App Menu in Rivet Shell; the menu bar can be turned on with Ctrl+M.

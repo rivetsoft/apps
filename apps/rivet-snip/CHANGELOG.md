@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Big screenshots welcome: a whole screen, every monitor, every pixel.
+
 - **Full-size screenshots open.** A picture of a whole screen, several monitors, or a HiDPI display is no longer turned away for being too large. Snip opens it at any size, and Copy and Save keep every pixel.
 - **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like the other Rivet apps. Your look choices are kept.
 - **The menus** are in the menu button at the right end of the toolbar, in place of More, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel. Close After Copying is in the File menu.

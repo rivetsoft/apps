@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+Drop files on the window and up they go.
+
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet FTP's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
 - **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
 - Return no longer deletes from the server or replaces files there: in "Delete from the server?" and "Replace?", Return now closes the dialog without doing anything. Deleting or replacing takes a click on its button.

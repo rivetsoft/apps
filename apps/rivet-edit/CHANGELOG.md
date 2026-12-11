@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+Rivet Edit learns some manners: AI assistants ask before they save, and Return never throws your changes away.
+
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Edit's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
 - **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
 - Rivet Edit no longer offers to open folders, so a folder opened by another program goes to the file manager instead of the editor. Rivet Files' right-click menu has Open in Rivet Edit for a folder.

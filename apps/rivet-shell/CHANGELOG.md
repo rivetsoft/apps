@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Your panel can be an island now. Several, actually.
+
 - **Notes, FTP, Edit and Calendar come with the shell.** An install puts their plugins where the shell looks, and a shell that was installed without them writes them the first time it starts. Ones already turned on show on the panel again. Color, Mail and Bookmarks are there too, to turn on in Settings, Plugins. A plugin you added yourself is left where it is.
 - **1Password is one of the shell's own plugins.** It installs with the others. A copy already in your plugins folder under the same name doesn't show a second time.
 - Rivet Recap's plugin puts a recording light on the panel, and Record under @recap.

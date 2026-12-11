@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+Your AI assistant can now use every Rivet app you have installed, and it asks before it changes anything.
+
 - **Use the installed Rivet apps from your AI program.** `rivetctl mcp` now offers every installed app's tools beside its own, named for the app (`notes_search`, `files_list`, `calendar_add_event`), and they work with the apps' windows closed. Before one of them changes something, rivetctl asks you through your AI program (Claude Code asks in its own window). A tool that destroys something always asks. Add it with `claude mcp add rivet -- rivetctl mcp`.
 - **Turn tools off.** Rivet Manager's Settings has an AI Tools page for rivetctl's own tools, and each app's Preferences has one for its tools. A tool that's off isn't offered.
 - **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.

@@ -2,6 +2,9 @@
 
 ## 0.5.0
 
+Pictures in the terminal: `kitten icat` finally shows you the cat.
+
+- **Pictures in the terminal.** Programs that show pictures with kitty's graphics protocol now draw real images: `kitten icat`, chafa and timg in kitty mode, yazi's previews, and apps built on ratatui-image, such as music players showing album art. Pictures scroll with the text and the scrollback, leave with it when the screen is cleared, and are kept under about 190 MB per pane, letting go of the oldest first. Sixel and iTerm2 pictures aren't supported yet.
 - **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Terminal's menus show there and the window leaves out its own menu bar and menu button. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
 - **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, and each page has its title and a line on what it's for at its top.
 - Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.
@@ -13,7 +16,6 @@
 - The toolbar's buttons and Preferences' Appearance, Keyboard and About pages are the shared ones, with the same sizes, icons and wording as the other apps.
 - **The layout buttons** use Rivet's own symbols for each pane layout.
 - **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
-- **Pictures in the terminal.** Programs that show pictures with kitty's graphics protocol now draw real images: `kitten icat`, chafa and timg in kitty mode, yazi's previews, and apps built on ratatui-image, such as music players showing album art. Pictures scroll with the text and the scrollback, leave with it when the screen is cleared, and are kept under about 190 MB per pane, letting go of the oldest first. Sixel and iTerm2 pictures aren't supported yet.
 - **Rivet Cloud is now Burrow Bubble.** Its page in Preferences has the new name. This computer's pairing carries over the first time the app reaches the server, so there's nothing to pair again.
 
 ## 0.4.0
