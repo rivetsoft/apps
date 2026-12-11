@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like the other Rivet apps. Before, Rivet Color always followed the desktop's look.
+- **The menus** are in a menu button at the right end of the toolbar, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel. A swatch's right-click menu looks like every other app's.
+- **Clearing the history, deleting a palette and renaming one** ask in the same dialogs as the other apps. Return never confirms clearing or deleting.
+- **The status bar** shows what's happening while you pick from the screen, and messages go away on their own once something is done.
+- **The side panel** is as wide as other apps' side panels.
+- **Ctrl+Q and Ctrl+W** close the window.
+- **After a crash**, the next start says so.
+- **The top bar in a narrow window** leaves out the "Copy as" label when the color code field needs the room, rather than drawing it over the field.
+- **The palette's buttons** (Add Color, Rename, Delete, New Palette) move to a row of their own when there's no room beside the palette's name, rather than running over it.
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+
 ## 0.2.0
 
 - **Modern or Retro**: Rivet Color follows the desktop's style, chosen in Rivet Shell's settings.
