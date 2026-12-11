@@ -671,7 +671,8 @@ impl Render {
     }
 
     /// Draw the current frame into framebuffer `fbo`, `w`×`h` pixels, letterboxed.
-    /// `flip` turns it upside down (for a texture read top row first).
+    /// `flip` turns it upside down, for the screen's own framebuffer, whose rows start at the
+    /// bottom; a texture egui shows is read top row first and wants it false.
     ///
     /// # Safety
     /// The OpenGL context must be current, and `fbo` a complete framebuffer of that size.

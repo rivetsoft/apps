@@ -1,0 +1,3 @@
+- Videos play the right way up. Every one was upside down before.
+- A file opened with `--new-window` while Cinema is already open now plays, instead of stopping with "no audio or video data played". The same fix covers a video opened at start, which could fail the same way.
+- A second window no longer takes the first window's place in the desktop's player controls. Each window shows up there.
