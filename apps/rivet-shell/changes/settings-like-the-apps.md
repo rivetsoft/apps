@@ -1,7 +1,0 @@
-- **Settings look like every Rivet app's Preferences.** The sidebar, its search box, the cards, the switches and the two-column rows are now the same ones the apps use, and the sidebar is the apps' width. The overview's pages show line symbols in the accent instead of white symbols on filled tiles. Up and Down still move through the pages, and Ctrl+F still finds a setting.
-- The search boxes in Settings, the launcher, the wallpaper picker and the dock's app list are the apps' search box. In the launcher, Esc first clears what's typed, then closes.
-- The launcher's chosen row, the media, sound and quick settings symbols, and the lock screen's buttons use the symbols and the selected look every Rivet app shares. Text on the accent picks white, ink or black by contrast, as the apps do.
-- Removing a plugin asks in the apps' dialog, and Return keeps the plugin.
-- Settings' About page is the apps' About page.
-- Settings' hints are one short line each.
-- When the shell or its Settings crash, a report is kept on this computer, and Settings offers to share it the next time it opens. Nothing is sent unless you choose to.

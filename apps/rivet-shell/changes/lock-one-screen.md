@@ -1,1 +1,0 @@
-- **With more than one screen, the lock screen is on one of them.** The others show the wallpaper. It starts on the screen at the top left, and moves to any screen you click.
