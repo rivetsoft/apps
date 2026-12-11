@@ -1,0 +1,1 @@
+- The Rivet CLI is in the list, as an alpha: `rivet`, the command for making, checking and releasing Rivet apps. A `rivet` in `~/.local/bin` that is an older Rivet Files is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.

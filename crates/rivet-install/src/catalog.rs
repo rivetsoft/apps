@@ -364,6 +364,18 @@ pub fn known() -> Vec<Entry> {
             Kind::Command,
             icons!("rivetctl", "rivetctl"),
         ),
+        // The rivet command, for making Rivet apps. Its program has Rivet Files' old name, so a
+        // `rivet` that says it's Rivet Files is never taken for it (local::detect).
+        entry(
+            "cli",
+            "Rivet CLI",
+            "rivet",
+            "rivet-cli",
+            "rivet-cli-v",
+            "The rivet command: make, run, check, picture, bundle and release Rivet apps.",
+            Kind::Command,
+            icons!("rivet-cli", "rivet-cli"),
+        ),
         entry(
             "shell",
             "Rivet Shell",
@@ -834,6 +846,11 @@ mod tests {
                     "rivetctl-v".to_string(),
                     "rivetctl".to_string(),
                     "rivetctl".to_string(),
+                ),
+                "cli" => (
+                    "rivet-cli-v".to_string(),
+                    "rivet".to_string(),
+                    "rivet-cli".to_string(),
                 ),
                 "riveting" => (
                     "riveting-v".to_string(),

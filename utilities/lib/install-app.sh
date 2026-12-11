@@ -15,6 +15,12 @@ else
     SRC="target/release/$BIN_NAME"
 fi
 DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"
+# Rivet Files' program was `rivet` before 0.13.0, and an older Files still runs from there: the
+# rivet command never goes over it.
+if [ "$BIN_NAME" = rivet ] && [ -x "$DEST/rivet" ] && "$DEST/rivet" --version 2>/dev/null | head -n 1 | grep -q '^Rivet Files '; then
+    echo "$DEST/rivet is Rivet Files from before its program was renamed, so nothing was installed. Update Rivet Files first, then try again." >&2
+    exit 1
+fi
 # Copied beside its place and moved in: a copy that is running (rivetctl updating itself) goes on
 # running, and there is never half a program where it goes.
 mkdir -p "$DEST"

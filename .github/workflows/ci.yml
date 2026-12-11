@@ -305,7 +305,7 @@ jobs:
       matrix:
         # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
         # release is checked in release.yml); Rivet Manager's catalog test checks that list.
-        app: [files, notes, edit, terminal, ftp, snip, shell, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, manager]
+        app: [files, notes, edit, terminal, ftp, snip, shell, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, cli, manager]
     steps:
       - uses: actions/checkout@v4
 
