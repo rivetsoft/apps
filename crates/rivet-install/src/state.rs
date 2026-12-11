@@ -125,9 +125,9 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
 }
 
 /// Whether an app following `channel` is listed: a held one only when the held apps are asked
-/// for, or when it follows Edge and its edge builds go out.
+/// for, or when it follows Edge and its edge builds go out; one installed for everyone, never.
 fn listed(e: &Entry, channel: Channel, held: bool) -> bool {
-    held || !e.held || (e.edge_while_held && channel == Channel::Edge)
+    !e.system && (held || !e.held || (e.edge_while_held && channel == Channel::Edge))
 }
 
 /// The ones with updates.
