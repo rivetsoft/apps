@@ -844,6 +844,11 @@ mod tests {
                     "riveting".to_string(),
                     "riveting".to_string(),
                 ),
+                "burrow-bubble" => (
+                    "burrow-bubble-v".to_string(),
+                    "burrow-bubble".to_string(),
+                    "burrow-bubble".to_string(),
+                ),
                 "softcore" => (
                     "softcore-v".to_string(),
                     "softcore".to_string(),

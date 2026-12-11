@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn tiles_and_search() {
         let e = |name: &str| Entry { name: name.into(), ..Default::default() };
-        assert_eq!((e("GitHub").letters(), e("Hugging Face").letters(), e("Your Burrow").letters()), ("Gi".into(), "HF".into(), "Cl".into()));
+        assert_eq!((e("GitHub").letters(), e("Hugging Face").letters(), e("Your Burrow").letters()), ("Gi".into(), "HF".into(), "Bu".into()));
         assert_eq!(get("stripe").unwrap().rgb(), [0x63, 0x5b, 0xff]);
         assert!(get("stripe").unwrap().matches("payments") && get("stripe").unwrap().matches("FIN") && !get("stripe").unwrap().matches("issues"));
         assert_eq!((get("composio").unwrap().key_in_sentence(), get("github").unwrap().key_in_sentence()), ("API key".to_string(), "personal access token".to_string()));
