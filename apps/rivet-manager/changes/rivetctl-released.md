@@ -1,1 +1,0 @@
-- rivetctl is in the list on the Stable channel, now that it has releases.

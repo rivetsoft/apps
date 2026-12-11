@@ -1,1 +1,0 @@
-- **AI Tools in Settings.** A new page lists what AI assistants can do through rivetctl (list, install, update, pin and remove apps). You can turn any of these tools off.
