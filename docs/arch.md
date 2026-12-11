@@ -38,7 +38,7 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 
 | Package | Program | |
 | --- | --- | --- |
-| `rivet-files` | `rivet` | Rivet Files |
+| `rivet-files` | `rivet-files` | Rivet Files |
 | `rivet-notes` | `rivet-notes` | Rivet Notes |
 | `rivet-edit` | `rivet-edit` | Rivet Edit |
 | `rivet-terminal` | `rivet-terminal` | Rivet Terminal |
@@ -49,8 +49,11 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 | `rivet-calendar` | `rivet-calendar` | Rivet Calendar (alpha) |
 | `rivet-color` | `rivet-color` | Rivet Color (alpha) |
 | `rivet-fetch` | `rivetfetch` | Rivet Fetch (alpha) |
+| `rivet-reader` | `rivet-reader` | Rivet Reader |
+| `rivet-longshot` | `rivet-longshot` | Rivet Long Shot (alpha) |
 | `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
 | `rivetctl` | `rivetctl` | rivetctl |
+| `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
