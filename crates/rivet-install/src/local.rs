@@ -159,9 +159,10 @@ fn anothers_old_program(path: &Path, e: &Entry) -> Option<Entry> {
 }
 
 /// Refuses to install over another app's program from before a rename (Rivet Files' `rivet`
-/// where the rivet command would go), which that app still runs from.
+/// where the rivet command would go), which that app still runs from, or to put one ahead of it
+/// on the PATH (an older Rivet Files package's /usr/bin/rivet, which its launcher entry runs).
 pub fn name_taken(e: &Entry) -> Result<(), String> {
-    let bin = bin_home().join(&e.bin);
+    let Some(bin) = find(&e.bin) else { return Ok(()) };
     match anothers_old_program(&bin, e) {
         Some(o) => Err(format!("{} is {} from before its program was renamed, so nothing was installed. Update {} first, then try again", bin.display(), o.title, o.title)),
         None => Ok(()),

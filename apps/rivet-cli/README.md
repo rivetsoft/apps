@@ -25,8 +25,9 @@ utilities/rivet-dev link cli --user               # or a link to this folder's b
 ```
 
 Rivet Files' command was `rivet` before it became `rivet-files`, so an older install of Files may
-have left a `~/.local/bin/rivet` that runs Files. Nothing installs over it: `install.sh`, Rivet
-Manager and rivetctl ask you to update Rivet Files first, which takes it away, and `link cli`
+have left a `~/.local/bin/rivet` (or, from an older package, a `/usr/bin/rivet`) that runs Files.
+Nothing installs over it or ahead of it: `install.sh`, Rivet Manager and rivetctl ask you to update
+Rivet Files first, which takes it away, and `link cli`
 leaves it alone and says how to take it away. `rivet doctor` points it out when it comes first on
 the PATH. `rivet --version` says
 `rivet 0.1.0` for this one.

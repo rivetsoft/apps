@@ -22,7 +22,7 @@ The Rivet CLI and Rivet Reader join the list, and Settings gets a sidebar.
 - **A Modern icon.** Rivet Manager and the apps it lists show their cleaner Modern icons in Modern and their Retro ones in Retro. The window, the tray and the launcher change when the style does.
 - **Rivet Cloud is now Burrow Bubble.** Its view has the new name. This computer's pairing carries over the first time Rivet Manager reaches the server, so there's nothing to pair again.
 - Rivet Reader is in the list on every channel, now that it's released. It was on the Edge channel only before.
-- The Rivet CLI is in the list, as an alpha: `rivet`, the command for making, checking and releasing Rivet apps. A `rivet` in `~/.local/bin` that is an older Rivet Files is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.
+- The Rivet CLI is in the list, as an alpha: `rivet`, the command for making, checking and releasing Rivet apps. A `rivet` that is an older Rivet Files, in `~/.local/bin` or from a package, is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.
 
 ## 0.5.0
 
