@@ -27,7 +27,8 @@ jobs:
   # folder is kept between runs outside the checkout, and there's no rust-cache.
   build-and-test:
     name: Build and test
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    # After What changed?, which takes seconds, so that one never waits behind this on the runner.
+    needs: changes
     runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 60
     env:
