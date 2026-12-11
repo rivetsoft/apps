@@ -22,11 +22,13 @@ toml = "1"
 id = "cli"
 name = "Rivet CLI"
 program = "rivet"
+icon = "rivet-cli"
+desktop = "rivet-cli.desktop"
 launcher = false
 kind = "cli"
 aliases = ["rivet-cli"]
 
 [package.metadata.rivet.release]
-channel = "unreleased"
+channel = "alpha"
 tag = "rivet-cli-v"
 dist = "rivet-cli"

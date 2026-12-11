@@ -1,7 +1,0 @@
-- **Preferences** (Ctrl+, or Edit, Preferences) has Appearance (style, light or dark, accent and text size), Keyboard and About pages, like the other Rivet apps. Your look choices are kept.
-- **The menus** are in the menu button at the right end of the toolbar, in place of More, and in a menu bar when View, Menu Bar (Ctrl+M) is on. On Rivet Shell they show on the panel. Close After Copying is in the File menu.
-- **The toolbar** has the same buttons, height and chosen-tool look as the other apps, and Undo and Redo use Rivet's own symbols.
-- **Closing or opening another picture with marks not copied or saved** asks in the same dialog as the other apps. Return keeps editing; only the Close or Open Another button goes on.
-- **Messages** in the bottom bar go away on their own once something is done. Problems stay until they're dismissed.
-- **With no picture**, the window shows one Take a Screenshot button; Open is in the File menu and Ctrl+O.
-- **Dropping a picture** on the window works on Wayland too, with a highlight while it's over the window.

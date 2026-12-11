@@ -1,1 +1,0 @@
-- Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.

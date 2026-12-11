@@ -1,2 +1,0 @@
-- **A build from source leaves the launcher alone.** Run from a cargo `target` folder, with `RIVET_DEV=1` or for a screenshot, Rivet Manager no longer puts its launcher entry or its tray's sign-in entry in your folders, so they never point at a build that `cargo clean` deletes. `RIVET_DEV=0` lets a build write them.
-- **Help > About Rivet Manager and the View menu** close the introduction when it's showing, so what you picked comes up.

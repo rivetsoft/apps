@@ -1,2 +1,0 @@
-- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Calendar. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default).
-- **The tools have the app's name in front.** For an AI program connected to `rivet-calendar mcp`, the tools are now `calendar_list_events`, `calendar_add_event` and `calendar_change_event` (they were `list_events`, `add_event` and `change_event`).

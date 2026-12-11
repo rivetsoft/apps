@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3
+
+Undock, dock again, and your windows find their way home.
+
+- The key shown filled in the accent on the screenshot and chord panels reads in the apps' on-accent color, and the chosen key in a chord's list is marked the way Rivet apps mark a selected row.
+- Mod+E runs `rivet-files`, Rivet Files' command now.
+- Windows come back to their screens after undocking and docking again. Each workspace remembers its display by make, model and serial number, so it returns even when the dock gives the display another connector, in its old order, one display at a time and after any number of cycles.
+- Closing the laptop's lid with another display connected turns the laptop's screen off and moves its workspaces to another display; opening it brings them back. `lid_off_when_docked=false` turns this off.
+- Unplugging a display no longer moves the focus away from the window you were on, and floating windows are moved onto a smaller display instead of hanging off its edge.
+- `softcore msg workspace-homes` shows the display each workspace belongs on, and `softcore msg lid` shows the lid.
+- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
+
 ## 0.2.2
 
 - **The login screen starts the Softcore you updated.** `install.sh` and `softcore install --system` now list Softcore through a small launcher, `/usr/local/bin/softcore-session`, which starts your own copy (the one Rivet Manager and rivetctl keep up to date in `~/.local/bin`) and only otherwise the one installed for everyone. Before, the login screen always started `/usr/local/bin/softcore`, so updates from Rivet Manager never reached the session. Rivet Manager and rivetctl move an old entry aside the next time they install or update Softcore.

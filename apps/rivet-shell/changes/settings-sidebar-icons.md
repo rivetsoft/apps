@@ -1,2 +1,0 @@
-- **Settings' sidebar icons are drawn whole and sharp** at every display scale, including 125% and 150%: their lines no longer break up or drop out. They're in the same color as the page names now, so Sound, Default Apps and Plugins no longer fade into the sidebar. The same fix applies to the icons in every Rivet app's Preferences, sidebars and toolbars.
-- **The Softcore page has a new icon**: a column with the edges of its neighbors on either side, over the strip they scroll along. At sidebar size it no longer looks like the characters "00l".

@@ -4151,7 +4151,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-calendar"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "burrow-bubble-client",
  "chrono",
@@ -4209,7 +4209,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-color"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "rivet-kit",
@@ -4278,7 +4278,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-edit"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "burrow-bubble-client",
@@ -4331,7 +4331,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-files"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "async-io",
  "chrono",
@@ -4357,7 +4357,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-ftp"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -4518,7 +4518,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-manager"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "burrow-bubble-client",
  "eframe",
@@ -4580,7 +4580,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rivet-notes"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "burrow-bubble-client",
  "chrono",
@@ -4627,7 +4627,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-shell"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "calloop 0.14.5",
  "calloop-wayland-source 0.4.1",
@@ -4652,7 +4652,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-snip"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "image",
@@ -4690,7 +4690,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-terminal"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "arboard",
  "burrow-bubble-client",
@@ -4728,7 +4728,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-vice"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "rivet-archive",
@@ -4748,7 +4748,7 @@ dependencies = [
 
 [[package]]
 name = "rivetctl"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "ratatui",
@@ -5446,7 +5446,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "blocking",
  "eframe",

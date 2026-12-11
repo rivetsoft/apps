@@ -1,2 +1,0 @@
-- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Files. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default). Moving something to the trash always asks.
-- **The tools have the app's name in front.** For an AI program connected to `rivet-files mcp`, the tools are now `files_list`, `files_move`, `files_copy`, `files_trash` and `files_open_with` (they were `list`, `move`, `copy`, `trash` and `open_with`).

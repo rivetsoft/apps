@@ -1,1 +1,0 @@
-- The key shown filled in the accent on the screenshot and chord panels reads in the apps' on-accent color, and the chosen key in a chord's list is marked the way Rivet apps mark a selected row.

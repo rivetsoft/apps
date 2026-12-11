@@ -1,1 +1,0 @@
-- Rivet Edit no longer offers to open folders, so a folder opened by another program goes to the file manager instead of the editor. Rivet Files' right-click menu has Open in Rivet Edit for a folder.

@@ -1,1 +1,0 @@
-- **A Modern icon.** Rivet Manager and the apps it lists show their cleaner Modern icons in Modern and their Retro ones in Retro. The window, the tray and the launcher change when the style does.

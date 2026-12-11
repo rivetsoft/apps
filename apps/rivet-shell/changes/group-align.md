@@ -1,1 +1,0 @@
-- **Align in a group with a Min width.** A group kept wider than its items can hold them at its start, in its middle or at its end (top, middle or bottom on a side panel), so an App Menu can sit left-aligned in a wide pill. The group itself stays where it is.

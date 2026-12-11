@@ -3,6 +3,8 @@
 A terminal with tabs and split panes, in the Rivet apps' look. **Released**
 ([every version](https://rivetsoft.github.io/releases/?app=terminal)).
 
+![Rivet Terminal showing a picture of hills at sunset with kitten icat, under the command that drew it](../../docs/screenshots/rivet-terminal-images-wide.png)
+
 ![Rivet Terminal with three panes](../../docs/screenshots/rivet-terminal-wide.png)
 
 - **Tabs and panes.** Each tab holds one or more panes, arranged by a layout: Tall (one on the

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+Notes in a vault synced with Burrow Bubble share by link now, and AI assistants ask before they scribble in your vault.
+
+- **Share a note by link from Notes.** When a vault syncs with Burrow Bubble, a note's right-click menu has Share…, with the same panel as the web app: turn the link on, copy it, choose when it expires, make a new one or turn it off. Anyone with the link reads the note on a page of your Burrow Bubble server. Vaults that don't sync don't show it, and when Rivet Notes reaches the server at localhost, the switch is off.
+- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Notes' menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.
+- **Preferences looks like Rivet Shell's Settings.** The sidebar runs the window's full height, each page has its title and a line on what it's for at its top, and a search field finds a page when there are many.
+- **Bold text is bold with variable fonts.** With a variable font such as Adwaita Sans, bold text and headings were drawn in the regular weight. They now use the font's real bold.
+- Saving settings keeps lines this version doesn't know, so going back to an older version no longer drops settings a newer one wrote.
+- The note and Todos search fields, the sidebar's rows and menus, and the New Note, New Folder, Rename and Move to Trash questions now look and behave as they do in the other Rivet apps. Return never moves a note to the Trash; it keeps it.
+- When a note changes on disk while you have unsaved changes, the question offers Keep Mine and Load Theirs. Esc and Return keep yours.
+- Dropping files on a note shows the shared drop highlight.
+- The toolbar's buttons, the sidebar's width, the spinners and Preferences' Appearance, Keyboard and About pages are the shared ones. Some hints in Preferences are shorter.
+- **Property types and due dates** use Rivet's own symbols for text, numbers, yes or no, dates and lists.
+- **AI Tools in Preferences.** A new page lists what AI assistants can do in Rivet Notes. You can turn assistants off, turn single tools off, and choose whether a change waits for your OK (on by default). Writing a note's whole text always asks.
+- **The tools have the app's name in front.** For an AI program connected to `rivet-notes mcp`, the tools are now `notes_list_vaults`, `notes_search`, `notes_open_note`, `notes_write_note` and `notes_tick_todo` (they were `list_vaults`, `search`, `open_note`, `write_note` and `tick_todo`), the same names rivetctl and a Rivet's computer use.
+- **A Modern icon.** The app has a cleaner Modern icon beside its Retro one. The window, About and the launcher show the one for your style and change when it does.
+- **Rivet Cloud is now Burrow Bubble.** Its page in Preferences has the new name. This computer's pairing carries over the first time the app reaches the server, so there's nothing to pair again.
+
 ## 0.5.0
 
 - Rivet Cloud, the server you host yourself, is early and not released yet: the features below that use it need a server built from source or its edge image.
