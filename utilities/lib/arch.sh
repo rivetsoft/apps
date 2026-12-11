@@ -70,6 +70,12 @@ app_meta() {
             DESC="Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
+        cli)
+            DESC="The rivet command: make, run, check, picture, bundle and release Rivet apps"
+            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
+            OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
+            # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
+            CONFLICTS="'rivet-files<0.14.0'" ;;
         reader) DESC="Read PDFs and comics, continuous or page by page" ;;
         longshot)
             DESC="Look through the pictures in a folder"

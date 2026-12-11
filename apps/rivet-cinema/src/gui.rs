@@ -154,6 +154,8 @@ pub struct PlayApp {
     still: Option<egui::TextureHandle>,
     cover: Option<egui::TextureHandle>,
     hover_at: Option<f64>,
+    /// Files from the command line, opened once mpv has somewhere to draw (`Screen::prepare`).
+    waiting: Vec<PathBuf>,
 }
 
 fn name_of(p: &Path) -> String {
@@ -316,6 +318,7 @@ impl PlayApp {
             still: None,
             cover: None,
             hover_at: None,
+            waiting: Vec::new(),
         };
         if !live {
             app.scene();
@@ -336,7 +339,9 @@ impl PlayApp {
         if app.settings.shuffle {
             app.queue.set_shuffle(true, unix_now());
         }
-        if !files.is_empty() {
+        if app.player.is_some() {
+            app.waiting = files;
+        } else {
             app.open(files, true);
         }
         app
@@ -1794,6 +1799,13 @@ impl eframe::App for PlayApp {
         if !self.drops && live {
             self.drops = true;
             rivet_kit::wldrop::start_for(frame, &ctx);
+        }
+        if live && let Some(p) = &self.player {
+            self.screen.prepare(frame, p, self.proc.as_ref(), self.display, &ctx);
+        }
+        if !self.waiting.is_empty() {
+            let files = std::mem::take(&mut self.waiting);
+            self.open(files, true);
         }
         self.look.set_style(self.settings.look.style);
         let choice = self.settings.look.choice();

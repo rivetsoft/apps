@@ -402,8 +402,9 @@ impl Mpris {
     pub fn start(cmds: Sender<Cmd>, wake: impl Fn() + Send + Sync + 'static) -> Result<Mpris, String> {
         let now: Shared = Arc::default();
         let link = Link { now: now.clone(), tx: cmds, wake: Arc::new(wake) };
-        let build = |name: String| -> zbus::Result<Connection> { zbus::blocking::connection::Builder::session()?.name(name)?.serve_at(PATH, Root(link.clone()))?.serve_at(PATH, Player(link.clone()))?.serve_at(PATH, Own(link.clone()))?.build() };
-        // A second window (rivet-cinema --new-window) takes a name of its own.
+        let build = |name: String| -> zbus::Result<Connection> { zbus::blocking::connection::Builder::session()?.replace_existing_names(false).name(name)?.serve_at(PATH, Root(link.clone()))?.serve_at(PATH, Player(link.clone()))?.serve_at(PATH, Own(link.clone()))?.build() };
+        // A second window (rivet-cinema --new-window) takes a name of its own. zbus takes a name
+        // from whoever holds it unless told not to, which left the first window off the panel.
         let conn = build(NAME.to_string()).or_else(|_| build(format!("{NAME}.instance{}", std::process::id()))).map_err(|e| e.to_string())?;
         let (tx, rx) = channel();
         std::thread::Builder::new().name("mpris".into()).spawn(move || announce(conn, rx)).map_err(|e| e.to_string())?;

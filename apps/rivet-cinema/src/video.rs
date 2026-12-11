@@ -5,6 +5,11 @@ use eframe::egui;
 use eframe::glow::{self, HasContext};
 use rivet_media::mpv::{Display, Player, ProcAddress, Render};
 
+/// Not flipped: mpv draws the picture's top row first into a framebuffer of ours, which is how
+/// egui reads a texture. mpv's flip is for the screen's own framebuffer, whose rows start at the
+/// bottom; asking for it here turned every video upside down (#446).
+const FLIP: bool = false;
+
 #[derive(Default)]
 pub struct Screen {
     render: Option<Render>,
@@ -17,6 +22,25 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// Give mpv somewhere to draw, if it has none yet. mpv looks for it as it opens a video, and
+    /// when there is none it drops the picture, which for a file without sound means nothing
+    /// plays ("no audio or video data played", #447), so this runs before the first file is
+    /// loaded. Call from the window's frame, where its OpenGL context is current.
+    pub fn prepare(&mut self, frame: &eframe::Frame, player: &Player, proc: Option<&ProcAddress>, display: Display, ctx: &egui::Context) {
+        if self.render.is_some() || self.failed.is_some() || frame.gl().is_none() {
+            return;
+        }
+        let Some(proc) = proc.cloned() else {
+            self.failed = Some("This window can't show video: it has no OpenGL.".into());
+            return;
+        };
+        let wake = ctx.clone();
+        match unsafe { Render::new(player, proc, display, move || wake.request_repaint()) } {
+            Ok(r) => self.render = Some(r),
+            Err(e) => self.failed = Some(e),
+        }
+    }
+
     /// Draw mpv's newest frame at `px` pixels (when there is a new one, or the size changed) and
     /// return the texture holding it. Call from the window's frame, where its OpenGL context is
     /// current.
@@ -25,20 +49,8 @@ impl Screen {
             return self.id;
         }
         let gl = frame.gl()?.clone();
-        if self.render.is_none() {
-            let Some(proc) = proc.cloned() else {
-                self.failed = Some("This window can't show video: it has no OpenGL.".into());
-                return None;
-            };
-            let wake = ctx.clone();
-            match unsafe { Render::new(player, proc, display, move || wake.request_repaint()) } {
-                Ok(r) => self.render = Some(r),
-                Err(e) => {
-                    self.failed = Some(e);
-                    return None;
-                }
-            }
-        }
+        self.prepare(frame, player, proc, display, ctx);
+        self.render.as_ref()?;
         let resized = self.size != px;
         unsafe {
             if self.tex.is_none() {
@@ -65,8 +77,7 @@ impl Screen {
             }
             let render = self.render.as_ref()?;
             if render.frame_due() || resized {
-                // egui reads a texture's first row as its top, so the frame is drawn flipped.
-                if let Err(e) = render.draw(fbo.0.get(), px[0], px[1], true) {
+                if let Err(e) = render.draw(fbo.0.get(), px[0], px[1], FLIP) {
                     eprintln!("rivet-cinema: {e}");
                 }
                 gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -87,5 +98,16 @@ impl Screen {
         if let (Some(gl), Some(fbo)) = (gl, self.fbo.take()) {
             unsafe { gl.delete_framebuffer(fbo) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// mpv draws into our framebuffer top row first, which is how egui reads a texture, so asking
+    /// it to flip turns every video upside down (#446). Pinned here because only a GPU can show it.
+    #[test]
+    #[allow(clippy::assertions_on_constants)]
+    fn frames_are_drawn_unflipped() {
+        assert!(!super::FLIP);
     }
 }
