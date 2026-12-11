@@ -8,6 +8,7 @@ Your AI assistant can now use every Rivet app you have installed, and it asks be
 - **Turn tools off.** Rivet Manager's Settings has an AI Tools page for rivetctl's own tools, and each app's Preferences has one for its tools. A tool that's off isn't offered.
 - **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
 - `rivetctl install cli` installs the Rivet CLI, the `rivet` command, now that it has releases. A `rivet` that is an older Rivet Files, in `~/.local/bin` or from a package, is never taken for it, installed over or removed; installing the Rivet CLI then asks you to update Rivet Files first.
+- `rivetctl list` and `rivetctl install longshot` have Rivet Long Shot on every channel, now that it has releases. Before, only the Edge channel had it.
 
 ## 0.3.0
 
