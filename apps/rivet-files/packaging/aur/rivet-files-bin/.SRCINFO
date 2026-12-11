@@ -1,5 +1,5 @@
 pkgbase = rivet-files-bin
-	pkgdesc = Classic Linux file manager, like Nemo, Thunar and Caja, written in Rust
+	pkgdesc = The file manager your friends will want
 	pkgver = 0.13.0
 	pkgrel = 1
 	url = https://github.com/rivetsoft/apps

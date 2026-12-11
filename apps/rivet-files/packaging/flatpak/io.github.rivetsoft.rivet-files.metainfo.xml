@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.rivetsoft.rivet-files</id>
   <name>Rivet Files</name>
-  <summary>Classic Linux file manager</summary>
+  <summary>The file manager your friends will want</summary>
   <developer id="io.github.rivetsoft">
     <name>Rivetsoft</name>
   </developer>
@@ -22,10 +22,10 @@
   <url type="vcs-browser">https://github.com/rivetsoft/apps</url>
   <description>
     <p>
-      Rivet Files is a classic Linux file manager in the same vein as Nemo, Thunar and Caja, written in Rust. It does not use GTK or Qt.
+      The file manager your friends will want. Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.
     </p>
     <p>
-      Icon, list and compact views, tabs, a sidebar, Trash, and picture thumbnails. Colors follow matugen, Noctalia and GTK theme files.
+      Icon, list and compact views, tabs, a sidebar, Trash, and picture thumbnails. Colors follow matugen, Noctalia and GTK theme files. Written in Rust, with no GTK or Qt.
     </p>
   </description>
   <screenshots>

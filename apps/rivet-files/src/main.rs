@@ -1,5 +1,5 @@
-//! Rivet Files — a classic Linux file manager (in the family of Nemo, Thunar and Caja),
-//! written in Rust with egui and no GTK or Qt.
+//! Rivet Files — the file manager your friends will want. Written in Rust with egui and no
+//! GTK or Qt, in the family of Nemo, Thunar and Caja.
 //!
 //! Usage: `rivet-files --help`.
 

@@ -36,7 +36,7 @@ app_meta() {
     DESC= DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
     case "$APP_ID" in
         files)
-            DESC="A file manager like Nemo, Thunar and Caja, without GTK or Qt"
+            DESC="The file manager your friends will want"
             OPTDEPS="'ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar'"
             CONFLICTS="'rivet-files-bin'" ;;
         notes) DESC="Markdown notes kept in plain folders, with tags and tasks" ;;

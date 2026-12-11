@@ -21,7 +21,7 @@ esac
 
 if ! git remote get-url origin >/dev/null 2>&1; then
     gh repo create rivet-files --public --source=. --remote=origin --push \
-        --description "Linux file manager like Nemo, Thunar and Caja, in Rust/egui — no GTK or Qt, system icons, live matugen colors"
+        --description "The file manager your friends will want"
     gh repo view --json url -q .url
     exit 0
 fi

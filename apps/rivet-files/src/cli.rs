@@ -139,7 +139,7 @@ pub fn ensure_gui_libraries() -> Result<(), String> {
 pub fn usage() -> String {
     format!(
         "\
-Rivet Files {version}: a classic Linux file manager
+Rivet Files {version}: the file manager your friends will want
 
 Usage: rivet-files [OPTIONS] [FOLDER]
        rivet-files mcp
@@ -259,8 +259,8 @@ mod tests {
     #[test]
     fn readme_stays_in_sync_with_help() {
         let readme = include_str!("../README.md");
-        assert!(readme.contains("A Linux file manager"), "tagline has a double space or changed");
-        assert!(!readme.contains("A  Linux"));
+        assert!(readme.contains("The file manager your friends will want."), "tagline has a double space or changed");
+        assert!(!readme.contains("The  file"));
         for flag in [
             "--help",
             "--version",

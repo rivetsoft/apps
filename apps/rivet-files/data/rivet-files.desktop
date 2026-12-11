@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Files
 GenericName=File Manager
-Comment=Browse and organize your files
+Comment=The file manager your friends will want
 Exec=rivet-files %U
 Icon=rivet-files
 Terminal=false

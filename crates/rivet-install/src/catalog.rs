@@ -127,7 +127,7 @@ pub fn known() -> Vec<Entry> {
                 "rivet-files",
                 "rivet-files",
                 "v",
-                "A file manager: Peek previews, split view, filters, bulk rename and Quick Open.",
+                "The file manager your friends will want.",
                 Kind::App,
                 icons!("rivet-files", "rivet-files"),
             )
