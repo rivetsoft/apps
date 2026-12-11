@@ -3,6 +3,9 @@
 //! apps' shared look: theme and desktop colors, icons, fonts, in-app windows.
 
 mod draw;
+mod journal;
+
+pub(crate) use journal::parse_target;
 mod live_edit;
 mod peek;
 mod prefs;
@@ -69,6 +72,10 @@ struct Doc {
     line_drag: Option<(usize, usize)>,
     /// The line handle last shown: its block and where it is (kept while it's pressed).
     grip: Option<(usize, usize, egui::Rect)>,
+    /// A line a link led to, lit up from this time (the window's clock).
+    flash: Option<(usize, f64)>,
+    /// A line to scroll to once it's laid out.
+    scroll_to: Option<usize>,
 }
 
 /// An editing command from the text's right-click menu, carried out on the next frame (once
@@ -188,6 +195,12 @@ pub struct NotesApp {
     resolved: Option<resolve::Notice>,
     /// The window's clock as of the last frame, in seconds.
     clock: f64,
+    /// Which journal bullets are folded, in every note.
+    folds: crate::folds::Folds,
+    /// The open note's bullets other notes link to (for which note and list).
+    bullet_links: Option<(PathBuf, u64, std::collections::HashMap<String, Vec<String>>)>,
+    /// Start a journal block at the caret on the next frame (chosen from a menu).
+    journal_pending: bool,
 }
 
 const SAVE_AFTER: f64 = 1.0;
@@ -239,6 +252,10 @@ impl NotesApp {
         // Test hook: RIVET_NOTES_NO_STATUS hides the status bar.
         if std::env::var_os("RIVET_NOTES_NO_STATUS").is_some() {
             s.show_statusbar = false;
+        }
+        // Test hook: RIVET_NOTES_NO_PROPS hides the properties.
+        if std::env::var_os("RIVET_NOTES_NO_PROPS").is_some() {
+            s.show_properties = false;
         }
         // Test hook: RIVET_NOTES_LIVE turns live mode on.
         if std::env::var_os("RIVET_NOTES_LIVE").is_some() {
@@ -318,6 +335,9 @@ impl NotesApp {
             comparing: None,
             resolved: None,
             clock: 0.0,
+            folds: if checking { crate::folds::Folds::default() } else { crate::folds::Folds::load(crate::folds::Folds::path()) },
+            bullet_links: None,
+            journal_pending: false,
             memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
                 crate::cloud::Ui::sample()
@@ -341,6 +361,32 @@ impl NotesApp {
         {
             let p = v.join(rel);
             app.open_note(&p);
+        }
+        // A note named on the command line (a file address may name a bullet: `#^abc123`).
+        if let Some((p, section)) = crate::START_FILE.get().cloned() {
+            app.open_note(&p);
+            if let Some(s) = section {
+                app.reveal(&s);
+            }
+        }
+        // Test hooks for checks: RIVET_NOTES_FOLD=words|words folds the journal bullets with those
+        // words; RIVET_NOTES_REVEAL=^id shows a bullet as a link to it would.
+        if checking
+            && let Ok(f) = std::env::var("RIVET_NOTES_FOLD")
+            && let Some(d) = app.doc.as_ref()
+        {
+            let want: Vec<&str> = f.split('|').collect();
+            let lines: Vec<&str> = d.body.split('\n').collect();
+            let all = crate::outline::bullets(&d.body);
+            let keys = crate::outline::keys(&d.body, &all);
+            for (b, k) in all.iter().zip(&keys) {
+                if b.children && want.contains(&crate::outline::words(lines[b.line], b)) {
+                    app.folds.set(&d.path, k, true, b.collapsed);
+                }
+            }
+        }
+        if checking && let Ok(r) = std::env::var("RIVET_NOTES_REVEAL") {
+            app.reveal(&r);
         }
         // Test hook for checks: RIVET_NOTES_SELECT=A,B selects those characters in the note's text.
         if let Some((a, b)) = std::env::var("RIVET_NOTES_SELECT").ok().and_then(|v| {
@@ -622,6 +668,8 @@ impl NotesApp {
             grip: None,
             live_held: None,
             live_boxes: Vec::new(),
+            flash: None,
+            scroll_to: None,
         });
         if let (Some(v), Some(dir)) = (&self.vault, p.parent()) {
             self.current_folder = dir.strip_prefix(v).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -713,19 +761,29 @@ impl NotesApp {
 
     /// Today's daily note: opened when it's there, else made in the daily notes folder.
     pub(super) fn daily_note(&mut self) {
-        let Some(v) = self.vault.clone() else { return };
+        let folder = self.s.daily_folder.trim_matches('/').to_string();
+        let made = self.daily_path(false).is_some_and(|p| !p.exists());
+        let Some(path) = self.daily_path(true) else { return };
+        self.open_note(&path);
+        self.reveal_folder(&folder);
+        if made {
+            self.note_msg = Some((format!("Made today's note, {}.", chrono::Local::now().format("%A %-d %B")), false));
+        }
+    }
+
+    /// Today's daily note; with `make`, made in the daily notes folder when it isn't there yet.
+    pub(super) fn daily_path(&mut self, make: bool) -> Option<PathBuf> {
+        let v = self.vault.clone()?;
         let folder = self.s.daily_folder.trim_matches('/').to_string();
         let dir = v.join(&folder);
         let today = chrono::Local::now();
         let path = dir.join(format!("{}.md", today.format("%Y-%m-%d")));
-        if path.exists() {
-            self.open_note(&path);
-            self.reveal_folder(&folder);
-            return;
+        if path.exists() || !make {
+            return Some(path);
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
             self.note_msg = Some((format!("Couldn't make the daily notes folder: {e}"), true));
-            return;
+            return None;
         }
         let mut fm = Frontmatter::default();
         fm.set("created", Value::Text(today.format("%Y-%m-%d %H:%M").to_string()));
@@ -733,11 +791,12 @@ impl NotesApp {
         match std::fs::write(&path, vault::join(Some(&fm), "\n")) {
             Ok(()) => {
                 self.rescan();
-                self.open_note(&path);
-                self.reveal_folder(&folder);
-                self.note_msg = Some((format!("Made today's note, {}.", today.format("%A %-d %B")), false));
+                Some(path)
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't make today's note: {e}"), true)),
+            Err(e) => {
+                self.note_msg = Some((format!("Couldn't make today's note: {e}"), true));
+                None
+            }
         }
     }
 
@@ -749,10 +808,13 @@ impl NotesApp {
 
     /// Open the note a link names (from the open note), or make it beside the open note when
     /// there's no note by that name yet.
-    pub(super) fn follow_link(&mut self, target: &str) {
+    pub(super) fn follow_link(&mut self, target: &str, section: Option<&str>) {
         let from = self.doc.as_ref().map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
         if let Some(p) = vault::resolve(&self.notes, &from, target).map(|n| n.path.clone()) {
             self.open_note(&p);
+            if let Some(s) = section {
+                self.reveal(s);
+            }
             return;
         }
         let folder = from.parent().and_then(|p| self.vault.as_ref().and_then(|v| p.strip_prefix(v).ok())).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -836,6 +898,7 @@ impl NotesApp {
                     self.s.moved(path, &to);
                     self.s.save();
                 }
+                self.folds.moved(path, &to);
                 if let Some(d) = self.doc.as_mut() {
                     if d.path == path {
                         d.path = to.clone();
@@ -869,6 +932,7 @@ impl NotesApp {
                 if self.s.note_widths.iter().any(|(p, _)| p.starts_with(src)) {
                     self.s.moved(src, &to);
                 }
+                self.folds.moved(src, &to);
                 if let Some(d) = self.doc.as_mut() {
                     if d.path == src {
                         d.path = to.clone();
@@ -1172,6 +1236,10 @@ impl NotesApp {
             if m.item(label, sc, on) {
                 self.pending_fmt = Some(*f);
             }
+        }
+        m.separator();
+        if m.item("Journal Block", "Shift+Ctrl+J", on) {
+            self.journal_pending = true;
         }
     }
 

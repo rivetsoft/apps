@@ -20,6 +20,11 @@ import and nothing locked in; any other Markdown app can open the same notes.
 - **Links between notes** with `[[Note]]`; Peek lists the backlinks. Renaming a note updates
   the links to it.
 - **Folders and tags** in the sidebar, as tabs or stacked; drag notes between folders.
+- **Journal blocks**: long-form and short-form in the same note. Write a paragraph, log a
+  few bullets, back to prose, another block. Bullets fold, move and indent with the outliner's
+  keys, carry bullet-journal signifiers (`- [>]` migrated, `- [o]` event…) and take a link of
+  their own (`[[Note#^id]]`), all in plain Markdown that Obsidian and GitHub read as a list.
+  Folds stay out of the file.
 - **Slash menu** (`/`) for headings, lists, todos, code and more; **drag lines** by their handle.
 - **Quick Open** (Ctrl+P) and **Quick Actions** (Shift+Ctrl+P).
 - **Pictures and attachments**: drop files on a note; pictures show in place.
@@ -38,6 +43,14 @@ import and nothing locked in; any other Markdown app can open the same notes.
   <tr>
     <td><img src="../../docs/screenshots/notes-reading-wide.png" alt="The reading view"></td>
     <td><img src="../../docs/screenshots/notes-source-wide.png" alt="Source mode, in the light theme"></td>
+  </tr>
+  <tr>
+    <td><img src="../../docs/screenshots/notes-journal-wide.png" alt="A daily note with prose and journal blocks, with signifiers"></td>
+    <td><img src="../../docs/screenshots/notes-journal-folded-wide.png" alt="The same note with two bullets folded, in the light theme"></td>
+  </tr>
+  <tr>
+    <td><img src="../../docs/screenshots/notes-journal-link-wide.png" alt="A link to a bullet landing on it, lit up"></td>
+    <td><img src="../../docs/screenshots/notes-journal-source-wide.png" alt="The same note as plain Markdown, in Source mode"></td>
   </tr>
   <tr>
     <td><img src="../../docs/screenshots/notes-slash-wide.png" alt="The slash menu"></td>
