@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Alpha.** Rivet FTP is young: things may still change or break, and its releases are
-> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=ftp)).
+> pre-releases ([every version](https://rivetsoft.org/releases/?app=ftp)).
 > **SFTP works; FTP and FTPS aren't built yet.**
 
 Dual-pane SFTP: this computer on one side, the server on the other, and a transfer queue

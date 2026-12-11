@@ -1,7 +1,7 @@
 # <img src="data/rivet-snip.svg" width="40" alt=""> Rivet Snip
 
 Clips and marks up screenshots, in the Rivet apps' look. **Alpha**: its releases are
-pre-releases ([every version](https://rivetsoft.github.io/releases/?app=snip)).
+pre-releases ([every version](https://rivetsoft.org/releases/?app=snip)).
 
 ![Rivet Snip with a marked-up screenshot](../../docs/screenshots/rivet-snip-wide.png)
 
