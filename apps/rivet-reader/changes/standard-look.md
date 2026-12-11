@@ -1,8 +1,0 @@
-- Rivet Reader has Preferences (Ctrl+,): General, for dark pages, one page at a time and the menu bar; Appearance, where it follows your accent color, style and light or dark choice; Keyboard; and About.
-- The menus are in the toolbar's menu button, or on the panel's App Menu in Rivet Shell; the menu bar can be turned on with Ctrl+M.
-- The toolbar, its buttons and the find box match the other Rivet apps, and the toolbar has an Open button.
-- The page you're on and the section you're in are marked with the tint and thin accent edge used across Rivet. The Pages and Outline switch is the one Rivet's other apps use, and the sidebar is 220 points wide.
-- The empty window, the password question and Properties share the look of Rivet's other apps.
-- Messages float along the bottom for 6 seconds; a problem stays until it's dismissed.
-- Documents can be dropped on the window on Wayland too.
-- Crash reports are kept on this computer and shown once on the next start.
