@@ -1,11 +1,33 @@
+<img src="data/rivet-reader.svg" width="96" alt="Rivet Reader icon">
+
 # Rivet Reader
 
-Read PDFs and comics: one long scroll of pages or one page at a time, with thumbnails, the
-outline, search, dark pages, and the page you left each file at. It is unreleased: Rivet Manager and
-rivetctl install its nightly edge builds on the Edge channel, which carry PDFium, or build it
-from source.
+Part of [Rivet Apps](../../README.md).
+
+> **Released.** Rivet Reader has stable releases; every version is on the
+> [releases page](https://rivetsoft.github.io/releases/?app=reader). Rivet Manager and rivetctl
+> install it, and its AppImage and archive carry PDFium, the PDF engine it uses.
+
+Every PDF and comic opens on the page you left it at. Read a long document as one scroll of
+pages or a comic a page at a time, find your way with thumbnails, the outline and search, and
+turn on dark pages for reading at night.
 
 ![Rivet Reader reading a field guide, with the page thumbnails beside it](../../docs/screenshots/rivet-reader-wide.png)
+
+<table>
+  <tr>
+    <td width="33%"><img width="100%" src="../../docs/screenshots/rivet-reader-find-wide.png" alt="Find lighting up every match, with the outline in the sidebar"></td>
+    <td width="33%"><img width="100%" src="../../docs/screenshots/rivet-reader-dark-wide.png" alt="Dark pages: a field guide's page on colors and wallpaper"></td>
+    <td width="33%"><img width="100%" src="../../docs/screenshots/rivet-reader-comic-wide.png" alt="A comic a page at a time, with its pages down the side"></td>
+  </tr>
+  <tr>
+    <td align="center">Find, with the outline</td>
+    <td align="center">Dark pages</td>
+    <td align="center">A comic, a page at a time</td>
+  </tr>
+</table>
+
+To build it from source:
 
 ```sh
 cargo build -p rivet-reader

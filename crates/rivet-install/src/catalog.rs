@@ -245,20 +245,16 @@ pub fn known() -> Vec<Entry> {
                 icons!("rivet-longshot", "rivet-longshot"),
             )
         },
-        Entry {
-            held: true,
-            edge_while_held: true,
-            ..entry(
-                "reader",
-                "Rivet Reader",
-                "rivet-reader",
-                "rivet-reader",
-                "rivet-reader-v",
-                "Read PDFs and comics, with thumbnails, the outline, search and dark pages.",
-                Kind::App,
-                icons!("rivet-reader", "rivet-reader"),
-            )
-        },
+        entry(
+            "reader",
+            "Rivet Reader",
+            "rivet-reader",
+            "rivet-reader",
+            "rivet-reader-v",
+            "Read PDFs and comics, with thumbnails, the outline, search and dark pages.",
+            Kind::App,
+            icons!("rivet-reader", "rivet-reader"),
+        ),
         // A login screen is installed for everyone, as root, and greetd's settings changed, so it
         // isn't an install like the others: its download's install.sh does it.
         Entry {

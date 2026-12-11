@@ -1,6 +1,6 @@
 [package]
 name = "rivet-reader"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Read PDFs and comics: continuous or page by page, with thumbnails, the outline, search and dark pages"
@@ -36,9 +36,7 @@ system-deps = ["xkbcommon", "pdfium"]
 screenshots = "app-screenshots"
 
 [package.metadata.rivet.release]
-channel = "alpha"
+channel = "stable"
 tag = "rivet-reader-v"
 dist = "rivet-reader"
-held = true
-edge-while-held = true
 bundle = ["pdfium"]

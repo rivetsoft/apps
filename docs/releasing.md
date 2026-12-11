@@ -23,7 +23,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, then how to install | the same |
 
-Notes, Edit, Terminal, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
+Notes, Edit, Terminal, Reader, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
 Manager badges "Alpha" and the website calls alpha: `STABLE` in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh) decides. [stability.md](stability.md) is
 the bar an app meets to become stable, and how to promote it.
@@ -36,6 +36,11 @@ changelog, licenses and an `install.sh`. **Rivet Manager installs from it**, so 
 - an asset named `<dist>-<version>-<arch>-linux.tar.gz` and the same name with `.sha256`;
 - an `install.sh` inside that puts the program in `~/.local/bin`;
 - the program answers `--version` with the release's version.
+
+Rivet Reader's archive also carries PDFium, the library it draws PDFs with, in
+`lib/rivet-reader/` with its licenses, and its AppImage carries it in `usr/lib/rivet-reader/`
+(`BUNDLE=pdfium`; `utilities/lib/pdfium.sh` fetches the pinned build). A build from source, by
+rivetctl or Rivet Manager, downloads the same build (`utilities/lib/install-app.sh`).
 
 Every name comes from the table in `utilities/lib/apps.sh`. Rivet Manager keeps the same names
 in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
@@ -191,8 +196,8 @@ edge build, though its number is lower.
 ## Holding an app back
 
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
-`app_select` (`utilities/lib/apps.sh`). Rivet Long Shot, Rivet Reader, Rivet Cinema and Rivet
-Mail are held this way.
+`app_select` (`utilities/lib/apps.sh`). Rivet Long Shot, Rivet Cinema and Rivet Mail are held
+this way.
 
 - `rivet release build longshot` and `rivet release bump longshot` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
@@ -207,8 +212,7 @@ Mail are held this way.
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
   `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
   it still gets no release, alpha or stable, and no place on the website. These are on edge
-  while held: Rivet Long Shot, Rivet Reader and Rivet Cinema. Rivet Reader's edge
-  build carries PDFium like a release would (`BUNDLE=pdfium`). Rivet Cinema's loads the
+  while held: Rivet Long Shot and Rivet Cinema. Rivet Cinema's edge build loads the
   system's libmpv when it starts (`mpv-libs` on Fedora, `libmpv2` on Debian and Ubuntu, `mpv`
   on Arch), which no build carries.
 

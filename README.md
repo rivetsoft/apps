@@ -79,6 +79,7 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-notes/data/rivet-notes.svg" width="64" alt=""> | Rivet&nbsp;Notes | Markdown notes in plain folders, with links, properties, daily notes and todos. | Stable | [README](apps/rivet-notes/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/notes/) |
 | <img src="apps/rivet-edit/data/rivet-edit.svg" width="64" alt=""> | Rivet&nbsp;Edit | A lightweight code editor for folders and files. | Stable | [README](apps/rivet-edit/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/edit/) |
 | <img src="apps/rivet-terminal/data/rivet-terminal.svg" width="64" alt=""> | Rivet&nbsp;Terminal | A terminal with tabs and split panes. | Stable | [README](apps/rivet-terminal/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/terminal/) |
+| <img src="apps/rivet-reader/data/rivet-reader.svg" width="64" alt=""> | Rivet&nbsp;Reader | A reader that opens every PDF and comic on the page you left it at. | Stable | [README](apps/rivet-reader/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/reader/) |
 | <img src="apps/rivet-ftp/data/rivet-ftp.svg" width="64" alt=""> | Rivet&nbsp;FTP | Dual-pane SFTP with a transfer queue. FTP and FTPS aren't built yet. | Alpha | [README](apps/rivet-ftp/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/ftp/) |
 | <img src="apps/rivet-snip/data/rivet-snip.svg" width="64" alt=""> | Rivet&nbsp;Snip | Clips and marks up screenshots. | Alpha | [README](apps/rivet-snip/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/snip/) |
 | <img src="apps/rivet-vice/data/rivet-vice.svg" width="64" alt=""> | Rivet&nbsp;Vice | An archive manager: look inside, take out all or some, make new ones. | Alpha | [README](apps/rivet-vice/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.github.io/vice/) |
@@ -91,13 +92,12 @@ Released, each with its own version and changelog:
 ### Not released yet
 
 These are on the main branch but have no release and no download. Build one from source to try
-it. Rivet Long Shot, Rivet Reader and Rivet Cinema also have nightly builds on Rivet
-Manager's Edge channel.
+it. Rivet Long Shot and Rivet Cinema also have nightly builds on Rivet Manager's Edge
+channel.
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
 | --- | --- | --- | --- |
 | <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="64" alt=""> | Rivet&nbsp;Long&nbsp;Shot | A picture viewer that steps through a folder in Rivet Files' order. | [README](apps/rivet-longshot/README.md) |
-| <img src="apps/rivet-reader/data/rivet-reader.svg" width="64" alt=""> | Rivet&nbsp;Reader | A reader for PDFs, comic books and pictures. | [README](apps/rivet-reader/README.md) |
 | <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="64" alt=""> | Rivet&nbsp;Cinema | A video and music player. | [README](apps/rivet-cinema/README.md) |
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | A mail client for Google, Microsoft and IMAP accounts. Early alpha. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | Bookmarks in groups, and a start page drawn from them for your browser. Early alpha. | [README](apps/rivet-bookmarks/README.md) |

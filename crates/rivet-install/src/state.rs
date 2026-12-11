@@ -275,7 +275,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let edge = ids(Channel::Edge);
-        let edge_while_held = ["longshot", "reader", "cinema"];
+        let edge_while_held = ["longshot", "cinema"];
         for id in edge_while_held {
             assert!(edge.contains(&id.to_string()), "{id} on edge");
             assert!(
@@ -293,7 +293,9 @@ mod tests {
                 .any(|i| ["mail"].contains(&i.as_str()))
         );        // Released now: on every channel.
         for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
-            assert!(ids(c).contains(&"rivetctl".to_string()), "rivetctl on {c:?}");
+            for id in ["rivetctl", "reader"] {
+                assert!(ids(c).contains(&id.to_string()), "{id} on {c:?}");
+            }
             // Installed for everyone by its own install.sh: never offered, held apps or not.
             assert!(!ids(c).contains(&"greeter".to_string()), "greeter on {c:?}");
         }
