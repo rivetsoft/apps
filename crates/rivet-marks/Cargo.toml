@@ -9,3 +9,5 @@ publish = false
 
 [dependencies]
 rivet-xdg = { path = "../rivet-xdg" }
+base64 = "0.22"
+sha2 = "0.11"

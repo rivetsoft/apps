@@ -1,0 +1,1 @@
+- The start page opens only web and mail links, even when an address hides a tab or control character, and its script runs only as written.

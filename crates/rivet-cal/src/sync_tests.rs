@@ -207,7 +207,7 @@ fn two_computers_changing_one_event_lose_nothing() {
 fn two_computers_changing_one_event_lose_nothing_on_a_real_server() {
     let url = std::env::var("RIVET_CAL_E2E_URL").unwrap();
     let var = |name: &str| std::env::var(name).unwrap_or_default();
-    let login = Login { user: var("RIVET_CAL_E2E_USER"), pass: var("RIVET_CAL_E2E_PASS"), token: var("RIVET_CAL_E2E_TOKEN") };
+    let login = Login { user: var("RIVET_CAL_E2E_USER"), pass: var("RIVET_CAL_E2E_PASS"), token: var("RIVET_CAL_E2E_TOKEN"), reach: None };
     let _ = request("MKCALENDAR", &url, &login, &[], None);
     two_computers_lose_nothing(&url, &login);
 }

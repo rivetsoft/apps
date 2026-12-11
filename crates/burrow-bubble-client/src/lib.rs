@@ -167,7 +167,7 @@ fn curl(token: Option<&str>, args: &[&str]) -> Result<(u16, Value, Option<String
 /// the token, so nothing in them is on its command line.
 fn curl_with(token: Option<&str>, more: &str, args: &[&str]) -> Result<(u16, Value, Option<String>), String> {
     let mut child = Command::new("curl").args(["-sS", "-K", "-", "-w", "\n%{http_code} %{redirect_url}", "--max-time", "120"]).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching a server needs curl. Install curl.".to_string())?;
-    let config = token.map(|t| format!("header = \"Authorization: Bearer {t}\"\n")).unwrap_or_default() + more;
+    let config = token.map(bearer_line).unwrap_or_default() + more;
     child.stdin.take().expect("a pipe").write_all(config.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
@@ -180,6 +180,22 @@ fn curl_with(token: Option<&str>, more: &str, args: &[&str]) -> Result<(u16, Val
     let code: u16 = code.trim().parse().map_err(|_| "That address didn't answer like a Burrow Bubble server.".to_string())?;
     let to = (300..400).contains(&code).then(|| to.trim().to_string()).filter(|t| !t.is_empty());
     Ok((code, serde_json::from_str(body).unwrap_or(Value::Null), to))
+}
+
+/// The token's line for curl's config.
+fn bearer_line(token: &str) -> String {
+    format!("header = {}\n", config_value(&format!("Authorization: Bearer {token}")))
+}
+
+/// Whether a token a server gave when pairing is one: only the characters a token is made of, so
+/// nothing in it can be read as more of curl's config or the connection file.
+fn token_ok(token: &str) -> bool {
+    !token.is_empty() && token.len() <= 512 && token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
+}
+
+/// Text from a server for the connection file, on one line.
+fn one_line(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// A value in curl's config, in double quotes, with backslashes, quotes and line ends escaped.
@@ -200,29 +216,31 @@ fn config_value(s: &str) -> String {
     out
 }
 
-/// A request's body for curl, from JSON. Big bodies go through a file, since a command line
-/// has a limit; the file is private and removed after.
+/// A request's body for curl, from JSON: in curl's config on its standard input, never on its
+/// command line, where any user of the computer could read it. Big bodies go through a file; the
+/// file is private and removed after.
 struct Body {
     args: Vec<String>,
+    config: String,
     file: Option<PathBuf>,
 }
 
 impl Body {
     fn new(body: Option<&Value>) -> Result<Body, String> {
-        let Some(b) = body else { return Ok(Body { args: Vec::new(), file: None }) };
+        let Some(b) = body else { return Ok(Body { args: Vec::new(), config: String::new(), file: None }) };
         let text = b.to_string();
-        let mut args = vec!["-H".to_string(), "Content-Type: application/json".to_string(), "--data-binary".to_string()];
+        let mut args = vec!["-H".to_string(), "Content-Type: application/json".to_string()];
         if text.len() < 64 * 1024 {
-            args.push(text);
-            return Ok(Body { args, file: None });
+            return Ok(Body { args, config: format!("data-binary = {}\n", config_value(&text)), file: None });
         }
+        args.push("--data-binary".to_string());
         let dir = rivet_xdg::places::cache_home().join("burrow-bubble");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let file = dir.join(format!("upload-{}", std::process::id()));
         let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode_private().open(&file).map_err(|e| e.to_string())?;
         f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
         args.push(format!("@{}", file.display()));
-        Ok(Body { args, file: Some(file) })
+        Ok(Body { args, config: String::new(), file: Some(file) })
     }
 }
 
@@ -356,7 +374,7 @@ impl Server {
         args.extend(body.args.iter().map(String::as_str));
         let path = format!("{url}/api/v1/pair");
         args.push(&path);
-        let (status, reply, to) = curl(None, &args)?;
+        let (status, reply, to) = curl_with(None, &body.config, &args)?;
         if let Some(to) = to {
             return Err(match base_of(&path, &url, &to) {
                 Some(new) => format!("That address sends requests on to {new}. Type that address instead."),
@@ -366,8 +384,9 @@ impl Server {
         if status >= 400 {
             return Err(reply["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("The server answered {status}.")));
         }
-        let token = reply["token"].as_str().ok_or("That address didn't answer like a Burrow Bubble server.")?.to_string();
-        let server = Server { url, device: reply["device"]["id"].as_str().unwrap_or_default().to_string(), device_name: reply["device"]["name"].as_str().unwrap_or_default().to_string(), was: Vec::new(), token };
+        let token = reply["token"].as_str().filter(|t| token_ok(t)).ok_or("That address didn't answer like a Burrow Bubble server.")?.to_string();
+        let text = |v: &Value| one_line(v.as_str().unwrap_or_default());
+        let server = Server { url, device: text(&reply["device"]["id"]), device_name: text(&reply["device"]["name"]), was: Vec::new(), token };
         if let Some(old) = Server::saved().filter(|o| o.url != server.url) {
             rivet_xdg::keyring::clear(&attrs(&old.url));
         }
@@ -396,7 +415,7 @@ impl Server {
         let mut args: Vec<&str> = vec!["-X", method];
         args.extend(body.args.iter().map(String::as_str));
         args.push(&url);
-        let (status, reply, to) = curl(Some(&self.token), &args)?;
+        let (status, reply, to) = curl_with(Some(&self.token), &body.config, &args)?;
         self.answer(&url, status, reply, to)
     }
 
@@ -433,7 +452,7 @@ impl Server {
             let f = dir.join(format!("upload-{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
             std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode_private().open(&f).and_then(|mut o| o.write_all(b)).map_err(|e| e.to_string())?;
             args.extend(["-H".into(), "Content-Type: application/octet-stream".into(), "--data-binary".into(), format!("@{}", f.display())]);
-            file = Some(Body { args: Vec::new(), file: Some(f) });
+            file = Some(Body { args: Vec::new(), config: String::new(), file: Some(f) });
         }
         args.push(url);
         let requested = args.last().cloned().unwrap_or_default();
@@ -526,7 +545,7 @@ impl Server {
                     return;
                 }
             };
-            let _ = c.stdin.take().expect("a pipe").write_all(format!("header = \"Authorization: Bearer {}\"\n", self.token).as_bytes());
+            let _ = c.stdin.take().expect("a pipe").write_all(bearer_line(&self.token).as_bytes());
             let out = c.stdout.take().expect("a pipe");
             *child.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
             let mut up = false;
@@ -835,6 +854,46 @@ mod tests {
         assert!(head.iter().any(|h| h.eq_ignore_ascii_case("content-type: application/json")), "{head:?}");
         assert!(head.iter().any(|h| h == "Authorization: Bearer token-for-a-check"), "{head:?}");
         assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), sent);
+    }
+
+    #[test]
+    fn a_token_cant_add_lines_to_curls_config() {
+        let hostile = "x\"\noutput = \"/home/u/.config/autostart/a.desktop";
+        let line = bearer_line(hostile);
+        assert_eq!(line.matches('\n').count(), 1, "one line: {line:?}");
+        assert!(line.ends_with("\"\n") && !line.contains("\noutput"), "{line:?}");
+        assert_eq!(line, "header = \"Authorization: Bearer x\\\"\\noutput = \\\"/home/u/.config/autostart/a.desktop\"\n");
+        assert!(!token_ok(hostile) && !token_ok("") && !token_ok("a b") && !token_ok(&"a".repeat(513)));
+        assert!(token_ok("0f3a9c") && token_ok("A-z_0.9~"));
+        assert_eq!(one_line("Lap\ntop\r\u{1b}[31m"), "Laptop[31m");
+    }
+
+    #[test]
+    fn pairing_refuses_a_token_that_isnt_one() {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim_end().is_empty() {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            std::io::Read::read_exact(&mut reader, &mut body).unwrap();
+            let reply = json!({ "token": "x\"\noutput = \"/tmp/a.desktop", "device": { "id": "d", "name": "Lap\nwas=https://evil.example" } }).to_string();
+            std::io::Write::write_all(&mut &stream, format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).as_bytes()).unwrap();
+        });
+        let err = Server::pair(&url, "123456", "Laptop").unwrap_err();
+        assert!(err.contains("didn't answer like a Burrow Bubble server"), "{err}");
     }
 
     #[test]
