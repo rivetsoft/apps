@@ -1,0 +1,2 @@
+- A PDF with no pages says so instead of closing Reader, and one whose page sizes can't be read opens with every page at Letter size.
+- Reading a long PDF zoomed in, or at Fit Width on a sharp screen, no longer eats more and more memory: the sharp copies of pages are let go once you've scrolled past them.
