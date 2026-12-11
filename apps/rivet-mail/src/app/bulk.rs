@@ -487,6 +487,19 @@ impl MailApp {
                 _ => {}
             }
         }
+        // A tab or pane the list moved on from: its conversation is changed where it was opened.
+        let away = self.selected.filter(|k| !self.many() && !self.in_list(*k)).and(self.home.clone());
+        if let Some((ai, folder, view)) = away {
+            let list = (self.acct, std::mem::replace(&mut self.folder, folder), self.view, self.combined.take(), self.searched.take());
+            (self.acct, self.view) = (ai, view);
+            self.act_on(change);
+            (self.acct, self.folder, self.view, self.combined, self.searched) = list;
+            return;
+        }
+        self.act_on(change);
+    }
+
+    fn act_on(&mut self, change: Change) {
         let convs: Vec<Conv> = self.targets().into_iter().cloned().collect();
         // In a combined view each account's conversations are changed in that account.
         let mut accts: Vec<usize> = convs.iter().map(|c| c.acct).collect();
@@ -1024,6 +1037,8 @@ impl MailApp {
         let mut chosen = None;
         let mut moving = false;
         let mut clear = false;
+        let split = self.split_picks();
+        let mut splitting = None;
         ui.add_space(ui.available_height() * 0.28);
         ui.vertical_centered(|ui| {
             ui.label(egui::RichText::new(title).font(ui_font(20.0)).color(v.strong_text_color()));
@@ -1048,6 +1063,11 @@ impl MailApp {
             if button(ui, if junk { "Not Junk" } else { "Junk" }, "!") {
                 chosen = Some(Change::Junk(!junk));
             }
+            if let Some(keys) = split.as_ref()
+                && button(ui, "Split", "")
+            {
+                splitting = Some(keys.clone());
+            }
             ui.add_space(10.0);
             if ui.link("Clear Selection").clicked() {
                 clear = true;
@@ -1058,6 +1078,9 @@ impl MailApp {
         }
         if clear {
             self.clear_picks();
+        }
+        if let Some(keys) = splitting {
+            self.split_convs(&keys);
         }
         if let Some(c) = chosen {
             self.act(c);

@@ -32,6 +32,11 @@ app_select() {
     # release-softcore.sh (no AppImage: the login screen starts it), with no edge build and no
     # Arch package yet.
     COMPOSITOR=
+    # SYSTEM=1: installed for everyone, as root, by the install.sh in its archive (Rivet Greeter:
+    # greetd runs it as its own user, which can't reach anyone's ~/.local/bin). Its release is the
+    # archive alone, with no AppImage and no edge build, and Rivet Manager and rivetctl don't
+    # install it.
+    SYSTEM=
     # Libraries the release carries beside the program (pdfium: utilities/lib/pdfium.sh).
     BUNDLE=
     # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
@@ -72,7 +77,7 @@ app_select() {
         cinema | rivet-cinema)
             APP_ID=cinema TITLE="Rivet Cinema" HOLD=1 EDGE_WHILE_HELD=1 ;;
         greeter | rivet-greeter)
-            APP_ID=greeter TITLE="Rivet Greeter" HOLD=1 ;;
+            APP_ID=greeter TITLE="Rivet Greeter" SYSTEM=1 ;;
         mail | rivet-mail)
             APP_ID=mail TITLE="Rivet Mail" HOLD=1 ;;
         contacts | rivet-contacts)
@@ -177,9 +182,10 @@ refuse_held() {
     fi
 }
 
-# Does the selected app get nightly edge builds? Not when it's held, unless EDGE_WHILE_HELD=1.
+# Does the selected app get nightly edge builds? Not when it's held, unless EDGE_WHILE_HELD=1,
+# and not Softcore or an app installed for everyone (SYSTEM=1).
 edge_ok() {
-    [ -z "$COMPOSITOR" ] && { [ -z "$HOLD" ] || [ -n "$EDGE_WHILE_HELD" ]; }
+    [ -z "$COMPOSITOR" ] && [ -z "$SYSTEM" ] && { [ -z "$HOLD" ] || [ -n "$EDGE_WHILE_HELD" ]; }
 }
 
 # The folders an app is built from: its own, every crate it uses all the way down, and the

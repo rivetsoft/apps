@@ -44,7 +44,7 @@ impl MailApp {
         self.query.clear();
         self.searched = None;
         self.clear_picks();
-        self.select(None);
+        self.list_moved();
         self.changed();
     }
 
@@ -151,9 +151,7 @@ impl MailApp {
         for (c, unread) in rows {
             let selected = self.combined == Some(c) && self.searched.is_none();
             let row = self.side_row(ui, c.icon(), c.label(), unread, selected);
-            if row.middle_clicked() {
-                self.combined_in_tab(c);
-            } else if row.clicked() {
+            if row.clicked() {
                 self.show_combined_view(c);
             }
         }
@@ -195,9 +193,7 @@ impl MailApp {
             let unread: usize = st.all.iter().map(|&i| counts[i]).sum();
             let selected = here.is_some_and(|h| st.all.contains(&h));
             let row = self.side_row(ui, role_icon(st.role), &shown, unread, selected);
-            if row.middle_clicked() {
-                self.folder_in_tab(ai, name);
-            } else if row.clicked() {
+            if row.clicked() {
                 self.open_folder(ai, name);
             }
             if st.role == Role::Inbox && sorting {
@@ -242,12 +238,6 @@ impl MailApp {
             let selected = node.index.is_some() && node.index == here;
             let row = Row::new(&node.label).lead(lead).detail(&detail).selected(selected);
             let resp = if parent { row.tree(depth, Some(&mut open)) } else { row.tree(depth, None) }.show(ui);
-            if resp.middle_clicked()
-                && let Some(i) = node.index
-            {
-                let name = self.caches[ai].folders[i].folder.name.clone();
-                self.folder_in_tab(ai, name);
-            }
             if resp.clicked() {
                 match node.index {
                     Some(i) => {
@@ -275,7 +265,7 @@ impl MailApp {
         self.view = View::Folder;
         self.query.clear();
         self.searched = None;
-        self.select(None);
+        self.list_moved();
     }
 }
 

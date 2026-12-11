@@ -4,6 +4,9 @@
 //!   or One at a Time. [`Layout::rects`] says where each pane goes, [`GAP`] apart.
 //! - **Moving between them:** [`step`] goes to the next pane or the one before, round the end;
 //!   [`swap_with`] says which pane the focused one trades places with.
+//! - **Sizing by hand:** [`across`] lays panes side by side by their shares of the width, and
+//!   [`dividers`] lets the gaps between them be dragged to change those shares (a double-click
+//!   evens them out).
 //! - **Look:** each pane is a card. With several, the focused one has a quiet accent edge and the
 //!   others are dimmed ([`edge`]); in Retro every card is outlined, the focused one in the accent.
 //!
@@ -137,6 +140,72 @@ pub fn swap_with(focus: usize, n: usize, by: i32) -> Option<usize> {
     (0..n as i32).contains(&to).then_some(to as usize)
 }
 
+/// Panes side by side in `area`, each as wide as its share of the room left after the gaps.
+pub fn across(area: Rect, shares: &[f32], gap: f32) -> Vec<Rect> {
+    let n = shares.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let room = (area.width() - gap * (n as f32 - 1.0)).max(0.0);
+    let total: f32 = shares.iter().sum::<f32>().max(f32::EPSILON);
+    let mut x = area.left();
+    shares
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let w = if i + 1 == n { area.right() - x } else { room * s / total };
+            let r = Rect::from_min_size(Pos2::new(x, area.top()), Vec2::new(w.max(0.0), area.height()));
+            x += w + gap;
+            r
+        })
+        .collect()
+}
+
+/// `n` even shares.
+pub fn even(n: usize) -> Vec<f32> {
+    vec![1.0 / n.max(1) as f32; n]
+}
+
+/// Move the edge between pane `at` and the next by `by` (a share of the width), keeping each
+/// of the two at least `least`.
+pub fn resize(shares: &mut [f32], at: usize, by: f32, least: f32) {
+    if at + 1 >= shares.len() {
+        return;
+    }
+    let (lo, hi) = (least - shares[at], shares[at + 1] - least);
+    if lo > hi {
+        return;
+    }
+    let by = by.clamp(lo, hi);
+    shares[at] += by;
+    shares[at + 1] -= by;
+}
+
+/// Panes side by side whose gaps drag to resize them: `shares` are evened out when they don't
+/// match `n`, follow a drag of a gap, and are evened again by double-clicking one. Returns where
+/// each pane goes. No pane gets narrower than `least` points.
+pub fn dividers(ui: &mut egui::Ui, id: egui::Id, area: Rect, n: usize, shares: &mut Vec<f32>, gap: f32, least: f32) -> Vec<Rect> {
+    if shares.len() != n {
+        *shares = even(n);
+    }
+    let room = (area.width() - gap * (n as f32 - 1.0)).max(1.0);
+    let rects = across(area, shares, gap);
+    for i in 0..n.saturating_sub(1) {
+        let r = Rect::from_x_y_ranges(rects[i].right()..=rects[i + 1].left(), area.y_range());
+        let resp = ui.interact(r, id.with(("divider", i)), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        if resp.double_clicked() {
+            *shares = even(n);
+        } else if resp.dragged() {
+            resize(shares, i, resp.drag_delta().x / room, (least / room).min(0.5 / n as f32));
+        }
+        if resp.hovered() || resp.dragged() {
+            let v = ui.visuals();
+            ui.painter().vline(r.center().x, area.y_range().shrink(area.height() * 0.3), Stroke::new(2.0, v.widgets.hovered.fg_stroke.color.gamma_multiply(0.5)));
+        }
+    }
+    across(area, shares, gap)
+}
+
 /// A pane's corner: Retro is hard-edged, so panes take the button's 4 px corner.
 pub fn radius(ctx: &egui::Context) -> u8 {
     if crate::style::retro(ctx) { r_button() } else { r_lg() }
@@ -183,6 +252,22 @@ mod tests {
         let r = Layout::Stacked.rects(area, 2, 0, GAP);
         assert!(r[0].unwrap().bottom() < r[1].unwrap().top());
         assert_eq!(Layout::One.next(), Layout::Tall);
+    }
+
+    #[test]
+    fn panes_side_by_side_follow_their_shares() {
+        let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(1008.0, 600.0));
+        let r = across(area, &even(2), GAP);
+        assert_eq!((r[0].width(), r[1].left(), r[1].right()), (500.0, 508.0, 1008.0));
+        let mut s = even(2);
+        resize(&mut s, 0, 0.2, 0.1);
+        let r = across(area, &s, GAP);
+        assert_eq!(r[0].width(), 700.0);
+        resize(&mut s, 0, 0.5, 0.1);
+        assert!((s[1] - 0.1).abs() < 1e-6, "{s:?}");
+        resize(&mut s, 1, 0.1, 0.1);
+        assert!((s.iter().sum::<f32>() - 1.0).abs() < 1e-6);
+        assert!(across(area, &[], GAP).is_empty());
     }
 
     #[test]

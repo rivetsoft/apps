@@ -189,7 +189,8 @@ impl MailApp {
         self.leave_composer(true);
         let fresh = kind == Writing::New && draft.body.is_empty();
         let chosen = self.accounts.iter().position(|a| a.id == self.s.from).filter(|_| fresh && draft.to.is_empty());
-        let acct = chosen.unwrap_or(self.acct).min(self.accounts.len().saturating_sub(1));
+        let open = if kind == Writing::New { self.acct } else { self.open_acct() };
+        let acct = chosen.unwrap_or(open).min(self.accounts.len().saturating_sub(1));
         if chosen.is_some() {
             draft.from = self.me(acct);
         }
@@ -286,7 +287,8 @@ impl MailApp {
         let mine: Vec<Addr> = self.accounts.iter().flat_map(|a| a.addresses()).collect();
         let own: Vec<String> = mine.iter().map(|a| a.email.clone()).collect();
         // From the address it came to, when that's one of this account's.
-        let me = compose::addressed_as(&m, &self.accounts.get(self.acct).map(|a| a.addresses()).unwrap_or_default()).cloned().unwrap_or_else(|| self.me(self.acct));
+        let ai = self.open_acct();
+        let me = compose::addressed_as(&m, &self.accounts.get(ai).map(|a| a.addresses()).unwrap_or_default()).cloned().unwrap_or_else(|| self.me(ai));
         let mut d = compose::reply(&m, &me, &own, all);
         if !self.s.quote {
             d.quote.clear();
@@ -297,7 +299,7 @@ impl MailApp {
     /// Forward a message of the open conversation (the newest when `mi` is none).
     pub(super) fn forward_msg(&mut self, mi: Option<usize>) {
         let Some(m) = self.open.as_ref().and_then(|o| mi.map_or(o.messages.last(), |i| o.messages.get(i))).map(|m| m.msg.clone()) else { return };
-        let d = compose::forward(&m, &self.me(self.acct));
+        let d = compose::forward(&m, &self.me(self.open_acct()));
         self.compose(d, Writing::Forward);
     }
 

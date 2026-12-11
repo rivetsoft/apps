@@ -1,9 +1,14 @@
 # <img src="data/rivet-greeter.svg" width="40" alt=""> Rivet Greeter
 
-A login screen for greetd that looks like Rivet Shell's lock screen, over the wallpaper and in
-the colors each person chose last. **Just started**: not released yet; build it from source.
+**Look good before you log in.** A login screen in the wallpaper and colors you chose last,
+with Rivet Shell's lock screen as its face.
 
-![Rivet Greeter: the time, the person who changed their wallpaper last, and the password field](../../docs/screenshots/rivet-greeter-wide.png)
+**Alpha.** Not there yet: a keyboard layout switch, sign-ins that ask for a second code after
+the password, accounts that aren't on this computer's own list, such as network logins, and
+installing it from Rivet Manager or rivetctl. For now it's `./install.sh` and one line in
+greetd's settings.
+
+![Rivet Greeter: the time, Sam Rivers and the password field over a blurred wallpaper](../../docs/screenshots/rivet-greeter-wide.png)
 
 - **The lock screen's face.** The same clock, picture, password field and power buttons as
   Rivet Shell's lock screen: both draw it from the `rivet-lockscreen` crate.
@@ -19,15 +24,24 @@ the colors each person chose last. **Just started**: not released yet; build it 
 
 ![A wrong password: the field turns red and says so](../../docs/screenshots/rivet-greeter-error-wide.png)
 
+![The Retro style: the clock as a tilted sticker over the same wallpaper](../../docs/screenshots/rivet-greeter-retro-wide.png)
+
 ## Setting it up
 
-You need greetd and a compositor to show the login screen in: cage, Sway or Softcore.
+You need greetd and a compositor to show the login screen in: cage, Sway or Softcore. Rivet
+Greeter is installed for everyone, so there's no AppImage. Download
+`rivet-greeter-VERSION-x86_64-linux.tar.gz` from its
+[release](https://github.com/rivetsoft/apps/releases), then:
 
 ```sh
-cargo build --release -p rivet-greeter
-sudo install target/release/rivet-greeter /usr/local/bin/
-sudo rivet-greeter --setup
+tar xzf rivet-greeter-*-x86_64-linux.tar.gz
+cd rivet-greeter-*-x86_64-linux
+./install.sh              # asks for your password
 ```
+
+It puts `rivet-greeter` in `/usr/local/bin` and runs `sudo rivet-greeter --setup`. From the
+source code, `apps/rivet-greeter/install.sh` builds it first. `./install.sh --uninstall` takes
+it away again, once greetd's settings no longer start it.
 
 `--setup` makes `/var/lib/rivet-greeter`, where each person's session leaves a copy of their
 wallpaper, look, name, picture and session (greetd runs the greeter as its own user, which can't

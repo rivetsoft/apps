@@ -134,7 +134,7 @@ let rects = tab.layout.rects(area, tab.panes.len(), tab.focus, panes::GAP);
 panes::edge(ui.painter(), rect, &v, accent, retro, i == tab.focus, tab.panes.len() > 1);
 ```
 
-**When:** Two or more of an app's places in one tab (Terminal's panes, Mail's splits). `Layout` arranges them (Tall, Fat, Grid, Side by Side, Stacked, One at a Time), `step` and `swap_with` move between them and reorder them, `edge` marks the focused one and dims the others, and `radius` is their corner. The app keeps the panes and draws what's in them. Files' split view takes its two halves from `Layout::SideBySide`.
+**When:** Two or more of an app's places in one tab (Terminal's panes, Mail's reading panes). `Layout` arranges them (Tall, Fat, Grid, Side by Side, Stacked, One at a Time), `step` and `swap_with` move between them and reorder them, `edge` marks the focused one and dims the others, and `radius` is their corner. The app keeps the panes and draws what's in them. Files' split view takes its two halves from `Layout::SideBySide`. Panes side by side that the person resizes (Mail's reading panes) use `dividers`, which keeps each pane's share of the width and lets the gaps between them be dragged; `across` places them by those shares.
 
 **Check:** None yet.
 
