@@ -1,0 +1,43 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild longshot from utilities/lib/arch.sh: change it there.
+pkgname=rivet-longshot
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Look through the pictures in a folder'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
+makedepends=('cargo')
+optdepends=('libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif')
+options=('!lto')
+_tag=rivet-longshot-v0.2.0
+_dir=apps-rivet-longshot-v0.2.0
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('649b9ccb28aac380defde0e6b662fbbf2680c555b6e3d4deb247a4d5068c0967')
+
+prepare() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-longshot
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-longshot" "$pkgdir/usr/bin/rivet-longshot"
+  install -Dm644 apps/rivet-longshot/data/rivet-longshot.desktop -t "$pkgdir/usr/share/applications"
+  icon=apps/rivet-longshot/data/rivet-longshot-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-longshot/data/rivet-longshot.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-longshot.svg"
+
+  install -Dm644 apps/rivet-longshot/README.md apps/rivet-longshot/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
