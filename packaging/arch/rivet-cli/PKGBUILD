@@ -1,0 +1,47 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild cli from utilities/lib/arch.sh: change it there.
+pkgname=rivet-cli
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='The rivet command: make, run, check, picture, bundle and release Rivet apps'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'git')
+makedepends=('cargo')
+optdepends=('rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases')
+conflicts=('rivet-files<0.14.0')
+options=('!lto')
+_tag=rivet-cli-v0.1.0
+_dir=apps-rivet-cli-v0.1.0
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('84b0126a521fc6e5e6aa0af79b20478f7e556904523885cf87997883c91ac7b5')
+
+prepare() {
+  cd "$_dir"
+  # The archive's files keep their commit times, and cargo tells this release's crates from
+  # another's built in a shared target folder (arch-repo) by those times alone: make them new.
+  find . -type f -exec touch {} +
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p rivet-cli
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet" "$pkgdir/usr/bin/rivet"
+  # A program for the terminal, so no launcher entry.
+  icon=apps/rivet-cli/data/rivet-cli-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-cli/data/rivet-cli.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-cli.svg"
+
+  install -Dm644 apps/rivet-cli/README.md apps/rivet-cli/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
