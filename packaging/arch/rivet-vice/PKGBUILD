@@ -3,7 +3,7 @@
 pkgname=rivet-vice
 pkgver=0.2.0
 pkgrel=1
-pkgdesc='Open, extract and make archives'
+pkgdesc='Open archives, extract from them and make new ones'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

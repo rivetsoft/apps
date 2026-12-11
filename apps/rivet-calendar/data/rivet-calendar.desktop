@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Calendar
 GenericName=Calendar
-Comment=Events in plain .ics folders, by day, week, month or as a list
+Comment=Your events by day, week or month, from plain folders or online accounts
 Exec=rivet-calendar %u
 Icon=rivet-calendar
 Terminal=false

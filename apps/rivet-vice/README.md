@@ -1,7 +1,10 @@
 # Rivet Vice
 
-An archive manager for the Rivet desktop: open an archive, see what is in it, take out all
-or some of it, and make new ones. **Alpha**: its releases are pre-releases
+<!-- copy:lead -->
+**Grab the one file you wanted. Leave the rest zipped.** Open an archive and walk through it folder by folder. Take out all of it or only what you picked, and make new ones: zip, tar and 7z.
+<!-- /copy:lead -->
+
+**Alpha**: its releases are pre-releases
 ([every version](https://rivetsoft.github.io/releases/?app=vice)).
 
 ![Rivet Vice inside a trip archive, with folders of photos, maps and notes](../../docs/screenshots/rivet-vice-wide.png)

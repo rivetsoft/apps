@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use apps::{Done, World};
 
-const HELP: &str = "rivetctl: Rivet Manager for the terminal. Install, update and build the Rivet apps
+const HELP: &str = "rivetctl: install, update and build the Rivet apps from the terminal
 
 Usage:
   rivetctl                          The apps in a full-screen list, to install, update, remove

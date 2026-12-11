@@ -21,7 +21,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
-const HELP: &str = "Rivet Recap: record meetings on this computer, with notes as they happen
+const HELP: &str = "Rivet Recap: record meetings on this computer and keep notes as they happen
 
 Usage:
   rivet-recap                  Open the window (and start the tray if it isn't running)

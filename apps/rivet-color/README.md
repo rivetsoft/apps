@@ -1,7 +1,8 @@
 # Rivet Color
 
-Pick a color from anywhere on the screen, copy it in the format you need, see the colors that
-go with it, and keep colors in palettes.
+<!-- copy:lead -->
+**Grab that hue.** Pick a color from anywhere on the screen with a loupe and it's copied, in hex, RGB, HSL or OKLCH. Then see its shades, what goes with it and how readable it is, and keep it in a palette.
+<!-- /copy:lead -->
 
 ![Rivet Color with a picked color, its shades and harmonies](../../docs/screenshots/rivet-color-wide.png)
 

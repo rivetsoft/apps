@@ -3,7 +3,7 @@ name = "rivet-color"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Pick colors from the screen, keep them in palettes, and find the colors that go with them"
+description = "Pick colors from the screen and keep them in palettes"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -40,6 +40,14 @@ kind = "gui"
 aliases = ["rivet-color"]
 system-deps = ["xkbcommon"]
 screenshots = "app-screenshots"
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Grab that hue."
+line = "Pick a color from anywhere on the screen with a loupe and it's copied, in hex, RGB, HSL or OKLCH. Then see its shades, what goes with it and how readable it is, and keep it in a palette."
+short = "Pick colors from the screen and keep them in palettes"
+promo = "Grab that hue"
 
 [package.metadata.rivet.release]
 channel = "alpha"

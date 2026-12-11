@@ -7,8 +7,12 @@ Part of [Rivet Apps](../../README.md).
 > **Released.** Rivet Edit has stable releases; every version is on the
 > [releases page](https://rivetsoft.github.io/releases/?app=edit).
 
-A lightweight code editor built on the same parts as the other Rivet apps: your desktop's colors,
-fonts and icons, the same menus, Preferences and quick panel.
+<!-- copy:lead -->
+**A dope code editor.** Open a folder or one file and start typing: VS Code's keys or Vim's, syntax colors, suggestions as you type, go to definition and a Git tab.
+<!-- /copy:lead -->
+
+It's made of the same parts as the other Rivet apps: your desktop's colors, fonts and icons, the
+same menus, Preferences and quick panel.
 
 ![Rivet Edit with a Rust project open](../../docs/screenshots/edit-editor-wide.png)
 

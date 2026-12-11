@@ -3,7 +3,7 @@ name = "rivet-manager"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Install and update the Rivet apps from their GitHub releases, with a tray icon that checks for new ones"
+description = "Install and update the Rivet apps, with a tray icon for what's new"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -37,6 +37,14 @@ launcher = true
 kind = "gui"
 aliases = ["rivet-manager", "welcome", "rivet-welcome"]
 system-deps = ["xkbcommon"]
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Easy app management… with an app!"
+line = "Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed."
+short = "Install and update the Rivet apps, with a tray icon for what's new"
+promo = "Easy app management… with an app!"
 
 [package.metadata.rivet.release]
 channel = "alpha"

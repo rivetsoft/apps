@@ -22,7 +22,7 @@ mod workspace;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Edit: a lightweight code editor
+const HELP: &str = "Rivet Edit: a code editor with a file tree, quick open and syntax colors
 
 Usage:
   rivet-edit [FOLDER] [FILE...]     Open the window: FOLDER as the workspace, FILEs in tabs

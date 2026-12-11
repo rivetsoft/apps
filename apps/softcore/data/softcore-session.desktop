@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Softcore
-Comment=The scrolling-tiling compositor for the Rivet desktop
+Comment=A scrolling compositor: windows in columns on a strip you scroll through
 Exec=/usr/local/bin/softcore-session
 TryExec=/usr/local/bin/softcore-session
 Type=Application

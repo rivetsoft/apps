@@ -3,7 +3,7 @@ name = "rivet-ftp"
 version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
-description = "A dual-pane file-transfer client (SFTP, FTP, FTPS) for Linux, built on Rivet's core"
+description = "Copy files to and from servers over SFTP, side by side"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -35,6 +35,14 @@ kind = "gui"
 aliases = ["rivet-ftp"]
 system-deps = ["xkbcommon"]
 screenshots = "ftp-screenshots"
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Move them files across the web."
+line = "This computer on one side, the server on the other, and a transfer queue underneath. SFTP today; FTP and FTPS aren't built yet."
+short = "Copy files to and from servers over SFTP, side by side"
+promo = "Move them files across the web"
 
 [package.metadata.rivet.release]
 channel = "alpha"

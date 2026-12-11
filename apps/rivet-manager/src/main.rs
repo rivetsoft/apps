@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const HELP: &str = "Rivet Manager: install and update the Rivet apps
+const HELP: &str = "Rivet Manager: install and update the Rivet apps, with a tray icon for what's new
 
 Usage:
   rivet-manager                     Open the window (and the tray, when it's on)

@@ -46,6 +46,14 @@ aliases = ["rivet-files"]
 system-deps = ["xkbcommon"]
 screenshots = "screenshots"
 
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "The file manager your friends will want."
+line = "Find any folder in a few keystrokes, preview files without opening them, and undo almost anything."
+short = "The file manager your friends will want"
+promo = "Peek at them files"
+
 [package.metadata.rivet.release]
 channel = "stable"
 tag = "v"

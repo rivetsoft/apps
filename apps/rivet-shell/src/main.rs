@@ -63,7 +63,7 @@ mod weather_ui;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Shell: a panel, dock, desktop widgets and wallpaper for Wayland
+const HELP: &str = "Rivet Shell: a panel, dock, launcher, widgets and wallpaper for Wayland desktops
 
 Usage:
   rivet-shell                       Start the shell in this Wayland session

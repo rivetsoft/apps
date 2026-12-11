@@ -1,8 +1,8 @@
 # Rivet Bookmarks
 
-Your bookmarks in groups, kept in a plain file, and a start page drawn from them for your
-browser's home page. The start page has a search box over your links, in your desktop's colors
-and over your wallpaper, and it changes as soon as they do.
+<!-- copy:lead -->
+**Finally use the bookmarks you saved.** Your bookmarks in groups, and a start page made from them for your browser's home page, in your desktop's colors, with a search box over your links. Imports the bookmarks file any browser exports.
+<!-- /copy:lead -->
 
 **Early alpha**, held back from release: build it from source. Not there yet: syncing between
 computers and a browser extension.

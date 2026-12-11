@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use chrono::NaiveDate;
 
-const HELP: &str = "Rivet Calendar: events kept in plain .ics folders
+const HELP: &str = "Rivet Calendar: your events by day, week or month, from plain folders or online accounts
 
 Usage:
   rivet-calendar                    Open the window on today

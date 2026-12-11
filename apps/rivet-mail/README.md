@@ -1,7 +1,8 @@
 # Rivet Mail
 
-A mail client for Google, Microsoft and any IMAP and SMTP account. Mail is read as
-conversations and kept on this computer, so the window opens at once and reads offline.
+<!-- copy:lead -->
+**Your unread mail, now available offline.** Google, Microsoft and IMAP accounts as conversations, kept on this computer so they read with no connection. Pictures from the internet wait until you ask, trackers are dropped, and newsletters get a view of their own.
+<!-- /copy:lead -->
 
 **Early alpha**, held back from release: build it from source. Not there yet: saving drafts, rich
 text in the composer, accepting invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.

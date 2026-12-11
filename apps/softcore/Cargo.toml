@@ -3,7 +3,7 @@ name = "softcore"
 version = "0.2.2"
 edition = "2024"
 rust-version = "1.88"
-description = "Softcore, the scrolling-tiling Wayland compositor for the Rivet desktop"
+description = "A scrolling compositor: windows in columns on a strip you scroll through"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -56,6 +56,14 @@ desktop = "softcore-session.desktop"
 launcher = false
 kind = "compositor"
 system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Open way too many windows. Keep scrolling."
+line = "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows and an overview."
+short = "A scrolling compositor: windows in columns on a strip you scroll through"
+promo = "A scrolling Wayland compositor"
 
 [package.metadata.rivet.release]
 channel = "alpha"

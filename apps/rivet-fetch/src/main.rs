@@ -8,7 +8,7 @@ mod outputs;
 
 use info::Fact;
 
-const HELP: &str = "rivetfetch: this computer at a glance, beside Rivet.
+const HELP: &str = "rivetfetch: this computer at a glance in the terminal, beside Rivet the mascot
 
 Usage: rivetfetch [OPTIONS]
 

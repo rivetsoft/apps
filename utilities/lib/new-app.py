@@ -147,6 +147,12 @@ def create(args):
         cg = cg.replace(anchor, line + anchor, 1)
         write(CARGO, cg)
 
+    # Its summaries, catalog line and --help banner, from the copy block (rivet copy).
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rivet_copy
+
+    rivet_copy.main(["sync", name])
+
     print(f"Made {title} in apps/{n['program']}:")
     for f in made:
         print("  " + f)
@@ -181,6 +187,11 @@ def remove(args):
     dest = os.path.join(ROOT, "apps", program)
     if os.path.isdir(dest):
         shutil.rmtree(dest)
+    # The site's export, without it.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rivet_copy
+
+    rivet_copy.sync_or_check(rivet_copy.Source(), True, set())
     print(f"Removed apps/{program} and its lines in apps.sh, catalog.rs, known.rs, AGENTS.md and Cargo.toml.")
 
 

@@ -26,6 +26,9 @@ The rules, and the fix each one asks for:
               tools = true that serves none. Declare the tools with rivet_tools (docs/app-tools.md).
   copy        Words against the rivet-copy skill: an exclamation mark; simply, just, easily,
               please or we; Title Case on a label, checkbox, hint or tooltip (those are sentence case).
+  check-copy  The public words, from rivet check-copy (utilities/lib/rivet_copy.py): summaries,
+              README leads and listings that drift from [package.metadata.rivet.copy], and words
+              that break its rules. Run rivet copy sync, or change the copy block.
   long        A hint, tooltip, label or page subtitle over its length budget, or more than one
               sentence ("no big descriptors"). Keep one short sentence; the rest goes in
               docs/guide-backlog.md.
@@ -371,6 +374,14 @@ def main():
             print(f"    {r}: {FIX[r]}")
         if not report_only:
             failed.append(d)
+    # The public words (rivet check-copy): every app's, the report-only ones too.
+    import rivet_copy
+
+    rivet_copy.ROOT = ROOT
+    words = rivet_copy.check(None if args == ["all"] else dirs)
+    print(f"public words: {'clean' if not words else f'{len(words)} findings'}")
+    if rivet_copy.report(words, "check-app"):
+        failed.append("their public words (check-copy)")
     if failed:
         print(f"\ncheck-app: {', '.join(failed)} drift from the shared crates or Rivet's words; fix the findings above.", file=sys.stderr)
         return 1

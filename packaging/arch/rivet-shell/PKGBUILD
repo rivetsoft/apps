@@ -3,7 +3,7 @@
 pkgname=rivet-shell
 pkgver=0.2.0
 pkgrel=1
-pkgdesc='A desktop shell for Wayland compositors with layer-shell, such as niri, Hyprland and Sway'
+pkgdesc='A panel, dock, launcher, widgets and wallpaper for Wayland desktops'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

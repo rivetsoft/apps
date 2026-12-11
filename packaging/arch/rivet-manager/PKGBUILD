@@ -3,7 +3,7 @@
 pkgname=rivet-manager
 pkgver=0.5.0
 pkgrel=1
-pkgdesc='Install and update the Rivet apps from their GitHub releases'
+pkgdesc="Install and update the Rivet apps, with a tray icon for what's new"
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

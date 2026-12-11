@@ -50,7 +50,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Install the build tools
-        run: pacman -Syu --noconfirm --needed git rust github-cli
+        run: pacman -Syu --noconfirm --needed git rust github-cli python
 
       - uses: actions/checkout@v4
         with:

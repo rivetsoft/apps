@@ -1,6 +1,8 @@
 # {{title}}
 
-{{line}}
+<!-- copy:lead -->
+**{{line}}**
+<!-- /copy:lead -->
 
 Early alpha: not released yet, built from source.
 

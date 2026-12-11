@@ -13,7 +13,7 @@ use std::process::ExitCode;
 /// Crash reports, kept on this computer and shown once on the next start.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Reader", id: "reader", state: "rivet-reader", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
-const HELP: &str = "Rivet Reader: read PDFs and comics
+const HELP: &str = "Rivet Reader: read PDFs and comic books, scrolling or a page at a time
 
 Usage:
   rivet-reader                    Open with no document: open one, or drop one in

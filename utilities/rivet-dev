@@ -101,7 +101,13 @@ Making an app
                                    own colors, radii or fonts, Preferences or menus not from
                                    the crates, a missing screenshot hook, changelog or
                                    launcher entry, words against rivet-copy. Fails for apps
-                                   not on its report-only list, or with --strict
+                                   not on its report-only list, or with --strict, and runs
+                                   check-copy on the apps it checks
+  copy sync                        Write every summary, lead and listing from the apps' copy
+                                   blocks ([package.metadata.rivet.copy]; docs/copy.md)
+  copy show [APP] | get APP FIELD  The copy, as the site's export has it, or one field
+  check-copy [APP…]                Fail when a summary, README lead, listing or the export
+                                   drifts from its copy block, or the words break a rule
 
 Docs and checks
   screenshots                      Regenerate Rivet Files' screenshots (sample home folder)
@@ -135,9 +141,9 @@ EOF
 cmd=${1:-help}
 [ $# -gt 0 ] && shift
 # An app name after the command (bump notes, release ftp --publish, install notes). new,
-# check-app and app-shot take their app names as arguments themselves.
+# check-app, check-copy, copy and app-shot take their app names as arguments themselves.
 . "$LIB/apps.sh"
-case "$cmd" in new|check-app|app-shot) keep_app=1 ;; *) keep_app= ;; esac
+case "$cmd" in new|check-app|check-copy|copy|app-shot) keep_app=1 ;; *) keep_app= ;; esac
 if [ $# -gt 0 ] && [ -z "$keep_app" ] && is_app "$1"; then
     app_select "$1"
     RIVET_APP=$APP_ID
@@ -183,6 +189,8 @@ case "$cmd" in
     doc-pictures)  exec sh "$LIB/doc-pictures.sh" "$@" ;;
     new)           exec python3 "$LIB/new-app.py" "$@" ;;
     check-app)     exec python3 "$LIB/check-app.py" "$@" ;;
+    copy)          exec python3 "$LIB/rivet_copy.py" "$@" ;;
+    check-copy)    exec python3 "$LIB/rivet_copy.py" check "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
     rivetctl-e2e)  exec sh "$LIB/rivetctl-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;

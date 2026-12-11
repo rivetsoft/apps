@@ -42,9 +42,25 @@ pub struct Meta {
     /// The workspace command that makes its README pictures again, when one does.
     pub screenshots: Option<String>,
     pub release: Release,
+    /// Its public words, which `rivet copy sync` writes everywhere else (docs/copy.md).
+    pub copy: Option<Words>,
     /// README pictures `rivet shot APP` draws with its sample data.
     #[serde(default)]
     pub scene: Vec<Scene>,
+}
+
+/// `[package.metadata.rivet.copy]`: the headline, the plain line under it, the short summary
+/// every package list shows, and the promo's caption. utilities/lib/rivet_copy.py writes them out.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Words {
+    pub headline: String,
+    pub line: String,
+    pub short: String,
+    pub promo: Option<String>,
+    /// Aaron hasn't picked its headline yet: check-copy lists its findings and doesn't fail.
+    #[serde(default)]
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -380,6 +396,9 @@ pub struct Config {
     /// Internal release targets, in the order they happen.
     #[serde(default)]
     pub target: Vec<Target>,
+    /// The home page's words and the rules for everyone's, which utilities/lib/rivet_copy.py reads.
+    #[serde(default)]
+    pub copy: Option<toml::Table>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

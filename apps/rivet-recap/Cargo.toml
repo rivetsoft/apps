@@ -3,7 +3,7 @@ name = "rivet-recap"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Records meetings on this computer, the microphone and the call as two tracks, with notes typed as it records"
+description = "Record meetings on this computer and keep notes as they happen"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -44,6 +44,13 @@ kind = "gui"
 aliases = ["rivet-recap"]
 system-deps = ["xkbcommon", "pipewire"]
 screenshots = "app-screenshots"
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Record the meeting. Pretend you were listening."
+line = "Records your microphone and what the computer plays as two tracks, with notes you type as it goes. It never joins the call, and transcripts are made on this computer unless you choose a service."
+short = "Record meetings on this computer and keep notes as they happen"
 
 [package.metadata.rivet.release]
 channel = "alpha"
