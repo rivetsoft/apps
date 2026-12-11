@@ -65,6 +65,35 @@ p ''
 exec sleep 600
 EOF
 PATH="$BIN:$PATH" REPO="$(pwd)" RIVET_SHOT_SIZE=1280x800 RIVET_SHOT_AFTER=300 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-cli-wide.png" -e bash "$T/cli.sh"
+# Rivet Terminal showing a picture with kitty's graphics protocol, as kitten icat does, under a
+# made-up prompt. The picture is utilities/lib/terminal-picture.svg.
+rsvg-convert utilities/lib/terminal-picture.svg -o "$T/hills.png"
+cat > "$T/kitty.sh" <<'EOF'
+#!/bin/bash
+# Waits for the window to give the terminal its size, which the picture is fitted to.
+sleep 0.5
+e=$(printf '\033')
+p() { printf '%s[1;32mrivet%s[0m@%s[1;34mdemo%s[0m %s[36m~/Pictures%s[0m %s[1;35m>%s[0m %s' "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$1"; }
+icat() {
+    data=$(base64 -w0 "$1")
+    first=1
+    while [ -n "$data" ]; do
+        chunk=${data:0:4096}; data=${data:4096}
+        more=0; [ -n "$data" ] && more=1
+        if [ $first = 1 ]; then printf '\033_Ga=T,f=100,c=%s,m=%s;%s\033\\' "$2" "$more" "$chunk"; first=0
+        else printf '\033_Gm=%s;%s\033\\' "$more" "$chunk"; fi
+    done
+    echo
+}
+printf '\033]0;Pictures\007'
+p 'ls'; echo
+printf 'harbor-at-dusk.png  hills.png  beach.jpg\n'
+p 'kitten icat hills.png'; echo
+icat "$PIC" 64
+p ''
+exec sleep 600
+EOF
+PIC="$T/hills.png" RIVET_SHOT_SIZE=1280x800 RIVET_SHOT_AFTER=400 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-terminal-images-wide.png" -e bash "$T/kitty.sh"
 # Rivet Terminal with three panes of its own demo session (a sample project, a made-up prompt).
 RIVET_TERM_SPLIT=3 "$BIN/rivet-terminal" --screenshot "$OUT/rivet-terminal-wide.png"
 
