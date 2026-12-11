@@ -1,6 +1,6 @@
 //! The start page: the bookmarks as one page, with a search box over the link cards, in Rivet's
 //! look. Rivet Bookmarks serves it on this computer, in the desktop's colors and over its
-//! wallpaper; Rivet Cloud serves it to any browser at /start, in Rivet's own colors. The page asks
+//! wallpaper; Burrow Bubble serves it to any browser at /start, in Rivet's own colors. The page asks
 //! its server now and then whether anything changed, and draws itself again when something did.
 
 use crate::{Book, Link};

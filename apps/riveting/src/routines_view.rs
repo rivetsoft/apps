@@ -1,10 +1,10 @@
 //! Routines in the window: the Routines view (every Rivet's routines and their runs, and the
-//! webhooks while the Rivets are on Rivet Cloud), the editor with its schedule picker, the cards
+//! webhooks while the Rivets are on Burrow Bubble), the editor with its schedule picker, the cards
 //! of routines a Rivet suggests, and running the routines that are due while Riveting is open.
 //!
 //! Whoever runs the Rivets runs their routines. While they run here, the window keeps the
 //! routines in its data folder and starts each when it is due; one missed while the computer was
-//! off or Riveting was closed runs once when it opens. While they run on Rivet Cloud, the server
+//! off or Riveting was closed runs once when it opens. While they run on Burrow Bubble, the server
 //! runs them, and the window shows its list and sends changes there, so nothing runs twice.
 //! There, a routine can also start when something happens in an app (an app event), when the
 //! server's owner turned app events on; see [crate::app_events].
@@ -358,7 +358,7 @@ enum Act {
 }
 
 impl App {
-    /// The routines the Rivets run here: false while they run on Rivet Cloud.
+    /// The routines the Rivets run here: false while they run on Burrow Bubble.
     pub(crate) fn routines_here(&self) -> bool {
         !self.settings.on_cloud
     }
@@ -455,7 +455,7 @@ impl App {
     /// A change sent to the server; the list is read again when it says so.
     fn routine_call(&mut self, method: &'static str, path: String, body: Option<Value>) {
         if self.cloud.online != Some(true) {
-            self.note = Some("Rivet Cloud can't be reached, so the routine wasn't changed. Try again when it's back.".into());
+            self.note = Some("Burrow Bubble can't be reached, so the routine wasn't changed. Try again when it's back.".into());
             return;
         }
         self.cloud.call(&self.ctx, method, path, body);
@@ -465,7 +465,7 @@ impl App {
     pub(crate) fn routines_done(&mut self, done: Done) {
         match done {
             Done::Routines(Ok(v)) => self.routines.take_server(&v),
-            Done::Routines(Err(e)) => self.note = Some(format!("The routines on Rivet Cloud couldn't be read. {e}")),
+            Done::Routines(Err(e)) => self.note = Some(format!("The routines on Burrow Bubble couldn't be read. {e}")),
             Done::RoutineSaved(result) => match result {
                 Ok(_) => {
                     self.routines.editor = None;
@@ -736,7 +736,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Routines").font(rivet_look::fonts::ui_font(20.0)).color(v.strong_text_color()));
-                let sub = if self.settings.on_cloud { "Your Rivets run these on Rivet Cloud, whether or not this computer is on." } else { "Your Rivets run these while Riveting is open. A missed run runs once when it opens." };
+                let sub = if self.settings.on_cloud { "Your Rivets run these on Burrow Bubble, whether or not this computer is on." } else { "Your Rivets run these while Riveting is open. A missed run runs once when it opens." };
                 ui.label(RichText::new(sub).size(13.0).color(weak));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1000,9 +1000,9 @@ impl App {
         });
         if !self.settings.on_cloud {
             let text = if self.cloud.server.is_some() {
-                "Webhooks run on Rivet Cloud, which has an address other services can reach. Move your Rivets there in Preferences, under Rivet Cloud."
+                "Webhooks run on Burrow Bubble, which has an address other services can reach. Move your Rivets there in Preferences, under Burrow Bubble."
             } else {
-                "Webhooks need Rivet Cloud, which has an address other services can reach. Pair a server in Preferences, under Rivet Cloud."
+                "Webhooks need Burrow Bubble, which has an address other services can reach. Pair a server in Preferences, under Burrow Bubble."
             };
             ui.add(egui::Label::new(RichText::new(text).color(weak)).wrap());
             return;

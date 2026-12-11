@@ -66,8 +66,8 @@ fn path() -> PathBuf {
 
 /// The settings that follow the person to other computers when settings sync is on. Recent
 /// folders and files stay on each computer.
-pub fn portable() -> rivet_cloud_client::settings::Portable {
-    rivet_cloud_client::settings::Portable {
+pub fn portable() -> burrow_bubble_client::settings::Portable {
+    burrow_bubble_client::settings::Portable {
         app: PROGRAM,
         file: path(),
         keys: &[

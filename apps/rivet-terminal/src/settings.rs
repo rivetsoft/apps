@@ -49,8 +49,8 @@ fn path() -> PathBuf {
 
 /// The settings that follow the person to other computers when settings sync is on. The shell
 /// to run stays on each computer.
-pub fn portable() -> rivet_cloud_client::settings::Portable {
-    rivet_cloud_client::settings::Portable {
+pub fn portable() -> burrow_bubble_client::settings::Portable {
+    burrow_bubble_client::settings::Portable {
         app: PROGRAM,
         file: path(),
         keys: &["theme", "accent", "follow_desktop_colors", "style", "text_size", "builtin_icons", "show_menubar", "font", "font_size", "scheme", "cursor", "bold_is_bright", "padding", "scrollback", "copy_on_select", "visual_bell", "confirm_close"],

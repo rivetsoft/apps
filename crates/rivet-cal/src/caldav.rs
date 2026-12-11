@@ -20,8 +20,8 @@
 //! (`rivet_accounts::signins`), which Mail can use too; one signed in to before keeps its token
 //! where it was (`service=rivet-calendar account=ID kind=token`) and goes on working.
 //!
-//! A Rivet Cloud account is CalDAV at the server's `/dav`, signed in to with this computer's
-//! pairing with that server (`rivet-cloud-client`), so it has no password of its own.
+//! A Burrow Bubble account is CalDAV at the server's `/dav`, signed in to with this computer's
+//! pairing with that server (`burrow-bubble-client`), so it has no password of its own.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -46,7 +46,7 @@ pub struct Account {
     /// The client ID it signs in with when it's someone's own (its secret is in the keyring);
     /// empty for Rivet's.
     pub client: String,
-    /// Rivet Cloud: signs in as this computer's pairing with the server instead of a password.
+    /// Burrow Bubble: signs in as this computer's pairing with the server instead of a password.
     pub cloud: bool,
 }
 
@@ -69,7 +69,7 @@ fn parse_accounts(text: &str) -> Vec<Account> {
                 "url" => a.url = v.trim().to_string(),
                 "user" => a.user = v.trim().to_string(),
                 "name" => a.name = v.trim().to_string(),
-                "kind" if v.trim() == "rivet-cloud" => a.cloud = true,
+                "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
                 _ => {}
@@ -84,7 +84,7 @@ fn accounts_text(list: &[Account]) -> String {
         .map(|a| {
             let kind = match a.provider {
                 Some(p) => format!("kind={}\n", p.key()),
-                None if a.cloud => "kind=rivet-cloud\n".into(),
+                None if a.cloud => "kind=burrow-bubble\n".into(),
                 None => String::new(),
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
@@ -139,7 +139,7 @@ pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::
 /// How an account's requests sign in: its password, or a current token.
 pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
-        let server = rivet_cloud_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or(CLOUD_UNPAIRED)?;
+        let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or(CLOUD_UNPAIRED)?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
     }
     let Some(p) = a.provider else {
@@ -158,7 +158,7 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
     Ok(Login { token, ..Default::default() })
 }
 
-const CLOUD_UNPAIRED: &str = "This computer isn't paired with that Rivet Cloud server any more. Pair it again to sync.";
+const CLOUD_UNPAIRED: &str = "This computer isn't paired with that Burrow Bubble server any more. Pair it again to sync.";
 const CLOUD_REFUSED: &str = "The server didn't take this computer's pairing. Pair it again to sync.";
 
 /// `href` (a path on the server, or a whole address) made whole against `base`.
@@ -200,7 +200,7 @@ pub struct Remote {
     pub color: Option<[u8; 3]>,
     /// Shared with the account to see but not change.
     pub read_only: bool,
-    /// Whether AI can read it, as a Rivet Cloud server says; None from other servers.
+    /// Whether AI can read it, as a Burrow Bubble server says; None from other servers.
     pub ai: Option<bool>,
 }
 
@@ -269,7 +269,7 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<Remote>, String> {
     Ok(out)
 }
 
-/// Whether AI can read a collection, as a Rivet Cloud server answers a PROPFIND; None from a
+/// Whether AI can read a collection, as a Burrow Bubble server answers a PROPFIND; None from a
 /// server that doesn't say.
 fn ai_access(r: &Node) -> Option<bool> {
     match r.text_of("ai-access")?.trim() {
@@ -370,9 +370,9 @@ fn local_name(href: &str) -> String {
     if safe.to_ascii_lowercase().ends_with(".ics") { safe } else { format!("{safe}.ics") }
 }
 
-/// A Rivet Cloud calendar's link on one of its server's old addresses, moved to the new one:
+/// A Burrow Bubble calendar's link on one of its server's old addresses, moved to the new one:
 /// the calendar and each event's address. Whether anything moved.
-fn rebase_link(l: &mut Link, server: &rivet_cloud_client::Server) -> bool {
+fn rebase_link(l: &mut Link, server: &burrow_bubble_client::Server) -> bool {
     let Some(url) = server.rebase(&l.url) else { return false };
     l.url = url;
     for (href, _, _) in l.items.values_mut() {
@@ -383,10 +383,10 @@ fn rebase_link(l: &mut Link, server: &rivet_cloud_client::Server) -> bool {
     true
 }
 
-/// A Rivet Cloud calendar whose server moved takes the new address, its account too, so it
+/// A Burrow Bubble calendar whose server moved takes the new address, its account too, so it
 /// syncs on with nothing sent again.
 fn follow_move(dir: &Path, l: &mut Link) -> Result<(), String> {
-    let Some(server) = rivet_cloud_client::Server::saved() else { return Ok(()) };
+    let Some(server) = burrow_bubble_client::Server::saved() else { return Ok(()) };
     if !rebase_link(l, &server) {
         return Ok(());
     }
@@ -435,7 +435,7 @@ pub fn needs_sign_in(err: &str) -> bool {
 }
 
 /// Sync one calendar folder with an account and a login the caller holds, without reading this
-/// computer's accounts file or keyring. Rivet Cloud uses it for an account the server keeps.
+/// computer's accounts file or keyring. Burrow Bubble uses it for an account the server keeps.
 pub fn sync_login(dir: &Path, acct: &Account, login: &Login) -> Result<Synced, String> {
     let mut l = link(dir).ok_or("This calendar isn't on a server.")?;
     let result = sync_held(dir, acct, login, &mut l);
@@ -468,11 +468,11 @@ pub fn remotes(acct: &Account, login: &Login) -> Result<(String, Vec<Remote>), S
     }
 }
 
-/// The secret a person opted to hand to Rivet Cloud: the refresh token or the password, and a
+/// The secret a person opted to hand to Burrow Bubble: the refresh token or the password, and a
 /// client secret of their own when there is one.
 pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
     if a.cloud {
-        return Err("A Rivet Cloud account already lives on the server.".into());
+        return Err("A Burrow Bubble account already lives on the server.".into());
     }
     let Some(p) = a.provider else {
         let pass = password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?;
@@ -488,10 +488,10 @@ pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
     Ok((token, secret))
 }
 
-/// Hand this account to the Rivet Cloud server this computer is paired with. The server keeps
+/// Hand this account to the Burrow Bubble server this computer is paired with. The server keeps
 /// the sign-in and syncs the calendars; this computer's copy is left for the caller to remove.
 pub fn move_to_cloud(a: &Account) -> Result<serde_json::Value, String> {
-    let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server.")?;
+    let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server.")?;
     let (secret, client_secret) = movable_secret(a)?;
     let kind = a.provider.map(Provider::key).unwrap_or("caldav");
     server.call(
@@ -723,22 +723,22 @@ pub fn add_account(root: &Path, url: &str, user: &str, pass: &str, name: &str) -
     make_account(root, acct, &found, |id, name| rivet_xdg::keyring::store(&format!("Rivet Calendar password for {name}"), &keyring_attrs(id), pass))
 }
 
-/// The Rivet Cloud server this computer is paired with, if it is. Reads the keyring, so it's
+/// The Burrow Bubble server this computer is paired with, if it is. Reads the keyring, so it's
 /// asked once when a window opens, not every frame.
 pub fn paired_cloud() -> Option<String> {
-    rivet_cloud_client::Server::saved().map(|s| s.url)
+    burrow_bubble_client::Server::saved().map(|s| s.url)
 }
 
-/// Add the Rivet Cloud server this computer is paired with as an account: its calendars at
+/// Add the Burrow Bubble server this computer is paired with as an account: its calendars at
 /// `/dav`, signed in to as this computer, and a folder for each (empty until it's synced).
 pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with a Rivet Cloud server.")?;
+    let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server.")?;
     if accounts().iter().any(|a| a.cloud && (a.url.starts_with(&server.url) || server.rebase(&a.url).is_some())) {
-        return Err("That Rivet Cloud server is already one of your accounts.".into());
+        return Err("That Burrow Bubble server is already one of your accounts.".into());
     }
     let url = format!("{}/dav/", server.url);
     let found = discover(&url, &Login { token: server.token().to_string(), ..Default::default() }).map_err(|e| if e.contains("didn't take") { CLOUD_REFUSED.to_string() } else { e })?;
-    let acct = Account { url, user: server.device_name.clone(), name: "Rivet Cloud".into(), cloud: true, ..Default::default() };
+    let acct = Account { url, user: server.device_name.clone(), name: "Burrow Bubble".into(), cloud: true, ..Default::default() };
     make_account(root, acct, &found, |_, _| Ok(()))
 }
 
@@ -908,12 +908,12 @@ impl std::fmt::Display for SyncFailure {
 }
 
 /// Sync every calendar on a server. Gives what changed in all, and why any couldn't be synced.
-/// Rivet Cloud accounts sync only while Rivet Calendar's switch for it is on (`rivet_cloud_client::apps`,
+/// Burrow Bubble accounts sync only while Rivet Calendar's switch for it is on (`burrow_bubble_client::apps`,
 /// so Rivet Manager turns the same one); the other accounts always do.
 pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     let mut total = Synced::default();
     let mut problems = Vec::new();
-    let cloud_on = rivet_cloud_client::apps::claim(rivet_cloud_client::apps::CALENDAR.id, true);
+    let cloud_on = burrow_bubble_client::apps::claim(burrow_bubble_client::apps::CALENDAR.id, true);
     let cloud: Vec<Account> = accounts().into_iter().filter(|a| a.cloud).collect();
     if cloud_on {
         for acct in &cloud {
@@ -950,13 +950,13 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
             None if cloud_synced == 1 => Ok("Synced 1 calendar.".into()),
             None => Ok(format!("Synced {cloud_synced} calendars.")),
         };
-        rivet_cloud_client::apps::note(rivet_cloud_client::apps::CALENDAR.id, rivet_cloud_client::apps::Part::Data, &said);
+        burrow_bubble_client::apps::note(burrow_bubble_client::apps::CALENDAR.id, burrow_bubble_client::apps::Part::Data, &said);
     }
     (total, problems)
 }
 
-/// The server calendars a pass syncs, each with whether it's a Rivet Cloud account's: all of
-/// them, but a Rivet Cloud account's only while its switch is on.
+/// The server calendars a pass syncs, each with whether it's a Burrow Bubble account's: all of
+/// them, but a Burrow Bubble account's only while its switch is on.
 fn to_sync(root: &Path, cloud: &[Account], cloud_on: bool) -> Vec<(PathBuf, bool)> {
     let mut dirs: Vec<(PathBuf, bool)> = std::fs::read_dir(root)
         .into_iter()
@@ -973,7 +973,7 @@ fn to_sync(root: &Path, cloud: &[Account], cloud_on: bool) -> Vec<(PathBuf, bool
     dirs
 }
 
-/// A Rivet Cloud account's calendars shared with this person, kept up with: one shared since it was
+/// A Burrow Bubble account's calendars shared with this person, kept up with: one shared since it was
 /// added gets a folder, and one whose share ended goes to the Trash. When the server can't be
 /// reached, nothing changes.
 fn follow_shares(root: &Path, acct: &Account) {
@@ -997,7 +997,7 @@ fn mark_from(root: &Path, id: &str, found: &[Remote]) {
     }
 }
 
-/// A Rivet Cloud calendar's name on the server, for its AI switch: the last part of its
+/// A Burrow Bubble calendar's name on the server, for its AI switch: the last part of its
 /// address. None for another server's calendar and one shared with this person, whose switch is
 /// its owner's.
 pub fn cloud_id(l: &Link, accounts: &[Account]) -> Option<String> {
@@ -1007,8 +1007,8 @@ pub fn cloud_id(l: &Link, accounts: &[Account]) -> Option<String> {
     l.url.trim_end_matches('/').rsplit('/').next().map(rivet_xdg::places::percent_decode).filter(|s| !s.is_empty())
 }
 
-/// Marks this person's Rivet Cloud calendars as a server's AI access answer says.
-pub fn mark_cloud(root: &Path, access: &rivet_cloud_client::ai::Access) {
+/// Marks this person's Burrow Bubble calendars as a server's AI access answer says.
+pub fn mark_cloud(root: &Path, access: &burrow_bubble_client::ai::Access) {
     let accounts = accounts();
     for d in std::fs::read_dir(root).into_iter().flatten().flatten().map(|e| e.path()) {
         if let Some(hidden) = link(&d).and_then(|l| cloud_id(&l, &accounts)).and_then(|id| access.hidden("calendar", &id)) {
@@ -1017,7 +1017,7 @@ pub fn mark_cloud(root: &Path, access: &rivet_cloud_client::ai::Access) {
     }
 }
 
-/// Whether a Rivet Cloud calendar is someone else's, shared with this person.
+/// Whether a Burrow Bubble calendar is someone else's, shared with this person.
 fn is_share(url: &str) -> bool {
     path_of(url).contains("/calendars/@")
 }
@@ -1058,11 +1058,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_rivet_cloud_switch_decides_whether_its_calendars_sync() {
-        use rivet_cloud_client::apps::{CALENDAR, claim_in, set_in};
+    fn the_burrow_bubble_switch_decides_whether_its_calendars_sync() {
+        use burrow_bubble_client::apps::{CALENDAR, claim_in, set_in};
         let tmp = std::env::temp_dir().join(format!("rivet-cal-switch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let (root, base) = (tmp.join("calendars"), tmp.join("rivet-cloud"));
+        let (root, base) = (tmp.join("calendars"), tmp.join("burrow-bubble"));
         for (name, account) in [("cloud", "rc"), ("work", "dav")] {
             std::fs::create_dir_all(root.join(name)).unwrap();
             save_link(&root.join(name), &Link { account: account.into(), url: format!("https://example.org/{name}/"), ..Link::default() }).unwrap();
@@ -1083,7 +1083,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rivet_cloud_calendar_hidden_from_ai_is_marked() {
+    fn a_burrow_bubble_calendar_hidden_from_ai_is_marked() {
         let body = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:r="https://rivetsoft.github.io/ns/sync/"><d:response><d:href>/dav/calendars/sam/work/</d:href><d:propstat><d:prop><r:ai-access>off</r:ai-access></d:prop></d:propstat></d:response><d:response><d:href>/dav/calendars/sam/home/</d:href><d:propstat><d:prop><r:ai-access>on</r:ai-access></d:prop></d:propstat></d:response><d:response><d:href>/other/</d:href><d:propstat><d:prop><r:ai-access/></d:prop></d:propstat></d:response></d:multistatus>"#;
         let said: Vec<Option<bool>> = xml::parse(body).all("response").iter().map(|r| ai_access(r)).collect();
         assert_eq!(said, [Some(false), Some(true), None]);
@@ -1111,8 +1111,8 @@ mod tests {
     }
 
     #[test]
-    fn a_rivet_cloud_calendar_follows_its_server_to_a_new_address() {
-        let mut server = rivet_cloud_client::Server::with_token("https://cloud.example.org", "t").unwrap();
+    fn a_burrow_bubble_calendar_follows_its_server_to_a_new_address() {
+        let mut server = burrow_bubble_client::Server::with_token("https://cloud.example.org", "t").unwrap();
         server.was = vec!["http://cloud.example.org:8080".into()];
         let mut l = Link { account: "rc".into(), url: "http://cloud.example.org:8080/dav/calendars/sam/work/".into(), items: HashMap::new() };
         l.items.insert("a.ics".into(), ("http://cloud.example.org:8080/dav/calendars/sam/work/a.ics".into(), "e1".into(), "h1".into()));
@@ -1127,23 +1127,26 @@ mod tests {
     }
 
     #[test]
-    fn a_rivet_cloud_account_is_kept_with_its_kind_and_no_password() {
-        let text = "[rivet-cloud]\nkind=rivet-cloud\nurl=https://cloud.example.com/dav/\nuser=Latitude\nname=Rivet Cloud\n\n[fastmail]\nurl=https://caldav.fastmail.com\nuser=sam\nname=Fastmail\n\n";
+    fn a_burrow_bubble_account_is_kept_with_its_kind_and_no_password() {
+        let text = "[burrow-bubble]\nkind=burrow-bubble\nurl=https://cloud.example.com/dav/\nuser=Latitude\nname=Burrow Bubble\n\n[fastmail]\nurl=https://caldav.fastmail.com\nuser=sam\nname=Fastmail\n\n";
         let list = parse_accounts(text);
         assert_eq!((list[0].cloud, list[0].provider), (true, None));
         assert_eq!((list[1].cloud, list[1].provider), (false, None));
         assert_eq!(accounts_text(&list), text);
+        let old = parse_accounts("[rivet-cloud]\nkind=rivet-cloud\nurl=https://cloud.example.com/dav/\nuser=Latitude\nname=Rivet Cloud\n\n");
+        assert!(old[0].cloud && old[0].provider.is_none(), "an account added while it was Rivet Cloud");
+        assert!(accounts_text(&old).contains("kind=burrow-bubble\n"));
     }
 
-    /// Against a running Rivet Cloud: RIVET_CLOUD_E2E_URL and a computer's RIVET_CLOUD_E2E_TOKEN.
+    /// Against a running Burrow Bubble: BURROW_BUBBLE_E2E_URL and a computer's BURROW_BUBBLE_E2E_TOKEN.
     /// Pairs as a second computer with the connection and calendars in a folder of their own,
-    /// adds the Rivet Cloud account, and syncs both ways: an event made here goes up, one changed
+    /// adds the Burrow Bubble account, and syncs both ways: an event made here goes up, one changed
     /// on the server comes down. Then forgets the pairing, after which the account can't sync.
     #[test]
     #[ignore]
-    fn a_rivet_cloud_account_syncs_both_ways() {
-        let url = std::env::var("RIVET_CLOUD_E2E_URL").unwrap();
-        let owner = rivet_cloud_client::Server::with_token(&url, &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+    fn a_burrow_bubble_account_syncs_both_ways() {
+        let url = std::env::var("BURROW_BUBBLE_E2E_URL").unwrap();
+        let owner = burrow_bubble_client::Server::with_token(&url, &std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap()).unwrap();
         let dir = std::env::temp_dir().join(format!("rivet-cal-cloud-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         // SAFETY: this test is run on its own, so no other thread reads the environment.
@@ -1151,11 +1154,11 @@ mod tests {
         let root = dir.join("calendars");
         assert!(add_cloud(&root).is_err(), "not paired yet");
         let code = owner.call("POST", "/api/v1/pairings", Some(serde_json::json!({ "kind": "computer" }))).unwrap()["code"].as_str().unwrap().to_string();
-        let server = rivet_cloud_client::Server::pair(&url, &code, "Calendar test").unwrap();
+        let server = burrow_bubble_client::Server::pair(&url, &code, "Calendar test").unwrap();
         let dirs = add_cloud(&root).unwrap();
         assert!(add_cloud(&root).is_err(), "added once");
         let cal = dirs.iter().find(|d| std::fs::read_to_string(d.join("displayname")).unwrap_or_default() == "Personal").expect("the server's first calendar").clone();
-        let owner_login = Login { token: std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap(), ..Default::default() };
+        let owner_login = Login { token: std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap(), ..Default::default() };
         let on_server = |name: &str| request("GET", &format!("{}/dav/calendars/personal/{name}", server.url), &owner_login, &[], None).unwrap();
 
         // Made here: goes up.

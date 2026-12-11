@@ -1,5 +1,5 @@
 //! Live checks of computers in Incus: they never run on their own. They need the incus command and
-//! a remote whose certificate is trusted for one restricted project, set up as Rivet Cloud's README
+//! a remote whose certificate is trusted for one restricted project, set up as Burrow Bubble's README
 //! says under "In Incus", named by:
 //!
 //!   RIVET_INCUS_LIVE_CONF     the incus command's folder (INCUS_CONF) with the remote

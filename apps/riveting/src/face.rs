@@ -1,6 +1,6 @@
 //! Faces: the drawn Rivets from the website (`rivet_team::bots`), in each Rivet's color. The
 //! sidebar, the chat and the room show the head and shoulders; the Rivet's own card shows its
-//! pose. Rivet Cloud's web app shows the same drawings.
+//! pose. Burrow Bubble's web app shows the same drawings.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -83,7 +83,7 @@ impl Faces {
         if let Some(t) = self.pictures.get(stamp) {
             return t.clone();
         }
-        // A picture still on its way from Rivet Cloud is tried again next frame.
+        // A picture still on its way from Burrow Bubble is tried again next frame.
         let file = self.files.get(stamp).filter(|f| f.exists())?;
         let made = rivet_media::picture::decode(file, PICTURE_SIDE as u32).ok().and_then(|p| p.frames.into_iter().next()).map(|f| {
             let mut img = f.image;

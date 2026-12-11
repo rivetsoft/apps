@@ -1,0 +1,1 @@
+- **Rivet Cloud is now Burrow Bubble.** Its view has the new name. This computer's pairing carries over the first time Rivet Manager reaches the server, so there's nothing to pair again.

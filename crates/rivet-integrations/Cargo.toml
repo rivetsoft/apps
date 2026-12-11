@@ -12,5 +12,5 @@ rivet-accounts = { path = "../rivet-accounts" }
 rivet-xdg = { path = "../rivet-xdg" }
 serde_json = "1.0.154"
 # Checking an app event Composio signs: HMAC-SHA256 compared in constant time (Apache-2.0 AND
-# ISC); already in the lockfile through Rivet Cloud and rustls.
+# ISC); already in the lockfile through Burrow Bubble and rustls.
 ring = "0.17.14"

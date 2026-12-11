@@ -2,7 +2,7 @@
 //! in the Rivet's Computer section. It draws each part of the screen its [Source] sends where
 //! it goes. After Take Over, the pointer and the keys go to the screen while the Rivet's screen
 //! tools wait, until Hand Back, or until the viewer closes or stops being drawn. The same
-//! viewer shows a computer on this desktop and a server Rivet's, as Rivet Cloud's web app does.
+//! viewer shows a computer on this desktop and a server Rivet's, as Burrow Bubble's web app does.
 
 use std::time::{Duration, Instant};
 

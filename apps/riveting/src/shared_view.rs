@@ -1,4 +1,4 @@
-//! Rooms other people share with this person on Rivet Cloud, listed in the sidebar under Shared
+//! Rooms other people share with this person on Burrow Bubble, listed in the sidebar under Shared
 //! with you once this computer is paired. Opening one reads its lines through the share and
 //! follows that room's own event stream. A room shared to talk in has a message field; one
 //! shared to read keeps the field turned off and says who shared it, as the phone app does.
@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use burrow_bubble_client::{Follow, Heard};
 use eframe::egui::{self, Pos2, Rect, RichText, Sense, Vec2};
-use rivet_cloud_client::{Follow, Heard};
 use rivet_look::fonts::ui_font;
 use rivet_look::theme;
 use serde_json::{Value, json};

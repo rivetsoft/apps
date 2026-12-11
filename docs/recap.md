@@ -237,7 +237,7 @@ Two things a meeting adds:
      In the next meeting, a speaker close enough to a saved voice is named in advance (still
      shown, and changeable). Preferences → People lists every saved voice with when it was made
      and from which meeting, with **Delete** on each and **Delete All Voices**. Voices never leave
-     the computer and are never synced to Rivet Cloud.
+     the computer and are never synced to Burrow Bubble.
 
 **Biometric laws.** A voiceprint is biometric data in some places: Illinois' BIPA and Texas' and
 Washington's laws require notice and consent before making one, and the GDPR treats it as
@@ -478,7 +478,7 @@ result, "todo" the checkbox item.
   line, that the audio is sent to it.
 - Audio is deleted once the note is saved, unless the person keeps it.
 - Voiceprints: opt-in per person, with confirmed consent, on this computer only, Delete on each.
-- Meetings are not synced to Rivet Cloud; the note is, if its vault is.
+- Meetings are not synced to Burrow Bubble; the note is, if its vault is.
 
 ## When things go wrong
 

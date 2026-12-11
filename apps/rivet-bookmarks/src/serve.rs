@@ -101,7 +101,7 @@ impl Site {
 /// Whether the page shows the groups other people share: only with sync on and this computer
 /// paired, as in the window.
 fn shows_shared(s: &Settings) -> bool {
-    s.sync && rivet_cloud_client::status::Status::paired().is_some()
+    s.sync && burrow_bubble_client::status::Status::paired().is_some()
 }
 
 /// The groups shared with this person, after their own, each named with who shared it, as Rivet

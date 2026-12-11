@@ -14,7 +14,7 @@
 //! - The apps connected through Composio share one Composio session, opened with only this
 //!   Rivet's apps when their tools are first needed and closed when this server ends. Each
 //!   app's tools are its own, with their own hints, so each is asked about on its own. Where
-//!   the key isn't the person's (Rivet Cloud's, under its owner's key), the session is held
+//!   the key isn't the person's (Burrow Bubble's, under its owner's key), the session is held
 //!   by whoever answers [Via] instead: the key, the session and the asks before a change are
 //!   all there, and this server only passes each list and call on ([Server::with_apps_via],
 //!   [Server::answer_apps]).

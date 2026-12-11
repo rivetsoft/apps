@@ -201,7 +201,7 @@ fn two_computers_changing_one_event_lose_nothing() {
 
 /// Against a real CalDAV server: RIVET_CAL_E2E_URL is a calendar's address (made if the server
 /// makes calendars when asked), signed in to with RIVET_CAL_E2E_USER and RIVET_CAL_E2E_PASS, or
-/// with RIVET_CAL_E2E_TOKEN (a Rivet Cloud computer's token). Never a calendar anyone uses.
+/// with RIVET_CAL_E2E_TOKEN (a Burrow Bubble computer's token). Never a calendar anyone uses.
 #[test]
 #[ignore]
 fn two_computers_changing_one_event_lose_nothing_on_a_real_server() {

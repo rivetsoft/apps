@@ -1,4 +1,4 @@
-//! Share by link: the panel for a note in a vault that syncs with Rivet Cloud. It goes through the
+//! Share by link: the panel for a note in a vault that syncs with Burrow Bubble. It goes through the
 //! server's API (/api/v1/note-links), so the link, how long it works and turning it off are the
 //! same as in the web app. Each request runs on a thread, with the server read from the keyring.
 
@@ -80,7 +80,7 @@ impl SharePanel {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let r = (|| {
-                let server = rivet_cloud_client::Server::saved().ok_or("This computer isn't paired with Rivet Cloud any more. Pair it in Preferences.")?;
+                let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with Burrow Bubble any more. Pair it in Preferences.")?;
                 let one = format!("/api/v1/note-links/{}", enc(&id));
                 match ask {
                     Ask::Look => None,
@@ -128,7 +128,7 @@ impl SharePanel {
             if !self.loaded {
                 ui.horizontal(|ui| {
                     rivet_look::widgets::spinner(ui);
-                    ui.label(egui::RichText::new("Asking Rivet Cloud…").color(weak));
+                    ui.label(egui::RichText::new("Asking Burrow Bubble…").color(weak));
                 });
             } else {
                 let mut on = self.link.is_some();

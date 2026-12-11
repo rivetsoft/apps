@@ -1,5 +1,5 @@
 //! The integrations library: every integration Riveting offers, from one file, `catalog` beside
-//! this crate, compiled in. The window shows it as a library; Rivet Cloud's web app will show the
+//! this crate, compiled in. The window shows it as a library; Burrow Bubble's web app will show the
 //! same file. Each entry says how the person gets in and what runs its tools.
 
 /// How the person gets in.
@@ -29,7 +29,7 @@ pub struct Entry {
     pub engine: String,
     /// The MCP server's address. Empty when the person types one in.
     pub address: String,
-    /// `cloud` when it only works with a Rivet Cloud server paired.
+    /// `cloud` when it only works with a Burrow Bubble server paired.
     pub needs: String,
     /// What the key is called, and one sentence on where to get it.
     pub key: String,
@@ -64,12 +64,12 @@ pub fn icon(name: &str) -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ready {
     Yes,
-    /// It needs a Rivet Cloud server, and none is paired.
+    /// It needs a Burrow Bubble server, and none is paired.
     NeedsCloud,
 }
 
 impl Entry {
-    /// Whether it can be added, given whether a Rivet Cloud server is paired.
+    /// Whether it can be added, given whether a Burrow Bubble server is paired.
     pub fn ready(&self, cloud: bool) -> Ready {
         if self.needs == "cloud" && !cloud { Ready::NeedsCloud } else { Ready::Yes }
     }
@@ -143,6 +143,8 @@ pub fn all() -> Vec<Entry> {
 
 /// The entry with this id.
 pub fn get(id: &str) -> Option<Entry> {
+    // Burrow Bubble's entry was rivet-cloud, and integrations added then still name it so.
+    let id = if id == "rivet-cloud" { "burrow-bubble" } else { id };
     all().into_iter().find(|e| e.id == id)
 }
 
@@ -230,7 +232,7 @@ mod tests {
             assert!(all.iter().any(|e| e.icon == *name), "icons/{name}.svg isn't used by any entry");
         }
         let lettered: Vec<&str> = all.iter().filter(|e| e.mark().is_none()).map(|e| e.id.as_str()).collect();
-        assert_eq!(lettered, ["composio", "activepieces", "canva", "monday", "rivet-cloud", "api"], "an entry without a mark should be listed in icons/NOTICE");
+        assert_eq!(lettered, ["composio", "activepieces", "canva", "monday", "burrow-bubble", "api"], "an entry without a mark should be listed in icons/NOTICE");
     }
 
     #[test]
@@ -241,12 +243,13 @@ mod tests {
     }
 
     #[test]
-    fn rivet_cloud_waits_for_a_server_and_the_rest_dont() {
-        assert_eq!(get("rivet-cloud").unwrap().ready(false), Ready::NeedsCloud);
-        assert_eq!(get("rivet-cloud").unwrap().ready(true), Ready::Yes);
+    fn burrow_bubble_waits_for_a_server_and_the_rest_dont() {
+        assert_eq!(get("burrow-bubble").unwrap().ready(false), Ready::NeedsCloud);
+        assert_eq!(get("burrow-bubble").unwrap().ready(true), Ready::Yes);
+        assert_eq!(get("rivet-cloud").unwrap().id, "burrow-bubble", "an integration added while it was Rivet Cloud");
         assert_eq!(get("github").unwrap().ready(false), Ready::Yes);
         assert!(get("api").unwrap().asks_address() && !get("local-mcp").unwrap().asks_address());
-        assert!(get("mcp").unwrap().asks_address() && !get("rivet-cloud").unwrap().asks_address() && !get("1password").unwrap().asks_address());
+        assert!(get("mcp").unwrap().asks_address() && !get("burrow-bubble").unwrap().asks_address() && !get("1password").unwrap().asks_address());
         let ap = get("activepieces").unwrap();
         assert_eq!((ap.ready(false), ap.ready(true), ap.asks_address(), ap.auth), (Ready::NeedsCloud, Ready::Yes, false, Auth::McpOAuth), "its address comes from the server");
     }
@@ -254,7 +257,7 @@ mod tests {
     #[test]
     fn tiles_and_search() {
         let e = |name: &str| Entry { name: name.into(), ..Default::default() };
-        assert_eq!((e("GitHub").letters(), e("Hugging Face").letters(), e("Your Rivet Cloud").letters()), ("Gi".into(), "HF".into(), "Cl".into()));
+        assert_eq!((e("GitHub").letters(), e("Hugging Face").letters(), e("Your Burrow").letters()), ("Gi".into(), "HF".into(), "Cl".into()));
         assert_eq!(get("stripe").unwrap().rgb(), [0x63, 0x5b, 0xff]);
         assert!(get("stripe").unwrap().matches("payments") && get("stripe").unwrap().matches("FIN") && !get("stripe").unwrap().matches("issues"));
         assert_eq!((get("composio").unwrap().key_in_sentence(), get("github").unwrap().key_in_sentence()), ("API key".to_string(), "personal access token".to_string()));

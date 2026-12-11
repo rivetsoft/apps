@@ -1,4 +1,4 @@
-//! The editor's commands against tests/editor-vectors.json, which Rivet Cloud's web editor is
+//! The editor's commands against tests/editor-vectors.json, which Burrow Bubble's web editor is
 //! tested on too: a person moving between the two gets the same Markdown from the same command.
 //! In the file, ▮ marks the cursor, or the two ends of a selection.
 

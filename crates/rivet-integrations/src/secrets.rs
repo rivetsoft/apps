@@ -32,7 +32,7 @@ impl Secrets for Keyring {
     }
 }
 
-/// Keys asked of the listening end over its socket ([crate::ask::key]): Rivet Cloud's tool
+/// Keys asked of the listening end over its socket ([crate::ask::key]): Burrow Bubble's tool
 /// server, which has no keyring. Keys are saved on the server's page, never from here.
 pub struct Socket(pub std::path::PathBuf);
 
@@ -42,7 +42,7 @@ impl Secrets for Socket {
     }
 
     fn set(&self, _: &str, _: &str) -> Result<(), String> {
-        Err("Keys are saved on your Rivet Cloud server's page.".into())
+        Err("Keys are saved on your Burrow's page.".into())
     }
 
     fn clear(&self, _: &str) {}

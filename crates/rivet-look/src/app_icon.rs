@@ -12,6 +12,9 @@ use rivet_xdg::places;
 
 use crate::style::{self, Style};
 
+/// Icons whose Retro picture isn't drawn below 64 px.
+const RETRO_FROM_64: &[&str] = &["burrow-bubble"];
+
 /// An app's icon: its program's name (the icon's name) and its picture in each style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppIcon {
@@ -27,6 +30,12 @@ impl AppIcon {
             Style::Modern => self.modern,
             Style::Retro => self.retro,
         }
+    }
+
+    /// The picture for `style` drawn `px` pixels square. Burrow Bubble's Retro icon is drawn for 64 px
+    /// and up; below that its Modern one stands in.
+    pub fn svg_at(&self, style: Style, px: u32) -> &'static str {
+        if style == Style::Retro && px < 64 && RETRO_FROM_64.contains(&self.program) { self.modern } else { self.svg(style) }
     }
 
     /// The picture for the desktop's style: the launcher entry's icon, and the window's until it
@@ -47,7 +56,7 @@ impl AppIcon {
 
     /// The picture for `style` as a window's icon, `px` pixels square.
     pub fn window_icon(&self, style: Style, px: u32) -> Option<egui::IconData> {
-        let img = crate::icons::render_svg(self.svg(style).as_bytes(), px)?;
+        let img = crate::icons::render_svg(self.svg_at(style, px).as_bytes(), px)?;
         let rgba = img.pixels.iter().flat_map(|p| p.to_srgba_unmultiplied()).collect();
         Some(egui::IconData { rgba, width: px, height: px })
     }
@@ -79,7 +88,7 @@ pub fn texture_in(ctx: &egui::Context, icon: &AppIcon, style: Style, px: u32) ->
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(t);
     }
-    let t = crate::icons::svg_texture(ctx, &format!("{}-{}-icon", icon.program, style.name()), icon.svg(style), px)?;
+    let t = crate::icons::svg_texture(ctx, &format!("{}-{}-icon", icon.program, style.name()), icon.svg_at(style, px), px)?;
     ctx.data_mut(|d| d.insert_temp(id, t.clone()));
     Some(t)
 }
@@ -192,7 +201,7 @@ pub const KNOWN: &[AppIcon] = known![
     "rivet-bookmarks" / "rivet-bookmarks",
     "rivet-calendar" / "rivet-calendar",
     "rivet-cinema" / "rivet-cinema",
-    "rivet-cloud" / "rivet-cloud",
+    "burrow-bubble" / "burrow-bubble",
     "rivet-color" / "rivet-color",
     "rivet-contacts" / "rivet-contacts",
     "rivet-edit" / "rivet-edit",
@@ -250,5 +259,8 @@ mod tests {
         assert_eq!(ICON.svg(Style::Retro), ICON.retro);
         assert_eq!(ICON.svg(Style::Modern), ICON.modern);
         assert!(ICON.is_ours(ICON.modern) && !ICON.is_ours("<svg/>"));
+        assert_eq!(ICON.svg_at(Style::Retro, 16), ICON.retro, "other icons draw Retro at any size");
+        let bb = AppIcon { program: "burrow-bubble", ..ICON };
+        assert_eq!((bb.svg_at(Style::Retro, 48), bb.svg_at(Style::Retro, 64)), (bb.modern, bb.retro));
     }
 }

@@ -1,10 +1,10 @@
-//! A fake Boat on this machine, for screenshots of Rivet Cloud's Computers page and for trying it
+//! A fake Boat on this machine, for screenshots of Burrow Bubble's Computers page and for trying it
 //! with no Boat account: it answers as Boat's API does, keeps everything in memory and bills
 //! nothing.
 //!
 //!   cargo run -p rivet-computer --example fake-boat -- 127.0.0.1:7790 boat_fake_key
 //!
-//! It prints its address, which Rivet Cloud takes in RIVET_CLOUD_BOAT_URL.
+//! It prints its address, which Burrow Bubble takes in BURROW_BUBBLE_BOAT_URL.
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

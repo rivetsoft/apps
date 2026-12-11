@@ -140,7 +140,7 @@ class App:
         pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
         self.program = bins[0] if bins else (pkg.group(1) if pkg else dirname)
         # The window rules are for kind = "gui" in [package.metadata.rivet] (docs/cli.md); a tui,
-        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Rivet Cloud) is held to
+        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Burrow Bubble) is held to
         # the changelog and README rules only. Without the metadata, what it builds with decides.
         meta = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?kind\s*=\s*\"([a-z-]+)\"", cargo, re.M)
         self.kind = meta.group(1) if meta else None

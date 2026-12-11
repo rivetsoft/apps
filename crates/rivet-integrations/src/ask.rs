@@ -89,7 +89,7 @@ impl Pending {
 }
 
 /// What the listening end answers when a tool server asks for an integration's key, by id. Only
-/// Rivet Cloud answers: there the tool server has no keyring, and the keys are the server's.
+/// Burrow Bubble answers: there the tool server has no keyring, and the keys are the server's.
 pub type Keys = std::sync::Arc<KeyFn>;
 pub type KeyFn = dyn Fn(&str) -> Option<String> + Send + Sync;
 
@@ -104,7 +104,7 @@ pub fn key(socket: &Path, id: &str) -> Option<String> {
 }
 
 /// What the listening end answers a request that is neither a key nor an ask: one JSON line
-/// in, one back. Rivet Cloud runs the apps connected under its own Composio key this way
+/// in, one back. Burrow Bubble runs the apps connected under its own Composio key this way
 /// ([crate::serve::Server::with_apps_via]), so its key stays in the server's own process. It
 /// can ask the person through [Asking], as an ask from the tool server would.
 pub type Requests = std::sync::Arc<RequestFn>;

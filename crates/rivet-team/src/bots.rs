@@ -1,6 +1,6 @@
 //! The drawn Rivets from the website (rivetsoft.github.io's `src/rivets/art.ts`, in its softInk
 //! look), as SVG in `bots/`, written by `bots/export.mjs`. The colors a Rivet's color or the theme
-//! changes are stand-ins there, which [tinted] replaces. Riveting draws them, and Rivet Cloud
+//! changes are stand-ins there, which [tinted] replaces. Riveting draws them, and Burrow Bubble
 //! serves them to its web app, so a Rivet looks the same in both.
 
 /// The head and shoulders, for the sidebar, the chat and anywhere small.

@@ -1,4 +1,4 @@
-//! Syncing vaults with Rivet Cloud, for each vault whose switch is on in Preferences. While the
+//! Syncing vaults with Burrow Bubble, for each vault whose switch is on in Preferences. While the
 //! window is open, every few seconds and soon after a save, each such vault sends what changed
 //! in its folder since the last pass and takes what changed on other devices.
 //!
@@ -20,7 +20,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use serde_json::{Value, json};
 
 /// How often an open window looks for changes.
@@ -103,19 +103,19 @@ pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
     // copy the Rivets there never read and AI access treats like any vault. The memories reach
     // the server with the Rivets.
     if crate::vault::is_local_rivet_memories(root) {
-        return Err("Your Rivets' memories go to Rivet Cloud with your Rivets: use Move My Rivets in Riveting.".into());
+        return Err("Your Rivets' memories go to Burrow Bubble with your Rivets: use Move My Rivets in Riveting.".into());
     }
     if let Some(mut j) = journal(root).filter(|j| j.share.is_some() && server.same(&j.server)) {
         j.on = true;
         save_journal(root, &j)?;
-        return Ok(format!("{} syncs with Rivet Cloud again.", j.vault));
+        return Ok(format!("{} syncs with Burrow Bubble again.", j.vault));
     }
     let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).ok_or("This folder can't be a vault on the server.")?;
     server.call("POST", "/api/v1/notes", Some(json!({ "name": name })))?;
     let mut j = journal(root).filter(|j| server.same(&j.server) && j.vault == name).unwrap_or_default();
     (j.on, j.server, j.vault) = (true, server.url.clone(), name.clone());
     save_journal(root, &j)?;
-    Ok(format!("{name} syncs with Rivet Cloud now."))
+    Ok(format!("{name} syncs with Burrow Bubble now."))
 }
 
 /// Makes Notes' folder for the Rivet memories on a server and turns its sync on, so the next pass
@@ -510,7 +510,7 @@ pub struct Syncer {
 }
 
 impl Syncer {
-    pub fn start(on_change: impl Fn() + Send + 'static, ai: rivet_cloud_client::ai::Shared) -> Syncer {
+    pub fn start(on_change: impl Fn() + Send + 'static, ai: burrow_bubble_client::ai::Shared) -> Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
@@ -520,8 +520,8 @@ impl Syncer {
             .name("notes-sync".into())
             .spawn(move || {
                 loop {
-                    // The app's switch (Rivet Cloud's, so Rivet Manager can turn it) over each vault's.
-                    let all = rivet_cloud_client::apps::claim(rivet_cloud_client::apps::NOTES.id, true);
+                    // The app's switch (Burrow Bubble's, so Rivet Manager can turn it) over each vault's.
+                    let all = burrow_bubble_client::apps::claim(burrow_bubble_client::apps::NOTES.id, true);
                     let vaults = to_sync(all, crate::settings::Settings::load().vaults);
                     if !vaults.is_empty() {
                         let mut said: Result<String, String> = Ok(if vaults.len() == 1 { "Synced 1 vault.".into() } else { format!("Synced {} vaults.", vaults.len()) });
@@ -531,7 +531,7 @@ impl Syncer {
                             pr.lock().unwrap_or_else(|e| e.into_inner()).entry(v.clone()).or_default().since = Some(SystemTime::now());
                             let r = match &server {
                                 Some(s) => sync_vault(&v, s, &device).map(|p| p.sentence()),
-                                None => Err("This computer isn't paired with a Rivet Cloud server any more. Pair it in Preferences.".into()),
+                                None => Err("This computer isn't paired with a Burrow Bubble server any more. Pair it in Preferences.".into()),
                             };
                             let changed = r.as_ref().is_ok_and(|t| t != "Up to date.");
                             let left = waiting(&v);
@@ -552,7 +552,7 @@ impl Syncer {
                                 on_change();
                             }
                         }
-                        rivet_cloud_client::apps::note(rivet_cloud_client::apps::NOTES.id, rivet_cloud_client::apps::Part::Data, &said);
+                        burrow_bubble_client::apps::note(burrow_bubble_client::apps::NOTES.id, burrow_bubble_client::apps::Part::Data, &said);
                         if let Some(s) = &server {
                             mark_hidden(s, &ai);
                         }
@@ -582,9 +582,9 @@ fn own_vaults() -> Vec<(PathBuf, String)> {
 }
 
 /// Asks the server which vaults AI can read; `Ui::live`'s `heard` marks the folders.
-fn mark_hidden(server: &Server, ai: &rivet_cloud_client::ai::Shared) {
+fn mark_hidden(server: &Server, ai: &burrow_bubble_client::ai::Shared) {
     if !own_vaults().is_empty()
-        && let Ok(access) = rivet_cloud_client::ai::get(server)
+        && let Ok(access) = burrow_bubble_client::ai::get(server)
     {
         ai.put(access);
     }
@@ -592,7 +592,7 @@ fn mark_hidden(server: &Server, ai: &rivet_cloud_client::ai::Shared) {
 
 /// Marks the folders of this person's synced vaults that AI can't read, and unmarks the rest
 /// the server lists, so a Rivet's computer won't be given a hidden one.
-fn mark_vaults(access: &rivet_cloud_client::ai::Access) {
+fn mark_vaults(access: &burrow_bubble_client::ai::Access) {
     for (v, name) in own_vaults() {
         if let Some(hidden) = access.hidden("notes", &name) {
             let _ = rivet_xdg::ai::mark(&v, hidden);
@@ -600,17 +600,17 @@ fn mark_vaults(access: &rivet_cloud_client::ai::Access) {
     }
 }
 
-/// What the window keeps about Rivet Cloud: the syncer, the paired server, and pairing as typed.
+/// What the window keeps about Burrow Bubble: the syncer, the paired server, and pairing as typed.
 #[derive(Default)]
 pub struct Ui {
     pub syncer: Option<Syncer>,
     /// Settings sync, for Notes' own settings.
-    pub settings: Option<rivet_cloud_client::settings::Syncer>,
+    pub settings: Option<burrow_bubble_client::settings::Syncer>,
     /// The server this computer is paired with: None until looked at.
     pub server: Option<Option<String>>,
     server_rx: Option<Receiver<Option<String>>>,
-    /// The Rivet Cloud page of Preferences.
-    pub page: rivet_cloud_client::ui::page::Page,
+    /// The Burrow Bubble page of Preferences.
+    pub page: burrow_bubble_client::ui::page::Page,
     /// Turning a vault's sync on, on its own thread.
     pub turning: Option<Receiver<Result<String, String>>>,
     /// Which vaults sync, looked at now and then (the journal is a file).
@@ -625,10 +625,10 @@ pub struct Ui {
     told: BTreeSet<(PathBuf, u128)>,
     /// For screenshots: vaults shown syncing, and what their last pass said.
     sample: Option<(bool, String)>,
-    /// For screenshots: the status bar's cloud icon as RIVET_CLOUD_STATUS names it.
-    status_sample: Option<rivet_cloud_client::status::Status>,
+    /// For screenshots: the status bar's cloud icon as BURROW_BUBBLE_STATUS names it.
+    status_sample: Option<burrow_bubble_client::status::Status>,
     /// Which vaults AI can read, as the server last said.
-    pub ai: rivet_cloud_client::ai::Shared,
+    pub ai: burrow_bubble_client::ai::Shared,
     /// Each vault's name on the server, from its journal, looked at with `on`.
     names: HashMap<PathBuf, String>,
     /// The pairing as the saved connection says, looked at with `on`.
@@ -652,22 +652,22 @@ impl Ui {
         let day = chrono::Local::now().format("%Y-%m-%d");
         Ui {
             server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
-            page: rivet_cloud_client::ui::page::Page::sample(&mode),
-            status_sample: rivet_cloud_client::status::Status::sample("this vault"),
+            page: burrow_bubble_client::ui::page::Page::sample(&mode),
+            status_sample: burrow_bubble_client::status::Status::sample("this vault"),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
                 "synced" | "shared" | "ai" => Some((true, "Up to date.".into())),
                 "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
-            ai: rivet_cloud_client::ai::Shared::sample(rivet_cloud_client::ai::Access::sample("notes", true, &[("Notes", true, false), ("Work", true, false), ("Journal", false, false), ("Rivet memories", false, true)])),
+            ai: burrow_bubble_client::ai::Shared::sample(burrow_bubble_client::ai::Access::sample("notes", true, &[("Notes", true, false), ("Work", true, false), ("Journal", false, false), ("Rivet memories", false, true)])),
             ..Default::default()
         }
     }
 
     pub fn live(on_change: impl Fn() + Send + Sync + Clone + 'static) -> Ui {
-        let ai = rivet_cloud_client::ai::Shared::new(Some(std::sync::Arc::new(on_change.clone())), Some(std::sync::Arc::new(mark_vaults)));
-        Ui { syncer: Some(Syncer::start(on_change.clone(), ai.clone())), settings: Some(rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), on_change)), ai, page: rivet_cloud_client::ui::page::Page::new(), ..Default::default() }
+        let ai = burrow_bubble_client::ai::Shared::new(Some(std::sync::Arc::new(on_change.clone())), Some(std::sync::Arc::new(mark_vaults)));
+        Ui { syncer: Some(Syncer::start(on_change.clone(), ai.clone())), settings: Some(burrow_bubble_client::settings::Syncer::start(crate::settings::portable(), on_change)), ai, page: burrow_bubble_client::ui::page::Page::new(), ..Default::default() }
     }
 
     /// A vault's name on the server: the one its sync was turned on with, else its folder's.
@@ -797,7 +797,7 @@ impl Ui {
     pub fn vaults_on(&self) -> bool {
         match &self.sample {
             Some((on, _)) => *on,
-            None => rivet_cloud_client::apps::claim(rivet_cloud_client::apps::NOTES.id, true),
+            None => burrow_bubble_client::apps::claim(burrow_bubble_client::apps::NOTES.id, true),
         }
     }
 
@@ -806,7 +806,7 @@ impl Ui {
         if self.sample.is_some() {
             return Ok(());
         }
-        rivet_cloud_client::apps::set(rivet_cloud_client::apps::NOTES.id, on)?;
+        burrow_bubble_client::apps::set(burrow_bubble_client::apps::NOTES.id, on)?;
         self.kick();
         Ok(())
     }
@@ -868,34 +868,34 @@ impl Ui {
         }
     }
 
-    /// How the open vault syncs, for the status bar's cloud icon and the Rivet Cloud page: off
+    /// How the open vault syncs, for the status bar's cloud icon and the Burrow Bubble page: off
     /// while it doesn't. None, so nothing shows, while this computer isn't paired.
-    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<rivet_cloud_client::status::Conflict>, obvious: usize) -> Option<rivet_cloud_client::status::Status> {
+    pub fn sync_status(&mut self, vault: &Path, vaults: &[PathBuf], conflicts: Vec<burrow_bubble_client::status::Conflict>, obvious: usize) -> Option<burrow_bubble_client::status::Status> {
         if self.sample.is_some() {
             // The sample vault's own conflict copies, when it has any, in place of the made-up one.
-            return self.status_sample.clone().map(|s| if conflicts.is_empty() { s } else { rivet_cloud_client::status::Status { conflicts, obvious, ..s } });
+            return self.status_sample.clone().map(|s| if conflicts.is_empty() { s } else { burrow_bubble_client::status::Status { conflicts, obvious, ..s } });
         }
         if self.glanced.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             self.glanced = Some(std::time::Instant::now());
             self.on = vaults.iter().map(|v| (v.clone(), is_on(v))).collect();
-            self.paired = rivet_cloud_client::status::Status::paired();
+            self.paired = burrow_bubble_client::status::Status::paired();
         }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = rivet_cloud_client::status::Status { server, device, on, what: "this vault".into(), conflicts, obvious, ..Default::default() };
+        let s = burrow_bubble_client::status::Status { server, device, on, what: "this vault".into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }
         let syncer = self.syncer.as_ref()?;
         let p = syncer.progress.lock().unwrap_or_else(|e| e.into_inner()).get(vault).cloned().unwrap_or_default();
         let last = syncer.last.lock().unwrap_or_else(|e| e.into_inner()).get(vault).cloned();
-        Some(rivet_cloud_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
+        Some(burrow_bubble_client::status::Status { syncing: p.since, waiting: p.waiting, ..s }.with_pass(last.as_ref(), p.synced))
     }
 }
 
 /// When a pass was, in words.
 fn ago(at: SystemTime) -> String {
-    format!("Synced {}.", rivet_cloud_client::status::ago(at, SystemTime::now()))
+    format!("Synced {}.", burrow_bubble_client::status::ago(at, SystemTime::now()))
 }
 
 #[cfg(test)]
@@ -904,10 +904,10 @@ mod tests {
 
     #[test]
     fn the_app_switch_is_over_each_vaults_own() {
-        use rivet_cloud_client::apps::{NOTES, claim_in, set_in};
+        use burrow_bubble_client::apps::{NOTES, claim_in, set_in};
         let tmp = std::env::temp_dir().join(format!("rivet-notes-switch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let (work, home, base) = (tmp.join("Work"), tmp.join("Home"), tmp.join("rivet-cloud"));
+        let (work, home, base) = (tmp.join("Work"), tmp.join("Home"), tmp.join("burrow-bubble"));
         for (v, on) in [(&work, true), (&home, false)] {
             std::fs::create_dir_all(v).unwrap();
             save_journal(v, &Journal { on, server: "http://notes.example.org".into(), ..Journal::default() }).unwrap();
@@ -987,13 +987,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Against a running server: RIVET_CLOUD_E2E_URL, and RIVET_CLOUD_E2E_TOKEN for a computer
+    /// Against a running server: BURROW_BUBBLE_E2E_URL, and BURROW_BUBBLE_E2E_TOKEN for a computer
     /// already paired (the owner's). It pairs a second computer, as Preferences does, and syncs
     /// one vault on both through the server.
     #[test]
     #[ignore]
     fn two_computers_sync_a_vault_through_a_live_server() {
-        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-{}", std::process::id()));
         // The Trash and the connection in a folder of the test's own.
         unsafe {
@@ -1093,14 +1093,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// Two computers that were apart and come back, through a live server (RIVET_CLOUD_E2E_URL and
-    /// RIVET_CLOUD_E2E_TOKEN, as above): what each changed is merged whenever nothing would be
+    /// Two computers that were apart and come back, through a live server (BURROW_BUBBLE_E2E_URL and
+    /// BURROW_BUBBLE_E2E_TOKEN, as above): what each changed is merged whenever nothing would be
     /// lost, a vault whose journal is gone joins again without a copy of every note that differs,
     /// and only the same line changed two ways leaves a conflict copy.
     #[test]
     #[ignore]
     fn computers_that_were_apart_come_back_without_needless_copies() {
-        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-apart-{}", std::process::id()));
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
@@ -1196,11 +1196,11 @@ mod tests {
     }
 
     /// A vault shared through a live server, to read and then to change, and the share ending:
-    /// RIVET_CLOUD_E2E_URL and RIVET_CLOUD_E2E_TOKEN (a computer of someone with an instance).
+    /// BURROW_BUBBLE_E2E_URL and BURROW_BUBBLE_E2E_TOKEN (a computer of someone with an instance).
     #[test]
     #[ignore]
     fn a_vault_shared_to_read_takes_changes_and_sends_none() {
-        let (Ok(url), Ok(token)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN")) else { return };
+        let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-shared-{}", std::process::id()));
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
@@ -1288,12 +1288,12 @@ mod tests {
     }
 
     /// An AI agent's edit through the server's MCP endpoint reaches a vault on a computer like
-    /// another device's: RIVET_CLOUD_E2E_URL, RIVET_CLOUD_E2E_TOKEN (a computer's) and
-    /// RIVET_CLOUD_E2E_AGENT (an agent token with notes:read and notes:change).
+    /// another device's: BURROW_BUBBLE_E2E_URL, BURROW_BUBBLE_E2E_TOKEN (a computer's) and
+    /// BURROW_BUBBLE_E2E_AGENT (an agent token with notes:read and notes:change).
     #[test]
     #[ignore]
     fn an_agents_edit_reaches_the_vault() {
-        let (Ok(url), Ok(token), Ok(agent)) = (std::env::var("RIVET_CLOUD_E2E_URL"), std::env::var("RIVET_CLOUD_E2E_TOKEN"), std::env::var("RIVET_CLOUD_E2E_AGENT")) else { return };
+        let (Ok(url), Ok(token), Ok(agent)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN"), std::env::var("BURROW_BUBBLE_E2E_AGENT")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-agent-{}", std::process::id()));
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));

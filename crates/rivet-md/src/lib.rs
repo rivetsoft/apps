@@ -1,4 +1,4 @@
-//! Markdown, read for showing, by Rivet Notes and by the pages of notes Rivet Cloud shares by link: the common parts of CommonMark and GitHub's additions (headings,
+//! Markdown, read for showing, by Rivet Notes and by the pages of notes Burrow Bubble shares by link: the common parts of CommonMark and GitHub's additions (headings,
 //! paragraphs, emphasis, code, quotes, lists with tasks, tables, rules, links, images), plus
 //! `[[wiki links]]` and `#tags`. Anything it doesn't know is shown as plain text. `format` writes
 //! it from the keyboard, for Notes' editor and Mail's composer.

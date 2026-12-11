@@ -1,4 +1,4 @@
-//! Preferences: a sidebar of pages (Appearance, Start page, Browsers, Rivet Cloud, Keyboard and
+//! Preferences: a sidebar of pages (Appearance, Start page, Browsers, Burrow Bubble, Keyboard and
 //! About), as in the other apps, with the start page's pieces: running it with the session, the
 //! address and how the page behaves, and making it a browser's home page.
 
@@ -26,8 +26,8 @@ pub struct State {
     port: String,
     /// Turning the start page on or off, or restarting it, on its own thread: what to say after.
     doing: Option<Receiver<Result<String, String>>>,
-    /// The Rivet Cloud page.
-    cloud: rivet_cloud_client::ui::page::Page,
+    /// The Burrow Bubble page.
+    cloud: burrow_bubble_client::ui::page::Page,
 }
 
 impl State {
@@ -46,7 +46,7 @@ impl State {
             asked: Some(Instant::now()),
             // RIVET_BOOKMARKS_CLOUD=none shows a computer that isn't paired yet, =off one that's
             // paired and not syncing.
-            cloud: rivet_cloud_client::ui::page::Page::sample(&std::env::var("RIVET_BOOKMARKS_CLOUD").unwrap_or_default()),
+            cloud: burrow_bubble_client::ui::page::Page::sample(&std::env::var("RIVET_BOOKMARKS_CLOUD").unwrap_or_default()),
             ..Default::default()
         }
     }
@@ -117,7 +117,7 @@ impl Page {
             Page::Appearance => "Appearance",
             Page::Start => "Start page",
             Page::Browsers => "Browsers",
-            Page::Cloud => "Rivet Cloud",
+            Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
@@ -130,7 +130,7 @@ impl Page {
             Page::Appearance => "Light or dark, the accent, and the desktop's colors",
             Page::Start => "The page your bookmarks show on in the browser",
             Page::Browsers => "Making the start page your browser's home page",
-            Page::Cloud => "Your Rivet Cloud server, and what syncs with it",
+            Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
@@ -142,7 +142,7 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Start => &["go-home-symbolic", "user-home-symbolic"],
             Page::Browsers => &["web-browser-symbolic", "applications-internet-symbolic"],
-            Page::Cloud => rivet_cloud_client::ui::page::ICONS,
+            Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -421,14 +421,14 @@ impl BookmarksApp {
         }
     }
 
-    /// Rivet Cloud: the shared page, with the switch that syncs the bookmarks.
+    /// Burrow Bubble: the shared page, with the switch that syncs the bookmarks.
     fn cloud_prefs(&mut self, ui: &mut egui::Ui) {
-        use rivet_cloud_client::ui::page::{Ai, App, Did};
+        use burrow_bubble_client::ui::page::{Ai, App, Did};
         let ai = self.ai.clone();
         // The groups AI access lists: those the server knows.
         let items: Vec<(String, String)> = self.book.groups.iter().filter(|g| !g.id.is_empty()).map(|g| (g.name.clone(), g.id.clone())).collect();
         let status = self.syncer.as_ref().and_then(|s| s.status(self.s.sync));
-        let app = App { id: "rivet-bookmarks", why: "Pair this computer with your Rivet Cloud server to keep your bookmarks the same on every device.", settings: None, status, ai: self.s.sync.then_some(Ai { shared: &ai, app: "bookmarks", items: &items }) };
+        let app = App { id: "rivet-bookmarks", why: "Pair this computer with your Burrow to keep your bookmarks the same on every device.", settings: None, status, ai: self.s.sync.then_some(Ai { shared: &ai, app: "bookmarks", items: &items }) };
         let mut on = self.s.sync;
         let mut page = std::mem::take(&mut self.ps.cloud);
         let did = page.show(
@@ -436,7 +436,7 @@ impl BookmarksApp {
             &|ui, title, body| card(ui, title, |ui| body(ui)),
             &app,
             Some(&mut |ui, server| {
-                ui.checkbox(&mut on, rivet_cloud_client::apps::BOOKMARKS.data.map_or("", |d| d.label));
+                ui.checkbox(&mut on, burrow_bubble_client::apps::BOOKMARKS.data.map_or("", |d| d.label));
                 Self::hint(ui, &format!("Keeps your bookmarks the same on every paired device, and shows them as a start page at {server}/start."));
                 ui.add_space(4.0);
             }),
@@ -447,7 +447,7 @@ impl BookmarksApp {
         }
         if on != self.s.sync {
             self.s.sync = on;
-            if let Err(e) = rivet_cloud_client::apps::set(rivet_cloud_client::apps::BOOKMARKS.id, on) {
+            if let Err(e) = burrow_bubble_client::apps::set(burrow_bubble_client::apps::BOOKMARKS.id, on) {
                 self.say(e, true);
             }
             self.save_settings();

@@ -97,7 +97,7 @@ Not every app has a window, and each command does what fits the kind:
 | `gui` | the windowed apps, Rivet Shell, Rivet Greeter | every rule: shared look, menus, Preferences, the screenshot hook, desktop file and icon | the window draws itself (`--screenshot`) | AppImage (default), binary |
 | `tui` | rivetctl | changelog and README; no window rules | drawn running in Rivet Terminal | AppImage, binary |
 | `cli` | Rivet Fetch, the rivet command | the same | drawn running in Rivet Terminal | AppImage, binary |
-| `server` | Rivet Cloud | the same | skipped, saying so | binary (default) or a container image; no AppImage, desktop file or icon |
+| `server` | Burrow Bubble | the same | skipped, saying so | binary (default) or a container image; no AppImage, desktop file or icon |
 | `compositor` | Softcore | as now (report-only) | skipped, saying so | its release archive is built on Ubuntu 24.04 by the Release workflow |
 | `shell-plugin` | none yet | metadata only | skipped | none: Rivet Shell loads it |
 

@@ -81,8 +81,8 @@ impl NotesApp {
     }
 
     /// The conflicts for the sync popover, and how many settle with nothing lost.
-    pub(super) fn conflict_rows(&self) -> (Vec<rivet_cloud_client::status::Conflict>, usize) {
-        let rows = self.conflicts.iter().map(|c| rivet_cloud_client::status::Conflict { name: c.name(), detail: format!("{}'s version from {} was set aside.", c.device, day_words(&c.day)), path: Some(c.copy.clone()) }).collect();
+    pub(super) fn conflict_rows(&self) -> (Vec<burrow_bubble_client::status::Conflict>, usize) {
+        let rows = self.conflicts.iter().map(|c| burrow_bubble_client::status::Conflict { name: c.name(), detail: format!("{}'s version from {} was set aside.", c.device, day_words(&c.day)), path: Some(c.copy.clone()) }).collect();
         (rows, self.conflicts.iter().filter(|c| c.obvious().is_some()).count())
     }
 

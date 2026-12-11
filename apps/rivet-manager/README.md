@@ -48,15 +48,15 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 
 ![Rivet Manager's Settings on the Updates page: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 
-## Rivet Cloud
+## Burrow Bubble
 
-The Rivet Cloud page is the one place to see and change how this computer syncs with a
-[Rivet Cloud](../rivet-cloud/README.md) server. It pairs this computer (the same pairing every
+The Burrow Bubble page is the one place to see and change how this computer syncs with a
+[Burrow Bubble](../burrow-bubble/README.md) server. It pairs this computer (the same pairing every
 app shares), changes the server's address when it moves, and forgets it. Once paired, it says
 whether the server answers and who you're signed in as, and lists each installed app that
 syncs (Rivet Bookmarks, Calendar, Notes, Edit and Terminal) with its switches, when it last
 synced, and which of its things AI can read. The switches are the same ones each app shows, kept
-by `rivet-cloud-client`, so a change in either place shows in the other, and an app that's open
+by `burrow-bubble-client`, so a change in either place shows in the other, and an app that's open
 takes it at its next sync. On a computer that isn't paired, the page shows pairing alone.
 
 ## Doctor

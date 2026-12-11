@@ -3,7 +3,7 @@ name = "rivet-team"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Riveting with no window: Rivets, their chats and rooms, side conversations, the board and memory, and the engines that answer, for the window and the Rivet Cloud server alike"
+description = "Riveting with no window: Rivets, their chats and rooms, side conversations, the board and memory, and the engines that answer, for the window and the Burrow Bubble server alike"
 license = "MIT OR Apache-2.0"
 publish = false
 

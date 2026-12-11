@@ -4,7 +4,7 @@
 //! again, and a card whose due date moves is told about again when the new one passes.
 //!
 //! Whoever runs the Rivets tells: the Riveting window for the person's own desk, while it runs
-//! and once when it starts; Rivet Cloud's server for Rivets there, which marks the card told and
+//! and once when it starts; Burrow Bubble's server for Rivets there, which marks the card told and
 //! sends it to the person's devices, so a desktop paired to it shows what the server told and
 //! never decides for itself. A program from before this that saves the board drops the mark, and
 //! a card still late then is told about once more.

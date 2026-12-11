@@ -46,7 +46,7 @@ pub enum View {
 }
 
 /// The views, in the toolbar's switch and the View menu.
-const VIEWS: [(View, &str); 4] = [(View::Apps, "Apps"), (View::Doctor, "Doctor"), (View::Cloud, "Rivet Cloud"), (View::Settings, "Settings")];
+const VIEWS: [(View, &str); 4] = [(View::Apps, "Apps"), (View::Doctor, "Doctor"), (View::Cloud, "Burrow Bubble"), (View::Settings, "Settings")];
 
 /// The Settings view's pages, down its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -596,7 +596,7 @@ impl ManagerApp {
             return Some(t.clone());
         }
         let size = (px * ctx.pixels_per_point()).round() as u32;
-        let tex = match row.entry.icon_svg(modern) {
+        let tex = match row.entry.icon_svg_at(modern, size) {
             Some(svg) => icons::render_svg(svg.as_bytes(), size).map(|img| {
                 ctx.load_texture(format!("app-{key}"), img, egui::TextureOptions::LINEAR)
             }),

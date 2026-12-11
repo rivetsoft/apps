@@ -51,7 +51,7 @@ pub struct Settings {
     /// The room a build before chats had, by id, when this load made it into a room of its own.
     /// Its memory moves with it.
     pub migrated: Option<String>,
-    /// The Rivets run on the paired Rivet Cloud server, and the window shows them from there.
+    /// The Rivets run on the paired Burrow Bubble server, and the window shows them from there.
     pub on_cloud: bool,
     /// The models at the top of the model picker, as `provider:model`, in the order they were added.
     pub favorite_models: Vec<String>,
@@ -105,7 +105,7 @@ pub fn data_dir() -> PathBuf {
     rivet_xdg::places::data_home().join("riveting")
 }
 
-/// What the window last read from Rivet Cloud, in the same files as the data folder, so the
+/// What the window last read from Burrow Bubble, in the same files as the data folder, so the
 /// Rivets show while the server can't be reached.
 pub fn cloud_cache() -> PathBuf {
     rivet_xdg::places::cache_home().join("riveting/cloud")
@@ -118,7 +118,7 @@ pub fn memories() -> Memories {
 
 impl Settings {
     /// The settings, then the Rivets from the data folder, or from the read cache when they run
-    /// on Rivet Cloud.
+    /// on Burrow Bubble.
     pub fn load() -> Settings {
         let text = std::fs::read_to_string(path()).unwrap_or_default();
         let (mut s, old) = Settings::parse_old(&text);
@@ -127,7 +127,7 @@ impl Settings {
         s
     }
 
-    /// Where the Rivets shown are kept: the data folder, or the read cache on Rivet Cloud.
+    /// Where the Rivets shown are kept: the data folder, or the read cache on Burrow Bubble.
     pub fn data_folder(&self) -> PathBuf {
         if self.on_cloud { cloud_cache() } else { data_dir() }
     }

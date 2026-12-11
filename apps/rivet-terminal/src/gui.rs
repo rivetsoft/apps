@@ -265,11 +265,11 @@ pub struct TermApp {
     ended: std::sync::mpsc::Sender<()>,
     /// That thread's end, until [`Windows::new`] starts it (not in checks).
     ended_rx: Option<std::sync::mpsc::Receiver<()>>,
-    /// The Rivet Cloud page in Preferences, and settings sync (not in checks).
-    pub(crate) cloud: rivet_cloud_client::ui::page::Page,
-    pub(crate) sync: Option<rivet_cloud_client::settings::Syncer>,
-    /// Checks: the sync status RIVET_CLOUD_STATUS names, for the toolbar's cloud icon.
-    sync_sample: Option<rivet_cloud_client::status::Status>,
+    /// The Burrow Bubble page in Preferences, and settings sync (not in checks).
+    pub(crate) cloud: burrow_bubble_client::ui::page::Page,
+    pub(crate) sync: Option<burrow_bubble_client::settings::Syncer>,
+    /// Checks: the sync status BURROW_BUBBLE_STATUS names, for the toolbar's cloud icon.
+    sync_sample: Option<burrow_bubble_client::status::Status>,
 }
 
 impl TermApp {
@@ -304,13 +304,13 @@ impl TermApp {
         });
         let (ended, ended_rx) = std::sync::mpsc::channel();
         let ended_rx = screenshot.is_none().then_some(ended_rx);
-        // Checks: RIVET_TERM_CLOUD=none|off|synced shows the Rivet Cloud page that way.
-        let cloud = if screenshot.is_some() { rivet_cloud_client::ui::page::Page::sample(&std::env::var("RIVET_TERM_CLOUD").unwrap_or_default()) } else { rivet_cloud_client::ui::page::Page::new() };
+        // Checks: RIVET_TERM_CLOUD=none|off|synced shows the Burrow Bubble page that way.
+        let cloud = if screenshot.is_some() { burrow_bubble_client::ui::page::Page::sample(&std::env::var("RIVET_TERM_CLOUD").unwrap_or_default()) } else { burrow_bubble_client::ui::page::Page::new() };
         let sync = screenshot.is_none().then(|| {
             let ctx = cc.egui_ctx.clone();
-            rivet_cloud_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
+            burrow_bubble_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
         });
-        let sync_sample = screenshot.is_some().then(|| rivet_cloud_client::status::Status::sample("this app's settings")).flatten();
+        let sync_sample = screenshot.is_some().then(|| burrow_bubble_client::status::Status::sample("this app's settings")).flatten();
         let mut app = TermApp {
             s,
             look: LiveLook::new(),
@@ -935,13 +935,13 @@ impl TermApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if let Some(s) = self.sync_sample.clone().or_else(|| self.sync.as_ref().and_then(|s| s.status())) {
-                    match rivet_cloud_client::ui::sync_status::show(ui, &s) {
-                        Some(rivet_cloud_client::ui::sync_status::Pressed::SyncNow) => {
+                    match burrow_bubble_client::ui::sync_status::show(ui, &s) {
+                        Some(burrow_bubble_client::ui::sync_status::Pressed::SyncNow) => {
                             if let Some(s) = &self.sync {
                                 s.kick();
                             }
                         }
-                        Some(rivet_cloud_client::ui::sync_status::Pressed::Preferences) => {
+                        Some(burrow_bubble_client::ui::sync_status::Pressed::Preferences) => {
                             self.w.prefs_open = true;
                             self.w.prefs_page = prefs::Page::Cloud;
                         }

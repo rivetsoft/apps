@@ -1,6 +1,6 @@
-//! Syncing the bookmarks with Rivet Cloud, with no network: what the file becomes as records the
+//! Syncing the bookmarks with Burrow Bubble, with no network: what the file becomes as records the
 //! server keeps, and the file again from them. Rivet Bookmarks sends what changed here and takes
-//! what changed elsewhere; Rivet Cloud keeps the records and writes its copy of the file from them.
+//! what changed elsewhere; Burrow Bubble keeps the records and writes its copy of the file from them.
 //!
 //! Each group and link is a record with a stable id ("g:ID" or "l:ID"), and each of its fields
 //! (name, address, group, order, tags…) is kept with the clock it was written at. Two devices
@@ -10,7 +10,7 @@
 //!
 //! A clock is the device's time in milliseconds, a counter and the device's id, written so that
 //! comparing them as text puts them in order. A device never writes a clock behind one it has seen,
-//! and Rivet Cloud moves a clock from the future back to its own time, so a device whose time is
+//! and Burrow Bubble moves a clock from the future back to its own time, so a device whose time is
 //! wrong can't keep winning.
 
 use std::collections::BTreeMap;
@@ -22,7 +22,7 @@ pub type Fields = BTreeMap<String, (String, String)>;
 /// Every record, by id.
 pub type Records = BTreeMap<String, Fields>;
 
-/// The fields a device may send for a group. A group's `ai` field isn't one: only Rivet Cloud
+/// The fields a device may send for a group. A group's `ai` field isn't one: only Burrow Bubble
 /// writes it, when the person turns AI on or off for the group, and devices take it from there.
 pub const GROUP_FIELDS: &[&str] = &["name", "icon", "order", "deleted"];
 pub const LINK_FIELDS: &[&str] = &["group", "name", "url", "note", "tags", "icon", "favorite", "order", "deleted"];

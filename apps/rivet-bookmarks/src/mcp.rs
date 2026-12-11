@@ -5,7 +5,7 @@
 //! output.
 //!
 //! It reads and writes the one bookmarks file through `rivet-marks`, so the window, the start
-//! page and the panel show a new link within two seconds. A group Rivet Cloud keeps from AI is
+//! page and the panel show a new link within two seconds. A group Burrow Bubble keeps from AI is
 //! left out.
 
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ fn text<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
     args.get(k).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 
-/// Whether Rivet Cloud keeps this group from AI.
+/// Whether Burrow Bubble keeps this group from AI.
 fn kept_from_ai(g: &Group) -> bool {
     g.ai == "no"
 }

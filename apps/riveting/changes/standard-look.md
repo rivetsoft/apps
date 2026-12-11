@@ -1,6 +1,6 @@
 - **Menus like the other apps'.** The menu button now has File, View and Help, and the same menus show in Rivet Shell's App Menu. Ctrl+M shows a menu bar in the window instead.
 - **Preferences match the other apps.** Look is now Appearance, with the accent and text size every app has, and a new Keyboard page lists the shortcuts.
 - **One way to confirm.** Deleting a Rivet, a room, a memory, a card or a routine asks in the same dialog as the other apps, and Return never confirms it.
-- **Status bar and Rivet Cloud.** Problems stay in the status bar until you dismiss them, and news goes after a few seconds. While your Rivets run on Rivet Cloud, the toolbar shows the same sync icon as the other apps.
+- **Status bar and Burrow Bubble.** Problems stay in the status bar until you dismiss them, and news goes after a few seconds. While your Rivets run on Burrow Bubble, the toolbar shows the same sync icon as the other apps.
 - **Files and searches.** Dropping files on the window shows where they go, also on Wayland, file pickers belong to the window, and every search field is the shared one.
 - The sidebar is a little narrower, as wide as the other apps' lists.

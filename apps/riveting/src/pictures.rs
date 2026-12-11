@@ -1,4 +1,4 @@
-//! Pictures attached to a message, shown in place under it at the size Rivet Cloud's web app
+//! Pictures attached to a message, shown in place under it at the size Burrow Bubble's web app
 //! shows them. Each is decoded on a thread, at the size it's drawn, when it first comes on
 //! screen. The textures are kept under a size in bytes, and one let go of is decoded again the
 //! next time it's on screen.

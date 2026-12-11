@@ -47,7 +47,7 @@ rivet-bookmarks --install-desktop-entry       # into the app launcher
 
 `rivet-bookmarks mcp` is a tool server for AI assistants (MCP, over standard input and output):
 list the groups, list a group's links, and add a link. It opens no window, so it works with no
-display. A group Rivet Cloud keeps from AI is left out.
+display. A group Burrow Bubble keeps from AI is left out.
 
 The bookmarks are `~/.local/share/rivet-bookmarks/bookmarks`, a file you can edit by hand:
 

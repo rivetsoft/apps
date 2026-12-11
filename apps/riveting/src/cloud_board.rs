@@ -1,4 +1,4 @@
-//! The person's hand on the board while the Rivets run on Rivet Cloud: New Card, a change, a
+//! The person's hand on the board while the Rivets run on Burrow Bubble: New Card, a change, a
 //! move, a card given to another Rivet and a card deleted go to the server's API, each on a
 //! thread of its own. A change shows at once in the window's copy and is put back, with a
 //! sentence, when the server refuses it or can't be reached; a new card shows when the server
@@ -11,7 +11,7 @@
 use crate::board_view::NewCard;
 use crate::gui::App;
 use crate::remote::Done;
-use rivet_cloud_client::Server;
+use burrow_bubble_client::Server;
 use rivet_team::cards::CardEdit;
 use rivet_team::desk::{Desk, Task};
 use serde_json::{Value, json};
@@ -128,27 +128,27 @@ pub(crate) fn heard(desk: &mut Desk, e: &Value) -> bool {
 }
 
 impl App {
-    /// What the person may do to cards here: anything on their own desk, and on Rivet Cloud
+    /// What the person may do to cards here: anything on their own desk, and on Burrow Bubble
     /// what the server said this computer may.
     pub(crate) fn board_may(&self) -> May {
         if self.settings.on_cloud { self.cloud.cards } else { May::ALL }
     }
 
-    /// Whether a change to a card can be made now. On Rivet Cloud that takes the server; when
+    /// Whether a change to a card can be made now. On Burrow Bubble that takes the server; when
     /// it can't be reached this says so and the card is left alone.
     pub(crate) fn cards_reachable(&mut self) -> bool {
         if self.checking {
             return false;
         }
         if self.settings.on_cloud && self.cloud.online != Some(true) {
-            self.note = Some("Rivet Cloud can't be reached, so the board can't be changed until it's back.".into());
+            self.note = Some("Burrow Bubble can't be reached, so the board can't be changed until it's back.".into());
             return false;
         }
         true
     }
 
     /// Keeps a change the window made to a card, which was `before` until then: saved on the
-    /// person's own desk, sent to the server on Rivet Cloud.
+    /// person's own desk, sent to the server on Burrow Bubble.
     pub(crate) fn card_changed(&mut self, before: Task) {
         self.save();
         if !self.settings.on_cloud {
@@ -163,7 +163,7 @@ impl App {
         });
     }
 
-    /// New Card on Rivet Cloud: the server makes the card and tells its Rivet.
+    /// New Card on Burrow Bubble: the server makes the card and tells its Rivet.
     pub(crate) fn cloud_add_card(&mut self, new: NewCard) {
         let Some(server) = self.cloud.server.clone() else { return };
         self.cloud.run(&self.ctx, move || {
@@ -172,7 +172,7 @@ impl App {
         });
     }
 
-    /// Delete Card on Rivet Cloud: off the window's copy at once, then off the server.
+    /// Delete Card on Burrow Bubble: off the window's copy at once, then off the server.
     pub(crate) fn cloud_delete_card(&mut self, id: &str) {
         let Some(server) = self.cloud.server.clone() else { return };
         let Some(at) = self.settings.desk.tasks.iter().position(|t| t.id == id) else { return };
@@ -283,15 +283,15 @@ mod tests {
         assert!(!heard(&mut desk, &json!({ "type": "board" })), "an event with nothing in it changes nothing");
     }
 
-    /// Run by hand against a scratch server, as the test in `remote` is, with RIVET_CLOUD_E2E_URL
-    /// and RIVET_CLOUD_E2E_TOKEN (a paired computer's token) for an instance with at least two
+    /// Run by hand against a scratch server, as the test in `remote` is, with BURROW_BUBBLE_E2E_URL
+    /// and BURROW_BUBBLE_E2E_TOKEN (a paired computer's token) for an instance with at least two
     /// Rivets. Adds a card, changes it, moves it, gives it away and deletes it with the
     /// window's own requests, reading the board back after each and following the events.
     #[test]
     #[ignore]
     fn cards_are_added_changed_moved_given_and_deleted_on_a_live_server() {
-        use rivet_cloud_client::Heard;
-        let server = Server::with_token(&std::env::var("RIVET_CLOUD_E2E_URL").unwrap(), &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+        use burrow_bubble_client::Heard;
+        let server = Server::with_token(&std::env::var("BURROW_BUBBLE_E2E_URL").unwrap(), &std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap()).unwrap();
         let overview = server.call("GET", "/api/v1/riveting", None).unwrap();
         assert_eq!(May::of(&overview), May::ALL, "a paired computer may do all of it: {}", overview["board"]);
         let names: Vec<String> = overview["rivets"].as_array().unwrap().iter().filter(|r| r["archived"] != true).filter_map(|r| r["name"].as_str().map(str::to_string)).collect();

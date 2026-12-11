@@ -1,5 +1,5 @@
-//! Preferences, Rivet Cloud: the page every Rivet app shows for the server this computer is
-//! paired with (`rivet_cloud_client::ui::page`), and on it where the Rivets run,
+//! Preferences, Burrow Bubble: the page every Rivet app shows for the server this computer is
+//! paired with (`burrow_bubble_client::ui::page`), and on it where the Rivets run,
 //! Move My Rivets and Bring Them Back, and the providers on the server, which are installed and
 //! signed in to from here once the computer is paired, before the Rivets move.
 
@@ -26,7 +26,7 @@ impl App {
         let here = self.settings.desk.rivets.len();
         let (mut move_up, mut back, mut use_it) = (false, false, false);
         let mut page = std::mem::take(&mut self.cloud.page);
-        let app = rivet_cloud_client::ui::page::App { id: "riveting", why: "Pair this computer with your Rivet Cloud server to run your Rivets there, even while this computer sleeps.", settings: None, status: None, ai: None };
+        let app = burrow_bubble_client::ui::page::App { id: "riveting", why: "Pair this computer with your Burrow to run your Rivets there, even while this computer sleeps.", settings: None, status: None, ai: None };
         let did = page.show_with(ui, &section, &app, None, &mut |ui| {
             section(ui, "Where Rivets run", &mut |ui| {
                 if let Some(w) = &working {
@@ -37,7 +37,7 @@ impl App {
                     return;
                 }
                 if on_cloud {
-                    ui.label("On Rivet Cloud.");
+                    ui.label("On Burrow Bubble.");
                     ui.add_space(6.0);
                     back = ui.add_enabled(online, egui::Button::new("Bring Them Back")).clicked();
                     ui.add_space(2.0);
@@ -65,7 +65,7 @@ impl App {
             hint(ui, "Forgetting this server leaves your Rivets running on it.");
         }
         self.cloud.page = page;
-        if did == Some(rivet_cloud_client::ui::page::Did::Connection) {
+        if did == Some(burrow_bubble_client::ui::page::Did::Connection) {
             self.server_changed();
         }
         if move_up {
@@ -148,7 +148,7 @@ impl App {
             }
             if !keys {
                 ui.add_space(6.0);
-                hint(ui, "The server can't keep keys until its owner sets RIVET_CLOUD_SECRET_KEY.");
+                hint(ui, "The server can't keep keys until its owner sets BURROW_BUBBLE_SECRET_KEY.");
             }
         });
         if let Some((record, send_key)) = chosen {

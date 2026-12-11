@@ -5,7 +5,7 @@ computer. Rivet Mail and Rivet Calendar read the same files when they suggest an
 invitee. It is early alpha and held back from release. Build it with `cargo build -p rivet-contacts`.
 
 This page is the design. The first pass is a contact manager. The later passes are sync, then a
-personal CRM that Rivet Cloud can hold. The CRM itself, cloud sync, and signing in to a real
+personal CRM that Burrow Bubble can hold. The CRM itself, cloud sync, and signing in to a real
 account are not in the first pass.
 
 ## On disk
@@ -25,7 +25,7 @@ card with `KIND:group` is kept and listed as a group, not as a person.
 
 Accounts live in `~/.config/rivet-contacts/accounts` in the same shape as
 `~/.config/rivet-calendar/accounts`: an id, a URL, a user, a name, and `kind=google`,
-`kind=microsoft` or `kind=rivet-cloud`. A CardDAV password stays in the keyring
+`kind=microsoft` or `kind=burrow-bubble`. A CardDAV password stays in the keyring
 (`service=rivet-contacts account=ID`); a Google or Microsoft account has no secret of its own
 and uses the shared sign-in (see Sync).
 
@@ -107,9 +107,9 @@ opens them in the window.
 
    `signins::grow` does this: Accounts… lists the sign-ins Calendar and Mail keep, and adding
    one opens the browser only when its grant doesn't reach contacts yet. A CardDAV server uses
-   a password, the same way a CalDAV account does. Rivet Cloud's pairing comes with step 4.
+   a password, the same way a CalDAV account does. Burrow Bubble's pairing comes with step 4.
 
-4. **Rivet Cloud holds the address books.** The server already speaks CardDAV at `/dav`. This
+4. **Burrow Bubble holds the address books.** The server already speaks CardDAV at `/dav`. This
    pass adds address books beside the calendars: the same vdir folders, synced through the
    CardDAV account above, signed in as the computer's pairing. The phone's address book reads
    the same folders. No second store.
@@ -127,5 +127,5 @@ opens them in the window.
      on the panel. It is not a calendar event unless the person asks to make one.
 
    The history is a plain file beside the address book, not a field stuffed into the vCard, so
-   khard and vdirsyncer still see a normal card. Rivet Cloud holds that file too, once the
+   khard and vdirsyncer still see a normal card. Burrow Bubble holds that file too, once the
    address books sync, so the phone shows the same history. None of this is built yet.

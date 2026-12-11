@@ -23,7 +23,7 @@ pub fn attach(root: &Path, conv: &Conv, src: &Path) -> std::io::Result<String> {
     Ok(pick)
 }
 
-/// Writes bytes in as a file, as a pasted picture or a file sent to Rivet Cloud is.
+/// Writes bytes in as a file, as a pasted picture or a file sent to Burrow Bubble is.
 pub fn attach_bytes(root: &Path, conv: &Conv, name: &str, bytes: &[u8]) -> std::io::Result<String> {
     use std::io::Write;
     let (mut file, pick) = claim(root, conv, name)?;

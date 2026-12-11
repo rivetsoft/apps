@@ -57,7 +57,7 @@ pub struct Settings {
     pub new_tab: bool,
     /// The start page shows only favorites until the star is turned off.
     pub favorites_first: bool,
-    /// The bookmarks sync with the Rivet Cloud server this computer is paired with.
+    /// The bookmarks sync with the Burrow Bubble server this computer is paired with.
     pub sync: bool,
     /// The menus in a bar along the top of the window, instead of behind the toolbar's menu button.
     pub show_menubar: bool,
@@ -112,7 +112,7 @@ impl Settings {
 
     pub fn text(&self) -> String {
         // sync= is written only once it's on, so a file from before stays as it was. The switch
-        // Rivet Cloud keeps wins over it; the line stays for a computer not paired now, and for
+        // Burrow Bubble keeps wins over it; the line stays for a computer not paired now, and for
         // an older version of the app.
         let sync = if self.sync { "sync=true\n" } else { "" };
         let theme = match self.theme {
@@ -136,12 +136,12 @@ impl Settings {
         )
     }
 
-    /// The settings file, with the sync switch Rivet Cloud keeps (`rivet_cloud_client::apps`), so
+    /// The settings file, with the sync switch Burrow Bubble keeps (`burrow_bubble_client::apps`), so
     /// Rivet Manager turns the same one. The file's `sync=` line carries over the first time
     /// this computer is paired.
     pub fn load() -> Settings {
         let text = std::fs::read_to_string(settings_path()).unwrap_or_default();
-        Settings::with_switch(&text, |was| rivet_cloud_client::apps::claim(rivet_cloud_client::apps::BOOKMARKS.id, was))
+        Settings::with_switch(&text, |was| burrow_bubble_client::apps::claim(burrow_bubble_client::apps::BOOKMARKS.id, was))
     }
 
     /// The settings in a file's text, with the sync switch `claim` gives for the file's line.
@@ -299,8 +299,8 @@ mod tests {
     }
 
     #[test]
-    fn the_sync_switch_carries_over_to_rivet_cloud_and_wins_after() {
-        use rivet_cloud_client::apps::{BOOKMARKS, claim_in, set_in};
+    fn the_sync_switch_carries_over_to_burrow_bubble_and_wins_after() {
+        use burrow_bubble_client::apps::{BOOKMARKS, claim_in, set_in};
         let base = std::env::temp_dir().join(format!("rivet-bookmarks-switch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let file = Settings { sync: true, port: 9000, ..Default::default() }.text();

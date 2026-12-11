@@ -1,8 +1,8 @@
 //! Where the screen of a Rivet's computer comes from, for the viewer ([crate::screen_view]):
 //! frames in, and the person's clicks and keys out after Take Over. A [Source] is one of two.
 //! [Local] is a computer on this desktop: it runs the view's program in the container through
-//! `rivet-computer`, the same program Rivet Cloud runs, and holds the take-over mark the Rivet's
-//! tool server reads. [OnServer] is a server Rivet's computer: Rivet Cloud runs the program and
+//! `rivet-computer`, the same program Burrow Bubble runs, and holds the take-over mark the Rivet's
+//! tool server reads. [OnServer] is a server Rivet's computer: Burrow Bubble runs the program and
 //! this follows its event stream and posts to it.
 //!
 //! Nothing here runs on the window's thread. A [Screen] gives its source a thread, which takes
@@ -20,14 +20,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use burrow_bubble_client::{Follow, Heard, Server};
 use eframe::egui;
-use rivet_cloud_client::{Follow, Heard, Server};
 use rivet_computer::Computer;
 use rivet_computer::provider::{ASLEEP, Piped, Stop};
 use serde_json::{Value, json};
 
 /// How long a take-over of a computer here lasts after the last sign of its viewer, as on
-/// Rivet Cloud.
+/// Burrow Bubble.
 pub(crate) const LEASE: Duration = Duration::from_secs(20);
 /// How often a viewer that has the screen says it's still there, and how often a computer here
 /// hears that it's watched.
@@ -365,7 +365,7 @@ impl Drop for Local {
     }
 }
 
-/// The screen of a server Rivet's computer, through Rivet Cloud.
+/// The screen of a server Rivet's computer, through Burrow Bubble.
 pub(crate) struct OnServer {
     server: Server,
     path: String,
@@ -737,14 +737,14 @@ mod tests {
         computer.remove().unwrap();
     }
 
-    /// Against a scratch Rivet Cloud server with computers: RIVET_CLOUD_E2E_URL, a computer's
-    /// RIVET_CLOUD_E2E_TOKEN, the Rivet in RIVET_SCREEN_LIVE_RIVET, whose computer is on and
+    /// Against a scratch Burrow Bubble server with computers: BURROW_BUBBLE_E2E_URL, a computer's
+    /// BURROW_BUBBLE_E2E_TOKEN, the Rivet in RIVET_SCREEN_LIVE_RIVET, whose computer is on and
     /// asleep, and in RIVET_SCREEN_LIVE_MCP the command that is its tool server
-    /// (`rivet-cloud computer-mcp SOCKET TOKENFILE`).
+    /// (`burrow-bubble computer-mcp SOCKET TOKENFILE`).
     #[test]
-    #[ignore = "needs a scratch Rivet Cloud server with computers"]
+    #[ignore = "needs a scratch Burrow Bubble server with computers"]
     fn a_server_rivets_computer_is_watched_and_taken_over_live() {
-        let mut server = Server::with_token(&std::env::var("RIVET_CLOUD_E2E_URL").unwrap(), &std::env::var("RIVET_CLOUD_E2E_TOKEN").unwrap()).unwrap();
+        let mut server = Server::with_token(&std::env::var("BURROW_BUBBLE_E2E_URL").unwrap(), &std::env::var("BURROW_BUBBLE_E2E_TOKEN").unwrap()).unwrap();
         server.device = server.call("GET", "/api/v1/me", None).unwrap()["device"]["id"].as_str().unwrap().to_string();
         let rivet = std::env::var("RIVET_SCREEN_LIVE_RIVET").unwrap();
         let mcp: Vec<String> = std::env::var("RIVET_SCREEN_LIVE_MCP").unwrap().split_whitespace().map(str::to_string).collect();

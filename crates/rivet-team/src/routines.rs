@@ -599,7 +599,7 @@ pub fn short_when(zone_name: &str, at: i64) -> String {
 
 /// Starts a run of routine `id`, due at `due`, at `now`: its run line in its Rivet's chat
 /// ("Routine: Morning brief"), then that Rivet's turn with the routine's prompt. Both the window
-/// and Rivet Cloud's server run routines through this. A run the Rivet can't take (archived,
+/// and Burrow Bubble's server run routines through this. A run the Rivet can't take (archived,
 /// gone) is kept in the history as turned away. Returns what ended at once.
 pub fn start(book: &mut Book, team: &mut crate::team::Team, desk: &mut crate::desk::Desk, id: &str, due: i64, now: i64, pick: crate::team::Pick) -> Result<Vec<crate::team::Notice>, String> {
     let r = book.get(id).cloned().ok_or("That routine is gone.")?;

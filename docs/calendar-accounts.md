@@ -83,7 +83,7 @@ caught code being used by anyone else.
 
 Rivet's own clients are desktop apps. Google's comes back to `127.0.0.1` on any port, and
 Microsoft's to `http://localhost` on any port. Neither lists a server's address, so a sign-in
-started on Rivet Cloud's web page cannot use them. Move the account from Rivet Calendar on a
+started on Burrow Bubble's web page cannot use them. Move the account from Rivet Calendar on a
 paired computer instead.
 
 A person's own client can, if it is a web application and its redirect address is exactly

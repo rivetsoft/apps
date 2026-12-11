@@ -372,7 +372,7 @@ impl App {
 
     /// The same chip with its size given, for a file that may not be on this desktop (one in a
     /// Rivet's computer), which shows its kind's icon instead of a thumbnail. A file whose size
-    /// isn't known yet, one still coming from Rivet Cloud, shows its name alone.
+    /// isn't known yet, one still coming from Burrow Bubble, shows its name alone.
     pub(crate) fn sized_chip(&mut self, ui: &mut egui::Ui, path: &Path, name: &str, size: Option<u64>, salt: &str) -> egui::Response {
         let v = ui.visuals().clone();
         let picture = files::kind(name) == Kind::Picture && path.is_file();
