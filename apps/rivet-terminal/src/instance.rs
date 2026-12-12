@@ -15,7 +15,7 @@ use crate::gui::Start;
 const APP: &str = "rivet-terminal";
 
 /// Fields `dir`, `exec`, then each `arg`, and each `env` as `KEY=value`.
-fn encode(start: &Start) -> Message {
+pub(crate) fn encode(start: &Start) -> Message {
     let mut m = Message::new();
     if let Some(d) = &start.cwd {
         m.push("dir", d.to_string_lossy());
