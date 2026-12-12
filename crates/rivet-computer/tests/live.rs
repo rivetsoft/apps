@@ -431,9 +431,9 @@ fn the_screen_starts_on_the_first_screen_tool_and_clicks_and_keys_change_it() {
     c.take_over(true).unwrap();
     let paused = call("click", json!({"x": 10, "y": 10}));
     assert_eq!((text(&paused).as_str(), paused["isError"].as_bool()), (rivet_computer::mcp::TAKEN, Some(true)));
-    assert_eq!(call("run", json!({"command": "true"}))["isError"], false, "the other tools still work");
+    assert_eq!(text(&call("run", json!({"command": "true"}))), rivet_computer::mcp::TAKEN, "run waits too");
     c.take_over(false).unwrap();
-    assert_eq!(call("list_windows", json!({}))["isError"], false, "and the screen tools again once it's handed back");
+    assert_eq!(call("list_windows", json!({}))["isError"], false, "and the screen tools work again once it's handed back");
 
     c.sleep().unwrap();
     assert!(!running(&c), "the screen is gone after the computer sleeps");
