@@ -4535,9 +4535,7 @@ dependencies = [
 name = "rivet-marks"
 version = "0.1.0"
 dependencies = [
- "base64",
  "rivet-xdg",
- "sha2",
 ]
 
 [[package]]

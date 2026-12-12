@@ -52,16 +52,18 @@ pub fn safe_href(url: &str) -> String {
 const PAGE_CSS: &str = include_str!("page.css");
 const PAGE_JS: &str = include_str!("page.js");
 
+/// The page script's SHA-256, in base64. The test `the_script_runs_by_its_hash` checks it
+/// against page.js, and gives the new one when page.js changes.
+macro_rules! page_js_sha256 {
+    () => {
+        "4R4lWX7c2pEKvp7Oii71gSdt8PV3SRaRo+eorOHHmuE="
+    };
+}
+
 /// The Content-Security-Policy to serve the page with: its one script allowed by its hash, its
 /// style inline, nothing from elsewhere, and no form sent anywhere (the search box navigates).
 pub fn policy() -> &'static str {
-    static POLICY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    POLICY.get_or_init(|| {
-        use base64::Engine;
-        use sha2::Digest;
-        let hash = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(PAGE_JS.as_bytes()));
-        format!("default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-{hash}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-    })
+    concat!("default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-", page_js_sha256!(), "'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 }
 
 fn card(gi: usize, li: usize, l: &Link, o: &Options) -> String {
@@ -135,6 +137,19 @@ mod tests {
 
     #[test]
     fn the_script_runs_by_its_hash() {
+        // The hash as sha256sum gives it, in base64.
+        let out = std::process::Command::new("sha256sum").arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/page.js")).output().expect("sha256sum");
+        let hex = String::from_utf8_lossy(&out.stdout);
+        let bytes: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap()).collect();
+        const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut b64 = String::new();
+        for c in bytes.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for k in 0..4 {
+                b64.push(if k <= c.len() { B64[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+            }
+        }
+        assert_eq!(page_js_sha256!(), b64, "page.js changed: put its new hash in page_js_sha256");
         let p = policy();
         assert!(p.contains("script-src 'sha256-") && !p.contains("unsafe-inline'; connect") && !p.contains("script-src 'unsafe-inline'"), "{p}");
         assert!(p.contains("form-action 'none'"));
