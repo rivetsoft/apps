@@ -32,6 +32,9 @@ pub struct Job {
     pub pictures: Vec<rivet_engine::Picture>,
     /// What the engine's process is kept from on disk (rivet_engine::Confine).
     pub confine: Option<rivet_engine::Confine>,
+    /// The room a guest's turn is held to, so it never shares an engine process with the
+    /// owner's turns, whose conversation that process remembers.
+    pub apart: Option<String>,
 }
 
 /// What a Rivet's thread reports.
@@ -188,7 +191,7 @@ impl Worker {
         };
         let engine = job.tools.iter().cloned().fold(engine, Engine::tools);
         let protocol = engine.protocol();
-        let key = format!("{engine:?}");
+        let key = format!("{engine:?}{:?}", job.apart);
         if self.session.as_ref().is_some_and(|(k, _)| *k != key) {
             self.session = None;
         }
@@ -344,6 +347,7 @@ pub(crate) mod tests {
                 tools: Vec::new(),
                 pictures: Vec::new(),
                 confine: None,
+                apart: None,
             }
         }
     }
@@ -425,7 +429,7 @@ pub(crate) mod tests {
         let (tx, rx) = channel();
         let talk = Talk::spawn("nova".into(), tx, None);
         let dir = std::env::temp_dir().join(format!("riveting-missing-{}", std::process::id()));
-        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: Vec::new(), pictures: Vec::new(), confine: None });
+        talk.say(Job { text: "hi".into(), system: String::new(), engine: Some(Engine::grok().program("/no/such/riveting-grok").sign_in_from(dir.join("person"))), mode: ReplyMode::Wait, home: dir.join("home"), dir: dir.clone(), tools: Vec::new(), pictures: Vec::new(), confine: None, apart: None });
         assert_eq!(until_done(&rx), [Update::Missing(Some(Protocol::Grok))]);
         assert!(install_sentence(Some(Protocol::Grok)).contains("grok command"));
         let _ = std::fs::remove_dir_all(&dir);

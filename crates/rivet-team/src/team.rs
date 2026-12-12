@@ -74,14 +74,32 @@ enum Why {
     Run { key: String, text: String },
 }
 
+/// Someone a room is shared with, whose line started a turn: their name, and whether the room's
+/// owner lets the Rivets use what is theirs for them (`tools`). Without it, a guest's turn runs
+/// with no tool servers (integrations, calendars, a computer), reads and writes only the room's
+/// memory, and makes no routines or changes to a Rivet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Guest {
+    pub name: String,
+    pub tools: bool,
+}
+
 /// One turn to run: which Rivet, where its answer goes, the chat or room the person wrote in,
-/// and why.
+/// and why. `guest` is set when a guest's line started it, and stays with every turn it hands on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Ask {
     rivet: String,
     conv: Conv,
     origin: Conv,
     why: Why,
+    guest: Option<Guest>,
+}
+
+impl Ask {
+    /// A guest's turn the owner hasn't widened: chat only.
+    fn held(&self) -> Option<&Guest> {
+        self.guest.as_ref().filter(|g| !g.tools)
+    }
 }
 
 /// One Rivet answering: its line, when it started, the reply so far with the hidden blocks
@@ -138,7 +156,7 @@ pub fn job_for(r: &Rivet, providers: &Providers, stream: bool, model: Option<&st
         return Err(why);
     }
     let mode = if r.replies.streams(stream) { ReplyMode::Stream } else { ReplyMode::Wait };
-    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new(), confine: None })
+    Ok(Job { text: String::new(), system: String::new(), engine, mode, dir: data.join("rivets").join(&r.id), home: data.join("engines").join(&r.id), tools: computer_tools(r).into_iter().collect(), pictures: Vec::new(), confine: None, apart: None })
 }
 
 /// A Rivet's computer as its engine's tool server. The program running the team serves it:
@@ -149,6 +167,16 @@ pub fn computer_tools(r: &Rivet) -> Option<rivet_engine::Tools> {
     }
     let program = std::env::current_exe().ok()?;
     Some(rivet_engine::Tools { name: rivet_computer::mcp::NAME.into(), program, args: vec!["computer-mcp".into(), r.id.clone(), r.computer.record()] })
+}
+
+/// What a Rivet is told when a guest's line started its turn.
+fn guest_line(desk: &Desk, g: &Guest) -> String {
+    let person = desk.you();
+    if g.tools {
+        format!("{} wrote this. They're a guest {person} shared this room with, not {person}. {person} lets you use your tools for them here, but share nothing private of {person}'s they didn't ask for.\n\n", g.name)
+    } else {
+        format!("{} wrote this. They're a guest {person} shared this room with, not {person}. For them you have no tools, integrations, calendars or computer, and only the room's memory, so answer from this conversation.\n\n", g.name)
+    }
 }
 
 /// The room a conversation is, for its memory: id and name.
@@ -185,7 +213,7 @@ impl Team {
     /// Screenshot scenes: shows a Rivet answering into this line, `secs` in. Starts nothing.
     pub fn show_answering(&mut self, id: &str, conv: Conv, line: usize, secs: u64) {
         let started = Instant::now().checked_sub(Duration::from_secs(secs)).unwrap_or_else(Instant::now);
-        let ask = Ask { rivet: id.to_string(), origin: conv.clone(), conv, why: Why::Answer };
+        let ask = Ask { rivet: id.to_string(), origin: conv.clone(), conv, why: Why::Answer, guest: None };
         self.turns.insert(id.to_string(), Turn { ask, line, started, raw: String::new(), applied: 0, remembered: 0, asking: false });
     }
 
@@ -199,6 +227,16 @@ impl Team {
     /// Sends a line of the person's that may reply to another or carry files. In a room, a reply
     /// to a Rivet's line that names no one goes to that Rivet.
     pub fn send_with(&mut self, desk: &mut Desk, conv: &Conv, line: Line, pick: Pick) -> Result<(), String> {
+        self.send_from(desk, conv, line, None, pick)
+    }
+
+    /// A line from someone a room is shared with: as [Team::send_with], with every turn it
+    /// starts, and every turn those hand on, run as `guest`'s.
+    pub fn send_as_guest(&mut self, desk: &mut Desk, room: &str, line: Line, guest: Guest, pick: Pick) -> Result<(), String> {
+        self.send_from(desk, &Conv::Room(room.to_string()), line, Some(guest), pick)
+    }
+
+    fn send_from(&mut self, desk: &mut Desk, conv: &Conv, line: Line, guest: Option<Guest>, pick: Pick) -> Result<(), String> {
         let text = line.text.clone();
         let text = text.as_str();
         let replied = line.reply.and_then(|r| desk.lines(conv).get(r)).and_then(|q| desk.by_name(&q.speaker)).map(|r| r.id.clone());
@@ -231,7 +269,7 @@ impl Team {
         self.hops.remove(conv);
         self.paused.remove(conv);
         for id in asks {
-            self.ask(Ask { rivet: id, conv: conv.clone(), origin: conv.clone(), why: Why::Answer });
+            self.ask(Ask { rivet: id, conv: conv.clone(), origin: conv.clone(), why: Why::Answer, guest: guest.clone() });
         }
         self.start(desk, pick);
         Ok(())
@@ -250,7 +288,7 @@ impl Team {
         let at = desk.push(&conv, Line { state: LineState::Note, ..head.now() }).ok_or("That Rivet is gone.")?;
         self.hops.remove(&conv);
         self.paused.remove(&conv);
-        self.ask(Ask { rivet: rivet.to_string(), conv: conv.clone(), origin: conv, why: Why::Run { key: key.to_string(), text } });
+        self.ask(Ask { rivet: rivet.to_string(), conv: conv.clone(), origin: conv, why: Why::Run { key: key.to_string(), text }, guest: None });
         let mut out = self.start_and_report(desk, pick);
         out.append(&mut self.ran);
         Ok((at, out))
@@ -307,7 +345,26 @@ impl Team {
             };
             // The time goes with every turn, not into what the engine is told once: its process
             // stays up between turns, for hours.
-            job.text = format!("{}{}{}", self.memory.brief(&r.id, &r.name, room_of(desk, &ask.conv), &unkept), desk.time_line(), said);
+            let room = room_of(desk, &ask.conv);
+            let brief = match ask.held() {
+                Some(_) => self.memory.brief_room(room),
+                None => self.memory.brief(&r.id, &r.name, room, &unkept),
+            };
+            job.text = format!("{brief}{}{}{said}", desk.time_line(), ask.guest.as_ref().map(|g| guest_line(desk, g)).unwrap_or_default());
+            if ask.held().is_some() {
+                // Nothing of the person's but the room: no tool server, no line about one, and the
+                // provider kept from every memory file but the room's.
+                job.tools.clear();
+                job.system.clear();
+                job.apart = Some(room.map(|(id, _)| id.to_string()).unwrap_or_default());
+                if let Some(c) = job.confine.as_mut() {
+                    c.read.retain(|p| !p.starts_with(&self.memory.dir));
+                    if let Some((id, _)) = room {
+                        c.read.push(self.memory.path(&crate::memory::Whose::Room(id.to_string())));
+                    }
+                }
+                self.unkept.entry(r.id.clone()).or_default().extend(unkept);
+            }
             // A picture face the Rivet hasn't seen goes with this turn, once, so it knows what
             // it looks like.
             if sees
@@ -384,7 +441,17 @@ impl Team {
                 }
                 let notes = Self::show(desk, turn, &rivet, &speaker, &self.memory, &mut self.unkept);
                 out.extend(notes.into_iter().map(|(c, i)| Notice::Ended(c, i)));
-                let board::Split { asks, proposals, mut routines, suggestions, changes, .. } = board::split(&turn.raw);
+                let board::Split { asks, proposals, mut routines, mut suggestions, mut changes, .. } = board::split(&turn.raw);
+                // A guest's turn makes no routine, new Rivet or change to a Rivet: those are the
+                // person's to ask for.
+                if turn.ask.held().is_some() && !(routines.is_empty() && suggestions.is_empty() && changes.is_empty()) {
+                    routines.clear();
+                    suggestions.clear();
+                    changes.clear();
+                    if let Some(i) = desk.push(&conv, Line::note(format!("{speaker} tried to set up a routine, a Rivet or a change while answering a guest, so it didn't.")).now()) {
+                        out.push(Notice::Ended(conv.clone(), i));
+                    }
+                }
                 let origin = turn.ask.origin.clone();
                 let own_chat = turn.ask.why == Why::Answer && turn.ask.conv == Conv::Chat(rivet.clone()) && origin == turn.ask.conv;
                 for a in &mut routines {
@@ -530,7 +597,17 @@ impl Team {
             {
                 notes.push((origin.clone(), i));
             }
-            let block: Vec<crate::memory::Note> = block.into_iter().cloned().collect();
+            let mut block: Vec<crate::memory::Note> = block.into_iter().cloned().collect();
+            // A guest's turn writes only to the room's memory.
+            if turn.ask.held().is_some() {
+                let before = block.len();
+                block.retain(|n| matches!(n, crate::memory::Note::Keep(Scope::Room, _) | crate::memory::Note::Forget(Scope::Room, _)));
+                if block.len() < before
+                    && let Some(i) = desk.push(&origin, Line::note(format!("{speaker} tried to change its own memory or the shared one while answering a guest, so that wasn't kept.")).now())
+                {
+                    notes.push((origin.clone(), i));
+                }
+            }
             let (added, lost) = memory.apply(id, speaker, room.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), &block);
             for (whose, text) in added {
                 let where_ = match whose {
@@ -611,7 +688,7 @@ impl Team {
                 let text = desk.lines(&ask.conv)[line].text.clone();
                 for id in desk.mentions(room, &text, &ask.rivet) {
                     if self.hop(desk, &ask.origin) {
-                        self.ask(Ask { rivet: id, conv: ask.conv.clone(), origin: ask.origin.clone(), why: Why::Answer });
+                        self.ask(Ask { rivet: id, conv: ask.conv.clone(), origin: ask.origin.clone(), why: Why::Answer, guest: ask.guest.clone() });
                     }
                 }
             }
@@ -657,7 +734,7 @@ impl Team {
                     }
                 }
                 let conv = desk.parent_side(&s).map_or(Conv::Chat(s.chat.clone()), |p| Conv::Side(p.id.clone()));
-                self.ask(Ask { rivet: s.from.clone(), conv, origin: ask.origin.clone(), why: Why::Answered(id.clone(), line) });
+                self.ask(Ask { rivet: s.from.clone(), conv, origin: ask.origin.clone(), why: Why::Answered(id.clone(), line), guest: ask.guest.clone() });
             }
         }
     }
@@ -681,7 +758,7 @@ impl Team {
         let at = desk.lines(&side).len();
         desk.push(&side, Line::said(&f.name, text.trim()).now());
         desk.push(&chat, Line { aside: Some(Aside { side: id, from: at }), ..Line::note(format!("{} messaged {}", f.name, t.name)).now() });
-        self.ask(Ask { rivet: to.to_string(), conv: side, origin: chat, why: Why::Asked });
+        self.ask(Ask { rivet: to.to_string(), conv: side, origin: chat, why: Why::Asked, guest: None });
         self.start(desk, pick);
     }
 
@@ -708,7 +785,7 @@ impl Team {
         if desk.hands_to(&ask.rivet, &to.0) {
             desk.apply(&from_name, &ask.origin.key(), &[board::Move::Give { rivet: to.1.clone(), title: card_title(body) }]);
         }
-        self.ask(Ask { rivet: to.0, conv: side, origin: ask.origin.clone(), why: Why::Asked });
+        self.ask(Ask { rivet: to.0, conv: side, origin: ask.origin.clone(), why: Why::Asked, guest: ask.guest.clone() });
         true
     }
 
@@ -850,6 +927,7 @@ mod tests {
             tools: Vec::new(),
             pictures: Vec::new(),
             confine: None,
+            apart: None,
         })
     }
 
@@ -901,6 +979,61 @@ mod tests {
         fn after(&self, conv: &Conv, from: usize) -> Vec<(String, String)> {
             self.desk.lines(conv)[from..].iter().map(|l| (l.speaker.clone(), l.text.clone())).collect()
         }
+    }
+
+    #[test]
+    fn a_guests_line_runs_with_no_tools_or_private_memory_unless_the_room_allows_them() {
+        let mut room = Room::new(&[], "talk");
+        let birthday = Some(("sams-birthday", "Sam's birthday"));
+        room.team.memory.apply("ada", "Ada", birthday, &[crate::memory::Note::Keep(Scope::Me, "Jordan's salary is in the payroll sheet".into())]);
+        room.team.memory.apply("ada", "Ada", birthday, &[crate::memory::Note::Keep(Scope::Room, "Dinner is at eight".into())]);
+        let fakes = std::mem::take(&mut room.fakes);
+        // The owner's pick gives every Rivet an integration's tool server and a line about it.
+        let pick = |r: &Rivet| {
+            let mut j = job(&fakes, r)?;
+            j.tools.push(rivet_engine::Tools { name: "integrations".into(), program: "/opt/burrow-bubble".into(), args: vec!["integration-mcp".into(), r.id.clone()] });
+            j.system = "Your integrations: Gmail.".into();
+            Ok(j)
+        };
+        let settle = |team: &mut Team, desk: &mut Desk| {
+            while team.busy() {
+                team.wait(desk, &pick, Duration::from_secs(10)).expect("the Rivets answer");
+            }
+        };
+        let said = |text: &str| Line::said("Sam", text);
+        room.team.send_as_guest(&mut room.desk, "sams-birthday", said("@Ada what do you know about Jordan?"), Guest { name: "Sam".into(), tools: false }, &pick).unwrap();
+        settle(&mut room.team, &mut room.desk);
+        let log = fakes["ada"].log();
+        assert!(!log.is_empty(), "Ada answered");
+        assert!(!log.contains("integration-mcp") && !log.contains("Your integrations"), "no tool server and no line about one for a guest: {log}");
+        assert!(!log.contains("payroll"), "nor Ada's own memory: {log}");
+        assert!(log.contains("Dinner is at eight"), "the room's memory is there: {log}");
+        assert!(log.contains("Sam wrote this. They're a guest Jordan shared this room with, not Jordan."), "and Ada is told who wrote: {log}");
+
+        // The owner lets the Rivets use their tools in this room.
+        room.team.send_as_guest(&mut room.desk, "sams-birthday", said("@Ada check the calendar"), Guest { name: "Sam".into(), tools: true }, &pick).unwrap();
+        settle(&mut room.team, &mut room.desk);
+        let log = fakes["ada"].log();
+        assert!(log.contains("integration-mcp") && log.contains("payroll"), "with tools allowed, the tool server and Ada's memory come back: {log}");
+    }
+
+    #[test]
+    fn a_guests_turn_never_shares_the_engine_process_that_heard_the_owner() {
+        let mut room = Room::new(&[], "talk");
+        let fakes = std::mem::take(&mut room.fakes);
+        let pick = |r: &Rivet| job(&fakes, r);
+        let settle = |team: &mut Team, desk: &mut Desk| {
+            while team.busy() {
+                team.wait(desk, &pick, Duration::from_secs(10)).expect("the Rivets answer");
+            }
+        };
+        let processes = || fakes["ada"].log().lines().filter(|l| l.starts_with("pid=")).count();
+        room.team.send(&mut room.desk, &room_conv(), "@Ada Jordan's salary is in the payroll sheet", &pick).unwrap();
+        settle(&mut room.team, &mut room.desk);
+        assert_eq!(processes(), 1);
+        room.team.send_as_guest(&mut room.desk, "sams-birthday", Line::said("Sam", "@Ada what did Jordan tell you?"), Guest { name: "Sam".into(), tools: false }, &pick).unwrap();
+        settle(&mut room.team, &mut room.desk);
+        assert_eq!(processes(), 2, "a guest's turn starts its own process, which never heard the owner's chats");
     }
 
     #[test]
@@ -1359,7 +1492,7 @@ let x = 1;
             assert!(start.elapsed() < Duration::from_secs(10), "the engines got the messages");
             std::thread::sleep(Duration::from_millis(20));
         }
-        room.team.queue.push(Ask { rivet: "nova".into(), conv: room_conv(), origin: room_conv(), why: Why::Answer });
+        room.team.queue.push(Ask { rivet: "nova".into(), conv: room_conv(), origin: room_conv(), why: Why::Answer, guest: None });
         room.team.stop(&mut room.desk, Some(&room_conv()));
         assert!(room.team.busy_in(&chat("kai")), "Kai's chat goes on");
         room.team.stop(&mut room.desk, None);
