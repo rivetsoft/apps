@@ -409,9 +409,17 @@ fn inline(text: &str, st: &mut [St], r: Range<usize>, editing: bool) {
             && off > 0
         {
             let q = p + 2 + off;
-            mark(st, &mut used, p..p + 2);
-            mark(st, &mut used, q..q + 2);
-            for s in &mut st[p + 2..q] {
+            // With an alias (`[[Note#^id|words]]`) only the alias shows: the note it names folds
+            // away with the brackets.
+            let bar = text[p + 2..q].find('|').map(|b| p + 2 + b);
+            let (shown, end) = match bar {
+                Some(b) if b + 1 < q => (b + 1, q),
+                Some(b) => (p + 2, b),
+                None => (p + 2, q),
+            };
+            mark(st, &mut used, p..shown);
+            mark(st, &mut used, end..q + 2);
+            for s in &mut st[shown..end] {
                 s.link = true;
             }
             p = q + 2;
@@ -571,6 +579,17 @@ mod tests {
         assert!(l.decos.iter().any(|d| matches!(d, Deco::Check { done: true, .. })));
         assert!(l.decos.iter().any(|d| matches!(d, Deco::Rule(_))));
         assert!(l.decos.iter().any(|d| matches!(d, Deco::Quote(_))));
+    }
+
+    #[test]
+    fn an_aliased_link_shows_only_its_alias() {
+        let t = "Finish [[2026-12-11#^k3x9qa|the fold fix]] and [[Plan|]] today.\n";
+        assert_eq!(shown(t, None), "Finish the fold fix and Plan today.\n");
+        let l = analyze(t, None, None);
+        let at = t.find("the fold").unwrap();
+        assert!(l.st[at].link && l.st[at - 2].hide == Hide::Tiny && l.st[t.find("2026").unwrap()].hide == Hide::Tiny);
+        // On the line being edited it's all there, as written.
+        assert_eq!(shown(t, Some((0, 0))), t);
     }
 
     #[test]
