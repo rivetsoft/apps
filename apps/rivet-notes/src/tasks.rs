@@ -237,6 +237,15 @@ mod tests {
     }
 
     #[test]
+    fn signifiers_are_closed_and_not_done() {
+        // Migrated, scheduled and cancelled tasks live on elsewhere or not at all, and events
+        // and notes aren't tasks: none of them is open on the Todos page, none counts as done.
+        let body = "- [ ] open #task\n- [>] migrated #task\n- [<] scheduled #task\n- [-] cancelled #task\n- [o] event #task\n- [n] note #task\n- [x] done #task\n";
+        let all = scan(body);
+        assert_eq!(all.iter().map(|i| (i.line, i.done)).collect::<Vec<_>>(), [(0, false), (6, true)]);
+    }
+
+    #[test]
     fn scans_and_replaces_lines() {
         let body = "# T\n- [ ] a #task\n```\n- [ ] in code #task\n```\n- [x] b\n";
         let all = scan(body);

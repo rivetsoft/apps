@@ -63,6 +63,72 @@ links to `.md` files count too. A link finds its note by path, file name or titl
 - **Renaming** a note (its title, or Rename) changes the `[[links]]` to it in every note, keeping
   their `|shown text` and `#heading`.
 
+## Journal blocks
+
+Most editors make you pick: long-form pages, or an outliner where everything is a bullet. Notes
+lets one note be both. A journal block is a nested Markdown list sitting between paragraphs and
+headings, so a day can open with a paragraph, log the morning as bullets, go back to prose for
+the meeting that ran long, and start another block underneath. Have as many as you like in a
+note.
+
+- **Starting one**: `/journal` in the slash menu, Shift+Ctrl+J, or Format → Journal Block. On
+  a line with text the block starts on a line of its own below, with a blank line between, so
+  any Markdown app sees the paragraph and the list apart. Typing `- ` starts one too: any
+  list is a journal block.
+- **Outliner keys** on a bullet: Enter adds the next bullet (the first one under it when it has
+  some showing), Tab and Shift+Tab move a bullet in and out a level with what's under it,
+  Alt+Up and Alt+Down trade places with the bullet before or after it at the same level. Enter
+  on an empty bullet comes out a level, and at the top level it leaves the block: the empty
+  line becomes the blank line before your next paragraph.
+- **Folding** (live mode): a bullet with bullets under it folds with Ctrl+Up and opens with
+  Ctrl+Down, or with a click on its bullet or the arrow left of it. A folded bullet wears a
+  ring. The caret skips what's folded.
+- **Signifiers**: rapid logging marks written as the alternate check boxes Obsidian's themes
+  use, so the file stays plain Markdown. Right-click a bullet for Signifier to change one.
+
+| Written | Means | Shows as | On the Todos page |
+| --- | --- | --- | --- |
+| `- [ ]` | Todo | an empty box | open |
+| `- [/]` | Todo in progress | a half-filled box | open (In progress) |
+| `- [x]` | Done | a ticked box | done |
+| `- [>]` | Migrated: moved on to a later day | a box with ›, words faint | not listed |
+| `- [<]` | Scheduled: put in the future log | a box with ‹, words faint | not listed |
+| `- [-]` | Cancelled | a crossed box, words struck through | not listed |
+| `- [o]` | Event | a circle | not a todo |
+| `- ` (or `- [n]`) | Note | a bullet | not a todo |
+
+  A migrated, scheduled or cancelled todo is closed where it is: it isn't open, because its
+  work lives somewhere else now (or nowhere), and it isn't done either, so it leaves the Todos
+  page, the counts in Peek and on Rivet Shell's panel. `[o]` is Notes' own choice for events
+  (there's no common one); other apps show it as a list item starting with `[o]`.
+- **Migrate to Today** (right-click an open todo, with the Daily notes module on) marks it
+  `[>]` and adds the same todo, with its tags and details, to the end of today's daily note.
+
+### Links to a bullet
+
+Right-click a bullet for **Copy Bullet Link**. The first time, Notes gives the bullet a block ID
+at the end of its line, the way Obsidian writes them: `- [o] Standup at 10 ^k3x9qa`. Live mode
+hides the ID; other apps show a short token. Nothing is added to bullets nobody links to.
+
+- The link is `[[2026-12-11#^k3x9qa]]`. Following it opens the note, opens the bullets it's
+  folded under, scrolls to it and lights it up for a moment. `[[Note#Heading]]` does the same
+  for a heading.
+- **Copy File Link** gives `file:///home/you/Notes/Journal/2026-12-11.md#^k3x9qa` for use
+  outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) on that bullet, in the
+  vault it belongs to.
+- Renaming the note keeps links to its bullets, like its other links. A bullet other notes link
+  to shows how many beside it; pointing at the count lists them, and Peek lists them with the
+  note's other backlinks.
+- Obsidian reads the same links and IDs. Logseq's `id::` and `collapsed::` lines are read too
+  (a Logseq bullet marked collapsed starts folded) and never written.
+
+### Where folds are kept
+
+Folds are Notes' own, kept in `~/.local/state/rivet-notes/folds`, never in the note, so folding
+changes nothing on disk. A fold is kept by the bullet's block ID when it has one, else by its
+words, so it holds while the rest of the note changes; editing a folded bullet's own words
+keeps its fold too. Renaming or moving a note keeps its folds.
+
 ## Quick Open and Quick Actions
 
 Ctrl+P opens Quick Open: type part of a note's title or folder (letters in order are enough,
@@ -128,7 +194,7 @@ makes the line at the cursor one (adding the tag, and the `- [ ]` if needed).
 
 Type `/` at the start of a line (or after a space) for a menu of blocks: headings 1–3, bulleted
 and numbered lists, a todo, a super todo (with that module on), a quote, a code block, a
-divider, a link to a note, or today's date. Keep typing to filter (`/h2`, `/code`); Up/Down
+divider, a link to a note, or today's date, and a journal block. Keep typing to filter (`/h2`, `/code`); Up/Down
 choose, Enter or Tab adds it, Esc hides the menu. Used mid-line, line blocks start a new line.
 
 ## Attachments and pictures
@@ -193,6 +259,11 @@ sample shows the editor's fonts as you choose.
 | Ctrl+P | Quick Open: go to any note by typing part of its title or folder |
 | Shift+Ctrl+P | Quick Actions: every command and option by name |
 | Ctrl+D | Daily note (with the Daily notes module on) |
+| Shift+Ctrl+J | Start a journal block at the cursor |
+| Tab / Shift+Tab | On a bullet: in or out a level, with what's under it |
+| Alt+Up / Alt+Down | On a bullet: trade places with the one before or after it |
+| Ctrl+Up / Ctrl+Down | On a bullet: fold / open it (live mode) |
+| Enter | On a bullet: the next bullet; on an empty one, out a level or out of the list |
 | F9, Ctrl+M | Show or hide the sidebar, the menu bar |
 | Ctrl+, | Preferences |
 
@@ -203,6 +274,8 @@ rivet-notes ~/Documents/Notes     # open that folder as a vault
 rivet-notes tags ~/Documents/Notes  # the tags in a vault, most used first
 rivet-notes ~/Documents/Notes --note "Projects/Rivet FTP.md"   # open on that note
 rivet-notes new --vault ~/Documents/Notes Shopping list        # make a note and open it
+rivet-notes ~/Documents/Notes/Journal/2026-12-11.md#^k3x9qa    # open a note on a bullet
+rivet-notes 'file:///home/you/Documents/Notes/Journal/2026-12-11.md#^k3x9qa'   # the same, as a file link
 ```
 
 ## On Rivet Shell's panel

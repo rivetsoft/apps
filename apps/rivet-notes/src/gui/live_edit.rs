@@ -13,12 +13,14 @@ use crate::live::{self, Deco, Hide};
 pub(super) enum Hit {
     /// A check box: the byte of its space or x.
     Check(usize),
-    /// A link to a note, by name.
-    Link(String),
+    /// A link to a note, by name, and the heading or bullet (`^abc123`) in it.
+    Link(String, Option<String>),
     /// A code block's Copy button: the code.
     Copy(String),
     /// A super todo's button: its line, and where its popover hangs.
     Task(usize, Pos2),
+    /// A journal bullet's fold: its line.
+    Fold(usize),
 }
 
 /// The colors and sizes live mode draws with.
@@ -37,6 +39,16 @@ pub(super) struct LiveLook {
     pub todo_tags: Vec<String>,
     /// Pictures the note shows (by the address written), with the size they're shown at.
     pub images: std::collections::HashMap<String, (egui::TextureHandle, Vec2)>,
+    /// The note's journal bullets folded (true) or opened, by key.
+    pub folds: std::collections::BTreeMap<String, bool>,
+    /// The notes linking to each of its bullets, by block ID.
+    pub linked: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl LiveLook {
+    fn analyze(&self, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>) -> live::Live {
+        live::analyze_outline(text, raw, held, &self.todo_tags, &|s| self.images.get(s).map(|i| i.1.y + 12.0), &|k, c| self.folds.get(k).copied().unwrap_or(c))
+    }
 }
 
 /// How much bigger each heading level is.
@@ -307,7 +319,7 @@ impl super::NotesApp {
 
 /// The note laid out live.
 pub(super) fn job(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, look: &LiveLook, colors: &highlight::Colors) -> LayoutJob {
-    let l = live::analyze_with(text, raw, held, &look.todo_tags, &|s| look.images.get(s).map(|i| i.1.y + 12.0));
+    let l = look.analyze(text, raw, held);
     let mono_size = look.size * 0.92;
     // Code blocks colored for their language.
     let mut hl: Vec<Option<Color32>> = vec![None; text.len()];
@@ -364,7 +376,7 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
         look.code
     } else if s.heading > 0 {
         look.strong
-    } else if s.quote || s.done {
+    } else if s.quote || s.done || s.faint {
         look.weak
     } else {
         look.text
@@ -378,7 +390,9 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
         Hide::No => {}
     }
     // Folded fences leave a little room above and below the code (the label sits on top).
-    let line_height = if s.image_h > 0 {
+    let line_height = if s.fold {
+        Some(0.0)
+    } else if s.image_h > 0 {
         Some(s.image_h as f32)
     } else if s.collapse {
         Some(if s.fence_top { 18.0 } else { 8.0 })
@@ -398,10 +412,38 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
     }
 }
 
+/// A bullet-journal signifier drawn in its box's place.
+pub(super) fn sign_mark(p: &egui::Painter, r: Rect, sign: rivet_md::Sign, accent: Color32, weak: Color32) {
+    use rivet_md::Sign;
+    let c = r.center();
+    let k = r.width() / 14.0;
+    let s = Stroke::new(1.6, accent);
+    match sign {
+        Sign::Migrated | Sign::Scheduled => {
+            let d = if sign == Sign::Migrated { 1.0 } else { -1.0 };
+            p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.4, weak), egui::StrokeKind::Inside);
+            p.line_segment([c + Vec2::new(-2.5 * d, -3.5) * k, c + Vec2::new(2.0 * d, 0.0) * k], s);
+            p.line_segment([c + Vec2::new(2.0 * d, 0.0) * k, c + Vec2::new(-2.5 * d, 3.5) * k], s);
+        }
+        Sign::Cancelled => {
+            p.rect_stroke(r, rivet_look::theme::r_xs(), Stroke::new(1.4, weak), egui::StrokeKind::Inside);
+            let s = Stroke::new(1.6, weak);
+            p.line_segment([c + Vec2::new(-3.0, -3.0) * k, c + Vec2::new(3.0, 3.0) * k], s);
+            p.line_segment([c + Vec2::new(3.0, -3.0) * k, c + Vec2::new(-3.0, 3.0) * k], s);
+        }
+        Sign::Event => {
+            p.circle_stroke(c, r.width() * 0.36, Stroke::new(1.6, accent));
+        }
+        Sign::Note => {
+            p.line_segment([c + Vec2::new(-3.5, 0.0) * k, c + Vec2::new(3.5, 0.0) * k], Stroke::new(1.8, accent));
+        }
+    }
+}
+
 /// Draw bullets, check boxes, quote bars and rules over the laid-out text. Returns the byte of
 /// a check box's mark when one was clicked (to tick or untick it).
 pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, out: &egui::text_edit::TextEditOutput, look: &LiveLook, under: egui::layers::ShapeIdx) -> Vec<(Rect, Hit)> {
-    let l = live::analyze_with(text, raw, held, &look.todo_tags, &|s| look.images.get(s).map(|i| i.1.y + 12.0));
+    let l = look.analyze(text, raw, held);
     let p = ui.painter().with_clip_rect(ui.clip_rect());
     let at = |c: usize| out.galley.pos_from_cursor(CCursor::new(c)).translate(out.galley_pos.to_vec2());
     let pointer = ui.ctx().pointer_hover_pos();
@@ -412,7 +454,67 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
             Deco::Bullet(c) => {
                 let (a, b) = (at(c), at(c + 1));
                 let y = a.center().y;
-                p.circle_filled(Pos2::new((a.left() + b.left()) / 2.0, y), (look.size * 0.17).max(2.2), look.accent);
+                let centre = Pos2::new((a.left() + b.left()) / 2.0, y);
+                // A folded bullet wears a ring (what's under it is hidden).
+                if let Some(folded) = l.decos.iter().find_map(|d| match d {
+                    Deco::Fold { at, folded, .. } if *at == c => Some(*folded),
+                    _ => None,
+                }) {
+                    if folded {
+                        p.circle_filled(centre, (look.size * 0.45).max(6.5), look.weak.gamma_multiply(0.45));
+                    }
+                    let hit = Rect::from_center_size(centre, Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
+                    if pointer.is_some_and(|q| hit.contains(q)) {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                }
+                p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
+            }
+            Deco::Fold { at: c, line, folded } => {
+                // A disclosure left of the bullet: shown while folded, or with the pointer on its line.
+                let a = at(c);
+                let row = Rect::from_min_max(Pos2::new(out.galley_pos.x - 30.0, a.top()), Pos2::new(out.response.response.rect.right(), a.bottom()));
+                let hot = pointer.is_some_and(|q| row.contains(q));
+                let centre = Pos2::new(a.left() - 11.0, a.center().y);
+                let r = Rect::from_center_size(centre, Vec2::splat(16.0));
+                let over = pointer.is_some_and(|q| r.contains(q));
+                if folded || hot {
+                    let col = if over { look.text } else { look.weak };
+                    let k = 3.8;
+                    let pts = if folded { vec![centre + Vec2::new(-k * 0.6, -k), centre + Vec2::new(k * 0.7, 0.0), centre + Vec2::new(-k * 0.6, k)] } else { vec![centre + Vec2::new(-k, -k * 0.6), centre + Vec2::new(k, -k * 0.6), centre + Vec2::new(0.0, k * 0.7)] };
+                    p.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+                    if over {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    boxes.push((r.intersect(out.text_clip_rect), Hit::Fold(line)));
+                }
+                // The bullet itself folds and opens too.
+                let text_line = &text[text.char_indices().nth(c).map(|(b, _)| b).unwrap_or(text.len())..];
+                if text_line.starts_with(['-', '*', '+']) && !text_line[1..].starts_with(" [") {
+                    let b = at(c + 1);
+                    let hit = Rect::from_center_size(Pos2::new((a.left() + b.left()) / 2.0, a.center().y), Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
+                    boxes.push((hit, Hit::Fold(line)));
+                }
+            }
+            Deco::Sign { at: c, sign } => {
+                let (a, b) = (at(c), at(c + 3));
+                let side = (look.size * 0.95).min(b.left() - a.left()).max(10.0);
+                let r = Rect::from_center_size(Pos2::new((a.left() + b.left()) / 2.0, a.center().y), Vec2::splat(side));
+                sign_mark(&p, r, sign, look.accent, look.weak);
+            }
+            Deco::BlockId { at: c, ref id } => {
+                // Other notes linking to this bullet: how many, with their names on hover.
+                if let Some(from) = look.linked.get(id).filter(|v| !v.is_empty()) {
+                    let a = at(c);
+                    let font = rivet_look::fonts::ui_font(11.0);
+                    let label = if from.len() == 1 { "1 link".to_string() } else { format!("{} links", from.len()) };
+                    let g = p.layout_no_wrap(label, font, look.weak);
+                    let r = Rect::from_min_size(Pos2::new(a.left() + 8.0, a.center().y - g.size().y / 2.0 - 2.0), g.size() + Vec2::new(12.0, 4.0));
+                    p.rect_filled(r, rivet_look::theme::r_sm(), look.weak.gamma_multiply(0.14));
+                    p.galley(r.min + Vec2::new(6.0, 2.0), g, look.weak);
+                    let resp = ui.interact(r.intersect(out.text_clip_rect), egui::Id::unique(("bullet-links", id)), egui::Sense::hover());
+                    resp.on_hover_text(from.join("\n"));
+                }
             }
             Deco::Image { at: c, ref src } => {
                 if let Some((tex, size)) = look.images.get(src) {
@@ -501,7 +603,7 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
         if pointer.is_some_and(|q| r.contains(q)) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        boxes.push((r, Hit::Link(link.target)));
+        boxes.push((r, Hit::Link(link.target, link.section)));
     }
     boxes
 }
