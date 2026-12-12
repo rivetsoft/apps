@@ -1,0 +1,4 @@
+- A failed update no longer leaves Rivet Welcome, or a Rivet Manager still started as `rivet-welcome`, missing: it's put back as it was.
+- Putting an app back after a failed update no longer removes it first. Each file goes back in place, and what the update added is removed after, so closing the window halfway leaves the app there. If that's interrupted, the next try goes back to the version from before. Rivet Reader's PDFium and Rivet Shell's own plugins come back too.
+- The tray no longer updates an app you've kept at its version since it last checked, and neither the tray nor the window installs an older version over a newer one installed in the meantime.
+- Removing Rivet Files first stops it from being the desktop's file picker, so other apps' Open and Save windows keep working. Removing Rivet Reader takes its PDFium with it, and removing Rivet Shell turns off its service.

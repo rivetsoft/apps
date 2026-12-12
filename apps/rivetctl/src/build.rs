@@ -298,11 +298,7 @@ pub fn build(
                 .find_map(|l| l.strip_prefix("version = "))
                 .and_then(|v| releases::Version::parse(v.trim().trim_matches('"')))
         });
-    let keep = rivet_xdg::places::cache_home()
-        .join("rivetctl/backup")
-        .join(&e.id);
-    let _ = std::fs::remove_dir_all(&keep);
-    let backup = install::Backup::take(e, &keep)?;
+    let backup = install::Backup::take(e)?;
     say(
         log,
         &format!("Building {} from {reference} ({short})…", e.title),
@@ -377,19 +373,18 @@ pub fn build(
             )),
         }
     });
-    let result = match checked {
+    match checked {
         Ok(v) => {
             // Rivet Files' old `rivet` goes now that `rivet-files` is in.
             let _ = local::remove_old_program(e);
+            backup.done();
             Ok((v.to_string(), commit))
         }
         Err(err) => {
             say(log, "Putting back what was installed before…");
             Err(backup.restore(e, err))
         }
-    };
-    let _ = std::fs::remove_dir_all(&keep);
-    result
+    }
 }
 
 #[cfg(test)]
