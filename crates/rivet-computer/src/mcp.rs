@@ -609,10 +609,21 @@ fn picture(computer: &Computer, id: &str, file: &str, size: u64) -> Result<Optio
     let dir = std::env::temp_dir().join(format!("rivet-computer-shots-{}", std::process::id()));
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
     let out = dir.join(format!("{}.png", SHOTS.fetch_add(1, Ordering::Relaxed)));
-    let copied = computer.provider().copy_out(id, file, &out).and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
+    let copied = computer.provider().copy_out(id, file, &out).and_then(|_| copied_picture(&out));
     let _ = std::fs::remove_file(&out);
     let png = copied.map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
-    Ok(png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX).map(|(w, h)| (png, w, h)))
+    Ok(png.and_then(|png| png_size(&png).map(|(w, h)| (png, w, h))))
+}
+
+/// The bytes of a picture copied out to `out`, read only when it came out as a plain file
+/// within the size a screenshot can be; None otherwise. A symbolic link is never followed.
+fn copied_picture(out: &Path) -> Result<Option<Vec<u8>>, String> {
+    let meta = std::fs::symlink_metadata(out).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > SHOT_MAX {
+        return Ok(None);
+    }
+    let png = std::fs::read(out).map_err(|e| e.to_string())?;
+    Ok((png.len() as u64 <= SHOT_MAX).then_some(png))
 }
 
 /// Whether send_file can send a picture of the screen: there is one, and the person didn't
@@ -1483,6 +1494,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_picture_copied_out_as_a_link_or_a_folder_is_never_read() {
+        let dir = scratch("picture");
+        let mine = dir.join("the person's.png");
+        std::fs::write(&mine, png(10, 10)).unwrap();
+        let link = dir.join("link.png");
+        std::os::unix::fs::symlink(&mine, &link).unwrap();
+        assert_eq!(copied_picture(&link), Ok(None), "a link to this machine's file is not followed");
+        assert_eq!(copied_picture(&dir), Ok(None));
+        assert_eq!(copied_picture(&mine), Ok(Some(png(10, 10))));
+        let big = dir.join("big.png");
+        std::fs::write(&big, vec![0u8; SHOT_MAX as usize + 1]).unwrap();
+        assert_eq!(copied_picture(&big), Ok(None));
+        assert!(copied_picture(&dir.join("gone.png")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
