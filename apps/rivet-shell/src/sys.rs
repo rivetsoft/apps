@@ -97,6 +97,9 @@ pub struct Workspace {
     /// Its windows float instead of sitting in columns, where the compositor can do both and
     /// says which (Softcore). None elsewhere.
     pub floating: Option<bool>,
+    /// Its windows sit in rows one under the other instead of columns (Softcore). None
+    /// elsewhere.
+    pub vertical: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -550,7 +553,8 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                     let idx = s(w, "idx");
                     let name = w.get("name").and_then(Value::as_str).map(String::from);
                     let floating = w.get("layout").and_then(Value::as_str).map(|l| l == "floating");
-                    Workspace { label: name.unwrap_or_else(|| idx.clone()), key: idx, id: s(w, "id"), active: b(w, "is_active"), busy: w.get("active_window_id").is_some_and(|x| !x.is_null()), output: s(w, "output"), focused: b(w, "is_focused"), floating }
+                    let vertical = w.get("scroll").and_then(Value::as_str).map(|l| l == "vertical");
+                    Workspace { label: name.unwrap_or_else(|| idx.clone()), key: idx, id: s(w, "id"), active: b(w, "is_active"), busy: w.get("active_window_id").is_some_and(|x| !x.is_null()), output: s(w, "output"), focused: b(w, "is_focused"), floating, vertical }
                 })
                 .collect()
         }
@@ -562,7 +566,7 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                 .filter(|w| w.get("id").and_then(Value::as_i64).is_some_and(|i| i > 0))
                 .map(|w| {
                     let id = s(w, "id");
-                    Workspace { label: s(w, "name"), active: actives.contains(&id), key: id.clone(), id, busy: w.get("windows").and_then(Value::as_u64).unwrap_or(0) > 0, output: s(w, "monitor"), focused: false, floating: None }
+                    Workspace { label: s(w, "name"), active: actives.contains(&id), key: id.clone(), id, busy: w.get("windows").and_then(Value::as_u64).unwrap_or(0) > 0, output: s(w, "monitor"), focused: false, floating: None, vertical: None }
                 })
                 .collect()
         }
@@ -575,14 +579,14 @@ fn workspaces(c: Compositor) -> Vec<Workspace> {
                     let out = s(m, "monitor");
                     m.get("tags").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().map(move |t| {
                         let i = s(&t, "index");
-                        Workspace { label: i.clone(), key: i, id: String::new(), active: b(&t, "is_active"), busy: t.get("client_count").and_then(Value::as_u64).unwrap_or(0) > 0, output: out.clone(), focused: false, floating: None }
+                        Workspace { label: i.clone(), key: i, id: String::new(), active: b(&t, "is_active"), busy: t.get("client_count").and_then(Value::as_u64).unwrap_or(0) > 0, output: out.clone(), focused: false, floating: None, vertical: None }
                     })
                 })
                 .collect()
         }
         Compositor::Sway => {
             let Some(Value::Array(list)) = json("swaymsg", &["-t", "get_workspaces", "-r"]) else { return Vec::new() };
-            list.iter().map(|w| Workspace { key: s(w, "num"), id: String::new(), label: s(w, "name"), active: b(w, "visible"), busy: true, output: s(w, "output"), focused: b(w, "focused"), floating: None }).collect()
+            list.iter().map(|w| Workspace { key: s(w, "num"), id: String::new(), label: s(w, "name"), active: b(w, "visible"), busy: true, output: s(w, "output"), focused: b(w, "focused"), floating: None, vertical: None }).collect()
         }
         Compositor::Other => Vec::new(),
     };

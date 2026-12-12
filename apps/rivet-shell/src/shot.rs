@@ -9,7 +9,8 @@
 //! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style); RIVET_SHELL_POPUP=media with
 //! RIVET_SHELL_PLAYERS=2 (a second player) and RIVET_SHELL_PAUSED=1
 //! (what volume, brightness and battery show); RIVET_SHELL_POPUP=ai also puts
-//! the AI item on the panel (RIVET_SHELL_AI_PINS=claude:5-hour,codex:Weekly pins limits).
+//! the AI item on the panel (RIVET_SHELL_AI_PINS=claude:5-hour,codex:Weekly pins limits), and
+//! RIVET_SHELL_POPUP=softcore the Softcore item, as on Softcore.
 
 use std::time::Duration;
 
@@ -87,7 +88,7 @@ pub fn demo_status() -> Status {
     // RIVET_SHELL_FLOATING=on|off: the workspace in view says whether it floats its windows,
     // as Softcore's do, so quick settings shows its switch.
     let floating = std::env::var("RIVET_SHELL_FLOATING").ok().map(|v| v == "on");
-    let ws = |k: &str, active: bool, busy: bool| Workspace { key: k.into(), id: k.into(), label: k.into(), active, busy, output: String::new(), focused: active, floating: floating.filter(|_| active) };
+    let ws = |k: &str, active: bool, busy: bool| Workspace { key: k.into(), id: k.into(), label: k.into(), active, busy, output: String::new(), focused: active, floating: floating.filter(|_| active), vertical: None };
     // RIVET_SHELL_APPMENU=away: the workspace in view is empty and the focused window is on
     // another, so the app menu item shows the Rivet menu alone.
     let away = std::env::var("RIVET_SHELL_APPMENU").as_deref() == Ok("away");
@@ -256,6 +257,12 @@ impl ShotApp {
             let right = &mut s.panels[0].zones[2];
             let at = right.iter().position(|i| i == "network").unwrap_or(0);
             right.insert(at, "clipboard".into());
+        }
+        // RIVET_SHELL_POPUP=softcore: the Softcore item, as on Softcore, and its popover.
+        if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("softcore") {
+            let right = &mut s.panels[0].zones[2];
+            let at = right.iter().position(|i| i == "network").unwrap_or(0);
+            right.insert(at, "softcore".into());
         }
         if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("ai") {
             let right = &mut s.panels[0].zones[2];
@@ -493,6 +500,7 @@ impl ShotApp {
             Ok("bluetooth") => Some(Popup { kind: PopupKind::Bluetooth, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("clipboard") => Some(Popup { kind: PopupKind::Clipboard { sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()) }, anchor_x: 980.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("notifications") => Some(Popup { kind: PopupKind::Notifications, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            Ok("softcore") => Some(Popup { kind: PopupKind::Softcore { drag: None }, anchor_x: 940.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("ai") => Some(Popup { kind: PopupKind::Ai, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("weather") => Some(Popup { kind: PopupKind::Weather, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
@@ -565,6 +573,23 @@ impl ShotApp {
                 _ => crate::weather::sample(),
             },
             audio: crate::audio::demo(),
+            softcore: {
+                // RIVET_SHELL_SOFTCORE=keep: a new resolution waiting to be kept; unset: Softcore
+                // doesn't read the shell's display settings; error: a change Softcore refused.
+                let how = std::env::var("RIVET_SHELL_SOFTCORE").unwrap_or_default();
+                let mut n = crate::softcore_live::demo();
+                if how == "keep" {
+                    n.keep = Some(std::time::Instant::now() + std::time::Duration::from_secs(12));
+                }
+                if let Some(sc) = n.screen.as_mut().filter(|_| how == "unset" || how == "error") {
+                    sc.settable = how != "unset";
+                    sc.what = "Samsung Electric Company Odyssey G95NC Ultra Wide Curved".into();
+                }
+                if how == "error" {
+                    n.error = Some("softcore msg: couldn't reach Softcore at /run/user/1000/softcore.wayland-1.4242.sock: Connection refused".into());
+                }
+                n
+            },
             join: None,
             auth: Some(crate::polkit::demo()),
             viz: Some(crate::viz::demo()),
@@ -690,7 +715,7 @@ impl eframe::App for ShotApp {
         }
         let mut acts: Vec<Act> = Vec::new();
         let s = self.s.clone();
-        let mut m = Model { s: &s, status: &self.status, extra: &self.extra, apps: &self.apps, compositor: Compositor::Niri, output: "", acts: &mut acts };
+        let mut m = Model { s: &s, status: &self.status, extra: &self.extra, apps: &self.apps, compositor: if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("softcore") { Compositor::Softcore } else { Compositor::Niri }, output: "", acts: &mut acts };
         let mut at = |r: Rect, f: &mut dyn FnMut(&mut egui::Ui, &mut Model, &mut Kit)| {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
             f(&mut child, &mut m, &mut self.kit);

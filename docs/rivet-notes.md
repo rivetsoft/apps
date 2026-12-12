@@ -82,8 +82,26 @@ note.
   on an empty bullet comes out a level, and at the top level it leaves the block: the empty
   line becomes the blank line before your next paragraph.
 - **Folding** (live mode): a bullet with bullets under it folds with Ctrl+Up and opens with
-  Ctrl+Down, or with a click on its bullet or the arrow left of it. A folded bullet wears a
-  ring. The caret skips what's folded.
+  Ctrl+Down, or with a click on the arrow left of it. A folded bullet wears a ring. The caret
+  skips what's folded.
+- **Zooming** (live mode): click a bullet's dot, press Alt+Right on it, or right-click it for
+  Zoom In, and the note shows only that bullet and what's under it, as WorkFlowy does. The
+  bullet's words become the page's title (still editable), the bullets under it move out to the
+  left edge, and the rest of the note, its title and its properties step aside. It's the same
+  note and the same file: nothing is written to zoom. Any bullet can be zoomed into, even one
+  with nothing under it yet; Enter at the end of the title starts the first bullet under it.
+  The caret stays inside the zoom, and keys that would move the title or take a bullet out of
+  the zoom (Tab and Shift+Tab on the title, Shift+Tab on a bullet at the zoom's top level)
+  do nothing.
+- **Getting out**: the breadcrumb over the zoom reads note › the bullets it's inside › this
+  one. Click the note's name to see the whole note, a bullet to zoom out to it, or the × at the
+  right. Esc and Alt+Left zoom out one level; Ctrl+Esc zooms all the way out (Shift+Esc too,
+  for desktops that keep Ctrl+Esc for themselves). If the zoomed bullet is deleted (by an undo,
+  or a change made elsewhere), Notes zooms out and says so.
+- **Back and forward**: Ctrl+[ and Ctrl+] (or the mouse's side buttons) step back and forward
+  through the notes and zooms the window has shown: opening a note, following a link and
+  zooming in or out each count. History lasts until Notes closes. Reading view shows the zoom
+  too: the bullet as the title, and what's under it.
 - **Signifiers**: rapid logging marks written as the alternate check boxes Obsidian's themes
   use, so the file stays plain Markdown. Right-click a bullet for Signifier to change one.
 
@@ -105,21 +123,40 @@ note.
 - **Migrate to Today** (right-click an open todo, with the Daily notes module on) marks it
   `[>]` and adds the same todo, with its tags and details, to the end of today's daily note.
 
-### Links to a bullet
+### Links to a block
 
-Right-click a bullet for **Copy Bullet Link**. The first time, Notes gives the bullet a block ID
-at the end of its line, the way Obsidian writes them: `- [o] Standup at 10 ^k3x9qa`. Live mode
-hides the ID; other apps show a short token. Nothing is added to bullets nobody links to.
+Right-click any block for a link to it: **Copy Bullet Link** on a bullet, **Copy Block Link** on
+a paragraph, quote, code block or table, and **Copy Heading Link** on a heading. The first time,
+Notes gives the block an ID, the way Obsidian writes them, and nothing is added to blocks nobody
+links to:
 
-- The link is `[[2026-12-11#^k3x9qa]]`. Following it opens the note, opens the bullets it's
-  folded under, scrolls to it and lights it up for a moment. `[[Note#Heading]]` does the same
-  for a heading.
+| Block | Where the ID goes |
+| --- | --- |
+| Bullet, todo, list item | The end of its line: `- [o] Standup at 10 ^k3x9qa` |
+| Paragraph, quote | The end of its last line |
+| Code block, table | A line of its own after it, set apart by a blank line: `^k3x9qa` |
+| Heading | No ID: it's linked by its words, `[[2026-12-11#Standup]]` |
+
+Live mode hides the IDs (an ID on a line of its own takes no room), and so do the reading view
+and the pages of notes shared by link; other apps show a short token.
+
+- The link is `[[2026-12-11#^k3x9qa]]`. Following a link to a bullet opens the note zoomed into
+  the bullet (in live mode). Ctrl+click it instead for the whole note: Notes opens the bullets
+  it's folded under, scrolls to it and lights it up for a moment. A link to any other block or
+  a heading scrolls to it and lights it up.
+- **Pointing at a link** to a block or heading shows where it is (the note, then the bullets it
+  sits in) and its first lines.
+- **A link whose block is gone** is drawn faintly with a dotted line under it, and pointing at
+  it says so.
+- **Renaming a heading** in Notes takes the links to it along: when the caret leaves the
+  heading, links to it in every note of the vault use its new words, and Notes says how many
+  changed. Undo there puts the heading and the links back.
 - **Copy File Link** gives `file:///home/you/Notes/Journal/2026-12-11.md#^k3x9qa` for use
-  outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) on that bullet, in the
-  vault it belongs to.
-- Renaming the note keeps links to its bullets, like its other links. A bullet other notes link
-  to shows how many beside it; pointing at the count lists them, and Peek lists them with the
-  note's other backlinks.
+  outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) zoomed into that bullet,
+  in the vault it belongs to.
+- Renaming the note keeps links to its blocks, like its other links. A bullet, paragraph or
+  quote other notes link to shows how many beside it; pointing at the count lists them, and
+  Peek lists them with the note's other backlinks.
 - Obsidian reads the same links and IDs. Logseq's `id::` and `collapsed::` lines are read too
   (a Logseq bullet marked collapsed starts folded) and never written.
 
@@ -264,6 +301,10 @@ sample shows the editor's fonts as you choose.
 | Tab / Shift+Tab | On a bullet: in or out a level, with what's under it |
 | Shift+Ctrl+Up / Shift+Ctrl+Down | On a bullet: move it, with what's under it, past the one before or after it (Alt+Up / Alt+Down too) |
 | Ctrl+Up / Ctrl+Down | On a bullet: fold / open it (live mode) |
+| Alt+Right / Alt+Left | Zoom into the bullet at the cursor / out one level (live mode) |
+| Esc | Zoomed in: out one level |
+| Ctrl+Esc (or Shift+Esc) | Zoomed in: all the way out |
+| Ctrl+[ / Ctrl+] | Back / forward through the notes and zooms shown (the mouse's side buttons too) |
 | Enter | On a bullet: the next bullet; on an empty one, out a level or out of the list |
 | F9, Ctrl+M | Show or hide the sidebar, the menu bar |
 | Ctrl+, | Preferences |

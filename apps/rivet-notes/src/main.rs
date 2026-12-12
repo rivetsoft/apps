@@ -17,6 +17,7 @@ mod settings;
 mod shell;
 mod slash;
 mod tasks;
+mod templates;
 mod vault;
 #[cfg(test)]
 mod vectors;

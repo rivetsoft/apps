@@ -263,6 +263,30 @@ pub fn floating(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
     p.rect_stroke(front, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
 }
 
+/// Windows in columns side by side, the middle one in front.
+pub fn columns(p: &egui::Painter, c: Pos2, col: Color32) {
+    let s = Stroke::new(1.5, col);
+    for x in [-7.0, 3.0] {
+        p.rect_stroke(egui::Rect::from_min_size(c + Vec2::new(x, -6.5), Vec2::new(4.0, 13.0)), 1.0, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
+    }
+    p.rect_filled(egui::Rect::from_min_size(c + Vec2::new(-1.75, -7.25), Vec2::new(3.5, 14.5)), 1.0, col); // check-app: allow (part of a symbol, at its own scale)
+}
+
+/// Windows in rows one under the other.
+pub fn rows(p: &egui::Painter, c: Pos2, col: Color32) {
+    let s = Stroke::new(1.5, col);
+    for y in [-7.0, 3.0] {
+        p.rect_stroke(egui::Rect::from_min_size(c + Vec2::new(-6.5, y), Vec2::new(13.0, 4.0)), 1.0, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
+    }
+    p.rect_filled(egui::Rect::from_min_size(c + Vec2::new(-7.25, -1.75), Vec2::new(14.5, 3.5)), 1.0, col); // check-app: allow (part of a symbol, at its own scale)
+}
+
+/// A small arrow head, pointing right or left.
+pub fn chevron(p: &egui::Painter, c: Pos2, col: Color32, right: bool) {
+    let d = if right { 1.0 } else { -1.0 };
+    p.add(Shape::line(vec![c + Vec2::new(-2.0 * d, -4.5), c + Vec2::new(2.5 * d, 0.0), c + Vec2::new(-2.0 * d, 4.5)], Stroke::new(1.6, col)));
+}
+
 pub fn bolt(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
     let pts = vec![c + Vec2::new(1.5, -8.0), c + Vec2::new(-5.0, 1.0), c + Vec2::new(-0.5, 1.0), c + Vec2::new(-1.5, 8.0), c + Vec2::new(5.0, -1.0), c + Vec2::new(0.5, -1.0), c + Vec2::new(1.5, -8.0)];
     p.add(Shape::line(pts, Stroke::new(1.5, col)));
@@ -424,6 +448,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "network" => wifi(p, c, col),
         "bluetooth" => bluetooth(p, c, col, true),
         "ai" => spark(p, c, col),
+        "softcore" => columns(p, c, col),
         "weather" => crate::weather_ui::icon(p, c, 18.0, crate::weather::Sky::PartlyCloudy, true, col, accent),
         "battery" => battery(p, c, 70, false, col, accent),
         "notifications" => bell(p, c, col, false),

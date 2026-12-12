@@ -15,12 +15,6 @@ use crate::props::{self, PropType};
 const NAME_W: f32 = 150.0;
 const ROW_H: f32 = 30.0;
 
-/// Icons the block draws from the icon theme (the rest are drawn).
-pub(super) struct PropIcons {
-    pub tag: Option<egui::TextureHandle>,
-    pub link: Option<egui::TextureHandle>,
-}
-
 /// What a row asked for, carried out after the rows are drawn.
 enum Act {
     Remove(usize),
@@ -43,7 +37,7 @@ fn type_of(types: &mut Vec<(String, PropType)>, key: &str, v: &Value) -> PropTyp
 }
 
 /// The properties block. Returns true when the frontmatter changed.
-pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
+pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc) -> bool {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let mut changed = false;
@@ -78,7 +72,7 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
             return;
         }
         ui.add_space(2.0);
-        changed |= editor(ui, d, icons, Place::Body);
+        changed |= editor(ui, d, Place::Body);
     });
     ui.add_space(24.0);
     changed
@@ -107,7 +101,7 @@ pub(super) fn start(d: &mut Doc, place: Place) {
 /// The property rows, a new property's row and "Add property": the one editor the note's
 /// Properties block and Peek's Properties card both draw. Returns true when the frontmatter
 /// changed.
-pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: Place) -> bool {
+pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, place: Place) -> bool {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let mut changed = false;
@@ -119,6 +113,12 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
     let here = d.prop_place == place;
     let Some(fm) = d.fm.as_mut() else { return false };
     let mut acts: Vec<Act> = Vec::new();
+    // Name on the left, value on the right: in Peek the names take what the longest needs. In a
+    // panel too narrow for that, each value goes under its name.
+    let full = ui.available_width();
+    let longest = fm.fields.iter().filter(|(k, _)| !props::hidden(k)).map(|(k, _)| ui.painter().layout_no_wrap(k.clone(), fonts::ui_font(13.0), weak).size().x).fold(0.0, f32::max);
+    let name_w = if narrow { (longest + 34.0).clamp(72.0, NAME_W) } else { NAME_W };
+    let stack = full - name_w - 30.0 < 96.0;
     // ---- the rows
     for i in 0..fm.fields.len() {
         let key = fm.fields[i].0.clone();
@@ -127,27 +127,27 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
         }
         let ty = type_of(&mut d.types, &key, &fm.fields[i].1);
         let row_id = egui::Id::unique(("prop-row", place, i));
-        let was_hovered = ui.ctx().data(|m| m.get_temp::<bool>(row_id)).unwrap_or(false);
+        // Pointed at, or holding the keyboard, last frame: its quiet controls show.
+        let hot = ui.ctx().data(|m| m.get_temp::<bool>(row_id)).unwrap_or(false);
         let bg = ui.painter().add(egui::Shape::Noop);
         let renaming = d.renaming.as_mut().filter(|(ri, _)| *ri == i && here).map(|(_, buf)| buf);
         let inputs = &mut d.item_input;
         let item_key = format!("{place:?}/{key}");
-        let row = if narrow {
-            // The name and its × on one line, the value under them.
+        let row = if stack {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let w = (ui.available_width() - 40.0).max(60.0);
-                    if let Some(a) = name_ui(ui, renaming, &key, ty, i, w, icons) {
+                    if let Some(a) = name_ui(ui, renaming, &key, ty, i, w) {
                         acts.push(a);
                     }
-                    if remove_ui(ui, was_hovered) {
+                    if remove_ui(ui, hot) {
                         acts.push(Act::Remove(i));
                     }
                 });
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 22, right: 4, top: 0, bottom: 4 }).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, icons) {
+                        if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, hot) {
                             changed = true;
                         }
                     });
@@ -158,20 +158,21 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
             ui.horizontal(|ui| {
                 ui.set_min_height(ROW_H);
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if let Some(a) = name_ui(ui, renaming, &key, ty, i, NAME_W, icons) {
+                if let Some(a) = name_ui(ui, renaming, &key, ty, i, name_w) {
                     acts.push(a);
                 }
                 // The value, up to the remove button.
                 let value_w = (ui.available_width() - 30.0).max(80.0);
-                ui.allocate_ui_with_layout(Vec2::new(value_w, 26.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                ui.allocate_ui_with_layout(Vec2::new(value_w, ROW_H - 4.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                     ui.set_width(value_w);
-                    if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, icons) {
+                    ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                    if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, hot) {
                         changed = true;
                     }
                 });
                 // Remove: shown while the row is pointed at.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if remove_ui(ui, was_hovered) {
+                    if remove_ui(ui, hot) {
                         acts.push(Act::Remove(i));
                     }
                 });
@@ -180,9 +181,10 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
         };
         let rr = row.rect.expand2(Vec2::new(4.0, 0.0));
         let hovered = ui.rect_contains_pointer(rr);
-        ui.ctx().data_mut(|m| m.insert_temp(row_id, hovered));
+        let focused = ui.ctx().memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).is_some_and(|r| rr.contains(r.rect.center()));
+        ui.ctx().data_mut(|m| m.insert_temp(row_id, hovered || focused));
         if hovered {
-            ui.painter().set(bg, egui::Shape::rect_filled(rr, r_sm(), v.extreme_bg_color.gamma_multiply(0.55)));
+            ui.painter().set(bg, egui::Shape::rect_filled(rr, r_sm(), v.extreme_bg_color.gamma_multiply(0.4)));
         }
     }
     // ---- a new property: its type and name
@@ -195,12 +197,12 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
             let t = d.new_type;
             let (tr, tresp) = ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::click());
             ui.painter().rect_filled(tr, r_sm(), if tresp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.extreme_bg_color });
-            type_icon(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color(), icons);
+            type_icon(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color());
             let tresp = tresp.role(Role::Button, format!("Type: {}", t.label())).on_hover_text(format!("Type: {} (click to change)", t.label()));
             egui::Popup::menu(&tresp).show(|ui| {
                 ui.set_min_width(160.0);
                 for c in PropType::CHOICES {
-                    if type_item(ui, c, c == t, icons).clicked() {
+                    if type_item(ui, c, c == t).clicked() {
                         d.new_type = c;
                         ui.close();
                     }
@@ -289,7 +291,7 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: P
 
 /// A property's name: its type's icon and the name, which opens its menu (type, Rename,
 /// Remove) on a click or right-click; or the box its new name is typed in.
-fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: PropType, i: usize, w: f32, icons: &PropIcons) -> Option<Act> {
+fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: PropType, i: usize, w: f32) -> Option<Act> {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let mut act = None;
@@ -309,7 +311,7 @@ fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: Prop
         ui.painter().rect_filled(nr, r_sm(), v.widgets.hovered.weak_bg_fill);
     }
     let gr = Rect::from_center_size(Pos2::new(nr.left() + 13.0, nr.center().y), Vec2::splat(14.0));
-    type_icon(ui.painter(), gr, ty, weak, icons);
+    type_icon(ui.painter(), gr, ty, weak);
     let text_r = Rect::from_min_max(Pos2::new(nr.left() + 28.0, nr.top()), Pos2::new(nr.right() - 4.0, nr.bottom()));
     ui.painter().with_clip_rect(text_r).text(text_r.left_center(), Align2::LEFT_CENTER, key, fonts::ui_font(13.0), palette::mix(weak, v.text_color(), 0.45));
     let nresp = nresp.role(Role::Button, format!("Property {key}")).described(format!("{}. Opens its menu to change its type, rename or remove it", ty.label())).on_hover_text(format!("{key} · {}\nClick to change its type, rename or remove it", ty.label()));
@@ -322,7 +324,7 @@ fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: Prop
             ui.label(egui::RichText::new("Nested YAML: edit it in the file").color(weak));
         } else {
             for t in PropType::CHOICES {
-                if type_item(ui, t, t == ty, icons).clicked() && t != ty {
+                if type_item(ui, t, t == ty).clicked() && t != ty {
                     act = Some(Act::SetType(i, t));
                     ui.close();
                 }
@@ -349,22 +351,22 @@ fn remove_ui(ui: &mut egui::Ui, visible: bool) -> bool {
 }
 
 /// One type in a menu: its icon and name, ticked when it's the current one.
-fn type_item(ui: &mut egui::Ui, t: PropType, on: bool, icons: &PropIcons) -> egui::Response {
+fn type_item(ui: &mut egui::Ui, t: PropType, on: bool) -> egui::Response {
     let r = ui.add(egui::Button::selectable(on, format!("        {}", t.label())).min_size(Vec2::new(0.0, 24.0)));
     let g = Rect::from_center_size(Pos2::new(r.rect.left() + 16.0, r.rect.center().y), Vec2::splat(13.0));
     let col = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
-    type_icon(ui.painter(), g, t, col, icons);
+    type_icon(ui.painter(), g, t, col);
     r
 }
 
-/// The editor for one value. Returns true when it changed.
-fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs: &mut std::collections::HashMap<String, String>, icons: &PropIcons) -> bool {
+/// The editor for one value. Returns true when it changed. At rest a value is plain text, chips
+/// or a check box; a box shows only while it's pointed at or typed in, and `hot` (the row is
+/// pointed at or holds the keyboard) brings out its quiet buttons.
+fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs: &mut std::collections::HashMap<String, String>, hot: bool) -> bool {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let danger = status(ui.ctx()).danger;
-    let font = fonts::ui_font(13.0);
     let mut changed = false;
-    let field = |text, hint, w, color| field(text, hint, w, color, font.clone(), weak);
     match (ty, &mut *val) {
         (PropType::Raw, Value::Raw(r)) => {
             ui.add(egui::Label::new(egui::RichText::new(r.trim()).monospace().size(12.0).color(weak)).wrap()).on_hover_text("Nested YAML, kept as written. Edit it in the file's text.");
@@ -378,7 +380,7 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
         }
         (PropType::Number, Value::Text(t)) => {
             let bad = !t.trim().is_empty() && t.trim().parse::<f64>().is_err();
-            let r = ui.add(field(t, "0", 120.0, bad.then_some(danger))).accessible_name("Number");
+            let r = field(ui, t, "Empty", 120.0, bad.then_some(danger)).accessible_name("Number");
             if bad {
                 r.clone().on_hover_text("Not a number");
             }
@@ -386,21 +388,32 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
                 t.retain(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'));
                 changed = true;
             }
+            changed |= cancelled(ui, &r, t);
         }
         (PropType::Date, Value::Text(t)) => {
             let bad = !t.trim().is_empty() && props::parse_date(t).is_none();
-            let r = ui.add(field(t, "YYYY-MM-DD", 150.0, bad.then_some(danger))).accessible_name("Date");
+            let dw = ui.painter().layout_no_wrap("0000-00-00".into(), fonts::ui_font(13.0), weak).size().x + 14.0;
+            let r = field(ui, t, "YYYY-MM-DD", dw, bad.then_some(danger)).accessible_name("Date");
             if r.changed() {
                 changed = true;
             }
+            changed |= cancelled(ui, &r, t);
             if bad {
                 r.on_hover_text("Dates are written YYYY-MM-DD");
+            } else if let Some(day) = props::parse_date(t)
+                && ui.available_width() > 70.0
+            {
+                ui.label(egui::RichText::new(day.format("%a").to_string()).font(fonts::ui_font(12.0)).color(weak));
             }
-            let (cr, cresp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-            if cresp.hovered() {
-                ui.painter().rect_filled(cr, r_sm(), v.widgets.hovered.weak_bg_fill);
+            // The calendar: a quiet button while the row is pointed at, or while it's open.
+            let (cr, cresp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&cresp));
+            if hot || open {
+                if cresp.hovered() || open {
+                    ui.painter().rect_filled(cr, r_sm(), v.widgets.hovered.weak_bg_fill);
+                }
+                type_icon(ui.painter(), Rect::from_center_size(cr.center(), Vec2::splat(13.0)), PropType::Date, if cresp.hovered() { v.text_color() } else { weak });
             }
-            type_icon(ui.painter(), Rect::from_center_size(cr.center(), Vec2::splat(13.0)), PropType::Date, if cresp.hovered() { v.text_color() } else { weak }, icons);
             let cresp = cresp.role(Role::Button, "Pick a Date").on_hover_text("Pick a date");
             egui::Popup::menu(&cresp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                 if let Some(day) = calendar(ui, t) {
@@ -409,28 +422,29 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
                     ui.close();
                 }
             });
-            if let Some(day) = props::parse_date(t) {
-                ui.label(egui::RichText::new(day.format("%a").to_string()).size(12.0).color(weak));
-            }
         }
         (PropType::Link, Value::Text(t)) => {
-            let w = (ui.available_width() - 32.0).max(60.0);
+            let w = (ui.available_width() - 30.0).max(60.0);
             let col = if props::is_url(t) { Some(v.hyperlink_color) } else { None };
-            if ui.add(field(t, "https://", w, col)).accessible_name("Link").changed() {
+            let r = field(ui, t, "https://", w, col).accessible_name("Link");
+            if r.changed() {
                 changed = true;
             }
+            changed |= cancelled(ui, &r, t);
             let ok = props::is_url(t);
-            let b = match &icons.link {
-                Some(tex) => egui::Button::image(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::splat(13.0)).tint(if ok { v.text_color() } else { weak })),
-                None => egui::Button::new("↗"),
-            };
-            if ui.add_enabled(ok, b.frame_when_inactive(false).min_size(Vec2::splat(24.0)).corner_radius(r_sm())).role(Role::Button, "Open Link").on_hover_text("Open the link").clicked() {
-                let _ = rivet_xdg::launch::open_url(t.trim());
+            let (br, bresp) = ui.allocate_exact_size(Vec2::splat(22.0), if ok { Sense::click() } else { Sense::hover() });
+            if ok {
+                if bresp.hovered() {
+                    ui.painter().rect_filled(br, r_sm(), v.widgets.hovered.weak_bg_fill);
+                }
+                type_icon(ui.painter(), Rect::from_center_size(br.center(), Vec2::splat(13.0)), PropType::Link, if bresp.hovered() { v.text_color() } else { weak });
+                if bresp.role(Role::Button, "Open Link").on_hover_text("Open the link").clicked() {
+                    let _ = rivet_xdg::launch::open_url(t.trim());
+                }
             }
         }
         (PropType::List | PropType::Tags, Value::List(items)) => {
             let tags = ty == PropType::Tags;
-            ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
             let mut drop: Option<usize> = None;
             for (j, item) in items.iter().enumerate() {
                 let (fill, fg) = if tags { (palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.30), v.text_color()) } else { (palette::mix(v.faint_bg_color, v.text_color(), 0.09), v.text_color()) };
@@ -438,25 +452,49 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
                     drop = Some(j);
                 }
             }
+            // Adding one: a quiet + while the row is pointed at, a box once it's clicked.
+            let adding_id = egui::Id::unique(("prop-adding", key));
             let input = inputs.entry(key.to_string()).or_default();
-            let hint = if tags { "add tag" } else { "add item" };
-            let r = ui.add(field(input, hint, 90.0, None)).accessible_name(hint);
-            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            // Backspace in an empty box takes the last one off.
-            if r.has_focus() && input.is_empty() && ui.input(|i| i.key_pressed(Key::Backspace)) && !items.is_empty() {
-                drop = Some(items.len() - 1);
-            }
-            let typed_sep = r.changed() && (input.ends_with(',') || (tags && input.ends_with(' ')));
-            if enter || typed_sep {
-                let seps: &[char] = if tags { &[',', ' '] } else { &[','] };
-                for t in input.split(seps).map(|t| t.trim().trim_start_matches(if tags { "#" } else { "" })).filter(|t| !t.is_empty()) {
-                    if !items.iter().any(|x| x.eq_ignore_ascii_case(t)) {
-                        items.push(t.to_string());
-                    }
+            let adding = ui.ctx().data(|m| m.get_temp::<bool>(adding_id)).unwrap_or(false) || !input.is_empty();
+            let hint = if tags { "Add tag" } else { "Add item" };
+            if adding {
+                let r = field(ui, input, "", 90.0, None).accessible_name(hint);
+                if !r.has_focus() && !r.lost_focus() && ui.ctx().data(|m| m.get_temp::<bool>(adding_id.with("focus"))).unwrap_or(false) {
+                    r.request_focus();
+                    ui.ctx().data_mut(|m| m.remove::<bool>(adding_id.with("focus")));
                 }
-                input.clear();
-                changed = true;
-                r.request_focus();
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                let esc = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape));
+                // Backspace in an empty box takes the last one off.
+                if r.has_focus() && input.is_empty() && ui.input(|i| i.key_pressed(Key::Backspace)) && !items.is_empty() {
+                    drop = Some(items.len() - 1);
+                }
+                let typed_sep = r.changed() && (input.ends_with(',') || (tags && input.ends_with(' ')));
+                if esc {
+                    input.clear();
+                } else if enter || typed_sep {
+                    let seps: &[char] = if tags { &[',', ' '] } else { &[','] };
+                    for t in input.split(seps).map(|t| t.trim().trim_start_matches(if tags { "#" } else { "" })).filter(|t| !t.is_empty()) {
+                        if !items.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+                            items.push(t.to_string());
+                        }
+                    }
+                    input.clear();
+                    changed = true;
+                    r.request_focus();
+                }
+                // Done adding when the box is left empty.
+                if (r.lost_focus() && !enter) || (!r.has_focus() && input.is_empty() && !enter && !typed_sep && !r.gained_focus() && !ui.ctx().data(|m| m.get_temp::<bool>(adding_id.with("focus"))).unwrap_or(false) && !hot) {
+                    ui.ctx().data_mut(|m| m.remove::<bool>(adding_id));
+                }
+            } else if hot || items.is_empty() {
+                let b = egui::Button::new(egui::RichText::new("+").font(fonts::ui_font(14.0)).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0)).corner_radius(r_sm());
+                if ui.add(b).role(Role::Button, hint).on_hover_text(hint).clicked() {
+                    ui.ctx().data_mut(|m| {
+                        m.insert_temp(adding_id, true);
+                        m.insert_temp(adding_id.with("focus"), true);
+                    });
+                }
             }
             if let Some(j) = drop {
                 items.remove(j);
@@ -466,9 +504,12 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
         // Text, and anything whose value doesn't fit its type yet.
         (_, Value::Text(t)) => {
             let w = ui.available_width();
-            if ui.add(field(t, "Empty", w, None)).accessible_name("Value").changed() {
+            let r = field(ui, t, "Empty", w, None).accessible_name("Value");
+            shot_focus(key, &r);
+            if r.changed() {
                 changed = true;
             }
+            changed |= cancelled(ui, &r, t);
         }
         (_, other) => {
             ui.label(egui::RichText::new(other.as_text()).color(weak));
@@ -477,24 +518,90 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
     changed
 }
 
-/// A quiet text box: plain text until it's pointed at or typed in.
-fn field<'t>(text: &'t mut String, hint: &str, w: f32, color: Option<Color32>, font: egui::FontId, weak: Color32) -> egui::TextEdit<'t> {
-    egui::TextEdit::singleline(text).hint_text(egui::RichText::new(hint).color(weak.gamma_multiply(0.7))).font(font).background_color(Color32::TRANSPARENT).desired_width(w).margin(egui::Margin::symmetric(6, 3)).text_color_opt(color)
+/// Checks: RIVET_NOTES_PROP_FOCUS=NAME keeps the keyboard in the note's own NAME property's box,
+/// to show how a box looks while it's typed in.
+fn shot_focus(key: &str, r: &egui::Response) {
+    static WANT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(want) = WANT.get_or_init(|| std::env::var("RIVET_NOTES_PROP_FOCUS").ok()) else { return };
+    if key == format!("{:?}/{want}", Place::Body) {
+        r.request_focus();
+    }
 }
 
-/// A chip with a small × at its end. Returns true when the × was clicked.
+/// A value's text box: plain text at rest, a soft fill while pointed at, and an outline while
+/// it's typed in (Retro's ink, Modern's accent). Clicking the text edits it in place.
+fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, w: f32, color: Option<Color32>) -> egui::Response {
+    let v = ui.visuals().clone();
+    let id = ui.next_auto_id();
+    // Too long for its room and not being typed in: shown cut short with "…", whole on hover.
+    if !ui.memory(|m| m.has_focus(id)) && !text.is_empty() {
+        let font = fonts::ui_font(13.0);
+        let col = color.unwrap_or(v.text_color());
+        let whole = ui.painter().layout_no_wrap(text.clone(), font.clone(), col);
+        if whole.size().x + 12.0 > w {
+            let mut job = egui::text::LayoutJob::simple_singleline(text.clone(), font, col);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(w - 12.0);
+            let g = ui.painter().layout_job(job);
+            let (rect, r) = ui.allocate_exact_size(Vec2::new(w, whole.size().y + 6.0), Sense::click());
+            if r.hovered() {
+                ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+            }
+            ui.painter().galley(rect.min + Vec2::new(6.0, 3.0), g, col);
+            if r.clicked() {
+                ui.memory_mut(|m| m.request_focus(id));
+            }
+            return r.on_hover_text(text.as_str());
+        }
+    }
+    let under = ui.painter().add(egui::Shape::Noop);
+    let edit =
+        egui::TextEdit::singleline(text).id(id).hint_text(egui::RichText::new(hint).color(v.weak_text_color().gamma_multiply(0.7))).font(fonts::ui_font(13.0)).frame(egui::Frame::NONE).background_color(Color32::TRANSPARENT).desired_width(w).margin(egui::Margin::symmetric(6, 3)).text_color_opt(color);
+    let r = ui.add(edit);
+    if r.has_focus() {
+        let ink = if rivet_look::theme::retro() { Stroke::new(1.5, v.text_color()) } else { Stroke::new(1.0, v.selection.bg_fill) };
+        ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r.rect, r_sm(), v.extreme_bg_color), egui::Shape::rect_stroke(r.rect, r_sm(), ink, egui::StrokeKind::Inside)]));
+    } else if r.hovered() {
+        ui.painter().set(under, egui::Shape::rect_filled(r.rect, r_sm(), v.widgets.hovered.weak_bg_fill));
+    }
+    r
+}
+
+/// Esc in a value's box puts back what it held when the box took the keyboard. Returns true
+/// when that changed the value.
+fn cancelled(ui: &egui::Ui, r: &egui::Response, text: &mut String) -> bool {
+    let id = r.id.with("before");
+    if r.gained_focus() {
+        ui.ctx().data_mut(|m| m.insert_temp(id, text.clone()));
+    }
+    if r.lost_focus() {
+        let before = ui.ctx().data_mut(|m| m.remove_temp::<String>(id));
+        if ui.input(|i| i.key_pressed(Key::Escape))
+            && let Some(b) = before
+            && b != *text
+        {
+            *text = b;
+            return true;
+        }
+    }
+    false
+}
+
+/// A chip; its × shows while it's pointed at. Returns true when the × was clicked.
 fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32, weak: Color32) -> bool {
     let g = ui.painter().layout_no_wrap(text.to_string(), fonts::ui_font(12.5), fg);
-    let size = Vec2::new(g.size().x + 30.0, 22.0);
+    let size = Vec2::new(g.size().x + 26.0, 22.0);
     let (r, resp) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(r, r_xs(), fill);
-    ui.painter().galley(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, fg);
-    let xr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.center().y), Vec2::splat(16.0));
+    let xr = Rect::from_center_size(Pos2::new(r.right() - 9.0, r.center().y), Vec2::splat(14.0));
     let x = ui.interact(xr, resp.id.with("x"), Sense::click());
-    if x.hovered() {
-        ui.painter().rect_filled(xr, r_xs(), fill.gamma_multiply(1.6));
+    let show_x = resp.hovered() || x.hovered() || x.has_focus();
+    ui.painter().galley(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, fg);
+    if show_x {
+        if x.hovered() {
+            ui.painter().rect_filled(xr, r_xs(), fill.gamma_multiply(1.6));
+        }
+        ui.painter().text(xr.center(), Align2::CENTER_CENTER, "×", fonts::ui_font(12.0), if x.hovered() { fg } else { weak });
     }
-    ui.painter().text(xr.center(), Align2::CENTER_CENTER, "×", fonts::ui_font(13.0), if x.hovered() || resp.hovered() { fg } else { weak });
     x.role(Role::Button, format!("Remove {text}")).on_hover_text("Remove").clicked()
 }
 
@@ -570,21 +677,15 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
 }
 
 /// A property type's icon: Rivet's glyph for it, or the icon theme's tag and link.
-fn type_icon(p: &egui::Painter, r: Rect, t: PropType, col: Color32, icons: &PropIcons) {
-    let tex = |p: &egui::Painter, tex: &Option<egui::TextureHandle>, fallback: &str| match tex {
-        Some(tx) => rivet_look::theme::paint_tex(p, tx, r, col),
-        None => {
-            p.text(r.center(), Align2::CENTER_CENTER, fallback, fonts::ui_font(12.0), col);
-        }
-    };
+fn type_icon(p: &egui::Painter, r: Rect, t: PropType, col: Color32) {
     match t {
         PropType::Text => glyphs::paint(p, r, Glyph::Text, col),
         PropType::Number => glyphs::paint(p, r, Glyph::Number, col),
         PropType::Checkbox => glyphs::paint(p, r, Glyph::CheckBox, col),
         PropType::Date => glyphs::paint(p, r, Glyph::Calendar, col),
         PropType::List => glyphs::paint(p, r, Glyph::List, col),
-        PropType::Tags => tex(p, &icons.tag, "#"),
-        PropType::Link => tex(p, &icons.link, "↗"),
+        PropType::Tags => rivet_look::icon::paint(p, r, rivet_look::icon::Icon::Hashtag, col, false),
+        PropType::Link => rivet_look::icon::paint(p, r, rivet_look::icon::Icon::Link, col, false),
         PropType::Raw => {
             p.text(r.center(), Align2::CENTER_CENTER, "{ }", fonts::ui_font(10.5), col);
         }

@@ -24,6 +24,12 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   (`rivet-shell msg subpanel NAME`) or by pausing the pointer just past the panel. It
   rolls back up a few seconds after you leave it, or stays open until you close it, like a
   browser's bookmarks bar. A sub panel can be moved to another panel at any time.
+- **Softcore item**: on Softcore only, a panel item for the workspace in view: columns, rows or
+  floating windows (for this session; back to the display's layout with one click), Softcore's
+  title bars and the gaps between windows, and the focused display's scale, resolution and
+  refresh rate (a new resolution goes back after 15 seconds unless you keep it). It changes the
+  same settings as the Softcore and Displays pages of Settings, so both always agree.
+  `rivet-shell msg softcore` opens it from a key.
 - **Quick settings**: volume and brightness sliders; Wi-Fi, Bluetooth, Night Light, Do Not
   Disturb, Keep Awake, power mode, microphone and dark style; what's playing with its buttons;
   and the notification history.
@@ -67,6 +73,7 @@ cargo build --release -p rivet-shell
 ./target/release/rivet-shell settings              # the settings window
 ./target/release/rivet-shell msg launcher          # open (or close) the launcher
 ./target/release/rivet-shell msg control-center    # quick settings
+./target/release/rivet-shell msg softcore          # the Softcore item's popover (Softcore only)
 ./target/release/rivet-shell msg hud               # open (or close) the HUD; hud edit arranges it
 ./target/release/rivet-shell msg volume up         # also down, mute; brightness up|down; media next…
 ./target/release/rivet-shell msg wallpaper random  # also next, previous, or a picture's path

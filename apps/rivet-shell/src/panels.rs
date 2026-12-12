@@ -47,6 +47,7 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("bluetooth", "Bluetooth", "Click to connect or pair devices"),
     ("battery", "Battery", "Click for quick settings"),
     ("ai", "AI Usage", "Claude, Codex and other plans' limits"),
+    ("softcore", "Softcore", "This workspace's layout, title bars, gaps and display. Only on Softcore."),
     ("weather", "Weather", "The sky and the temperature. Click for the forecast."),
     ("user", "User", "Your picture. Click to lock, log out or shut down."),
     ("dock", "Dock", "Pinned and open apps, the same as the dock's"),

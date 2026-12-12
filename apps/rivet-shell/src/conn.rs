@@ -91,7 +91,7 @@ fn switch(ui: &mut egui::Ui, r: Rect, id: &str, on: bool, accent: Color32) -> bo
 }
 
 /// A small text button at the right of a row; true when clicked.
-fn text_button(ui: &mut egui::Ui, row: Rect, right: f32, id: &str, label: &str) -> (bool, f32) {
+pub(crate) fn text_button(ui: &mut egui::Ui, row: Rect, right: f32, id: &str, label: &str) -> (bool, f32) {
     let v = ui.visuals().clone();
     let g = ui.painter().layout_no_wrap(label.to_string(), ui_font(12.0), v.text_color());
     let br = Rect::from_min_max(Pos2::new(right - g.size().x - 16.0, row.center().y - 12.0), Pos2::new(right, row.center().y + 12.0));

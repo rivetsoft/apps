@@ -46,6 +46,8 @@ mod radio;
 mod settings_app;
 mod shot;
 mod softcore;
+mod softcore_live;
+mod softcore_pop;
 mod sound_pop;
 mod style;
 mod sys;

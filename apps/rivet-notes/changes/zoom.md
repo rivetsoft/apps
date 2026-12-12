@@ -1,0 +1,3 @@
+- Zoom into a bullet in live mode: click its dot (or Alt+Right) and the note shows just that bullet and what's under it, with the bullet's words as the title. A breadcrumb across the top leads back out, and so do Esc (one level), Ctrl+Esc or Shift+Esc (all the way) and Alt+Left. The arrow left of a bullet still folds it.
+- A link to a bullet opens the note zoomed into it in live mode; Ctrl+click opens the whole note scrolled to the bullet.
+- Ctrl+[ and Ctrl+] (or the mouse's side buttons) go back and forward through the notes and zooms you've seen.

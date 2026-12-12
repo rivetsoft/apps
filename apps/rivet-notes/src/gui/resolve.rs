@@ -20,9 +20,17 @@ const NOTICE_FOR: f64 = 12.0;
 
 /// What a resolution did, in a line, and how to undo it.
 pub(super) struct Notice {
-    text: String,
-    undo: Option<conflicts::Undo>,
+    pub(super) text: String,
+    pub(super) undo: Option<conflicts::Undo>,
     at: f64,
+    /// What the notice says once Undo is pressed.
+    undone: &'static str,
+}
+
+impl Notice {
+    pub(super) fn new(text: String, undo: Option<conflicts::Undo>, at: f64, undone: &'static str) -> Self {
+        Notice { text, undo, at, undone }
+    }
 }
 
 /// Whose a version is, and when it's from.
@@ -154,7 +162,7 @@ impl NotesApp {
         if left > 0 {
             text.push_str(&format!(" {}.", n(left, "needs your choice", "need your choice")));
         }
-        self.resolved = Some(Notice { text, undo: Some(undo), at: now });
+        self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: "Put both versions back." });
     }
 
     /// Carries out a choice and says what happened. `said` None words it from where the kept
@@ -163,7 +171,7 @@ impl NotesApp {
         let now = self.clock;
         if crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
             self.comparing = None;
-            self.resolved = Some(Notice { text: said.unwrap_or_else(|| "Kept both. The other version is a note of its own now.".into()), undo: None, at: now });
+            self.resolved = Some(Notice { text: said.unwrap_or_else(|| "Kept both. The other version is a note of its own now.".into()), undo: None, at: now, undone: "" });
             return;
         }
         match conflicts::resolve(c, &keep) {
@@ -171,7 +179,7 @@ impl NotesApp {
                 self.comparing = None;
                 let text = said.unwrap_or_else(|| format!("Kept both. The other version is now the note {}.", at.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
                 self.after_change(Some(&at));
-                self.resolved = Some(Notice { text, undo: Some(undo), at: now });
+                self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: "Put both versions back." });
             }
             Err(e) => self.note_msg = Some((e, true)),
         }
@@ -422,11 +430,11 @@ impl NotesApp {
                 });
             });
         });
-        if undo && let Some(u) = self.resolved.take().and_then(|n| n.undo) {
+        if undo && let Some((u, said)) = self.resolved.take().and_then(|n| Some((n.undo?, n.undone))) {
             match u.undo() {
                 Ok(()) => {
                     self.after_change(None);
-                    self.resolved = Some(Notice { text: "Put both versions back.".into(), undo: None, at: now });
+                    self.resolved = Some(Notice { text: said.into(), undo: None, at: now, undone: "" });
                 }
                 Err(e) => self.note_msg = Some((e, true)),
             }

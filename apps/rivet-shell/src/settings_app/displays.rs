@@ -146,7 +146,7 @@ impl SettingsApp {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.label(egui::RichText::new("Keep these display settings?").strong());
-                            hint(ui, &format!("Reverting in {left} second{}.", if left == 1 { "" } else { "s" }));
+                            hint(ui, &format!("Goes back in {left} second{}.", if left == 1 { "" } else { "s" }));
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if super::controls::button(ui, super::controls::Icon::Back, "Go Back").clicked() {

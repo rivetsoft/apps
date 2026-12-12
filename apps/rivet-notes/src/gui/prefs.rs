@@ -45,7 +45,7 @@ impl Page {
             Page::Editor => "Live or source editing, fonts and attachments",
             Page::Sidebar => "How folders and tags share the sidebar",
             Page::Vaults => "Your vaults, and vaults shared with you",
-            Page::Modules => "Super todos and daily notes",
+            Page::Modules => "Super todos, daily notes and templates",
             Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
             Page::Keyboard => "Keys and what they do",
@@ -59,7 +59,7 @@ impl Page {
             Page::Editor => "markdown font spacing properties frontmatter save",
             Page::Sidebar => "folders tags panels",
             Page::Vaults => "folders open add shared",
-            Page::Modules => "todo daily journal",
+            Page::Modules => "todo daily journal templates",
             Page::Cloud => "sync server pair",
             Page::Tools => "ai assistant agent tools claude codex",
             Page::Keyboard => "shortcuts keys",
@@ -94,6 +94,8 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
         &[
             ("New note", "Ctrl+N"),
             ("New folder", "Shift+Ctrl+N"),
+            ("New note from a template", "Ctrl+Alt+N"),
+            ("Insert a template", "Shift+Ctrl+I"),
             ("Daily note (Daily notes module)", "Ctrl+D"),
             ("Make a super todo (Super todos module)", "Shift+Ctrl+T"),
             ("Save now", "Ctrl+S"),
@@ -105,7 +107,19 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
         ],
     ),
     ("View", &[("Reading view (Esc closes it)", "Ctrl+Space"), ("Switch folders / tags", "Ctrl+T"), ("Show or hide the sidebar", "F9"), ("Show or hide Peek", "F11"), ("Show or hide the menu bar", "Ctrl+M"), ("Preferences", "Ctrl+,")]),
-    ("Journal blocks", &[("Start a journal block", "Shift+Ctrl+J"), ("Indent / outdent a bullet", "Tab / Shift+Tab"), ("Move a bullet up / down", "Shift+Ctrl+Up / Down"), ("Fold / unfold a bullet", "Ctrl+Up / Down")]),
+    (
+        "Journal blocks",
+        &[
+            ("Start a journal block", "Shift+Ctrl+J"),
+            ("Indent / outdent a bullet", "Tab / Shift+Tab"),
+            ("Move a bullet up / down", "Shift+Ctrl+Up / Down"),
+            ("Fold / unfold a bullet", "Ctrl+Up / Down"),
+            ("Zoom into / out of a bullet", "Alt+Right / Left"),
+            ("Zoom out one level", "Esc"),
+            ("Zoom all the way out", "Ctrl+Esc (or Shift+Esc)"),
+            ("Back / forward through notes and zooms", "Ctrl+[ / Ctrl+]"),
+        ],
+    ),
     ("Formatting", &[]),
 ];
 
@@ -142,6 +156,7 @@ impl NotesApp {
         let mut settings_error: Option<String> = None;
         let mut cloud_did = None;
         let vault_folders = self.folders.clone();
+        let template_names: Vec<String> = if page_now == Page::Modules { self.template_list().into_iter().map(|(n, _)| n).collect() } else { Vec::new() };
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
         // Test hook: RIVET_NOTES_PREFS_SEARCH=WORDS types them in the sidebar's search field.
         if let Some(q) = std::env::var("RIVET_NOTES_PREFS_SEARCH").ok().filter(|_| self.shot.is_some()) {
@@ -328,7 +343,49 @@ impl NotesApp {
                                 let fresh = !f.is_empty() && !vault_folders.iter().any(|x| x == f);
                                 ui.label(egui::RichText::new(format!("Today's note: {shown}{}", if fresh { " (the folder is made when needed)" } else { "" })).small().color(weak));
                                 ui.end_row();
+                                ui.label("Template");
+                                let chosen = if self.s.daily_template.is_empty() { "None".to_string() } else { self.s.daily_template.clone() };
+                                egui::ComboBox::from_id_salt("daily-template").selected_text(chosen).width(200.0).show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.s.daily_template, String::new(), "None");
+                                    for n in &template_names {
+                                        ui.selectable_value(&mut self.s.daily_template, n.clone(), n.as_str());
+                                    }
+                                });
+                                ui.end_row();
                             });
+                        });
+                    });
+                    section(ui, "Templates", &mut |ui| {
+                        hint(ui, "Notes in this folder are templates. They stay out of search, tags and the Todos page.");
+                        ui.add_space(10.0);
+                        grid(ui, "templates-grid", &mut |ui| {
+                            ui.label("Folder");
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.add(egui::TextEdit::singleline(&mut self.s.templates_folder).hint_text(crate::templates::FOLDER).desired_width(200.0)).accessible_name("Templates folder");
+                                let btn = egui::Button::new("Choose…").corner_radius(rivet_look::theme::r_sm());
+                                egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
+                                    ui.set_min_width(200.0);
+                                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                                        for f in &vault_folders {
+                                            if ui.button(f.as_str()).clicked() {
+                                                self.s.templates_folder = f.clone();
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                });
+                            });
+                            ui.end_row();
+                            ui.label("");
+                            let count = template_names.len();
+                            let said = match count {
+                                0 => "No templates yet. Add a note to this folder to make one.".to_string(),
+                                1 => "1 template. Ctrl+Alt+N makes a note from one.".to_string(),
+                                n => format!("{n} templates. Ctrl+Alt+N makes a note from one."),
+                            };
+                            ui.label(egui::RichText::new(said).small().color(weak));
+                            ui.end_row();
                         });
                     });
                 }
