@@ -131,7 +131,7 @@ Copying uses `wl-copy` or `xclip` the same way.
 
 ```sh
 cargo build --release -p rivet-longshot
-target/release/rivet-longshot --install-desktop-entry   # adds it to the app launcher
+utilities/rivet-dev install longshot                    # into ~/.local/bin and the app launcher
 target/release/rivet-longshot ~/Pictures
 ```
 

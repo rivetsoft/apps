@@ -36,9 +36,11 @@ when the output isn't a terminal or `NO_COLOR` is set.
 `~/.config/rivet-fetch/settings`, one `key=value` per line:
 
 ```
-logo=none             # mascot, none, or a path to a logo file
+# mascot, none, or a path to a logo file
+logo=none
 modules=title,separator,os,host,kernel,uptime,memory,rivet
-color=auto            # auto, always or never
+# auto, always or never
+color=auto
 ```
 
 Command-line options win over the file.

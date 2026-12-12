@@ -9,7 +9,7 @@ or some of it, and make new ones. **Alpha**: its releases are pre-releases
 ```sh
 cargo build -p rivet-vice
 target/debug/rivet-vice Photos.zip
-target/debug/rivet-vice --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install vice                  # into ~/.local/bin and the app launcher
 ```
 
 ## What it does

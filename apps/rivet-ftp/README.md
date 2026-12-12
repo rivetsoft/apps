@@ -65,7 +65,7 @@ cargo build --release -p rivet-ftp
 ./target/release/rivet-ftp                 # the window
 ./target/release/rivet-ftp open work-site  # the window, connected
 ./target/release/rivet-ftp --help          # the command line
-./target/release/rivet-ftp --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install ftp                      # into ~/.local/bin and the app launcher
 ```
 
 Screenshots come from a demo server made of a throwaway folder (no network, no ssh daemon):
