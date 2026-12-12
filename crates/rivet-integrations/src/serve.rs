@@ -25,7 +25,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -73,14 +72,14 @@ enum Apps {
 
 /// The requests a tool server sends about its apps to the listening end of `socket`, as this
 /// Rivet's, with an id for this run of the server so the other end keeps one session for it.
-pub fn apps_over(socket: PathBuf, rivet: &str) -> Via {
+pub fn apps_over(socket: ask::Door, rivet: &str) -> Via {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let (rivet, run) = (rivet.to_string(), format!("{}-{since}", std::process::id()));
     Box::new(move |request: &Value| {
         let mut request = request.clone();
         request["rivet"] = json!(rivet);
         request["run"] = json!(run);
-        ask::request(&socket, &request)
+        ask::request_at(&socket, &request)
     })
 }
 
@@ -151,9 +150,9 @@ pub struct Server {
 impl Server {
     /// The server for a Rivet, over the integrations it may use that this version serves. The
     /// window's socket, when it's open, is where asks go.
-    pub fn new(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, socket: Option<PathBuf>) -> Server {
+    pub fn new(rivet: &str, all: Vec<Integration>, secrets: Box<dyn Secrets>, socket: Option<ask::Door>) -> Server {
         let asker: Asker = match socket {
-            Some(path) => Box::new(move |a: &Ask| ask::ask(&path, a)),
+            Some(door) => Box::new(move |a: &Ask| ask::ask_at(&door, a)),
             None => Box::new(|_: &Ask| Err("Riveting's window isn't open".to_string())),
         };
         Server::with(rivet, all, secrets, connect(), asker)
