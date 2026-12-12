@@ -166,7 +166,7 @@ pub(crate) enum Prompt {
     /// Rename Symbol: a new name for `old`, at character `ch` of `path`.
     RenameSymbol { path: PathBuf, ch: usize, old: String, name: String },
     /// The server's changes, shown before they're made.
-    EditPreview { title: String, edit: Vec<crate::lsp::FileEdit>, utf8: bool, rows: Vec<actions::PreviewRow> },
+    EditPreview { title: String, edit: Vec<crate::lsp::FileEdit>, utf8: bool, rows: Vec<actions::PreviewRow>, stamp: actions::Stamp },
 }
 
 pub struct EditApp {
@@ -244,6 +244,8 @@ pub struct EditApp {
     /// A rename, formatting or quick fix waiting for the server, and the quick fixes offered.
     pub(crate) lsp_job: Option<(u64, actions::Job)>,
     pub(crate) actions: Vec<crate::lsp::Action>,
+    /// The open files' edit numbers when the server was asked for `actions`.
+    pub(crate) actions_stamp: actions::Stamp,
     /// Screenshots: hold the scripted keys and the picture while the language server loads, until
     /// then (`RIVET_EDIT_LSP_WAIT=SECONDS`).
     lsp_wait: Option<std::time::Instant>,
@@ -378,6 +380,7 @@ impl EditApp {
             snippet: None,
             lsp_job: None,
             actions: Vec::new(),
+            actions_stamp: Vec::new(),
             lsp_wait: None,
             lsp_held: false,
             lsp_status: None,
@@ -937,6 +940,7 @@ impl EditApp {
                     t.disk = now;
                 } else if let Ok(text) = workspace::open_text(p) {
                     t.text.set(text);
+                    t.sels.clear();
                     t.mark_saved();
                     t.disk = now;
                 }

@@ -33,6 +33,10 @@ pub struct St {
     pub quote: bool,
     /// A finished task's text.
     pub done: bool,
+    /// A migrated or scheduled task's text (shown faintly, not struck through).
+    pub faint: bool,
+    /// The line is folded away under a journal bullet.
+    pub fold: bool,
     /// A Markdown mark shown faintly (on the line being edited).
     pub marker: bool,
     pub hide: Hide,
@@ -61,6 +65,12 @@ pub enum Deco {
     Quote(usize),
     /// A horizontal rule on the line starting at this character.
     Rule(usize),
+    /// A bullet-journal signifier over `[>]` starting at this character.
+    Sign { at: usize, sign: rivet_md::Sign },
+    /// A journal bullet with bullets under it (its mark at this character, on line `line`).
+    Fold { at: usize, line: usize, folded: bool },
+    /// A bullet's block ID (hidden), with the bullet's text ending at character `at`.
+    BlockId { at: usize, id: String },
 }
 
 /// A fenced code block's text and language, for coloring.
@@ -97,6 +107,15 @@ pub fn analyze(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)
 /// [`analyze`], with the todo tags that make a task a super todo (its tag and details fold away
 /// into a due date and a flag).
 pub fn analyze_with(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>) -> Live {
+    analyze_outline(text, raw, held, triggers, image_h, &|_, _| false)
+}
+
+/// [`analyze_with`], with journal bullets folded where `folded` says (it's given each
+/// bullet's key and whether the note marks it folded).
+pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>, folded: &dyn Fn(&str, bool) -> bool) -> Live {
+    let bullets = crate::outline::bullets(text);
+    let keys = crate::outline::keys(text, &bullets);
+    let hidden = crate::outline::hidden_lines(&bullets, &keys, folded);
     let mut st = vec![St::default(); text.len()];
     let mut decos = Vec::new();
     let mut blocks = Vec::new();
@@ -122,6 +141,20 @@ pub fn analyze_with(text: &str, raw: Option<(usize, usize)>, held: Option<(usize
         let body = line.trim_end_matches(['\n', '\r']);
         let indent = body.len() - body.trim_start().len();
         let t = body.trim_start();
+        // ---- folded away under a journal bullet
+        if hidden.get(i).copied().unwrap_or(false) {
+            for s in &mut st[r.clone()] {
+                s.fold = true;
+                s.hide = Hide::Tiny;
+            }
+            i += 1;
+            continue;
+        }
+        if let Some((k, b)) = bullets.iter().enumerate().find(|(_, b)| b.line == i)
+            && b.children
+        {
+            decos.push(Deco::Fold { at: char_at(r.start + indent), line: i, folded: folded(&keys[k], b.collapsed) });
+        }
         // ---- fenced code: find the closing fence, then the whole block at once
         if t.starts_with("```") || t.starts_with("~~~") {
             let fence = &t[..3];
@@ -227,7 +260,22 @@ pub fn analyze_with(text: &str, raw: Option<(usize, usize)>, held: Option<(usize
             // ---- list item, maybe a task
             let after = &t[2..];
             let task = after.len() >= 3 && after.starts_with('[') && matches!(after.as_bytes()[1], b' ' | b'x' | b'X' | b'/') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ');
-            if task {
+            let sign = (after.len() >= 3 && after.starts_with('[') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ')).then(|| rivet_md::Sign::from_mark(after.as_bytes()[1] as char)).flatten();
+            if let Some(sign) = sign {
+                mark(&mut st, at..at + 2, Hide::Tiny);
+                mark(&mut st, at + 2..at + 5, Hide::Clear);
+                if !editing {
+                    decos.push(Deco::Sign { at: char_at(at + 2), sign });
+                }
+                rest = (at + 6).min(r.start + body.len());
+                for s in &mut st[rest..r.start + body.len()] {
+                    match sign {
+                        rivet_md::Sign::Cancelled => s.done = true,
+                        rivet_md::Sign::Migrated | rivet_md::Sign::Scheduled => s.faint = true,
+                        _ => {}
+                    }
+                }
+            } else if task {
                 let done = matches!(after.as_bytes()[1], b'x' | b'X');
                 let doing = after.as_bytes()[1] == b'/';
                 mark(&mut st, at..at + 2, Hide::Tiny);
@@ -249,7 +297,20 @@ pub fn analyze_with(text: &str, raw: Option<(usize, usize)>, held: Option<(usize
                 rest = at + 2;
             }
         }
-        inline(text, &mut st, rest..r.start + body.len(), editing);
+        // A block ID at the end of a bullet folds away off the line being edited.
+        let mut words_end = r.start + body.len();
+        if !editing
+            && bullets.iter().any(|b| b.line == i)
+            && let Some((before, id)) = rivet_md::block_id(&text[rest.min(words_end)..words_end])
+        {
+            let id_at = rest + before.len();
+            for s in &mut st[id_at..words_end] {
+                s.hide = Hide::Tiny;
+            }
+            decos.push(Deco::BlockId { at: char_at(id_at), id: id.to_string() });
+            words_end = id_at;
+        }
+        inline(text, &mut st, rest.min(words_end)..words_end, editing);
         // A super todo: its todo tag and details fold away; a due date and flag show instead.
         if !editing
             && !triggers.is_empty()
