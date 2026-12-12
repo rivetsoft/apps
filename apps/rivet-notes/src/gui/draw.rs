@@ -233,7 +233,7 @@ impl NotesApp {
                 let has_vault = self.vault.is_some();
                 // The left sidebar, right after the menu (Peek's button mirrors it at the far right).
                 let side_icon = self.icon(&ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, self.s.show_sidebar && has_vault, true, toolbar::BUTTON).clicked() {
+                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, false, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
@@ -261,7 +261,7 @@ impl NotesApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Peek, at the far right.
                     let peek_icon = self.icon(&ctx, &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "dialog-information-symbolic"], 16.0);
-                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, self.s.show_peek && has_vault, true, toolbar::BUTTON).clicked() {
+                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, false, true, toolbar::BUTTON).clicked() {
                         self.s.show_peek = !self.s.show_peek;
                         self.s.save();
                     }
@@ -744,9 +744,11 @@ impl NotesApp {
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
                 let raw = super::live_edit::shift_raw(&live_before, buf.as_str(), live_raw);
-                let mut job = super::live_edit::job(buf.as_str(), raw, live_held, &live_look, &colors);
-                job.wrap.max_width = wrap;
-                return ui.fonts_mut(|f| f.layout_job(job));
+                return ui.fonts_mut(|f| {
+                    let mut job = super::live_edit::job(f, buf.as_str(), raw, live_held, &live_look, &colors);
+                    job.wrap.max_width = wrap;
+                    f.layout_job(job)
+                });
             }
             let mut job = highlight::layout(buf.as_str(), "note.md", &colors, font.clone());
             mono_code(&mut job, buf.as_str(), &mono);
@@ -953,14 +955,26 @@ impl NotesApp {
                         }
                     }
                     // Live mode: bullets, check boxes, quote bars and rules; a check box click ticks it.
-                    if let (Some(hit), Some((state, focused))) = (tick.clone(), keep) {
+                    if let Some(k) = keep.clone() {
+                        d.live_hold = Some(k);
+                    }
+                    // Until the button comes up, the caret and the keyboard stay where they were
+                    // before the press.
+                    if let Some((state, focused)) = d.live_hold.clone() {
                         match state {
                             Some(s) => s.store(&ctx, body_id),
                             None => egui::TextEdit::store_state(&ctx, body_id, egui::text_edit::TextEditState::default()),
                         }
-                        if !focused {
+                        if focused {
+                            ctx.memory_mut(|m| m.request_focus(body_id));
+                        } else {
                             ctx.memory_mut(|m| m.surrender_focus(body_id));
                         }
+                        if tick.is_none() && !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+                            d.live_hold = None;
+                        }
+                    }
+                    if let (Some(hit), Some(_)) = (tick.clone(), keep) {
                         match hit {
                             super::live_edit::Hit::Check(b) => {
                                 if let Some(c) = d.body.as_bytes().get(b).copied()
@@ -1083,7 +1097,7 @@ impl NotesApp {
                             let (a, b) = crate::blocks::block_at(&d.body, n);
                             let first = d.body.split('\n').nth(a).unwrap_or("");
                             let row = row_of(a);
-                            let grip = Rect::from_center_size(Pos2::new(gx - 16.0, row.center().y), Vec2::new(16.0, 22.0));
+                            let grip = Rect::from_center_size(Pos2::new(gx - 22.0, row.center().y), Vec2::new(12.0, 22.0));
                             (!first.trim().is_empty() && grip.top() >= clip.top() - 4.0 && grip.bottom() <= clip.bottom() + 4.0).then_some((a, b, grip))
                         } else {
                             None
@@ -1178,7 +1192,7 @@ impl NotesApp {
                         }
                     }
                     if live_on {
-                        let raw = if tick.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
+                        let raw = if tick.is_some() || d.live_hold.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
                         let more = super::live_edit::decorate(ui, &d.body, raw, live_held, &out, &live_look, glow_under);
                         d.live_boxes.extend(more);
                     }
@@ -2078,6 +2092,7 @@ mod tests {
         time: f64,
         copied: Vec<String>,
         paste_asked: bool,
+        screen: egui::Vec2,
     }
 
     impl Editor {
@@ -2089,7 +2104,7 @@ mod tests {
             let cc = eframe::CreationContext::_new_kittest(ctx.clone());
             let mut app = crate::gui::NotesApp::new(&cc, Some(dir.clone()), Some(dir.join("shot.png")));
             app.open_note(&dir.join("note.md"));
-            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false };
+            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false, screen: egui::vec2(1100.0, 700.0) };
             e.settle();
             e
         }
@@ -2097,7 +2112,7 @@ mod tests {
         fn pass(&mut self, events: Vec<egui::Event>) {
             use eframe::App;
             self.time += 0.1;
-            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 700.0))), events, ..Default::default() };
+            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), events, ..Default::default() };
             self.app.raw_input_hook(&self.ctx, &mut raw);
             let (app, frame) = (&mut self.app, &mut self.frame);
             let mut out = self.ctx.run_ui(raw, |ui| {
@@ -2204,6 +2219,26 @@ mod tests {
     }
 
     #[test]
+    fn backspace_takes_a_bullet_apart() {
+        let none = egui::Modifiers::NONE;
+        let mut e = Editor::new("backspace", "- call\n\t- [ ] find\n");
+        e.app.s.live_mode = true;
+        // At the start of a nested bullet's words: out a level.
+        e.select(14, 14);
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- call\n- [ ] find\n");
+        // At the top level: the mark goes and the words stay.
+        let at = caret(&e);
+        assert_eq!(at, 13);
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- call\nfind\n");
+        assert_eq!(caret(&e), 7);
+        // Anywhere else Backspace is the text's own.
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- callfind\n");
+    }
+
+    #[test]
     fn folding_leaves_the_file_alone() {
         let text = "# Day\n\n- [ ] call\n\t- [x] find the number\n\t- [>] ask about fees\n- [o] lunch\n";
         let mut e = Editor::new("fold", text);
@@ -2229,6 +2264,90 @@ mod tests {
     }
 
     #[test]
+    fn shift_ctrl_arrows_move_a_bullet_with_whats_under_it() {
+        let shift_cmd = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
+        let text = "Prose.\n\n- call\n\t- find the number\n\t- ask about fees\n- lunch\n- walk\n";
+        let mut e = Editor::new("move", text);
+        e.app.s.live_mode = true;
+        e.select(12, 12);
+        key(&mut e, egui::Key::ArrowUp, egui::Modifiers::COMMAND);
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Down past its sibling, folded children and all; the caret stays in its words.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        let moved = "Prose.\n\n- lunch\n- call\n\t- find the number\n\t- ask about fees\n- walk\n";
+        assert_eq!(e.text(), moved);
+        assert_eq!(caret(&e), moved.find("call").unwrap() + 2);
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Never out of its level or out of the block.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(
+            e.text(),
+            "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n"
+        );
+        e.time += 2.0;
+        e.settle();
+        // One undo step per move.
+        e.pass(vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        e.settle();
+        assert_eq!(e.text(), moved);
+        // Up again, and in prose the keys are the text's own.
+        key(&mut e, egui::Key::ArrowUp, shift_cmd);
+        assert_eq!(e.text(), text);
+        e.select(2, 2);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(e.text(), text);
+    }
+
+    /// The fold arrow of the bullet on `line`, after the pointer comes to its line.
+    fn fold_arrow(e: &mut Editor, line: usize) -> Rect {
+        use super::super::live_edit::Hit;
+        let boxes = |e: &Editor| -> Vec<Rect> { e.app.doc.as_ref().unwrap().live_boxes.iter().filter(|(_, h)| *h == Hit::Fold(line)).map(|(r, _)| *r).collect() };
+        let bullet = boxes(e).into_iter().max_by(|a, b| a.left().total_cmp(&b.left())).expect("no bullet to fold");
+        e.pass(vec![egui::Event::PointerMoved(bullet.center() + egui::vec2(60.0, 0.0))]);
+        e.settle();
+        let shown = boxes(e);
+        assert_eq!(shown.len(), 2, "the arrow didn't show: {shown:?}");
+        // Showing it moved nothing.
+        assert_eq!(shown.iter().map(|r| r.left()).fold(f32::MIN, f32::max), bullet.left());
+        shown.into_iter().min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+    }
+
+    #[test]
+    fn the_fold_arrow_only_folds() {
+        let text = "Day one\n\n- call the printer\n\t- find the number\n\t\t- it's on the receipt\n- lunch\n";
+        let mut e = Editor::new("fold-arrow", text);
+        e.app.s.live_mode = true;
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        let body = egui::Id::unique("note-body");
+        for line in [2, 3] {
+            for focused in [true, false] {
+                if focused {
+                    e.select(3, 3);
+                } else {
+                    e.ctx.memory_mut(|m| m.surrender_focus(body));
+                    e.settle();
+                }
+                for fold in [true, false] {
+                    let a = fold_arrow(&mut e, line);
+                    e.click(a.center(), egui::PointerButton::Primary);
+                    assert_eq!(e.app.folds.folded_keys(&path).len(), fold as usize, "line {line}: the click didn't {}", if fold { "fold" } else { "open" });
+                    assert_eq!(e.ctx.memory(|m| m.has_focus(body)), focused, "line {line}: the keyboard moved");
+                    if focused {
+                        assert_eq!(caret(&e), 3, "line {line}: the caret moved");
+                    }
+                    assert_eq!(e.text(), text);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn menu_copy_copies_the_selection() {
         let mut e = Editor::new("copy", "hello world line\n");
         e.select(0, 5);
@@ -2250,6 +2369,67 @@ mod tests {
         e.pass(vec![egui::Event::Paste("there".into())]);
         e.settle();
         assert_eq!(e.text(), " there line\n");
+    }
+
+    /// The note's file as it would be written now.
+    fn file_bytes(e: &Editor) -> String {
+        let d = e.app.doc.as_ref().unwrap();
+        crate::vault::rejoin(&d.read, d.fm.as_ref(), &d.body)
+    }
+
+    /// Click the first "add tag" box (the topmost 90-point text box right of `from_x`), type a tag
+    /// and press Enter.
+    fn add_tag(e: &mut Editor, from_x: f32, tag: &str) {
+        let body = egui::Id::unique("note-body");
+        let boxes: Vec<Rect> = e.ctx.viewport(|v| {
+            v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter().filter(|w| w.id != body && w.sense.senses_click() && w.sense.senses_drag() && w.rect.left() > from_x && (w.rect.width() - 90.0).abs() < 1.0 && (w.rect.height() - 24.0).abs() < 1.0).map(|w| w.rect).collect::<Vec<_>>()).collect()
+        });
+        let top = boxes.into_iter().min_by(|a, b| a.top().total_cmp(&b.top())).expect("no add tag box");
+        e.click(top.center(), egui::PointerButton::Primary);
+        type_text(e, tag);
+        key(e, egui::Key::Enter, egui::Modifiers::NONE);
+    }
+
+    #[test]
+    fn peeks_properties_edit_as_the_notes_own_do() {
+        let text = "---\ntitle: \"Launch plan\"\ntags: [work, rivet]\nstatus: draft   # for now\ndue: 2026-12-01\n---\n# Launch\n\nBody text.\n";
+        // In the note's own Properties block.
+        let mut body = Editor::new("props-body", text);
+        body.app.s.show_peek = false;
+        body.app.s.show_properties = true;
+        body.settle();
+        add_tag(&mut body, 0.0, "ship");
+        // In Peek's Properties card, with the note's own block hidden.
+        let mut panel = Editor::new("props-panel", text);
+        panel.app.s.show_peek = true;
+        panel.app.s.show_properties = false;
+        // Tall enough that Peek's last card shows.
+        panel.screen = egui::vec2(1100.0, 1300.0);
+        panel.settle();
+        add_tag(&mut panel, 800.0, "ship");
+        let (a, b) = (file_bytes(&body), file_bytes(&panel));
+        assert!(a.contains("tags: [work, rivet, ship]"), "{a}");
+        assert_eq!(a, b);
+        assert!(panel.app.doc.as_ref().unwrap().dirty);
+        // Untouched lines are written as they were.
+        assert!(b.contains("title: \"Launch plan\"\n") && b.contains("status: draft   # for now\n"), "{b}");
+    }
+
+    #[test]
+    fn an_aliased_link_shows_and_opens_as_its_alias() {
+        use super::super::live_edit::Hit;
+        let mut e = Editor::new("alias", "Prose first.\n\nFinish [[Day#^k3x9qa|the fix]] today.\n");
+        let day = e.app.doc.as_ref().unwrap().path.with_file_name("Day.md");
+        std::fs::write(&day, "- Standup\n\t- the fix ^k3x9qa\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let link = e.app.doc.as_ref().unwrap().live_boxes.iter().find(|(_, h)| *h == Hit::Link("Day".into(), Some("^k3x9qa".into()))).map(|(r, _)| *r).expect("no link to click");
+        // Only "the fix" takes room: the note it names is folded away.
+        let alias_w = e.ctx.fonts_mut(|f| f.layout_no_wrap("the fix".into(), egui::FontId::proportional(15.0 * rivet_look::fonts::scale()), egui::Color32::WHITE).size().x);
+        assert!(link.width() < alias_w + 12.0, "link {} wide, alias {alias_w}", link.width());
+        e.click(link.center(), egui::PointerButton::Primary);
+        assert_eq!(e.app.doc.as_ref().unwrap().path, day);
     }
 
     #[test]

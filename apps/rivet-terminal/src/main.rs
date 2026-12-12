@@ -7,6 +7,8 @@ mod settings;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use gui::Start;
+
 const HELP: &str = "Rivet Terminal: a terminal with tabs and split panes, in your desktop's colors
 
 Usage:
@@ -100,6 +102,16 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
+/// With no folder named, the window starts in the folder it was started from (Rivet Files'
+/// Open Terminal Here, a custom action), also when a running Rivet Terminal opens it. Not the
+/// root folder, which is where a launcher started from no folder in particular leaves it: home
+/// is the better start then.
+fn start_here(start: &mut Start, here: Option<PathBuf>) {
+    if start.cwd.is_none() {
+        start.cwd = here.filter(|d| d.parent().is_some());
+    }
+}
+
 /// Where crash reports go, and the issue form they're shared on.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Terminal", id: "terminal", state: "rivet-terminal", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
@@ -114,7 +126,7 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
-    let mut start = gui::Start::default();
+    let mut start = Start::default();
     let mut separate = false;
     let mut i = 0;
     while i < args.len() {
@@ -168,6 +180,7 @@ fn main() -> ExitCode {
         rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::Windows::new(gui::TermApp::new(cc, start, screenshot, None))));
         return ExitCode::SUCCESS;
     }
+    start_here(&mut start, std::env::current_dir().ok());
     // A Rivet Terminal is already running: it opens the window, so tabs and panes can move
     // between all of them.
     if !separate && instance::send(&start) {
@@ -185,5 +198,26 @@ fn main() -> ExitCode {
             eprintln!("rivet-terminal: couldn't open the window: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A launch with no folder named, handed to the Rivet Terminal already running, opens where
+    /// it was started.
+    #[test]
+    fn a_launch_starts_where_it_was_started() {
+        let mut start = Start::default();
+        start_here(&mut start, Some("/home/you/project".into()));
+        let m = rivet_xdg::instance::Message::decode(&instance::encode(&start).encode());
+        assert_eq!(instance::decode(&m).cwd, Some(PathBuf::from("/home/you/project")));
+        let mut named = Start { cwd: Some("/tmp".into()), ..Default::default() };
+        start_here(&mut named, Some("/home/you/project".into()));
+        assert_eq!(named.cwd, Some(PathBuf::from("/tmp")), "-d wins");
+        let mut root = Start::default();
+        start_here(&mut root, Some("/".into()));
+        assert_eq!(root.cwd, None, "started from / opens in home");
     }
 }

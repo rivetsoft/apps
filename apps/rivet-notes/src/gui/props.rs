@@ -25,6 +25,8 @@ pub(super) struct PropIcons {
 enum Act {
     Remove(usize),
     SetType(usize, PropType),
+    StartRename(usize),
+    StopRename,
     Rename(usize),
 }
 
@@ -45,18 +47,15 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let mut changed = false;
-    let Some(fm) = d.fm.as_mut() else {
+    let Some(fm) = d.fm.as_ref() else {
         if ui.add(egui::Button::new(egui::RichText::new("+  Add properties").color(weak)).frame_when_inactive(false).corner_radius(r_sm())).role(Role::Button, "Add Properties").on_hover_text("Start a frontmatter block for this note").clicked() {
-            let mut fm = Frontmatter::default();
-            fm.set("tags", Value::List(Vec::new()));
-            d.fm = Some(fm);
-            d.new_prop = Some(String::new());
+            start(d, Place::Body);
             changed = true;
         }
         ui.add_space(18.0);
         return changed;
     };
-    let mut acts: Vec<Act> = Vec::new();
+    let count = fm.fields.iter().filter(|(k, _)| !props::hidden(k)).count();
     egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 6 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 2.0;
@@ -71,7 +70,7 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
         let title = ui.painter().layout_no_wrap("Properties".into(), fonts::ui_font(13.0), v.strong_text_color());
         let tw = title.size().x;
         ui.painter().galley(Pos2::new(hr.left() + 22.0, hr.center().y - title.size().y / 2.0), title, v.strong_text_color());
-        ui.painter().text(Pos2::new(hr.left() + 30.0 + tw, hr.center().y), Align2::LEFT_CENTER, fm.fields.iter().filter(|(k, _)| !props::hidden(k)).count().to_string(), fonts::ui_font(12.0), weak);
+        ui.painter().text(Pos2::new(hr.left() + 30.0 + tw, hr.center().y), Align2::LEFT_CENTER, count.to_string(), fonts::ui_font(12.0), weak);
         if hresp.role(Role::Button, "Properties").expanded(d.props_open).on_hover_text(if d.props_open { "Fold the properties" } else { "Show the properties" }).clicked() {
             d.props_open = !d.props_open;
         }
@@ -79,154 +78,172 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
             return;
         }
         ui.add_space(2.0);
-        // ---- the rows
-        for i in 0..fm.fields.len() {
-            let key = fm.fields[i].0.clone();
-            if props::hidden(&key) {
-                continue;
-            }
-            let ty = type_of(&mut d.types, &key, &fm.fields[i].1);
-            let row_id = egui::Id::unique(("prop-row", i));
-            let was_hovered = ui.ctx().data(|m| m.get_temp::<bool>(row_id)).unwrap_or(false);
-            let bg = ui.painter().add(egui::Shape::Noop);
-            let row = ui.horizontal(|ui| {
+        changed |= editor(ui, d, icons, Place::Body);
+    });
+    ui.add_space(24.0);
+    changed
+}
+
+/// Where the properties are edited: above the note's text, or in Peek's Properties card
+/// (narrower, so each value goes under its name).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) enum Place {
+    #[default]
+    Body,
+    Panel,
+}
+
+/// A frontmatter block for a note that has none, with a tags list and a new property's name
+/// being asked for.
+pub(super) fn start(d: &mut Doc, place: Place) {
+    let mut fm = Frontmatter::default();
+    fm.set("tags", Value::List(Vec::new()));
+    d.fm = Some(fm);
+    d.new_prop = Some(String::new());
+    d.new_type = PropType::Text;
+    d.prop_place = place;
+}
+
+/// The property rows, a new property's row and "Add property": the one editor the note's
+/// Properties block and Peek's Properties card both draw. Returns true when the frontmatter
+/// changed.
+pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons, place: Place) -> bool {
+    let v = ui.visuals().clone();
+    let weak = v.weak_text_color();
+    let mut changed = false;
+    let narrow = place == Place::Panel;
+    if narrow {
+        // Peek keeps its width: values wrap in it rather than pushing it wider.
+        ui.set_max_width(ui.available_width());
+    }
+    let here = d.prop_place == place;
+    let Some(fm) = d.fm.as_mut() else { return false };
+    let mut acts: Vec<Act> = Vec::new();
+    // ---- the rows
+    for i in 0..fm.fields.len() {
+        let key = fm.fields[i].0.clone();
+        if props::hidden(&key) {
+            continue;
+        }
+        let ty = type_of(&mut d.types, &key, &fm.fields[i].1);
+        let row_id = egui::Id::unique(("prop-row", place, i));
+        let was_hovered = ui.ctx().data(|m| m.get_temp::<bool>(row_id)).unwrap_or(false);
+        let bg = ui.painter().add(egui::Shape::Noop);
+        let renaming = d.renaming.as_mut().filter(|(ri, _)| *ri == i && here).map(|(_, buf)| buf);
+        let inputs = &mut d.item_input;
+        let item_key = format!("{place:?}/{key}");
+        let row = if narrow {
+            // The name and its × on one line, the value under them.
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let w = (ui.available_width() - 40.0).max(60.0);
+                    if let Some(a) = name_ui(ui, renaming, &key, ty, i, w, icons) {
+                        acts.push(a);
+                    }
+                    if remove_ui(ui, was_hovered) {
+                        acts.push(Act::Remove(i));
+                    }
+                });
+                egui::Frame::NONE.inner_margin(egui::Margin { left: 22, right: 4, top: 0, bottom: 4 }).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, icons) {
+                            changed = true;
+                        }
+                    });
+                });
+            })
+            .response
+        } else {
+            ui.horizontal(|ui| {
                 ui.set_min_height(ROW_H);
                 ui.spacing_mut().item_spacing.x = 6.0;
-                // Name: the type's icon and the name; click for its menu.
-                if let Some((ri, buf)) = d.renaming.as_mut()
-                    && *ri == i
-                {
-                    let r = ui.add_sized([NAME_W, 24.0], egui::TextEdit::singleline(buf).font(fonts::ui_font(13.0))).accessible_name("Property name");
-                    if !r.has_focus() && !r.lost_focus() {
-                        r.request_focus();
-                    }
-                    if r.lost_focus() {
-                        if ui.input(|i| i.key_pressed(Key::Escape)) {
-                            d.renaming = None;
-                        } else {
-                            acts.push(Act::Rename(i));
-                        }
-                    }
-                } else {
-                    let (nr, nresp) = ui.allocate_exact_size(Vec2::new(NAME_W, 26.0), Sense::click());
-                    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&nresp));
-                    if nresp.hovered() || open {
-                        ui.painter().rect_filled(nr, r_sm(), v.widgets.hovered.weak_bg_fill);
-                    }
-                    let gr = Rect::from_center_size(Pos2::new(nr.left() + 13.0, nr.center().y), Vec2::splat(14.0));
-                    type_icon(ui.painter(), gr, ty, weak, icons);
-                    let text_r = Rect::from_min_max(Pos2::new(nr.left() + 28.0, nr.top()), Pos2::new(nr.right() - 4.0, nr.bottom()));
-                    ui.painter().with_clip_rect(text_r).text(text_r.left_center(), Align2::LEFT_CENTER, &key, fonts::ui_font(13.0), palette::mix(weak, v.text_color(), 0.45));
-                    let nresp = nresp.role(Role::Button, format!("Property {key}")).described(format!("{}. Opens its menu to change its type, rename or remove it", ty.label())).on_hover_text(format!("{key} · {}\nClick to change its type, rename or remove it", ty.label()));
-                    let mut menu = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
-                        ui.set_min_width(180.0);
-                        ui.label(egui::RichText::new("Type").small().color(weak));
-                        if ty == PropType::Raw {
-                            ui.label(egui::RichText::new("Nested YAML: edit it in the file").color(weak));
-                        } else {
-                            for t in PropType::CHOICES {
-                                if type_item(ui, t, t == ty, icons).clicked() && t != ty {
-                                    acts.push(Act::SetType(i, t));
-                                    ui.close();
-                                }
-                            }
-                        }
-                        ui.separator();
-                        if ui.button("Rename…").clicked() {
-                            d.renaming = Some((i, key.clone()));
-                            ui.close();
-                        }
-                        if ui.button(egui::RichText::new("Remove").color(status(ui.ctx()).danger)).clicked() {
-                            acts.push(Act::Remove(i));
-                            ui.close();
-                        }
-                    };
-                    // One menu for a click or a right-click.
-                    let cmd = (nresp.clicked() || nresp.secondary_clicked()).then_some(egui::SetOpenCommand::Toggle);
-                    egui::Popup::menu(&nresp).open_memory(cmd).show(|ui| menu(ui, &mut acts));
+                if let Some(a) = name_ui(ui, renaming, &key, ty, i, NAME_W, icons) {
+                    acts.push(a);
                 }
                 // The value, up to the remove button.
                 let value_w = (ui.available_width() - 30.0).max(80.0);
                 ui.allocate_ui_with_layout(Vec2::new(value_w, 26.0), egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
                     ui.set_width(value_w);
-                    if value_ui(ui, &key, ty, &mut fm.fields[i].1, &mut d.item_input, icons) {
+                    if value_ui(ui, &item_key, ty, &mut fm.fields[i].1, inputs, icons) {
                         changed = true;
                     }
                 });
                 // Remove: shown while the row is pointed at.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(24.0)).corner_radius(r_sm());
-                    if ui.add_visible(was_hovered, b).role(Role::Button, "Remove Property").on_hover_text("Remove this property").clicked() {
+                    if remove_ui(ui, was_hovered) {
                         acts.push(Act::Remove(i));
                     }
                 });
-            });
-            let rr = row.response.rect.expand2(Vec2::new(4.0, 0.0));
-            let hovered = ui.rect_contains_pointer(rr);
-            ui.ctx().data_mut(|m| m.insert_temp(row_id, hovered));
-            if hovered {
-                ui.painter().set(bg, egui::Shape::rect_filled(rr, r_sm(), v.extreme_bg_color.gamma_multiply(0.55)));
-            }
+            })
+            .response
+        };
+        let rr = row.rect.expand2(Vec2::new(4.0, 0.0));
+        let hovered = ui.rect_contains_pointer(rr);
+        ui.ctx().data_mut(|m| m.insert_temp(row_id, hovered));
+        if hovered {
+            ui.painter().set(bg, egui::Shape::rect_filled(rr, r_sm(), v.extreme_bg_color.gamma_multiply(0.55)));
         }
-        // ---- a new property: its type and name
-        ui.add_space(2.0);
-        if let Some(mut name) = d.new_prop.take() {
-            let mut keep = true;
-            ui.horizontal(|ui| {
-                ui.set_min_height(ROW_H);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let t = d.new_type;
-                let (tr, tresp) = ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::click());
-                ui.painter().rect_filled(tr, r_sm(), if tresp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.extreme_bg_color });
-                type_icon(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color(), icons);
-                let tresp = tresp.role(Role::Button, format!("Type: {}", t.label())).on_hover_text(format!("Type: {} (click to change)", t.label()));
-                egui::Popup::menu(&tresp).show(|ui| {
-                    ui.set_min_width(160.0);
-                    for c in PropType::CHOICES {
-                        if type_item(ui, c, c == t, icons).clicked() {
-                            d.new_type = c;
-                            ui.close();
-                        }
-                    }
-                });
-                let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Property name").font(fonts::ui_font(13.0)).desired_width(NAME_W + 40.0)).accessible_name("Property name");
-                let menu_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&tresp));
-                if !r.has_focus() && !r.lost_focus() && !menu_open {
-                    r.request_focus();
-                }
-                // Typing a known name picks its usual type.
-                if r.changed() {
-                    let n = name.trim().to_ascii_lowercase();
-                    if n == "tags" || n == "tag" {
-                        d.new_type = PropType::Tags;
-                    } else if ["created", "updated", "modified", "date", "due"].contains(&n.as_str()) {
-                        d.new_type = PropType::Date;
+    }
+    // ---- a new property: its type and name
+    ui.add_space(2.0);
+    if here && let Some(mut name) = d.new_prop.take() {
+        let mut keep = true;
+        ui.horizontal_wrapped(|ui| {
+            ui.set_min_height(ROW_H);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let t = d.new_type;
+            let (tr, tresp) = ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::click());
+            ui.painter().rect_filled(tr, r_sm(), if tresp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.extreme_bg_color });
+            type_icon(ui.painter(), Rect::from_center_size(tr.center(), Vec2::splat(14.0)), t, v.text_color(), icons);
+            let tresp = tresp.role(Role::Button, format!("Type: {}", t.label())).on_hover_text(format!("Type: {} (click to change)", t.label()));
+            egui::Popup::menu(&tresp).show(|ui| {
+                ui.set_min_width(160.0);
+                for c in PropType::CHOICES {
+                    if type_item(ui, c, c == t, icons).clicked() {
+                        d.new_type = c;
+                        ui.close();
                     }
                 }
-                let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                let n = name.trim().replace(':', "");
-                let ok = !n.is_empty() && fm.get(&n).is_none() && !props::hidden(&n);
-                if ui.add_enabled(ok, egui::Button::new("Add").corner_radius(r_sm())).clicked() || (r.lost_focus() && enter && ok) {
-                    fm.fields.push((n.clone(), d.new_type.empty()));
-                    d.types.retain(|(k, _)| *k != n);
-                    d.types.push((n, d.new_type));
-                    changed = true;
-                    keep = false;
-                } else if (r.lost_focus() && !enter && !menu_open && name.trim().is_empty()) || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    keep = false;
-                }
-                if ui.add(egui::Button::new(egui::RichText::new("Cancel").color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
-                    keep = false;
-                }
             });
-            if keep {
-                d.new_prop = Some(name);
+            let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Property name").font(fonts::ui_font(13.0)).desired_width(if narrow { (ui.available_width() - 32.0).max(80.0) } else { NAME_W + 40.0 })).accessible_name("Property name");
+            let menu_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&tresp));
+            if !r.has_focus() && !r.lost_focus() && !menu_open {
+                r.request_focus();
             }
-        } else if ui.add(egui::Button::new(egui::RichText::new("+  Add property").size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
-            d.new_prop = Some(String::new());
-            d.new_type = PropType::Text;
+            // Typing a known name picks its usual type.
+            if r.changed() {
+                let n = name.trim().to_ascii_lowercase();
+                if n == "tags" || n == "tag" {
+                    d.new_type = PropType::Tags;
+                } else if ["created", "updated", "modified", "date", "due"].contains(&n.as_str()) {
+                    d.new_type = PropType::Date;
+                }
+            }
+            let enter = ui.input(|i| i.key_pressed(Key::Enter));
+            let n = name.trim().replace(':', "");
+            let ok = !n.is_empty() && fm.get(&n).is_none() && !props::hidden(&n);
+            if ui.add_enabled(ok, egui::Button::new("Add").corner_radius(r_sm())).clicked() || (r.lost_focus() && enter && ok) {
+                fm.fields.push((n.clone(), d.new_type.empty()));
+                d.types.retain(|(k, _)| *k != n);
+                d.types.push((n, d.new_type));
+                changed = true;
+                keep = false;
+            } else if (r.lost_focus() && !enter && !menu_open && name.trim().is_empty()) || ui.input(|i| i.key_pressed(Key::Escape)) {
+                keep = false;
+            }
+            if ui.add(egui::Button::new(egui::RichText::new("Cancel").color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
+                keep = false;
+            }
+        });
+        if keep {
+            d.new_prop = Some(name);
         }
-    });
+    } else if ui.add(egui::Button::new(egui::RichText::new("+  Add property").size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
+        d.new_prop = Some(String::new());
+        d.new_type = PropType::Text;
+        d.prop_place = place;
+    }
     // ---- carry out the rows' choices
     for a in acts {
         let Some(fm) = d.fm.as_mut() else { break };
@@ -244,6 +261,11 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
                 d.types.push((k, t));
                 changed = true;
             }
+            Act::StartRename(i) if i < fm.fields.len() => {
+                d.renaming = Some((i, fm.fields[i].0.clone()));
+                d.prop_place = place;
+            }
+            Act::StopRename => d.renaming = None,
             Act::Rename(i) if i < fm.fields.len() => {
                 if let Some((_, buf)) = d.renaming.take() {
                     let n = buf.trim().replace(':', "");
@@ -262,8 +284,68 @@ pub(super) fn block(ui: &mut egui::Ui, d: &mut Doc, icons: &PropIcons) -> bool {
             _ => {}
         }
     }
-    ui.add_space(24.0);
     changed
+}
+
+/// A property's name: its type's icon and the name, which opens its menu (type, Rename,
+/// Remove) on a click or right-click; or the box its new name is typed in.
+fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: PropType, i: usize, w: f32, icons: &PropIcons) -> Option<Act> {
+    let v = ui.visuals().clone();
+    let weak = v.weak_text_color();
+    let mut act = None;
+    if let Some(buf) = renaming {
+        let r = ui.add_sized([w, 24.0], egui::TextEdit::singleline(buf).font(fonts::ui_font(13.0))).accessible_name("Property name");
+        if !r.has_focus() && !r.lost_focus() {
+            r.request_focus();
+        }
+        if r.lost_focus() {
+            act = Some(if ui.input(|i| i.key_pressed(Key::Escape)) { Act::StopRename } else { Act::Rename(i) });
+        }
+        return act;
+    }
+    let (nr, nresp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&nresp));
+    if nresp.hovered() || open {
+        ui.painter().rect_filled(nr, r_sm(), v.widgets.hovered.weak_bg_fill);
+    }
+    let gr = Rect::from_center_size(Pos2::new(nr.left() + 13.0, nr.center().y), Vec2::splat(14.0));
+    type_icon(ui.painter(), gr, ty, weak, icons);
+    let text_r = Rect::from_min_max(Pos2::new(nr.left() + 28.0, nr.top()), Pos2::new(nr.right() - 4.0, nr.bottom()));
+    ui.painter().with_clip_rect(text_r).text(text_r.left_center(), Align2::LEFT_CENTER, key, fonts::ui_font(13.0), palette::mix(weak, v.text_color(), 0.45));
+    let nresp = nresp.role(Role::Button, format!("Property {key}")).described(format!("{}. Opens its menu to change its type, rename or remove it", ty.label())).on_hover_text(format!("{key} · {}\nClick to change its type, rename or remove it", ty.label()));
+    // One menu for a click or a right-click.
+    let cmd = (nresp.clicked() || nresp.secondary_clicked()).then_some(egui::SetOpenCommand::Toggle);
+    egui::Popup::menu(&nresp).open_memory(cmd).show(|ui| {
+        ui.set_min_width(180.0);
+        ui.label(egui::RichText::new("Type").small().color(weak));
+        if ty == PropType::Raw {
+            ui.label(egui::RichText::new("Nested YAML: edit it in the file").color(weak));
+        } else {
+            for t in PropType::CHOICES {
+                if type_item(ui, t, t == ty, icons).clicked() && t != ty {
+                    act = Some(Act::SetType(i, t));
+                    ui.close();
+                }
+            }
+        }
+        ui.separator();
+        if ui.button("Rename…").clicked() {
+            act = Some(Act::StartRename(i));
+            ui.close();
+        }
+        if ui.button(egui::RichText::new("Remove").color(status(ui.ctx()).danger)).clicked() {
+            act = Some(Act::Remove(i));
+            ui.close();
+        }
+    });
+    act
+}
+
+/// A row's ×, shown while the row is pointed at. Returns true when it was clicked.
+fn remove_ui(ui: &mut egui::Ui, visible: bool) -> bool {
+    let weak = ui.visuals().weak_text_color();
+    let b = egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(24.0)).corner_radius(r_sm());
+    ui.add_visible(visible, b).role(Role::Button, "Remove Property").on_hover_text("Remove this property").clicked()
 }
 
 /// One type in a menu: its icon and name, ticked when it's the current one.

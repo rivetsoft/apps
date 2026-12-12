@@ -4,12 +4,14 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::image::Image;
 use crate::provider::{Made, Provider, SETTLE, Spec, Tagged, USER, USER_IDS};
-use crate::{HOME, IMAGE, MISSING, OUTPUT_LIMIT, Ran, SEP, SHARED, State, last_line, tail};
+use crate::{HOME, IMAGE, MISSING, OUTPUT_LIMIT, PRINT_MAX, PRINTED_TOO_MUCH, Ran, SEP, SHARED, State, last_line, tail_of_cut};
 
 const CONTAINERFILE: &str = include_str!("../Containerfile");
 /// The two files the plain image shares with the one that has the Rivet apps, by the names its
@@ -216,6 +218,12 @@ impl Local {
         }
         let home = if self.runtime.kind == Kind::Podman { ":Z" } else { "" };
         a.extend(["-v".into(), format!("{}:{HOME}{home}", Local::volume(&id))]);
+        // The only places outside the home folder a Rivet's programs can write are kept in
+        // memory, each to half the computer's, so filling them fills its memory, not the disk.
+        let size = (s.memory_mb / 2).max(64);
+        for (folder, options) in TMP_FOLDERS {
+            a.extend(["--tmpfs".into(), format!("{folder}:{options},size={size}m")]);
+        }
         a.extend(["--network".into(), self.network(spec)]);
         if s.network && s.host && self.runtime.kind == Kind::Docker {
             a.extend(["--add-host".into(), "host.docker.internal:host-gateway".into()]);
@@ -239,14 +247,38 @@ impl Local {
     }
 
     fn network(&self, spec: &Spec) -> String {
-        let s = &spec.settings;
-        match (s.network, self.runtime.kind) {
+        self.network_for(spec.settings.network, spec.settings.host)
+    }
+
+    /// The runtime's network option for a computer. pasta keeps a computer off the host's
+    /// localhost unless the person allows it (host.containers.internal, 169.254.1.2), and
+    /// nothing more: it connects out from the host's own network, so a computer reaches
+    /// whatever the host reaches, its local network and private addresses included, unless the
+    /// host's firewall stops the runtime's user there. Docker's bridge is the same.
+    fn network_for(&self, network: bool, host: bool) -> String {
+        match (network, self.runtime.kind) {
             (false, _) => "none".into(),
-            // pasta reaches the desktop's localhost only through an address mapped to it: none
-            // here, or host.containers.internal (169.254.1.2) when the person allows it.
-            (true, Kind::Podman) => (if s.host { "pasta:--no-map-gw,--map-host-loopback,169.254.1.2" } else { "pasta:--no-map-gw" }).into(),
+            (true, Kind::Podman) => (if host { "pasta:--no-map-gw,--map-host-loopback,169.254.1.2" } else { "pasta:--no-map-gw" }).into(),
             (true, Kind::Docker) => "bridge".into(),
         }
+    }
+
+    /// Runs `script` with bash, given `args`, in a throwaway container from `image` (already
+    /// here) on the network a computer with its network on gets, and gives what it printed. The
+    /// container is removed after, and stopped past `limit`. For checking what that network
+    /// reaches.
+    pub fn try_network(&self, image: &str, script: &str, args: &[String], limit: Duration) -> Result<Ran, String> {
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let name = format!("rivet-computer-check-{}-{}", std::process::id(), RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let network = self.network_for(true, false);
+        let mut a: Vec<&str> = vec!["run", "--rm", "--pull", "never", "--name", &name, "--network", &network, "--memory", "128m", "--pids-limit", "64", "--cap-drop", "NET_RAW", "--security-opt", "no-new-privileges", "--entrypoint", "bash", image, "-c", script, "check"];
+        a.extend(args.iter().map(String::as_str));
+        let child = self.runtime.command().args(&a).spawn().map_err(|e| self.missing(e))?;
+        let ran = finish(child, None, limit)?;
+        if ran.code.is_none() {
+            let _ = self.runtime.text(&["rm", "--force", &name]);
+        }
+        Ok(ran)
     }
 
     fn missing(&self, e: std::io::Error) -> String {
@@ -261,7 +293,9 @@ fn said(error: &str) -> String {
 }
 
 /// Waits for a program started with its standard streams piped: writes `input` to it, and
-/// gives what it printed, or no exit code when it ran past `limit` and was stopped.
+/// gives what it printed, or no exit code when it ran past `limit` and was stopped. Only the
+/// end of what it printed is kept as it's read, and a program that prints more than
+/// [PRINT_MAX] is stopped there, with no exit code and [PRINTED_TOO_MUCH] after its output.
 pub(crate) fn finish(mut child: Child, input: Option<&[u8]>, limit: Duration) -> Result<Ran, String> {
     let mut stdin = child.stdin.take();
     let bytes = input.map(<[u8]>::to_vec).unwrap_or_default();
@@ -271,41 +305,95 @@ pub(crate) fn finish(mut child: Child, input: Option<&[u8]>, limit: Duration) ->
         }
     });
     let (tx, rx) = mpsc::channel();
-    let mut out = child.stdout.take();
-    let mut err = child.stderr.take();
-    std::thread::spawn(move || {
-        let err_reader = std::thread::spawn(move || {
-            let mut e = Vec::new();
-            if let Some(s) = err.as_mut() {
-                let _ = s.read_to_end(&mut e);
-            }
-            e
+    let printed = Arc::new(AtomicU64::new(0));
+    let streams: [Option<Box<dyn Read + Send>>; 2] = [child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)];
+    for (i, stream) in streams.into_iter().enumerate() {
+        let (tx, printed) = (tx.clone(), printed.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send((i, stream.map(|s| keep_end(s, &printed)).unwrap_or_default()));
         });
-        let mut o = Vec::new();
-        if let Some(s) = out.as_mut() {
-            let _ = s.read_to_end(&mut o);
+    }
+    drop(tx);
+    let mut deadline = Instant::now() + limit + Duration::from_secs(15);
+    let mut got: [Option<Kept>; 2] = [None, None];
+    let mut flooded = false;
+    while got.iter().any(Option::is_none) {
+        let Ok((i, kept)) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) else { break };
+        if kept.flooded && !flooded {
+            flooded = true;
+            let _ = child.kill();
+            // Once it's stopped, its other stream closes too; it isn't waited on for long.
+            deadline = deadline.min(Instant::now() + Duration::from_secs(5));
         }
-        let _ = tx.send((o, err_reader.join().unwrap_or_default()));
-    });
-    let waited = rx.recv_timeout(limit + Duration::from_secs(15));
-    let _ = writer.join();
-    let Ok((o, e)) = waited else {
+        got[i] = Some(kept);
+    }
+    if !flooded && got.iter().any(Option::is_none) {
         let _ = child.kill();
         let _ = child.wait();
+        let _ = writer.join();
         return Ok(Ran { code: None, output: String::new() });
-    };
+    }
     let status = child.wait().map_err(|e| e.to_string())?;
-    let code = status.code().filter(|c| *c != 124 && *c != 137);
-    let mut text = String::from_utf8_lossy(&o).to_string();
-    let e = String::from_utf8_lossy(&e);
-    if !e.trim().is_empty() {
+    let _ = writer.join();
+    let [o, e] = got.map(Option::unwrap_or_default);
+    let code = status.code().filter(|c| *c != 124 && *c != 137 && !flooded);
+    let mut text = String::from_utf8_lossy(&o.bytes).to_string();
+    let err = String::from_utf8_lossy(&e.bytes);
+    if !err.trim().is_empty() {
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
-        text.push_str(&e);
+        text.push_str(&err);
     }
-    Ok(Ran { code, output: tail(&text, OUTPUT_LIMIT) })
+    let mut output = tail_of_cut(&text, OUTPUT_LIMIT, o.cut || e.cut);
+    if flooded {
+        if !output.is_empty() && !output.ends_with('\n') {
+            output.push('\n');
+        }
+        output.push_str(PRINTED_TOO_MUCH);
+    }
+    Ok(Ran { code, output })
 }
+
+/// The end of what one of a program's streams printed.
+#[derive(Default)]
+struct Kept {
+    bytes: Vec<u8>,
+    /// Whether anything before it was left out.
+    cut: bool,
+    /// Whether the program printed past [PRINT_MAX], so reading stopped.
+    flooded: bool,
+}
+
+/// Reads a stream to its end in pieces, keeping only the last [OUTPUT_LIMIT] bytes or so, and
+/// stops once everything the program printed, `printed` counted across its streams, is past
+/// [PRINT_MAX].
+fn keep_end(mut from: impl Read, printed: &AtomicU64) -> Kept {
+    let mut kept = Kept::default();
+    let mut piece = vec![0; 64 * 1024];
+    loop {
+        let n = match from.read(&mut piece) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        kept.bytes.extend_from_slice(&piece[..n]);
+        if kept.bytes.len() > 2 * OUTPUT_LIMIT {
+            kept.bytes.drain(..kept.bytes.len() - OUTPUT_LIMIT);
+            kept.cut = true;
+        }
+        if printed.fetch_add(n as u64, Ordering::Relaxed) + n as u64 > PRINT_MAX {
+            kept.flooded = true;
+            break;
+        }
+    }
+    kept
+}
+
+/// The folders outside the home folder that a Rivet's programs may write in, each made a
+/// folder in memory ([Local::create_args]), with how it's mounted.
+const TMP_FOLDERS: [(&str, &str); 3] = [("/tmp", "rw,exec,nosuid,nodev,mode=1777"), ("/var/tmp", "rw,exec,nosuid,nodev,mode=1777"), ("/run/rivet-computer", "rw,noexec,nosuid,nodev,mode=0700")];
 
 /// The computer's host name, which its terminal's prompt shows: the Rivet's own id, without the
 /// server's instance before it, in the letters, digits and hyphens a host name may have. A name
@@ -332,8 +420,9 @@ fn host_name(rivet: &str) -> String {
 fn made_from(spec: &Spec) -> String {
     let s = &spec.settings;
     let mut label = crate::Settings { blocked: Vec::new(), ..s.clone() }.record().replace(SEP, ",");
-    // A computer made when programs in it ran as root has no such mark, so it's made again.
-    label.push_str(",user");
+    // A computer made when programs in it ran as root has no such mark, so it's made again, and
+    // so is one made before its writable folders were kept in memory.
+    label.push_str(",tmp,user");
     for inside in s.shared.iter().flat_map(|shared| covered(&shared.path, &crate::riveting_folders())) {
         label.push_str(&format!(",{inside}"));
     }
@@ -721,5 +810,29 @@ mod tests {
         assert!(done.contains(&format!("rm -f {id}")) && !done.iter().any(|c| c.starts_with("volume rm")), "{done:?}");
         assert_eq!(made_from(&calls), Some(rivet));
         assert!(done.iter().find(|c| c.starts_with("create ")).unwrap().contains(&format!("-v {id}-home:/home/rivet:Z")), "made again with the same home folder");
+    }
+
+    #[test]
+    fn the_folders_a_rivet_may_write_outside_its_home_are_kept_in_memory_and_capped() {
+        for runtime in [podman(), Runtime::new(Kind::Docker, "docker")] {
+            let a = Local::new(runtime).create_args(&spec("ada", Settings { memory_mb: 2048, ..Settings::default() }), IMAGE, true, false).join(" ");
+            for want in ["--tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=1024m", "--tmpfs /var/tmp:rw,exec,nosuid,nodev,mode=1777,size=1024m", "--tmpfs /run/rivet-computer:rw,noexec,nosuid,nodev,mode=0700,size=1024m"] {
+                assert!(a.contains(want), "{want} in {a}");
+            }
+        }
+        assert!(super::made_from(&spec("ada", Settings::default())).ends_with(",tmp,user"), "a computer made before they were is made again");
+    }
+
+    #[test]
+    fn a_program_that_prints_without_end_is_stopped_and_only_the_end_of_its_output_is_kept() {
+        let child = Command::new("cat").arg("/dev/zero").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let ran = finish(child, None, Duration::from_secs(120)).unwrap();
+        assert_eq!(ran.code, None);
+        assert!(ran.output.starts_with("[earlier output left out]\n") && ran.output.ends_with(PRINTED_TOO_MUCH), "{:?}", &ran.output[ran.output.len() - 80..]);
+        assert!(ran.output.len() < OUTPUT_LIMIT + 200, "{}", ran.output.len());
+        let child = Command::new("sh").args(["-c", "seq 1 100000; echo done >&2"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let ran = finish(child, None, Duration::from_secs(60)).unwrap();
+        assert_eq!(ran.code, Some(0));
+        assert!(ran.output.starts_with("[earlier output left out]\n") && ran.output.ends_with("99999\n100000\ndone\n") && ran.output.len() < OUTPUT_LIMIT + 100, "a long output that ends keeps its end, as before");
     }
 }

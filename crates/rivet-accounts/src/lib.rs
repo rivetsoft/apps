@@ -7,6 +7,7 @@
 //! than signing in a second time.
 
 pub mod http;
+pub mod net;
 pub mod oauth;
 pub mod signins;
 pub mod xml;

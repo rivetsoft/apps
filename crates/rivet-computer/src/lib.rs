@@ -55,6 +55,14 @@ pub const MISSING: &str = "Install Podman to give Rivets computers of their own.
 pub(crate) const SEP: char = '\u{1f}';
 /// The most a tool call's output keeps, from its end.
 pub(crate) const OUTPUT_LIMIT: usize = 30_000;
+/// The most a program in a computer may print, both its streams together, before it's stopped.
+/// Only the end of it is kept ([OUTPUT_LIMIT]); this keeps a program that prints without end
+/// from keeping the machine that reads it busy forever.
+pub(crate) const PRINT_MAX: u64 = 64 * 1024 * 1024;
+/// What a tool call's output ends with when the program was stopped for printing past [PRINT_MAX].
+pub const PRINTED_TOO_MUCH: &str = "[stopped: it printed more than 64 MB]";
+/// What a tool call's output starts with when only its end was kept.
+const LEFT_OUT: &str = "[earlier output left out]";
 
 /// Why a folder can't be shared: it is, or holds, `folder`, which is hidden from AI.
 pub fn hidden_from_ai(folder: &Path) -> String {
@@ -67,8 +75,9 @@ pub struct Settings {
     pub on: bool,
     pub cpus: u32,
     pub memory_mb: u32,
-    /// The home folder's size limit. Checked after each tool call rather than enforced by the
-    /// volume, which neither runtime can cap without root.
+    /// The home folder's size limit. Neither runtime can cap a volume without root, so it's
+    /// checked while a tool call runs, after it, and now and then while the computer is awake,
+    /// and a computer over it is stopped ([Computer::stop_if_over]).
     pub disk_gb: u32,
     /// The internet, on by default.
     pub network: bool,
@@ -294,7 +303,7 @@ impl Computer {
         image::browser().is_some() && self.has_screen()
     }
 
-    /// Take Over: a person drives this computer's screen, and the Rivet's screen tools wait
+    /// Take Over: a person drives this computer's screen, and the Rivet's tools wait
     /// until they hand it back. Only the program that runs the computer calls this, for the
     /// person; no tool can. The mark is a file in this machine's runtime folder, which the
     /// computer can't reach, so the tool server sees it from another process too, and it's
@@ -528,10 +537,26 @@ impl Computer {
         self.provider.write_file(&self.woken()?, path, content, limit)
     }
 
-    /// The home folder's size in megabytes.
+    /// The home folder's size in megabytes, in a computer that is awake: an asleep one isn't
+    /// woken to be measured.
     pub fn home_mb(&self) -> Option<u64> {
-        let ran = self.exec(&["du", "-sxm", HOME], None, Duration::from_secs(60)).ok()?;
+        let id = self.id().filter(|id| self.provider.status(id) == State::Awake)?;
+        let ran = self.provider.exec(&id, &["du", "-sxm", HOME], None, &[], Duration::from_secs(60)).ok()?;
         ran.output.split_whitespace().next()?.parse().ok()
+    }
+
+    /// How far over its disk limit the home folder is, in megabytes. None when it's within it,
+    /// or the computer is asleep.
+    pub fn over_disk(&self) -> Option<u64> {
+        let limit = u64::from(self.settings.disk_gb) * 1024;
+        self.home_mb().filter(|mb| *mb > limit).map(|mb| mb - limit)
+    }
+
+    /// Stops the computer when its home folder is over its disk limit, which also stops whatever
+    /// was still writing there. True when it was stopped. Its files stay, and the next tool call
+    /// wakes it, so the Rivet can delete some.
+    pub fn stop_if_over(&self) -> bool {
+        self.over_disk().is_some() && self.sleep().is_ok()
     }
 
     /// A login shell in this computer, for a terminal: the program and its arguments.
@@ -683,7 +708,24 @@ pub(crate) fn tail(text: &str, limit: usize) -> String {
     while !text.is_char_boundary(start) {
         start += 1;
     }
-    format!("[earlier output left out]\n{}", &text[start..])
+    format!("{LEFT_OUT}\n{}", &text[start..])
+}
+
+/// [tail], said to have left something out even when what's kept fits: the program's own
+/// output was already cut while it was read.
+pub(crate) fn tail_of_cut(text: &str, limit: usize, cut: bool) -> String {
+    let kept = tail(text, limit);
+    if cut && !kept.starts_with(LEFT_OUT) { format!("{LEFT_OUT}\n{kept}") } else { kept }
+}
+
+/// The next line from a program in a computer, `max` bytes at most with its line break. None at
+/// the end, for a line that isn't text, and for one longer than `max`: the stream is then
+/// dropped, since what follows can't be trusted to start a line.
+pub fn line(from: &mut impl std::io::BufRead, max: usize) -> Option<String> {
+    use std::io::{BufRead, Read};
+    let mut line = String::new();
+    let n = from.by_ref().take(max as u64 + 1).read_line(&mut line).ok()?;
+    (n > 0 && n <= max).then_some(line)
 }
 
 #[cfg(test)]

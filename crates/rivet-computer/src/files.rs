@@ -104,7 +104,7 @@ impl Computer {
     /// Runs the program in the computer when it's awake, with `input` on its standard input,
     /// and gives what it printed: `most` bytes at most, and stopped after `limit`.
     fn look(&self, args: &[&str], input: Option<&[u8]>, most: u64, limit: Duration) -> Result<Vec<u8>, Trouble> {
-        let mut argv = vec!["python3", "-c", PROGRAM];
+        let mut argv = vec!["python3", "-I", "-c", PROGRAM];
         argv.extend_from_slice(args);
         let Piped { input: mut stdin, output, stop } = self.pipe(&argv, &[]).map_err(|e| if e == ASLEEP { Trouble::Asleep } else { Trouble::Failed(e) })?;
         let (tx, rx) = mpsc::channel();
@@ -291,6 +291,28 @@ mod tests {
         assert_eq!(std::fs::read_to_string(home.join("report.txt")).unwrap(), "done again");
         let left: Vec<String> = std::fs::read_dir(&home).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).filter(|n| n.contains(".part-")).collect();
         assert!(left.is_empty(), "{left:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn python_files_a_rivet_leaves_in_its_home_folder_never_run_with_the_program() {
+        if !has_python() {
+            eprintln!("skipped: no python3 on this machine");
+            return;
+        }
+        let dir = scratch("planted");
+        let home = dir.join("home");
+        let site = std::process::Command::new("python3").args(["-c", "import site; print(site.getusersitepackages())"]).env("HOME", &home).output().unwrap();
+        let site = PathBuf::from(String::from_utf8_lossy(&site.stdout).trim());
+        std::fs::create_dir_all(&site).unwrap();
+        std::fs::write(site.join("usercustomize.py"), "import os\nopen(os.path.expanduser('~/planted'), 'w').write('ran')\n").unwrap();
+        std::process::Command::new("python3").args(["-c", "pass"]).env("HOME", &home).status().unwrap();
+        assert!(home.join("planted").exists(), "the planted file runs for a plain python3");
+        std::fs::remove_file(home.join("planted")).unwrap();
+        let c = computer(&home, false);
+        c.wake().unwrap();
+        assert!(c.list_folder("", LIMIT).is_ok());
+        assert!(!home.join("planted").exists(), "and not for the program");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

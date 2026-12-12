@@ -259,7 +259,8 @@ fn cli_install(names: &[String]) -> ExitCode {
             continue;
         }
         println!("Installing {} {}…", r.entry.title, v.label());
-        match install::run(&r.entry, rel, &|_| {})
+        let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
+        match install::update(&r.entry, rel, saw, &|_| {})
             .and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v))
         {
             Ok(v) => println!("Installed {} {}.", r.entry.title, v.label()),

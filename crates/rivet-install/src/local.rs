@@ -367,39 +367,107 @@ pub fn launchers(bin: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Take the app's program, launcher entries and icons away (the caller holds its lock).
-pub fn clear(e: &Entry) -> Result<(), String> {
+/// Everything of the app's in the user's folders: its programs (under its name, its name from
+/// before a rename, which runs it too, and Rivet Files' old `rivet`), the launcher entries that
+/// run them, its icons, and what's in its own folders. Programs first.
+pub fn installed_files(e: &Entry) -> Vec<PathBuf> {
     // Another app's program from before a rename has this name (Rivet Files' `rivet`): nothing
     // here is this app's.
     if anothers_old_program(&bin_home().join(&e.bin), e).is_some() {
-        return Ok(());
+        return Vec::new();
     }
-    let mut files = app_files(e);
-    // Its name from before a rename, which runs it too (rivet-welcome, for Rivet Manager).
     let before = e.was.map(|w| Entry { bin: w.into(), dist: w.into(), ..e.clone() });
-    files.extend(before.iter().flat_map(app_files));
-    // Its program from before only the program was renamed (Rivet Files' `rivet`).
     let old = old_program(e);
-    files.extend(old.iter().flat_map(|p| launchers(p)));
-    let bins = std::iter::once(&e.bin)
-        .chain(before.as_ref().map(|b| &b.bin))
-        .map(|b| bin_home().join(b))
-        .chain(old);
-    for bin in bins {
-        if bin.symlink_metadata().is_ok() {
-            std::fs::remove_file(&bin)
-                .map_err(|err| format!("couldn't remove {}: {err}", bin.display()))?;
+    let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin))
+        .chain(before.as_ref().map(|b| bin_home().join(&b.bin)))
+        .chain(old.clone())
+        .filter(|p| p.symlink_metadata().is_ok())
+        .collect();
+    out.extend(app_files(e));
+    out.extend(before.iter().flat_map(app_files));
+    out.extend(old.iter().flat_map(|p| launchers(p)));
+    for dir in own_folders(e) {
+        files_in(&dir, &mut out);
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|p| seen.insert(p.clone()));
+    out
+}
+
+/// Whether this is one of the app's programs in ~/.local/bin, rather than one of its other files.
+pub fn is_program(p: &Path) -> bool {
+    p.parent() == Some(bin_home().as_path())
+}
+
+/// Folders only this app puts things in: the libraries it loads from beside its program
+/// (`lib/rivet-reader`, Rivet Reader's PDFium), and the plugins that come with Rivet Shell.
+fn own_folders(e: &Entry) -> Vec<PathBuf> {
+    let home = bin_home();
+    let mut out = Vec::new();
+    if e.bin.starts_with("rivet-") {
+        out.push(home.parent().unwrap_or(&home).join("lib").join(&e.bin));
+    }
+    if e.bin == "rivet-shell" {
+        out.push(rivet_xdg::places::data_home().join("rivet-shell/included"));
+    }
+    out
+}
+
+/// The files and links in a folder and the folders in it (a link to a folder isn't followed).
+fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    for f in list.flatten() {
+        let p = f.path();
+        match f.file_type() {
+            Ok(t) if t.is_dir() => files_in(&p, out),
+            Ok(_) => out.push(p),
+            Err(_) => {}
         }
     }
-    for f in files {
-        let _ = std::fs::remove_file(f);
-    }
+}
+
+/// The launcher reads its entries again.
+pub fn entries_changed() {
     let _ = Command::new("update-desktop-database")
         .arg(rivet_xdg::places::data_home().join("applications"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+/// Take the app's programs, launcher entries, icons and own folders away (the caller holds its
+/// lock).
+pub fn clear(e: &Entry) -> Result<(), String> {
+    for f in installed_files(e) {
+        match std::fs::remove_file(&f) {
+            Err(err) if is_program(&f) && err.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("couldn't remove {}: {err}", f.display()));
+            }
+            _ => {}
+        }
+    }
+    for dir in own_folders(e) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    entries_changed();
     Ok(())
+}
+
+/// What the app set up that starts its program from outside the launcher, taken away by the
+/// program itself while it's still here: Rivet Files as the desktop's file picker, and Rivet
+/// Shell's service. Left alone when it starts a copy from somewhere else (a Flatpak, a package).
+fn unregister(e: &Entry) {
+    let (file, args): (PathBuf, &[&str]) = match e.id.as_str() {
+        "files" => (rivet_xdg::places::data_home().join("dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service"), &["--file-picker", "off"]),
+        "shell" => (rivet_xdg::places::config_home().join("systemd/user/rivet-shell.service"), &["--remove-service"]),
+        _ => return,
+    };
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    let starts = text.lines().filter_map(|l| l.strip_prefix("Exec=").or_else(|| l.strip_prefix("ExecStart="))).filter_map(|c| c.split_whitespace().next()).map(|p| PathBuf::from(p.trim_matches('"')));
+    let ours: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin)).chain(old_program(e)).collect();
+    if let Some(program) = starts.into_iter().find(|p| ours.contains(p)).filter(|p| is_exe(p)) {
+        let _ = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }
 
 /// The program this app had before only its program was renamed (Rivet Files' `rivet`), when
@@ -520,7 +588,9 @@ pub fn remove(e: &Entry) -> Result<(), String> {
             .stderr(Stdio::null())
             .status();
     }
+    unregister(e);
     clear(e)?;
+    crate::install::forget_backup(&e.id);
     // Installed again later, it comes at the newest version rather than the one it was kept at.
     crate::pin::forget(&e.id)?;
     if e.kind == Kind::Compositor {
@@ -624,6 +694,43 @@ mod tests {
         assert_eq!(detect(cli).and_then(|i| i.version), Version::parse("0.1.0"));
         assert!(name_taken(cli).is_ok());
         assert_eq!(old_program(files), None, "the rivet command isn't Rivet Files' old program");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Removing Rivet Files stops it being the desktop's file picker first, and removing Rivet
+    /// Reader takes its PDFium with it (STE-446).
+    #[test]
+    fn removing_an_app_takes_what_it_set_up() {
+        let home = std::env::temp_dir().join(format!("rivet-install-remove-{}", std::process::id()));
+        let (bin, data, config, cache) = (home.join("bin"), home.join("data"), home.join("config"), home.join("cache"));
+        if !crate::in_its_own_process("local::tests::removing_an_app_takes_what_it_set_up", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("XDG_CONFIG_HOME", config.as_os_str()), ("XDG_CACHE_HOME", cache.as_os_str()), ("PATH", "/usr/bin:/bin".as_ref())]) {
+            return;
+        }
+        let home = PathBuf::from(std::env::var_os("XDG_BIN_HOME").unwrap()).parent().unwrap().to_path_buf();
+        let (bin, data) = (home.join("bin"), home.join("data"));
+        let _ = std::fs::remove_dir_all(&home);
+        for d in [bin.clone(), data.join("applications"), data.join("dbus-1/services"), home.join("lib/rivet-reader/licenses")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let log = home.join("asked");
+        let files = bin.join("rivet-files");
+        std::fs::write(&files, format!("#!/bin/sh\n[ \"$1\" = --version ] && echo 'Rivet Files 0.13.0' && exit\necho \"$@\" >> '{}'\n", log.display())).unwrap();
+        std::fs::set_permissions(&files, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let service = data.join("dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service");
+        std::fs::write(&service, format!("[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rivet\nExec={} --portal\n", files.display())).unwrap();
+        let k = crate::catalog::known();
+        remove(k.iter().find(|e| e.id == "files").unwrap()).unwrap();
+        assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "--file-picker off\n", "Rivet Files was asked to stop being the file picker");
+        assert!(!files.exists());
+
+        let reader = bin.join("rivet-reader");
+        std::fs::write(&reader, "#!/bin/sh\necho 'Rivet Reader 0.2.0'\n").unwrap();
+        std::fs::set_permissions(&reader, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::write(home.join("lib/rivet-reader/libpdfium.so"), "pdfium").unwrap();
+        std::fs::write(home.join("lib/rivet-reader/licenses/pdfium.txt"), "license").unwrap();
+        remove(k.iter().find(|e| e.id == "reader").unwrap()).unwrap();
+        assert!(!reader.exists() && !home.join("lib/rivet-reader").exists(), "its PDFium went with it");
+        assert!(home.join("lib").is_dir(), "the folder of every app's libraries stays");
         let _ = std::fs::remove_dir_all(&home);
     }
 

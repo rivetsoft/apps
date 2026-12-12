@@ -34,14 +34,37 @@ pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
-/// Only addresses a browser should follow from the page.
+/// The address as a browser reads it: leading and trailing control characters and spaces
+/// dropped, and every tab and line break inside taken out. Some(it) only when it's a web or mail
+/// address (http, https, mailto), so nothing a page shows can run script or open a local file.
+pub fn safe_url(url: &str) -> Option<String> {
+    let clean: String = url.trim_matches(|c: char| c <= ' ').chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+    let (scheme, _) = clean.split_once(':')?;
+    let allowed = ["http", "https", "mailto"].iter().any(|s| scheme.eq_ignore_ascii_case(s));
+    (allowed && !clean.chars().any(char::is_control)).then_some(clean)
+}
+
+/// An address for an href, escaped; "#" for anything [safe_url] refuses.
 pub fn safe_href(url: &str) -> String {
-    let lower = url.trim().to_ascii_lowercase();
-    if lower.starts_with("javascript:") || lower.starts_with("data:") || lower.starts_with("vbscript:") { "#".into() } else { esc(url.trim()) }
+    safe_url(url).map_or_else(|| "#".into(), |u| esc(&u))
 }
 
 const PAGE_CSS: &str = include_str!("page.css");
 const PAGE_JS: &str = include_str!("page.js");
+
+/// The page script's SHA-256, in base64. The test `the_script_runs_by_its_hash` checks it
+/// against page.js, and gives the new one when page.js changes.
+macro_rules! page_js_sha256 {
+    () => {
+        "4R4lWX7c2pEKvp7Oii71gSdt8PV3SRaRo+eorOHHmuE="
+    };
+}
+
+/// The Content-Security-Policy to serve the page with: its one script allowed by its hash, its
+/// style inline, nothing from elsewhere, and no form sent anywhere (the search box navigates).
+pub fn policy() -> &'static str {
+    concat!("default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'sha256-", page_js_sha256!(), "'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+}
 
 fn card(gi: usize, li: usize, l: &Link, o: &Options) -> String {
     let icon = match (o.icon)(gi, li, l) {
@@ -85,14 +108,57 @@ pub fn page(book: &Book, look: &Look, o: &Options) -> String {
     };
     let engine = o.search.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("the web").trim_start_matches("www.").to_string();
     format!(
-        "<!doctype html>\n<html lang=\"en\" data-style=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>{}</title><link rel=\"icon\" href=\"{}\"><style>{}{PAGE_CSS}</style></head><body{wall}><main class=\"page\"><form class=\"search\" id=\"search\" data-search=\"{}\" role=\"search\"><svg class=\"glass\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-4-4\"/></svg><input id=\"q\" name=\"q\" placeholder=\"Search {} or your bookmarks\" autocomplete=\"off\" autofocus aria-label=\"Search\"><button type=\"submit\" aria-label=\"Search the web\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></form><div class=\"bar\">{fav}</div><div id=\"groups\">{groups}</div>{empty}</main><script>const STAMP=\"{}\",STAMP_URL=\"{}\";{PAGE_JS}</script></body></html>\n",
+        "<!doctype html>\n<html lang=\"en\" data-style=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>{}</title><link rel=\"icon\" href=\"{}\"><style>{}{PAGE_CSS}</style></head><body{wall}><main class=\"page\" id=\"page\" data-stamp=\"{}\" data-stamp-url=\"{}\"><form class=\"search\" id=\"search\" data-search=\"{}\" role=\"search\"><svg class=\"glass\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-4-4\"/></svg><input id=\"q\" name=\"q\" placeholder=\"Search {} or your bookmarks\" autocomplete=\"off\" autofocus aria-label=\"Search\"><button type=\"submit\" aria-label=\"Search the web\"><svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14M13 6l6 6-6 6\"/></svg></button></form><div class=\"bar\">{fav}</div><div id=\"groups\">{groups}</div>{empty}</main><script>{PAGE_JS}</script></body></html>\n",
         if look.retro { "retro" } else { "modern" },
         esc(o.title),
         esc(o.favicon),
         look.vars,
-        esc(o.search),
-        esc(&engine),
         esc(o.stamp),
         esc(o.stamp_url),
+        esc(o.search),
+        esc(&engine),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_and_mail_addresses_are_followed() {
+        for bad in ["javascript:alert(1)", "java\tscript:alert(1)", "java\nscript:alert(1)", "\u{1}javascript:alert(1)", " \x00JavaScript:alert(1)", "data:text/html,<script>", "vbscript:x", "file:///etc/passwd", "/api/v1/pairings", "//evil.example", "https://a.example/\u{7f}", ""] {
+            assert_eq!(safe_href(bad), "#", "{bad:?}");
+        }
+        assert_eq!(safe_href(" https://a.example/?q=1&b=\"2\" "), "https://a.example/?q=1&amp;b=&quot;2&quot;");
+        assert_eq!(safe_href("ht\ttps://a.example/"), "https://a.example/");
+        assert_eq!(safe_href("HTTP://a.example"), "HTTP://a.example");
+        assert_eq!(safe_href("mailto:sam@example.org"), "mailto:sam@example.org");
+    }
+
+    #[test]
+    fn the_script_runs_by_its_hash() {
+        // The hash as sha256sum gives it, in base64.
+        let out = std::process::Command::new("sha256sum").arg(concat!(env!("CARGO_MANIFEST_DIR"), "/src/page.js")).output().expect("sha256sum");
+        let hex = String::from_utf8_lossy(&out.stdout);
+        let bytes: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap()).collect();
+        const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut b64 = String::new();
+        for c in bytes.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for k in 0..4 {
+                b64.push(if k <= c.len() { B64[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+            }
+        }
+        assert_eq!(page_js_sha256!(), b64, "page.js changed: put its new hash in page_js_sha256");
+        let p = policy();
+        assert!(p.contains("script-src 'sha256-") && !p.contains("unsafe-inline'; connect") && !p.contains("script-src 'unsafe-inline'"), "{p}");
+        assert!(p.contains("form-action 'none'"));
+        let book = Book::default();
+        let look = Look { vars: String::new(), retro: false, wallpaper: None };
+        let none = |_: usize, _: usize, _: &Link| None;
+        let o = Options { title: "Start", search: "https://duckduckgo.com/?q=%s", new_tab: false, favorites_first: false, stamp: "4\"", stamp_url: "/start/stamp", favicon: "/i.svg", icon: &none };
+        let html = page(&book, &look, &o);
+        assert!(html.contains(&format!("<script>{PAGE_JS}</script>")), "the script is exactly what the hash covers");
+        assert!(html.contains("data-stamp=\"4&quot;\" data-stamp-url=\"/start/stamp\""));
+    }
 }

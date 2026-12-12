@@ -476,7 +476,7 @@ border_angle=135
 
 When the desktop's style is Retro (the `style=retro` line in `~/.config/rivet/look`, which
 Rivet Shell's settings write), windows are drawn the way the Retro apps draw theirs: a 2 px
-ink outline round the border, a hard shadow 6 px down and to the right in place of the soft
+ink outline around the border, a hard shadow 6 px down and to the right in place of the soft
 one, and Retro's 4 px corners unless `radius` names another. The ink takes a little of the
 accent, so it changes with the desktop's colors. The focused window's border is still the
 accent or its gradient, and the other windows' borders are ink unless `border_inactive`

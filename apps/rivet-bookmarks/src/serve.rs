@@ -241,10 +241,6 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-/// The page may load from here only, and run its own script. Forms may go anywhere: the search
-/// box sends the person to their search engine.
-const POLICY: &str = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action *; frame-ancestors 'none'";
-
 pub(crate) fn answer(stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut reader = BufReader::new(&stream);
@@ -270,8 +266,14 @@ pub(crate) fn answer(stream: TcpStream) {
     let mut parts = first.split_whitespace();
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let resp = if path.starts_with('/') { route(method, path, &host, &Site::read()) } else { Resp::text(400, "Bad request.") };
-    let head =
-        format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n", resp.status, reason(resp.status), resp.ctype, resp.body.len());
+    let head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nContent-Security-Policy: {}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        resp.status,
+        reason(resp.status),
+        resp.ctype,
+        resp.body.len(),
+        rivet_marks::page::policy()
+    );
     let mut w = &stream;
     let _ = w.write_all(head.as_bytes());
     if method != "HEAD" {
@@ -325,7 +327,7 @@ mod tests {
     fn site() -> Site {
         let mut book = store::sample();
         book.groups[0].links[1].favorite = false;
-        book.groups[0].links[0].url = "javascript:alert(1)".into();
+        book.groups[0].links[0].url = "java\tscript:alert(1)".into();
         book.groups[1].links[0].name = "<b>Tickets</b>".into();
         Site { book, s: Settings::default(), colors: colors(None), retro: true, wallpaper: None }
     }
@@ -338,7 +340,8 @@ mod tests {
         let html = String::from_utf8(page.body).unwrap();
         assert!(html.contains("data-style=\"retro\""));
         assert!(html.contains("&lt;b&gt;Tickets&lt;/b&gt;") && !html.contains("<b>Tickets"));
-        assert!(html.contains("href=\"#\""), "a javascript: address isn't followed");
+        assert!(html.contains("href=\"#\""), "a javascript: address isn't followed, even with a tab in it");
+        assert!(!html.contains("href=\"java"), "{html}");
         assert!(html.contains("href=\"https://docs.example.com\""));
         assert!(html.contains("id=\"fav\""), "some links aren't favorites, so the star shows");
         assert!(html.contains("Search duckduckgo.com"));

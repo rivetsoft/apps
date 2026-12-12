@@ -19,11 +19,14 @@ pub const INPUT_MAX: usize = 64 * 1024;
 /// The line that says the other end is still there. The program ends its shell when it hears
 /// nothing for 30 seconds.
 pub const STILL: &str = "p\n";
+/// The longest line the program says, its line break included. It prints at most 16 KB at a
+/// time, which is under 22 KB as base64.
+pub const LINE_MAX: usize = 64 * 1024;
 
 /// What to start with [crate::Computer::pipe] for a terminal of `cols` by `rows`: a login
 /// shell, in the home folder, as the user the provider runs programs as.
 pub fn argv(cols: u16, rows: u16) -> Vec<String> {
-    ["python3", "-c", PROGRAM, &cols.to_string(), &rows.to_string(), "bash", "-l"].map(str::to_string).to_vec()
+    ["python3", "-I", "-c", PROGRAM, &cols.to_string(), &rows.to_string(), "bash", "-l"].map(str::to_string).to_vec()
 }
 
 /// The line that types `bytes` in the shell.
@@ -47,12 +50,10 @@ pub enum Said {
     Exited(i32),
 }
 
-/// The next thing the program said. None when it ended without a word, or said something else.
+/// The next thing the program said. None when it ended without a word, or said something else,
+/// such as a line longer than [LINE_MAX].
 pub fn read(from: &mut impl BufRead) -> Option<Said> {
-    let mut line = String::new();
-    if from.read_line(&mut line).ok()? == 0 {
-        return None;
-    }
+    let line = crate::line(from, LINE_MAX)?;
     let (word, rest) = line.trim_end().split_once(' ').unwrap_or((line.trim_end(), ""));
     match word {
         "s" => Some(Said::Started),
@@ -106,7 +107,7 @@ mod tests {
         assert_eq!([read(&mut said), read(&mut said), read(&mut said)], [Some(Said::Started), Some(Said::Out(b"hi\r\n".to_vec())), Some(Said::Exited(3))]);
         assert_eq!(read(&mut said), None);
         let a = argv(80, 24);
-        assert_eq!((a[0].as_str(), a[1].as_str(), &a[3..]), ("python3", "-c", &["80", "24", "bash", "-l"].map(str::to_string)[..]));
+        assert_eq!((a[0].as_str(), a[1].as_str(), a[2].as_str(), &a[4..]), ("python3", "-I", "-c", &["80", "24", "bash", "-l"].map(str::to_string)[..]), "kept from the home folder's Python files");
     }
 
     #[test]
@@ -135,6 +136,15 @@ mod tests {
         assert!(printed.contains("43 132\r\nxterm-256color\r\n"), "{printed:?}");
         assert_eq!(code, Some(7));
         assert!(child.wait().unwrap().success());
+    }
+
+    #[test]
+    fn a_line_longer_than_the_program_ever_says_ends_the_reading() {
+        let long = format!("o {}\n", "A".repeat(LINE_MAX));
+        assert_eq!(read(&mut long.as_bytes()), None);
+        assert_eq!(read(&mut BufReader::new(std::io::repeat(b'A'))), None, "an endless one is never held whole");
+        let fits = format!("o {}\n", "QUFB".repeat(LINE_MAX / 4 - 1));
+        assert!(matches!(read(&mut fits.as_bytes()), Some(Said::Out(_))));
     }
 
     #[test]

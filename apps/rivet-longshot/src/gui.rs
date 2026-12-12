@@ -693,8 +693,7 @@ impl ViewApp {
                     rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
                     ui.add_space(toolbar::GROUP_GAP);
                 }
-                let details = self.s.details;
-                if Self::tool_button(ui, Glyph::Info, "Details (I)", has, details) {
+                if Self::tool_button(ui, Glyph::Info, "Details (I)", has, false) {
                     self.toggle_details();
                 }
                 if Self::tool_button(ui, Glyph::Play, "Slideshow (F5)", has, false) {

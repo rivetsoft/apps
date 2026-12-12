@@ -141,14 +141,30 @@ fn fold_into(out: &mut String, line: &str) {
     out.push_str("\r\n");
 }
 
+/// How deep components nest before what's inside is skipped. A calendar needs three
+/// (`VCALENDAR`, `VEVENT`, `VALARM`); a file nested far deeper is only there to exhaust the stack.
+pub const MAX_DEPTH: usize = 8;
+
 /// The components in a file's text (usually one `VCALENDAR`). Lines that can't be read are
 /// skipped rather than failing the whole file; components left open at the end are closed.
+/// Components nested deeper than [MAX_DEPTH] are left out, with all they hold.
 pub fn parse(text: &str) -> Vec<Component> {
     let mut top: Vec<Component> = Vec::new();
     let mut stack: Vec<Component> = Vec::new();
+    // Components begun past MAX_DEPTH and not ended yet, which are skipped.
+    let mut skipped = 0usize;
     for line in unfold(text) {
         let Some(p) = parse_line(&line) else { continue };
+        if skipped > 0 {
+            match p.name.as_str() {
+                "BEGIN" => skipped += 1,
+                "END" => skipped -= 1,
+                _ => {}
+            }
+            continue;
+        }
         match p.name.as_str() {
+            "BEGIN" if stack.len() >= MAX_DEPTH => skipped = 1,
             "BEGIN" => stack.push(Component::new(&p.value)),
             "END" => {
                 if let Some(c) = stack.pop() {
@@ -270,6 +286,27 @@ pub fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn components_nested_past_the_limit_are_left_out_without_running_out_of_stack() {
+        let n = 100_000;
+        let text = format!("BEGIN:VCALENDAR\r\n{}SUMMARY:deep\r\n{}BEGIN:VEVENT\r\nUID:after\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", "BEGIN:X\r\n".repeat(n), "END:X\r\n".repeat(n));
+        let cals = parse(&text);
+        assert_eq!(cals.len(), 1);
+        let cal = &cals[0];
+        assert_eq!(cal.subs("VEVENT").map(|e| e.text("UID")).collect::<Vec<_>>(), ["after"], "what comes after the deep part is still read");
+        let mut depth = 1;
+        let mut c = cal;
+        while let Some(next) = c.subs.first().filter(|s| s.name == "X") {
+            depth += 1;
+            c = next;
+        }
+        assert_eq!(depth, MAX_DEPTH);
+        assert!(c.props.is_empty(), "what's nested past the limit is left out");
+        assert!(cal.write().contains("UID:after"));
+        let open = parse(&"BEGIN:X\r\n".repeat(n));
+        assert_eq!(open.len(), 1, "and a file that never ends them too");
+    }
 
     #[test]
     fn reads_folded_lines_params_and_nested_parts() {

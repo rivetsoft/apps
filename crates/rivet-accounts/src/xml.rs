@@ -23,13 +23,18 @@ impl Node {
         self.children.iter().find(|c| c.name == name)
     }
 
-    /// Every element of this name inside it, at any depth.
+    /// Every element of this name inside it, at any depth, in document order.
     pub fn find<'a>(&'a self, name: &str, out: &mut Vec<&'a Node>) {
-        for c in &self.children {
+        let mut stack: Vec<std::slice::Iter<'a, Node>> = vec![self.children.iter()];
+        while let Some(level) = stack.last_mut() {
+            let Some(c) = level.next() else {
+                stack.pop();
+                continue;
+            };
             if c.name == name {
                 out.push(c);
             }
-            c.find(name, out);
+            stack.push(c.children.iter());
         }
     }
 
@@ -103,18 +108,28 @@ pub fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// The document's top element (an empty one when there's none).
+/// How deep elements nest before the rest of what's inside is skipped. WebDAV needs a handful;
+/// a body nested far deeper is only there to exhaust the stack.
+pub const MAX_DEPTH: usize = 64;
+
+/// The document's top element (an empty one when there's none). Elements nested deeper than
+/// [MAX_DEPTH] are left out, with all they hold.
 pub fn parse(text: &str) -> Node {
     let mut stack: Vec<Node> = vec![Node::default()];
+    // Elements opened past MAX_DEPTH and not closed yet, which are skipped.
+    let mut skipped = 0usize;
     let mut rest = text;
     while !rest.is_empty() {
         let Some(i) = rest.find('<') else {
-            if let Some(top) = stack.last_mut() {
+            if skipped == 0
+                && let Some(top) = stack.last_mut()
+            {
                 top.text.push_str(&unescape(rest));
             }
             break;
         };
         if i > 0
+            && skipped == 0
             && let Some(top) = stack.last_mut()
         {
             top.text.push_str(&unescape(&rest[..i]));
@@ -122,7 +137,9 @@ pub fn parse(text: &str) -> Node {
         let tail = &rest[i..];
         if let Some(body) = tail.strip_prefix("<![CDATA[") {
             let end = body.find("]]>").unwrap_or(body.len());
-            if let Some(top) = stack.last_mut() {
+            if skipped == 0
+                && let Some(top) = stack.last_mut()
+            {
                 top.text.push_str(&body[..end]);
             }
             rest = body.get(end + 3..).unwrap_or("");
@@ -136,6 +153,14 @@ pub fn parse(text: &str) -> Node {
         let tag = &tail[1..close];
         rest = &tail[close + 1..];
         if tag.starts_with('?') || tag.starts_with('!') {
+            continue;
+        }
+        if skipped > 0 {
+            if tag.starts_with('/') {
+                skipped -= 1;
+            } else if !tag.ends_with('/') {
+                skipped += 1;
+            }
             continue;
         }
         if let Some(name) = tag.strip_prefix('/') {
@@ -158,6 +183,8 @@ pub fn parse(text: &str) -> Node {
             if let Some(top) = stack.last_mut() {
                 top.children.push(node);
             }
+        } else if stack.len() > MAX_DEPTH {
+            skipped = 1;
         } else {
             stack.push(node);
         }
@@ -197,5 +224,18 @@ END:VCALENDAR</C:calendar-data></D:prop></D:propstat></D:response>
         assert!(rs[0].child("propstat").unwrap().all("resourcetype").len() == 1);
         let comps = parse(r#"<C:supported-calendar-component-set xmlns:C="x"><C:comp name="VEVENT"/><C:comp name='VTODO' /></C:supported-calendar-component-set>"#);
         assert_eq!(comps.all("comp").iter().filter_map(|c| c.attr("name")).collect::<Vec<_>>(), ["VEVENT", "VTODO"]);
+    }
+
+    #[test]
+    fn a_body_nested_past_the_limit_is_cut_short_without_running_out_of_stack() {
+        let n = 100_000;
+        let deep = format!("<d:propfind xmlns:d=\"DAV:\">{}<d:href>/x</d:href>{}<d:prop><d:getetag/></d:prop></d:propfind>", "<a>".repeat(n), "</a>".repeat(n));
+        let root = parse(&deep);
+        assert_eq!(root.name, "propfind");
+        assert_eq!(root.all("prop").len(), 1, "what comes after the deep part is still read");
+        assert!(root.all("href").is_empty(), "what's nested past the limit is left out");
+        assert_eq!(root.all("a").len(), MAX_DEPTH - 1);
+        let open = parse(&"<a>".repeat(n));
+        assert_eq!(open.all("a").len(), MAX_DEPTH - 1, "and a body that never closes them too");
     }
 }

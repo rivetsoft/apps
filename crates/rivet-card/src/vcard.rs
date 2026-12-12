@@ -158,14 +158,30 @@ fn fold_into(out: &mut String, line: &str) {
     out.push_str("\r\n");
 }
 
+/// How deep components nest before what's inside is skipped. A card needs one or two; a file
+/// nested far deeper is only there to exhaust the stack.
+pub const MAX_DEPTH: usize = 8;
+
 /// The cards in a file's text. Lines that can't be read are skipped rather than failing the
-/// whole file; components left open at the end are closed.
+/// whole file; components left open at the end are closed. Components nested deeper than
+/// [MAX_DEPTH] are left out, with all they hold.
 pub fn parse(text: &str) -> Vec<Card> {
     let mut top: Vec<Card> = Vec::new();
     let mut stack: Vec<Card> = Vec::new();
+    // Components begun past MAX_DEPTH and not ended yet, which are skipped.
+    let mut skipped = 0usize;
     for line in unfold(text) {
         let Some(p) = parse_line(&line) else { continue };
+        if skipped > 0 {
+            match p.name.as_str() {
+                "BEGIN" => skipped += 1,
+                "END" => skipped -= 1,
+                _ => {}
+            }
+            continue;
+        }
         match p.name.as_str() {
+            "BEGIN" if stack.len() >= MAX_DEPTH => skipped = 1,
             "BEGIN" => stack.push(Card::new(&p.value)),
             "END" => {
                 if let Some(c) = stack.pop() {
@@ -347,6 +363,24 @@ pub fn comma_list(value: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn components_nested_past_the_limit_are_left_out_without_running_out_of_stack() {
+        let n = 100_000;
+        let text = format!("BEGIN:VCARD\r\n{}NOTE:deep\r\n{}FN:Ada\r\nEND:VCARD\r\n", "BEGIN:X\r\n".repeat(n), "END:X\r\n".repeat(n));
+        let cards = parse(&text);
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].props.iter().any(|p| p.name == "FN" && p.value == "Ada"), "what comes after the deep part is still read");
+        let mut depth = 1;
+        let mut c = &cards[0];
+        while let Some(next) = c.subs.first() {
+            depth += 1;
+            c = next;
+        }
+        assert_eq!(depth, MAX_DEPTH);
+        assert!(c.props.is_empty(), "what's nested past the limit is left out");
+        assert_eq!(parse(&"BEGIN:X\r\n".repeat(n)).len(), 1, "and a file that never ends them too");
+    }
 
     #[test]
     fn reads_folded_lines_groups_and_quoted_params() {

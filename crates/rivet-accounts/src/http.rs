@@ -2,7 +2,13 @@
 //! its config on its input, never on a command line or in a file.
 
 use std::io::Write;
+use std::net::IpAddr;
 use std::process::{Command, Stdio};
+
+/// The most redirects a held-in request follows.
+const HOPS: usize = 5;
+/// The most a held-in request reads of an answer.
+const MAX_ANSWER: u64 = 64 * 1024 * 1024;
 
 /// An answer from the server.
 #[derive(Debug, Default)]
@@ -29,6 +35,11 @@ pub struct Login {
     pub user: String,
     pub pass: String,
     pub token: String,
+    /// Holds requests in: with it set, each address on the way (redirects too) must pass it, curl
+    /// is pinned to the address checked, and an answer is read up to 64 MiB. A server that makes
+    /// requests for the people using it sets it (`net::public`); an app on a person's own
+    /// computer leaves it unset and reaches their network as well.
+    pub reach: Option<fn(IpAddr) -> bool>,
 }
 
 /// A string for curl's config: quoted, with what needs it escaped.
@@ -48,9 +59,35 @@ fn quoted(s: &str) -> String {
     out
 }
 
-/// One request. Redirects are followed, keeping the method.
+/// One request, over http or https only. Redirects are followed, keeping the method; the sign-in
+/// goes only to the site the request started at. With `login.reach` set, every address on the
+/// way is checked first (`net::pin`).
 pub fn request(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: Option<&str>) -> Result<Resp, String> {
-    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nlocation\nmax-time = 60\ndump-header = \"-\"\n", quoted(url), quoted(method));
+    let Some(allow) = login.reach else { return once(method, url, login, headers, body, None) };
+    let start = crate::net::origin(url);
+    let mut url = url.to_string();
+    let mut login = login.clone();
+    for _ in 0..=HOPS {
+        let pin = crate::net::pin(&url, allow)?;
+        let r = once(method, &url, &login, headers, body, Some(&pin))?;
+        let next = r.header("Location").filter(|_| matches!(r.status, 301 | 302 | 303 | 307 | 308)).map(|l| crate::net::join(&url, l));
+        let Some(next) = next else { return Ok(r) };
+        if crate::net::origin(&next) != start {
+            login = Login { reach: login.reach, ..Login::default() };
+        }
+        url = next;
+    }
+    Err("The server sent too many redirects.".into())
+}
+
+/// One request to one address. `pin` is set when the caller checked the address: curl then
+/// follows no redirect itself, connects to the address checked and reads a capped answer.
+fn once(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: Option<&str>, pin: Option<&str>) -> Result<Resp, String> {
+    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nmax-time = 60\ndump-header = \"-\"\nproto = \"=http,https\"\nproto-redir = \"=http,https\"\n", quoted(url), quoted(method));
+    match pin {
+        Some(pin) => cfg.push_str(&format!("{pin}max-filesize = {MAX_ANSWER}\n")),
+        None => cfg.push_str("location\n"),
+    }
     if !login.user.is_empty() {
         cfg.push_str(&format!("user = {}\n", quoted(&format!("{}:{}", login.user, login.pass))));
     }
@@ -65,12 +102,35 @@ pub fn request(method: &str, url: &str, login: &Login, headers: &[(&str, &str)],
     }
     let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching the server needs curl, which isn't installed.".to_string())?;
     child.stdin.take().ok_or("no input")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = match pin {
+        Some(_) => capped(child)?,
+        None => child.wait_with_output().map_err(|e| e.to_string())?,
+    };
     if !out.status.success() && out.stdout.is_empty() {
         let why = String::from_utf8_lossy(&out.stderr);
         return Err(format!("The server didn't answer ({}).", why.trim().trim_start_matches("curl: ")));
     }
     Ok(parse_response(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// curl's output, read up to [MAX_ANSWER] and a little for the headers: an answer that sends no
+/// length can't fill the memory.
+fn capped(mut child: std::process::Child) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    let room = MAX_ANSWER + 256 * 1024;
+    let mut stdout = Vec::new();
+    child.stdout.take().ok_or("no output")?.take(room + 1).read_to_end(&mut stdout).map_err(|e| e.to_string())?;
+    if stdout.len() as u64 > room {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("The server's answer was too large.".into());
+    }
+    let mut stderr = Vec::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_end(&mut stderr);
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    Ok(std::process::Output { status, stdout, stderr })
 }
 
 /// A file from the web as bytes, up to `max` bytes (a picture in a message). Only http and https.

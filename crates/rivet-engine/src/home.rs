@@ -39,7 +39,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -233,7 +233,7 @@ impl Home {
 /// The plugins grok would load with these settings, by name. `Err(true)` when the program
 /// isn't there, `Err(false)` when grok didn't answer in time or in a shape this reads.
 fn grok_plugins(program: &OsStr, env: &[(&str, OsString)], work_dir: Option<&Path>) -> std::result::Result<Vec<String>, bool> {
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::io::engine_command(program);
     cmd.args(["--no-auto-update", "inspect", "--json"]).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     if let Some(dir) = work_dir {
         cmd.current_dir(dir);

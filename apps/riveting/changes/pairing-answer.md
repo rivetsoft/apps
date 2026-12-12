@@ -1,0 +1,1 @@
+- Pairing a computer checks the server's answer more strictly.

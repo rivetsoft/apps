@@ -1,4 +1,5 @@
 (()=>{
+const main=document.getElementById("page"),STAMP=main.dataset.stamp,STAMP_URL=main.dataset.stampUrl;
 const q=document.getElementById("q"),form=document.getElementById("search"),fav=document.getElementById("fav"),none=document.getElementById("none");
 const cards=[...document.querySelectorAll(".card")],groups=[...document.querySelectorAll(".group")];
 const saved=sessionStorage.getItem("rivet-q");if(saved!==null){q.value=saved;sessionStorage.removeItem("rivet-q")}

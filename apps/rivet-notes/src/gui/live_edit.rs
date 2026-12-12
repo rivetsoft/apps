@@ -318,7 +318,7 @@ impl super::NotesApp {
 }
 
 /// The note laid out live.
-pub(super) fn job(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, look: &LiveLook, colors: &highlight::Colors) -> LayoutJob {
+pub(super) fn job(fonts: &mut egui::epaint::text::FontsView<'_>, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, look: &LiveLook, colors: &highlight::Colors) -> LayoutJob {
     let l = look.analyze(text, raw, held);
     let mono_size = look.size * 0.92;
     // Code blocks colored for their language.
@@ -347,10 +347,38 @@ pub(super) fn job(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, 
         while end < text.len() && !text.is_char_boundary(end) {
             end += 1;
         }
-        job.sections.push(egui::text::LayoutSection { leading_space: 0.0, byte_range: egui::text::ByteIndex(start)..egui::text::ByteIndex(end), format: format(&key.0, key.1, look) });
+        let format = format(&key.0, key.1, look);
+        let leading_space = pad(fonts, text, start, key.0.pad, &format.font_id, look.size);
+        job.sections.push(egui::text::LayoutSection { leading_space, byte_range: egui::text::ByteIndex(start)..egui::text::ByteIndex(end), format });
         start = end;
     }
     job
+}
+
+/// How far each level of a bullet list is indented, in ems of the note's font size.
+pub(super) const BULLET_STEP: f32 = 1.5;
+/// Where a bullet's dot (or check box) is centred, from the start of its level.
+pub(super) const BULLET_DOT: f32 = 0.6;
+/// Where a bullet's words start, from the start of its level.
+pub(super) const BULLET_TEXT: f32 = 1.4;
+
+/// The room before a bullet's mark or words, so they land in their columns whatever the
+/// glyphs before them measure.
+fn pad(fonts: &mut egui::epaint::text::FontsView<'_>, text: &str, at: usize, pad: live::Pad, font: &egui::FontId, size: f32) -> f32 {
+    use live::Pad;
+    let mut w = |s: &str| s.chars().map(|c| fonts.glyph_width(font, c)).sum::<f32>();
+    let level = |d: u8| d as f32 * BULLET_STEP * size;
+    let before = |n: usize| text.get(at.saturating_sub(n)..at).unwrap_or("");
+    let after = |n: usize| text.get(at..at + n).unwrap_or("");
+    let room = match pad {
+        Pad::None => return 0.0,
+        Pad::Lead(d) => level(d),
+        Pad::Dot(d) => level(d) + BULLET_DOT * size - w(after(1)) / 2.0,
+        Pad::Box(d) => level(d) + BULLET_DOT * size - w(after(3)) / 2.0,
+        Pad::DotText => (BULLET_TEXT - BULLET_DOT) * size - w(before(2).get(..1).unwrap_or("")) / 2.0 - w(" "),
+        Pad::BoxText => (BULLET_TEXT - BULLET_DOT) * size - w(before(4).get(..3).unwrap_or("")) / 2.0 - w(" "),
+    };
+    room.max(0.0)
 }
 
 fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
@@ -470,13 +498,15 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 }
                 p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
             }
-            Deco::Fold { at: c, line, folded } => {
+            Deco::Fold { at: c, line, folded, under, end } => {
                 // A disclosure left of the bullet: shown while folded, or with the pointer on its line.
                 let a = at(c);
                 let row = Rect::from_min_max(Pos2::new(out.galley_pos.x - 30.0, a.top()), Pos2::new(out.response.response.rect.right(), a.bottom()));
                 let hot = pointer.is_some_and(|q| row.contains(q));
-                let centre = Pos2::new(a.left() - 11.0, a.center().y);
-                let r = Rect::from_center_size(centre, Vec2::splat(16.0));
+                // In the gutter left of the text, between the line's handle and the bullet, so
+                // showing it moves nothing.
+                let centre = Pos2::new(a.left() - 9.0, a.center().y);
+                let r = Rect::from_center_size(centre, Vec2::new(14.0, 16.0));
                 let over = pointer.is_some_and(|q| r.contains(q));
                 if folded || hot {
                     let col = if over { look.text } else { look.weak };
@@ -486,7 +516,18 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                     if over {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    boxes.push((r.intersect(out.text_clip_rect), Hit::Fold(line)));
+                    let gutter = Rect::from_x_y_ranges(ui.clip_rect().x_range(), out.text_clip_rect.y_range());
+                    boxes.push((r.intersect(gutter), Hit::Fold(line)));
+                }
+                // Folded: how many bullets it holds, at the end of its line.
+                if folded && under > 0 {
+                    let e = at(end);
+                    let g = p.layout_no_wrap(under.to_string(), rivet_look::fonts::ui_font((look.size * 0.72).max(10.0)), look.weak);
+                    let pill = Rect::from_min_size(Pos2::new(e.right() + 8.0, e.center().y - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(12.0, 2.0));
+                    if pill.right() < out.text_clip_rect.right() {
+                        p.rect_filled(pill, rivet_look::theme::r_sm(), look.code_bg);
+                        p.galley(pill.min + Vec2::new(6.0, 1.0), g, look.weak);
+                    }
                 }
                 // The bullet itself folds and opens too.
                 let text_line = &text[text.char_indices().nth(c).map(|(b, _)| b).unwrap_or(text.len())..];

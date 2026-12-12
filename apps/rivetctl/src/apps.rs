@@ -177,7 +177,7 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         install::list_on_login(&r.entry, set)?;
         return Ok(Done::Already(h.clone()));
     }
-    let v = install::run(&r.entry, rel, set)?;
+    let v = install::update(&r.entry, rel, have, set)?;
     install::list_on_login(&r.entry, set)?;
     Ok(Done::Installed(v))
 }

@@ -13,13 +13,15 @@
 //! tools ([SCREEN_TOOLS]) see and drive through `rivet-computer-session` inside the computer.
 //! The first screen tool starts it, and it stops after a few minutes unused or when the computer
 //! sleeps, so a Rivet that only uses the other tools never runs it. While a person has taken
-//! over the screen ([Computer::take_over]), every screen tool answers that and does nothing.
+//! over the screen ([Computer::take_over]), every tool answers that and does nothing: the screen
+//! tools, and `run`, the apps' tools and the rest too, since each of them runs as the same user
+//! as the screen and the browser, and could look at them.
 //!
 //! The image has a web browser too, Chromium, which the browser tools ([BROWSER_TOOLS]) drive
 //! through the same program: a page read as text with its links, buttons and fields numbered,
 //! and those numbers clicked and filled. It starts on the first browser tool, as a window on the
 //! screen when the screen is running and with no window when it isn't, so the tools need no
-//! screen. They wait with the screen tools while a person has taken over.
+//! screen. They wait with the other tools while a person has taken over.
 //!
 //! The person can block any of these tools ([crate::Settings::blocked]): a blocked tool isn't
 //! listed, and a call to it is refused. Each time the tools are listed, the whole list is saved
@@ -34,6 +36,8 @@
 //!
 //! The computer wakes on a tool call and sleeps after [IDLE] without one, and when the engine
 //! closes the server. While a person watches its screen ([Computer::watching]) it's left awake.
+//! Its home folder is measured while a call runs, after a call that can write, and now and then
+//! while it's awake, and a computer over its disk limit is stopped ([Computer::stop_if_over]).
 
 use std::io::{BufRead, Write};
 use std::os::unix::fs::DirBuilderExt;
@@ -95,8 +99,11 @@ s=$(stat -c %s -- "$p") || exit 1
 [ "$s" -le "$2" ] || { echo "big $s"; exit 0; }
 rm -rf -- "$3" && mkdir -p -- "$3" && cp -- "$p" "$3/file" || exit 1
 printf 'ok\n%s\n%s\n' "$s" "${p##*/}""#;
-/// What every screen tool and browser tool says while a person has the screen.
-pub const TAKEN: &str = "The person has taken over your screen. Wait until they hand it back before using the screen or web browser tools; your other tools still work.";
+/// What every tool says while a person has the screen.
+pub const TAKEN: &str = "The person has taken over your computer's screen. Wait until they hand it back before using any of your tools.";
+/// How often the home folder is measured while a tool call runs, and while the computer is
+/// awake with none.
+pub const DISK_CHECK: Duration = Duration::from_secs(30);
 /// The tools that drive the web browser, offered only by a computer that has one.
 pub const BROWSER_TOOLS: [&str; 10] = ["browser_open", "browser_read", "browser_click", "browser_fill", "browser_back", "browser_tabs", "browser_switch_tab", "browser_close_tab", "browser_picture", "browser_download"];
 /// The group the browser tools are listed in for the person's switches ([Listed::app]).
@@ -111,12 +118,18 @@ pub fn serve(computer: Computer, input: impl BufRead, mut output: impl Write) {
     let idle = {
         let (computer, used, closed) = (computer.clone(), used.clone(), closed.clone());
         std::thread::spawn(move || {
+            let mut measured = Instant::now();
             while !closed.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_secs(2));
                 let quiet = used.lock().map(|u| u.elapsed() > IDLE).unwrap_or(false);
                 // A person watching its screen keeps it awake as a tool call does.
                 if quiet && !computer.watched() && computer.state() == crate::State::Awake {
                     let _ = computer.sleep();
+                }
+                // Something left writing after the last call is stopped when it fills the home folder.
+                if measured.elapsed() > DISK_CHECK {
+                    measured = Instant::now();
+                    computer.stop_if_over();
                 }
             }
         })
@@ -157,16 +170,27 @@ pub fn handle(computer: &Computer, message: &Value, used: &Mutex<Instant>) -> Op
             if computer.settings.blocks(name) {
                 return Some(json!({"jsonrpc": "2.0", "id": id, "result": reply(&blocked(name), true)}));
             }
+            // Every tool runs as the user the screen and the browser run as, so none runs while
+            // a person has the screen.
+            if computer.taken_over() {
+                return Some(json!({"jsonrpc": "2.0", "id": id, "result": reply(TAKEN, true)}));
+            }
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-            let result = match app_tool(computer, name) {
+            let (result, stopped) = watching_disk(computer, || match app_tool(computer, name) {
                 Some((app, tool)) => pass(computer, &app, &tool, arguments),
                 None => Ok(call(computer, &params)),
-            };
+            });
             if let Ok(mut u) = used.lock() {
                 *u = Instant::now();
             }
+            let stopped = stopped || (writes(name) && computer.stop_if_over());
             match result {
-                Ok(result) => result,
+                Ok(mut result) => {
+                    if stopped && let Some(content) = result.get_mut("content").and_then(Value::as_array_mut) {
+                        content.push(json!({"type": "text", "text": stopped_full(computer)}));
+                    }
+                    result
+                }
                 Err(error) => return Some(json!({"jsonrpc": "2.0", "id": id, "error": error})),
             }
         }
@@ -387,7 +411,11 @@ fn call(computer: &Computer, params: &Value) -> Value {
         },
         "write_file" => match (text("path"), text("content")) {
             (Some(p), Some(c)) => {
-                if over(computer).is_some() {
+                // Woken first, since an asleep computer isn't measured.
+                if let Err(e) = computer.woken() {
+                    return reply(&e, true);
+                }
+                if computer.over_disk().is_some() {
                     return reply(&full(computer), true);
                 }
                 computer.write_file(p, c.as_bytes(), Duration::from_secs(LIMIT))
@@ -408,10 +436,8 @@ fn call(computer: &Computer, params: &Value) -> Value {
     match ran.code {
         Some(0) => {}
         Some(n) => out.push_str(&format!("\n[exit status {n}]")),
+        None if out.ends_with(crate::PRINTED_TOO_MUCH) => {}
         None => out.push_str("\n[stopped: it took too long]"),
-    }
-    if over(computer).is_some() {
-        out.push_str(&format!("\n[{}]", full(computer)));
     }
     reply(out.trim_start_matches('\n'), ran.code != Some(0))
 }
@@ -521,13 +547,7 @@ fn pass(computer: &Computer, app: &App, tool: &str, arguments: Value) -> Result<
         Ok(id) => id,
         Err(e) => return Ok(reply(&e, true)),
     };
-    let mut result = client::call(&runner(computer, &id), &target(app), tool, arguments, true, CLIENT, Duration::from_secs(LIMIT))?;
-    if over(computer).is_some()
-        && let Some(content) = result.get_mut("content").and_then(Value::as_array_mut)
-    {
-        content.push(json!({"type": "text", "text": full(computer)}));
-    }
-    Ok(result)
+    client::call(&runner(computer, &id), &target(app), tool, arguments, true, CLIENT, Duration::from_secs(LIMIT))
 }
 
 /// Draws an app's window in the computer and passes the picture back.
@@ -589,10 +609,21 @@ fn picture(computer: &Computer, id: &str, file: &str, size: u64) -> Result<Optio
     let dir = std::env::temp_dir().join(format!("rivet-computer-shots-{}", std::process::id()));
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
     let out = dir.join(format!("{}.png", SHOTS.fetch_add(1, Ordering::Relaxed)));
-    let copied = computer.provider().copy_out(id, file, &out).and_then(|_| std::fs::read(&out).map_err(|e| e.to_string()));
+    let copied = computer.provider().copy_out(id, file, &out).and_then(|_| copied_picture(&out));
     let _ = std::fs::remove_file(&out);
     let png = copied.map_err(|e| format!("The picture couldn't be copied out of your computer: {e}"))?;
-    Ok(png_size(&png).filter(|_| png.len() as u64 <= SHOT_MAX).map(|(w, h)| (png, w, h)))
+    Ok(png.and_then(|png| png_size(&png).map(|(w, h)| (png, w, h))))
+}
+
+/// The bytes of a picture copied out to `out`, read only when it came out as a plain file
+/// within the size a screenshot can be; None otherwise. A symbolic link is never followed.
+fn copied_picture(out: &Path) -> Result<Option<Vec<u8>>, String> {
+    let meta = std::fs::symlink_metadata(out).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > SHOT_MAX {
+        return Ok(None);
+    }
+    let png = std::fs::read(out).map_err(|e| e.to_string())?;
+    Ok((png.len() as u64 <= SHOT_MAX).then_some(png))
 }
 
 /// Whether send_file can send a picture of the screen: there is one, and the person didn't
@@ -894,13 +925,13 @@ fn on_browser(computer: &Computer, name: &str, args: &Value) -> Value {
         return reply(TAKEN, true);
     }
     let verb = name.strip_prefix("browser_").unwrap_or(name);
-    if verb == "download" && over(computer).is_some() {
-        return reply(&full(computer), true);
-    }
     let id = match computer.woken() {
         Ok(id) => id,
         Err(e) => return reply(&e, true),
     };
+    if verb == "download" && computer.over_disk().is_some() {
+        return reply(&full(computer), true);
+    }
     let wait = if verb == "download" { args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(LIMIT).clamp(1, MAX_LIMIT) } else { 0 };
     let input = args.to_string();
     let ran = match computer.provider().exec(&id, &[crate::image::SESSION_PROGRAM, "browser", verb], Some(input.as_bytes()), &[], Duration::from_secs(BROWSER_LIMIT + wait)) {
@@ -916,10 +947,7 @@ fn on_browser(computer: &Computer, name: &str, args: &Value) -> Value {
         return reply(&format!("{line}{offline}"), true);
     }
     let Ok(answer) = serde_json::from_str::<Value>(&line) else { return reply(&format!("Your browser gave an answer that couldn't be read: {line}"), true) };
-    let mut said = answer["say"].as_str().unwrap_or_default().to_string();
-    if over(computer).is_some() {
-        said.push_str(&format!("\n[{}]", full(computer)));
-    }
+    let said = answer["say"].as_str().unwrap_or_default().to_string();
     let Some(file) = answer["file"].as_str() else { return reply(&said, false) };
     match picture(computer, &id, file, answer["bytes"].as_u64().unwrap_or(0)) {
         Ok(Some((png, w, h))) => json!({"content": [{"type": "image", "data": base64(&png), "mimeType": "image/png"}, {"type": "text", "text": format!("{said}, {w}×{h}.")}], "isError": false}),
@@ -957,14 +985,38 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// How far over its disk limit the home folder is, in megabytes.
-fn over(computer: &Computer) -> Option<u64> {
-    let limit = u64::from(computer.settings.disk_gb) * 1024;
-    computer.home_mb().filter(|mb| *mb > limit).map(|mb| mb - limit)
+/// Runs a tool call while its computer's home folder is measured every [DISK_CHECK], and
+/// stops the computer, which ends the call, once it's over its disk limit. Gives the call's
+/// answer, and whether the computer was stopped.
+fn watching_disk<T>(computer: &Computer, call: impl FnOnce() -> T) -> (T, bool) {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        let watcher = s.spawn(move || {
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(DISK_CHECK) {
+                if computer.stop_if_over() {
+                    return true;
+                }
+            }
+            false
+        });
+        let answer = call();
+        drop(done);
+        (answer, watcher.join().unwrap_or(false))
+    })
+}
+
+/// Whether a tool can write to the home folder, so its computer is measured after it. The
+/// screen tools other than run_in_terminal only look and press.
+fn writes(tool: &str) -> bool {
+    !SCREEN_TOOLS.contains(&tool) || tool == "run_in_terminal"
 }
 
 fn full(computer: &Computer) -> String {
     format!("Your home folder is over its {} GB limit. Delete files before writing more.", computer.settings.disk_gb)
+}
+
+fn stopped_full(computer: &Computer) -> String {
+    format!("[Your home folder is over its {} GB limit, so your computer was stopped. Delete files before writing more.]", computer.settings.disk_gb)
 }
 
 fn reply(text: &str, error: bool) -> Value {
@@ -1304,7 +1356,18 @@ mod tests {
             assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some(TAKEN), Some(true)), "{name}");
         }
         assert!(screen_runs(&fake).is_empty(), "nothing ran in the computer: {:?}", fake.calls());
-        assert_eq!(call("run", json!({"command": "ls"}))["isError"], false, "the other tools still work");
+        let before = fake.calls().len();
+        for (name, args) in [
+            ("run", json!({"command": "rivet-computer-session screen /tmp/a.png"})),
+            ("read_file", json!({"path": ".config/chromium/Default/Cookies"})),
+            ("write_file", json!({"path": "a", "content": "b"})),
+            ("screenshot", json!({"program": "rivet-notes"})),
+            ("notes_search", json!({"query": "plan"})),
+        ] {
+            let r = call(name, args);
+            assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some(TAKEN), Some(true)), "{name} waits too: it runs as the screen's own user");
+        }
+        assert_eq!(fake.calls().len(), before, "and nothing reached the computer: {:?}", &fake.calls()[before..]);
         let list = names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap());
         assert!(SCREEN_TOOLS.iter().all(|t| list.contains(&t.to_string())), "the tools stay listed, with the same names");
         assert!(list.iter().all(|t| !t.contains("take") && !t.contains("hand")), "and no tool takes over or hands back: {list:?}");
@@ -1431,6 +1494,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_picture_copied_out_as_a_link_or_a_folder_is_never_read() {
+        let dir = scratch("picture");
+        let mine = dir.join("the person's.png");
+        std::fs::write(&mine, png(10, 10)).unwrap();
+        let link = dir.join("link.png");
+        std::os::unix::fs::symlink(&mine, &link).unwrap();
+        assert_eq!(copied_picture(&link), Ok(None), "a link to this machine's file is not followed");
+        assert_eq!(copied_picture(&dir), Ok(None));
+        assert_eq!(copied_picture(&mine), Ok(Some(png(10, 10))));
+        let big = dir.join("big.png");
+        std::fs::write(&big, vec![0u8; SHOT_MAX as usize + 1]).unwrap();
+        assert_eq!(copied_picture(&big), Ok(None));
+        assert!(copied_picture(&dir.join("gone.png")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1648,11 +1728,42 @@ mod tests {
             let r = call(name, json!({"url": "https://example.com", "number": 1, "text": "x", "tab": 1}));
             assert_eq!((r["content"][0]["text"].as_str(), r["isError"].as_bool()), (Some(TAKEN), Some(true)), "{name}");
         }
-        assert!(TAKEN.contains("screen or web browser tools"));
+        assert!(TAKEN.contains("any of your tools") && !TAKEN.contains("still work"), "the Rivet isn't told some of its tools carry on");
         assert!(screen_runs(&fake).is_empty(), "nothing ran in the computer: {:?}", fake.calls());
-        assert_eq!(call("run", json!({"command": "ls"}))["isError"], false, "the other tools still work");
+        assert_eq!(call("run", json!({"command": "ls"}))["content"][0]["text"], TAKEN, "run waits too");
         c.take_over(false).unwrap();
+        assert_eq!(call("run", json!({"command": "ls"}))["isError"], false, "and works again once it's handed back");
         assert_eq!(call("browser_back", json!({}))["content"][0]["text"], "did back with {}");
+    }
+
+    #[test]
+    fn a_computer_whose_home_folder_grows_past_its_limit_is_stopped_and_the_rivet_told() {
+        let size = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(100));
+        let fake = {
+            let size = size.clone();
+            std::sync::Arc::new(crate::fake::Fake::scripted(move |argv, _| match argv {
+                ["du", ..] => crate::Ran { code: Some(0), output: format!("{}\t/home/rivet\n", size.load(Ordering::Relaxed)) },
+                ["bash", "-lc", "fallocate -l 3G big"] => {
+                    size.store(3 * 1024 + 100, Ordering::Relaxed);
+                    crate::Ran { code: Some(0), output: String::new() }
+                }
+                _ => crate::Ran { code: Some(0), output: "done".into() },
+            }))
+        };
+        let c = Computer::at(fake.clone(), "home", "disk", Settings { on: true, disk_gb: 2, ..Settings::default() }, None).with_image(crate::Image::Plain);
+        let call = |name: &str, arguments: Value| ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})).unwrap()["result"].clone();
+        assert_eq!(call("run", json!({"command": "ls"}))["content"].as_array().unwrap().len(), 1, "within its limit, nothing is said");
+        assert_eq!(c.state(), crate::State::Awake);
+        let r = call("run", json!({"command": "fallocate -l 3G big"}));
+        assert_eq!(r["content"][1]["text"], "[Your home folder is over its 2 GB limit, so your computer was stopped. Delete files before writing more.]");
+        assert_eq!(c.state(), crate::State::Asleep, "which stops whatever was still writing");
+        assert_eq!(call("write_file", json!({"path": "a", "content": "b"}))["content"][0]["text"], "Your home folder is over its 2 GB limit. Delete files before writing more.", "the next call wakes it, and a write is refused");
+        size.store(100, Ordering::Relaxed);
+        assert_eq!(call("run", json!({"command": "rm big"}))["content"].as_array().unwrap().len(), 1);
+        assert_eq!(c.state(), crate::State::Awake, "once it's back within its limit it stays up");
+        size.store(5000, Ordering::Relaxed);
+        assert!(c.stop_if_over() && c.state() == crate::State::Asleep, "a computer found over its limit between calls is stopped too");
+        assert_eq!((c.over_disk(), c.state()), (None, crate::State::Asleep), "and an asleep one isn't woken to be measured");
     }
 
     #[test]

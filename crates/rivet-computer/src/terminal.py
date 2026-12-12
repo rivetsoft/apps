@@ -2,7 +2,7 @@
 # runs the computer starts this through the provider's pipe as the plain user, and talks to it in
 # lines of text, so it crosses a provider that carries only text.
 #
-#   python3 -c THIS COLS ROWS PROGRAM [ARGUMENT...]
+#   python3 -I -c THIS COLS ROWS PROGRAM [ARGUMENT...]
 #
 # In:  "i BASE64" is typing, "r COLS ROWS" a new size, "p" says the other end is still there.
 # Out: "s" once the shell is started, "o BASE64" what it printed, "x CODE" when it ended.

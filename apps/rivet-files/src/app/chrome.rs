@@ -1029,7 +1029,7 @@ impl RivetApp {
         let peek = self.s.show_peek;
         let tip = if peek { "Hide the Peek panel (F11)" } else { "Show the Peek panel (F11)" };
         let icons: &[&str] = &["view-reveal-symbolic", "view-visible-symbolic", "document-properties-symbolic"];
-        if self.tool_button(ui, ctx, icons, "i", tip, true, peek) {
+        if self.tool_button(ui, ctx, icons, "i", tip, true, false) {
             self.s.show_peek = !peek;
             self.dirty_settings = true;
         }
@@ -1215,11 +1215,16 @@ impl RivetApp {
         } else {
             Rect::from_center_size(Pos2::new(rect.left() + 2.0, row_mid), Vec2::new(0.0, 16.0))
         };
-        // Icons keep their colors on the tile.
-        if isz > 0.0
-            && let Some(t) = self.icon(ctx, icon, isz) {
+        // Places are symbols in the text's color, whichever icon theme the file list uses (its
+        // full-color folders can't be read at this size). Terminal mode keeps its glyphs.
+        let symbol = if self.s.terminal { None } else { icon.iter().find_map(|n| rivet_look::icon::Icon::for_place(n)) };
+        if isz > 0.0 {
+            if let Some(s) = symbol {
+                rivet_look::icon::paint(ui.painter(), icon_rect, s, fg, active);
+            } else if let Some(t) = self.icon(ctx, icon, isz) {
                 paint_tex(ui.painter(), &t, icon_rect, Color32::WHITE);
             }
+        }
         let text_right = rect.right() - if eject { 30.0 } else { 10.0 };
         let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), crate::fonts::ui_font(13.5), fg);
         job.wrap = egui::text::TextWrapping::truncate_at_width(text_right - icon_rect.right() - 12.0);

@@ -34,11 +34,20 @@ if ! { cp "$SRC" "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$DEST/$BIN_NAME"; }
     echo "Couldn't put $BIN_NAME in $DEST." >&2
     exit 1
 fi
-# Libraries the program loads from beside it (Rivet Reader' PDFium): lib/ next to the program's
-# folder. A release archive carries them; from source they are downloaded.
+# Libraries the program loads from beside it (Rivet Reader's PDFium): lib/ next to the program's
+# folder. A release archive carries them; from source they are downloaded. Each is copied beside
+# its place and moved in like the program, so a running copy keeps the one it loaded.
 if [ -d ./lib ] && [ "$SRC" = "./$BIN_NAME" ]; then
-    mkdir -p "$DEST/../lib"
-    cp -R ./lib/. "$DEST/../lib/"
+    LIB="$DEST/../lib"
+    (cd ./lib && find . -type d) | while IFS= read -r d; do mkdir -p "$LIB/$d"; done
+    (cd ./lib && find . ! -type d) | while IFS= read -r f; do
+        NEW="$LIB/$f.rivet-new-$$"
+        if ! { cp -P "./lib/$f" "$NEW" && mv -f "$NEW" "$LIB/$f"; }; then
+            rm -f "$NEW"
+            echo "Couldn't put $f in $LIB." >&2
+            exit 1
+        fi
+    done
 elif [ "$BIN_NAME" = rivet-reader ] && [ -f utilities/lib/pdfium.sh ]; then
     sh utilities/lib/pdfium.sh "$DEST/../lib/rivet-reader"
 fi

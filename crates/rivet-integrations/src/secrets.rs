@@ -34,11 +34,11 @@ impl Secrets for Keyring {
 
 /// Keys asked of the listening end over its socket ([crate::ask::key]): Burrow Bubble's tool
 /// server, which has no keyring. Keys are saved on the server's page, never from here.
-pub struct Socket(pub std::path::PathBuf);
+pub struct Socket(pub crate::ask::Door);
 
 impl Secrets for Socket {
     fn get(&self, id: &str) -> Option<String> {
-        crate::ask::key(&self.0, id).filter(|t| !t.is_empty())
+        crate::ask::key_at(&self.0, id).filter(|t| !t.is_empty())
     }
 
     fn set(&self, _: &str, _: &str) -> Result<(), String> {

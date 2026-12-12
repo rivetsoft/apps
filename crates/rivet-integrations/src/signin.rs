@@ -25,6 +25,12 @@ pub fn web(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>
     request(method, url, &Login::default(), headers, body)
 }
 
+/// The same, for a server signing in for the people using it: every address on the way must
+/// be on the public internet, so a sign-in can't point the server at its own network.
+pub fn web_public(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<Resp, String> {
+    request(method, url, &Login { reach: Some(rivet_accounts::net::public), ..Login::default() }, headers, body)
+}
+
 /// Where a server signs in, as its metadata says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Server {

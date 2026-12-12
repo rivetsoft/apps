@@ -143,7 +143,7 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
     }
     let Some(p) = a.provider else {
-        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() });
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
     };
     if let Some(s) = shared_sign_in(a, &signins::list()) {
         return Ok(Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() });
@@ -169,6 +169,19 @@ pub fn absolute(base: &str, href: &str) -> String {
     let scheme_end = base.find("://").map(|i| i + 3).unwrap_or(0);
     let host_end = base[scheme_end..].find('/').map(|i| i + scheme_end).unwrap_or(base.len());
     format!("{}{}", &base[..host_end], href)
+}
+
+/// An href from a calendar's own listing, made whole; None when it names another site. Events are
+/// only ever fetched, changed and deleted where their calendar is.
+fn own_href(calendar: &str, href: &str) -> Option<String> {
+    let url = absolute(calendar, href);
+    (rivet_accounts::net::origin(&url)? == rivet_accounts::net::origin(calendar)?).then_some(url)
+}
+
+/// Whether a server's answer is an iCalendar object: anything else is never kept as an event.
+fn is_calendar(text: &str) -> bool {
+    let t = text.trim_start_matches('\u{feff}').trim();
+    t.get(..15).is_some_and(|h| h.eq_ignore_ascii_case("BEGIN:VCALENDAR")) && t.get(t.len().saturating_sub(13)..).is_some_and(|e| e.eq_ignore_ascii_case("END:VCALENDAR"))
 }
 
 /// An address's path, the way a server writes hrefs: `/remote.php/dav/calendars/me/`.
@@ -520,7 +533,8 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         if same_href(&href, &l.url) || r.all("resourcetype").iter().any(|t| t.child("collection").is_some()) {
             continue;
         }
-        remote.push((absolute(&l.url, &href), r.text_of("getetag").unwrap_or_default()));
+        let Some(url) = own_href(&l.url, &href) else { continue };
+        remote.push((url, r.text_of("getetag").unwrap_or_default()));
     }
     // ---- what's here: file → its text
     let local: HashMap<String, String> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?))).collect();
@@ -688,8 +702,10 @@ fn texts(l: &Link, login: &Login, chunk: &[(String, String)]) -> Result<Vec<(Str
     let mut got: Vec<(String, String, String)> = Vec::new(); // (href, etag, text)
     if r.status == 207 {
         for resp in xml::parse(&r.body).all("response") {
-            if let (Some(h), Some(t)) = (resp.text_of("href"), resp.text_of("calendar-data")) {
-                got.push((absolute(&l.url, &h), resp.text_of("getetag").unwrap_or_default(), t));
+            if let (Some(h), Some(t)) = (resp.text_of("href"), resp.text_of("calendar-data"))
+                && let Some(url) = own_href(&l.url, &h)
+            {
+                got.push((url, resp.text_of("getetag").unwrap_or_default(), t));
             }
         }
     }
@@ -705,6 +721,9 @@ fn texts(l: &Link, login: &Login, chunk: &[(String, String)]) -> Result<Vec<(Str
                 (g.header("ETag").unwrap_or_default().to_string(), g.body)
             }
         };
+        if !is_calendar(&text) {
+            continue;
+        }
         // Line ends as the format has them.
         let text = if text.contains("\r\n") { text } else { text.replace('\n', "\r\n") };
         out.push((href.clone(), file.clone(), etag, text));
@@ -715,7 +734,7 @@ fn texts(l: &Link, login: &Login, chunk: &[(String, String)]) -> Result<Vec<(Str
 /// Add a CalDAV account: find its calendars, keep its password in the keyring, and make a folder
 /// for each calendar (empty until it's synced). Gives the folders.
 pub fn add_account(root: &Path, url: &str, user: &str, pass: &str, name: &str) -> Result<Vec<PathBuf>, String> {
-    let login = Login { user: user.trim().to_string(), pass: pass.to_string(), token: String::new() };
+    let login = Login { user: user.trim().to_string(), pass: pass.to_string(), token: String::new(), reach: None };
     let found = discover(url, &login)?;
     let host = url.trim().split("://").last().unwrap_or(url).split('/').next().unwrap_or("server").to_string();
     let name = if name.trim().is_empty() { host } else { name.trim().to_string() };
@@ -1237,6 +1256,12 @@ mod tests {
     #[test]
     fn hrefs_are_made_whole_and_compared() {
         assert_eq!(absolute("https://h.org/dav/cal/", "/dav/cal/a.ics"), "https://h.org/dav/cal/a.ics");
+        assert_eq!(own_href("https://h.org/dav/cal/", "/dav/cal/a.ics").as_deref(), Some("https://h.org/dav/cal/a.ics"));
+        assert_eq!(own_href("https://h.org/dav/cal/", "https://H.org:443/dav/cal/b.ics").as_deref(), Some("https://H.org:443/dav/cal/b.ics"));
+        for other in ["http://169.254.169.254/latest/meta-data/", "http://127.0.0.1:8080/x.ics", "http://h.org/dav/cal/a.ics", "https://h.org:8443/a.ics", "gopher://h.org/a"] {
+            assert_eq!(own_href("https://h.org/dav/cal/", other), None, "{other}");
+        }
+        assert!(is_calendar("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n") && !is_calendar("{\"AccessKeyId\":\"x\"}") && !is_calendar("<html>BEGIN:VCALENDAR"));
         assert!(same_href("https://h.org/dav/my%20cal/", "/dav/my cal"));
         assert_eq!(local_name("/dav/cal/Event%201.ics"), "Event_1.ics");
         assert_eq!(local_name("/dav/cal/abc"), "abc.ics");

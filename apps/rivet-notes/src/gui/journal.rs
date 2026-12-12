@@ -19,6 +19,10 @@ pub(super) fn char_of(text: &str, b: usize) -> usize {
     text[..b.min(text.len())].chars().count()
 }
 
+fn line_start(text: &str, line: usize) -> usize {
+    text.split_inclusive('\n').take(line).map(str::len).sum()
+}
+
 fn line_at(text: &str, b: usize) -> usize {
     text[..b.min(text.len())].matches('\n').count()
 }
@@ -49,7 +53,7 @@ pub(super) fn unfold_to(folds: &mut Folds, path: &Path, body: &str, line: usize)
     }
 }
 
-/// Tab, Shift+Tab, Alt+Up/Down, Ctrl+Up/Down and Enter on a journal bullet, before the text
+/// Tab, Shift+Tab, Alt+Up/Down (or Shift+Ctrl+Up/Down on a bullet), Ctrl+Up/Down, Enter and Backspace on a journal bullet, before the text
 /// sees them. Returns whether the text changed.
 pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: &mut Folds, path: &Path, live: bool) -> bool {
     let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return false };
@@ -74,9 +78,9 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
         Some(outline::outdent(body, sel))
     } else if any_bullet && take(Key::Tab, false, false, false) {
         Some(outline::indent(body, sel))
-    } else if take(Key::ArrowUp, true, false, false) {
+    } else if take(Key::ArrowUp, true, false, false) || (on_bullet && take(Key::ArrowUp, false, true, true)) {
         Some(outline::move_bullet(body, sel, true))
-    } else if take(Key::ArrowDown, true, false, false) {
+    } else if take(Key::ArrowDown, true, false, false) || (on_bullet && take(Key::ArrowDown, false, true, true)) {
         Some(outline::move_bullet(body, sel, false))
     } else if live && take(Key::ArrowUp, false, false, true) {
         // Fold the bullet, or the nearest one above it with bullets under it.
@@ -93,6 +97,17 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
     } else if live && on_bullet && take(Key::ArrowDown, false, false, true) {
         set_fold(folds, path, body, b.line, Some(false));
         None
+    } else if live && on_bullet && lo == hi && lo == line_start(body, b.line) + b.text_at && take(Key::Backspace, false, false, false) {
+        // Backspace at the start of a bullet's words: out a level, then the mark goes and
+        // the words stay as a line of their own.
+        if b.depth > 0 {
+            Some(outline::outdent(body, sel))
+        } else {
+            let start = line_start(body, b.line);
+            let mut t = body.clone();
+            t.replace_range(start..lo, "");
+            Some(Some(outline::Edit { text: t, sel: (start, start) }))
+        }
     } else if on_bullet && lo == hi && take(Key::Enter, false, false, false) {
         // Not ours (in the list mark): the text gets a plain Enter.
         match outline::enter(body, lo, folded_here) {
