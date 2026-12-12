@@ -1331,7 +1331,7 @@ impl PlayApp {
                 if glyphs::button(ui, Glyph::OnTop, 36.0, "Keep on Top in a Small Window (T)", self.on_top, accent).clicked() {
                     self.on_top = !self.on_top;
                 }
-                if glyphs::button(ui, Glyph::Queue, 36.0, "Queue (Q)", self.show_queue, accent).clicked() {
+                if glyphs::button(ui, Glyph::Queue, 36.0, "Queue (Q)", false, accent).toggled(self.show_queue).clicked() {
                     self.show_queue = !self.show_queue;
                 }
                 ui.add_space(6.0);
