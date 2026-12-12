@@ -1,0 +1,2 @@
+- Journal bullets have more room: a clear gap between the dot (or check box) and the text, and each level indents by the same step as in the reading view, whether it's written with tabs or spaces.
+- Shift+Ctrl+Up and Shift+Ctrl+Down move a bullet, with everything under it, past its neighbors at the same level (Alt+Up and Alt+Down still work). The Keyboard page in Preferences lists the journal keys.

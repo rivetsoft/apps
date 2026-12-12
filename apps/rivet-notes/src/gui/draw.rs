@@ -745,9 +745,11 @@ impl NotesApp {
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
                 let raw = super::live_edit::shift_raw(&live_before, buf.as_str(), live_raw);
-                let mut job = super::live_edit::job(buf.as_str(), raw, live_held, &live_look, &colors);
-                job.wrap.max_width = wrap;
-                return ui.fonts_mut(|f| f.layout_job(job));
+                return ui.fonts_mut(|f| {
+                    let mut job = super::live_edit::job(f, buf.as_str(), raw, live_held, &live_look, &colors);
+                    job.wrap.max_width = wrap;
+                    f.layout_job(job)
+                });
             }
             let mut job = highlight::layout(buf.as_str(), "note.md", &colors, font.clone());
             mono_code(&mut job, buf.as_str(), &mono);
@@ -2108,6 +2110,7 @@ mod tests {
         time: f64,
         copied: Vec<String>,
         paste_asked: bool,
+        screen: egui::Vec2,
     }
 
     impl Editor {
@@ -2119,7 +2122,7 @@ mod tests {
             let cc = eframe::CreationContext::_new_kittest(ctx.clone());
             let mut app = crate::gui::NotesApp::new(&cc, Some(dir.clone()), Some(dir.join("shot.png")));
             app.open_note(&dir.join("note.md"));
-            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false };
+            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false, screen: egui::vec2(1100.0, 700.0) };
             e.settle();
             e
         }
@@ -2127,7 +2130,7 @@ mod tests {
         fn pass(&mut self, events: Vec<egui::Event>) {
             use eframe::App;
             self.time += 0.1;
-            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 700.0))), events, ..Default::default() };
+            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), events, ..Default::default() };
             self.app.raw_input_hook(&self.ctx, &mut raw);
             let (app, frame) = (&mut self.app, &mut self.frame);
             let mut out = self.ctx.run_ui(raw, |ui| {
@@ -2278,6 +2281,47 @@ mod tests {
         assert!(e.app.folds.folded_keys(&path).is_empty());
     }
 
+    #[test]
+    fn shift_ctrl_arrows_move_a_bullet_with_whats_under_it() {
+        let shift_cmd = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
+        let text = "Prose.\n\n- call\n\t- find the number\n\t- ask about fees\n- lunch\n- walk\n";
+        let mut e = Editor::new("move", text);
+        e.app.s.live_mode = true;
+        e.select(12, 12);
+        key(&mut e, egui::Key::ArrowUp, egui::Modifiers::COMMAND);
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Down past its sibling, folded children and all; the caret stays in its words.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        let moved = "Prose.\n\n- lunch\n- call\n\t- find the number\n\t- ask about fees\n- walk\n";
+        assert_eq!(e.text(), moved);
+        assert_eq!(caret(&e), moved.find("call").unwrap() + 2);
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Never out of its level or out of the block.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(
+            e.text(),
+            "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n"
+        );
+        e.time += 2.0;
+        e.settle();
+        // One undo step per move.
+        e.pass(vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        e.settle();
+        assert_eq!(e.text(), moved);
+        // Up again, and in prose the keys are the text's own.
+        key(&mut e, egui::Key::ArrowUp, shift_cmd);
+        assert_eq!(e.text(), text);
+        e.select(2, 2);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(e.text(), text);
+    }
+
     /// The fold arrow of the bullet on `line`, after the pointer comes to its line.
     fn fold_arrow(e: &mut Editor, line: usize) -> Rect {
         use super::super::live_edit::Hit;
@@ -2343,6 +2387,50 @@ mod tests {
         e.pass(vec![egui::Event::Paste("there".into())]);
         e.settle();
         assert_eq!(e.text(), " there line\n");
+    }
+
+    /// The note's file as it would be written now.
+    fn file_bytes(e: &Editor) -> String {
+        let d = e.app.doc.as_ref().unwrap();
+        crate::vault::rejoin(&d.read, d.fm.as_ref(), &d.body)
+    }
+
+    /// Click the first "add tag" box (the topmost 90-point text box right of `from_x`), type a tag
+    /// and press Enter.
+    fn add_tag(e: &mut Editor, from_x: f32, tag: &str) {
+        let body = egui::Id::unique("note-body");
+        let boxes: Vec<Rect> = e.ctx.viewport(|v| {
+            v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter().filter(|w| w.id != body && w.sense.senses_click() && w.sense.senses_drag() && w.rect.left() > from_x && (w.rect.width() - 90.0).abs() < 1.0 && (w.rect.height() - 24.0).abs() < 1.0).map(|w| w.rect).collect::<Vec<_>>()).collect()
+        });
+        let top = boxes.into_iter().min_by(|a, b| a.top().total_cmp(&b.top())).expect("no add tag box");
+        e.click(top.center(), egui::PointerButton::Primary);
+        type_text(e, tag);
+        key(e, egui::Key::Enter, egui::Modifiers::NONE);
+    }
+
+    #[test]
+    fn peeks_properties_edit_as_the_notes_own_do() {
+        let text = "---\ntitle: \"Launch plan\"\ntags: [work, rivet]\nstatus: draft   # for now\ndue: 2026-12-01\n---\n# Launch\n\nBody text.\n";
+        // In the note's own Properties block.
+        let mut body = Editor::new("props-body", text);
+        body.app.s.show_peek = false;
+        body.app.s.show_properties = true;
+        body.settle();
+        add_tag(&mut body, 0.0, "ship");
+        // In Peek's Properties card, with the note's own block hidden.
+        let mut panel = Editor::new("props-panel", text);
+        panel.app.s.show_peek = true;
+        panel.app.s.show_properties = false;
+        // Tall enough that Peek's last card shows.
+        panel.screen = egui::vec2(1100.0, 1300.0);
+        panel.settle();
+        add_tag(&mut panel, 800.0, "ship");
+        let (a, b) = (file_bytes(&body), file_bytes(&panel));
+        assert!(a.contains("tags: [work, rivet, ship]"), "{a}");
+        assert_eq!(a, b);
+        assert!(panel.app.doc.as_ref().unwrap().dirty);
+        // Untouched lines are written as they were.
+        assert!(b.contains("title: \"Launch plan\"\n") && b.contains("status: draft   # for now\n"), "{b}");
     }
 
     #[test]

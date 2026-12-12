@@ -62,6 +62,8 @@ struct Doc {
     renaming: Option<(usize, String)>,
     /// The properties block is open (not folded).
     props_open: bool,
+    /// Where a property is being added or renamed: the note's Properties block or Peek's.
+    prop_place: props::Place,
     /// Live mode: the line being edited and the heading level it had when the cursor came to
     /// it (kept until the cursor leaves, so the line doesn't change under the typing).
     live_held: Option<(usize, u8)>,
@@ -680,6 +682,7 @@ impl NotesApp {
             types: Vec::new(),
             renaming: None,
             props_open: true,
+            prop_place: Default::default(),
             title_buf: None,
             line_drag: None,
             grip: None,

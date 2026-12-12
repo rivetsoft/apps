@@ -53,7 +53,7 @@ pub(super) fn unfold_to(folds: &mut Folds, path: &Path, body: &str, line: usize)
     }
 }
 
-/// Tab, Shift+Tab, Alt+Up/Down, Ctrl+Up/Down, Enter and Backspace on a journal bullet, before the text
+/// Tab, Shift+Tab, Alt+Up/Down (or Shift+Ctrl+Up/Down on a bullet), Ctrl+Up/Down, Enter and Backspace on a journal bullet, before the text
 /// sees them. Returns whether the text changed.
 pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: &mut Folds, path: &Path, live: bool) -> bool {
     let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return false };
@@ -78,9 +78,9 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
         Some(outline::outdent(body, sel))
     } else if any_bullet && take(Key::Tab, false, false, false) {
         Some(outline::indent(body, sel))
-    } else if take(Key::ArrowUp, true, false, false) {
+    } else if take(Key::ArrowUp, true, false, false) || (on_bullet && take(Key::ArrowUp, false, true, true)) {
         Some(outline::move_bullet(body, sel, true))
-    } else if take(Key::ArrowDown, true, false, false) {
+    } else if take(Key::ArrowDown, true, false, false) || (on_bullet && take(Key::ArrowDown, false, true, true)) {
         Some(outline::move_bullet(body, sel, false))
     } else if live && take(Key::ArrowUp, false, false, true) {
         // Fold the bullet, or the nearest one above it with bullets under it.

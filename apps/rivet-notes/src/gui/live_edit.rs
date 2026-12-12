@@ -318,7 +318,7 @@ impl super::NotesApp {
 }
 
 /// The note laid out live.
-pub(super) fn job(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, look: &LiveLook, colors: &highlight::Colors) -> LayoutJob {
+pub(super) fn job(fonts: &mut egui::epaint::text::FontsView<'_>, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, look: &LiveLook, colors: &highlight::Colors) -> LayoutJob {
     let l = look.analyze(text, raw, held);
     let mono_size = look.size * 0.92;
     // Code blocks colored for their language.
@@ -347,10 +347,38 @@ pub(super) fn job(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, 
         while end < text.len() && !text.is_char_boundary(end) {
             end += 1;
         }
-        job.sections.push(egui::text::LayoutSection { leading_space: 0.0, byte_range: egui::text::ByteIndex(start)..egui::text::ByteIndex(end), format: format(&key.0, key.1, look) });
+        let format = format(&key.0, key.1, look);
+        let leading_space = pad(fonts, text, start, key.0.pad, &format.font_id, look.size);
+        job.sections.push(egui::text::LayoutSection { leading_space, byte_range: egui::text::ByteIndex(start)..egui::text::ByteIndex(end), format });
         start = end;
     }
     job
+}
+
+/// How far each level of a bullet list is indented, in ems of the note's font size.
+pub(super) const BULLET_STEP: f32 = 1.5;
+/// Where a bullet's dot (or check box) is centred, from the start of its level.
+pub(super) const BULLET_DOT: f32 = 0.6;
+/// Where a bullet's words start, from the start of its level.
+pub(super) const BULLET_TEXT: f32 = 1.4;
+
+/// The room before a bullet's mark or words, so they land in their columns whatever the
+/// glyphs before them measure.
+fn pad(fonts: &mut egui::epaint::text::FontsView<'_>, text: &str, at: usize, pad: live::Pad, font: &egui::FontId, size: f32) -> f32 {
+    use live::Pad;
+    let mut w = |s: &str| s.chars().map(|c| fonts.glyph_width(font, c)).sum::<f32>();
+    let level = |d: u8| d as f32 * BULLET_STEP * size;
+    let before = |n: usize| text.get(at.saturating_sub(n)..at).unwrap_or("");
+    let after = |n: usize| text.get(at..at + n).unwrap_or("");
+    let room = match pad {
+        Pad::None => return 0.0,
+        Pad::Lead(d) => level(d),
+        Pad::Dot(d) => level(d) + BULLET_DOT * size - w(after(1)) / 2.0,
+        Pad::Box(d) => level(d) + BULLET_DOT * size - w(after(3)) / 2.0,
+        Pad::DotText => (BULLET_TEXT - BULLET_DOT) * size - w(before(2).get(..1).unwrap_or("")) / 2.0 - w(" "),
+        Pad::BoxText => (BULLET_TEXT - BULLET_DOT) * size - w(before(4).get(..3).unwrap_or("")) / 2.0 - w(" "),
+    };
+    room.max(0.0)
 }
 
 fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {

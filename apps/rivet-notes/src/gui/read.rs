@@ -256,13 +256,16 @@ impl Pen<'_> {
                     };
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.add_space(6.0 + it.depth as f32 * 22.0);
+                        // The editor's columns: each level one step in, the dot and the words at
+                        // the same places in it.
+                        use super::live_edit::{BULLET_DOT, BULLET_STEP, BULLET_TEXT};
+                        ui.add_space(it.depth as f32 * BULLET_STEP * self.size);
                         let h = self.size * 1.3;
-                        let (r, _) = ui.allocate_exact_size(Vec2::new(24.0, h), Sense::hover());
-                        let c = Pos2::new(r.left() + 8.0, r.center().y + 2.0);
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(BULLET_TEXT * self.size, h), Sense::hover());
+                        let c = Pos2::new(r.left() + BULLET_DOT * self.size, r.center().y + 2.0);
                         if folded {
                             // As the editor shows a folded bullet: an arrow pointing at it.
-                            let a = Pos2::new(r.left() - 8.0, c.y);
+                            let a = Pos2::new(c.x - 12.0, c.y);
                             let k = 3.8;
                             ui.painter().add(egui::Shape::convex_polygon(vec![a + Vec2::new(-k * 0.6, -k), a + Vec2::new(k * 0.7, 0.0), a + Vec2::new(-k * 0.6, k)], self.weak, Stroke::NONE));
                         }
@@ -286,7 +289,7 @@ impl Pen<'_> {
                                 }
                             }
                             (None, Some(n)) => {
-                                ui.painter().text(Pos2::new(r.right() - 4.0, r.center().y), Align2::RIGHT_CENTER, format!("{n}."), self.font(0.95), self.weak);
+                                ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, format!("{n}."), self.font(0.95), self.weak);
                             }
                             (None, None) => {
                                 // The editor's bullet, with its ring when folded.
@@ -296,7 +299,6 @@ impl Pen<'_> {
                                 ui.painter().circle_filled(c, (self.size * 0.17).max(2.2), self.accent);
                             }
                         }
-                        ui.add_space(4.0);
                         // A super todo: its words and other tags, then its due date and flag.
                         let sup = it.task.and_then(|_| crate::tasks::parse_line(0, &format!("- [ ] {}", it.text))).filter(|t| !self.todo_tags.is_empty() && t.is_super(&self.todo_tags));
                         let words = match &sup {
