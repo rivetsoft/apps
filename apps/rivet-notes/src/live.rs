@@ -29,6 +29,8 @@ pub struct St {
     /// Inside a fenced code block.
     pub block: bool,
     pub link: bool,
+    /// A link to a block or heading that isn't there anymore.
+    pub broken: bool,
     pub tag: bool,
     pub quote: bool,
     /// A finished task's text.
@@ -280,6 +282,15 @@ pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usi
             continue;
         }
         let at = r.start + indent;
+        // A block ID on a line of its own (after a code block or a table) takes no room.
+        if crate::outline::id_line(body).is_some() {
+            for s in &mut st[r.clone()] {
+                s.fold = true;
+                s.hide = Hide::Tiny;
+            }
+            i += 1;
+            continue;
+        }
         // A line that's just a picture (which could be loaded): the picture, in its place.
         if let Some(src) = image_only(t)
             && let Some(h) = image_h(src)
@@ -388,10 +399,10 @@ pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usi
                 rest = at + 2;
             }
         }
-        // A block ID at the end of a bullet folds away off the line being edited.
+        // A block ID at the end of a bullet, paragraph or quote folds away off the line being
+        // edited.
         let mut words_end = r.start + body.len();
         if !editing
-            && bullets.iter().any(|b| b.line == i)
             && let Some((before, id)) = rivet_md::block_id(&text[rest.min(words_end)..words_end])
         {
             let id_at = rest + before.len();

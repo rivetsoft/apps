@@ -540,11 +540,154 @@ pub fn ensure_id(body: &str, line: usize, seed: u64) -> Option<(String, String)>
     Some((text, id))
 }
 
-/// The line a link's `#section` leads to: a block ID (`^abc123`) or a heading.
+/// What kind of block a line is part of, for links to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A list item, journal bullet or todo: its own line.
+    Item,
+    Paragraph,
+    Quote,
+    Heading,
+    Code,
+    Table,
+}
+
+/// A block of a note: its kind and its first and last lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub kind: Kind,
+    pub first: usize,
+    pub last: usize,
+}
+
+/// A line that's only a block ID (`^abc123`), as written after a code block or a table.
+pub fn id_line(line: &str) -> Option<&str> {
+    let t = line.trim();
+    block_id(t).filter(|(before, _)| before.is_empty()).map(|(_, id)| id)
+}
+
+/// The block `line` is part of. None on a blank line, a rule or a line that's only a block ID.
+pub fn block_at(body: &str, line: usize) -> Option<Block> {
+    let ls = lines(body);
+    let l = *ls.get(line)?;
+    // Fenced code first: everything between its fences, the fences included.
+    let mut open: Option<(usize, &str)> = None;
+    for (n, x) in ls.iter().enumerate() {
+        let t = x.trim_start();
+        match open {
+            None if t.starts_with("```") || t.starts_with("~~~") => open = Some((n, &t[..3])),
+            Some((a, f)) if t.starts_with(f) => {
+                if (a..=n).contains(&line) {
+                    return Some(Block { kind: Kind::Code, first: a, last: n });
+                }
+                open = None;
+            }
+            _ => {}
+        }
+        if n > line && open.is_none() {
+            break;
+        }
+    }
+    if let Some((a, _)) = open
+        && line >= a
+    {
+        return Some(Block { kind: Kind::Code, first: a, last: ls.len() - 1 });
+    }
+    let t = l.trim();
+    if t.is_empty() || id_line(l).is_some() || (t.len() >= 3 && t.chars().all(|c| matches!(c, '-' | '*' | '_' | ' ')) && item(l).is_none()) {
+        return None;
+    }
+    if at_line(&bullets(body), line).is_some() {
+        return Some(Block { kind: Kind::Item, first: line, last: line });
+    }
+    if crate::live::heading_level(l) > 0 {
+        return Some(Block { kind: Kind::Heading, first: line, last: line });
+    }
+    let same: &dyn Fn(&str) -> bool = if t.starts_with('>') {
+        &|x: &str| x.trim_start().starts_with('>')
+    } else if t.starts_with('|') {
+        &|x: &str| x.trim_start().starts_with('|')
+    } else {
+        &|x: &str| {
+            let y = x.trim();
+            !y.is_empty() && !y.starts_with(['>', '|']) && !y.starts_with("```") && !y.starts_with("~~~") && crate::live::heading_level(x) == 0 && item(x).is_none() && id_line(x).is_none()
+        }
+    };
+    let kind = if t.starts_with('>') {
+        Kind::Quote
+    } else if t.starts_with('|') {
+        Kind::Table
+    } else {
+        Kind::Paragraph
+    };
+    let mut first = line;
+    while first > 0 && same(ls[first - 1]) {
+        first -= 1;
+    }
+    let mut last = line;
+    while last + 1 < ls.len() && same(ls[last + 1]) {
+        last += 1;
+    }
+    Some(Block { kind, first, last })
+}
+
+/// Where a code block's or table's own-line ID is: the line after the block, past one blank
+/// line.
+fn id_after(ls: &[&str], last: usize) -> Option<usize> {
+    let n = if ls.get(last + 1).is_some_and(|l| l.trim().is_empty()) { last + 2 } else { last + 1 };
+    ls.get(n).and_then(|l| id_line(l)).map(|_| n)
+}
+
+/// The block on `line` with a block ID, the way Obsidian writes them: its own when it has one
+/// (the text unchanged), else a new one at the end of its last line, or on a line of its own
+/// after a code block or a table. None for a heading (linked by its words) or no block.
+pub fn ensure_block_id(body: &str, line: usize, seed: u64) -> Option<(String, String)> {
+    let b = block_at(body, line)?;
+    let ls = lines(body);
+    let starts = line_starts(body);
+    match b.kind {
+        Kind::Heading => None,
+        Kind::Item => ensure_id(body, line, seed),
+        Kind::Paragraph | Kind::Quote => {
+            let last = ls[b.last].trim_end_matches('\r');
+            if let Some((_, id)) = block_id(last) {
+                return Some((body.to_string(), id.to_string()));
+            }
+            let id = new_id(body, seed);
+            let mut text = body.to_string();
+            text.insert_str(starts[b.last] + last.trim_end().len(), &format!(" ^{id}"));
+            Some((text, id))
+        }
+        Kind::Code | Kind::Table => {
+            if let Some(n) = id_after(&ls, b.last) {
+                return Some((body.to_string(), id_line(ls[n])?.to_string()));
+            }
+            let id = new_id(body, seed);
+            let end = starts[b.last] + ls[b.last].len();
+            let after = if ls.get(b.last + 1).is_some_and(|l| !l.trim().is_empty()) { "\n" } else { "" };
+            let mut text = body.to_string();
+            text.insert_str(end, &format!("\n\n^{id}{after}"));
+            Some((text, id))
+        }
+    }
+}
+
+/// The line a link's `#section` leads to: a block ID (`^abc123`) or a heading. For an ID on a
+/// line of its own, the first line of the block above it; for an ID at the end of a
+/// paragraph or quote, its first line.
 pub fn find(body: &str, section: &str) -> Option<usize> {
     let section = section.trim();
     if let Some(id) = section.strip_prefix('^') {
-        return lines(body).iter().position(|l| block_id(l.trim_end_matches('\r')).is_some_and(|(_, i)| i == id));
+        let ls = lines(body);
+        let n = ls.iter().position(|l| block_id(l.trim_end_matches('\r')).is_some_and(|(_, i)| i == id))?;
+        if id_line(ls[n]).is_some() {
+            let mut k = n;
+            while k > 0 && ls[k - 1].trim().is_empty() {
+                k -= 1;
+            }
+            return Some(k.checked_sub(1).and_then(|k| block_at(body, k)).map(|b| b.first).unwrap_or(n));
+        }
+        return Some(block_at(body, n).map(|b| b.first).unwrap_or(n));
     }
     let want = section.to_lowercase();
     let mut fence = false;
@@ -759,6 +902,40 @@ mod tests {
         assert_eq!(e.text, "- [ ] call\n\nWrote a page of prose.\n\n- ");
         let blocks = rivet_md::parse(&e.text);
         assert!(matches!(&blocks[..], [rivet_md::Block::List(_), rivet_md::Block::Para(_), rivet_md::Block::List(_)]), "{blocks:?}");
+    }
+
+    #[test]
+    fn ids_on_any_block() {
+        let body = "# Plan\n\nFirst line\nsecond line.\n\n> a quote\n> more\n\n```\ncode\n```\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- item\n";
+        let kind = |n| block_at(body, n).map(|b| (b.kind, b.first, b.last));
+        assert_eq!(kind(0), Some((Kind::Heading, 0, 0)));
+        assert_eq!(kind(1), None);
+        assert_eq!(kind(3), Some((Kind::Paragraph, 2, 3)));
+        assert_eq!(kind(6), Some((Kind::Quote, 5, 6)));
+        assert_eq!(kind(9), Some((Kind::Code, 8, 10)));
+        assert_eq!(kind(12), Some((Kind::Table, 11, 13)));
+        assert_eq!(kind(15), Some((Kind::Item, 15, 15)));
+        // Headings are linked by their words, so they get no ID.
+        assert_eq!(ensure_block_id(body, 0, 1), None);
+        // A paragraph's and a quote's go at the end of their last line.
+        let (t, id) = ensure_block_id(body, 2, 1).unwrap();
+        assert!(t.contains(&format!("second line. ^{id}\n")));
+        assert_eq!(find(&t, &format!("^{id}")), Some(2));
+        assert_eq!(ensure_block_id(&t, 3, 9), Some((t.clone(), id.clone())));
+        let (t, q) = ensure_block_id(&t, 5, 2).unwrap();
+        assert!(t.contains(&format!("> more ^{q}\n")));
+        // A code block's and a table's on a line of their own after them, set apart by a blank line.
+        let (t, c) = ensure_block_id(&t, 9, 3).unwrap();
+        assert!(t.contains(&format!("```\ncode\n```\n\n^{c}\n\n| a | b |")), "{t}");
+        assert_eq!(find(&t, &format!("^{c}")), Some(8));
+        assert_eq!(ensure_block_id(&t, 10, 4).map(|x| x.1), Some(c.clone()));
+        let tl = t.split('\n').position(|l| l == "| 1 | 2 |").unwrap();
+        let (t, tb) = ensure_block_id(&t, tl, 5).unwrap();
+        assert!(t.contains(&format!("| 1 | 2 |\n\n^{tb}\n\n- item")), "{t}");
+        assert_eq!(find(&t, &format!("^{tb}")), Some(tl - 2));
+        // The ID's own line isn't a block.
+        let idl = t.split('\n').position(|l| l == format!("^{tb}")).unwrap();
+        assert_eq!(block_at(&t, idl), None);
     }
 
     #[test]

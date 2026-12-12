@@ -85,6 +85,9 @@ struct Doc {
     scroll_to: Option<usize>,
     /// The journal bullet the note is zoomed into, by key (as its fold is kept).
     zoom: Option<String>,
+    /// A heading the caret is on: its line and its words when the caret came to it, so links
+    /// to it can follow a rename when the caret leaves.
+    heading_edit: Option<(usize, String)>,
 }
 
 /// An editing command from the text's right-click menu, carried out on the next frame (once
@@ -208,6 +211,9 @@ pub struct NotesApp {
     folds: crate::folds::Folds,
     /// The open note's bullets other notes link to (for which note and list).
     bullet_links: Option<(PathBuf, u64, std::collections::HashMap<String, Vec<String>>)>,
+    /// The open note's links to blocks, with what each shows on hover (None: it's gone), for
+    /// the vault's state and the links they were worked out for.
+    link_cards: Option<journal::LinkCards>,
     /// Start a journal block at the caret on the next frame (chosen from a menu).
     journal_pending: bool,
     /// The places the window has been, for Ctrl+[ (back) and Ctrl+] (forward).
@@ -357,6 +363,7 @@ impl NotesApp {
             clock: 0.0,
             folds: if checking { crate::folds::Folds::default() } else { crate::folds::Folds::load(crate::folds::Folds::path()) },
             bullet_links: None,
+            link_cards: None,
             journal_pending: false,
             back: Vec::new(),
             forward: Vec::new(),
@@ -715,6 +722,7 @@ impl NotesApp {
             flash: None,
             scroll_to: None,
             zoom: None,
+            heading_edit: None,
         });
         self.record(before);
         if let (Some(v), Some(dir)) = (&self.vault, p.parent()) {

@@ -123,22 +123,40 @@ note.
 - **Migrate to Today** (right-click an open todo, with the Daily notes module on) marks it
   `[>]` and adds the same todo, with its tags and details, to the end of today's daily note.
 
-### Links to a bullet
+### Links to a block
 
-Right-click a bullet for **Copy Bullet Link**. The first time, Notes gives the bullet a block ID
-at the end of its line, the way Obsidian writes them: `- [o] Standup at 10 ^k3x9qa`. Live mode
-hides the ID; other apps show a short token. Nothing is added to bullets nobody links to.
+Right-click any block for a link to it: **Copy Bullet Link** on a bullet, **Copy Block Link** on
+a paragraph, quote, code block or table, and **Copy Heading Link** on a heading. The first time,
+Notes gives the block an ID, the way Obsidian writes them, and nothing is added to blocks nobody
+links to:
 
-- The link is `[[2026-12-11#^k3x9qa]]`. Following it opens the note zoomed into the bullet
-  (in live mode). Ctrl+click it instead for the whole note: Notes opens the bullets it's folded
-  under, scrolls to it and lights it up for a moment. `[[Note#Heading]]` scrolls to a heading
-  and lights it up.
+| Block | Where the ID goes |
+| --- | --- |
+| Bullet, todo, list item | The end of its line: `- [o] Standup at 10 ^k3x9qa` |
+| Paragraph, quote | The end of its last line |
+| Code block, table | A line of its own after it, set apart by a blank line: `^k3x9qa` |
+| Heading | No ID: it's linked by its words, `[[2026-12-11#Standup]]` |
+
+Live mode hides the IDs (an ID on a line of its own takes no room), and so do Reading view and
+the pages of notes shared by link; other apps show a short token.
+
+- The link is `[[2026-12-11#^k3x9qa]]`. Following a link to a bullet opens the note zoomed into
+  the bullet (in live mode). Ctrl+click it instead for the whole note: Notes opens the bullets
+  it's folded under, scrolls to it and lights it up for a moment. A link to any other block or
+  a heading scrolls to it and lights it up.
+- **Pointing at a link** to a block or heading shows where it is (the note, then the bullets it
+  sits in) and its first lines.
+- **A link whose block is gone** is drawn faintly with a dotted line under it, and pointing at
+  it says so.
+- **Renaming a heading** in Notes takes the links to it along: when the caret leaves the
+  heading, links to it in every note of the vault use its new words, and Notes says how many
+  changed. Undo there puts the heading and the links back.
 - **Copy File Link** gives `file:///home/you/Notes/Journal/2026-12-11.md#^k3x9qa` for use
-  outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) zoomed into that bullet, in the
-  vault it belongs to.
-- Renaming the note keeps links to its bullets, like its other links. A bullet other notes link
-  to shows how many beside it; pointing at the count lists them, and Peek lists them with the
-  note's other backlinks.
+  outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) zoomed into that bullet,
+  in the vault it belongs to.
+- Renaming the note keeps links to its blocks, like its other links. A bullet, paragraph or
+  quote other notes link to shows how many beside it; pointing at the count lists them, and
+  Peek lists them with the note's other backlinks.
 - Obsidian reads the same links and IDs. Logseq's `id::` and `collapsed::` lines are read too
   (a Logseq bullet marked collapsed starts folded) and never written.
 

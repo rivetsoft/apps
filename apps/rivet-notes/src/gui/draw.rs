@@ -590,6 +590,7 @@ impl NotesApp {
         self.take_drops(&ctx);
         // Other notes' links to the open note's bullets, counted beside them.
         let linked = if live_on { self.bullet_links() } else { Default::default() };
+        let cards = if live_on { self.link_cards() } else { Default::default() };
         let journal_key = std::mem::take(&mut self.journal_pending);
         let close_icon = self.icon(&ctx, &["window-close-symbolic"], 12.0);
         let mut zoom_act: Option<ZoomAct> = None;
@@ -602,6 +603,27 @@ impl NotesApp {
         }
         let zoom = zoom.filter(|_| live_on);
         let zoom_before = d.zoom.as_ref().map(|_| d.body.clone());
+        // ---- a heading renamed in place: when the caret leaves it, links to it follow
+        let mut heading_renamed: Option<(usize, String, String)> = None;
+        {
+            let body_id = egui::Id::unique("note-body");
+            let heading_words = |body: &str, n: usize| body.split('\n').nth(n).filter(|l| crate::live::heading_level(l) > 0).map(|l| l.trim().trim_start_matches('#').trim().trim_end_matches('#').trim().to_string());
+            let on = if ctx.memory(|m| m.has_focus(body_id)) { egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| d.body[..super::journal::byte_of(&d.body, r.primary.index.0)].matches('\n').count()) } else { None };
+            if let Some((n, old)) = d.heading_edit.clone()
+                && on != Some(n)
+            {
+                d.heading_edit = None;
+                if let Some(new) = heading_words(&d.body, n).filter(|w| !w.is_empty() && !old.is_empty() && *w != old) {
+                    heading_renamed = Some((n, old, new));
+                }
+            }
+            if d.heading_edit.is_none()
+                && let Some(n) = on
+                && let Some(w) = heading_words(&d.body, n)
+            {
+                d.heading_edit = Some((n, w));
+            }
+        }
         // ---- heading: the title, where it is
         let (title, _) = vault::note_title(d.fm.as_ref(), &d.path);
         // ---- zoomed: the note, the bullets it's inside and this one, each a way back out
@@ -850,6 +872,7 @@ impl NotesApp {
             folds: self.folds.of(&d.path),
             linked,
             zoom,
+            cards,
         };
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
@@ -1334,6 +1357,12 @@ impl NotesApp {
                         let line = d.body[..b].matches('\n').count();
                         crate::outline::bullets(&d.body).into_iter().find(|x| x.line == line)
                     });
+                    // Any other block: a link to it.
+                    let menu_block = if menu_bullet.is_some() {
+                        None
+                    } else {
+                        opened_on.clone().or_else(|| egui::TextEdit::load_state(ui.ctx(), r.id)).and_then(|s| s.cursor.char_range()).and_then(|c| crate::outline::block_at(&d.body, d.body[..super::journal::byte_of(&d.body, c.primary.index.0)].matches('\n').count()))
+                    };
                     rivet_menu::context(&r, |m| {
                         if let Some(ui) = m.ui() {
                             let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
@@ -1371,6 +1400,16 @@ impl NotesApp {
                                 bullet_act = Some(BulletAct::Start);
                             }
                         });
+                        if let Some(k) = menu_block {
+                            m.separator();
+                            let heading = k.kind == crate::outline::Kind::Heading;
+                            if m.item(if heading { "Copy Heading Link" } else { "Copy Block Link" }, "", true) {
+                                bullet_act = Some(BulletAct::Link(k.first, false));
+                            }
+                            if m.item("Copy File Link", "", true) {
+                                bullet_act = Some(BulletAct::Link(k.first, true));
+                            }
+                        }
                         if let Some(b) = &menu_bullet {
                             m.separator();
                             if m.item("Zoom In", "Alt+Right", Some(b.line) != zoom) {
@@ -1444,6 +1483,9 @@ impl NotesApp {
         }
         if let Some((t, s, whole)) = follow {
             self.follow_link(&t, s.as_deref(), whole);
+        }
+        if let Some((n, old, new)) = heading_renamed {
+            self.rename_heading(n, &old, &new);
         }
         match zoom_act {
             Some(ZoomAct::To(line)) => self.zoom_to(&ctx, line),
@@ -2648,6 +2690,71 @@ mod tests {
         e.settle();
         assert_eq!(zoomed(&e), None);
         assert_eq!(e.app.doc.as_ref().unwrap().flash.map(|f| f.0), Some(1));
+    }
+
+    #[test]
+    fn any_block_gets_a_link() {
+        let text = "# Goals\n\nShip it soon,\nthen rest.\n\n```\ncode\n```\n";
+        let mut e = Editor::new("block-link", text);
+        let ctx = e.ctx.clone();
+        // A paragraph: an ID at the end of its last line.
+        e.app.copy_bullet_link(&ctx, 2, false);
+        e.settle();
+        let body = e.text();
+        let id = body.split("then rest. ^").nth(1).and_then(|r| r.split('\n').next()).expect("no ID").to_string();
+        assert_eq!(e.copied.last().map(String::as_str), Some(format!("[[note#^{id}]]").as_str()));
+        // A code block: on a line of its own after it.
+        e.app.copy_bullet_link(&ctx, 6, false);
+        e.settle();
+        assert!(e.text().contains("```\ncode\n```\n\n^"), "{}", e.text());
+        // A heading: by its words, and nothing written.
+        let before = e.text();
+        e.app.copy_bullet_link(&ctx, 0, false);
+        e.settle();
+        assert_eq!(e.copied.last().map(String::as_str), Some("[[note#Goals]]"));
+        assert_eq!(e.text(), before);
+    }
+
+    #[test]
+    fn links_to_blocks_show_a_card_or_that_the_block_is_gone() {
+        let mut e = Editor::new("block-card", "See [[Plan#^p1]] and [[Plan#^gone]] and [[Plan#Goals]].\n");
+        let plan = e.app.doc.as_ref().unwrap().path.with_file_name("Plan.md");
+        std::fs::write(&plan, "# Goals\n\n- Launch\n\t- Write it down ^p1\n\t\t- the outline\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let cards = e.app.link_cards();
+        let card = cards.get(&("plan".into(), "^p1".into())).cloned().flatten().expect("no card");
+        assert_eq!(card.path, ["Plan", "Launch"]);
+        assert_eq!(card.lines, ["Write it down", "• the outline"]);
+        assert_eq!(cards.get(&("plan".into(), "^gone".into())), Some(&None));
+        assert!(cards.get(&("plan".into(), "Goals".into())).is_some_and(Option::is_some));
+    }
+
+    #[test]
+    fn renaming_a_heading_takes_its_links_along_and_undo_puts_them_back() {
+        let text = "# Goals\n\nWords.\n\nSee [[#Goals]].\n";
+        let mut e = Editor::new("heading-rename", text);
+        let other = e.app.doc.as_ref().unwrap().path.with_file_name("Other.md");
+        let linking = "Read [[note#Goals]] and [[note#goals|the goals]], not [[Else#Goals]].\n";
+        std::fs::write(&other, linking).unwrap();
+        e.app.rescan();
+        // Into the heading, rename it, and out again.
+        e.select(7, 7);
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        type_text(&mut e, "Aims");
+        e.select(12, 12);
+        e.settle();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "Read [[note#Aims]] and [[note#Aims|the goals]], not [[Else#Goals]].\n");
+        assert_eq!(e.app.resolved.as_ref().map(|n| n.text.as_str()), Some("Updated 2 links to this heading."));
+        // One Undo puts the other note back.
+        let u = e.app.resolved.take().and_then(|n| n.undo).unwrap();
+        u.undo().unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), linking);
     }
 
     #[test]

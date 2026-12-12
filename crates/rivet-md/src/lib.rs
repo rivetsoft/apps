@@ -300,6 +300,16 @@ pub fn parse(text: &str) -> Vec<Block> {
             out.push(Block::Table { head, rows });
             continue;
         }
+        // A block ID (Obsidian's ` ^abc123`) at the end of a paragraph's line, or on a line of
+        // its own after a code block or a table, isn't shown.
+        let line = match block_id(line) {
+            Some(("", _)) => {
+                i += 1;
+                continue;
+            }
+            Some((before, _)) => before,
+            None => line,
+        };
         let hard = line.ends_with("  ") || line.ends_with('\\');
         para.push((line.trim().trim_end_matches('\\').to_string(), hard));
         i += 1;
@@ -477,6 +487,11 @@ mod tests {
         assert_eq!(block_id("see ^"), None);
         // A numbered list starting past 1 doesn't break into a paragraph.
         assert_eq!(parse("Count:\n3. three").len(), 1);
+        // Block IDs on a paragraph, a quote and on a line of their own aren't shown.
+        let b = parse("Some words ^p1\n\n> said ^q2\n\n| A |\n| - |\n| 1 |\n\n^t3\n");
+        assert_eq!(b[0], Block::Para(vec![("Some words".into(), false)]));
+        assert_eq!(b[1], Block::Quote(vec![Block::Para(vec![("said".into(), false)])]));
+        assert_eq!(b.len(), 3);
     }
 
     #[test]

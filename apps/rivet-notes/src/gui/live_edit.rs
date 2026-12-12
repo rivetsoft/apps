@@ -47,6 +47,8 @@ pub(super) struct LiveLook {
     pub linked: std::collections::HashMap<String, Vec<String>>,
     /// The line of the bullet the note is zoomed into.
     pub zoom: Option<usize>,
+    /// The note's links to blocks and headings, with what each shows on hover.
+    pub cards: super::journal::Cards,
 }
 
 impl LiveLook {
@@ -339,6 +341,17 @@ pub(super) fn job(fonts: &mut egui::epaint::text::FontsView<'_>, text: &str, raw
             }
         }
     }
+    // Links to a block or heading that's gone are drawn faintly.
+    let mut l = l;
+    for link in crate::links::outgoing(text) {
+        if let Some(sec) = link.section
+            && matches!(look.cards.get(&(link.target.to_lowercase(), sec)), Some(None))
+        {
+            for s in &mut l.st[link.range] {
+                s.broken = true;
+            }
+        }
+    }
     let mut job = LayoutJob { text: text.to_string(), ..Default::default() };
     let mut start = 0;
     while start < text.len() {
@@ -396,7 +409,7 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
         rivet_look::live::editor_family()
     };
     let mut size = if mono { look.size * 0.92 } else { line_size };
-    let mut color = if s.marker {
+    let mut color = if s.marker || (s.broken && s.link) {
         look.weak
     } else if s.link {
         look.link
@@ -438,7 +451,7 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
         // Inline code gets a background; blocks sit on a panel drawn behind the text.
         background: if s.code && !s.block && s.hide == Hide::No { look.code_bg } else { Color32::TRANSPARENT },
         italics: s.italic || s.quote,
-        underline: if s.link && s.hide == Hide::No { Stroke::new(1.0, look.link.gamma_multiply(0.45)) } else { Stroke::NONE },
+        underline: if s.link && !s.broken && s.hide == Hide::No { Stroke::new(1.0, look.link.gamma_multiply(0.45)) } else { Stroke::NONE },
         strikethrough: if (s.strike || s.done) && s.hide == Hide::No { Stroke::new(1.0, color) } else { Stroke::NONE },
         ..Default::default()
     }
@@ -636,8 +649,39 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
         let (a, b) = (at(cs), at(ce));
         let r = if (a.center().y - b.center().y).abs() < 1.0 { Rect::from_min_max(a.left_top(), b.left_bottom()) } else { Rect::from_min_max(a.left_top(), Pos2::new(out.text_clip_rect.right(), a.bottom())) };
         let r = r.intersect(out.text_clip_rect);
-        if pointer.is_some_and(|q| r.contains(q)) {
+        let over = pointer.is_some_and(|q| r.contains(q));
+        if over {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if let Some(sec) = &link.section {
+            match look.cards.get(&(link.target.to_lowercase(), sec.clone())) {
+                // Gone: a dotted line under it, and why on hover.
+                Some(None) => {
+                    let y = r.bottom() - 2.0;
+                    let mut x = r.left();
+                    while x < r.right() {
+                        p.line_segment([Pos2::new(x, y), Pos2::new((x + 2.0).min(r.right()), y)], Stroke::new(1.0, look.weak));
+                        x += 4.0;
+                    }
+                    if over {
+                        let what = if sec.starts_with('^') { "block" } else { "heading" };
+                        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("block-link-card"), r).show(|ui| ui.label(format!("That {what} isn't in {} anymore.", link.target)));
+                    }
+                }
+                // There: where it is and its first lines.
+                Some(Some(card)) if over => {
+                    egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("block-link-card"), r).width(340.0).show(|ui| {
+                        let font = rivet_look::fonts::ui_font(12.0);
+                        ui.add(egui::Label::new(egui::RichText::new(card.path.join(" › ")).font(font).color(look.weak)).truncate());
+                        ui.add_space(4.0);
+                        for line in &card.lines {
+                            let rt = egui::RichText::new(line).color(look.text);
+                            ui.add(egui::Label::new(if card.code { rt.monospace() } else { rt }).truncate());
+                        }
+                    });
+                }
+                _ => {}
+            }
         }
         boxes.push((r, Hit::Link(link.target, link.section)));
     }
