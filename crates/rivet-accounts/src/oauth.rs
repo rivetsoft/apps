@@ -214,12 +214,11 @@ pub fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect::<Vec<_>>().join("&")
 }
 
-/// Bytes from the system's random source.
+/// Bytes from the system's random source. A sign-in can't go on without them, so a system that
+/// can't give them stops here rather than signing in with a guessable state and verifier.
 fn random(n: usize) -> Vec<u8> {
     let mut buf = vec![0u8; n];
-    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-        let _ = std::io::Read::read_exact(&mut f, &mut buf);
-    }
+    std::fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut buf)).expect("the system's random numbers");
     buf
 }
 

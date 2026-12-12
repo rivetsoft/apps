@@ -808,26 +808,30 @@ pub fn mark(slug: &str, logo: &str, dir: &Path) -> Result<Vec<u8>, String> {
     if !logo.starts_with("https://") {
         return Err("This app has no mark.".into());
     }
-    let mut child = Command::new("curl")
-        .args(["-sS", "-f", "-L", "--max-redirs", "3", "-K", "-", "--max-time", "20", "--max-filesize", &MARK_MAX.to_string(), "--proto", "=https", "--proto-redir", "=https"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Reaching Composio needs curl. Install curl.".to_string())?;
-    let config = format!(
-        "url = {}
-",
-        serde_json::to_string(logo).unwrap_or_default()
-    );
-    child.stdin.take().ok_or("no pipe")?.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !out.status.success() || out.stdout.is_empty() || out.stdout.len() > MARK_MAX {
-        return Err("The mark couldn't be fetched.".into());
+    // Each address on the way, the first and every redirect's, is checked to be on the public
+    // internet and curl is pinned to the address checked, so a mark never reaches this network.
+    let mut url = logo.to_string();
+    for _ in 0..4 {
+        let pin = rivet_accounts::net::pin(&url, rivet_accounts::net::public).map_err(|_| "The mark couldn't be fetched.".to_string())?;
+        let mut child =
+            Command::new("curl").args(["-sS", "-K", "-", "--max-time", "20", "--max-filesize", &MARK_MAX.to_string(), "--proto", "=https"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| "Reaching Composio needs curl. Install curl.".to_string())?;
+        let config = format!("url = {}\n{pin}write-out = \"\\n%{{http_code}} %{{redirect_url}}\"\n", serde_json::to_string(&url).unwrap_or_default());
+        child.stdin.take().ok_or("no pipe")?.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        let at = out.stdout.iter().rposition(|b| *b == b'\n').ok_or("The mark couldn't be fetched.")?;
+        let (body, tail) = (&out.stdout[..at], String::from_utf8_lossy(&out.stdout[at + 1..]).to_string());
+        let (code, next) = tail.split_once(' ').unwrap_or((tail.as_str(), ""));
+        match code {
+            "200" if !body.is_empty() && body.len() <= MARK_MAX => {
+                let _ = std::fs::create_dir_all(dir);
+                let _ = std::fs::write(&file, body);
+                return Ok(body.to_vec());
+            }
+            "301" | "302" | "303" | "307" | "308" if next.starts_with("https://") => url = next.trim().to_string(),
+            _ => break,
+        }
     }
-    let _ = std::fs::create_dir_all(dir);
-    let _ = std::fs::write(&file, &out.stdout);
-    Ok(out.stdout)
+    Err("The mark couldn't be fetched.".into())
 }
 
 /// What a call to Composio's own tools does in an app, for asking the person: each action's
@@ -859,6 +863,15 @@ pub fn remote(name: &str, key: Option<String>) -> Result<Remote, String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn an_apps_mark_is_never_fetched_from_this_network() {
+        let dir = std::env::temp_dir().join(format!("rivet-marks-private-{}", std::process::id()));
+        for logo in ["https://127.0.0.1/logo.svg", "https://localhost/logo.svg", "https://[::1]/logo.svg", "https://169.254.169.254/latest/meta-data", "https://10.0.0.1/a.png", "http://example.com/a.png"] {
+            assert!(mark("github", logo, &dir).is_err(), "{logo}");
+        }
+        assert!(!dir.exists(), "nothing is kept");
+    }
 
     #[test]
     fn a_session_gives_its_mcp_address() {
