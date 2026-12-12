@@ -101,10 +101,11 @@ pub fn size(b: u64) -> String {
 
 pub type Progress = Arc<Mutex<Stage>>;
 
-/// Install this release on a thread of its own; `wake` is called whenever the stage changes.
-pub fn start(e: &Entry, r: &Release, wake: impl Fn() + Send + 'static) -> Progress {
+/// Install this release, picked from a row that saw `saw` installed (see [`update`]), on a thread
+/// of its own; `wake` is called whenever the stage changes.
+pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Send + 'static) -> Progress {
     let p: Progress = Arc::new(Mutex::new(Stage::Downloading { got: 0, total: 0 }));
-    let (e, r, p2) = (e.clone(), r.clone(), p.clone());
+    let (e, r, saw, p2) = (e.clone(), r.clone(), saw.cloned(), p.clone());
     std::thread::Builder::new()
         .name("rivet-install".into())
         .spawn(move || {
@@ -114,7 +115,7 @@ pub fn start(e: &Entry, r: &Release, wake: impl Fn() + Send + 'static) -> Progre
                 }
                 wake();
             };
-            let end = match run(&e, &r, &set) {
+            let end = match update(&e, &r, saw.as_ref(), &set) {
                 Ok(v) => match list_on_login(&e, &set) {
                     Ok(()) => Stage::Done(v),
                     Err(why) => Stage::Unlisted(v, why),
@@ -191,6 +192,36 @@ const INSTALLER_TIME: Duration = Duration::from_secs(300);
 
 /// The whole job, blocking. `set` hears each stage. The installed version when it worked.
 pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    job(e, r, None, set)
+}
+
+/// The same for an install or update picked from a list made before the app's lock was taken
+/// (the window's, the tray's, rivetctl's), where `saw` was installed: once the lock is taken it
+/// looks again, and installs nothing over an app kept at another version since, or over a newer
+/// version installed in the meantime.
+pub fn update(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    job(e, r, Some(saw), set)
+}
+
+/// What's installed now, against what the list saw: Some(version) when the release wanted is
+/// installed already.
+fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Option<Version>, String> {
+    let now = local::detect(e);
+    if now.is_some()
+        && let Some(p) = crate::pin::all().get(&e.id).filter(|p| *p != want)
+    {
+        return Err(format!("it's kept at {p}, so nothing was installed"));
+    }
+    let now = now.and_then(|i| i.version);
+    match now {
+        n if n.as_ref() == saw => Ok(None),
+        Some(n) if n == *want => Ok(Some(n)),
+        Some(n) if n > *want => Err(format!("{n} was installed in the meantime, which is newer, so nothing was installed")),
+        _ => Ok(None),
+    }
+}
+
+fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage)) -> Result<Version, String> {
     let want = catalog::release_version(e, r).ok_or("that release isn't one of this app's")?;
     let (asset, sum) = catalog::archive(e, r).ok_or_else(|| {
         format!(
@@ -206,6 +237,11 @@ pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, Strin
         )
     })?;
     let _lock = lock(&e.id)?;
+    if let Some(saw) = saw
+        && let Some(v) = still_wanted(e, &want, saw)?
+    {
+        return Ok(v);
+    }
     local::name_taken(e)?;
     let dir = work_dir(e);
     std::fs::create_dir_all(&dir)
@@ -254,12 +290,12 @@ fn install_from(
         "unpack the download",
     )?;
     if e.kind == Kind::Compositor {
-        return install_compositor(e, dir, &unpacked, want, set);
+        return install_compositor(e, &unpacked, want, set);
     }
     let installer =
         find_installer(&unpacked).ok_or("the download has no installer (install.sh) in it")?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
-    let backup = Backup::take(e, &dir.join("backup"))?;
+    let backup = Backup::take(e)?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = run_installer(&installer, &folder, &dir.join("install.log")).and_then(|()| {
         // The program that's there now should be the new one.
@@ -275,10 +311,16 @@ fn install_from(
             None => Err(format!("it installed, but {} doesn't start", bin.display())),
         }
     });
-    outcome.map_err(|err| {
-        set(Stage::RollingBack);
-        backup.restore(e, err)
-    })
+    match outcome {
+        Ok(v) => {
+            backup.done();
+            Ok(v)
+        }
+        Err(err) => {
+            set(Stage::RollingBack);
+            Err(backup.restore(e, err))
+        }
+    }
 }
 
 /// A compositor's last step: the login screen lists it, asking for a password when its entry is
@@ -305,7 +347,6 @@ pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
 /// start.
 fn install_compositor(
     e: &Entry,
-    dir: &Path,
     unpacked: &Path,
     want: &Version,
     set: &dyn Fn(Stage),
@@ -334,7 +375,7 @@ fn install_compositor(
             if missing.len() == 1 { "it" } else { "them" },
         ));
     }
-    let backup = Backup::take(e, &dir.join("backup"))?;
+    let backup = Backup::take(e)?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = put_program(&program, &bin)
         .and_then(|()| match local::version_of(&bin) {
@@ -351,10 +392,16 @@ fn install_compositor(
             )
             .map(|()| v)
         });
-    outcome.map_err(|err| {
-        set(Stage::RollingBack);
-        backup.restore(e, err)
-    })
+    match outcome {
+        Ok(v) => {
+            backup.done();
+            Ok(v)
+        }
+        Err(err) => {
+            set(Stage::RollingBack);
+            Err(backup.restore(e, err))
+        }
+    }
 }
 
 /// Copied beside its place and moved in, so a copy that is running goes on running.
@@ -716,86 +763,168 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
     })
 }
 
+/// Where an app's backup is kept until the job that took it is over: outside the download's
+/// folder, so a job that never got to put it back leaves it for the next one.
+fn backup_dir(id: &str) -> PathBuf {
+    crate::paths::cache().join("backup").join(id)
+}
+
+/// The app's backup goes: it was removed, so there's nothing to go back to.
+pub(crate) fn forget_backup(id: &str) {
+    let _ = std::fs::remove_dir_all(backup_dir(id));
+}
+
+/// What a file was: copied into the backup, or a link to somewhere.
+enum Saved {
+    Copy(PathBuf),
+    Link(PathBuf),
+}
+
 /// What the app had on this computer before an install or a build, kept to put back if it fails.
 pub struct Backup {
-    /// Each file and where its copy is.
-    saved: Vec<(PathBuf, PathBuf)>,
+    /// Each file, and what it was.
+    saved: Vec<(PathBuf, Saved)>,
     /// The version that was there; None when it wasn't installed.
     had: Option<Version>,
     existed: bool,
+    into: PathBuf,
 }
 
 impl Backup {
-    pub fn take(e: &Entry, into: &Path) -> Result<Backup, String> {
+    pub fn take(e: &Entry) -> Result<Backup, String> {
+        let into = backup_dir(&e.id);
+        // A job before this one stopped before it was over (its window closed, rivetctl
+        // stopped, or putting things back failed): what's here now may be half of an install,
+        // so what that job kept is what this one goes back to.
+        if let Some(b) = Backup::load(&into) {
+            return Ok(b);
+        }
+        let _ = std::fs::remove_dir_all(&into);
         let bin = local::bin_home().join(&e.bin);
         // Installed under the program's old name (Rivet Files' `rivet`), which the update takes away.
         let old = local::old_program(e).filter(|_| !bin.is_file());
-        let existed = bin.is_file() || old.is_some();
-        let mut files = local::app_files(e);
-        if let Some(old) = &old {
-            files.extend(local::launchers(old));
-        }
-        if let Some(program) = old.clone().or(bin.is_file().then(|| bin.clone())) {
-            files.insert(0, program);
-        }
-        files.dedup();
-        std::fs::create_dir_all(into).map_err(|err| format!("couldn't keep a copy: {err}"))?;
+        // Installed under the app's name from before a rename (Rivet Welcome), which runs it too.
+        let was = e.was.map(|w| local::bin_home().join(w)).filter(|p| p.is_file());
+        let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
+        let existed = program.is_some();
+        let files = if existed { local::installed_files(e) } else { Vec::new() };
+        let keep = |err: std::io::Error, f: &Path| format!("couldn't keep a copy of {} to go back to, so nothing was changed: {err}", f.display());
+        std::fs::create_dir_all(&into).map_err(|err| format!("couldn't keep a copy: {err}"))?;
         let mut saved = Vec::new();
         for (i, f) in files.into_iter().enumerate() {
-            let copy = into.join(i.to_string());
-            std::fs::copy(&f, &copy).map_err(|err| {
-                format!(
-                    "couldn't keep a copy of {} to go back to, so nothing was changed: {err}",
-                    f.display()
-                )
-            })?;
-            saved.push((f, copy));
+            let s = if f.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                Saved::Link(std::fs::read_link(&f).map_err(|err| keep(err, &f))?)
+            } else {
+                let copy = into.join(i.to_string());
+                std::fs::copy(&f, &copy).map_err(|err| keep(err, &f))?;
+                Saved::Copy(copy)
+            };
+            saved.push((f, s));
         }
-        Ok(Backup {
-            saved,
-            had: existed
-                .then(|| local::version_of(old.as_ref().unwrap_or(&bin)))
-                .flatten(),
-            existed,
-        })
+        let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, into };
+        b.write().map_err(|err| format!("couldn't keep a copy: {err}"))?;
+        Ok(b)
     }
 
-    /// Put things back as they were, and say so after `err` (what went wrong).
-    pub fn restore(self, e: &Entry, err: String) -> String {
-        let cleared = local::clear(e);
-        if !self.existed {
-            return match cleared {
-                Ok(()) => format!("{err}. Nothing was left installed"),
-                Err(c) => format!("{err}. Some of it is still there ({c})"),
+    /// The list of what's kept, written last: a backup without one was never finished.
+    fn write(&self) -> std::io::Result<()> {
+        use std::os::unix::ffi::OsStrExt;
+        let mut out: Vec<u8> = Vec::new();
+        let mut field = |b: &[u8]| {
+            out.extend_from_slice(b);
+            out.push(0);
+        };
+        field(self.had.as_ref().map(|v| v.to_string()).unwrap_or_default().as_bytes());
+        field(if self.existed { b"1" } else { b"0" });
+        for (orig, s) in &self.saved {
+            let (kind, what) = match s {
+                Saved::Copy(p) => (b"copy", p),
+                Saved::Link(p) => (b"link", p),
             };
+            field(kind);
+            field(what.as_os_str().as_bytes());
+            field(orig.as_os_str().as_bytes());
         }
+        let list = self.into.join("saved");
+        let part = self.into.join("saved.part");
+        std::fs::write(&part, out)?;
+        std::fs::rename(part, list)
+    }
+
+    fn load(into: &Path) -> Option<Backup> {
+        use std::os::unix::ffi::OsStrExt;
+        let text = std::fs::read(into.join("saved")).ok()?;
+        let mut fields = text.split(|b| *b == 0);
+        let path = |b: &[u8]| PathBuf::from(std::ffi::OsStr::from_bytes(b));
+        let had = Version::parse(&String::from_utf8_lossy(fields.next()?));
+        let existed = fields.next()? == b"1";
+        let mut saved = Vec::new();
+        while let Some(kind) = fields.next().filter(|k| !k.is_empty()) {
+            let (what, orig) = (path(fields.next()?), path(fields.next()?));
+            let s = match kind {
+                b"copy" if what.is_file() => Saved::Copy(what),
+                b"link" => Saved::Link(what),
+                _ => return None,
+            };
+            saved.push((orig, s));
+        }
+        Some(Backup { saved, had, existed, into: into.to_path_buf() })
+    }
+
+    /// The job worked: the backup goes.
+    pub fn done(self) {
+        let _ = std::fs::remove_dir_all(&self.into);
+    }
+
+    /// Put things back as they were, and say so after `err` (what went wrong). Each file goes
+    /// back in place first, then whatever the failed job added goes, so the app is never
+    /// missing on the way. The backup stays until it's all back.
+    pub fn restore(self, e: &Entry, err: String) -> String {
         let mut failed = None;
-        for (orig, copy) in &self.saved {
-            // A copy beside it, then renamed over: never half a file where the program goes.
-            let tmp = orig.with_file_name(format!(
-                ".{}.rivet-welcome-restore",
-                orig.file_name().unwrap_or_default().to_string_lossy()
-            ));
+        for (orig, s) in &self.saved {
+            // Beside it, then renamed over: never half a file where the program goes.
+            let tmp = orig.with_file_name(format!(".{}.rivet-welcome-restore", orig.file_name().unwrap_or_default().to_string_lossy()));
+            let _ = std::fs::remove_file(&tmp);
             let r = orig
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::copy(copy, &tmp))
-                .and_then(|_| std::fs::rename(&tmp, orig));
+                .and_then(|()| match s {
+                    Saved::Copy(copy) => std::fs::copy(copy, &tmp).map(|_| ()),
+                    Saved::Link(to) => std::os::unix::fs::symlink(to, &tmp),
+                })
+                .and_then(|()| std::fs::rename(&tmp, orig));
             if let Err(x) = r {
                 let _ = std::fs::remove_file(&tmp);
                 failed.get_or_insert(format!("{}: {x}", orig.display()));
             }
         }
-        let had = self
-            .had
-            .map(|v| format!("{} {v}", e.title))
-            .unwrap_or_else(|| e.title.clone());
-        match failed {
-            None => format!("{err}. {had} is back as it was"),
-            Some(x) => {
-                format!("{err}. Putting {had} back didn't work either ({x}): install it again")
+        let kept: std::collections::HashSet<&PathBuf> = self.saved.iter().map(|(p, _)| p).collect();
+        for f in local::installed_files(e) {
+            if !kept.contains(&f)
+                && let Err(x) = std::fs::remove_file(&f)
+                && local::is_program(&f)
+            {
+                failed.get_or_insert(format!("{}: {x}", f.display()));
             }
         }
+        local::entries_changed();
+        let ok = failed.is_none();
+        let said = if !self.existed {
+            match failed {
+                None => format!("{err}. Nothing was left installed"),
+                Some(c) => format!("{err}. Some of it is still there ({c})"),
+            }
+        } else {
+            let had = self.had.as_ref().map(|v| format!("{} {v}", e.title)).unwrap_or_else(|| e.title.clone());
+            match failed {
+                None => format!("{err}. {had} is back as it was"),
+                Some(x) => format!("{err}. Putting {had} back didn't work either ({x}): install it again"),
+            }
+        };
+        if ok {
+            self.done();
+        }
+        said
     }
 }
 
@@ -829,6 +958,120 @@ fn quiet(cmd: &mut Command, what: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that says it's `says` when asked its version.
+    fn program(p: &Path, says: &str) {
+        let _ = std::fs::remove_file(p);
+        std::fs::write(p, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+        std::fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+
+    /// Rivet Welcome updating to Rivet Manager, failing: Rivet Welcome is put back as it was,
+    /// and what the update added goes (STE-445). A job that stops before it's over leaves its
+    /// backup, and the next one goes back to that rather than to the half install.
+    #[test]
+    fn a_failed_update_puts_back_what_was_there() {
+        let home = std::env::temp_dir().join(format!("rivet-install-restore-{}", std::process::id()));
+        let (bin, data, config, cache) = (home.join("bin"), home.join("data"), home.join("config"), home.join("cache"));
+        if !crate::in_its_own_process("install::tests::a_failed_update_puts_back_what_was_there", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("XDG_CONFIG_HOME", config.as_os_str()), ("XDG_CACHE_HOME", cache.as_os_str())]) {
+            return;
+        }
+        let home = PathBuf::from(std::env::var_os("XDG_BIN_HOME").unwrap()).parent().unwrap().to_path_buf();
+        let (bin, data) = (home.join("bin"), home.join("data"));
+        let _ = std::fs::remove_dir_all(&home);
+        for d in [bin.clone(), data.join("applications"), data.join("icons/hicolor/scalable/apps")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let k = catalog::known();
+        let manager = k.iter().find(|e| e.kind == Kind::Manager).unwrap();
+        let entry = |name: &str| data.join(format!("applications/{name}.desktop"));
+        let launcher = |name: &str| std::fs::write(entry(name), format!("[Desktop Entry]\nExec=\"{}\"\n", bin.join(name).display())).unwrap();
+
+        program(&bin.join("rivet-welcome"), "Rivet Welcome 0.4.0");
+        launcher("rivet-welcome");
+        let icon = data.join("icons/hicolor/scalable/apps/rivet-welcome.svg");
+        std::fs::write(&icon, "<svg/>").unwrap();
+        let backup = Backup::take(manager).unwrap();
+        program(&bin.join("rivet-manager"), "Rivet Manager 0.5.1");
+        launcher("rivet-manager");
+        std::fs::remove_file(bin.join("rivet-welcome")).unwrap();
+        std::os::unix::fs::symlink("rivet-manager", bin.join("rivet-welcome")).unwrap();
+        let said = backup.restore(manager, "it broke".into());
+        assert_eq!(said, "it broke. Rivet Manager 0.4.0 is back as it was");
+        assert_eq!(local::version_of(&bin.join("rivet-welcome")), Version::parse("0.4.0"), "Rivet Welcome is back");
+        assert!(entry("rivet-welcome").is_file() && icon.is_file(), "with its launcher entry and icon");
+        assert!(!bin.join("rivet-manager").exists() && !entry("rivet-manager").exists(), "what the update added went");
+        assert!(!backup_dir(&manager.id).exists(), "the backup goes once it's all back");
+
+        // Rivet Reader, its library with it, and a job that stopped halfway.
+        let reader = k.iter().find(|e| e.id == "reader").unwrap();
+        let lib = home.join("lib/rivet-reader");
+        std::fs::create_dir_all(&lib).unwrap();
+        program(&bin.join("rivet-reader"), "Rivet Reader 0.2.0");
+        std::fs::write(lib.join("libpdfium.so"), "old").unwrap();
+        drop(Backup::take(reader).unwrap());
+        program(&bin.join("rivet-reader"), "Rivet Reader 0.3.0");
+        std::fs::write(lib.join("libpdfium.so"), "half").unwrap();
+        std::fs::write(lib.join("libnew.so"), "new").unwrap();
+        let backup = Backup::take(reader).unwrap();
+        assert!(backup.restore(reader, "it broke".into()).ends_with("Rivet Reader 0.2.0 is back as it was"));
+        assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.2.0"));
+        assert_eq!(std::fs::read_to_string(lib.join("libpdfium.so")).unwrap(), "old");
+        assert!(!lib.join("libnew.so").exists());
+
+        // Nothing there before: nothing is left.
+        let notes = k.iter().find(|e| e.id == "notes").unwrap();
+        let backup = Backup::take(notes).unwrap();
+        program(&bin.join("rivet-notes"), "Rivet Notes 0.3.0");
+        launcher("rivet-notes");
+        assert_eq!(backup.restore(notes, "it broke".into()), "it broke. Nothing was left installed");
+        assert!(!bin.join("rivet-notes").exists() && !entry("rivet-notes").exists());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// An update picked from a list made earlier looks again once it has the app's lock: an app
+    /// kept at its version since stays there, and a newer version installed in the meantime isn't
+    /// replaced by an older one (STE-445).
+    #[test]
+    fn an_update_from_an_older_list_looks_again() {
+        if !crate::in_its_own_process("install::tests::an_update_from_an_older_list_looks_again", &[("RIVET_WELCOME_INSTALLED", "files=0.5.0,notes=0.3.0".as_ref()), ("RIVET_WELCOME_PINS", "notes=0.3.0".as_ref())]) {
+            return;
+        }
+        let k = catalog::known();
+        let (files, notes) = (k.iter().find(|e| e.id == "files").unwrap(), k.iter().find(|e| e.id == "notes").unwrap());
+        let v = |s: &str| Version::parse(s).unwrap();
+        assert!(still_wanted(files, &v("0.4.1"), Some(&v("0.4.0"))).unwrap_err().contains("newer"), "the tray installed 0.5.0 since");
+        assert_eq!(still_wanted(files, &v("0.5.0"), Some(&v("0.4.0"))), Ok(Some(v("0.5.0"))), "installed already");
+        assert_eq!(still_wanted(files, &v("0.5.0"), Some(&v("0.5.0"))), Ok(None), "installing it again");
+        assert_eq!(still_wanted(files, &v("0.6.0"), Some(&v("0.4.0"))), Ok(None));
+        assert!(still_wanted(notes, &v("0.4.0"), Some(&v("0.3.0"))).unwrap_err().contains("kept at 0.3.0"));
+    }
+
+    /// The installer puts each library in beside the old one and moves it in, so a Rivet Reader
+    /// that has the old one loaded keeps reading it (STE-446).
+    #[test]
+    fn the_installer_moves_libraries_in() {
+        let base = std::env::temp_dir().join(format!("rivet-install-libs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (download, bin, lib) = (base.join("download"), base.join("home/bin"), base.join("home/lib/rivet-reader"));
+        std::fs::create_dir_all(download.join("lib/rivet-reader")).unwrap();
+        std::fs::create_dir_all(&lib).unwrap();
+        let script = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../utilities/lib/install-app.sh")).unwrap();
+        std::fs::write(download.join("install.sh"), script.replace("@BIN@", "rivet-reader").replace("@TITLE@", "Rivet Reader")).unwrap();
+        program(&download.join("rivet-reader"), "Rivet Reader 0.3.0");
+        std::fs::write(download.join("lib/rivet-reader/libpdfium.so"), "new").unwrap();
+        std::fs::write(lib.join("libpdfium.so"), "old").unwrap();
+        let mut loaded = std::fs::File::open(lib.join("libpdfium.so")).unwrap();
+        let out = Command::new("sh").arg(download.join("install.sh")).env("XDG_BIN_HOME", &bin).env("RIVET_INSTALL_LAUNCHER", "").output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(std::fs::read_to_string(lib.join("libpdfium.so")).unwrap(), "new");
+        let mut text = String::new();
+        loaded.read_to_string(&mut text).unwrap();
+        assert_eq!(text, "old", "the open one wasn't written over");
+        assert_eq!(std::fs::read_dir(&lib).unwrap().count(), 1, "nothing left beside it");
+        assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.3.0"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn checksums() {
