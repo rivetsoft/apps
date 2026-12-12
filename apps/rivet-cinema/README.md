@@ -15,7 +15,7 @@ Edge channel, or build it from source. Either way it needs libmpv, below.
 cargo build -p rivet-cinema
 target/debug/rivet-cinema ~/Videos/film.mkv
 target/debug/rivet-cinema ~/Music/Album        # a folder plays everything in it
-target/debug/rivet-cinema --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install cinema                  # into ~/.local/bin and the app launcher
 ```
 
 Rivet Cinema plays through **libmpv**, the library behind the mpv player, which it loads when
@@ -85,7 +85,8 @@ compositor:
 | Compositor | Rule |
 | --- | --- |
 | Softcore | `rule.pip=app-id=rivet-cinema-pip floating` |
-| Hyprland | `windowrulev2 = float, class:^(rivet-cinema-pip)$` and `windowrulev2 = pin, class:^(rivet-cinema-pip)$` |
+| Hyprland 0.55 and later, with a Lua config | In `hyprland.lua`: `hl.window_rule({ match = { class = "^(rivet-cinema-pip)$" }, float = true, pin = true })` |
+| Hyprland 0.53 and later, with `hyprland.conf` | In `hyprland.conf`: `windowrule = match:class ^(rivet-cinema-pip)$, float on, pin on` |
 | niri | `window-rule { match app-id="^rivet-cinema-pip$"; open-floating true; }` |
 | Sway | `for_window [app_id="rivet-cinema-pip"] floating enable, sticky enable` |
 

@@ -80,7 +80,7 @@ window). The color and thickness last used are remembered there too.
 
 ```sh
 cargo build --release -p rivet-snip
-target/release/rivet-snip --install-desktop-entry   # adds it to the app launcher
+utilities/rivet-dev install snip                    # into ~/.local/bin and the app launcher
 target/release/rivet-snip capture
 ```
 

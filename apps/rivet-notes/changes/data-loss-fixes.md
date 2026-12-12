@@ -1,6 +1,6 @@
 - Undo after opening another note no longer brings back the last note's text.
 - A note changed by another program, an AI tool or sync while you type is no longer saved over: both changes are merged, or your version is kept as a conflict copy beside it.
-- A note that couldn't be saved stays open with what you typed, instead of being dropped when you open another note, switch vaults or move it to the Trash. Closing the window keeps it open once to say so.
+- A note that couldn't be saved stays open with what you typed, instead of being dropped when you open another note, switch vaults or move it to the Trash. Closing the window stops once to say so; close it again to quit without saving.
 - Saving a note writes its properties back as they were, comments and quotes included, and rewrites only the properties you changed. Lists written without indenting, list items with commas and `[[links]]` in properties read correctly.
 - Sync sends a note saved while it was uploading, and no longer writes over a change made while a note downloads.
 - Sync stops with an error when a folder can't be read, instead of deleting its files on the server.

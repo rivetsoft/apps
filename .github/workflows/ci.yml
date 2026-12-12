@@ -5,6 +5,8 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  # Published releases: only Rivet Files' (tags v*) run here, for its Flatpak (below). Every
+  # other app's release tag would start a full run of every job for nothing.
   release:
     types: [published]
   workflow_dispatch:
@@ -12,13 +14,33 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run for the push before it. Every other run (main, tags,
+# releases, runs by hand) is a group of its own, so none is stopped or held back by another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Build and test, What changed? and Softcore run on the runner named in the ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}_RUNNER variable (a JSON list
+  # of labels) while it's set, for pushes and for pull requests from branches of this repository.
+  # A pull request from a fork never reaches it. On it, nothing is installed with apt, the target
+  # folder is kept between runs outside the checkout, and there's no rust-cache.
   build-and-test:
     name: Build and test
-    runs-on: ubuntu-latest
+    # After What changed?, which takes seconds, so that one never waits behind this on the runner.
+    needs: changes
+    runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 60
+    env:
+      # Line numbers in backtraces, without the full debug info that makes every test binary slow
+      # to link and the cache several times bigger.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
+
+      - name: Keep the target folder between runs
+        if: runner.environment != 'github-hosted'
+        run: echo "CARGO_TARGET_DIR=$HOME/cargo-target/apps" >> "$GITHUB_ENV"
 
       # The Flatpak builds offline from cargo-sources.json, and its own check runs only on pull
       # requests, so a crate added to Cargo.lock without it is caught here on every push.
@@ -30,28 +52,51 @@ jobs:
         run: sh utilities/lib/changes-test.sh
 
       # The tests read the desktop's file-type database (shared-mime-info); Rivet Shell's keyboard
-      # handling links libxkbcommon, and its lock screen links PAM.
+      # handling links libxkbcommon, and its lock screen links PAM. mold links the test binaries.
       - name: Install file-type database, keyboard and password libraries
+        if: runner.environment == 'github-hosted'
         timeout-minutes: 10
-        run: sh utilities/lib/ci-apt.sh shared-mime-info libxkbcommon-dev libpam0g-dev
+        run: sh utilities/lib/ci-apt.sh shared-mime-info libxkbcommon-dev libpam0g-dev mold
+
+      - name: Link with mold
+        run: if command -v mold >/dev/null; then echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"; fi
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
 
+      # Saved from main only: a pull request's copy would push main's out of the 10 GB GitHub keeps,
+      # and every pull request starts from main's.
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Softcore and its settings crate are checked in their own job (softcore, below), which
-      # needs the compositor's libraries.
+      # needs the compositor's libraries. On pull requests the tests and clippy below compile every
+      # target, so the programs themselves are built and linked on main only.
       - name: Build
+        if: github.event_name != 'pull_request'
         run: cargo build --locked --workspace --exclude softcore --exclude softcore-settings
 
+      # What failed goes in an annotation too: a job's log needs a sign-in to read, a check's
+      # annotations don't.
       - name: Test
-        run: cargo test --locked --workspace --exclude softcore --exclude softcore-settings
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked --workspace --exclude softcore --exclude softcore-settings 2>&1 | tee "$RUNNER_TEMP/test.txt" && exit 0
+          echo "::error title=Test::$(grep -E -- '^test .* FAILED$|panicked at|^error(\[|:)|^---- ' "$RUNNER_TEMP/test.txt" | head -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit 1
 
       # The web app's color maths is JavaScript; this holds it to what rivet-look makes for the
       # same choices (tests/web/look-vectors.json, which the tests above keep current) and checks
       # that text meets WCAG AA in every palette.
+      - uses: actions/setup-node@v4
+        if: runner.environment != 'github-hosted'
+        with:
+          node-version: 22
+
       - name: Burrow Bubble's web colors match rivet-look
         run: node apps/burrow-bubble/tests/web/look-math.mjs
 
@@ -89,20 +134,34 @@ jobs:
           git checkout -- Cargo.lock
           git diff --exit-code -- AGENTS.md Cargo.toml utilities crates
 
+      # Rivet Files in release (the workspace's default member) and its folder timings, on main. On a
+      # pull request that changes Files, its portable-release job builds it in release and runs them.
       - name: Release build
+        if: github.event_name != 'pull_request'
         run: cargo build --release --locked
 
       - name: Benchmark (folder timings, no window)
-        run: ./target/release/rivet-files --bench "$GITHUB_WORKSPACE" /usr/share/icons
+        if: github.event_name != 'pull_request'
+        run: '"${CARGO_TARGET_DIR:-target}/release/rivet-files" --bench "$GITHUB_WORKSPACE" /usr/share/icons'
 
-  # Does Softcore need checking: did apps/softcore, a crate it uses (all the way down), the
-  # workspace's Cargo.toml or Cargo.lock, or this workflow change? Every other event checks it.
-  softcore-changes:
-    name: Softcore changed?
-    runs-on: ubuntu-latest
+  # What changed, so the jobs that build one app, the Flatpak or Burrow Bubble run only when something
+  # they're built from did: the app's folder, every crate it uses all the way down and the
+  # workspace's Cargo.toml and Cargo.lock (app_paths in utilities/lib/apps.sh), and this workflow.
+  # A portable release is also built with the rivet command and utilities/, so a change to either
+  # builds them all. Only pull requests are filtered, but Softcore, as before, is also left out of
+  # pushes to main that don't touch it. Every other run checks everything.
+  # It runs on the fast runner too: it takes seconds, and every other job but Build and test
+  # waits for it, so it shouldn't wait in GitHub's queue.
+  changes:
+    name: What changed?
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
-      changed: ${{ steps.diff.outputs.changed }}
+      softcore: ${{ steps.diff.outputs.softcore }}
+      files: ${{ steps.diff.outputs.files }}
+      burrow-bubble: ${{ steps.diff.outputs.burrow-bubble }}
+      portable: ${{ steps.diff.outputs.portable }}
     steps:
       - uses: actions/checkout@v4
 
@@ -110,32 +169,60 @@ jobs:
         id: diff
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || '') }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
+          # release is checked in release.yml); Rivet Manager's catalog test checks that list.
+          PORTABLE: files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail rivetctl cli manager
         run: |
           set -eu
           . utilities/lib/apps.sh
-          app_select softcore
-          changed=true
+          base=
           if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git fetch -q --depth=1 origin "$BASE"; then
-            # shellcheck disable=SC2046
-            git diff --quiet "$BASE" HEAD -- $(app_paths) .github/workflows/ci.yml && changed=false
+            base=$BASE
           fi
-          echo "Paths: $(app_paths) .github/workflows/ci.yml; changed: $changed"
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          # changed APP [PATH...]: true unless there's a base and none of APP's paths, PATH or this
+          # workflow differ from it.
+          changed() {
+            app_select "$1"
+            shift
+            # shellcheck disable=SC2046
+            if [ -n "$base" ] && git diff --quiet "$base" HEAD -- $(app_paths) "$@" .github/workflows/ci.yml; then echo false; else echo true; fi
+          }
+          say() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
+          say softcore "$(changed softcore)"
+          [ "$PULL_REQUEST" = true ] || base=
+          say files "$(changed files)"
+          say burrow-bubble "$(changed burrow-bubble)"
+          app_select cli
+          tools="$(app_paths) utilities rivet.toml"
+          list=
+          for app in $PORTABLE; do
+            # shellcheck disable=SC2086
+            [ "$(changed "$app" $tools)" = true ] && list="$list${list:+,}\"$app\""
+          done
+          say portable "[$list]"
 
   # Softcore, the compositor: built, tested and linted on its own, beside the workspace job, so
   # the compositor's libraries and Smithay's build never slow that one down.
   softcore:
     name: Softcore
-    needs: softcore-changes
-    if: needs.softcore-changes.outputs.changed == 'true'
-    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.softcore == 'true'
+    runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
+
+      - name: Keep the target folder between runs
+        if: runner.environment != 'github-hosted'
+        run: echo "CARGO_TARGET_DIR=$HOME/cargo-target/apps" >> "$GITHUB_ENV"
 
       # What a compositor links: the seat, input devices, displays and their names, the GPU's
       # buffers, the keyboard, and PipeWire for screen sharing (whose bindings need clang).
       - name: Install the compositor's libraries
+        if: runner.environment == 'github-hosted'
         timeout-minutes: 10
         run: >
           sh utilities/lib/ci-apt.sh
@@ -148,8 +235,10 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           key: softcore
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build
         run: cargo build --locked -p softcore -p softcore-settings
@@ -162,8 +251,10 @@ jobs:
 
   # Burrow Bubble's image builds from this checkout, starts, and answers its health check. It isn't
   # published anywhere yet.
-  cloud-image:
+  burrow-bubble-image:
     name: Burrow Bubble image
+    needs: changes
+    if: needs.changes.outputs.burrow-bubble == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -186,8 +277,10 @@ jobs:
   # Every view of Burrow Bubble's web app, in both looks, light and dark, on a phone and a wide
   # screen, draws its text in the app's own fonts: no dropdown or field falls back to the
   # browser's.
-  cloud-web-fonts:
+  burrow-bubble-web-fonts:
     name: Burrow Bubble web fonts
+    needs: changes
+    if: needs.changes.outputs.burrow-bubble == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -198,6 +291,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: burrow-bubble
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build
         run: cargo build --locked -p burrow-bubble
@@ -302,14 +396,15 @@ jobs:
   # app's AppImage is built and started, as its release would be.
   portable-release:
     name: Portable release (${{ matrix.app }})
+    needs: changes
+    if: needs.changes.outputs.portable != '[]'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
-        # release is checked in release.yml); Rivet Manager's catalog test checks that list.
-        app: [files, notes, edit, terminal, ftp, snip, shell, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, cli, manager]
+        # The apps the changes job lists (PORTABLE there, all of them outside pull requests).
+        app: ${{ fromJSON(needs.changes.outputs.portable) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -318,6 +413,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: portable
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cache Zig and bundled library packages
         uses: actions/cache@v4
@@ -390,8 +486,10 @@ jobs:
   # bundle is attached next to the AppImage and the tarball.
   flatpak:
     name: Flatpak
-    # The Flatpak is Rivet Files': not built for Rivet FTP or Rivet Notes releases.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v'))
+    # The Flatpak is Rivet Files': not built for other apps' releases, nor for pull requests that
+    # don't change what Files is built from.
+    needs: changes
+    if: (github.event_name == 'pull_request' && needs.changes.outputs.files == 'true') || github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:

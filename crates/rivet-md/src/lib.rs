@@ -26,7 +26,94 @@ pub struct Item {
     pub task: Option<bool>,
     /// A started task (`[/]`).
     pub doing: bool,
+    /// A bullet-journal signifier other than a task: `[>]`, `[<]`, `[-]`, `[o]`, `[n]`.
+    pub sign: Option<Sign>,
+    /// Its block ID, from a ` ^id` at the end of the line (taken out of `text`).
+    pub id: Option<String>,
     pub text: String,
+}
+
+/// Bullet-journal signifiers besides tasks, written as the alternate check boxes Obsidian's
+/// themes draw: any Markdown app shows them as a list item starting with `[>]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    /// `[>]`: moved on to a later day.
+    Migrated,
+    /// `[<]`: put in the future log.
+    Scheduled,
+    /// `[-]`: no longer needed.
+    Cancelled,
+    /// `[o]`: something that happens on a day.
+    Event,
+    /// `[n]`: a note (a plain bullet is one too).
+    Note,
+}
+
+impl Sign {
+    pub const ALL: [Sign; 5] = [Sign::Migrated, Sign::Scheduled, Sign::Cancelled, Sign::Event, Sign::Note];
+
+    /// The signifier written as `c` inside a list item's box.
+    pub fn from_mark(c: char) -> Option<Sign> {
+        match c {
+            '>' => Some(Sign::Migrated),
+            '<' => Some(Sign::Scheduled),
+            '-' => Some(Sign::Cancelled),
+            'o' => Some(Sign::Event),
+            'n' => Some(Sign::Note),
+            _ => None,
+        }
+    }
+
+    /// The character written inside the box.
+    pub fn mark(self) -> char {
+        match self {
+            Sign::Migrated => '>',
+            Sign::Scheduled => '<',
+            Sign::Cancelled => '-',
+            Sign::Event => 'o',
+            Sign::Note => 'n',
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Sign::Migrated => "Migrated",
+            Sign::Scheduled => "Scheduled",
+            Sign::Cancelled => "Cancelled",
+            Sign::Event => "Event",
+            Sign::Note => "Note",
+        }
+    }
+}
+
+/// A block ID at the end of a line (` ^id`, as Obsidian writes them): the text before it and
+/// the ID.
+pub fn block_id(line: &str) -> Option<(&str, &str)> {
+    let t = line.trim_end();
+    let caret = t.rfind('^')?;
+    let id = &t[caret + 1..];
+    let before = &t[..caret];
+    let ok = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && (before.is_empty() || before.ends_with([' ', '\t']));
+    ok.then(|| (before.trim_end(), id))
+}
+
+/// A Logseq property line under a block (`collapsed:: true`, `id:: …`).
+pub fn is_property(line: &str) -> bool {
+    let t = line.trim();
+    t.split_once(":: ").or_else(|| t.strip_suffix("::").map(|k| (k, ""))).is_some_and(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')))
+}
+
+/// How far a line is indented, in columns (a tab to the next multiple of four).
+pub fn indent_width(line: &str) -> usize {
+    let mut w = 0;
+    for c in line.chars() {
+        match c {
+            ' ' => w += 1,
+            '\t' => w = (w / 4 + 1) * 4,
+            _ => break,
+        }
+    }
+    w
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -151,24 +238,49 @@ pub fn parse(text: &str) -> Vec<Block> {
             out.push(Block::Quote(parse(&inner.join("\n"))));
             continue;
         }
-        if list_item(line).is_some() && para.is_empty() {
-            let base = line.len() - line.trim_start().len();
+        // A list can start right under a paragraph's line when it's bulleted or starts at 1,
+        // as CommonMark has it.
+        let interrupts = list_item(line).is_some_and(|(_, n, rest)| n.is_none_or(|n| n == 1) && !rest.trim().is_empty());
+        if list_item(line).is_some() && (para.is_empty() || interrupts) {
+            flush(&mut para, &mut out);
             let mut items: Vec<Item> = Vec::new();
+            // The indents of the items above that are still open, outermost first: an item's
+            // depth is how many of them it sits inside, whatever the indent unit is.
+            let mut open: Vec<usize> = Vec::new();
             while i < lines.len() {
                 let l = lines[i];
-                if let Some((indent, number, rest)) = list_item(l) {
-                    let (task, text) = match rest.get(..4) {
-                        Some("[ ] ") => (Some(false), &rest[4..]),
-                        Some("[x] " | "[X] ") => (Some(true), &rest[4..]),
-                        Some("[/] ") => (Some(false), &rest[4..]),
-                        _ => (None, rest),
+                if let Some((_, number, rest)) = list_item(l) {
+                    let indent = indent_width(l);
+                    while open.last().is_some_and(|&o| o >= indent) {
+                        open.pop();
+                    }
+                    let depth = open.len();
+                    open.push(indent);
+                    let b = rest.as_bytes();
+                    let boxed = b.len() >= 3 && b[0] == b'[' && b[2] == b']' && (b.len() == 3 || b[3] == b' ') && b[1].is_ascii();
+                    let mark = if boxed { Some(b[1] as char) } else { None };
+                    let (task, sign) = match mark {
+                        Some(' ' | '/') => (Some(false), None),
+                        Some('x' | 'X') => (Some(true), None),
+                        Some(c) => (None, Sign::from_mark(c)),
+                        None => (None, None),
                     };
-                    let doing = rest.starts_with("[/] ");
-                    items.push(Item { depth: indent.saturating_sub(base) / 2, number, task, doing, text: text.trim().to_string() });
-                } else if !l.trim().is_empty() && l.starts_with([' ', '\t']) && let Some(last) = items.last_mut() {
-                    // A continuation line of the item above.
-                    last.text.push(' ');
-                    last.text.push_str(l.trim());
+                    let text = if task.is_some() || sign.is_some() { rest.get(4..).unwrap_or("") } else { rest };
+                    let doing = mark == Some('/');
+                    let (text, id) = match block_id(text) {
+                        Some((t, id)) => (t, Some(id.to_string())),
+                        None => (text, None),
+                    };
+                    items.push(Item { depth, number, task, doing, sign, id, text: text.trim().to_string() });
+                } else if !l.trim().is_empty()
+                    && l.starts_with([' ', '\t'])
+                    && let Some(last) = items.last_mut()
+                {
+                    // A continuation line of the item above; Logseq's property lines are left out.
+                    if !is_property(l) {
+                        last.text.push(' ');
+                        last.text.push_str(l.trim());
+                    }
                 } else {
                     break;
                 }
@@ -350,6 +462,21 @@ mod tests {
         assert_eq!(b[4], Block::Code { lang: "rust".into(), text: "fn x() {}".into() });
         assert_eq!(b[5], Block::Table { head: vec!["A".into(), "B".into()], rows: vec![vec!["1".into(), "2".into()]] });
         assert_eq!(b[6], Block::Rule);
+    }
+
+    #[test]
+    fn journal_lists() {
+        // Tabs nest like spaces; a list can start right under a paragraph's line.
+        let b = parse("Today:\n- [ ] call ^k3x9qa\n\t- [>] fees\n\t\t- [o] lunch\n    - [-] gym\n  collapsed:: true\n- [n] idea\n");
+        assert_eq!(b[0], Block::Para(vec![("Today:".into(), false)]));
+        let Block::List(items) = &b[1] else { panic!("{b:?}") };
+        assert_eq!(items.iter().map(|i| (i.depth, i.task, i.sign, i.text.as_str())).collect::<Vec<_>>(), [(0, Some(false), None, "call"), (1, None, Some(Sign::Migrated), "fees"), (2, None, Some(Sign::Event), "lunch"), (1, None, Some(Sign::Cancelled), "gym"), (0, None, Some(Sign::Note), "idea")]);
+        assert_eq!(items[0].id.as_deref(), Some("k3x9qa"));
+        // Not block IDs: a caret inside a word, or nothing after it.
+        assert_eq!(block_id("x^2"), None);
+        assert_eq!(block_id("see ^"), None);
+        // A numbered list starting past 1 doesn't break into a paragraph.
+        assert_eq!(parse("Count:\n3. three").len(), 1);
     }
 
     #[test]

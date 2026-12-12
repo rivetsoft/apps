@@ -33,7 +33,7 @@ To build it from source:
 cargo build -p rivet-reader
 utilities/rivet-dev pdfium                 # PDFium where target/debug/rivet-reader finds it
 target/debug/rivet-reader Guide.pdf
-target/debug/rivet-reader --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install reader                  # into ~/.local/bin and the app launcher
 ```
 
 ## What it does

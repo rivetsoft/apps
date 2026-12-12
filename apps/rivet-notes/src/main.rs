@@ -4,11 +4,13 @@ mod attach;
 mod blocks;
 mod cloud;
 mod conflicts;
+mod folds;
 mod gui;
 mod layout;
 mod links;
 mod live;
 mod mcp;
+mod outline;
 mod props;
 mod render;
 mod settings;
@@ -24,6 +26,9 @@ use std::process::ExitCode;
 
 /// The note to open at the start (`--note`), a path inside the vault.
 pub static START_NOTE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// A note file (or file address) given on the command line, and the heading or bullet after
+/// its `#`.
+pub static START_FILE: std::sync::OnceLock<(PathBuf, Option<String>)> = std::sync::OnceLock::new();
 
 const HELP: &str = "Rivet Notes: Markdown notes in plain folders, with links, tags and todos
 
@@ -31,6 +36,8 @@ Usage:
   rivet-notes [FOLDER]        Open the window (on FOLDER as the vault, or the last one)
   rivet-notes [FOLDER] --note PATH
                               …on that note (PATH from the top of the vault)
+  rivet-notes NOTE.md[#^ID]   Open a note in its vault, on a bullet (or #Heading);
+                              a file:// address works too
   rivet-notes new [--vault FOLDER] [TITLE]
                               Make a note and open it
   rivet-notes tags [FOLDER]   List the tags in a vault, with how many notes have each
@@ -203,6 +210,17 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         _ => {}
+    }
+    // A note (or a file address for one, maybe naming a bullet): its vault, then the note.
+    if let Some(first) = args.first().cloned() {
+        let (p, section) = gui::parse_target(&first);
+        let p = home_path(&p.to_string_lossy());
+        if p.is_file() {
+            let p = std::fs::canonicalize(&p).unwrap_or(p);
+            let vault = settings::Settings::load().vaults.into_iter().filter_map(|v| std::fs::canonicalize(&v).ok()).filter(|v| p.starts_with(v)).max_by_key(|v| v.as_os_str().len());
+            args[0] = vault.or_else(|| p.parent().map(|d| d.to_path_buf())).unwrap_or_default().to_string_lossy().into_owned();
+            let _ = START_FILE.set((p, section));
+        }
     }
     let mut open = args.first().map(|a| home_path(a)).or_else(|| vault_arg.as_deref().map(home_path));
     if screenshot.is_some() {

@@ -126,7 +126,7 @@ version you had.
 
 ```sh
 cargo build --release -p rivet-manager
-./target/release/rivet-manager --install-desktop-entry   # add it to the launcher
+utilities/rivet-dev install manager                      # into ~/.local/bin and the app launcher
 ./target/release/rivet-manager
 ```
 

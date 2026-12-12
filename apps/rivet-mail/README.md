@@ -4,8 +4,8 @@
 **Your unread mail, now available offline.** Google, Microsoft and IMAP accounts as conversations, kept on this computer so they read with no connection. Pictures from the internet wait until you ask, trackers are dropped, and newsletters get a view of their own.
 <!-- /copy:lead -->
 
-**Early alpha**, held back from release: build it from source. Not there yet: saving drafts, rich
-text in the composer, accepting invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.
+**Early alpha**, held back from release: build it from source. Not there yet: accepting
+invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the plan.
 
 ![Rivet Mail with a conversation open](../../docs/screenshots/rivet-mail-wide.png)
 
@@ -45,7 +45,7 @@ rivet-mail sync                             # bring every account's new mail dow
 rivet-mail mcp                              # tools for AI assistants, no window
 rivet-mail --search lunch                   # the window, searching
 rivet-mail --open ACCOUNT INBOX 42          # the window on one message's conversation
-rivet-mail --install-desktop-entry          # into the app launcher, and the app for email links
+utilities/rivet-dev install mail            # into ~/.local/bin and the app launcher, and the app for email links
 ```
 
 `rivet-mail mcp` is a tool server for AI assistants (MCP, over standard input and output): the

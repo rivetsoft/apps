@@ -4,8 +4,8 @@
 **Finally use the bookmarks you saved.** Your bookmarks in groups, and a start page made from them for your browser's home page, in your desktop's colors, with a search box over your links. Imports the bookmarks file any browser exports.
 <!-- /copy:lead -->
 
-**Early alpha**, held back from release: build it from source. Not there yet: syncing between
-computers and a browser extension.
+**Early alpha**, held back from release: build it from source. Not there yet: a browser
+extension.
 
 ![Rivet Bookmarks with its groups of links](../../docs/screenshots/rivet-bookmarks-wide.png)
 
@@ -21,7 +21,7 @@ computers and a browser extension.
   follows your desktop's colors and style (Modern or Retro) and Rivet Shell's wallpaper, and
   loads nothing from other sites: icons come from Rivet Bookmarks. Typing filters your links;
   Enter searches the web (DuckDuckGo unless you choose another).
-- **Your browser's home page.** Preferences, Browser home page, sets it for Firefox, LibreWolf,
+- **Your browser's home page.** Preferences, Browsers, sets it (Use as Home Page beside each browser) for Firefox, LibreWolf,
   Waterfox, Floorp and Zen, and for Chromium, Chrome, Brave, Vivaldi and Edge. What they had
   before is kept and put back when you turn it off. Chromium's family needs the browser closed
   to change it, and every browser needs closing to turn it off. Any other browser: set its home
@@ -30,6 +30,9 @@ computers and a browser extension.
 - **On Rivet Shell's panel.** Turn on the Bookmarks plugin in Rivet Shell's Settings, Plugins: a
   panel item whose menu has your groups, each opening to its links, and every link in the
   launcher under `@bookmarks`. Rivet Shell is optional; everything else works without it.
+- **Sync with Burrow Bubble.** Preferences, Burrow Bubble pairs this computer with your own
+  Burrow Bubble server. Turn on Sync bookmarks and they stay the same on every paired computer
+  and in the server's web app. Sync is off until you turn it on.
 
 ```sh
 cargo run -p rivet-bookmarks                  # the window
@@ -42,8 +45,10 @@ rivet-bookmarks import bookmarks.html         # from a browser's exported bookma
 rivet-bookmarks export bookmarks.html         # for a browser to import
 rivet-bookmarks open docs                     # open the first bookmark matching "docs"
 rivet-bookmarks mcp                           # tools for AI assistants, no window
-rivet-bookmarks --install-desktop-entry       # into the app launcher
+utilities/rivet-dev install bookmarks         # into ~/.local/bin and the app launcher
 ```
+
+The start page's service needs that installed copy: a build run from `target/` doesn't add it.
 
 `rivet-bookmarks mcp` is a tool server for AI assistants (MCP, over standard input and output):
 list the groups, list a group's links, and add a link. It opens no window, so it works with no

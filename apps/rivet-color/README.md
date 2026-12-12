@@ -76,6 +76,6 @@ and prints it.
 
 ```sh
 cargo build -p rivet-color
-target/debug/rivet-color --install-desktop-entry
+utilities/rivet-dev install color               # into ~/.local/bin and the app launcher
 target/debug/rivet-color --screenshot out.png   # RIVET_COLOR_SCENE=empty|desktop|copied|delete|loupe, RIVET_COLOR_THEME=light|dark, RIVET_COLOR_PREFS=appearance|keyboard|about
 ```

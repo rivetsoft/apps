@@ -56,8 +56,20 @@ pub fn replacement(text: &str, range: Range<usize>, q: &Query, with: &str) -> St
 /// Replace every match; the new text and how many were replaced.
 pub fn replace_all(text: &str, q: &Query, with: &str) -> Result<(String, usize), String> {
     let Some(re) = q.compile()? else { return Ok((text.to_string(), 0)) };
-    let n = re.find_iter(text).filter(|m| !m.is_empty()).count();
-    let out = if q.regex { re.replace_all(text, with).into_owned() } else { re.replace_all(text, regex::NoExpand(with)).into_owned() };
+    // Only the matches that were counted and shown: never the empty ones (`x*`, `\s*`).
+    let (mut out, mut last, mut n) = (String::with_capacity(text.len()), 0usize, 0usize);
+    for c in re.captures_iter(text) {
+        let Some(m) = c.get(0).filter(|m| !m.is_empty()) else { continue };
+        out.push_str(&text[last..m.start()]);
+        if q.regex {
+            c.expand(with, &mut out);
+        } else {
+            out.push_str(with);
+        }
+        last = m.end();
+        n += 1;
+    }
+    out.push_str(&text[last..]);
     Ok((out, n))
 }
 
@@ -236,6 +248,17 @@ mod tests {
         assert_eq!(replace_all("a.b", &q(".", false, false, false), "$0").unwrap().0, "a$0b");
         assert_eq!(replacement("ab12", 2..4, &q(r"(\d)(\d)", false, false, true), "$2$1"), "21");
         assert_eq!(char_ranges("ää x ä", &[2..4, 7..9]), vec![(1, 2), (5, 6)]);
+    }
+
+    #[test]
+    fn replace_all_skips_empty_matches() {
+        let t = "axxb a\nxc";
+        let x = q("x*", false, false, true);
+        assert_eq!(find(t, &x).unwrap().len(), 2);
+        assert_eq!(replace_all(t, &x, "Y").unwrap(), ("aYb a\nYc".to_string(), 2));
+        assert_eq!(replace_all("a  b c", &q(r"\s*", false, false, true), "_").unwrap(), ("a_b_c".to_string(), 2));
+        assert_eq!(replace_all("ab", &q("x?", false, false, true), "Y").unwrap(), ("ab".to_string(), 0));
+        assert_eq!(replace_all("k=12;", &q(r"(\w)=(\d*)", false, false, true), "$2=$1").unwrap(), ("12=k;".to_string(), 1));
     }
 
     #[test]

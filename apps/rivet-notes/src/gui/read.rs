@@ -247,6 +247,10 @@ impl Pen<'_> {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(24.0, h), Sense::hover());
                         let c = Pos2::new(r.left() + 8.0, r.center().y + 2.0);
                         match (it.task, it.number) {
+                            (None, _) if it.sign.is_some() => {
+                                let sign = it.sign.unwrap_or(rivet_md::Sign::Note);
+                                super::live_edit::sign_mark(ui.painter(), Rect::from_center_size(c, Vec2::splat(13.0)), sign, self.accent, self.weak);
+                            }
                             (Some(done), _) => {
                                 let b = Rect::from_center_size(c, Vec2::splat(13.0));
                                 if done {
@@ -283,12 +287,13 @@ impl Pen<'_> {
                             }
                             None => it.text.clone(),
                         };
-                        let done = it.task == Some(true);
+                        let done = it.task == Some(true) || it.sign == Some(rivet_md::Sign::Cancelled);
+                        let faint = matches!(it.sign, Some(rivet_md::Sign::Migrated | rivet_md::Sign::Scheduled));
                         let pills_w = sup.as_ref().map(|t| if t.due.is_some() { 120.0 } else { 0.0 } + if t.priority != crate::tasks::Priority::None { 24.0 } else { 0.0 }).unwrap_or(0.0);
                         let r = ui.vertical(|ui| {
                             ui.set_max_width((ui.available_width() - pills_w).max(80.0));
                             let fg = self.fg;
-                            if done {
+                            if done || faint {
                                 self.fg = self.weak;
                             }
                             let text = if done { format!("~~{words}~~") } else { words.clone() };

@@ -17,6 +17,12 @@ A vault is any folder of `.md` files, so there's nothing to import and nothing l
 
 ## Features
 
+- **Journal blocks: long form and short form in one note.** Most editors make you pick a page
+  or an outliner. Here a note can be a paragraph, a few bullets, back to prose, then another
+  block. Bullets fold, move and indent with the outliner's keys, carry bullet-journal
+  signifiers (`- [>]` migrated, `- [o]` event…) and take a link of their own
+  (`[[Note#^id]]`), all in plain Markdown that Obsidian and GitHub read as a list. Folds stay
+  out of the file.
 - **Live mode**: write Markdown, see it rendered on every line but the one you're on. Or
   **Source** mode for the Markdown as written, colored. Ctrl+Space shows the whole note rendered.
 - **Properties** from the frontmatter, typed (text, number, checkbox, date, list, tags, link).
@@ -41,6 +47,14 @@ A vault is any folder of `.md` files, so there's nothing to import and nothing l
   <tr>
     <td><img src="../../docs/screenshots/notes-reading-wide.png" alt="The reading view"></td>
     <td><img src="../../docs/screenshots/notes-source-wide.png" alt="Source mode, in the light theme"></td>
+  </tr>
+  <tr>
+    <td><img src="../../docs/screenshots/notes-journal-wide.png" alt="A daily note with prose and journal blocks, with signifiers"></td>
+    <td><img src="../../docs/screenshots/notes-journal-folded-wide.png" alt="The same note with two bullets folded, in the light theme"></td>
+  </tr>
+  <tr>
+    <td><img src="../../docs/screenshots/notes-journal-link-wide.png" alt="A link to a bullet landing on it, lit up"></td>
+    <td><img src="../../docs/screenshots/notes-journal-source-wide.png" alt="The same note as plain Markdown, in Source mode"></td>
   </tr>
   <tr>
     <td><img src="../../docs/screenshots/notes-slash-wide.png" alt="The slash menu"></td>
@@ -73,7 +87,7 @@ cargo build --release -p rivet-notes
 ./target/release/rivet-notes [VAULT]               # the window
 ./target/release/rivet-notes tags [VAULT]          # list a vault's tags
 ./target/release/rivet-notes mcp                   # tools for AI assistants, no window
-./target/release/rivet-notes --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install notes                      # into ~/.local/bin and the app launcher
 ```
 
 `rivet-notes mcp` is a tool server for AI assistants (MCP, over standard input and output): list
