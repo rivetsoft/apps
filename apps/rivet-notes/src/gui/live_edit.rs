@@ -428,7 +428,7 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
     };
     match s.hide {
         Hide::Tiny => {
-            size = 1.0;
+            size = 0.01;
             color = Color32::TRANSPARENT;
         }
         Hide::Clear => color = Color32::TRANSPARENT,

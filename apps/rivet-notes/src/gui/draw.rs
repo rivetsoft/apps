@@ -2693,6 +2693,21 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_link_target_leaves_no_gap() {
+        use super::super::live_edit::Hit;
+        let mut e = Editor::new("alias-gap", "Finish [[Day#^k3x9qa|the fix]] today.\n");
+        let day = e.app.doc.as_ref().unwrap().path.with_file_name("Day.md");
+        std::fs::write(&day, "- the fix ^k3x9qa\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let link = e.app.doc.as_ref().unwrap().live_boxes.iter().find(|(_, h)| matches!(h, Hit::Link(..))).map(|(r, _)| *r).expect("no link");
+        // The hidden `[[Day#^k3x9qa|` and `]]` take (next to) no room around the words.
+        let alias_w = e.ctx.fonts_mut(|f| f.layout_no_wrap("the fix".into(), egui::FontId::proportional(15.0 * rivet_look::fonts::scale()), egui::Color32::WHITE).size().x);
+        assert!(link.width() < alias_w + 2.0, "link {} wide, words {alias_w}", link.width());
+    }
+
+    #[test]
     fn any_block_gets_a_link() {
         let text = "# Goals\n\nShip it soon,\nthen rest.\n\n```\ncode\n```\n";
         let mut e = Editor::new("block-link", text);
