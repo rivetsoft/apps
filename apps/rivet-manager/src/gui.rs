@@ -434,7 +434,8 @@ impl ManagerApp {
         }
         let ctx = self.ctx.clone();
         let id = row.entry.id.clone();
-        let p = install::start(&row.entry, rel, move || ctx.request_repaint());
+        let saw = row.installed.as_ref().and_then(|i| i.version.as_ref());
+        let p = install::start(&row.entry, rel, saw, move || ctx.request_repaint());
         self.notes.remove(&id);
         self.jobs.insert(id, p);
     }
@@ -1283,7 +1284,8 @@ impl ManagerApp {
                     && !self.jobs.contains_key(&id)
                 {
                     let ctx = self.ctx.clone();
-                    let p = install::start(&r.entry, rel, move || ctx.request_repaint());
+                    let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
+                    let p = install::start(&r.entry, rel, saw, move || ctx.request_repaint());
                     self.notes.remove(&id);
                     self.jobs.insert(id, p);
                 }
