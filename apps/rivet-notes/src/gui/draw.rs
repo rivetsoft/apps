@@ -744,9 +744,11 @@ impl NotesApp {
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
                 let raw = super::live_edit::shift_raw(&live_before, buf.as_str(), live_raw);
-                let mut job = super::live_edit::job(buf.as_str(), raw, live_held, &live_look, &colors);
-                job.wrap.max_width = wrap;
-                return ui.fonts_mut(|f| f.layout_job(job));
+                return ui.fonts_mut(|f| {
+                    let mut job = super::live_edit::job(f, buf.as_str(), raw, live_held, &live_look, &colors);
+                    job.wrap.max_width = wrap;
+                    f.layout_job(job)
+                });
             }
             let mut job = highlight::layout(buf.as_str(), "note.md", &colors, font.clone());
             mono_code(&mut job, buf.as_str(), &mono);
@@ -2258,6 +2260,47 @@ mod tests {
         e.select(14, 14);
         key(&mut e, egui::Key::ArrowDown, egui::Modifiers::COMMAND);
         assert!(e.app.folds.folded_keys(&path).is_empty());
+    }
+
+    #[test]
+    fn shift_ctrl_arrows_move_a_bullet_with_whats_under_it() {
+        let shift_cmd = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
+        let text = "Prose.\n\n- call\n\t- find the number\n\t- ask about fees\n- lunch\n- walk\n";
+        let mut e = Editor::new("move", text);
+        e.app.s.live_mode = true;
+        e.select(12, 12);
+        key(&mut e, egui::Key::ArrowUp, egui::Modifiers::COMMAND);
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Down past its sibling, folded children and all; the caret stays in its words.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        let moved = "Prose.\n\n- lunch\n- call\n\t- find the number\n\t- ask about fees\n- walk\n";
+        assert_eq!(e.text(), moved);
+        assert_eq!(caret(&e), moved.find("call").unwrap() + 2);
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        e.time += 2.0;
+        e.settle();
+        // Never out of its level or out of the block.
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(
+            e.text(),
+            "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n"
+        );
+        e.time += 2.0;
+        e.settle();
+        // One undo step per move.
+        e.pass(vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+        e.settle();
+        assert_eq!(e.text(), moved);
+        // Up again, and in prose the keys are the text's own.
+        key(&mut e, egui::Key::ArrowUp, shift_cmd);
+        assert_eq!(e.text(), text);
+        e.select(2, 2);
+        key(&mut e, egui::Key::ArrowDown, shift_cmd);
+        assert_eq!(e.text(), text);
     }
 
     /// The fold arrow of the bullet on `line`, after the pointer comes to its line.

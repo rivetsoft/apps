@@ -46,6 +46,26 @@ pub struct St {
     pub fence_top: bool,
     /// The line is a picture shown in place: the room it takes (points), else 0.
     pub image_h: u16,
+    /// Room a list line takes before this byte (its first byte of a section).
+    pub pad: Pad,
+}
+
+/// Room laid out before a byte of a bullet's line, so a bullet's mark and words sit in the
+/// same columns as the reading view's, whatever the indent is written with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pad {
+    #[default]
+    None,
+    /// Before the list mark of a line being edited: the indent for this depth.
+    Lead(u8),
+    /// Before a bullet's mark (`-`): the indent, with the dot in its column.
+    Dot(u8),
+    /// Before a check box or signifier (`[ ]`): the indent, with the box in the dot's column.
+    Box(u8),
+    /// Before a bullet's words, after its dot.
+    DotText,
+    /// Before a bullet's words, after its box.
+    BoxText,
 }
 
 /// Something drawn over the text; positions are character indices.
@@ -189,6 +209,20 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
             continue;
         }
         let editing = touches(&r);
+        // A bullet's indent, written as tabs or spaces, is laid out by depth instead.
+        let bullet = bullets.iter().find(|b| b.line == i && b.marker.len() == 1);
+        if let Some(b) = bullet {
+            for s in &mut st[r.start..r.start + indent] {
+                s.hide = Hide::Tiny;
+            }
+            if editing {
+                let depth = b.depth.min(u8::MAX as usize) as u8;
+                st[r.start + indent].pad = if b.mark.is_some() { Pad::Lead(depth) } else { Pad::Dot(depth) };
+                if b.mark.is_none() && r.start + b.text_at < r.start + body.len() {
+                    st[r.start + b.text_at].pad = Pad::DotText;
+                }
+            }
+        }
         // The line being edited: plain Markdown, at the size it had (nothing re-renders while
         // typing on it).
         if editing {
@@ -262,6 +296,19 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
             let after = &t[2..];
             let task = after.len() >= 3 && after.starts_with('[') && matches!(after.as_bytes()[1], b' ' | b'x' | b'X' | b'/') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ');
             let sign = (after.len() >= 3 && after.starts_with('[') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ')).then(|| rivet_md::Sign::from_mark(after.as_bytes()[1] as char)).flatten();
+            let depth = bullet.map(|b| b.depth.min(u8::MAX as usize) as u8).unwrap_or(0);
+            let words = |st: &mut [St], from: usize, pad: Pad| {
+                if from < r.start + body.len() {
+                    st[from].pad = pad;
+                }
+            };
+            if (sign.is_some() || task) && !editing {
+                st[at + 2].pad = Pad::Box(depth);
+                words(&mut st, at + 6, Pad::BoxText);
+            } else if !editing {
+                st[at].pad = Pad::Dot(depth);
+                words(&mut st, at + 2, Pad::DotText);
+            }
             if let Some(sign) = sign {
                 mark(&mut st, at..at + 2, Hide::Tiny);
                 mark(&mut st, at + 2..at + 5, Hide::Clear);
@@ -593,6 +640,22 @@ mod tests {
         assert!(l.decos.iter().any(|d| matches!(d, Deco::Todo { priority: crate::tasks::Priority::High, due: Some(_), .. })));
         // Without the module (no todo tags) nothing folds.
         assert!(analyze(t, None, None).decos.iter().all(|d| !matches!(d, Deco::Todo { .. })));
+    }
+
+    #[test]
+    fn bullets_are_laid_out_by_depth_not_by_their_indent() {
+        let t = "- a\n\t- b\n  - c\n- [ ] d\n";
+        let pads = |raw| {
+            let l = analyze(t, raw, None);
+            l.st.iter().enumerate().filter(|(_, s)| s.pad != Pad::None).map(|(i, s)| (i, s.pad)).collect::<Vec<_>>()
+        };
+        // Tab and two spaces nest the same; the indent itself takes no room.
+        assert_eq!(pads(None), vec![(0, Pad::Dot(0)), (2, Pad::DotText), (5, Pad::Dot(1)), (7, Pad::DotText), (11, Pad::Dot(1)), (13, Pad::DotText), (17, Pad::Box(0)), (21, Pad::BoxText)]);
+        assert_eq!(analyze(t, None, None).st[4].hide, Hide::Tiny);
+        // The line being edited keeps its columns, so nothing moves when the caret comes to it.
+        let editing = pads(Some((6, 6)));
+        assert!(editing.contains(&(5, Pad::Dot(1))) && editing.contains(&(7, Pad::DotText)));
+        assert_eq!(analyze(t, Some((6, 6)), None).st[4].hide, Hide::Tiny);
     }
 
     #[test]
