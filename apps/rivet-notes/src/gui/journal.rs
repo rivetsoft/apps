@@ -54,8 +54,9 @@ pub(super) fn unfold_to(folds: &mut Folds, path: &Path, body: &str, line: usize)
 }
 
 /// Tab, Shift+Tab, Alt+Up/Down (or Shift+Ctrl+Up/Down on a bullet), Ctrl+Up/Down, Enter and Backspace on a journal bullet, before the text
-/// sees them. Returns whether the text changed.
-pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: &mut Folds, path: &Path, live: bool) -> bool {
+/// sees them. Returns whether the text changed. `zoom` is the line of the bullet the note is
+/// zoomed into: its words are the title, so nothing moves it or takes it out of its place.
+pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: &mut Folds, path: &Path, live: bool, zoom: Option<usize>) -> bool {
     let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return false };
     let Some(r) = state.cursor.char_range() else { return false };
     let sel = (byte_of(body, r.secondary.index.0), byte_of(body, r.primary.index.0));
@@ -73,6 +74,28 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
         })
     };
     let keys_all = outline::keys(body, &all);
+    // On the title of a zoom: Enter starts the first bullet under it, and the keys that would
+    // move it, or join it to the line above, do nothing.
+    if let Some(z) = zoom.and_then(|z| all.iter().find(|x| x.line == z)) {
+        let on_title = first == z.line;
+        let top_child = |x: &outline::Bullet| x.depth == z.depth + 1;
+        let swallow = (on_title && (take(Key::Tab, false, true, false) || take(Key::Tab, false, false, false) || take(Key::ArrowUp, true, false, false) || take(Key::ArrowDown, true, false, false) || take(Key::ArrowUp, false, true, true) || take(Key::ArrowDown, false, true, true)))
+            || (on_title && lo == hi && lo <= line_start(body, z.line) + z.text_at && take(Key::Backspace, false, false, false))
+            || (on_bullet && top_child(&b) && take(Key::Tab, false, true, false))
+            || (on_bullet && top_child(&b) && lo == hi && lo == line_start(body, b.line) + b.text_at && take(Key::Backspace, false, false, false))
+            || (on_bullet && top_child(&b) && lo == hi && body.split('\n').nth(b.line).is_some_and(|l| l.get(b.text_at..).is_none_or(|w| w.trim().is_empty())) && take(Key::Enter, false, false, false));
+        if swallow {
+            return false;
+        }
+        if on_title && lo == hi && take(Key::Enter, false, false, false) {
+            let Some(e) = outline::enter_child(body, lo) else { return false };
+            *body = e.text;
+            let c = char_of(body, e.sel.0);
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(c))));
+            state.store(ctx, id);
+            return true;
+        }
+    }
     let folded_here = all.iter().position(|x| x.line == b.line).is_some_and(|i| live && b.children && folds.folded(path, &keys_all[i], b.collapsed));
     let edit = if any_bullet && take(Key::Tab, false, true, false) {
         Some(outline::outdent(body, sel))
@@ -134,11 +157,24 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
 
 /// A caret that went into folded bullets comes out: to the end of the folded bullet when it
 /// came from below, else to the line after what's folded.
-pub(super) fn keep_caret_out(ctx: &egui::Context, id: egui::Id, body: &str, folds: &std::collections::BTreeMap<String, bool>, before: Option<usize>) {
+pub(super) fn keep_caret_out(ctx: &egui::Context, id: egui::Id, body: &str, folds: &std::collections::BTreeMap<String, bool>, before: Option<usize>, zoom: Option<usize>) {
     let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return };
     let Some(r) = state.cursor.char_range() else { return };
     let caret = byte_of(body, r.primary.index.0);
     let all = outline::bullets(body);
+    // Zoomed in: the caret and the selection stay between the title's words and the end of
+    // what's under it.
+    if let Some(z) = zoom.and_then(|z| all.iter().find(|b| b.line == z)) {
+        let ends: Vec<usize> = body.match_indices('\n').map(|(i, _)| i).chain(std::iter::once(body.len())).collect();
+        let words = line_start(body, z.line) + z.text_at.min(ends[z.line] - line_start(body, z.line));
+        let (lo, hi) = (char_of(body, words), char_of(body, ends[z.end.min(ends.len() - 1)]));
+        let (a, b) = (r.secondary.index.0.clamp(lo, hi), r.primary.index.0.clamp(lo, hi));
+        if (a, b) != (r.secondary.index.0, r.primary.index.0) {
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+            state.store(ctx, id);
+            return;
+        }
+    }
     let keys = outline::keys(body, &all);
     let hidden = outline::hidden_lines(&all, &keys, &|k, c| fold_of(folds, k, c));
     let line = line_at(body, caret);
@@ -259,6 +295,12 @@ impl super::NotesApp {
         let Some(d) = self.doc.as_mut() else { return };
         match outline::find(&d.body, section) {
             Some(line) => {
+                // Outside the bullet zoomed into: the whole note shows again.
+                if let Some(z) = d.zoom.as_deref().and_then(|k| super::zoom::line_of(&d.body, k)).and_then(|z| outline::at_line(&outline::bullets(&d.body), z).cloned())
+                    && (line < z.line || line > z.end)
+                {
+                    d.zoom = None;
+                }
                 unfold_to(&mut self.folds, &d.path, &d.body, line);
                 d.flash = Some((line, -1.0));
                 d.scroll_to = Some(line);

@@ -465,7 +465,12 @@ impl NotesApp {
                 *folded.entry(crate::outline::words(lines[b.line], b).to_string()).or_default() += 1;
             }
         }
-        let body = lines.iter().enumerate().filter(|(n, _)| !hidden.get(*n).copied().unwrap_or(false)).map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
+        // Zoomed into a bullet: its words are the title, and what's under it the page.
+        let zoomed = d.zoom.as_deref().filter(|_| self.s.live_mode).and_then(|k| super::zoom::line_of(&d.body, k)).and_then(|z| all.iter().find(|b| b.line == z));
+        let shown = |n: usize| !hidden.get(n).copied().unwrap_or(false) && zoomed.is_none_or(|z| n > z.line && n <= z.end);
+        let cut = zoomed.and_then(|z| all.iter().find(|c| c.line > z.line && c.line <= z.end && c.depth == z.depth + 1)).map(|c| c.ws.clone()).unwrap_or_default();
+        let body = lines.iter().enumerate().filter(|(n, _)| shown(*n)).map(|(_, l)| l.strip_prefix(cut.as_str()).unwrap_or(l)).collect::<Vec<_>>().join("\n");
+        let zoom_title = zoomed.map(|z| crate::outline::words(lines[z.line], z).to_string());
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&self.choice());
         let code_bg = palette::mix(v.extreme_bg_color, v.text_color(), 0.06);
@@ -486,8 +491,8 @@ impl NotesApp {
             folded,
         };
         let blocks = render::parse(&body);
-        let title = fm.as_ref().and_then(|f| f.get("title")).map(|x| x.as_text()).filter(|t| !t.is_empty()).unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
-        let tags: Vec<String> = fm.as_ref().map(|f| f.tags()).unwrap_or_default();
+        let title = zoom_title.clone().unwrap_or_else(|| fm.as_ref().and_then(|f| f.get("title")).map(|x| x.as_text()).filter(|t| !t.is_empty()).unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
+        let tags: Vec<String> = if zoom_title.is_some() { Vec::new() } else { fm.as_ref().map(|f| f.tags()).unwrap_or_default() };
         // Skip a first heading that only repeats the title.
         let blocks: &[Block] = match blocks.first() {
             Some(Block::Heading(1, t)) if *t == title => &blocks[1..],

@@ -446,6 +446,37 @@ pub fn enter(body: &str, caret: usize, folded: bool) -> Option<Edit> {
     }
 }
 
+/// Enter on the words of the bullet a note is zoomed into (its title there): what follows the
+/// caret becomes the first bullet under it, as the ones already there are written.
+pub fn enter_child(body: &str, caret: usize) -> Option<Edit> {
+    let all = bullets(body);
+    let starts = line_starts(body);
+    let n = line_of(&starts, caret);
+    let b = at_line(&all, n)?;
+    let line = lines(body)[n].trim_end_matches('\r');
+    let at = caret - starts[n];
+    if at < b.text_at.min(line.len()) || at > line.len() {
+        return None;
+    }
+    let child = all.iter().find(|c| c.line > b.line && c.line <= b.end && c.depth == b.depth + 1);
+    let (ws, marker) = match child {
+        Some(c) => (c.ws.clone(), if c.marker.ends_with(['.', ')']) { format!("1{}", &c.marker[c.marker.len() - 1..]) } else { c.marker.clone() }),
+        None if b.ws.contains('\t') || all.iter().any(|x| x.ws.starts_with('\t')) => (format!("{}\t", b.ws), "-".to_string()),
+        None => (format!("{}{}", b.ws, " ".repeat(b.marker.len() + 1)), "-".to_string()),
+    };
+    let rest = line[at..].trim_start();
+    let new_line = format!("{ws}{marker} {rest}");
+    let mut text = String::with_capacity(body.len() + new_line.len() + 1);
+    text.push_str(&body[..starts[n] + at]);
+    let keep = text.trim_end_matches(' ').len().max(starts[n] + b.text_at.min(line.len()));
+    text.truncate(keep);
+    text.push('\n');
+    let c = text.len() + ws.len() + marker.len() + 1;
+    text.push_str(&new_line);
+    text.push_str(&body[starts[n] + line.len()..]);
+    Some(Edit { text, sel: (c, c) })
+}
+
 /// Start a journal block at the caret: a bullet on the caret's line when it's empty, else on
 /// a line of its own under it, set apart from the text around it by blank lines. None on a
 /// bullet already.

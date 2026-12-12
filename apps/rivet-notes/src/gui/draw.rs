@@ -576,7 +576,7 @@ impl NotesApp {
         let todo_tags = self.todo_tags();
         let live_on = self.s.live_mode;
         let mut title_commit: Option<String> = None;
-        let mut follow: Option<(String, Option<String>)> = None;
+        let mut follow: Option<(String, Option<String>, bool)> = None;
         let mut bullet_act: Option<BulletAct> = None;
         let daily_on = self.s.daily_notes;
         let show_crumbs = self.s.show_breadcrumbs;
@@ -591,11 +591,99 @@ impl NotesApp {
         // Other notes' links to the open note's bullets, counted beside them.
         let linked = if live_on { self.bullet_links() } else { Default::default() };
         let journal_key = std::mem::take(&mut self.journal_pending);
+        let close_icon = self.icon(&ctx, &["window-close-symbolic"], 12.0);
+        let mut zoom_act: Option<ZoomAct> = None;
         let Some(d) = self.doc.as_mut() else { return };
+        // ---- zoomed into a bullet: where it is, or out of it when it's gone
+        let zoom = d.zoom.as_deref().and_then(|k| super::zoom::line_of(&d.body, k));
+        if d.zoom.is_some() && zoom.is_none() {
+            d.zoom = None;
+            self.note_msg = Some(("That bullet isn't in this note anymore.".into(), true));
+        }
+        let zoom = zoom.filter(|_| live_on);
+        let zoom_before = d.zoom.as_ref().map(|_| d.body.clone());
         // ---- heading: the title, where it is
         let (title, _) = vault::note_title(d.fm.as_ref(), &d.path);
-        // ---- breadcrumbs: where the note is (vault › folders › file), just to read
-        if show_crumbs {
+        // ---- zoomed: the note, the bullets it's inside and this one, each a way back out
+        if let Some(z) = zoom {
+            let lines: Vec<&str> = d.body.split('\n').collect();
+            let all = crate::outline::bullets(&d.body);
+            let words = |line: usize| {
+                let w = crate::outline::at_line(&all, line).map(|b| crate::outline::words(lines[line], b)).unwrap_or("");
+                let w: String = rivet_md::inlines(w)
+                    .into_iter()
+                    .map(|i| match i {
+                        rivet_md::Inline::Text(t, _) | rivet_md::Inline::Link(t, _, _) => t,
+                        rivet_md::Inline::Tag(t) => format!("#{t}"),
+                        rivet_md::Inline::Image { alt, .. } => alt,
+                    })
+                    .collect();
+                if w.chars().count() > 24 {
+                    format!("{}…", w.chars().take(23).collect::<String>().trim_end())
+                } else if w.trim().is_empty() {
+                    "Untitled".to_string()
+                } else {
+                    w
+                }
+            };
+            let ups = crate::outline::ancestors(&all, z);
+            let font = fonts::ui_font(12.5);
+            let row = ui.horizontal(|ui| {
+                ui.set_min_height(20.0);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let part = |ui: &mut egui::Ui, text: &str, strong: bool, tip: &str| {
+                    let rt = egui::RichText::new(text).font(font.clone()).color(if strong { v.text_color() } else { weak });
+                    let r = ui.add(egui::Label::new(rt).sense(if strong { Sense::hover() } else { Sense::click() }).truncate());
+                    if strong {
+                        return false;
+                    }
+                    let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip);
+                    r.clicked()
+                };
+                let sep = |ui: &mut egui::Ui| ui.label(egui::RichText::new("›").font(font.clone()).color(weak.gamma_multiply(0.7)));
+                if part(ui, &title, false, "Zoom out to the whole note") {
+                    zoom_act = Some(ZoomAct::To(None));
+                }
+                // Many bullets up: the first and the last two, with the rest under "…".
+                let shown: Vec<Option<usize>> = if ups.len() > 3 { vec![Some(ups[0]), None, Some(ups[ups.len() - 2]), Some(ups[ups.len() - 1])] } else { ups.iter().map(|u| Some(*u)).collect() };
+                for u in shown {
+                    sep(ui);
+                    match u {
+                        Some(u) => {
+                            if part(ui, &format!("• {}", words(u)), false, "Zoom out to this bullet") {
+                                zoom_act = Some(ZoomAct::To(Some(u)));
+                            }
+                        }
+                        None => {
+                            let r = ui.add(egui::Label::new(egui::RichText::new("…").font(font.clone()).color(weak)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                            egui::Popup::menu(&r).show(|ui| {
+                                for &m in &ups[1..ups.len() - 2] {
+                                    if ui.button(format!("• {}", words(m))).clicked() {
+                                        zoom_act = Some(ZoomAct::To(Some(m)));
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+                sep(ui);
+                part(ui, &format!("• {}", words(z)), true, "");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let b = match &close_icon {
+                        Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(12.0)).tint(weak)),
+                        None => egui::Button::new(egui::RichText::new("×").font(fonts::ui_font(14.0)).color(weak)),
+                    };
+                    if ui.add(b.frame_when_inactive(false).min_size(Vec2::splat(20.0)).corner_radius(r_sm())).role(Role::Button, "Zoom Out").on_hover_text("Zoom out (Esc)").clicked() {
+                        zoom_act = Some(ZoomAct::Out);
+                    }
+                });
+            });
+            row.response.on_hover_text(d.path.display().to_string());
+            let y = ui.cursor().top() + 4.0;
+            let r = ui.max_rect();
+            ui.painter().line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], Stroke::new(1.0, palette::mix(v.extreme_bg_color, v.text_color(), 0.08)));
+            ui.add_space(26.0);
+        } else if show_crumbs {
             let rel = d.path.strip_prefix(&vault).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
             let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
             let font = fonts::ui_font(12.5);
@@ -622,34 +710,37 @@ impl NotesApp {
             ui.add_space(8.0);
         }
         // The title can be edited in place: Enter (or clicking away) keeps it, Esc puts it back.
+        // Zoomed in, the bullet's words are the title, in the text.
         let title_id = egui::Id::unique("note-title");
-        let mut buf = d.title_buf.clone().unwrap_or_else(|| title.clone());
-        let tr = ui.add(
-            egui::TextEdit::singleline(&mut buf)
-                .id(title_id)
-                .frame(egui::Frame::NONE)
-                .margin(egui::Margin::ZERO)
-                .font(egui::FontId::new(25.0 * fonts::scale(), rivet_look::live::editor_bold_family())) // check-app: allow (the note font the person picked; ui_font is the interface font)
-                .text_color(v.strong_text_color())
-                .hint_text("Untitled")
-                .desired_width(f32::INFINITY),
-        );
-        let tr = tr.accessible_name("Note title");
-        let tr = if tr.has_focus() { tr } else { tr.on_hover_text("Click to rename the note") };
-        if tr.changed() {
-            d.title_buf = Some(buf.clone());
-        }
-        if tr.lost_focus() {
-            if ui.input(|i| i.key_pressed(Key::Escape)) {
-                d.title_buf = None;
-            } else if let Some(t) = d.title_buf.take() {
-                title_commit = Some(t);
-                if ui.input(|i| i.key_pressed(Key::Enter)) {
-                    ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+        if zoom.is_none() {
+            let mut buf = d.title_buf.clone().unwrap_or_else(|| title.clone());
+            let tr = ui.add(
+                egui::TextEdit::singleline(&mut buf)
+                    .id(title_id)
+                    .frame(egui::Frame::NONE)
+                    .margin(egui::Margin::ZERO)
+                    .font(egui::FontId::new(25.0 * fonts::scale(), rivet_look::live::editor_bold_family())) // check-app: allow (the note font the person picked; ui_font is the interface font)
+                    .text_color(v.strong_text_color())
+                    .hint_text("Untitled")
+                    .desired_width(f32::INFINITY),
+            );
+            let tr = tr.accessible_name("Note title");
+            let tr = if tr.has_focus() { tr } else { tr.on_hover_text("Click to rename the note") };
+            if tr.changed() {
+                d.title_buf = Some(buf.clone());
+            }
+            if tr.lost_focus() {
+                if ui.input(|i| i.key_pressed(Key::Escape)) {
+                    d.title_buf = None;
+                } else if let Some(t) = d.title_buf.take() {
+                    title_commit = Some(t);
+                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+                    }
                 }
             }
+            ui.add_space(18.0);
         }
-        ui.add_space(18.0);
         // ---- in Rivet memories, a note no Rivet reads, or one too long for its Rivet to add to
         if memories {
             use rivet_team::memory::{FILE_MAX, Memories, Unfit};
@@ -666,7 +757,7 @@ impl NotesApp {
         }
         let mut changed = false;
         // ---- properties (the frontmatter)
-        if show_props && super::props::block(ui, d, &prop_icons) {
+        if show_props && zoom.is_none() && super::props::block(ui, d, &prop_icons) {
             changed = true;
         }
         // ---- the text, colored like Markdown
@@ -705,8 +796,26 @@ impl NotesApp {
                 crate::slash::typing(&d.body, c).is_some_and(|(at, q)| self.slash_hide != Some(at) && !crate::slash::matches(&q, todos_on).is_empty())
                     || crate::links::typing_link(&d.body, c).is_some_and(|(at, typed)| self.link_hide != Some(at) && !link_suggestions(&self.notes, &d.path, &typed).is_empty())
             });
-            if focused && !suggesting && self.task_pop.is_none() && super::journal::keys(&ctx, body_id, &mut d.body, &mut self.folds, &d.path, live_on) {
+            if focused && !suggesting && self.task_pop.is_none() && super::journal::keys(&ctx, body_id, &mut d.body, &mut self.folds, &d.path, live_on, zoom) {
                 changed = true;
+            }
+            // Zoom: Alt+Right into the caret's bullet, Alt+Left and Esc out a level.
+            let free = !suggesting && self.task_pop.is_none() && !egui::Popup::is_any_open(&ctx) && (focused || ctx.memory(|m| m.focused().is_none()));
+            if live_on && free {
+                let alt = egui::Modifiers::ALT;
+                let (zin, zout, esc) = ctx.input_mut(|i| (focused && i.consume_key(alt, Key::ArrowRight), zoom.is_some() && i.consume_key(alt, Key::ArrowLeft), zoom.is_some() && i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::NONE, Key::Escape))));
+                if zin && let Some(c) = caret {
+                    let line = d.body[..c].matches('\n').count();
+                    let all = crate::outline::bullets(&d.body);
+                    if let Some(b) = all.iter().filter(|b| b.line <= line && b.end >= line).max_by_key(|b| b.line)
+                        && Some(b.line) != zoom
+                    {
+                        zoom_act = Some(ZoomAct::To(Some(b.line)));
+                    }
+                }
+                if zout || esc {
+                    zoom_act = Some(ZoomAct::Out);
+                }
             }
         }
         // Live mode: rendered except on the line being edited.
@@ -740,6 +849,7 @@ impl NotesApp {
             images,
             folds: self.folds.of(&d.path),
             linked,
+            zoom,
         };
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
@@ -928,7 +1038,7 @@ impl NotesApp {
                     (*out.response).clone().accessible_name("Note");
                     // A caret that went into folded bullets comes back out.
                     if live_on && ctx.memory(|m| m.has_focus(body_id)) {
-                        super::journal::keep_caret_out(&ctx, body_id, &d.body, &self.folds.of(&d.path), self.caret_state.map(|c| c.1));
+                        super::journal::keep_caret_out(&ctx, body_id, &d.body, &self.folds.of(&d.path), self.caret_state.map(|c| c.1), zoom);
                     }
                     // A line a link led to: scrolled to, and lit up for a moment.
                     let line_rect = |n: usize| {
@@ -984,7 +1094,8 @@ impl NotesApp {
                                     changed = true;
                                 }
                             }
-                            super::live_edit::Hit::Link(t, s) => follow = Some((t, s)),
+                            super::live_edit::Hit::Link(t, s) => follow = Some((t, s, ctx.input(|i| i.modifiers.command))),
+                            super::live_edit::Hit::Zoom(line) => zoom_act = Some(ZoomAct::To(Some(line))),
                             super::live_edit::Hit::Fold(line) => {
                                 super::journal::set_fold(&mut self.folds, &d.path, &d.body, line, None);
                                 ctx.request_repaint();
@@ -1009,7 +1120,7 @@ impl NotesApp {
                         if let Some(l) = crate::links::link_at(&d.body, byte) {
                             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                             if out.response.response.clicked() {
-                                follow = Some((l.target, l.section));
+                                follow = Some((l.target, l.section, true));
                             }
                         }
                     }
@@ -1262,6 +1373,9 @@ impl NotesApp {
                         });
                         if let Some(b) = &menu_bullet {
                             m.separator();
+                            if m.item("Zoom In", "Alt+Right", Some(b.line) != zoom) {
+                                zoom_act = Some(ZoomAct::To(Some(b.line)));
+                            }
                             if m.item("Copy Bullet Link", "", true) {
                                 bullet_act = Some(BulletAct::Link(b.line, false));
                             }
@@ -1287,6 +1401,13 @@ impl NotesApp {
         if changed {
             d.dirty = true;
             d.edited_at = now;
+        }
+        // A zoomed bullet whose own words changed is kept under its new key.
+        if let (Some(old), Some(k)) = (zoom_before, d.zoom.clone())
+            && old != d.body
+            && let Some((_, new)) = crate::outline::follow_folds(&old, &d.body, std::slice::from_ref(&k)).into_iter().next()
+        {
+            d.zoom = Some(new);
         }
         // The format bar: over a selection while the text has the keyboard, and kept up while
         // the pointer is on it (a click there takes the keyboard from the text first).
@@ -1321,8 +1442,13 @@ impl NotesApp {
         if todos_on {
             self.task_popover(&ctx);
         }
-        if let Some((t, s)) = follow {
-            self.follow_link(&t, s.as_deref());
+        if let Some((t, s, whole)) = follow {
+            self.follow_link(&t, s.as_deref(), whole);
+        }
+        match zoom_act {
+            Some(ZoomAct::To(line)) => self.zoom_to(&ctx, line),
+            Some(ZoomAct::Out) => self.zoom_out(&ctx, false),
+            None => {}
         }
         match bullet_act {
             Some(BulletAct::Start) => {
@@ -1519,6 +1645,14 @@ impl NotesApp {
 
 /// A toolbar icon from the icon theme, or the shared glyph when the theme has none.
 /// Something the text's menu does to a journal bullet, after the menu closes.
+/// A zoom asked for while the note is drawn, done once it's drawn.
+enum ZoomAct {
+    /// Into the bullet on this line, or all the way out.
+    To(Option<usize>),
+    /// Out one level.
+    Out,
+}
+
 enum BulletAct {
     /// Start a journal block at the caret.
     Start,
@@ -2286,10 +2420,7 @@ mod tests {
         // Never out of its level or out of the block.
         key(&mut e, egui::Key::ArrowDown, shift_cmd);
         key(&mut e, egui::Key::ArrowDown, shift_cmd);
-        assert_eq!(
-            e.text(),
-            "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n"
-        );
+        assert_eq!(e.text(), "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n");
         e.time += 2.0;
         e.settle();
         // One undo step per move.
@@ -2304,18 +2435,25 @@ mod tests {
         assert_eq!(e.text(), text);
     }
 
+    /// The dot of the bullet on `line`, which zooms into it.
+    fn bullet_dot(e: &Editor, line: usize) -> Rect {
+        use super::super::live_edit::Hit;
+        e.app.doc.as_ref().unwrap().live_boxes.iter().find(|(_, h)| *h == Hit::Zoom(line)).map(|(r, _)| *r).expect("no bullet dot")
+    }
+
     /// The fold arrow of the bullet on `line`, after the pointer comes to its line.
     fn fold_arrow(e: &mut Editor, line: usize) -> Rect {
         use super::super::live_edit::Hit;
         let boxes = |e: &Editor| -> Vec<Rect> { e.app.doc.as_ref().unwrap().live_boxes.iter().filter(|(_, h)| *h == Hit::Fold(line)).map(|(r, _)| *r).collect() };
-        let bullet = boxes(e).into_iter().max_by(|a, b| a.left().total_cmp(&b.left())).expect("no bullet to fold");
+        let bullet = bullet_dot(e, line);
         e.pass(vec![egui::Event::PointerMoved(bullet.center() + egui::vec2(60.0, 0.0))]);
         e.settle();
         let shown = boxes(e);
-        assert_eq!(shown.len(), 2, "the arrow didn't show: {shown:?}");
-        // Showing it moved nothing.
-        assert_eq!(shown.iter().map(|r| r.left()).fold(f32::MIN, f32::max), bullet.left());
-        shown.into_iter().min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+        assert_eq!(shown.len(), 1, "the arrow didn't show: {shown:?}");
+        // Showing it moved nothing, and it's left of the bullet.
+        assert_eq!(bullet_dot(e, line), bullet);
+        assert!(shown[0].center().x < bullet.center().x);
+        shown[0]
     }
 
     #[test]
@@ -2345,6 +2483,154 @@ mod tests {
                 }
             }
         }
+    }
+
+    const DAY: &str = "Notes first.\n\n- Standup\n\t- Ship the fold fix\n\t\t- Check the gutter\n\t- Pair with Sam\n- Lunch\n\nAfter.\n";
+
+    /// The line of the bullet the open note is zoomed into.
+    fn zoomed(e: &Editor) -> Option<usize> {
+        e.app.zoom_line()
+    }
+
+    #[test]
+    fn clicking_a_bullet_zooms_in_and_esc_comes_back_out() {
+        let mut e = Editor::new("zoom-click", DAY);
+        e.app.s.live_mode = true;
+        e.settle();
+        let dot = bullet_dot(&e, 3);
+        e.click(dot.center(), egui::PointerButton::Primary);
+        assert_eq!(zoomed(&e), Some(3));
+        // Only the bullet and what's under it show; the rest of the note takes no room.
+        assert!(e.app.doc.as_ref().unwrap().live_boxes.iter().all(|(_, h)| !matches!(h, super::super::live_edit::Hit::Zoom(n) if *n != 4)), "other bullets still show");
+        // A bullet with nothing under it zooms in too.
+        let leaf = bullet_dot(&e, 4);
+        e.click(leaf.center(), egui::PointerButton::Primary);
+        assert_eq!(zoomed(&e), Some(4));
+        // Esc: out one level at a time, then nothing more to do.
+        key(&mut e, egui::Key::Escape, egui::Modifiers::NONE);
+        assert_eq!(zoomed(&e), Some(3));
+        key(&mut e, egui::Key::Escape, egui::Modifiers::NONE);
+        assert_eq!(zoomed(&e), Some(2));
+        key(&mut e, egui::Key::Escape, egui::Modifiers::NONE);
+        assert_eq!(zoomed(&e), None);
+        // Nothing was written.
+        assert_eq!(e.text(), DAY);
+        assert!(!e.app.doc.as_ref().unwrap().dirty);
+    }
+
+    #[test]
+    fn zoom_keys_go_in_out_and_all_the_way_out() {
+        let mut e = Editor::new("zoom-keys", DAY);
+        e.app.s.live_mode = true;
+        // Alt+Right on "Check the gutter": zoomed into it.
+        let at = DAY.find("Check").unwrap() + 2;
+        e.select(at, at);
+        key(&mut e, egui::Key::ArrowRight, egui::Modifiers::ALT);
+        assert_eq!(zoomed(&e), Some(4));
+        key(&mut e, egui::Key::ArrowLeft, egui::Modifiers::ALT);
+        assert_eq!(zoomed(&e), Some(3));
+        // Ctrl+Esc, or Shift+Esc, all the way out.
+        key(&mut e, egui::Key::Escape, egui::Modifiers::COMMAND);
+        assert_eq!(zoomed(&e), None);
+        e.app.zoom_to(&e.ctx.clone(), Some(4));
+        key(&mut e, egui::Key::Escape, egui::Modifiers::SHIFT);
+        assert_eq!(zoomed(&e), None);
+        assert_eq!(e.text(), DAY);
+    }
+
+    #[test]
+    fn history_goes_back_and_forward_through_zooms() {
+        let mut e = Editor::new("zoom-history", DAY);
+        e.app.s.live_mode = true;
+        e.settle();
+        let ctx = e.ctx.clone();
+        e.app.zoom_to(&ctx, Some(2));
+        e.app.zoom_to(&ctx, Some(3));
+        let back = egui::Modifiers::COMMAND;
+        key(&mut e, egui::Key::OpenBracket, back);
+        assert_eq!(zoomed(&e), Some(2));
+        key(&mut e, egui::Key::OpenBracket, back);
+        assert_eq!(zoomed(&e), None);
+        key(&mut e, egui::Key::OpenBracket, back);
+        assert_eq!(zoomed(&e), None);
+        key(&mut e, egui::Key::CloseBracket, back);
+        assert_eq!(zoomed(&e), Some(2));
+        key(&mut e, egui::Key::CloseBracket, back);
+        assert_eq!(zoomed(&e), Some(3));
+        // A new place drops what was ahead.
+        key(&mut e, egui::Key::OpenBracket, back);
+        e.app.zoom_to(&ctx, Some(6));
+        key(&mut e, egui::Key::CloseBracket, back);
+        assert_eq!(zoomed(&e), Some(6));
+    }
+
+    #[test]
+    fn editing_inside_a_zoom_stays_inside_it() {
+        let mut e = Editor::new("zoom-edit", DAY);
+        e.app.s.live_mode = true;
+        e.settle();
+        let ctx = e.ctx.clone();
+        e.app.zoom_to(&ctx, Some(3));
+        e.ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+        e.settle();
+        // The caret starts at the end of the title's words, and can't leave the zoom.
+        let title_end = DAY.find("fix").unwrap() + 3;
+        assert_eq!(caret(&e), title_end);
+        key(&mut e, egui::Key::Home, egui::Modifiers::COMMAND);
+        assert_eq!(caret(&e), DAY.find("Ship").unwrap());
+        // Backspace there doesn't join the title to the line above; Tab doesn't move it.
+        key(&mut e, egui::Key::Backspace, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Tab, egui::Modifiers::NONE);
+        key(&mut e, egui::Key::Tab, egui::Modifiers::SHIFT);
+        assert_eq!(e.text(), DAY);
+        // Enter at the end of the title starts the first bullet under it.
+        e.select(title_end, title_end);
+        key(&mut e, egui::Key::Enter, egui::Modifiers::NONE);
+        type_text(&mut e, "Write the notes");
+        assert!(e.text().contains("\t- Ship the fold fix\n\t\t- Write the notes\n\t\t- Check the gutter\n"), "{}", e.text());
+        // Shift+Tab on a bullet at the zoom's top level keeps it there.
+        key(&mut e, egui::Key::Tab, egui::Modifiers::SHIFT);
+        assert!(e.text().contains("\t\t- Write the notes\n"), "{}", e.text());
+        // Typing in the title keeps the zoom on it.
+        e.select(title_end, title_end);
+        type_text(&mut e, " today");
+        assert!(e.text().contains("\t- Ship the fold fix today\n"));
+        assert_eq!(zoomed(&e), Some(3));
+    }
+
+    #[test]
+    fn a_zoom_whose_bullet_is_gone_comes_out() {
+        let mut e = Editor::new("zoom-gone", DAY);
+        e.app.s.live_mode = true;
+        e.settle();
+        let ctx = e.ctx.clone();
+        e.app.zoom_to(&ctx, Some(5));
+        e.app.doc.as_mut().unwrap().body = DAY.replace("\t- Pair with Sam\n", "");
+        e.settle();
+        assert_eq!(zoomed(&e), None);
+        assert_eq!(e.app.note_msg.as_ref().map(|m| m.0.as_str()), Some("That bullet isn't in this note anymore."));
+    }
+
+    #[test]
+    fn a_link_to_a_bullet_opens_zoomed_and_ctrl_click_opens_the_whole_note() {
+        let mut e = Editor::new("zoom-link", "See [[Day#^k3x9qa]] today.\n");
+        let here = e.app.doc.as_ref().unwrap().path.clone();
+        let day = here.with_file_name("Day.md");
+        std::fs::write(&day, "- Standup\n\t- the fix ^k3x9qa\n\t\t- the gutter\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        e.app.follow_link("Day", Some("^k3x9qa"), false);
+        e.settle();
+        assert_eq!(e.app.doc.as_ref().unwrap().path, day);
+        assert_eq!(zoomed(&e), Some(1));
+        // Back: the note the link was in.
+        key(&mut e, egui::Key::OpenBracket, egui::Modifiers::COMMAND);
+        assert_eq!(e.app.doc.as_ref().unwrap().path, here);
+        e.app.follow_link("Day", Some("^k3x9qa"), true);
+        e.settle();
+        assert_eq!(zoomed(&e), None);
+        assert_eq!(e.app.doc.as_ref().unwrap().flash.map(|f| f.0), Some(1));
     }
 
     #[test]

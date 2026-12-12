@@ -21,6 +21,8 @@ pub(super) enum Hit {
     Task(usize, Pos2),
     /// A journal bullet's fold: its line.
     Fold(usize),
+    /// A journal bullet's dot, which zooms into it: its line.
+    Zoom(usize),
 }
 
 /// The colors and sizes live mode draws with.
@@ -43,11 +45,13 @@ pub(super) struct LiveLook {
     pub folds: std::collections::BTreeMap<String, bool>,
     /// The notes linking to each of its bullets, by block ID.
     pub linked: std::collections::HashMap<String, Vec<String>>,
+    /// The line of the bullet the note is zoomed into.
+    pub zoom: Option<usize>,
 }
 
 impl LiveLook {
     fn analyze(&self, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>) -> live::Live {
-        live::analyze_outline(text, raw, held, &self.todo_tags, &|s| self.images.get(s).map(|i| i.1.y + 12.0), &|k, c| self.folds.get(k).copied().unwrap_or(c))
+        live::analyze_zoomed(text, raw, held, &self.todo_tags, &|s| self.images.get(s).map(|i| i.1.y + 12.0), &|k, c| self.folds.get(k).copied().unwrap_or(c), self.zoom)
     }
 }
 
@@ -484,18 +488,16 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 let y = a.center().y;
                 let centre = Pos2::new((a.left() + b.left()) / 2.0, y);
                 // A folded bullet wears a ring (what's under it is hidden).
-                if let Some(folded) = l.decos.iter().find_map(|d| match d {
-                    Deco::Fold { at, folded, .. } if *at == c => Some(*folded),
-                    _ => None,
-                }) {
-                    if folded {
-                        p.circle_filled(centre, (look.size * 0.45).max(6.5), look.weak.gamma_multiply(0.45));
-                    }
-                    let hit = Rect::from_center_size(centre, Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
-                    if pointer.is_some_and(|q| hit.contains(q)) {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
+                if l.decos.iter().any(|d| matches!(d, Deco::Fold { at, folded: true, .. } if *at == c)) {
+                    p.circle_filled(centre, (look.size * 0.45).max(6.5), look.weak.gamma_multiply(0.45));
                 }
+                // Any bullet zooms in when its dot is clicked.
+                let hit = Rect::from_center_size(centre, Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
+                if pointer.is_some_and(|q| hit.contains(q)) {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                let line = text.chars().take(c).filter(|ch| *ch == '\n').count();
+                boxes.push((hit, Hit::Zoom(line)));
                 p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
             }
             Deco::Fold { at: c, line, folded, under, end } => {
@@ -528,13 +530,6 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                         p.rect_filled(pill, rivet_look::theme::r_sm(), look.code_bg);
                         p.galley(pill.min + Vec2::new(6.0, 1.0), g, look.weak);
                     }
-                }
-                // The bullet itself folds and opens too.
-                let text_line = &text[text.char_indices().nth(c).map(|(b, _)| b).unwrap_or(text.len())..];
-                if text_line.starts_with(['-', '*', '+']) && !text_line[1..].starts_with(" [") {
-                    let b = at(c + 1);
-                    let hit = Rect::from_center_size(Pos2::new((a.left() + b.left()) / 2.0, a.center().y), Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
-                    boxes.push((hit, Hit::Fold(line)));
                 }
             }
             Deco::Sign { at: c, sign } => {
