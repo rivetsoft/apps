@@ -1,0 +1,3 @@
+- Preview is a proper window now: a title bar with the note's name and a close button, rounded corners and a shadow, and the page in a readable column.
+- Preview draws journal blocks the way the editor does: the same bullets at every depth, folded bullets stay folded, and empty bullets are left out.
+- Preview's keys (Esc, Backspace, the arrows and Space) no longer reach past it while you type in the note beside it.
