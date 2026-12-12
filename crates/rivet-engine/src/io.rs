@@ -120,8 +120,56 @@ pub(crate) struct Spawned {
     pub kill: Kill,
 }
 
-pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, std::ffi::OsString)], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, confine: Option<&crate::confine::Ruleset>, kill: Kill) -> Result<Spawned> {
+/// What an engine gets of this process's environment, by name: where things are, the language,
+/// the session bus, proxies and certificates, and the engines' own settings. Nothing else, so
+/// the secrets of whatever runs the engine (a server's sealing key, a deployment's passwords)
+/// never reach it, nor the tool servers it starts.
+const PASSED: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "COLORTERM",
+    "TMPDIR",
+    "TZ",
+    "LANG",
+    "LANGUAGE",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "CONTAINER_HOST",
+    "DOCKER_HOST",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+];
+/// The same, by the start of the name.
+const PASSED_PREFIXES: &[&str] = &["LC_", "XDG_", "ANTHROPIC_", "CLAUDE_", "CODEX_", "OPENAI_", "XAI_", "GROK_", "OPENCODE_", "OPENROUTER_"];
+
+/// Whether a variable of this process's environment is passed on to an engine.
+pub(crate) fn passed(name: &str) -> bool {
+    PASSED.contains(&name) || PASSED_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+/// A command for an engine, with only what [passed] lets through of this process's environment.
+pub(crate) fn engine_command(program: &std::ffi::OsStr) -> Command {
     let mut cmd = Command::new(program);
+    cmd.env_clear().envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(passed)));
+    cmd
+}
+
+pub(crate) fn spawn(program: &std::ffi::OsStr, args: &[String], env: &[(&str, std::ffi::OsString)], env_key: Option<(&str, &str)>, work_dir: Option<&std::path::Path>, confine: Option<&crate::confine::Ruleset>, kill: Kill) -> Result<Spawned> {
+    let mut cmd = engine_command(program);
     cmd.args(args).envs(env.iter().map(|(k, v)| (k, v))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(dir) = work_dir {
         cmd.current_dir(dir);
@@ -297,5 +345,27 @@ mod scrub_tests {
             assert_eq!(super::base64(bytes), want);
         }
         assert_eq!(super::base64(&[0xfb, 0xff]), "+/8=");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_engine_gets_only_the_environment_it_needs() {
+        // SAFETY: only this test reads or writes these names.
+        unsafe {
+            std::env::set_var("BURROW_BUBBLE_SECRET_KEY", "a sealing key no engine sees");
+            std::env::set_var("SERVICE_PASSWORD_ENGINE_TEST", "hunter2");
+            std::env::set_var("OPENROUTER_ENGINE_TEST", "kept");
+        }
+        let out = engine_command(std::ffi::OsStr::new("env")).env("CLAUDE_CONFIG_DIR", "/given").stdin(Stdio::null()).output().expect("env runs");
+        let seen = String::from_utf8_lossy(&out.stdout);
+        let names: Vec<&str> = seen.lines().filter_map(|l| l.split_once('=').map(|(k, _)| k)).collect();
+        assert!(!names.contains(&"BURROW_BUBBLE_SECRET_KEY") && !names.contains(&"SERVICE_PASSWORD_ENGINE_TEST"), "the server's secrets stay behind: {names:?}");
+        assert!(names.contains(&"PATH") && names.contains(&"OPENROUTER_ENGINE_TEST"), "where programs are, and the engines' own settings, come through");
+        assert!(seen.lines().any(|l| l == "CLAUDE_CONFIG_DIR=/given"), "and what the engine is given");
+        assert!(names.iter().all(|n| passed(n)), "nothing else: {names:?}");
     }
 }
