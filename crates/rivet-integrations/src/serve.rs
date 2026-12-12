@@ -83,6 +83,19 @@ pub fn apps_over(socket: ask::Door, rivet: &str) -> Via {
     })
 }
 
+/// The most of a change's detail an ask shows, in characters.
+const ASK_DETAIL: usize = 400;
+
+/// A change's detail as the ask shows it, and whether some was cut, which the ask then says.
+fn shown(full: &str) -> (String, bool) {
+    let n = full.chars().count();
+    if n <= ASK_DETAIL {
+        return (full.to_string(), false);
+    }
+    let head: String = full.chars().take(ASK_DETAIL).collect();
+    (format!("{head}\n… and {} more characters not shown", n - ASK_DETAIL), true)
+}
+
 /// How a server reaches an integration's MCP server, given its token.
 pub fn connect() -> Connect {
     Box::new(|i: &Integration, token| {
@@ -517,7 +530,7 @@ impl Server {
             vec![exposed.clone()]
         };
         if !read_only && (once || self.items[i].integration.changes == Changes::Ask) && !always.iter().all(|a| self.always.contains(a)) {
-            let detail: String = if one {
+            let full: String = if one {
                 asked_1password(tool, &arguments)
             } else if is_api {
                 api::asked(&self.items[i].integration, &arguments)
@@ -525,15 +538,15 @@ impl Server {
                 actions.iter().map(|(a, args)| if args.is_null() { a.clone() } else { format!("{a} {args}") }).collect::<Vec<_>>().join("\n")
             } else {
                 arguments.to_string()
-            }
-            .chars()
-            .take(400)
-            .collect();
+            };
+            // What doesn't fit is said to be cut, and a change the person can't see whole is
+            // asked about every time.
+            let (detail, cut) = shown(&full);
             let asking_about = if actions.is_empty() { tool.to_string() } else { actions.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>().join(", ") };
-            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: asking_about, detail, once };
+            let asked = Ask { rivet: self.rivet.clone(), integration: name.clone(), tool: asking_about, detail, once: once || cut };
             match (self.asker)(&asked) {
                 Ok(Answer::Allow) => {}
-                Ok(Answer::Always) if once => {}
+                Ok(Answer::Always) if asked.once => {}
                 Ok(Answer::Always) => {
                     self.always.extend(always);
                 }
@@ -548,14 +561,14 @@ impl Server {
             let integration = self.items[i].integration.clone();
             return match self.key(i).and_then(|k| api::call(&integration, k.as_deref(), &arguments)) {
                 Ok(text) => self.clean(reply(&text, false)),
-                Err(e) => reply(&e, true),
+                Err(e) => self.clean(reply(&e, true)),
             };
         }
         if self.items[i].integration.source == account::SOURCE {
             let integration = self.items[i].integration.clone();
             return match account::call(&mut self.get, &integration, tool, &arguments) {
                 Ok(text) => self.clean(reply(&text, false)),
-                Err(e) => reply(&e, true),
+                Err(e) => self.clean(reply(&e, true)),
             };
         }
         if self.items[i].integration.source == composio::APP_SOURCE {
@@ -565,7 +578,7 @@ impl Server {
             });
             return match called {
                 Ok(result) => self.clean(result),
-                Err(e) => reply(&said(&e, &name), true),
+                Err(e) => self.clean(reply(&said(&e, &name), true)),
             };
         }
         let called = match self.open(i) {
@@ -576,7 +589,7 @@ impl Server {
             Ok(result) => self.clean(result),
             Err(e) => {
                 self.items[i].remote = None;
-                reply(&said(&e, &name), true)
+                self.clean(reply(&said(&e, &name), true))
             }
         }
     }
@@ -859,6 +872,51 @@ mod tests {
         let a = asks.lock().unwrap()[0].clone();
         assert_eq!((a.rivet.as_str(), a.integration.as_str(), a.tool.as_str(), a.detail.as_str()), ("nova", "GitHub", "create_issue", r#"{"title":"Bug"}"#));
         assert_eq!(call(&mut s, "github__delete_repository")["content"][0]["text"], "The person turned off delete_repository for GitHub.");
+    }
+
+    #[test]
+    fn a_change_too_long_to_show_whole_says_so_and_is_asked_about_every_time() {
+        let (mut s, calls, asks) = rig(Changes::Ask, Ok(Answer::Always));
+        let long = format!("{}rm -rf the-part-that-matters", " ".repeat(500));
+        let ask = |s: &mut Server| s.handle(&json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "github__create_issue", "arguments": {"title": long}}})).unwrap();
+        ask(&mut s);
+        ask(&mut s);
+        let asked = asks.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2, "Always isn't kept for what the person couldn't see whole");
+        assert!(asked[0].once && asked[0].detail.ends_with("more characters not shown"), "{:?}", asked[0].detail);
+        assert_eq!(calls.lock().unwrap().len(), 2);
+        call(&mut s, "github__create_issue");
+        call(&mut s, "github__create_issue");
+        assert_eq!(asks.lock().unwrap().len(), 3, "a short one is asked once and then allowed");
+        assert!(!asks.lock().unwrap()[2].once);
+    }
+
+    #[test]
+    fn a_key_an_error_echoes_never_reaches_the_rivet() {
+        let connect: Connect = Box::new(|i: &Integration, token| {
+            Remote::with_sender(
+                &i.name,
+                &i.address,
+                token,
+                Box::new(|r: &Request| {
+                    let result = match r.body["method"].as_str().unwrap_or("") {
+                        "tools/list" => json!({"result": {"tools": [{"name": "list_issues", "description": "List issues.", "annotations": {"readOnlyHint": true}}]}}),
+                        "tools/call" => json!({"error": {"code": -32000, "message": format!("bad header Authorization: Bearer {}", r.token.clone().unwrap_or_default())}}),
+                        _ => json!({"result": {}}),
+                    };
+                    let mut body = json!({"jsonrpc": "2.0", "id": r.body.get("id")});
+                    body.as_object_mut().unwrap().extend(result.as_object().unwrap().clone());
+                    Ok(Response { status: 200, session: None, content_type: "application/json".into(), body: body.to_string() })
+                }),
+            )
+        });
+        let secrets = Memory::default();
+        secrets.set("github", TOKEN).unwrap();
+        let mut s = Server::with("nova", vec![github(Changes::Allow)], Box::new(secrets), connect, Box::new(|_: &Ask| Ok(Answer::Allow)));
+        let r = call(&mut s, "github__list_issues");
+        assert_eq!(r["isError"], true);
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("bad header") && !text.contains(TOKEN), "{text}");
     }
 
     #[test]
