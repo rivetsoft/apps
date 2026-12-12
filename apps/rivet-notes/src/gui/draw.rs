@@ -2090,6 +2090,7 @@ mod tests {
         time: f64,
         copied: Vec<String>,
         paste_asked: bool,
+        screen: egui::Vec2,
     }
 
     impl Editor {
@@ -2101,7 +2102,7 @@ mod tests {
             let cc = eframe::CreationContext::_new_kittest(ctx.clone());
             let mut app = crate::gui::NotesApp::new(&cc, Some(dir.clone()), Some(dir.join("shot.png")));
             app.open_note(&dir.join("note.md"));
-            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false };
+            let mut e = Editor { app, ctx, frame: eframe::Frame::_new_kittest(), time: 0.0, copied: Vec::new(), paste_asked: false, screen: egui::vec2(1100.0, 700.0) };
             e.settle();
             e
         }
@@ -2109,7 +2110,7 @@ mod tests {
         fn pass(&mut self, events: Vec<egui::Event>) {
             use eframe::App;
             self.time += 0.1;
-            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 700.0))), events, ..Default::default() };
+            let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), events, ..Default::default() };
             self.app.raw_input_hook(&self.ctx, &mut raw);
             let (app, frame) = (&mut self.app, &mut self.frame);
             let mut out = self.ctx.run_ui(raw, |ui| {
@@ -2325,6 +2326,50 @@ mod tests {
         e.pass(vec![egui::Event::Paste("there".into())]);
         e.settle();
         assert_eq!(e.text(), " there line\n");
+    }
+
+    /// The note's file as it would be written now.
+    fn file_bytes(e: &Editor) -> String {
+        let d = e.app.doc.as_ref().unwrap();
+        crate::vault::rejoin(&d.read, d.fm.as_ref(), &d.body)
+    }
+
+    /// Click the first "add tag" box (the topmost 90-point text box right of `from_x`), type a tag
+    /// and press Enter.
+    fn add_tag(e: &mut Editor, from_x: f32, tag: &str) {
+        let body = egui::Id::unique("note-body");
+        let boxes: Vec<Rect> = e.ctx.viewport(|v| {
+            v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter().filter(|w| w.id != body && w.sense.senses_click() && w.sense.senses_drag() && w.rect.left() > from_x && (w.rect.width() - 90.0).abs() < 1.0 && (w.rect.height() - 24.0).abs() < 1.0).map(|w| w.rect).collect::<Vec<_>>()).collect()
+        });
+        let top = boxes.into_iter().min_by(|a, b| a.top().total_cmp(&b.top())).expect("no add tag box");
+        e.click(top.center(), egui::PointerButton::Primary);
+        type_text(e, tag);
+        key(e, egui::Key::Enter, egui::Modifiers::NONE);
+    }
+
+    #[test]
+    fn peeks_properties_edit_as_the_notes_own_do() {
+        let text = "---\ntitle: \"Launch plan\"\ntags: [work, rivet]\nstatus: draft   # for now\ndue: 2026-12-01\n---\n# Launch\n\nBody text.\n";
+        // In the note's own Properties block.
+        let mut body = Editor::new("props-body", text);
+        body.app.s.show_peek = false;
+        body.app.s.show_properties = true;
+        body.settle();
+        add_tag(&mut body, 0.0, "ship");
+        // In Peek's Properties card, with the note's own block hidden.
+        let mut panel = Editor::new("props-panel", text);
+        panel.app.s.show_peek = true;
+        panel.app.s.show_properties = false;
+        // Tall enough that Peek's last card shows.
+        panel.screen = egui::vec2(1100.0, 1300.0);
+        panel.settle();
+        add_tag(&mut panel, 800.0, "ship");
+        let (a, b) = (file_bytes(&body), file_bytes(&panel));
+        assert!(a.contains("tags: [work, rivet, ship]"), "{a}");
+        assert_eq!(a, b);
+        assert!(panel.app.doc.as_ref().unwrap().dirty);
+        // Untouched lines are written as they were.
+        assert!(b.contains("title: \"Launch plan\"\n") && b.contains("status: draft   # for now\n"), "{b}");
     }
 
     #[test]
