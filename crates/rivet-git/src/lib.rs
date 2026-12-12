@@ -113,6 +113,11 @@ fn complaint(stderr: &[u8], stdout: &[u8]) -> String {
     s
 }
 
+/// `path` as a pathspec that matches only itself: `[`, `*` and `?` in a file name aren't patterns.
+fn literal(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
 fn text(b: Vec<u8>) -> String {
     String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
@@ -197,7 +202,7 @@ impl Repo {
         if paths.is_empty() {
             return Ok(());
         }
-        self.run(["add", "-A", "--"].iter().map(|s| s.to_string()).chain(paths.iter().cloned())).map(drop)
+        self.run(["add", "-A", "--"].iter().map(|s| s.to_string()).chain(paths.iter().map(|p| literal(p)))).map(drop)
     }
 
     /// Stage every change, new files too.
@@ -211,10 +216,10 @@ impl Repo {
             return Ok(());
         }
         if self.has_head() {
-            self.run(["reset", "-q", "HEAD", "--"].iter().map(|s| s.to_string()).chain(paths.iter().cloned())).map(drop)
+            self.run(["reset", "-q", "HEAD", "--"].iter().map(|s| s.to_string()).chain(paths.iter().map(|p| literal(p)))).map(drop)
         } else {
             // No commit yet: unstaging is taking them out of the index.
-            self.run(["rm", "-q", "--cached", "-r", "--"].iter().map(|s| s.to_string()).chain(paths.iter().cloned())).map(drop)
+            self.run(["rm", "-q", "--cached", "-r", "--"].iter().map(|s| s.to_string()).chain(paths.iter().map(|p| literal(p)))).map(drop)
         }
     }
 
@@ -229,13 +234,17 @@ impl Repo {
         if paths.is_empty() {
             return Ok(());
         }
-        self.run(["checkout", "-q", "--"].iter().map(|s| s.to_string()).chain(paths.iter().cloned())).map(drop)
+        self.run(["checkout", "-q", "--"].iter().map(|s| s.to_string()).chain(paths.iter().map(|p| literal(p)))).map(drop)
     }
 
-    /// Delete these new (untracked) files.
+    /// Delete these new (untracked) files. A repository of its own inside this one is left
+    /// alone, with its history.
     pub fn remove_untracked(&self, paths: &[String]) -> Result<()> {
         for p in paths {
             let full = self.root.join(p);
+            if full.is_dir() && full.join(".git").exists() {
+                continue;
+            }
             let r = if full.is_dir() { std::fs::remove_dir_all(&full) } else { std::fs::remove_file(&full) };
             r.map_err(|e| Error(format!("Couldn't delete {p}: {e}")))?;
         }
@@ -264,7 +273,7 @@ impl Repo {
 
     /// The file's mode in the index ("100644", "100755", "120000").
     fn index_mode(&self, path: &str) -> Option<String> {
-        let out = text(self.run(["ls-files", "-s", "--", path]).ok()?);
+        let out = text(self.run(["ls-files", "-s", "--", &literal(path)]).ok()?);
         out.split_whitespace().next().map(str::to_string)
     }
 
@@ -368,7 +377,7 @@ impl Repo {
         let mut args = vec!["log".to_string(), format!("-n{n}"), "--format=%H%x00%h%x00%an%x00%ae%x00%at%x00%s%x1e".into()];
         if let Some(p) = path {
             args.push("--".into());
-            args.push(p.to_string());
+            args.push(literal(p));
         }
         let out = match self.run(args) {
             Ok(o) => text(o),
@@ -446,6 +455,60 @@ mod tests {
         let b = r.branches().unwrap();
         assert!(b.iter().any(|b| b.name == "feature" && b.current));
         assert_eq!(r.status().unwrap().branch.head.as_deref(), Some("feature"));
+        let _ = std::fs::remove_dir_all(&r.root);
+    }
+
+    #[test]
+    fn file_names_are_not_patterns() {
+        if !available() {
+            return;
+        }
+        let r = scratch("literal");
+        std::fs::create_dir_all(r.root.join("pages")).unwrap();
+        for f in ["pages/[id].tsx", "pages/d.tsx", "pages/i.tsx", "*.txt", "a.txt"] {
+            std::fs::write(r.root.join(f), "old\n").unwrap();
+        }
+        r.stage_all().unwrap();
+        r.commit("first", false).unwrap();
+        for f in ["pages/[id].tsx", "pages/d.tsx", "pages/i.tsx", "*.txt", "a.txt"] {
+            std::fs::write(r.root.join(f), "new\n").unwrap();
+        }
+
+        r.stage(&["pages/[id].tsx".into(), "*.txt".into()]).unwrap();
+        let staged: Vec<String> = r.status().unwrap().entries.iter().filter(|e| e.staged()).map(|e| e.path.clone()).collect();
+        assert_eq!(staged, ["*.txt", "pages/[id].tsx"]);
+        r.unstage(&["pages/[id].tsx".into(), "*.txt".into()]).unwrap();
+        assert!(r.status().unwrap().entries.iter().all(|e| !e.staged()));
+
+        r.discard(&["pages/[id].tsx".into(), "*.txt".into()]).unwrap();
+        let read = |f: &str| std::fs::read_to_string(r.root.join(f)).unwrap();
+        assert_eq!(read("pages/[id].tsx"), "old\n");
+        assert_eq!(read("*.txt"), "old\n");
+        assert_eq!(read("pages/d.tsx"), "new\n");
+        assert_eq!(read("pages/i.tsx"), "new\n");
+        assert_eq!(read("a.txt"), "new\n");
+        assert_eq!(r.index_mode("pages/[id].tsx").as_deref(), Some("100644"));
+        assert_eq!(r.index_mode("pages/[a-z].tsx"), None);
+        assert_eq!(r.log(5, Some("pages/[a-z].tsx")).unwrap().len(), 0);
+        assert_eq!(r.log(5, Some("pages/[id].tsx")).unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&r.root);
+    }
+
+    #[test]
+    fn discarding_new_files_keeps_a_nested_repository() {
+        if !available() {
+            return;
+        }
+        let r = scratch("nested");
+        std::fs::create_dir(r.root.join("vendor")).unwrap();
+        let inner = Repo::init(&r.root.join("vendor")).unwrap();
+        std::fs::write(inner.root.join("lib.rs"), "x").unwrap();
+        std::fs::write(r.root.join("new.txt"), "x").unwrap();
+        let new: Vec<String> = r.status().unwrap().entries.iter().filter(|e| e.untracked()).map(|e| e.path.clone()).collect();
+        assert!(new.contains(&"vendor/".to_string()), "{new:?}");
+        r.remove_untracked(&new).unwrap();
+        assert!(!r.root.join("new.txt").exists());
+        assert!(inner.root.join(".git").exists() && inner.root.join("lib.rs").exists());
         let _ = std::fs::remove_dir_all(&r.root);
     }
 }

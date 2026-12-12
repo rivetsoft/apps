@@ -98,7 +98,9 @@ pub(crate) fn primary(ctx: &egui::Context, id: egui::Id) -> Sel {
 
 /// Every cursor in a tab, the main one last.
 pub(crate) fn sels_now(ctx: &egui::Context, id: egui::Id, t: &Tab) -> Vec<Sel> {
-    if t.sels.len() >= 2 { t.sels.clone() } else { vec![primary(ctx, id)] }
+    let mut sels = if t.sels.len() >= 2 { t.sels.clone() } else { vec![primary(ctx, id)] };
+    ops::clamp(&mut sels, t.text.char_count());
+    sels
 }
 
 /// Hand a selection to the text box (and the keyboard to it).
@@ -260,6 +262,7 @@ impl EditApp {
         }
         let mut sels = if multi { t.sels.clone() } else { vec![primary(ctx, id)] };
         let mut chars: Vec<char> = t.text.chars().collect();
+        ops::clamp(&mut sels, chars.len());
         let before_len = chars.len();
         let mut changed = false;
         let mut moved = false;
@@ -849,6 +852,7 @@ impl EditApp {
             if let Some(t) = self.tabs.iter_mut().find(|t| t.path.as_deref() == Some(f.path.as_path())) {
                 if let Ok((text, n)) = find::replace_all(&t.text, &q, &with) {
                     t.text.set(text);
+                    t.sels.clear();
                     done += n;
                 }
                 continue;

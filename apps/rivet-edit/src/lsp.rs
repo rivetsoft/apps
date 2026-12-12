@@ -550,10 +550,12 @@ fn action_of(v: &Value) -> Option<Action> {
 /// `text` with `edits` made (their positions as the server counts, in the text before any of
 /// them); edits are made from the last back, so each one's place still holds.
 pub fn apply(text: &str, edits: &[TextEdit], utf8: bool) -> String {
-    let mut ranges: Vec<(usize, usize, &str)> = edits.iter().map(|e| (from_pos(text, e.start.0, e.start.1, utf8), from_pos(text, e.end.0, e.end.1, utf8), e.text.as_str())).collect();
-    ranges.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let mut ranges: Vec<(usize, usize, usize, &str)> = edits.iter().enumerate().map(|(i, e)| (from_pos(text, e.start.0, e.start.1, utf8), from_pos(text, e.end.0, e.end.1, utf8), i, e.text.as_str())).collect();
+    // From the end back, so earlier positions stay put. Edits at the same place go in last to
+    // first, which leaves them in the server's order.
+    ranges.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(b.2.cmp(&a.2)));
     let mut out = text.to_string();
-    for (a, b, with) in ranges {
+    for (a, b, _, with) in ranges {
         let byte = |ch: usize| out.char_indices().nth(ch).map(|(i, _)| i).unwrap_or(out.len());
         let (ba, bb) = (byte(a), byte(b.max(a)));
         out.replace_range(ba..bb, with);
@@ -644,6 +646,8 @@ const QUIET: Duration = Duration::from_millis(250);
 const MOST: Duration = Duration::from_secs(1);
 /// How long after starting a server counts as still loading even when it reports nothing.
 const SETTLING: Duration = Duration::from_secs(4);
+/// The longest message taken from a server.
+const MAX_MESSAGE: usize = 64 << 20;
 
 impl Server {
     fn start(program: &'static str, args: &[&str], root: &Path, ctx: Option<eframe::egui::Context>) -> Result<Server, String> {
@@ -680,8 +684,17 @@ impl Server {
                         break;
                     }
                     if let Some(v) = l.strip_prefix("Content-Length:") {
-                        len = v.trim().parse().unwrap_or(0);
+                        len = v.trim().parse().unwrap_or(usize::MAX);
                     }
+                }
+                // A length no answer has means the server is writing something else: stop
+                // listening to it rather than set aside that much memory.
+                if len > MAX_MESSAGE {
+                    let _ = tx.send(None);
+                    if let Some(c) = &ctx {
+                        c.request_repaint();
+                    }
+                    return;
                 }
                 let mut buf = vec![0u8; len];
                 if r.read_exact(&mut buf).is_err() {
@@ -1489,6 +1502,18 @@ mod tests {
         (Server::over("rust-analyzer", None, Box::new(to_server_w), Box::new(from_server_r), Path::new("/p"), None), go_tx, seen_rx)
     }
 
+    #[test]
+    fn a_huge_message_length_stops_the_server() {
+        let out: &[u8] = b"Content-Length: 99999999999999999\r\n\r\n{}";
+        let mut s = Server::over("rust-analyzer", None, Box::new(std::io::sink()), Box::new(out), Path::new("/p"), None);
+        let end = Instant::now() + Duration::from_secs(2);
+        while s.failed.is_none() && Instant::now() < end {
+            s.poll(&mut Vec::new(), &mut HashMap::new());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(s.failed.as_deref(), Some("rust-analyzer couldn't start"));
+    }
+
     /// Poll until `f` finds what it wants among the events (or two seconds pass).
     fn poll_until<T>(lsp: &mut Lsp, mut f: impl FnMut(&mut Lsp, Event) -> Option<T>) -> Option<T> {
         let end = Instant::now() + Duration::from_secs(2);
@@ -1612,6 +1637,9 @@ mod tests {
         // Edits are made from the last back, so each one's place holds; UTF-16 positions count 😀 as two.
         let t = "a😀b\n";
         assert_eq!(apply(t, &[TextEdit { start: (0, 3), end: (0, 4), text: "B".into() }, TextEdit { start: (0, 0), end: (0, 1), text: "AA".into() }], false), "AA😀B\n");
+        // Inserts at one place keep the server's order.
+        let ins = |s: &str| TextEdit { start: (0, 0), end: (0, 0), text: s.into() };
+        assert_eq!(apply("fn x() {}\n", &[ins("use a;\n"), ins("use b;\n"), ins("use c;\n")], true), "use a;\nuse b;\nuse c;\nfn x() {}\n");
         let a = action_of(&json!({ "title": "Import HashSet", "kind": "quickfix", "isPreferred": true, "edit": { "changes": { "file:///p/a.rs": [{ "range": r(0, 0, 0, 0), "newText": "use std::collections::HashSet;\n" }] } } })).unwrap();
         assert!(a.preferred && a.edit.as_ref().is_some_and(|e| e.len() == 1));
         let c = action_of(&json!({ "title": "Run", "command": "rust-analyzer.run", "arguments": [] })).unwrap();
