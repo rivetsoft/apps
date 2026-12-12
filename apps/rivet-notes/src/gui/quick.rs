@@ -1,6 +1,7 @@
 //! Quick Open (Ctrl+P): jump to any note in the vault by typing part of its title or path.
 //! Quick Actions (Shift+Ctrl+P): every command and option, by name. Both use Rivet's shared
-//! quick panel, the same one Rivet Files has.
+//! quick panel, the same one Rivet Files has. New Note from Template (Ctrl+Alt+N) and Insert
+//! Template (Shift+Ctrl+I) list the vault's templates in it.
 
 use eframe::egui;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
@@ -12,6 +13,7 @@ use super::*;
 pub(super) enum QuickKind {
     Open,
     Actions,
+    Template(super::templates::Use),
 }
 
 /// A command in Quick Actions.
@@ -19,6 +21,8 @@ pub(super) enum QuickKind {
 enum Cmd {
     NewNote,
     NewFolder,
+    FromTemplate,
+    InsertTemplate,
     DailyNote,
     Todos,
     SuperTodo,
@@ -66,6 +70,8 @@ impl NotesApp {
         };
         add("Note", "New Note", "Ctrl+N", None, Cmd::NewNote, has_vault);
         add("Note", "New Folder", "Shift+Ctrl+N", None, Cmd::NewFolder, has_vault);
+        add("Note", "New Note from Template…", "Ctrl+Alt+N", None, Cmd::FromTemplate, has_vault);
+        add("Note", "Insert Template…", "Shift+Ctrl+I", None, Cmd::InsertTemplate, has_doc);
         add("Note", "Daily Note", "Ctrl+D", None, Cmd::DailyNote, has_vault && self.s.daily_notes);
         add("Todos", "Todos Page", "", None, Cmd::Todos, has_vault && self.s.super_todos);
         add("Todos", "Make Super Todo", "Shift+Ctrl+T", None, Cmd::SuperTodo, has_doc && self.s.super_todos);
@@ -141,6 +147,31 @@ impl NotesApp {
                     e => e,
                 }
             }
+            QuickKind::Template(using) => {
+                let icon = self.icon(ctx, &["text-x-generic-template", "text-markdown", "text-x-markdown", "text-x-generic"], 24.0);
+                let mut ranked: Vec<(i32, (String, PathBuf))> = self.template_list().into_iter().filter_map(|t| fuzzy_score(&t.0, &q).map(|s| (s, t))).collect();
+                if !q.is_empty() {
+                    ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
+                }
+                let folder = self.s.templates_folder.trim_matches('/').replace('/', " › ");
+                let rows: Vec<QuickRow> = ranked.iter().map(|(_, (name, _))| QuickRow::Item { icon: icon.clone(), name: name.clone(), sub: folder.clone() }).collect();
+                let text = match using {
+                    super::templates::Use::New => QuickText { hint: "New note from a template…", empty: "No templates yet. Add notes to the templates folder.", legend: "Up/Down choose   ·   Enter make the note   ·   Esc close" },
+                    super::templates::Use::Insert => QuickText { hint: "Insert a template…", empty: "No templates yet. Add notes to the templates folder.", legend: "Up/Down choose   ·   Enter insert   ·   Esc close" },
+                };
+                match panel.show(ctx, "notes-quick-templates", &rows, &text, search.as_ref()) {
+                    Some(QuickEvent::Pick(i)) => {
+                        if let Some((_, (_, p))) = ranked.get(i) {
+                            match using {
+                                super::templates::Use::New => self.new_from_template(p),
+                                super::templates::Use::Insert => self.insert_template(ctx, p),
+                            }
+                        }
+                        Some(QuickEvent::Close)
+                    }
+                    e => e,
+                }
+            }
             QuickKind::Actions => {
                 let all = self.actions();
                 let mut ranked: Vec<(i32, Action)> = all
@@ -185,6 +216,8 @@ impl NotesApp {
         match cmd {
             Cmd::NewNote => self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() }),
             Cmd::NewFolder => self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() }),
+            Cmd::FromTemplate => self.toggle_quick(QuickKind::Template(super::templates::Use::New)),
+            Cmd::InsertTemplate => self.toggle_quick(QuickKind::Template(super::templates::Use::Insert)),
             Cmd::DailyNote => self.daily_note(),
             Cmd::Todos => {
                 self.save_now();

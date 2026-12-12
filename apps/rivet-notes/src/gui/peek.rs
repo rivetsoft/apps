@@ -224,7 +224,7 @@ impl NotesApp {
         let t0 = chrono::Local::now().date_naive();
         let (mut todo, mut doing, mut done, mut late, mut today, mut week) = (0, 0, 0, 0, 0, 0);
         let mut notes = 0;
-        for n in &self.notes {
+        for n in self.notes.iter().filter(|n| !self.is_template(n)) {
             let mut any = false;
             for it in n.tasks.iter().filter(|i| i.is_super(&triggers)) {
                 any = true;
