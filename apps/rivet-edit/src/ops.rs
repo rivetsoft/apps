@@ -30,6 +30,15 @@ impl Sel {
     }
 }
 
+/// Held inside a text of `n` characters: cursors left past its end by a change made elsewhere
+/// (a reload, a replace, a language server's edit) move to the end instead of indexing past it.
+pub fn clamp(sels: &mut [Sel], n: usize) {
+    for s in sels {
+        s.anchor = s.anchor.min(n);
+        s.head = s.head.min(n);
+    }
+}
+
 /// Sorted, without overlaps (overlapping ones become one). The last one stays the main one
 /// when it survives.
 pub fn normalize(sels: &mut Vec<Sel>) {

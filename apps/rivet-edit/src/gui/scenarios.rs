@@ -119,3 +119,61 @@ fn suggestions_wait_for_a_large_file_s_words() {
     }
     assert!(r.app.complete.is_some(), "the suggestions open once the words are counted, with no other key pressed");
 }
+
+#[test]
+fn language_server_edits_wait_for_the_text_they_were_made_for() {
+    use super::actions::Job;
+    use crate::lsp::{self, FileEdit, TextEdit};
+    let mut r = Rig::new("stale.txt", "fn a() {}\n");
+    let path = r.path.clone();
+    let text = |r: &Rig| r.app.tabs[0].text.to_string();
+    let top = vec![TextEdit { start: (0, 0), end: (0, 0), text: "// top\n".into() }];
+
+    // Typed while the server was formatting: its answer is for the text as it was.
+    let g = r.app.tabs[0].text.generation();
+    r.app.tabs[0].text.set("fn a() {}\nfn b() {}\n".into());
+    r.app.lsp_job = Some((7, Job::Format { path: path.clone(), generation: g }));
+    r.app.lsp_change_answer(lsp::Event::Formatted { seq: 7, edits: top.clone() });
+    assert_eq!(text(&r), "fn a() {}\nfn b() {}\n");
+    let g = r.app.tabs[0].text.generation();
+    r.app.lsp_job = Some((8, Job::Format { path: path.clone(), generation: g }));
+    r.app.lsp_change_answer(lsp::Event::Formatted { seq: 8, edits: top.clone() });
+    assert_eq!(text(&r), "// top\nfn a() {}\nfn b() {}\n");
+
+    // A rename confirmed after a line was added above: nothing is made.
+    let rename = |line: u32| vec![FileEdit { path: path.clone(), edits: vec![TextEdit { start: (line, 3), end: (line, 4), text: "z".into() }] }];
+    let stamp = vec![(path.clone(), r.app.tabs[0].text.generation())];
+    r.app.tabs[0].text.set("x\n// top\nfn a() {}\nfn b() {}\n".into());
+    r.app.apply_edit(rename(1), true, Some(&stamp));
+    assert_eq!(text(&r), "x\n// top\nfn a() {}\nfn b() {}\n");
+    let stamp = vec![(path.clone(), r.app.tabs[0].text.generation())];
+    r.app.apply_edit(rename(2), true, Some(&stamp));
+    assert_eq!(text(&r), "x\n// top\nfn z() {}\nfn b() {}\n");
+}
+
+#[test]
+fn extra_cursors_past_the_end_move_back_into_the_text() {
+    let text: String = (0..40).map(|i| format!("let word_{i} = {i};\n")).collect();
+    let mut r = Rig::new("cursors.txt", &text);
+    let n = r.app.tabs[0].text.char_count();
+    let ctrl_left = || Event::Key { key: Key::ArrowLeft, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND };
+    let body = egui::Id::unique(("edit-body", r.app.tabs[0].path.clone()));
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    assert!(r.ctx.memory(|m| m.has_focus(body)));
+
+    // Changed on disk under two cursors near the end: the reload drops them.
+    r.app.tabs[0].sels = vec![crate::ops::Sel::caret(n - 3), crate::ops::Sel::caret(n - 1)];
+    std::fs::write(&r.path, "let a = 1;\n").unwrap();
+    r.app.tabs[0].disk = None;
+    r.app.check_disk();
+    assert_eq!(r.app.tabs[0].text.to_string(), "let a = 1;\n");
+    assert!(r.app.tabs[0].sels.is_empty());
+    r.step(vec![ctrl_left()]);
+
+    // Left behind some other way, they're held inside the text.
+    r.app.tabs[0].sels = vec![crate::ops::Sel::caret(n - 3), crate::ops::Sel::caret(n - 1)];
+    r.step(vec![ctrl_left()]);
+    r.step(vec![Event::Key { key: Key::D, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND }]);
+    assert!(r.app.tabs[0].sels.iter().all(|s| s.hi() <= 11), "{:?}", r.app.tabs[0].sels);
+}
