@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{r_lg, r_md, r_sm, r_xs};
-use rivet_look::{builtin_icons, fonts, highlight, icons, palette};
+use rivet_look::theme::{r_md, r_sm, r_xs};
+use rivet_look::{builtin_icons, fonts, highlight, icons, palette, windows};
 
 use super::*;
 use crate::render::{self, Block, Inline, Style};
@@ -22,6 +22,7 @@ pub(super) struct Reading {
     /// How far the page can scroll.
     max_offset: f32,
     images: HashMap<PathBuf, Option<egui::TextureHandle>>,
+    win: windows::WinState,
 }
 
 /// What a click in the page asks for.
@@ -48,6 +49,8 @@ struct Pen<'a> {
     act: Option<Act>,
     /// The todo tags (super todos module on): their tasks show a due pill and flag, not text.
     todo_tags: Vec<String>,
+    /// The words of the folded bullets still to draw, and how many carry them.
+    folded: HashMap<String, usize>,
 }
 
 impl Pen<'_> {
@@ -240,12 +243,29 @@ impl Pen<'_> {
             }
             Block::List(items) => {
                 for it in items {
+                    // An empty item is a bullet still to be written: nothing to show.
+                    if it.text.trim().is_empty() && it.task.is_none() && it.sign.is_none() && it.number.is_none() {
+                        continue;
+                    }
+                    let folded = match self.folded.get_mut(it.text.trim()) {
+                        Some(n) if *n > 0 => {
+                            *n -= 1;
+                            true
+                        }
+                        _ => false,
+                    };
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.add_space(6.0 + it.depth as f32 * 22.0);
                         let h = self.size * 1.3;
                         let (r, _) = ui.allocate_exact_size(Vec2::new(24.0, h), Sense::hover());
                         let c = Pos2::new(r.left() + 8.0, r.center().y + 2.0);
+                        if folded {
+                            // As the editor shows a folded bullet: an arrow pointing at it.
+                            let a = Pos2::new(r.left() - 8.0, c.y);
+                            let k = 3.8;
+                            ui.painter().add(egui::Shape::convex_polygon(vec![a + Vec2::new(-k * 0.6, -k), a + Vec2::new(k * 0.7, 0.0), a + Vec2::new(-k * 0.6, k)], self.weak, Stroke::NONE));
+                        }
                         match (it.task, it.number) {
                             (None, _) if it.sign.is_some() => {
                                 let sign = it.sign.unwrap_or(rivet_md::Sign::Note);
@@ -269,12 +289,11 @@ impl Pen<'_> {
                                 ui.painter().text(Pos2::new(r.right() - 4.0, r.center().y), Align2::RIGHT_CENTER, format!("{n}."), self.font(0.95), self.weak);
                             }
                             (None, None) => {
-                                let filled = it.depth % 2 == 0;
-                                if filled {
-                                    ui.painter().circle_filled(c, 2.8, self.weak);
-                                } else {
-                                    ui.painter().circle_stroke(c, 2.6, Stroke::new(1.2, self.weak));
+                                // The editor's bullet, with its ring when folded.
+                                if folded {
+                                    ui.painter().circle_filled(c, (self.size * 0.45).max(6.5), self.weak.gamma_multiply(0.45));
                                 }
+                                ui.painter().circle_filled(c, (self.size * 0.17).max(2.2), self.accent);
                             }
                         }
                         ui.add_space(4.0);
@@ -365,7 +384,7 @@ impl NotesApp {
         if let Some(id) = ctx.memory(|m| m.focused()) {
             ctx.memory_mut(|m| m.surrender_focus(id));
         }
-        self.reading = Some(Reading { back: Vec::new(), scroll_to: Some(0.0), offset: 0.0, viewport_h: 400.0, max_offset: 0.0, images: HashMap::new() });
+        self.reading = Some(Reading { back: Vec::new(), scroll_to: Some(0.0), offset: 0.0, viewport_h: 400.0, max_offset: 0.0, images: HashMap::new(), win: windows::WinState::new(30, Vec2::new(900.0, 4000.0)) });
     }
 
     /// Find a note from a link: `Name` (a title or file name) or a path relative to `dir`.
@@ -386,8 +405,13 @@ impl NotesApp {
     pub(super) fn reading_view(&mut self, ctx: &egui::Context) {
         let Some(mut rd) = self.reading.take() else { return };
         let Some(d) = self.doc.as_ref() else { return };
-        // Keys: Esc and Ctrl+Space close; Backspace goes back; arrows and pages scroll.
+        // Keys: Esc and Ctrl+Space close; Backspace goes back; arrows and pages scroll. Not while
+        // something else has the keyboard (the editor, beside the window, or a field).
+        let free = ctx.memory(|m| m.focused()).is_none();
         let (esc, back, up, down, pgup, pgdn, home, end) = ctx.input_mut(|i| {
+            if !free {
+                return Default::default();
+            }
             let none = egui::Modifiers::NONE;
             (
                 i.consume_key(none, Key::Escape),
@@ -427,7 +451,19 @@ impl NotesApp {
         }
         let path = d.path.clone();
         let fm = d.fm.clone();
-        let body = d.body.clone();
+        // Folded journal bullets stay folded here: what's under them is left out.
+        let folds = self.folds.of(&path);
+        let all = crate::outline::bullets(&d.body);
+        let keys = crate::outline::keys(&d.body, &all);
+        let hidden = crate::outline::hidden_lines(&all, &keys, &|k, c| super::journal::fold_of(&folds, k, c));
+        let lines: Vec<&str> = d.body.split('\n').collect();
+        let mut folded: HashMap<String, usize> = HashMap::new();
+        for (b, k) in all.iter().zip(&keys) {
+            if b.children && !hidden.get(b.line).copied().unwrap_or(false) && super::journal::fold_of(&folds, k, b.collapsed) {
+                *folded.entry(crate::outline::words(lines[b.line], b).to_string()).or_default() += 1;
+            }
+        }
+        let body = lines.iter().enumerate().filter(|(n, _)| !hidden.get(*n).copied().unwrap_or(false)).map(|(_, l)| *l).collect::<Vec<_>>().join("\n");
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&self.choice());
         let code_bg = palette::mix(v.extreme_bg_color, v.text_color(), 0.06);
@@ -445,6 +481,7 @@ impl NotesApp {
             images: &mut rd.images,
             act: None,
             todo_tags,
+            folded,
         };
         let blocks = render::parse(&body);
         let title = fm.as_ref().and_then(|f| f.get("title")).map(|x| x.as_text()).filter(|t| !t.is_empty()).unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
@@ -454,66 +491,64 @@ impl NotesApp {
             Some(Block::Heading(1, t)) if *t == title => &blocks[1..],
             _ => &blocks,
         };
-        let screen = ctx.content_rect();
+        let close_icon = self.icon(ctx, &["window-close-symbolic"], 14.0);
+        let chrome = windows::Chrome { title: title.clone(), icon: None, close: close_icon, flush: true };
+        let area = ctx.content_rect().shrink(24.0);
         let mut close = false;
         let mut go_back = back && !rd.back.is_empty();
-        egui::Area::new(egui::Id::unique("reading-view")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            ui.set_min_size(screen.size());
-            let bg = ui.interact(screen, egui::Id::unique("reading-bg"), Sense::CLICK).role(Role::GenericContainer, "Outside the page");
-            ui.painter().rect_filled(screen, egui::CornerRadius::ZERO, Color32::from_black_alpha(if v.dark_mode { 170 } else { 110 }));
-            if bg.clicked() {
-                close = true;
-            }
-            let w = (screen.width() - 80.0).min(860.0);
-            let card = Rect::from_center_size(screen.center(), Vec2::new(w, screen.height() - 36.0));
-            ui.painter().rect_filled(card, r_lg(), v.extreme_bg_color);
-            let _ = ui.interact(card, egui::Id::unique("reading-card"), Sense::CLICK);
-            let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(card.shrink2(Vec2::new(0.0, 14.0))).layout(egui::Layout::top_down(egui::Align::Min)));
-            // Top bar: back, where it is, close.
-            cui.horizontal(|ui| {
-                ui.add_space(18.0);
-                if !rd.back.is_empty() && ui.small_button("Back").on_hover_text("Back (Backspace)").clicked() {
-                    go_back = true;
-                }
-                let rel = self.vault.as_ref().and_then(|vt| path.strip_prefix(vt).ok()).map(|r| r.to_string_lossy().replace('/', "  ›  ")).unwrap_or_default();
-                ui.label(egui::RichText::new(rel).small().color(pen.weak));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(14.0);
-                    if ui.add(egui::Button::new("Close").corner_radius(r_sm())).on_hover_text("Close (Esc or Ctrl+Space)").clicked() {
-                        close = true;
-                    }
-                });
-            });
+        let has_back = !rd.back.is_empty();
+        let mut win = std::mem::replace(&mut rd.win, windows::WinState::new(0, Vec2::ZERO));
+        let scroll_to = rd.scroll_to.take();
+        let mut scrolled = None;
+        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(420.0, 300.0), |ui| {
             let mut sa = egui::ScrollArea::vertical().id_salt(("reading", path.to_string_lossy().into_owned())).auto_shrink([false, false]);
-            if let Some(y) = rd.scroll_to.take() {
+            if let Some(y) = scroll_to {
                 sa = sa.vertical_scroll_offset(y);
             }
-            let out = sa.show(&mut cui, |ui| {
-                egui::Frame::NONE.inner_margin(egui::Margin { left: 48, right: 48, top: 10, bottom: 40 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(egui::RichText::new(&title).font(egui::FontId::new(pen.size * 2.1, rivet_look::live::editor_bold_family())).color(pen.strong)); // check-app: allow (the note font the person picked; ui_font is the interface font)
-                    if !tags.is_empty() {
-                        ui.add_space(4.0);
-                        ui.horizontal_wrapped(|ui| {
-                            for t in &tags {
-                                let rt = egui::RichText::new(format!("#{t}")).font(pen.font(0.85)).color(pen.accent).background_color(palette::mix(code_bg, accent, 0.18));
-                                if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, format!("Tag {t}")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                    pen.act = Some(Act::Tag(t.clone()));
+            let out = sa.show(ui, |ui| {
+                // The page: a readable column in the middle of the window.
+                let full = ui.available_width();
+                let col = (full - 64.0).clamp(200.0, 720.0);
+                ui.add_space(18.0);
+                ui.horizontal_top(|ui| {
+                    ui.add_space(((full - col) / 2.0).max(0.0));
+                    ui.vertical(|ui| {
+                        ui.set_width(col);
+                        if has_back && ui.add(egui::Button::new(egui::RichText::new("‹ Back").color(pen.weak)).frame(false)).on_hover_text("Back (Backspace)").clicked() {
+                            go_back = true;
+                        }
+                        ui.label(egui::RichText::new(&title).font(egui::FontId::new(pen.size * 2.1, rivet_look::live::editor_bold_family())).color(pen.strong)); // check-app: allow (the note font the person picked; ui_font is the interface font)
+                        if !tags.is_empty() {
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                for t in &tags {
+                                    let rt = egui::RichText::new(format!("#{t}")).font(pen.font(0.85)).color(pen.accent).background_color(palette::mix(code_bg, accent, 0.18));
+                                    if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, format!("Tag {t}")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                        pen.act = Some(Act::Tag(t.clone()));
+                                    }
                                 }
-                            }
-                        });
-                    }
-                    ui.add_space(14.0);
-                    if blocks.is_empty() {
-                        ui.label(egui::RichText::new("This note is empty.").color(pen.weak));
-                    }
-                    pen.blocks(ui, blocks);
+                            });
+                        }
+                        ui.add_space(14.0);
+                        if blocks.is_empty() {
+                            ui.label(egui::RichText::new("This note is empty.").color(pen.weak));
+                        }
+                        pen.blocks(ui, blocks);
+                    });
                 });
+                ui.add_space(40.0);
             });
-            rd.offset = out.state.clamped_offset().y;
-            rd.viewport_h = out.inner_rect.height();
-            rd.max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
+            scrolled = Some((out.state.clamped_offset().y, out.inner_rect.height(), (out.content_size.y - out.inner_rect.height()).max(0.0)));
         });
+        rd.win = win;
+        if let Some((offset, viewport_h, max_offset)) = scrolled {
+            rd.offset = offset;
+            rd.viewport_h = viewport_h;
+            rd.max_offset = max_offset;
+        }
+        if !shown.open {
+            close = true;
+        }
         let act = pen.act.take();
         let dir = pen.dir.clone();
         match act {
