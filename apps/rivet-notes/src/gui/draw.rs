@@ -149,7 +149,7 @@ impl NotesApp {
         let peek = self.s.show_peek && self.vault.is_some();
         if peek {
             let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 2, right: 12, top: 0, bottom: 4 });
-            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
+            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(if std::env::var("RIVET_NOTES_PEEK").as_deref() == Ok("narrow") { 220.0 } else { sidebar::TREE_WIDTH }).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
         }
         let left = if self.s.show_sidebar && self.vault.is_some() { 0 } else { 12 };
         let right = if peek { 6 } else { 12 };
@@ -2425,6 +2425,23 @@ mod tests {
         assert!(panel.app.doc.as_ref().unwrap().dirty);
         // Untouched lines are written as they were.
         assert!(b.contains("title: \"Launch plan\"\n") && b.contains("status: draft   # for now\n"), "{b}");
+    }
+
+    #[test]
+    fn a_value_too_long_for_its_row_is_cut_short_and_still_edits() {
+        let long = "https://example.org/a/very/long/path/that/never/fits/in/a/narrow/window/at/all";
+        let text = format!("---\nrepo: {long}\n---\nBody text.\n");
+        let mut e = Editor::new("props-long", &text);
+        e.app.s.show_properties = true;
+        e.screen = egui::vec2(520.0, 700.0);
+        e.settle();
+        // Cut short: a clickable stand-in one line tall, not a text box.
+        let cut = widgets(&e, 0.0, 0.0, 0.0, false).into_iter().find(|r| r.width() > 60.0 && r.height() > 22.0 && r.height() < 24.5).expect("no cut-short value");
+        e.click(cut.center(), egui::PointerButton::Primary);
+        e.settle();
+        key(&mut e, egui::Key::End, egui::Modifiers::NONE);
+        type_text(&mut e, "/x");
+        assert!(file_bytes(&e).contains(&format!("repo: {long}/x\n")), "{}", file_bytes(&e));
     }
 
     #[test]

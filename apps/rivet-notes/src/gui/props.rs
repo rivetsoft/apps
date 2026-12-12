@@ -392,7 +392,8 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
         }
         (PropType::Date, Value::Text(t)) => {
             let bad = !t.trim().is_empty() && props::parse_date(t).is_none();
-            let r = field(ui, t, "YYYY-MM-DD", 84.0, bad.then_some(danger)).accessible_name("Date");
+            let dw = ui.painter().layout_no_wrap("0000-00-00".into(), fonts::ui_font(13.0), weak).size().x + 14.0;
+            let r = field(ui, t, "YYYY-MM-DD", dw, bad.then_some(danger)).accessible_name("Date");
             if r.changed() {
                 changed = true;
             }
@@ -531,8 +532,30 @@ fn shot_focus(key: &str, r: &egui::Response) {
 /// it's typed in (Retro's ink, Modern's accent). Clicking the text edits it in place.
 fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, w: f32, color: Option<Color32>) -> egui::Response {
     let v = ui.visuals().clone();
+    let id = ui.next_auto_id();
+    // Too long for its room and not being typed in: shown cut short with "…", whole on hover.
+    if !ui.memory(|m| m.has_focus(id)) && !text.is_empty() {
+        let font = fonts::ui_font(13.0);
+        let col = color.unwrap_or(v.text_color());
+        let whole = ui.painter().layout_no_wrap(text.clone(), font.clone(), col);
+        if whole.size().x + 12.0 > w {
+            let mut job = egui::text::LayoutJob::simple_singleline(text.clone(), font, col);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(w - 12.0);
+            let g = ui.painter().layout_job(job);
+            let (rect, r) = ui.allocate_exact_size(Vec2::new(w, whole.size().y + 6.0), Sense::click());
+            if r.hovered() {
+                ui.painter().rect_filled(rect, r_sm(), v.widgets.hovered.weak_bg_fill);
+            }
+            ui.painter().galley(rect.min + Vec2::new(6.0, 3.0), g, col);
+            if r.clicked() {
+                ui.memory_mut(|m| m.request_focus(id));
+            }
+            return r.on_hover_text(text.as_str());
+        }
+    }
     let under = ui.painter().add(egui::Shape::Noop);
-    let edit = egui::TextEdit::singleline(text).hint_text(egui::RichText::new(hint).color(v.weak_text_color().gamma_multiply(0.7))).font(fonts::ui_font(13.0)).frame(egui::Frame::NONE).background_color(Color32::TRANSPARENT).desired_width(w).margin(egui::Margin::symmetric(6, 3)).text_color_opt(color);
+    let edit =
+        egui::TextEdit::singleline(text).id(id).hint_text(egui::RichText::new(hint).color(v.weak_text_color().gamma_multiply(0.7))).font(fonts::ui_font(13.0)).frame(egui::Frame::NONE).background_color(Color32::TRANSPARENT).desired_width(w).margin(egui::Margin::symmetric(6, 3)).text_color_opt(color);
     let r = ui.add(edit);
     if r.has_focus() {
         let ink = if rivet_look::theme::retro() { Stroke::new(1.5, v.text_color()) } else { Stroke::new(1.0, v.selection.bg_fill) };
