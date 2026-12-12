@@ -108,6 +108,8 @@ pub enum PopupKind {
     Bluetooth,
     /// AI plans' usage.
     Ai,
+    /// Softcore's layout, title bars, gaps and display (`drag`: the gaps being dragged).
+    Softcore { drag: Option<u32> },
     /// The weather: now, the next hours and the week.
     Weather,
     /// The notification history (and later perhaps more beside it).
@@ -210,6 +212,8 @@ pub struct Extra {
     pub weather: crate::weather::Weather,
     /// Sound devices and apps (while the Sound popup is open).
     pub audio: crate::audio::Audio,
+    /// Softcore's layout, title bars, gaps and display (while its popover is open).
+    pub softcore: crate::softcore_live::Now,
     /// Apps' tray icons, and the open tray menu.
     pub tray: crate::tray::Tray,
     /// What the plugins that are on show.
@@ -321,6 +325,8 @@ pub enum Act {
     BoardDone,
     /// Sound devices and apps: choose, change the volume, mute, move.
     Audio(crate::audio::Job),
+    /// A change from the Softcore popover.
+    Softcore(crate::softcore_live::Job),
     /// A program with no desktop entry, by name.
     Spawn(String),
     Workspace(String),
@@ -1440,6 +1446,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::DockMenu { app, pinned } => Vec2::new(220.0, if *pinned { 190.0 } else { 116.0 } + if closable(m, app).is_empty() { 0.0 } else { 34.0 }),
         PopupKind::Network { .. } | PopupKind::Bluetooth => Vec2::new(340.0, crate::conn::height(&pop.kind, m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Ai => Vec2::new(340.0, crate::ai_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Softcore { .. } => Vec2::new(crate::softcore_pop::WIDTH, crate::softcore_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Weather => Vec2::new(340.0, crate::weather_ui::popup_height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Notifications => Vec2::new(crate::notes_pop::WIDTH, crate::notes_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
@@ -1561,6 +1568,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Network { ask } => crate::conn::network(&mut child, ask, m, kit),
         PopupKind::Bluetooth => crate::conn::bluetooth(&mut child, m, kit),
         PopupKind::Ai => crate::ai_pop::popup(&mut child, m, kit),
+        PopupKind::Softcore { drag } => crate::softcore_pop::popup(&mut child, drag, m, kit),
         PopupKind::Weather => crate::weather_ui::popup(&mut child, m, kit),
         PopupKind::Notifications => crate::notes_pop::popup(&mut child, m, kit),
         PopupKind::Clipboard { sel } => crate::clip_pop::popup(&mut child, sel, m, kit),

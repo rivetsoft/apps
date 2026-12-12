@@ -168,7 +168,8 @@ pub fn parse_listing(text: &str, settings: &[Setting]) -> (HashMap<String, Now>,
     (values, binds)
 }
 
-fn ask(args: &[&str]) -> Result<String, String> {
+/// Run Softcore's program; what it printed, or the first line of why not.
+pub fn ask(args: &[&str]) -> Result<String, String> {
     let out = Command::new("softcore").args(args).stdin(Stdio::null()).output().map_err(|e| format!("Softcore's program couldn't be run ({e})"))?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());

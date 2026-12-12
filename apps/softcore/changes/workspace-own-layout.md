@@ -1,0 +1,1 @@
+- `softcore msg workspaces` says what each workspace was told itself (`own_layout`, `own_scroll`), null while it does as its display does, so a panel can show it and offer the display's way back.

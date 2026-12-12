@@ -244,8 +244,15 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
 }
 
 pub fn workspaces(state: &State) -> Value {
+    workspaces_of(&state.layout)
+}
+
+/// Each workspace as niri gives it, with how it scrolls and places its windows now, and
+/// what it was told itself (`own_scroll`, `own_layout`: null while it does as its display
+/// does), so a panel can show both and offer the display's way back.
+fn workspaces_of(layout: &crate::layout::Layout) -> Value {
     let mut out = Vec::new();
-    for (mi, m) in state.layout.mons.iter().enumerate() {
+    for (mi, m) in layout.mons.iter().enumerate() {
         for (wi, ws) in m.wss.iter().enumerate() {
             out.push(json!({
                 "id": ws.id,
@@ -254,10 +261,12 @@ pub fn workspaces(state: &State) -> Value {
                 "output": m.name,
                 "is_urgent": false,
                 "is_active": wi == m.active,
-                "is_focused": wi == m.active && mi == state.layout.active_mon,
+                "is_focused": wi == m.active && mi == layout.active_mon,
                 "active_window_id": ws.active_window(),
-                "scroll": if m.ws_vertical(ws, &state.layout.opts) { "vertical" } else { "horizontal" },
-                "layout": if m.ws_floats(ws, &state.layout.opts) { "floating" } else { "scrolling" },
+                "scroll": if m.ws_vertical(ws, &layout.opts) { "vertical" } else { "horizontal" },
+                "layout": if m.ws_floats(ws, &layout.opts) { "floating" } else { "scrolling" },
+                "own_scroll": ws.scroll.map(|s| s.name()),
+                "own_layout": ws.layout.map(|l| l.name()),
             }));
         }
     }
@@ -476,5 +485,29 @@ mod tests {
         // At 1.25 the edges land on whole pixels, and the size is between them.
         assert_eq!(in_pixels(Rect::new(3, 0, 5, 1), 1.25), [4, 0, 6, 1]);
         assert_eq!(in_pixels(Rect::new(-300, 0, 600, 400), 1.5), [-450, 0, 900, 600]);
+    }
+
+    #[test]
+    fn a_workspace_says_what_it_was_told_and_what_it_does() {
+        use softcore_settings::{Options, Scroll, WindowLayout};
+        let mut l = crate::layout::Layout::new(Options::default());
+        l.add_monitor("A", (1000, 600));
+        l.add_window(1, false, None);
+        let focused = |l: &crate::layout::Layout| workspaces_of(l).as_array().unwrap().iter().find(|w| w["is_focused"] == true).cloned().unwrap();
+        let w = focused(&l);
+        assert_eq!((&w["scroll"], &w["layout"], &w["own_scroll"], &w["own_layout"]), (&json!("horizontal"), &json!("scrolling"), &Value::Null, &Value::Null));
+        l.set_workspace_scroll(Some(Some(Scroll::Vertical)));
+        l.set_workspace_layout(Some(Some(WindowLayout::Floating)));
+        let w = focused(&l);
+        assert_eq!((&w["scroll"], &w["layout"], &w["own_scroll"], &w["own_layout"]), (&json!("vertical"), &json!("floating"), &json!("vertical"), &json!("floating")));
+        // Back to the display's way: nothing of its own.
+        l.set_workspace_scroll(Some(None));
+        l.set_workspace_layout(Some(None));
+        let w = focused(&l);
+        assert_eq!((&w["own_scroll"], &w["own_layout"], &w["layout"]), (&Value::Null, &Value::Null, &json!("scrolling")));
+        // auto is told as auto, and done the display's shape's way.
+        l.set_workspace_scroll(Some(Some(Scroll::Auto)));
+        let w = focused(&l);
+        assert_eq!((&w["own_scroll"], &w["scroll"]), (&json!("auto"), &json!("horizontal")));
     }
 }
