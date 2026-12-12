@@ -8,7 +8,10 @@ use rrule::{RRule, Tz, Unvalidated};
 use crate::event::{Event, When};
 
 /// The most occurrences one event gives in a span (a rule that repeats every minute stops here).
-const MOST: u16 = 1500;
+const MOST: usize = 1500;
+/// The most steps taken through a rule for one span, counting those before it: a rule that
+/// comes round every second from long ago stops here instead of walking every one.
+const STEPS: usize = 100_000;
 
 /// One occurrence: where it is on this computer's clock, and the start it had in the event's own
 /// terms (what `RECURRENCE-ID` and `EXDATE` name it by).
@@ -62,13 +65,25 @@ pub fn hits(ev: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Hit> {
         let (s, e) = (ev.start.local(), ev.end.local());
         return if overlaps(s, e) { vec![Hit { start: s, end: e, original: ev.start.clone() }] } else { Vec::new() };
     };
-    let set = ev.exdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.exdate(x));
-    let set = ev.rdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.rdate(x));
     // From far enough back to catch one that started earlier and is still going.
     let (Some(lo), Some(hi)) = (Local.from_local_datetime(&(from - length - chrono::Duration::seconds(1))).earliest(), Local.from_local_datetime(&to).earliest()) else { return Vec::new() };
-    let found = set.after(lo.with_timezone(&tz)).before(hi.with_timezone(&tz)).all(MOST);
+    let (lo, hi) = (lo.with_timezone(&tz), hi.with_timezone(&tz));
+    let set = match closer(&set, dtstart, lo, &tz).and_then(|start| rule_set(rule, start, &tz)) {
+        Some(nearer) => nearer,
+        None => set,
+    };
+    let set = ev.exdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.exdate(x));
+    let set = ev.rdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.rdate(x)).limit();
+    let mut found = Vec::new();
+    for at in (&set).into_iter().take(STEPS) {
+        if at > hi || found.len() >= MOST {
+            break;
+        }
+        if at >= lo {
+            found.push(at);
+        }
+    }
     found
-        .dates
         .iter()
         .filter_map(|at| {
             let original = same_kind(&ev.start, at);
@@ -77,6 +92,34 @@ pub fn hits(ev: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Hit> {
             overlaps(s, e).then_some(Hit { start: s, end: e, original })
         })
         .collect()
+}
+
+/// A start for the same rule that is nearer the span, for a rule that comes round at least once
+/// a week with no COUNT: moved on by whole repeats on the zone's clock, which is how the rule
+/// counts them, so every occurrence from there on is the same. None when the start is near
+/// enough already. A rule with COUNT counts from its own start, so it stays and is walked.
+fn closer(set: &rrule::RRuleSet, dtstart: DateTime<Tz>, lo: DateTime<Tz>, tz: &Tz) -> Option<DateTime<Tz>> {
+    use rrule::Frequency::*;
+    let [r] = set.get_rrule().as_slice() else { return None };
+    if r.get_count().is_some() {
+        return None;
+    }
+    let unit: i64 = match r.get_freq() {
+        Secondly => 1,
+        Minutely => 60,
+        Hourly => 60 * 60,
+        Daily => 24 * 60 * 60,
+        Weekly => 7 * 24 * 60 * 60,
+        Monthly | Yearly => return None,
+    };
+    let period = unit * i64::from(r.get_interval().max(1));
+    let gap = (lo.naive_local() - dtstart.naive_local()).num_seconds();
+    let repeats = gap / period - 1;
+    if repeats < 2 {
+        return None;
+    }
+    // A start that falls in a clock change's gap moves on one more repeat.
+    (0..3).find_map(|more| tz.from_local_datetime(&(dtstart.naive_local() + chrono::Duration::seconds((repeats - more) * period))).earliest())
 }
 
 /// The rule built from its text. Programs write `UNTIL` in UTC, as a date, or in the event's
@@ -155,6 +198,40 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].original, When::Date(day(2026, 12, 25)));
         assert_eq!(found[0].end, at(2026, 12, 26, 0));
+    }
+
+    #[test]
+    fn a_rule_every_second_from_the_year_one_finds_its_span_at_once() {
+        let started = std::time::Instant::now();
+        let e = event(When::Utc(chrono::Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap()), When::Utc(chrono::Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 1).unwrap()), Some("FREQ=SECONDLY"));
+        let every = hits(&e, at(2026, 11, 24, 9), at(2026, 11, 24, 10));
+        assert_eq!(every[0].start, at(2026, 11, 24, 9));
+        assert!(every.len() > 1000);
+        let q = event(When::Floating(at(1900, 1, 1, 9)), When::Floating(at(1900, 1, 1, 9)), Some("FREQ=MINUTELY;INTERVAL=15"));
+        let found = hits(&q, at(2026, 11, 24, 9), at(2026, 11, 24, 10));
+        let minutes: Vec<u32> = found.iter().map(|h| chrono::Timelike::minute(&h.start)).collect();
+        assert_eq!(minutes, vec![0, 15, 30, 45]);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_rule_that_counts_from_long_ago_gives_up_rather_than_walk_forever() {
+        let started = std::time::Instant::now();
+        let e = event(When::Floating(at(1, 1, 1, 0)), When::Floating(at(1, 1, 1, 0)), Some("FREQ=SECONDLY;COUNT=4000000000"));
+        assert!(hits(&e, at(2026, 11, 24, 9), at(2026, 11, 24, 10)).is_empty());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_daily_event_from_long_ago_keeps_its_hour_and_its_days() {
+        let e = event(When::Zoned(at(1950, 3, 6, 9), "America/Detroit".into()), When::Zoned(at(1950, 3, 6, 10), "America/Detroit".into()), Some("FREQ=DAILY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR"));
+        let near = event(When::Zoned(at(2026, 11, 2, 9), "America/Detroit".into()), When::Zoned(at(2026, 11, 2, 10), "America/Detroit".into()), Some("FREQ=DAILY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR"));
+        let (far, close) = (hits(&e, at(2026, 11, 1, 0), at(2026, 12, 1, 0)), hits(&near, at(2026, 11, 1, 0), at(2026, 12, 1, 0)));
+        assert!(!far.is_empty());
+        let days = |h: &[Hit]| h.iter().map(|h| (h.start, h.original.clone())).collect::<Vec<_>>();
+        // Both start on a Monday an even number of days apart, so they land on the same days.
+        assert_eq!((at(2026, 11, 2, 0) - at(1950, 3, 6, 0)).num_days() % 2, 0);
+        assert_eq!(days(&far), days(&close));
     }
 
     #[test]
