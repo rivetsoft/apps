@@ -4,10 +4,10 @@
 
 use std::time::SystemTime;
 
-use eframe::egui::{self, Align2, Color32, Sense, Vec2};
+use eframe::egui::{self, Align2, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{r_md, r_xs};
-use rivet_look::{fonts, palette};
+use rivet_look::fonts;
+use rivet_look::theme::{r_md, r_sm};
 
 use super::*;
 
@@ -36,6 +36,7 @@ impl NotesApp {
             return;
         }
         let back = self.backlinks_now();
+        let prop_icons = super::props::PropIcons { tag: self.icon(ui.ctx(), &["tag-symbolic"], 14.0), link: self.icon(ui.ctx(), &["insert-link-symbolic", "emblem-symbolic-link"], 14.0) };
         let full_icon = self.icon(ui.ctx(), &["rivet-full-width-symbolic", "format-justify-fill-symbolic"], 16.0);
         let center_icon = self.icon(ui.ctx(), &["rivet-centered-symbolic", "format-justify-center-symbolic"], 16.0);
         let mut go: Option<PathBuf> = None;
@@ -166,30 +167,23 @@ impl NotesApp {
                 let saved = if d.dirty { "Not yet (saving…)".to_string() } else { d.saved_at.clone().map(|t| format!("Today at {t}")).unwrap_or_else(|| "Unchanged since opened".into()) };
                 rows(ui, &[("Edited", edited), ("Created", created), ("Saved", saved)]);
             });
-            // ---- properties (the frontmatter), read-only here
-            card(ui, "Properties", |ui| match d.fm.as_ref().filter(|f| f.fields.iter().any(|(k, _)| !crate::props::hidden(k))) {
-                None => {
+            // ---- properties (the frontmatter), edited as in the note's own Properties block
+            let Some(d) = self.doc.as_mut() else { return };
+            card(ui, "Properties", |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let changed = if d.fm.is_none() {
                     ui.label(egui::RichText::new("No properties").color(weak));
-                }
-                Some(fm) => {
-                    for (k, val) in fm.fields.iter().filter(|(k, _)| !crate::props::hidden(k)) {
-                        let is_tags = k.eq_ignore_ascii_case("tags") || k.eq_ignore_ascii_case("tag");
-                        match val {
-                            Value::List(items) if is_tags => {
-                                ui.label(egui::RichText::new(k).color(weak));
-                                if items.is_empty() {
-                                    ui.label(egui::RichText::new("none").color(weak));
-                                }
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-                                    for t in items {
-                                        chip(ui, &format!("#{t}"), palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35), v.text_color());
-                                    }
-                                });
-                            }
-                            _ => rows(ui, &[(k.as_str(), val.as_text())]),
-                        }
+                    let add = ui.add(egui::Button::new(egui::RichText::new("+  Add property").size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked();
+                    if add {
+                        super::props::start(d, super::props::Place::Panel);
                     }
+                    add
+                } else {
+                    super::props::editor(ui, d, &prop_icons, super::props::Place::Panel)
+                };
+                if changed {
+                    d.dirty = true;
+                    d.edited_at = ui.input(|i| i.time);
                 }
             });
         });
@@ -337,13 +331,6 @@ fn segment(ui: &mut egui::Ui, value: &mut bool, this: bool, label: &str) -> egui
         *value = this;
     }
     r
-}
-
-fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, fg: Color32) {
-    let g = ui.painter().layout_no_wrap(text.to_string(), fonts::ui_font(12.0), fg);
-    let (r, _) = ui.allocate_exact_size(g.size() + Vec2::new(12.0, 6.0), Sense::hover());
-    ui.painter().rect_filled(r, r_xs(), fill);
-    ui.painter().galley(r.min + Vec2::new(6.0, 3.0), g, fg);
 }
 
 fn when(t: SystemTime) -> String {
