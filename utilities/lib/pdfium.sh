@@ -40,7 +40,9 @@ tar -C "$stage" -xzf "$tgz"
 [ -f "$stage/lib/libpdfium.so" ] || { echo "$asset has no lib/libpdfium.so" >&2; exit 1; }
 [ -f "$stage/LICENSE" ] && [ -f "$stage/licenses/pdfium.txt" ] || { echo "$asset is missing its license files" >&2; exit 1; }
 mkdir -p "$dest" "$licenses"
-cp "$stage/lib/libpdfium.so" "$dest/libpdfium.so"
+# Copied beside it and moved in: a Rivet Reader that has the old one loaded keeps it.
+cp "$stage/lib/libpdfium.so" "$dest/.libpdfium.so.new-$$"
+mv -f "$dest/.libpdfium.so.new-$$" "$dest/libpdfium.so"
 cp "$stage/licenses/"* "$licenses/"
 cp "$stage/LICENSE" "$licenses/pdfium-binaries.txt"
 echo "PDFium $BUILD in $dest"

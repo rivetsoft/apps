@@ -1,0 +1,3 @@
+- Putting an app back after a failed update or build no longer removes it first. Each file goes back in place, and what the update added goes after, so Ctrl+C halfway leaves the app there. If that's interrupted, the next try goes back to the version from before. Rivet Reader's PDFium and Rivet Shell's own plugins come back too.
+- `rivetctl update` looks again once it has the app: it no longer installs over an app kept at its version since, or an older version over a newer one Rivet Manager installed in the meantime.
+- Removing Rivet Files stops it being the desktop's file picker first, so other apps' Open and Save windows keep working. Removing Rivet Reader takes its PDFium with it, and removing Rivet Shell turns off its service.

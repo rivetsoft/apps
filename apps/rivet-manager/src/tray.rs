@@ -154,9 +154,11 @@ fn told_file() -> PathBuf {
     rivet_install::paths::cache().join("told")
 }
 
-/// When anything that changes the answer last changed: the releases list and the programs.
+/// When anything that changes the answer last changed: the releases list, the apps kept at a
+/// version, the channels and the programs.
 fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
-    let mut out = vec![releases::cache_stamp()];
+    let changed = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let mut out = vec![releases::cache_stamp(), changed(rivet_install::pin::path()), changed(rivet_install::channel::own_path()), changed(crate::settings::path())];
     out.extend(rows.iter().map(|r| std::fs::metadata(local::bin_home().join(&r.entry.bin)).and_then(|m| m.modified()).ok()));
     out
 }
@@ -350,7 +352,8 @@ fn update_all(todo: Vec<Row>, tx: Sender<Cmd>) {
     for r in &todo {
         let Some((rel, v)) = r.update() else { continue };
         let _ = tx.send(Cmd::Busy(Some(format!("Updating {}…", r.entry.title))));
-        match crate::install::run(&r.entry, rel, &|_| {}).and_then(|_| crate::install::list_on_login(&r.entry, &|_| {})) {
+        let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
+        match crate::install::update(&r.entry, rel, saw, &|_| {}).and_then(|_| crate::install::list_on_login(&r.entry, &|_| {})) {
             Ok(()) => ok.push(format!("{} {}", r.entry.title, v.short())),
             Err(e) => failed.push(format!("{}: {e}", r.entry.title)),
         }

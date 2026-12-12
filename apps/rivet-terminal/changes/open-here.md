@@ -1,0 +1,1 @@
+- Rivet Terminal opens in the folder it was started from. Rivet Files' Open Terminal Here and custom actions that run in a terminal opened in your home folder before, also when Rivet Terminal was already running.
