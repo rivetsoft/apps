@@ -36,7 +36,6 @@ impl NotesApp {
             return;
         }
         let back = self.backlinks_now();
-        let prop_icons = super::props::PropIcons { tag: self.icon(ui.ctx(), &["tag-symbolic"], 14.0), link: self.icon(ui.ctx(), &["insert-link-symbolic", "emblem-symbolic-link"], 14.0) };
         let full_icon = self.icon(ui.ctx(), &["rivet-full-width-symbolic", "format-justify-fill-symbolic"], 16.0);
         let center_icon = self.icon(ui.ctx(), &["rivet-centered-symbolic", "format-justify-center-symbolic"], 16.0);
         let mut go: Option<PathBuf> = None;
@@ -179,7 +178,7 @@ impl NotesApp {
                     }
                     add
                 } else {
-                    super::props::editor(ui, d, &prop_icons, super::props::Place::Panel)
+                    super::props::editor(ui, d, super::props::Place::Panel)
                 };
                 if changed {
                     d.dirty = true;
@@ -218,7 +217,7 @@ impl NotesApp {
         let t0 = chrono::Local::now().date_naive();
         let (mut todo, mut doing, mut done, mut late, mut today, mut week) = (0, 0, 0, 0, 0, 0);
         let mut notes = 0;
-        for n in &self.notes {
+        for n in self.notes.iter().filter(|n| !self.is_template(n)) {
             let mut any = false;
             for it in n.tasks.iter().filter(|i| i.is_super(&triggers)) {
                 any = true;

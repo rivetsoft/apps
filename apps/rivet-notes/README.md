@@ -28,6 +28,9 @@ import and nothing locked in; any other Markdown app can open the same notes.
 - **Folders and tags** in the sidebar, as tabs or stacked; drag notes between folders.
 - **Slash menu** (`/`) for headings, lists, todos, code and more; **drag lines** by their handle.
 - **Quick Open** (Ctrl+P) and **Quick Actions** (Shift+Ctrl+P).
+- **Templates**: plain notes in a `Templates` folder. Make a note from one (Ctrl+Alt+N), drop
+  one into the open note (Shift+Ctrl+I) or give daily notes one. They read Obsidian's
+  `{{date}}`, `{{time}}` and `{{title}}`, plus any property (`docs/templates.md`).
 - **Pictures and attachments**: drop files on a note; pictures show in place.
 - **Modules**: **Daily notes** (Ctrl+D) and **Super todos**: todos with a due date, priority
   and progress, rolled up on a Todos page as a list or a board.

@@ -14,6 +14,7 @@ mod quick;
 mod read;
 mod resolve;
 mod share;
+mod templates;
 mod todos;
 mod zoom;
 
@@ -214,6 +215,8 @@ pub struct NotesApp {
     forward: Vec<zoom::Place>,
     /// Going back or forward: the move isn't recorded as a new place.
     going: bool,
+    /// Where a template put the caret: the note, and a byte in its text.
+    caret_at: Option<(PathBuf, usize)>,
 }
 
 const SAVE_AFTER: f64 = 1.0;
@@ -256,6 +259,10 @@ impl NotesApp {
         // Test hook: RIVET_NOTES_DAILY turns the daily notes module on.
         if std::env::var_os("RIVET_NOTES_DAILY").is_some() {
             s.daily_notes = true;
+        }
+        // Test hook: RIVET_NOTES_DAILY_TEMPLATE=NAME makes daily notes from that template.
+        if let Ok(t) = std::env::var("RIVET_NOTES_DAILY_TEMPLATE") {
+            s.daily_template = t;
         }
         // Test hook: RIVET_NOTES_TODOS turns super todos on (=page also opens the Todos page).
         if std::env::var_os("RIVET_NOTES_TODOS").is_some() {
@@ -354,6 +361,7 @@ impl NotesApp {
             back: Vec::new(),
             forward: Vec::new(),
             going: false,
+            caret_at: None,
             memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
                 crate::cloud::Ui::sample()
@@ -486,7 +494,12 @@ impl NotesApp {
         }
         if let Ok(q) = std::env::var("RIVET_NOTES_QUICK") {
             let (k, query) = q.split_once(':').unwrap_or((q.as_str(), ""));
-            app.toggle_quick(if k == "actions" { quick::QuickKind::Actions } else { quick::QuickKind::Open });
+            app.toggle_quick(match k {
+                "actions" => quick::QuickKind::Actions,
+                "template" => quick::QuickKind::Template(templates::Use::New),
+                "insert" => quick::QuickKind::Template(templates::Use::Insert),
+                _ => quick::QuickKind::Open,
+            });
             if let Some((_, p)) = app.quick.as_mut() {
                 p.query = query.to_string();
             }
@@ -557,6 +570,7 @@ impl NotesApp {
         let Some(v) = &self.vault else { return };
         self.notes = vault::scan(v);
         self.folders = vault::folders(v);
+        self.name_templates();
         self.notes_gen += 1;
         self.find_conflicts();
     }
@@ -747,6 +761,7 @@ impl NotesApp {
                 {
                     *n = fresh;
                     self.notes_gen += 1;
+                    self.name_templates();
                 }
                 if let Some(t) = said {
                     self.note_msg = Some((t, false));
@@ -820,9 +835,20 @@ impl NotesApp {
         let mut fm = Frontmatter::default();
         fm.set("created", Value::Text(today.format("%Y-%m-%d %H:%M").to_string()));
         fm.set("tags", Value::List(vec!["daily".into()]));
-        match std::fs::write(&path, vault::join(Some(&fm), "\n")) {
+        let (text, caret) = match self.daily_template() {
+            Some(t) => {
+                let stem = today.format("%Y-%m-%d").to_string();
+                let made = crate::templates::make(&t, &stem, today.naive_local(), &fm, false);
+                (made.text, made.caret)
+            }
+            None => (vault::join(Some(&fm), "\n"), None),
+        };
+        match crate::templates::write_new(&path, &text) {
             Ok(()) => {
                 self.rescan();
+                if let Some(c) = caret {
+                    self.caret_at = Some((path.clone(), c));
+                }
                 Some(path)
             }
             Err(e) => {
@@ -1026,7 +1052,7 @@ impl NotesApp {
     /// Tags in use, with how many notes have each, most used first.
     fn tag_counts(&self) -> Vec<(String, usize)> {
         let mut m: BTreeMap<String, (String, usize)> = BTreeMap::new();
-        for n in &self.notes {
+        for n in self.notes.iter().filter(|n| !self.is_template(n)) {
             for t in &n.tags {
                 let e = m.entry(t.to_lowercase()).or_insert((t.clone(), 0));
                 e.1 += 1;
@@ -1041,6 +1067,10 @@ impl NotesApp {
         let q = self.search.trim().to_lowercase();
         if q.is_empty() {
             return true;
+        }
+        // Templates are left out of what's found.
+        if self.is_template(n) {
+            return false;
         }
         if let Some(t) = q.strip_prefix('#') {
             return n.tags.iter().any(|x| x.to_lowercase().starts_with(t));
@@ -1065,6 +1095,15 @@ impl NotesApp {
         let shift = Modifiers { shift: true, ..Modifiers::COMMAND };
         let daily_on = self.s.daily_notes;
         let todos_on = self.s.super_todos;
+        // Ctrl+Alt+N and Shift+Ctrl+I first: Ctrl+N and Ctrl+I patterns also match them.
+        let alt = Modifiers { alt: true, ..Modifiers::COMMAND };
+        let (from_template, insert_template) = ctx.input_mut(|i| (i.consume_shortcut(&KeyboardShortcut::new(alt, Key::N)), i.consume_shortcut(&KeyboardShortcut::new(shift, Key::I))));
+        if from_template && self.vault.is_some() {
+            self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
+        }
+        if insert_template && self.doc.is_some() {
+            self.toggle_quick(quick::QuickKind::Template(templates::Use::Insert));
+        }
         let (f, n, s, comma, m, b, st, t, qa, qo, find, pk, day) = ctx.input_mut(|i| {
             (
                 // Shift first: a plain Ctrl+N pattern also matches with Shift held.
@@ -1176,6 +1215,9 @@ impl NotesApp {
             if m.item("New Note…", "Ctrl+N", has_vault) {
                 self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
             }
+            if m.item("New Note from Template…", "Ctrl+Alt+N", has_vault) {
+                self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
+            }
             if self.s.super_todos && m.item("Todos", "", has_vault) {
                 self.save_now();
                 self.todo_page = true;
@@ -1216,6 +1258,9 @@ impl NotesApp {
                 && let Some(p) = open
             {
                 self.prompt = Some(Prompt::Delete(p));
+            }
+            if m.item("Insert Template…", "Shift+Ctrl+I", self.doc.is_some()) {
+                self.toggle_quick(quick::QuickKind::Template(templates::Use::Insert));
             }
             m.separator();
             if m.item("Find", "Ctrl+F", true) {
@@ -1340,6 +1385,10 @@ impl eframe::App for NotesApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(shot) = &self.shot {
             rivet_kit::scripted_click("RIVET_NOTES", shot.frames(), raw);
+            // A property's box drawn while it's typed in needs a window with the keyboard.
+            if std::env::var_os("RIVET_NOTES_PROP_FOCUS").is_some() {
+                raw.focused = true;
+            }
             // RIVET_NOTES_KEY=end presses that key once the window has settled.
             if shot.frames() == 40
                 && let Ok(k) = std::env::var("RIVET_NOTES_KEY")
@@ -1438,6 +1487,7 @@ impl eframe::App for NotesApp {
         }
         self.follow_memories(&ctx);
         self.shortcuts(&ctx);
+        self.place_caret(&ctx);
         let now = ctx.input(|i| i.time);
         // Save after a pause in typing; pick up changes made elsewhere every few seconds.
         if let Some(d) = &self.doc
