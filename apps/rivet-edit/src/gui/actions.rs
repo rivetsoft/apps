@@ -7,11 +7,15 @@ use crate::lsp::{self, FileEdit};
 
 /// A question to the server waiting for its answer.
 pub(crate) enum Job {
-    Rename { old: String, new: String },
-    Format { path: PathBuf },
-    Actions,
-    Resolve,
+    Rename { old: String, new: String, stamp: Stamp },
+    Format { path: PathBuf, generation: u64 },
+    Actions { stamp: Stamp },
+    Resolve { stamp: Stamp },
 }
+
+/// Each open file's edit number when a question was asked: the server's answer is for the text
+/// as it was then.
+pub(crate) type Stamp = Vec<(PathBuf, u64)>;
 
 /// One changed line in a rename's preview: the file (as shown), its line number, before and after.
 pub(crate) type PreviewRow = (String, usize, String, String);
@@ -64,7 +68,8 @@ impl EditApp {
         let Some(lang) = t.lang_now() else { return };
         let (text, generation) = (t.text.clone(), t.text.generation());
         let root = self.lsp_root(&path);
-        let seq = self.next_job(Job::Rename { old, new: new.clone() });
+        let stamp = self.stamp();
+        let seq = self.next_job(Job::Rename { old, new: new.clone(), stamp });
         if !self.lsp.rename(lsp::Doc { path: &path, root: &root, lang, text: &text, generation }, ch, &new, seq) {
             self.lsp_job = None;
         }
@@ -82,7 +87,7 @@ impl EditApp {
         }
         let Some(t) = self.tabs.get(self.active) else { return };
         let (text, generation, ind) = (t.text.clone(), t.text.generation(), t.indent);
-        let seq = self.next_job(Job::Format { path: path.clone() });
+        let seq = self.next_job(Job::Format { path: path.clone(), generation });
         self.lsp.format(lsp::Doc { path: &path, root: &root, lang, text: &text, generation }, ind.width.max(1), !ind.tabs, seq);
     }
 
@@ -99,7 +104,8 @@ impl EditApp {
         let Some(t) = self.tabs.get(self.active) else { return };
         let (text, generation) = (t.text.clone(), t.text.generation());
         let diags = self.lsp.diags.get(&path).cloned().unwrap_or_default();
-        let seq = self.next_job(Job::Actions);
+        let stamp = self.stamp();
+        let seq = self.next_job(Job::Actions { stamp });
         self.lsp.actions(lsp::Doc { path: &path, root: &root, lang, text: &text, generation }, range, &diags, seq);
     }
 
@@ -110,7 +116,8 @@ impl EditApp {
         match (&a.edit, &a.command) {
             (Some(edit), _) if !edit.is_empty() => {
                 let utf8 = self.lsp.utf8(lang, &root);
-                self.apply_edit(edit.clone(), utf8);
+                let stamp = self.actions_stamp.clone();
+                self.apply_edit(edit.clone(), utf8, Some(&stamp));
                 if let Some(c) = &a.command {
                     self.lsp.run_command(lang, &root, c);
                 }
@@ -119,7 +126,8 @@ impl EditApp {
                 self.lsp.run_command(lang, &root, c);
             }
             _ if !a.raw.is_null() => {
-                let seq = self.next_job(Job::Resolve);
+                let stamp = self.actions_stamp.clone();
+                let seq = self.next_job(Job::Resolve { stamp });
                 if !self.lsp.resolve_action(lang, &root, &a.raw, seq) {
                     self.lsp_job = None;
                     self.note = Some((format!("{} has no changes to make", a.title), false));
@@ -133,7 +141,7 @@ impl EditApp {
     pub(crate) fn lsp_change_answer(&mut self, ev: lsp::Event) {
         let utf8 = self.tabs.get(self.active).and_then(|t| Some((t.path.clone()?, t.lang_now()?))).is_some_and(|(p, l)| self.lsp.utf8(l, &self.lsp_root(&p)));
         if let lsp::Event::ServerEdit { edit } = ev {
-            self.apply_edit(edit, utf8);
+            self.apply_edit(edit, utf8, None);
             return;
         }
         let seq = match &ev {
@@ -150,35 +158,41 @@ impl EditApp {
                 let m = message.trim().trim_end_matches('.');
                 self.note = Some((if m.is_empty() { "The language server couldn't do that".into() } else { format!("The language server couldn't do that: {m}") }, true));
             }
-            (Job::Rename { old, new }, lsp::Event::Edit { edit, .. }) => {
+            (Job::Rename { old, new, stamp }, lsp::Event::Edit { edit, .. }) => {
                 if edit.iter().all(|f| f.edits.is_empty()) {
                     self.note = Some((format!("Nothing to rename for {old}"), false));
                     return;
                 }
                 let rows = self.preview_rows(&edit, utf8);
-                self.prompt = Some(Prompt::EditPreview { title: format!("Rename {old} to {new}?"), edit, utf8, rows });
+                self.prompt = Some(Prompt::EditPreview { title: format!("Rename {old} to {new}?"), edit, utf8, rows, stamp });
             }
-            (Job::Resolve, lsp::Event::Edit { edit, .. }) => {
-                self.apply_edit(edit, utf8);
+            (Job::Resolve { stamp }, lsp::Event::Edit { edit, .. }) => {
+                self.apply_edit(edit, utf8, Some(&stamp));
             }
-            (Job::Format { path }, lsp::Event::Formatted { edits, .. }) => {
+            (Job::Format { path, generation }, lsp::Event::Formatted { edits, .. }) => {
                 let Some(t) = self.tabs.iter_mut().find(|t| t.path.as_deref() == Some(path.as_path())) else { return };
+                if t.text.generation() != generation {
+                    self.note = Some(("The file changed while formatting. Try again.".into(), true));
+                    return;
+                }
                 let new = lsp::apply(&t.text, &edits, utf8);
                 if new == *t.text {
                     self.note = Some(("Already formatted".into(), false));
                 } else {
                     t.text.set(new);
+                    t.sels.clear();
                     t.preview = false;
                     self.note = Some(("Formatted".into(), false));
                 }
             }
-            (Job::Actions, lsp::Event::Actions { mut actions, .. }) => {
+            (Job::Actions { stamp }, lsp::Event::Actions { mut actions, .. }) => {
                 if actions.is_empty() {
                     self.note = Some(("No quick fixes here".into(), false));
                     return;
                 }
                 actions.sort_by_key(|a| (!a.preferred, !a.kind.starts_with("quickfix")));
                 self.actions = actions;
+                self.actions_stamp = stamp;
                 self.open_quick(quick::QuickKind::Actions);
             }
             _ => {}
@@ -206,9 +220,27 @@ impl EditApp {
         rows
     }
 
+    /// Every open file's edit number now.
+    fn stamp(&self) -> Stamp {
+        self.tabs.iter().filter_map(|t| Some((t.path.clone()?, t.text.generation()))).collect()
+    }
+
+    /// Whether a file the edit changes was edited here after `stamp` was taken.
+    fn changed_since(&self, edit: &[FileEdit], stamp: &Stamp) -> bool {
+        edit.iter().filter(|f| !f.edits.is_empty()).any(|f| {
+            let path = std::fs::canonicalize(&f.path).unwrap_or_else(|_| f.path.clone());
+            self.tabs.iter().filter(|t| t.path.as_deref() == Some(path.as_path())).any(|t| stamp.iter().any(|(p, g)| *p == path && *g != t.text.generation()))
+        })
+    }
+
     /// Make the changes, file by file: open tabs change in place, other files open in tabs with
-    /// the changes made, unsaved. The tab shown stays the same.
-    pub(crate) fn apply_edit(&mut self, edit: Vec<FileEdit>, utf8: bool) {
+    /// the changes made, unsaved. The tab shown stays the same. With a `stamp`, nothing changes
+    /// when a file was edited since the server was asked.
+    pub(crate) fn apply_edit(&mut self, edit: Vec<FileEdit>, utf8: bool, stamp: Option<&Stamp>) {
+        if stamp.is_some_and(|s| self.changed_since(&edit, s)) {
+            self.note = Some(("The file changed in the meantime. Try again.".into(), true));
+            return;
+        }
         let active = self.active;
         let mut files = 0;
         for f in edit.into_iter().filter(|f| !f.edits.is_empty()) {
@@ -227,6 +259,7 @@ impl EditApp {
             let t = &mut self.tabs[i];
             let new = lsp::apply(&t.text, &f.edits, utf8);
             t.text.set(new);
+            t.sels.clear();
             t.preview = false;
             files += 1;
         }
