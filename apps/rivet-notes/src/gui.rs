@@ -66,6 +66,9 @@ struct Doc {
     live_held: Option<(usize, u8)>,
     /// Live mode: where the check boxes were drawn last frame, and the byte each ticks.
     live_boxes: Vec<(egui::Rect, live_edit::Hit)>,
+    /// A press on one of those: the text's caret and whether it had the keyboard, put back
+    /// every frame until the button comes up, so the release doesn't click into the text.
+    live_hold: Option<(Option<egui::text_edit::TextEditState>, bool)>,
     /// The title while it's being edited in the heading.
     title_buf: Option<String>,
     /// A block of lines being dragged by its handle: its first and last line.
@@ -668,6 +671,7 @@ impl NotesApp {
             grip: None,
             live_held: None,
             live_boxes: Vec::new(),
+            live_hold: None,
             flash: None,
             scroll_to: None,
         });
@@ -1291,6 +1295,14 @@ impl eframe::App for NotesApp {
                 if let Some(key) = Key::from_name(&name) {
                     raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
                 }
+            }
+            // RIVET_NOTES_HOVER=X,Y: the pointer rests there.
+            if let Some(p) = std::env::var("RIVET_NOTES_HOVER").ok().and_then(|v| {
+                let (x, y) = v.split_once(',')?;
+                Some(egui::Pos2::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
+            }) && shot.frames() >= 30
+            {
+                raw.events.push(egui::Event::PointerMoved(p));
             }
             // RIVET_NOTES_DRAG=X1,Y1>X2,Y2: press at one point, move to the other, let go.
             if let Some((a, b)) = std::env::var("RIVET_NOTES_DRAG").ok().and_then(|v| {

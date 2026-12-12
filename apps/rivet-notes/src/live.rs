@@ -68,7 +68,7 @@ pub enum Deco {
     /// A bullet-journal signifier over `[>]` starting at this character.
     Sign { at: usize, sign: rivet_md::Sign },
     /// A journal bullet with bullets under it (its mark at this character, on line `line`).
-    Fold { at: usize, line: usize, folded: bool },
+    Fold { at: usize, line: usize, folded: bool, under: usize, end: usize },
     /// A bullet's block ID (hidden), with the bullet's text ending at character `at`.
     BlockId { at: usize, id: String },
 }
@@ -153,7 +153,8 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
         if let Some((k, b)) = bullets.iter().enumerate().find(|(_, b)| b.line == i)
             && b.children
         {
-            decos.push(Deco::Fold { at: char_at(r.start + indent), line: i, folded: folded(&keys[k], b.collapsed) });
+            let under = bullets.iter().filter(|o| o.line > b.line && o.line <= b.end).count();
+            decos.push(Deco::Fold { at: char_at(r.start + indent), line: i, folded: folded(&keys[k], b.collapsed), under, end: char_at(r.start + body.len()) });
         }
         // ---- fenced code: find the closing fence, then the whole block at once
         if t.starts_with("```") || t.starts_with("~~~") {
