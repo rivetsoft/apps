@@ -638,6 +638,33 @@ fn id_after(ls: &[&str], last: usize) -> Option<usize> {
     ls.get(n).and_then(|l| id_line(l)).map(|_| n)
 }
 
+/// Every block ID in a note's text.
+pub fn ids(body: &str) -> Vec<String> {
+    lines(body).iter().filter_map(|l| block_id(l.trim_end_matches('\r')).map(|(_, id)| id.to_string())).collect()
+}
+
+/// Pasted text without the block IDs `taken` already has (a copy of a linked block mustn't
+/// answer to its links too); a block moved with cut and paste keeps its ID.
+pub fn drop_taken_ids(text: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for l in text.split_inclusive('\n') {
+        let body = l.trim_end_matches(['\n', '\r']);
+        let end = &l[body.len()..];
+        match block_id(body) {
+            Some((before, id)) if taken(id) => {
+                if before.trim().is_empty() {
+                    // An ID on a line of its own goes with its line.
+                    continue;
+                }
+                out.push_str(before);
+                out.push_str(end);
+            }
+            _ => out.push_str(l),
+        }
+    }
+    out
+}
+
 /// The block on `line` with a block ID, the way Obsidian writes them: its own when it has one
 /// (the text unchanged), else a new one at the end of its last line, or on a line of its own
 /// after a code block or a table. None for a heading (linked by its words) or no block.
@@ -902,6 +929,15 @@ mod tests {
         assert_eq!(e.text, "- [ ] call\n\nWrote a page of prose.\n\n- ");
         let blocks = rivet_md::parse(&e.text);
         assert!(matches!(&blocks[..], [rivet_md::Block::List(_), rivet_md::Block::Para(_), rivet_md::Block::List(_)]), "{blocks:?}");
+    }
+
+    #[test]
+    fn pasted_copies_drop_ids_already_taken() {
+        let taken = |id: &str| id == "k3x9qa" || id == "t1";
+        let pasted = "- Ship it ^k3x9qa\n\t- under it ^new1\nWords. ^t1\n\n^t1\nmore\n";
+        assert_eq!(drop_taken_ids(pasted, &taken), "- Ship it\n\t- under it ^new1\nWords.\n\nmore\n");
+        assert_eq!(drop_taken_ids("plain ^x", &taken), "plain ^x");
+        assert_eq!(ids("- a ^k1\npara ^p2\n\n^c3\n"), ["k1", "p2", "c3"]);
     }
 
     #[test]

@@ -137,8 +137,8 @@ links to:
 | Code block, table | A line of its own after it, set apart by a blank line: `^k3x9qa` |
 | Heading | No ID: it's linked by its words, `[[2026-12-11#Standup]]` |
 
-Live mode hides the IDs (an ID on a line of its own takes no room), and so do Reading view and
-the pages of notes shared by link; other apps show a short token.
+Live mode hides the IDs (an ID on a line of its own takes no room), and so do the reading view
+and the pages of notes shared by link; other apps show a short token.
 
 - The link is `[[2026-12-11#^k3x9qa]]`. Following a link to a bullet opens the note zoomed into
   the bullet (in live mode). Ctrl+click it instead for the whole note: Notes opens the bullets

@@ -2708,6 +2708,28 @@ mod tests {
     }
 
     #[test]
+    fn a_pasted_copy_leaves_a_taken_id_behind_and_a_moved_block_keeps_it() {
+        let text = "- Ship the fix ^k3x9qa\n- Lunch\n";
+        let mut e = Editor::new("paste-ids", text);
+        e.app.s.live_mode = true;
+        e.settle();
+        // Copy: the ID is still in the note, so the pasted copy goes without it.
+        let end = text.len();
+        e.select(end, end);
+        e.pass(vec![egui::Event::Paste("- Ship the fix ^k3x9qa\n".into())]);
+        e.settle();
+        assert_eq!(e.text(), "- Ship the fix ^k3x9qa\n- Lunch\n- Ship the fix\n");
+        // Cut and paste: the ID isn't anywhere else, so it moves with its block.
+        let mut e = Editor::new("paste-ids-cut", "- Lunch\n");
+        e.app.s.live_mode = true;
+        e.settle();
+        e.select(8, 8);
+        e.pass(vec![egui::Event::Paste("- Ship the fix ^k3x9qa\n".into())]);
+        e.settle();
+        assert_eq!(e.text(), "- Lunch\n- Ship the fix ^k3x9qa\n");
+    }
+
+    #[test]
     fn any_block_gets_a_link() {
         let text = "# Goals\n\nShip it soon,\nthen rest.\n\n```\ncode\n```\n";
         let mut e = Editor::new("block-link", text);

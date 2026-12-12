@@ -303,6 +303,25 @@ impl super::NotesApp {
         if self.doc.is_none() || !in_note {
             return pictures;
         }
+        // A pasted copy of a linked block leaves its ID behind when the vault has that ID
+        // already (after a cut, it doesn't, so a moved block keeps it).
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(t) if t.contains('^'))))
+            && let Some(d) = self.doc.as_ref()
+        {
+            let mut taken: std::collections::HashSet<String> = crate::outline::ids(&d.body).into_iter().collect();
+            for n in self.notes.iter().filter(|n| n.path != d.path) {
+                if let Ok(t) = std::fs::read_to_string(&n.path) {
+                    taken.extend(crate::outline::ids(&t));
+                }
+            }
+            ctx.input_mut(|i| {
+                for e in &mut i.events {
+                    if let egui::Event::Paste(t) = e {
+                        *t = crate::outline::drop_taken_ids(t, &|id| taken.contains(id));
+                    }
+                }
+            });
+        }
         ctx.input_mut(|i| {
             i.events.retain(|e| match e {
                 egui::Event::PasteImage(img) => {
