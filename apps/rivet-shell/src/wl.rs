@@ -209,6 +209,9 @@ pub struct Shell {
     /// Sound devices and apps, read while the Sound popup is open.
     audio: crate::audio::AudioLive,
     audio_gen: u64,
+    /// Softcore's layout, title bars, gaps and display, read while its popover is open.
+    softcore: crate::softcore_live::SoftcoreLive,
+    softcore_gen: u64,
     /// The sound's levels, listened to while something shows them.
     viz: crate::viz::VizLive,
     plugins: crate::plugins::Plugins,
@@ -381,6 +384,12 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         }
     });
     let wake_tx = std::sync::Mutex::new(tx.clone());
+    let softcore = crate::softcore_live::start(move || {
+        if let Ok(t) = wake_tx.lock() {
+            let _ = t.send(Msg::Wake);
+        }
+    });
+    let wake_tx = std::sync::Mutex::new(tx.clone());
     let plugins = crate::plugins::Plugins::new(move || {
         if let Ok(t) = wake_tx.lock() {
             let _ = t.send(Msg::Wake);
@@ -415,6 +424,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         radio,
         audio,
         audio_gen: 0,
+        softcore,
+        softcore_gen: 0,
         viz,
         plugins,
         plugins_gen: 0,
@@ -1024,6 +1035,7 @@ impl Shell {
             self.weather.refresh();
         }
         self.audio.want(matches!(p.kind, PopupKind::Sound { .. }));
+        self.softcore.want(matches!(p.kind, PopupKind::Softcore { .. }));
         self.radio.want(match p.kind {
             PopupKind::Network { .. } => crate::radio::WIFI,
             PopupKind::Bluetooth => crate::radio::BT,
@@ -1078,6 +1090,7 @@ impl Shell {
         }
         self.radio.want(crate::radio::NONE);
         self.audio.want(false);
+        self.softcore.want(false);
         if let Some(i) = self.surfs.iter().position(|s| s.kind == Kind::Popup) {
             let s = self.surfs.remove(i);
             self.spare = Some((s.ctx, s.kit, s.tex, s.start));
@@ -1199,6 +1212,7 @@ impl Shell {
                     ("network" | "wifi", _) => self.open_popup(Popup::at(PopupKind::Network { ask: None }, right, "")),
                     ("bluetooth", _) => self.open_popup(Popup::at(PopupKind::Bluetooth, right, "")),
                     ("ai", _) => self.open_popup(Popup::at(PopupKind::Ai, right, "")),
+                    ("softcore", _) if self.comp == Compositor::Softcore => self.open_popup(Popup::at(PopupKind::Softcore { drag: None }, right, "")),
                     ("weather", _) => self.open_popup(Popup::at(PopupKind::Weather, right, "")),
                     ("sound" | "audio", _) => self.open_popup(Popup::at(PopupKind::Sound { drag: None }, right, "")),
                     ("volume", "up" | "down") => self.act(Act::Volume(arg == "up")),
@@ -1422,6 +1436,13 @@ impl Shell {
         if ag != self.audio_gen {
             self.audio_gen = ag;
             if self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Sound { .. })) {
+                self.redraw_kinds(&[Kind::Popup]);
+            }
+        }
+        let sg = self.softcore.generation();
+        if sg != self.softcore_gen {
+            self.softcore_gen = sg;
+            if self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Softcore { .. })) {
                 self.redraw_kinds(&[Kind::Popup]);
             }
         }
@@ -1899,6 +1920,7 @@ impl Shell {
             user: self.user.clone(),
             radios: if kind == Kind::Popup { self.radio.get() } else { Default::default() },
             audio: if kind == Kind::Popup { self.audio.get() } else { Default::default() },
+            softcore: if kind == Kind::Popup { self.softcore.get() } else { Default::default() },
             plugins: if matches!(kind, Kind::Panel | Kind::Popup) { self.plugins.get() } else { Default::default() },
             ai: if matches!(kind, Kind::Panel | Kind::Popup) { self.ai.get() } else { Default::default() },
             weather: if matches!(kind, Kind::Background | Kind::Panel | Kind::Popup) { self.weather.get() } else { Default::default() },
@@ -2325,6 +2347,7 @@ impl Shell {
                 self.audio.run(job);
                 self.live.refresh(false);
             }
+            Act::Softcore(job) => self.softcore.run(job),
             Act::Radio(job) => {
                 self.radio.run(job);
                 self.live.refresh(true);
@@ -2597,6 +2620,7 @@ impl LayerShellHandler for Shell {
             self.live.hold_focus(false);
             self.radio.want(crate::radio::NONE);
             self.audio.want(false);
+            self.softcore.want(false);
             // The compositor took the password dialog away: a no.
             if auth && let Some(a) = self.polkit.as_mut() {
                 a.cancel();

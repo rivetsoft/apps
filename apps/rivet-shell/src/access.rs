@@ -31,6 +31,7 @@ pub fn popup_name(kind: &PopupKind) -> &'static str {
         PopupKind::Network { .. } => "Wi-Fi",
         PopupKind::Bluetooth => "Bluetooth",
         PopupKind::Ai => "AI usage",
+        PopupKind::Softcore { .. } => "Softcore",
         PopupKind::Weather => "Weather",
         PopupKind::Notifications => "Notifications",
         PopupKind::Sound { .. } => "Sound",

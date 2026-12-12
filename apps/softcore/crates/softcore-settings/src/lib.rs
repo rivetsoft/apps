@@ -119,6 +119,14 @@ impl Scroll {
             _ => None,
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Scroll::Horizontal => "horizontal",
+            Scroll::Vertical => "vertical",
+            Scroll::Auto => "auto",
+        }
+    }
 }
 
 impl Default for Options {
@@ -652,6 +660,16 @@ pub fn parse_color(v: &str) -> Option<[u8; 3]> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn scroll_and_layout_names_read_back() {
+        for s in [Scroll::Horizontal, Scroll::Vertical, Scroll::Auto] {
+            assert_eq!(Scroll::parse(s.name()), Some(s));
+        }
+        for l in [WindowLayout::Scrolling, WindowLayout::Floating] {
+            assert_eq!(WindowLayout::parse(l.name()), Some(l));
+        }
+    }
 
     #[test]
     fn the_retro_outline_can_be_turned_off() {

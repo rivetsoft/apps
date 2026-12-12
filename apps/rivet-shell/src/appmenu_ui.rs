@@ -445,7 +445,7 @@ mod tests {
     }
 
     fn ws(id: &str, output: &str, active: bool, focused: bool) -> Workspace {
-        Workspace { key: id.into(), id: id.into(), label: id.into(), active, busy: true, output: output.into(), focused, floating: None }
+        Workspace { key: id.into(), id: id.into(), label: id.into(), active, busy: true, output: output.into(), focused, floating: None, vertical: None }
     }
 
     fn focused_on(ws: Option<&str>, workspaces: Vec<Workspace>) -> Status {

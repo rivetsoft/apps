@@ -327,7 +327,8 @@ A workspace can go its own way too. Mod+Shift+W (`toggle-workspace-scroll`) turn
 in view the other way, and `set-workspace-scroll horizontal|vertical|auto|default` says
 which; `default` is as its display does again. A workspace told this keeps it wherever it
 goes, to another display and back, until it is empty and gone. Workspaces still sit beside
-one another the way their display says. `softcore msg workspaces` gives each one's `scroll`.
+one another the way their display says. `softcore msg workspaces` gives each one's `scroll`,
+and `own_scroll`: what it was told, or null while it scrolls as its display does.
 
 Everything follows the turn. Up and down go from row to row and left and right between the
 windows sharing a row; a column's width settings (`default_width`, `column_widths`,
@@ -540,9 +541,12 @@ window floated or put in a column on purpose (with Mod+V, by a rule, or a dialog
 it is either way. On a workspace of floating windows only, the keys that move the focus go
 to the nearest window that way.
 
-`softcore msg workspaces` gives each workspace's `layout`, and the event stream says when it
-changes, so a panel can show a switch for it and flip it with
-`softcore msg action toggle-workspace-floating`.
+`softcore msg workspaces` gives each workspace's `layout`, and `own_layout`: what it was
+told, or null while it places windows as its display does. The event stream says when
+either changes, so a panel can show a switch for it and flip it with
+`softcore msg action toggle-workspace-floating`. Rivet Shell's Softcore item does this:
+its popover picks columns, rows or floating for the workspace in view, and goes back to
+the display's way with `default`.
 
 ## Title bars
 
