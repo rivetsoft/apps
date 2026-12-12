@@ -2416,6 +2416,23 @@ mod tests {
     }
 
     #[test]
+    fn an_aliased_link_shows_and_opens_as_its_alias() {
+        use super::super::live_edit::Hit;
+        let mut e = Editor::new("alias", "Prose first.\n\nFinish [[Day#^k3x9qa|the fix]] today.\n");
+        let day = e.app.doc.as_ref().unwrap().path.with_file_name("Day.md");
+        std::fs::write(&day, "- Standup\n\t- the fix ^k3x9qa\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let link = e.app.doc.as_ref().unwrap().live_boxes.iter().find(|(_, h)| *h == Hit::Link("Day".into(), Some("^k3x9qa".into()))).map(|(r, _)| *r).expect("no link to click");
+        // Only "the fix" takes room: the note it names is folded away.
+        let alias_w = e.ctx.fonts_mut(|f| f.layout_no_wrap("the fix".into(), egui::FontId::proportional(15.0 * rivet_look::fonts::scale()), egui::Color32::WHITE).size().x);
+        assert!(link.width() < alias_w + 12.0, "link {} wide, alias {alias_w}", link.width());
+        e.click(link.center(), egui::PointerButton::Primary);
+        assert_eq!(e.app.doc.as_ref().unwrap().path, day);
+    }
+
+    #[test]
     fn undo_never_brings_another_notes_text() {
         let mut e = Editor::new("undo", "Groceries\n");
         let typed = |e: &mut Editor, t: &str| {
