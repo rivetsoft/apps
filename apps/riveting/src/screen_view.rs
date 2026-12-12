@@ -1,7 +1,7 @@
 //! The viewer: a Rivet's computer screen, live, over the whole window, opened by Watch Screen
 //! in the Rivet's Computer section. It draws each part of the screen its [Source] sends where
-//! it goes. After Take Over, the pointer and the keys go to the screen while the Rivet's screen
-//! tools wait, until Hand Back, or until the viewer closes or stops being drawn. The same
+//! it goes. After Take Over, the pointer and the keys go to the screen while the Rivet's tools
+//! wait, until Hand Back, or until the viewer closes or stops being drawn. The same
 //! viewer shows a computer on this desktop and a server Rivet's, as Burrow Bubble's web app does.
 
 use std::time::{Duration, Instant};
@@ -225,7 +225,7 @@ impl App {
                 });
             });
             let who = match (view.shown.phase, &view.shown.holder) {
-                (Phase::Watching, Holder::Here) => format!("You have the screen. {}'s screen tools wait until you hand it back.", view.name),
+                (Phase::Watching, Holder::Here) => format!("You have the screen. {0}'s tools wait until you hand it back, but what you type here stays in {0}'s computer.", view.name),
                 (Phase::Watching, Holder::Elsewhere(other)) => format!("You have the screen on {other}."),
                 (Phase::Watching, Holder::Rivet) => format!("{} has the screen. You're watching.", view.name),
                 _ => String::new(),

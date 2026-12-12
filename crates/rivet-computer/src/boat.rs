@@ -861,6 +861,8 @@ fn config(base: &str, key: &str, method: &str, path: &str, body: Option<&Value>,
 fn request(base: &str, key: &str, method: &str, path: &str, body: Option<&Value>, headers: &[(&str, String)], max: Duration) -> Result<Answer, String> {
     let mut cfg = config(base, key, method, path, body, headers, max);
     cfg.push_str("header = \"Accept: application/json\"\n");
+    // Boat cuts a command's output itself; this keeps an answer that didn't from being held whole.
+    cfg.push_str(&format!("max-filesize = {}\n", crate::PRINT_MAX));
     let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| NO_CURL.to_string())?;
     // The key is in this config, so a failed write is never put into the error.
     child.stdin.take().ok_or(UNREACHABLE)?.write_all(cfg.as_bytes()).map_err(|_| format!("{UNREACHABLE}. Try again in a few minutes."))?;
@@ -992,6 +994,11 @@ impl Line {
     }
 }
 
+/// The longest line taken from Boat's stream of a followed program, and the most of the
+/// program's own line held before its end: a whole screen's frame as one line of base64 is under
+/// 17 MB. Past it the stream is dropped and the program stopped.
+const FOLLOWED_LINE_MAX: usize = 24 * 1024 * 1024;
+
 /// What a followed program writes, read from Boat's stream.
 struct FromBoat {
     line: Arc<Line>,
@@ -1011,23 +1018,32 @@ impl Read for FromBoat {
                 return Ok(n);
             }
             let Some(lines) = self.lines.as_mut() else { return Ok(0) };
-            let mut frame = String::new();
-            if lines.read_line(&mut frame).unwrap_or(0) == 0 {
+            let Some(frame) = crate::line(lines, FOLLOWED_LINE_MAX) else {
                 // The stream broke off without saying how the program ended, so it may still
-                // be running: it's stopped.
+                // be running, or said more in a line than any program here says: it's stopped.
                 self.lines = None;
+                self.text.clear();
                 self.line.end();
                 continue;
-            }
+            };
             let Ok(frame) = serde_json::from_str::<Value>(frame.trim()) else { continue };
             match frame.get("type").and_then(Value::as_str) {
                 Some("stdout") => {
+                    // Only what just came is looked through for a line's end, so a long line held
+                    // across many pieces isn't searched again for each.
+                    let mut from = self.text.len();
                     self.text.push_str(frame.get("data").and_then(Value::as_str).unwrap_or(""));
-                    while let Some(end) = self.text.find('\n') {
+                    while let Some(end) = self.text[from..].find('\n').map(|i| from + i) {
+                        from = 0;
                         let line: String = self.text.drain(..=end).collect();
                         if let Some(bytes) = unbase64(&line) {
                             self.ready.extend(bytes);
                         }
+                    }
+                    if self.text.len() > FOLLOWED_LINE_MAX {
+                        self.lines = None;
+                        self.text.clear();
+                        self.line.end();
                     }
                 }
                 Some("exit") if frame.get("timedOut").and_then(Value::as_bool).unwrap_or(false) && !self.line.closed.load(Ordering::SeqCst) => {
@@ -1590,6 +1606,33 @@ done
         assert_eq!(std::fs::read_dir(dir.join("home/.cache/rivet-computer/pipes")).unwrap().count(), 0, "and removes its pipe");
         assert_eq!(output.read(&mut [0; 16]).unwrap(), 0, "its reader sees the end");
         assert_eq!(fake.sandbox(&id).unwrap().inbound, "boat-only", "the computer stays closed to incoming connections");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_followed_program_that_writes_a_line_without_end_is_stopped_and_never_held_whole() {
+        let fake = FakeBoat::start(KEY);
+        let b = boat(&fake);
+        let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
+        let dir = std::env::temp_dir().join(format!("rivet-computer-boat-endless-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        crate::fake::program(&dir.join("bin/view"), "#!/bin/sh\nprintf 'hello\\n' | base64 -w0; echo\nexec tr '\\000' x < /dev/zero\n");
+        let d = dir.clone();
+        fake.running(move |command, env| {
+            let mut c = Command::new("sh");
+            c.arg("-c").arg(command).envs(env.iter().map(|(k, v)| (k, v))).env("HOME", d.join("home")).env("PATH", format!("{}:{}", d.join("bin").display(), std::env::var("PATH").unwrap_or_default()));
+            command.contains("/pipes/").then_some(c)
+        });
+        let Piped { input, mut output, stop } = b.pipe(&id, &["view"], &[]).unwrap();
+        assert_eq!(take(&mut output, 6), b"hello\n");
+        let program = pid(&dir);
+        let mut rest = Vec::new();
+        output.read_to_end(&mut rest).unwrap();
+        assert!(rest.is_empty(), "nothing of the endless line is passed on");
+        assert!(until(|| !alive(&program)), "and the program is stopped");
+        drop((input, stop));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

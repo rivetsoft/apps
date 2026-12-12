@@ -1,0 +1,3 @@
+- **Take Over waits for every tool.** While you have a Rivet's screen, all of its tools wait until you hand it back, not just the screen and browser tools. What you type still goes into the Rivet's computer, so the bar says so.
+- **Computers keep to their disk.** A computer whose home folder grows past its size is stopped, with its files kept, and the Rivet is told to delete some. Its `/tmp` and `/var/tmp` are kept in memory, within the computer's own.
+- **Steadier with chatty programs.** A command in a Rivet's computer that prints without end is stopped at 64 MB, and only the end of its output is kept as it runs.

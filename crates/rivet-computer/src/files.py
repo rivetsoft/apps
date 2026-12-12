@@ -2,9 +2,9 @@
 # file's bytes, or one file written. The program that runs the computer starts this through the
 # provider's pipe as the plain user.
 #
-#   python3 -c THIS list PATH
-#   python3 -c THIS read PATH MOST
-#   python3 -c THIS write PATH MOST
+#   python3 -I -c THIS list PATH
+#   python3 -I -c THIS read PATH MOST
+#   python3 -I -c THIS write PATH MOST
 #
 # PATH is from the home folder. It's resolved here, links followed, and anything that ends up
 # outside the home folder is refused; what was opened is checked again, so a link put in the way

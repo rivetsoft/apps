@@ -11,14 +11,14 @@ use serde_json::Value;
 pub const PROGRAM: [&str; 2] = ["rivet-computer-session", "view"];
 /// The biggest message taken; a whole 1280x800 screen is well under it.
 pub const MESSAGE_MAX: u64 = 12 * 1024 * 1024;
+/// The longest line of JSON a message starts with, its line break included.
+pub const HEAD_MAX: usize = 64 * 1024;
 
 /// The next message: its line of JSON, and the bytes that follow it (a PNG for a frame). None
-/// when the program ended, or said something that isn't a message.
+/// when the program ended, or said something that isn't a message, such as a line longer than
+/// [HEAD_MAX].
 pub fn read(from: &mut impl BufRead) -> Option<(Value, Vec<u8>)> {
-    let mut line = String::new();
-    if from.read_line(&mut line).ok()? == 0 {
-        return None;
-    }
+    let line = crate::line(from, HEAD_MAX)?;
     let head: Value = serde_json::from_str(line.trim()).ok()?;
     let n = head["bytes"].as_u64().unwrap_or(0);
     if n > MESSAGE_MAX {
@@ -50,5 +50,15 @@ mod tests {
         assert!(read(&mut &b"not a message\n"[..]).is_none());
         let big = format!("{{\"bytes\":{}}}\n", MESSAGE_MAX + 1);
         assert!(read(&mut big.as_bytes()).is_none());
+    }
+
+    #[test]
+    fn a_line_without_end_is_never_held_whole() {
+        let mut endless = std::io::BufReader::new(std::io::repeat(b'{'));
+        assert!(read(&mut endless).is_none(), "it stops at the most a line may be");
+        let long = format!("{{\"bytes\":0,\"pad\":\"{}\"}}\n", "x".repeat(HEAD_MAX));
+        assert!(read(&mut long.as_bytes()).is_none());
+        let fits = format!("{{\"bytes\":0,\"pad\":\"{}\"}}\n", "x".repeat(HEAD_MAX - 100));
+        assert!(read(&mut fits.as_bytes()).is_some());
     }
 }
