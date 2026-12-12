@@ -116,8 +116,6 @@ promo = "Use one app, or use them all"
 
 # The home page's last band.
 [copy.cta]
-# Aaron hasn't picked it yet; a placeholder from his options (not the "Riveting" one, which he
-# turned down). The note is the small print under it.
-headline = "Get Ready for a Desktop Experience Like Never Before!*"
-note = "*Results may vary. He's a rivet."
-pending = true
+# The note is the small print under it.
+headline = "Act Now! Supplies Are Unlimited!*"
+note = "*It's a download."

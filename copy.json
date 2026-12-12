@@ -7,9 +7,8 @@
     "promo": "Use one app, or use them all"
   },
   "cta": {
-    "headline": "Get Ready for a Desktop Experience Like Never Before!*",
-    "note": "*Results may vary. He's a rivet.",
-    "pending": true
+    "headline": "Act Now! Supplies Are Unlimited!*",
+    "note": "*It's a download."
   },
   "apps": {
     "burrow-bubble": {
@@ -134,10 +133,9 @@
     },
     "snip": {
       "name": "Rivet Snip",
-      "headline": "Clip and mark up a screenshot.",
+      "headline": "Point a big red arrow at the bug.",
       "line": "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.",
-      "short": "Clip and mark up screenshots",
-      "pending": true
+      "short": "Clip and mark up screenshots"
     },
     "terminal": {
       "name": "Rivet Terminal",

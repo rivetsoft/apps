@@ -41,11 +41,9 @@ screenshots = "app-screenshots"
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
-headline = "Clip and mark up a screenshot."
+headline = "Point a big red arrow at the bug."
 line = "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off."
 short = "Clip and mark up screenshots"
-# Aaron hasn't picked its headline yet; this is the text from before. The line is the sheet's.
-pending = true
 
 [package.metadata.rivet.release]
 channel = "alpha"
