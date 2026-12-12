@@ -1,0 +1,1 @@
+- The start page opens only web and mail links, and is stricter about what it runs.

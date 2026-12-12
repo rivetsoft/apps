@@ -454,7 +454,7 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
         return Err("Burrow Bubble address books don't sync yet.".into());
     }
     let Some(p) = a.provider else {
-        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new() });
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
     };
     let s = sign_in_of(a).ok_or("It isn't signed in: remove the account and add it again.")?;
     if !s.covers(Service::Contacts) {
@@ -560,7 +560,7 @@ fn make_account(root: &Path, mut acct: Account, found: &[(String, String)], keep
 pub fn add_carddav(root: &Path, url: &str, user: &str, pass: &str, name: &str) -> Result<Vec<PathBuf>, String> {
     let url = url.trim();
     let url = if url.contains("://") { url.to_string() } else { format!("https://{url}") };
-    let login = Login { user: user.to_string(), pass: pass.to_string(), token: String::new() };
+    let login = Login { user: user.to_string(), pass: pass.to_string(), token: String::new(), reach: None };
     let found = crate::carddav::discover(&url, &login)?;
     let name = if name.trim().is_empty() { user.to_string() } else { name.trim().to_string() };
     let acct = Account { url, user: user.to_string(), name: name.clone(), ..Default::default() };
