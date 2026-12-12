@@ -148,6 +148,37 @@ pub fn rename_links(body: &str, old: &[String], new: &str) -> Option<String> {
     Some(out)
 }
 
+/// `body` with its links to the heading `old` (any case) in the notes `to` accepts pointed at
+/// the heading `new`, and how many changed. None when none did.
+pub fn rename_section(body: &str, to: &dyn Fn(&str) -> bool, old: &str, new: &str) -> Option<(String, usize)> {
+    let old = old.trim().to_lowercase();
+    let mut out = String::with_capacity(body.len());
+    let mut last = 0;
+    let mut n = 0;
+    for l in outgoing(body) {
+        let text = &body[l.range.clone()];
+        if !text.starts_with("[[") || !l.section.as_deref().is_some_and(|s| s.trim().to_lowercase() == old) || !to(&l.target) {
+            continue;
+        }
+        let inner = &text[2..text.len() - 2];
+        let Some(hash) = inner.find('#') else { continue };
+        let end = inner[hash..].find('|').map(|i| hash + i).unwrap_or(inner.len());
+        out.push_str(&body[last..l.range.start]);
+        out.push_str("[[");
+        out.push_str(&inner[..hash + 1]);
+        out.push_str(new.trim());
+        out.push_str(&inner[end..]);
+        out.push_str("]]");
+        last = l.range.end;
+        n += 1;
+    }
+    if n == 0 {
+        return None;
+    }
+    out.push_str(&body[last..]);
+    Some((out, n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +214,11 @@ mod tests {
         let t = "[[Old]] and [[old|alias]] and [[Old#Part]] but [[Older]].";
         assert_eq!(rename_links(t, &["Old".into()], "New").as_deref(), Some("[[New]] and [[New|alias]] and [[New#Part]] but [[Older]]."));
         assert_eq!(rename_links("nothing", &["Old".into()], "New"), None);
+        // A heading renamed: links to it (any case, aliases kept), not to other notes' headings.
+        let t = "[[Plan#Goals]], [[plan#goals|our goals]], [[Other#Goals]], [[Plan#Goalsetting]].";
+        let (out, n) = rename_section(t, &|x| x.eq_ignore_ascii_case("plan"), "Goals", "Aims").unwrap();
+        assert_eq!(out, "[[Plan#Aims]], [[plan#Aims|our goals]], [[Other#Goals]], [[Plan#Goalsetting]].");
+        assert_eq!(n, 2);
+        assert_eq!(rename_section(t, &|_| true, "Nothing", "Aims"), None);
     }
 }

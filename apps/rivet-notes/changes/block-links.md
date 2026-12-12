@@ -1,0 +1,4 @@
+- Link to any block, not just bullets: right-click a paragraph, quote, code block or table for Copy Block Link, or a heading for Copy Heading Link. IDs go where Obsidian puts them, and live mode and the reading view hide them.
+- Pointing at a link to a block or heading shows where it is and its first lines. A link whose block is gone is drawn faintly with a dotted line under it.
+- Renaming a heading takes the links to it along, across the vault, and says how many changed. Undo puts the heading and the links back.
+- In live mode, a link with its own words no longer leaves a gap in front of them.

@@ -87,6 +87,11 @@ pub enum Keep {
 pub struct Undo(Vec<(PathBuf, Option<Vec<u8>>)>);
 
 impl Undo {
+    /// Undo for files about to change: each with its bytes before (None: it didn't exist).
+    pub fn new(files: Vec<(PathBuf, Option<Vec<u8>>)>) -> Self {
+        Undo(files)
+    }
+
     /// Puts every file back as it was.
     pub fn undo(&self) -> Result<(), String> {
         for (p, bytes) in &self.0 {
