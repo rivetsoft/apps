@@ -1,0 +1,1 @@
+- In live mode, a link with its own words (`[[Note|words]]`, or `[[Note#^id|words]]` for a bullet) shows just those words, not what it points to. Clicking it still opens the note.
