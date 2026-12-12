@@ -1283,6 +1283,10 @@ impl eframe::App for NotesApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(shot) = &self.shot {
             rivet_kit::scripted_click("RIVET_NOTES", shot.frames(), raw);
+            // A property's box drawn while it's typed in needs a window with the keyboard.
+            if std::env::var_os("RIVET_NOTES_PROP_FOCUS").is_some() {
+                raw.focused = true;
+            }
             // RIVET_NOTES_KEY=end presses that key once the window has settled.
             if shot.frames() == 40
                 && let Ok(k) = std::env::var("RIVET_NOTES_KEY")
