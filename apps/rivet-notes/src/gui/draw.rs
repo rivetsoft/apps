@@ -149,7 +149,7 @@ impl NotesApp {
         let peek = self.s.show_peek && self.vault.is_some();
         if peek {
             let side = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 2, right: 12, top: 0, bottom: 4 });
-            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
+            egui::Panel::right("notes-peek").show_separator_line(false).frame(side).resizable(true).default_size(if std::env::var("RIVET_NOTES_PEEK").as_deref() == Ok("narrow") { 220.0 } else { sidebar::TREE_WIDTH }).size_range(220.0..=420.0).show(ui, |ui| self.peek(ui));
         }
         let left = if self.s.show_sidebar && self.vault.is_some() { 0 } else { 12 };
         let right = if peek { 6 } else { 12 };
@@ -584,7 +584,6 @@ impl NotesApp {
         let memories = vault::is_rivet_memories(&vault);
         let vault_name = self.vault_name();
         let vault_icon = self.icon(&ctx, &["vault-symbolic", "folder-symbolic"], 13.0);
-        let prop_icons = super::props::PropIcons { tag: self.icon(&ctx, &["tag-symbolic"], 14.0), link: self.icon(&ctx, &["insert-link-symbolic", "emblem-symbolic-link"], 14.0) };
         // Pictures the note shows on lines of their own (live mode), fitted to the page.
         let images = if self.s.live_mode { self.note_pictures(&ctx, ui.available_width()) } else { Default::default() };
         // Files dropped on the window go into the attachments folder, linked at the cursor.
@@ -667,7 +666,7 @@ impl NotesApp {
         }
         let mut changed = false;
         // ---- properties (the frontmatter)
-        if show_props && super::props::block(ui, d, &prop_icons) {
+        if show_props && super::props::block(ui, d) {
             changed = true;
         }
         // ---- the text, colored like Markdown
@@ -2304,10 +2303,7 @@ mod tests {
         // Never out of its level or out of the block.
         key(&mut e, egui::Key::ArrowDown, shift_cmd);
         key(&mut e, egui::Key::ArrowDown, shift_cmd);
-        assert_eq!(
-            e.text(),
-            "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n"
-        );
+        assert_eq!(e.text(), "Prose.\n\n- lunch\n- walk\n- call\n\t- find the number\n\t- ask about fees\n");
         e.time += 2.0;
         e.settle();
         // One undo step per move.
@@ -2395,15 +2391,31 @@ mod tests {
         crate::vault::rejoin(&d.read, d.fm.as_ref(), &d.body)
     }
 
-    /// Click the first "add tag" box (the topmost 90-point text box right of `from_x`), type a tag
-    /// and press Enter.
-    fn add_tag(e: &mut Editor, from_x: f32, tag: &str) {
+    /// Clickable widgets right of `from_x` that are w by h points (any width when w is 0), top first.
+    fn widgets(e: &Editor, from_x: f32, w: f32, h: f32, drag: bool) -> Vec<Rect> {
         let body = egui::Id::unique("note-body");
-        let boxes: Vec<Rect> = e.ctx.viewport(|v| {
-            v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter().filter(|w| w.id != body && w.sense.senses_click() && w.sense.senses_drag() && w.rect.left() > from_x && (w.rect.width() - 90.0).abs() < 1.0 && (w.rect.height() - 24.0).abs() < 1.0).map(|w| w.rect).collect::<Vec<_>>()).collect()
+        let mut v: Vec<Rect> = e.ctx.viewport(|v| {
+            v.prev_pass
+                .widgets
+                .layers()
+                .flat_map(|(_, ws)| ws.iter().filter(|x| x.id != body && x.sense.senses_click() && x.sense.senses_drag() == drag && x.rect.left() > from_x && (w <= 0.0 || (x.rect.width() - w).abs() < 1.0) && (h <= 0.0 || (x.rect.height() - h).abs() < 1.0)).map(|x| x.rect).collect::<Vec<_>>())
+                .collect()
         });
-        let top = boxes.into_iter().min_by(|a, b| a.top().total_cmp(&b.top())).expect("no add tag box");
-        e.click(top.center(), egui::PointerButton::Primary);
+        v.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        v
+    }
+
+    /// Add a tag to the tags property right of from_x: point at its row so its quiet +
+    /// shows, click the +, type the tag and press Enter.
+    fn add_tag(e: &mut Editor, from_x: f32, tag: &str) {
+        // Chips' x buttons (14 points square) mark the row; the + follows the last chip.
+        let x = *widgets(e, from_x, 14.0, 14.0, false).last().expect("no tag chips");
+        e.pass(vec![egui::Event::PointerMoved(x.center())]);
+        e.settle();
+        let mut row: Vec<Rect> = widgets(e, x.right(), 0.0, 0.0, false).into_iter().filter(|r| (r.center().y - x.center().y).abs() < 20.0 && r.width() > 16.0 && r.width() < 30.0).collect();
+        row.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        let plus = *row.first().expect("no + to add a tag");
+        e.click(plus.center(), egui::PointerButton::Primary);
         type_text(e, tag);
         key(e, egui::Key::Enter, egui::Modifiers::NONE);
     }
@@ -2431,6 +2443,45 @@ mod tests {
         assert!(panel.app.doc.as_ref().unwrap().dirty);
         // Untouched lines are written as they were.
         assert!(b.contains("title: \"Launch plan\"\n") && b.contains("status: draft   # for now\n"), "{b}");
+    }
+
+    #[test]
+    fn a_value_too_long_for_its_row_is_cut_short_and_still_edits() {
+        let long = "https://example.org/a/very/long/path/that/never/fits/in/a/narrow/window/at/all";
+        let text = format!("---\nrepo: {long}\n---\nBody text.\n");
+        let mut e = Editor::new("props-long", &text);
+        e.app.s.show_properties = true;
+        e.screen = egui::vec2(520.0, 700.0);
+        e.settle();
+        // Cut short: a clickable stand-in one line tall, not a text box.
+        let cut = widgets(&e, 0.0, 0.0, 0.0, false).into_iter().find(|r| r.width() > 60.0 && r.height() > 22.0 && r.height() < 24.5).expect("no cut-short value");
+        e.click(cut.center(), egui::PointerButton::Primary);
+        e.settle();
+        key(&mut e, egui::Key::End, egui::Modifiers::NONE);
+        type_text(&mut e, "/x");
+        assert!(file_bytes(&e).contains(&format!("repo: {long}/x\n")), "{}", file_bytes(&e));
+    }
+
+    #[test]
+    fn a_property_is_plain_text_until_clicked_and_esc_puts_it_back() {
+        let text = "---\nstatus: draft\n---\nBody text.\n";
+        let mut e = Editor::new("props-esc", text);
+        e.app.s.show_properties = true;
+        e.settle();
+        // The value's box: the one wide text box in the block.
+        let status = widgets(&e, 0.0, 0.0, 24.0, true).into_iter().find(|r| r.width() > 300.0).expect("no value box");
+        e.click(status.center(), egui::PointerButton::Primary);
+        key(&mut e, egui::Key::End, egui::Modifiers::NONE);
+        type_text(&mut e, "ed");
+        assert!(file_bytes(&e).contains("status: drafted\n"), "{}", file_bytes(&e));
+        key(&mut e, egui::Key::Escape, egui::Modifiers::NONE);
+        assert_eq!(file_bytes(&e), text);
+        // Enter keeps what was typed.
+        e.click(status.center(), egui::PointerButton::Primary);
+        key(&mut e, egui::Key::End, egui::Modifiers::NONE);
+        type_text(&mut e, "!");
+        key(&mut e, egui::Key::Enter, egui::Modifiers::NONE);
+        assert!(file_bytes(&e).contains("status: draft!\n"), "{}", file_bytes(&e));
     }
 
     #[test]
