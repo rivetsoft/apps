@@ -225,7 +225,7 @@ impl App {
                 });
             });
             let who = match (view.shown.phase, &view.shown.holder) {
-                (Phase::Watching, Holder::Here) => format!("You have the screen. {0}'s tools wait until you hand it back, but what you type here stays in {0}'s computer.", view.name),
+                (Phase::Watching, Holder::Here) => format!("You have the screen. {0}'s tools wait until you hand it back, but what you type here goes into {0}'s computer.", view.name),
                 (Phase::Watching, Holder::Elsewhere(other)) => format!("You have the screen on {other}."),
                 (Phase::Watching, Holder::Rivet) => format!("{} has the screen. You're watching.", view.name),
                 _ => String::new(),
