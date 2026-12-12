@@ -105,7 +105,7 @@ const KEYS: [(&str, &[(&str, &str)]); 4] = [
         ],
     ),
     ("View", &[("Reading view (Esc closes it)", "Ctrl+Space"), ("Switch folders / tags", "Ctrl+T"), ("Show or hide the sidebar", "F9"), ("Show or hide Peek", "F11"), ("Show or hide the menu bar", "Ctrl+M"), ("Preferences", "Ctrl+,")]),
-    ("Journal blocks", &[("Start a journal block", "Shift+Ctrl+J"), ("Indent / outdent a bullet", "Tab / Shift+Tab"), ("Move a bullet up / down", "Shift+Ctrl+Up / Down"), ("Fold / open a bullet", "Ctrl+Up / Down")]),
+    ("Journal blocks", &[("Start a journal block", "Shift+Ctrl+J"), ("Indent / outdent a bullet", "Tab / Shift+Tab"), ("Move a bullet up / down", "Shift+Ctrl+Up / Down"), ("Fold / unfold a bullet", "Ctrl+Up / Down")]),
     ("Formatting", &[]),
 ];
 
