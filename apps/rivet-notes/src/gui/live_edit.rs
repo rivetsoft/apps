@@ -470,13 +470,15 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 }
                 p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
             }
-            Deco::Fold { at: c, line, folded } => {
+            Deco::Fold { at: c, line, folded, under, end } => {
                 // A disclosure left of the bullet: shown while folded, or with the pointer on its line.
                 let a = at(c);
                 let row = Rect::from_min_max(Pos2::new(out.galley_pos.x - 30.0, a.top()), Pos2::new(out.response.response.rect.right(), a.bottom()));
                 let hot = pointer.is_some_and(|q| row.contains(q));
-                let centre = Pos2::new(a.left() - 11.0, a.center().y);
-                let r = Rect::from_center_size(centre, Vec2::splat(16.0));
+                // In the gutter left of the text, between the line's handle and the bullet, so
+                // showing it moves nothing.
+                let centre = Pos2::new(a.left() - 9.0, a.center().y);
+                let r = Rect::from_center_size(centre, Vec2::new(14.0, 16.0));
                 let over = pointer.is_some_and(|q| r.contains(q));
                 if folded || hot {
                     let col = if over { look.text } else { look.weak };
@@ -486,7 +488,18 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                     if over {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    boxes.push((r.intersect(out.text_clip_rect), Hit::Fold(line)));
+                    let gutter = Rect::from_x_y_ranges(ui.clip_rect().x_range(), out.text_clip_rect.y_range());
+                    boxes.push((r.intersect(gutter), Hit::Fold(line)));
+                }
+                // Folded: how many bullets it holds, at the end of its line.
+                if folded && under > 0 {
+                    let e = at(end);
+                    let g = p.layout_no_wrap(under.to_string(), rivet_look::fonts::ui_font((look.size * 0.72).max(10.0)), look.weak);
+                    let pill = Rect::from_min_size(Pos2::new(e.right() + 8.0, e.center().y - g.size().y / 2.0 - 1.0), g.size() + Vec2::new(12.0, 2.0));
+                    if pill.right() < out.text_clip_rect.right() {
+                        p.rect_filled(pill, rivet_look::theme::r_sm(), look.code_bg);
+                        p.galley(pill.min + Vec2::new(6.0, 1.0), g, look.weak);
+                    }
                 }
                 // The bullet itself folds and opens too.
                 let text_line = &text[text.char_indices().nth(c).map(|(b, _)| b).unwrap_or(text.len())..];

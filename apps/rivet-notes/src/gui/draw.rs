@@ -953,14 +953,26 @@ impl NotesApp {
                         }
                     }
                     // Live mode: bullets, check boxes, quote bars and rules; a check box click ticks it.
-                    if let (Some(hit), Some((state, focused))) = (tick.clone(), keep) {
+                    if let Some(k) = keep.clone() {
+                        d.live_hold = Some(k);
+                    }
+                    // Until the button comes up, the caret and the keyboard stay where they were
+                    // before the press.
+                    if let Some((state, focused)) = d.live_hold.clone() {
                         match state {
                             Some(s) => s.store(&ctx, body_id),
                             None => egui::TextEdit::store_state(&ctx, body_id, egui::text_edit::TextEditState::default()),
                         }
-                        if !focused {
+                        if focused {
+                            ctx.memory_mut(|m| m.request_focus(body_id));
+                        } else {
                             ctx.memory_mut(|m| m.surrender_focus(body_id));
                         }
+                        if tick.is_none() && !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+                            d.live_hold = None;
+                        }
+                    }
+                    if let (Some(hit), Some(_)) = (tick.clone(), keep) {
                         match hit {
                             super::live_edit::Hit::Check(b) => {
                                 if let Some(c) = d.body.as_bytes().get(b).copied()
@@ -1083,7 +1095,7 @@ impl NotesApp {
                             let (a, b) = crate::blocks::block_at(&d.body, n);
                             let first = d.body.split('\n').nth(a).unwrap_or("");
                             let row = row_of(a);
-                            let grip = Rect::from_center_size(Pos2::new(gx - 16.0, row.center().y), Vec2::new(16.0, 22.0));
+                            let grip = Rect::from_center_size(Pos2::new(gx - 22.0, row.center().y), Vec2::new(12.0, 22.0));
                             (!first.trim().is_empty() && grip.top() >= clip.top() - 4.0 && grip.bottom() <= clip.bottom() + 4.0).then_some((a, b, grip))
                         } else {
                             None
@@ -1178,7 +1190,7 @@ impl NotesApp {
                         }
                     }
                     if live_on {
-                        let raw = if tick.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
+                        let raw = if tick.is_some() || d.live_hold.is_some() { live_raw } else { super::live_edit::shift_raw(&live_before, &d.body, live_raw) };
                         let more = super::live_edit::decorate(ui, &d.body, raw, live_held, &out, &live_look, glow_under);
                         d.live_boxes.extend(more);
                     }
@@ -2204,6 +2216,26 @@ mod tests {
     }
 
     #[test]
+    fn backspace_takes_a_bullet_apart() {
+        let none = egui::Modifiers::NONE;
+        let mut e = Editor::new("backspace", "- call\n\t- [ ] find\n");
+        e.app.s.live_mode = true;
+        // At the start of a nested bullet's words: out a level.
+        e.select(14, 14);
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- call\n- [ ] find\n");
+        // At the top level: the mark goes and the words stay.
+        let at = caret(&e);
+        assert_eq!(at, 13);
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- call\nfind\n");
+        assert_eq!(caret(&e), 7);
+        // Anywhere else Backspace is the text's own.
+        key(&mut e, egui::Key::Backspace, none);
+        assert_eq!(e.text(), "- callfind\n");
+    }
+
+    #[test]
     fn folding_leaves_the_file_alone() {
         let text = "# Day\n\n- [ ] call\n\t- [x] find the number\n\t- [>] ask about fees\n- [o] lunch\n";
         let mut e = Editor::new("fold", text);
@@ -2226,6 +2258,49 @@ mod tests {
         e.select(14, 14);
         key(&mut e, egui::Key::ArrowDown, egui::Modifiers::COMMAND);
         assert!(e.app.folds.folded_keys(&path).is_empty());
+    }
+
+    /// The fold arrow of the bullet on `line`, after the pointer comes to its line.
+    fn fold_arrow(e: &mut Editor, line: usize) -> Rect {
+        use super::super::live_edit::Hit;
+        let boxes = |e: &Editor| -> Vec<Rect> { e.app.doc.as_ref().unwrap().live_boxes.iter().filter(|(_, h)| *h == Hit::Fold(line)).map(|(r, _)| *r).collect() };
+        let bullet = boxes(e).into_iter().max_by(|a, b| a.left().total_cmp(&b.left())).expect("no bullet to fold");
+        e.pass(vec![egui::Event::PointerMoved(bullet.center() + egui::vec2(60.0, 0.0))]);
+        e.settle();
+        let shown = boxes(e);
+        assert_eq!(shown.len(), 2, "the arrow didn't show: {shown:?}");
+        // Showing it moved nothing.
+        assert_eq!(shown.iter().map(|r| r.left()).fold(f32::MIN, f32::max), bullet.left());
+        shown.into_iter().min_by(|a, b| a.left().total_cmp(&b.left())).unwrap()
+    }
+
+    #[test]
+    fn the_fold_arrow_only_folds() {
+        let text = "Day one\n\n- call the printer\n\t- find the number\n\t\t- it's on the receipt\n- lunch\n";
+        let mut e = Editor::new("fold-arrow", text);
+        e.app.s.live_mode = true;
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        let body = egui::Id::unique("note-body");
+        for line in [2, 3] {
+            for focused in [true, false] {
+                if focused {
+                    e.select(3, 3);
+                } else {
+                    e.ctx.memory_mut(|m| m.surrender_focus(body));
+                    e.settle();
+                }
+                for fold in [true, false] {
+                    let a = fold_arrow(&mut e, line);
+                    e.click(a.center(), egui::PointerButton::Primary);
+                    assert_eq!(e.app.folds.folded_keys(&path).len(), fold as usize, "line {line}: the click didn't {}", if fold { "fold" } else { "open" });
+                    assert_eq!(e.ctx.memory(|m| m.has_focus(body)), focused, "line {line}: the keyboard moved");
+                    if focused {
+                        assert_eq!(caret(&e), 3, "line {line}: the caret moved");
+                    }
+                    assert_eq!(e.text(), text);
+                }
+            }
+        }
     }
 
     #[test]
