@@ -258,8 +258,7 @@ impl ShotApp {
             let at = right.iter().position(|i| i == "network").unwrap_or(0);
             right.insert(at, "clipboard".into());
         }
-        // RIVET_SHELL_POPUP=softcore: the Softcore item, as on Softcore, and its popover
-        // (RIVET_SHELL_SOFTCORE=keep: a new resolution waiting to be kept).
+        // RIVET_SHELL_POPUP=softcore: the Softcore item, as on Softcore, and its popover.
         if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("softcore") {
             let right = &mut s.panels[0].zones[2];
             let at = right.iter().position(|i| i == "network").unwrap_or(0);
@@ -574,7 +573,23 @@ impl ShotApp {
                 _ => crate::weather::sample(),
             },
             audio: crate::audio::demo(),
-            softcore: crate::softcore_live::Now { keep: (std::env::var("RIVET_SHELL_SOFTCORE").as_deref() == Ok("keep")).then(|| std::time::Instant::now() + std::time::Duration::from_secs(12)), ..crate::softcore_live::demo() },
+            softcore: {
+                // RIVET_SHELL_SOFTCORE=keep: a new resolution waiting to be kept; unset: Softcore
+                // doesn't read the shell's display settings; error: a change Softcore refused.
+                let how = std::env::var("RIVET_SHELL_SOFTCORE").unwrap_or_default();
+                let mut n = crate::softcore_live::demo();
+                if how == "keep" {
+                    n.keep = Some(std::time::Instant::now() + std::time::Duration::from_secs(12));
+                }
+                if let Some(sc) = n.screen.as_mut().filter(|_| how == "unset" || how == "error") {
+                    sc.settable = how != "unset";
+                    sc.what = "Samsung Electric Company Odyssey G95NC Ultra Wide Curved".into();
+                }
+                if how == "error" {
+                    n.error = Some("softcore msg: couldn't reach Softcore at /run/user/1000/softcore.wayland-1.4242.sock: Connection refused".into());
+                }
+                n
+            },
             join: None,
             auth: Some(crate::polkit::demo()),
             viz: Some(crate::viz::demo()),

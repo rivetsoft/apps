@@ -21,7 +21,7 @@ const SLIDER: f32 = 36.0;
 const NAME: f32 = 40.0;
 const STEP: f32 = 32.0;
 const NOTE: f32 = 40.0;
-const ERR: f32 = 30.0;
+const ERR: f32 = 40.0;
 const FOOT: f32 = 34.0;
 const GAP: f32 = 6.0;
 
@@ -135,7 +135,7 @@ fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
     let g = one_line(&p, &sub, ui_font(11.5), v.weak_text_color(), r.width() - 8.0);
     p.galley(Pos2::new(r.left() + 4.0, r.top() + 22.0), g, v.weak_text_color());
     if !sc.settable {
-        note(ui, "Set up on the Displays page first.");
+        wrapped(ui, "Set this display up on the Displays page first.", ui.visuals().weak_text_color());
         return;
     }
     let scales = crate::displays::scales(sc.scale);
@@ -179,6 +179,16 @@ fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
     }
+}
+
+/// A line of text in the popover's width, on two lines when it needs them (more is cut short),
+/// in a row of the note's height.
+fn wrapped(ui: &mut egui::Ui, text: &str, col: Color32) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), NOTE), Sense::hover());
+    let mut job = egui::text::LayoutJob::simple(text.to_string(), ui_font(12.0), col, r.width() - 8.0);
+    job.wrap.max_rows = 2;
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(Pos2::new(r.left() + 4.0, r.center().y - g.size().y / 2.0), g, col);
 }
 
 /// A row that opens a page of Settings.
@@ -259,9 +269,7 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<u32>, m: &mut Model, kit: &mut
     }
     if let Some(e) = &n.error {
         let danger = rivet_look::theme::status(ui.ctx()).danger;
-        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ERR), Sense::hover());
-        let g = one_line(ui.painter(), e, ui_font(12.0), danger, r.width() - 8.0);
-        ui.painter().galley(Pos2::new(r.left() + 4.0, r.center().y - g.size().y / 2.0), g, danger);
+        wrapped(ui, e, danger);
     }
     foot(ui, "Display Settings…", "Displays", &mut acts);
     foot(ui, "Softcore Settings…", "Softcore", &mut acts);

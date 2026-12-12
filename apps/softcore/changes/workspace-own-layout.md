@@ -1,1 +1,1 @@
-- `softcore msg workspaces` says what each workspace was told itself (`own_layout`, `own_scroll`), null while it does as its display does, so a panel can show it and offer the display's way back.
+- `softcore msg workspaces` gives each workspace's own layout and scroll direction (`own_layout`, `own_scroll`), or null while it follows its display, so a panel can show them and offer a way back to the display's.
