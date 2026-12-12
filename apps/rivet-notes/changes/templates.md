@@ -1,0 +1,4 @@
+- **Templates.** Notes in the vault's `Templates` folder are templates (the folder can be changed on the Modules page of Preferences). New Note from Template (Ctrl+Alt+N) makes a note from one in the current folder, and Insert Template (Shift+Ctrl+I) puts one into the open note at the caret. Both list the templates in the quick panel.
+- **Daily notes can use a template**, chosen on the Modules page of Preferences.
+- Templates fill in `{{date}}`, `{{time}}`, `{{title}}` and `{{date:FORMAT}}` the way Obsidian's Templates plugin does, so a vault's templates work in both apps. `{{cursor}}` marks where the caret goes, and `{{NAME}}` or `{{prop:NAME}}` puts in any property of the note.
+- Templates stay out of search, the tags list and the Todos page, and their folder has its own icon in the sidebar.

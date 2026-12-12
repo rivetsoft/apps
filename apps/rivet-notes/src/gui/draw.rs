@@ -362,6 +362,7 @@ impl NotesApp {
         let folder_icon = self.icon(&ctx, &["folder", "inode-directory"], 16.0);
         let note_icon = self.icon(&ctx, &["text-markdown", "text-x-markdown", "text-x-generic"], 16.0);
         let tag_icon = self.icon(&ctx, &["tag-symbolic", "bookmark-new-symbolic", "starred-symbolic"], 14.0);
+        let template_icon = self.icon(&ctx, &["folder-templates", "folder"], 16.0);
         let open = self.doc.as_ref().map(|d| d.path.clone());
         let mut pick: Option<Pick> = None;
         let root = self.vault.clone().unwrap_or_default();
@@ -370,7 +371,7 @@ impl NotesApp {
         let notes: Vec<Note> = self.notes.iter().filter(|n| self.matches(n)).cloned().collect();
         let searching = !self.search.trim().is_empty();
         let collapsed: BTreeSet<String> = self.s.collapsed.iter().cloned().collect();
-        let data = SideData { notes, folders: self.folders.clone(), tags: self.tag_counts(), collapsed, open, root: root.clone(), current: self.current_folder.clone(), folder_icon, note_icon, tag_icon };
+        let data = SideData { notes, folders: self.folders.clone(), tags: self.tag_counts(), collapsed, open, root: root.clone(), current: self.current_folder.clone(), folder_icon, note_icon, tag_icon, templates: self.s.templates_folder.trim_matches('/').to_string(), template_icon };
         let layout = self.s.layout.clone();
         ui.add_space(2.0);
         if searching {
@@ -1765,6 +1766,9 @@ struct SideData {
     folder_icon: Option<egui::TextureHandle>,
     note_icon: Option<egui::TextureHandle>,
     tag_icon: Option<egui::TextureHandle>,
+    /// The templates folder, shown with its own icon and left out of the tags.
+    templates: String,
+    template_icon: Option<egui::TextureHandle>,
 }
 
 /// One panel's contents: the folder tree, or the tags with their notes.
@@ -1797,7 +1801,7 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
     let open = data.open.as_ref();
     match kind {
         Browse::Folders => {
-            folder_tree(ui, "", 0, &data.folders, &data.notes, &data.collapsed, open, &data.folder_icon, &data.note_icon, pick, &data.current, root);
+            folder_tree(ui, "", 0, &data.folders, &data.notes, &data.collapsed, open, (&data.folder_icon, &data.templates, &data.template_icon), &data.note_icon, pick, &data.current, root);
             // Space below the tree: drop here to move out to the top of the vault.
             let rest = ui.available_rect_before_wrap();
             let rest = Rect::from_min_max(rest.min, Pos2::new(rest.max.x, rest.max.y.max(rest.min.y + 40.0)));
@@ -1844,12 +1848,12 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
                     }
                 });
                 if !folded {
-                    for n in data.notes.iter().filter(|n| n.tags.iter().any(|x| x.eq_ignore_ascii_case(t))) {
+                    for n in data.notes.iter().filter(|n| n.tags.iter().any(|x| x.eq_ignore_ascii_case(t)) && !crate::templates::is_template(&n.rel, &data.templates)) {
                         note_row(ui, n, 1, open == Some(&n.path), &data.note_icon, false, pick, root);
                     }
                 }
             }
-            let untagged: Vec<&Note> = data.notes.iter().filter(|n| n.tags.is_empty()).collect();
+            let untagged: Vec<&Note> = data.notes.iter().filter(|n| n.tags.is_empty() && !crate::templates::is_template(&n.rel, &data.templates)).collect();
             if !untagged.is_empty() {
                 let folded = data.collapsed.contains("#");
                 if group_header(ui, "Untagged", untagged.len(), !folded, &None).clicked() {
@@ -1946,9 +1950,23 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
     rect
 }
 
-/// A folder (and what's in it) in the tree, then its sub-folders.
+/// A folder (and what's in it) in the tree, then its sub-folders. `icons`: the folders' icon,
+/// and the templates folder with its own.
 #[allow(clippy::too_many_arguments)]
-fn folder_tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String], notes: &[Note], collapsed: &BTreeSet<String>, open: Option<&PathBuf>, folder_icon: &Option<egui::TextureHandle>, note_icon: &Option<egui::TextureHandle>, pick: &mut Option<Pick>, current: &str, root: &Path) {
+fn folder_tree(
+    ui: &mut egui::Ui,
+    folder: &str,
+    depth: usize,
+    folders: &[String],
+    notes: &[Note],
+    collapsed: &BTreeSet<String>,
+    open: Option<&PathBuf>,
+    icons: (&Option<egui::TextureHandle>, &str, &Option<egui::TextureHandle>),
+    note_icon: &Option<egui::TextureHandle>,
+    pick: &mut Option<Pick>,
+    current: &str,
+    root: &Path,
+) {
     let parent_of = |f: &str| f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
     for sub in folders.iter().filter(|f| parent_of(f) == folder) {
         let name = sub.rsplit('/').next().unwrap_or(sub);
@@ -1968,7 +1986,7 @@ fn folder_tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String]
         let c = Pos2::new(x + 4.0, rect.center().y);
         let col = ink.text;
         list::paint_disclosure(ui.painter(), c, open_f, ink.weak);
-        if let Some(t) = folder_icon {
+        if let Some(t) = if sub == icons.1 { icons.2 } else { icons.0 } {
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 20.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
         }
         let right = ui.painter().text(Pos2::new(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, count.to_string(), fonts::ui_font(11.5), v.weak_text_color());
@@ -1986,7 +2004,7 @@ fn folder_tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String]
             // selected or hovered row covers it).
             let guide = ui.painter().add(egui::Shape::Noop);
             let top = rect.bottom();
-            folder_tree(ui, sub, depth + 1, folders, notes, collapsed, open, folder_icon, note_icon, pick, current, root);
+            folder_tree(ui, sub, depth + 1, folders, notes, collapsed, open, icons, note_icon, pick, current, root);
             let bottom = ui.min_rect().bottom();
             if bottom > top + 1.0 {
                 let v = ui.visuals();

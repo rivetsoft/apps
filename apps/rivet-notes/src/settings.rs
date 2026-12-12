@@ -62,6 +62,10 @@ pub struct Settings {
     pub daily_notes: bool,
     /// Where daily notes live, inside the vault (empty: the top of the vault).
     pub daily_folder: String,
+    /// The template new daily notes are made from: its name in the templates folder (empty: none).
+    pub daily_template: String,
+    /// Where templates live, inside the vault.
+    pub templates_folder: String,
     /// Where dropped files go, inside the vault.
     pub attachments_folder: String,
     /// Module: super todos — tasks tagged with one of `todo_tags` get details and the Todos page.
@@ -125,6 +129,8 @@ pub fn portable() -> burrow_bubble_client::settings::Portable {
             "todo_width",
             "todo_tags",
             "daily_folder",
+            "daily_template",
+            "templates_folder",
             "attachments_folder",
             "ai_tools",
             "ai_tools_ask",
@@ -187,6 +193,8 @@ impl Settings {
             show_breadcrumbs: f.flag("show_breadcrumbs", true),
             daily_notes: f.flag("daily_notes", false),
             daily_folder: f.text_or("daily_folder", "Daily").trim_matches('/').to_string(),
+            daily_template: f.text_or("daily_template", ""),
+            templates_folder: f.text_or("templates_folder", crate::templates::FOLDER).trim_matches('/').to_string(),
             attachments_folder: f.text_or("attachments_folder", "Attachments").trim_matches('/').to_string(),
             super_todos: f.flag("super_todos", false),
             todo_tags: match f.get("todo_tags") {
@@ -232,6 +240,8 @@ impl Settings {
         f.set("todo_width", if self.todo_centered { "centered" } else { "full" });
         f.set("todo_tags", self.todo_tags.join(","));
         f.set("daily_folder", &self.daily_folder);
+        f.set("daily_template", &self.daily_template);
+        f.set("templates_folder", &self.templates_folder);
         f.set("attachments_folder", &self.attachments_folder);
         f.set("note_widths", join(self.note_widths.iter().map(|(p, c)| format!("{}{}", if *c { 'c' } else { 'f' }, p.to_string_lossy())).collect()));
         f.set("vaults", join(self.vaults.iter().map(|p| p.to_string_lossy().into_owned()).collect()));

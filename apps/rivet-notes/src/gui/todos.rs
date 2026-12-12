@@ -784,7 +784,7 @@ impl NotesApp {
         let t0 = today();
         // ---- gather
         let mut all: Vec<(PathBuf, String, Item)> = Vec::new();
-        for n in &self.notes {
+        for n in self.notes.iter().filter(|n| !self.is_template(n)) {
             for it in n.tasks.iter().filter(|i| i.is_super(&triggers)) {
                 all.push((n.path.clone(), n.title.clone(), it.clone()));
             }
