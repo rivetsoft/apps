@@ -212,7 +212,8 @@ impl EditApp {
         }
     }
 
-    /// Move to the Trash (the desktop's, so it can be restored); tabs on it close.
+    /// Move to the Trash (the desktop's, so it can be restored); tabs on it close, except ones
+    /// with unsaved changes, which stay open to be saved somewhere or closed.
     pub(crate) fn trash_path(&mut self, rel: &str) {
         let Some(p) = self.abs(rel).filter(|_| !rel.is_empty()) else { return };
         if !may_write() {
@@ -221,11 +222,19 @@ impl EditApp {
         match crate::workspace::trash(&p) {
             Ok(()) => {
                 let inside: Vec<usize> = self.tabs.iter().enumerate().filter(|(_, t)| t.path.as_ref().is_some_and(|q| q.starts_with(&p))).map(|(i, _)| i).collect();
+                let mut kept = 0;
                 for i in inside.into_iter().rev() {
-                    self.close_tab(i, true);
+                    if self.tabs[i].dirty() {
+                        // Its file is gone now: nothing changed on disk to warn about.
+                        self.tabs[i].disk = None;
+                        kept += 1;
+                    } else {
+                        self.close_tab(i, true);
+                    }
                 }
                 self.rescan();
-                self.note = Some((format!("Moved {} to the Trash", rel.rsplit('/').next().unwrap_or(rel)), false));
+                let name = rel.rsplit('/').next().unwrap_or(rel);
+                self.note = Some((if kept == 0 { format!("Moved {name} to the Trash") } else { format!("Moved {name} to the Trash. Tabs with unsaved changes stay open.") }, false));
             }
             Err(e) => self.note = Some((format!("Couldn't move it to the Trash: {e}"), true)),
         }

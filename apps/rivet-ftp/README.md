@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Alpha.** Rivet FTP is young: things may still change or break, and its releases are
-> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=ftp)).
+> pre-releases ([every version](https://rivetsoft.org/releases/?app=ftp)).
 > **SFTP works; FTP and FTPS aren't built yet.**
 
 Dual-pane SFTP: this computer on one side, the server on the other, and a transfer queue
@@ -65,7 +65,7 @@ cargo build --release -p rivet-ftp
 ./target/release/rivet-ftp                 # the window
 ./target/release/rivet-ftp open work-site  # the window, connected
 ./target/release/rivet-ftp --help          # the command line
-./target/release/rivet-ftp --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install ftp                      # into ~/.local/bin and the app launcher
 ```
 
 Screenshots come from a demo server made of a throwaway folder (no network, no ssh daemon):

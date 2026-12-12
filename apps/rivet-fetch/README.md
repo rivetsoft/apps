@@ -1,7 +1,7 @@
 # rivetfetch
 
 Shows this computer at a glance in the terminal, beside Rivet the mascot. **Alpha**: its
-releases are pre-releases ([every version](https://rivetsoft.github.io/releases/?app=fetch)).
+releases are pre-releases ([every version](https://rivetsoft.org/releases/?app=fetch)).
 
 Rivet is drawn from his pixel art (`docs/mascot/pixel/rivet-pixel.png`), two pixels to a
 character cell, so he looks the same as on the website. It needs a terminal with color; plain
@@ -36,9 +36,11 @@ when the output isn't a terminal or `NO_COLOR` is set.
 `~/.config/rivet-fetch/settings`, one `key=value` per line:
 
 ```
-logo=none             # mascot, none, or a path to a logo file
+# mascot, none, or a path to a logo file
+logo=none
 modules=title,separator,os,host,kernel,uptime,memory,rivet
-color=auto            # auto, always or never
+# auto, always or never
+color=auto
 ```
 
 Command-line options win over the file.

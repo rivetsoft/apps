@@ -5,7 +5,7 @@
 Part of [Rivet Apps](../../README.md).
 
 > **Released.** Rivet Edit has stable releases; every version is on the
-> [releases page](https://rivetsoft.github.io/releases/?app=edit).
+> [releases page](https://rivetsoft.org/releases/?app=edit).
 
 A lightweight code editor built on the same parts as the other Rivet apps: your desktop's colors,
 fonts and icons, the same menus, Preferences and quick panel.
@@ -101,7 +101,7 @@ The status bar shows the mode and the `:` line. Copies go to the clipboard too.
 ```sh
 cargo build --release -p rivet-edit
 ./target/release/rivet-edit [FOLDER] [FILE...]
-./target/release/rivet-edit --install-desktop-entry   # add it to the app launcher
+utilities/rivet-dev install edit                      # into ~/.local/bin and the app launcher
 ./target/release/rivet-edit mcp                    # tools for AI assistants, no window
 ```
 

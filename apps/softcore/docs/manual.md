@@ -16,11 +16,12 @@ What hasn't been checked yet is under *What isn't built yet*.
 
 ## Build and run
 
-Needs the usual compositor libraries with their headers: libseat, libinput, libudev, libgbm,
-libxkbcommon, EGL.
+Needs clang (libclang, for the PipeWire bindings) and the usual compositor libraries with
+their headers: libseat, libinput, libudev, libgbm, libdrm, libxkbcommon, EGL, Wayland, PipeWire
+and libdisplay-info.
 
 ```sh
-cargo build --release
+cargo build --release -p softcore
 softcore                # from a desktop: opens in a window. From a TTY: takes the displays.
 softcore --headless     # a display in memory, for checks and screenshots
 softcore --spawn foot   # run something once started
@@ -178,9 +179,9 @@ Softcore doesn't know are skipped, so a newer file still loads. `include=FILE` r
 file in place for those who split theirs up; a change made through `SettingsFile` always goes
 where it has the last word.
 
-The crate has no compositor or toolkit in it, so Rivet Shell's settings window can depend on
-it and edit this file directly, through the code that owns the format. That window isn't
-built yet.
+The crate has no compositor or toolkit in it. Under Softcore, Rivet Shell's Settings has a
+Softcore page with these settings and the key bindings; it asks Softcore itself (`softcore
+settings describe`, `set`, `unset`) and changes one line at a time.
 
 The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `border_inactive`, `border_active_to`, `border_inactive_to`, `border_angle`,
@@ -302,7 +303,7 @@ ext-workspace give the name.
 ### Scratchpads with names
 
 ```
-scratchpad.term=app-id=scratch-term command="rivet-terminal --class scratch-term" size=0.6
+scratchpad.term=app-id=scratch-term command="foot --app-id scratch-term" size=0.6
 bind.Mod+N=toggle-scratchpad term
 bind.Mod+Shift+N=move-window-to-scratchpad term
 ```
@@ -475,7 +476,7 @@ border_angle=135
 
 When the desktop's style is Retro (the `style=retro` line in `~/.config/rivet/look`, which
 Rivet Shell's settings write), windows are drawn the way the Retro apps draw theirs: a 2 px
-ink outline round the border, a hard shadow 6 px down and to the right in place of the soft
+ink outline around the border, a hard shadow 6 px down and to the right in place of the soft
 one, and Retro's 4 px corners unless `radius` names another. The ink takes a little of the
 accent, so it changes with the desktop's colors. The focused window's border is still the
 accent or its gradient, and the other windows' borders are ink unless `border_inactive`
@@ -520,9 +521,12 @@ asks for in the middle of the screen, and stays where it is put. Scrolling stays
 default; the choice can be made for everything, for one display, or for one workspace:
 
 ```
-layout=floating                         # every workspace
-output.HDMI-A-1=layout=scrolling        # but this display's workspaces scroll
-workspace.mail=layout=floating          # and so does this named workspace
+# every workspace
+layout=floating
+# but this display's workspaces scroll
+output.HDMI-A-1=layout=scrolling
+# and so does this named workspace
+workspace.mail=layout=floating
 ```
 
 Mod+Ctrl+V (`toggle-workspace-floating`) turns the workspace in view to floating or back,
@@ -696,7 +700,7 @@ On displays of its own Softcore runs `softcore portal` itself; in a window, `--p
 
 ## What apps that aren't Rivet's get
 
-`softcore portal` answers three of xdg-desktop-portal's questions itself, so GTK, libadwaita,
+`softcore portal` answers these of xdg-desktop-portal's questions itself, so GTK, libadwaita,
 Qt, Firefox, Chromium and Electron apps fit in without settings of their own:
 
 - **Dark or light, the accent and the contrast** (`org.freedesktop.appearance` through the
@@ -837,7 +841,7 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 - In a rule, patterns are `*` only (no regular expressions), and there is nothing yet for
   keeping a window out of screen sharing. Titles on the tabs: the strip shows how many there are and
   which is showing, not what they are. In the overview, dragging a window to
-  another workspace, a corner of the screen that opens it, and a touchpad gesture for it.
+  another workspace, and a corner of the screen that opens it.
   A dialog opens in the
   middle of the screen, not over its parent. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
@@ -847,7 +851,7 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 ## Checks
 
 ```sh
-cargo test --workspace          # the layout's rules and slides, the settings file both ways, the bindings
+cargo test -p softcore -p softcore-settings   # the layout's rules and slides, the settings file both ways, the bindings
 softcore --headless --size 1600x900 --spawn rivet-terminal &
 softcore --headless --size 1280x800,1024x768 &  # two displays side by side, for moves between them
 SOFTCORE_SOFTWARE=1 softcore --headless &      # drawn in software, as where there is no GPU

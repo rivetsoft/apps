@@ -1,7 +1,7 @@
 # rivetctl
 
 Rivet Manager for the terminal: it installs, updates, removes and builds the Rivet apps.
-**Stable** ([every version](https://rivetsoft.github.io/releases/?app=rivetctl)).
+**Stable** ([every version](https://rivetsoft.org/releases/?app=rivetctl)).
 
 Run it on its own for a full-screen list of every app by category, with what's installed and
 what each channel offers. Give it a command and it does that one thing, for scripts. And

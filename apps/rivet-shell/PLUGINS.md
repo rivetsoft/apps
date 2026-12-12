@@ -30,12 +30,19 @@ name=Disk Space
 description=Free space on your disk
 author=You
 version=1
-exec=./disk.sh /        # from the plugin's folder, with its arguments; or a command on PATH
-mode=stream             # poll (the default) or stream
-interval=30             # poll: seconds between runs
-events=unlock,wallpaper # the shell's events it's told of, besides its own clicks
-keyword=disk            # @disk in the launcher shows only its entries
+# from the plugin's folder, with its arguments; or a command on PATH
+exec=./disk.sh /
+# poll (the default) or stream
+mode=stream
+# poll: seconds between runs
+interval=30
+# the shell's events it's told of, besides its own clicks
+events=unlock,wallpaper
+# @disk in the launcher shows only its entries
+keyword=disk
 ```
+
+A line is a comment only when it starts with `#`: a `#` after a value is part of the value.
 
 ## What a plugin says
 
@@ -284,3 +291,21 @@ default browser.
 `apps/rivet-mail/src/shell.rs`): the inboxes' unread count as the item's text, the newest unread
 messages in its menu, and in the launcher Write a Message and, under `@mail` with `scoped`
 entries, every recent message by subject and sender, each opening its conversation in Rivet Mail.
+
+`data/plugins/calendar` (Calendar) is Rivet Calendar's (`exec=rivet-calendar shell-plugin`,
+`apps/rivet-calendar/src/shell.rs`): no item on the panel. It's told which month the panel's
+calendar shows (`events=month`) and answers with `events`, so the days with events get a dot in
+their calendar's color and a day's events are listed under the calendar.
+
+`data/plugins/color` (Color) is Rivet Color's (`exec=rivet-color shell-plugin`,
+`apps/rivet-color/src/shell.rs`): the color picked last as the item's icon, a picture it draws
+itself, with a setting that shows its code beside it; a menu that picks a new one and copies
+recent ones; and `@color`, a `query` entry that copies any color typed in.
+
+`data/plugins/contacts` (Contacts) is Rivet Contacts' (`exec=rivet-contacts shell-plugin`,
+`apps/rivet-contacts/src/shell.rs`): everyone in the address books under `@contacts`, each
+opening in Rivet Contacts.
+
+`data/plugins/recap` (Recap) is Rivet Recap's (`exec=rivet-recap shell-plugin`,
+`apps/rivet-recap/src/shell.rs`): a recording light on the panel while a meeting records, with
+Stop Recording in its menu, and Record under `@recap` in the launcher.

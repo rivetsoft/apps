@@ -906,7 +906,7 @@ impl DocsApp {
                 && ui.input(|i| i.key_pressed(Key::Enter))
                 && let Ok(p) = self.page_field.trim().parse::<usize>()
             {
-                self.follow(p.clamp(1, n) - 1, None);
+                self.follow(p.clamp(1, n.max(1)) - 1, None);
             }
             ui.label(egui::RichText::new(format!("of {n}")).color(v.weak_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1272,6 +1272,9 @@ impl DocsApp {
             return;
         };
         let (id, kind, sizes) = (d.id, d.kind, d.sizes.clone());
+        if sizes.is_empty() {
+            return;
+        }
         let retro = rivet_look::style::retro(ui.ctx());
         let ppp = ui.ctx().pixels_per_point();
         let view = rect.size();
@@ -1389,6 +1392,8 @@ impl DocsApp {
         let painter = ui.painter_at(rect);
         let origin = rect.min.to_vec2() - self.scroll;
         let shown = lay.pages_in(self.scroll.y, self.scroll.y + view.y);
+        // Sharp parts are kept only for the pages on screen and the ones beside them.
+        self.details.retain(|p, _| shown.iter().any(|s| s.abs_diff(*p) <= 1));
         let paper = if self.dark_pages.is_some() { v.extreme_bg_color } else { Color32::WHITE };
         let dark = if kind == Kind::Pdf { self.dark_pages } else { None };
         let settled = self.scale_changed.elapsed() > Duration::from_millis(200);

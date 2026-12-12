@@ -1,7 +1,7 @@
 # <img src="data/rivet-terminal.svg" width="40" alt=""> Rivet Terminal
 
 A terminal with tabs and split panes, in the Rivet apps' look. **Released**
-([every version](https://rivetsoft.github.io/releases/?app=terminal)).
+([every version](https://rivetsoft.org/releases/?app=terminal)).
 
 ![Rivet Terminal showing a picture of hills at sunset with kitten icat, under the command that drew it](../../docs/screenshots/rivet-terminal-images-wide.png)
 
@@ -16,7 +16,7 @@ A terminal with tabs and split panes, in the Rivet apps' look. **Released**
   right-click menu do it from the menus. The programs keep running as they move.
 - **Your colors.** It follows your desktop's colors (matugen / GTK) and accent, light or dark,
   as the other Rivet apps do, with Rivet's sixteen terminal colors leaning toward your accent.
-  Or pick any of Rivet Edit's 39 color themes (One Dark, Dracula, Catppuccin, Gruvbox, Tokyo
+  Or pick any of Rivet Edit's 40 color themes (One Dark, Dracula, Catppuccin, Gruvbox, Tokyo
   Night…); Color Theme in the command list shows each as you move through.
 - **A real terminal.** 24-bit color, the alternate screen (vim, htop, less), mouse reporting,
   bracketed paste, wide characters, titles set by programs, and a large scrollback with search.
@@ -55,7 +55,7 @@ cargo build --release -p rivet-terminal
 ./target/release/rivet-terminal                      # your shell
 ./target/release/rivet-terminal -d ~/projects        # starting there
 ./target/release/rivet-terminal -e htop              # a program instead of the shell
-./target/release/rivet-terminal --install-desktop-entry
+utilities/rivet-dev install terminal                 # into ~/.local/bin and the app launcher
 ```
 
 The terminal itself is `crates/rivet-term` (a session in a pseudo-terminal, and an egui widget

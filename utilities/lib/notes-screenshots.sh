@@ -72,16 +72,34 @@ Follow the desktop's palette; fall back to a calm dark theme.
 
 - [ ] Try a lighter sidebar #task #design due:$(d '+6 days')
 
-Back to the [[Launch plan]].
+Back to the [[Launch plan]]. The order came out of [[$TODAY#^standup]].
 EOF
 
 cat > "$V/Journal/$TODAY.md" <<EOF
 ---
 tags: [daily]
 ---
-Long walk, then wrote the launch notes. #journal
+Long walk, then wrote the launch notes. The rest goes here so it stops living in my head.
+#journal
+
+## Log
 
 - [/] Reply to the newsletter #task #people due:$TODAY
+- [ ] Call the printer about the posters
+	- [x] Find the order number
+	- [>] Ask about the rush fee
+- [o] Standup at 10 ^standup
+- [-] Gym (it was raining, honest)
+- Idea: the tour starts on the slash menu
+	- Shorter than last time
+	- Ends on the Todos board
+
+The standup ran long, but we agreed on the order: notes first, then the board.
+
+## Later
+
+- [<] Book the venue for March
+- [ ] Pick the poster paper
 EOF
 
 cat > "$V/Reading/Books.md" <<EOF
@@ -120,7 +138,8 @@ export HOME="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_CACHE_H
 export RIVET_SHOT_SIZE=1280x800 RIVET_NOTES_TODOS=1 RIVET_NOTES_DAILY=1
 BIN=./target/debug/rivet-notes
 . utilities/lib/shot-palette.sh
-shot() { name=$1; shift; shot_palette "$XDG_CONFIG_HOME" "$@"; env "$@" "$BIN" "$V" --screenshot "$OUT/notes-$name-wide.png"; }
+# NOTES_SHOTS=journal takes only the shots whose names start with it.
+shot() { name=$1; shift; case "$name" in "${NOTES_SHOTS:-}"*) ;; *) return 0 ;; esac; shot_palette "$XDG_CONFIG_HOME" "$@"; env "$@" "$BIN" "$V" --screenshot "$OUT/notes-$name-wide.png"; }
 
 shot live RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_PEEK=1 "RIVET_NOTES_OPEN=Projects/Launch plan.md"
 shot source RIVET_NOTES_THEME=light "RIVET_NOTES_OPEN=Projects/Launch plan.md"
@@ -130,4 +149,8 @@ shot todos-list RIVET_NOTES_THEME=light RIVET_NOTES_TODOS=page RIVET_NOTES_OPEN=
 shot quick-open RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_OPEN=Welcome.md "RIVET_NOTES_QUICK=open:la"
 shot slash RIVET_NOTES_THEME=light RIVET_NOTES_LIVE=1 RIVET_NOTES_OPEN=Inbox.md "RIVET_NOTES_APPEND=\n/" RIVET_NOTES_SELECT=99999,99999
 shot preferences RIVET_NOTES_THEME=dark RIVET_NOTES_PREFS=modules RIVET_NOTES_OPEN=Welcome.md
+shot journal RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md"
+shot journal-folded RIVET_NOTES_THEME=light RIVET_NOTES_LIVE=1 RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md" "RIVET_NOTES_FOLD=Call the printer about the posters|Idea: the tour starts on the slash menu"
+shot journal-link RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md" RIVET_NOTES_REVEAL=^standup
+shot journal-source RIVET_NOTES_THEME=light RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md"
 echo "Saved notes-*-wide.png in $OUT"

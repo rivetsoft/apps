@@ -153,7 +153,7 @@ pub fn discover(name: &str, address: &str, fetch: &Fetch<'_>) -> Result<Server, 
 /// Registers Riveting with the server, for one sign-in: its client id, and a secret if it gave
 /// one.
 pub fn register(name: &str, s: &Server, redirect: &str, fetch: &Fetch<'_>) -> Result<(String, String), String> {
-    let body = json!({"client_name": "Riveting", "client_uri": "https://rivetsoft.github.io", "redirect_uris": [redirect], "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}).to_string();
+    let body = json!({"client_name": "Riveting", "client_uri": "https://rivetsoft.org", "redirect_uris": [redirect], "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}).to_string();
     let r = fetch("POST", &s.register, &[("Content-Type", "application/json"), ("Accept", "application/json")], Some(&body)).map_err(|e| format!("{name} can't be reached: {e}"))?;
     let v: Value = serde_json::from_str(&r.body).unwrap_or(Value::Null);
     let id = v.get("client_id").and_then(Value::as_str).unwrap_or("");

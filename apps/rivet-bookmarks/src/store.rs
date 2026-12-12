@@ -207,7 +207,7 @@ pub fn sample() -> Book {
                 ai: String::new(),
                 name: "Projects".into(),
                 icon: "💻".into(),
-                links: vec![l("Rivet Apps", "https://github.com/rivetsoft/apps", "The apps and shared crates", &["code"]), l("Rivet website", "https://rivetsoft.github.io", "", &["code"]), l("Crates", "https://crates.io", "", &[])],
+                links: vec![l("Rivet Apps", "https://github.com/rivetsoft/apps", "The apps and shared crates", &["code"]), l("Rivet website", "https://rivetsoft.org", "", &["code"]), l("Crates", "https://crates.io", "", &[])],
             },
             Group {
                 id: String::new(),

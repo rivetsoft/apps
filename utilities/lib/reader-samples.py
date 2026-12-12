@@ -336,7 +336,7 @@ def build(out):
     section(p, "9  Find out more")
     p.para("The Rivet website has every app, how to install it, and the plugins other people have made for the panel.")
     p.y -= 6
-    url = "https://rivetsoft.github.io/"
+    url = "https://rivetsoft.org/"
     p.text(url, LEFT, p.y, 12, "F1", BLUE)
     p.line(LEFT, p.y - 2, LEFT + width(url, 12), p.y - 2, BLUE, 0.8)
     p.links.append(((LEFT, p.y - 4, LEFT + width(url, 12), p.y + 12), ("url", url)))

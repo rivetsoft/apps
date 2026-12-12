@@ -8,6 +8,7 @@ use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::glyphs::{self, Glyph};
+use rivet_look::icon::Icon;
 use rivet_look::search::{self, SearchBox};
 use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
 use rivet_look::{builtin_icons, fonts, highlight, list, palette, sidebar, toolbar};
@@ -575,7 +576,9 @@ impl NotesApp {
         let todo_tags = self.todo_tags();
         let live_on = self.s.live_mode;
         let mut title_commit: Option<String> = None;
-        let mut follow: Option<String> = None;
+        let mut follow: Option<(String, Option<String>)> = None;
+        let mut bullet_act: Option<BulletAct> = None;
+        let daily_on = self.s.daily_notes;
         let show_crumbs = self.s.show_breadcrumbs;
         let memories = vault::is_rivet_memories(&vault);
         let vault_name = self.vault_name();
@@ -585,6 +588,9 @@ impl NotesApp {
         let images = if self.s.live_mode { self.note_pictures(&ctx, ui.available_width()) } else { Default::default() };
         // Files dropped on the window go into the attachments folder, linked at the cursor.
         self.take_drops(&ctx);
+        // Other notes' links to the open note's bullets, counted beside them.
+        let linked = if live_on { self.bullet_links() } else { Default::default() };
+        let journal_key = std::mem::take(&mut self.journal_pending);
         let Some(d) = self.doc.as_mut() else { return };
         // ---- heading: the title, where it is
         let (title, _) = vault::note_title(d.fm.as_ref(), &d.path);
@@ -667,6 +673,42 @@ impl NotesApp {
         // The editor's own font; code (fenced blocks and `inline`) in the monospace one.
         let font = egui::FontId::new(editor_size * fonts::scale(), rivet_look::live::editor_family()); // check-app: allow (the note font the person picked; ui_font is the interface font)
         let mono = egui::FontId::monospace(editor_size * 0.92 * fonts::scale());
+        // Another note's text (or this one's, read again): undo starts over, so it can't bring
+        // the text that was here before.
+        if std::mem::take(&mut d.fresh)
+            && let Some(mut st) = egui::TextEdit::load_state(&ctx, egui::Id::unique("note-body"))
+        {
+            st.clear_undoer();
+            st.store(&ctx, egui::Id::unique("note-body"));
+        }
+        // ---- journal blocks: start one (Shift+Ctrl+J), and the outliner's keys on a bullet
+        {
+            let body_id = egui::Id::unique("note-body");
+            let focused = ctx.memory(|m| m.has_focus(body_id));
+            let start = journal_key || (focused && ctx.input_mut(|i| i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND }, Key::J))));
+            if start {
+                let mut state = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
+                let len = d.body.chars().count();
+                let c = state.cursor.char_range().map(|r| r.primary.index.0).unwrap_or(len);
+                if let Some(e) = crate::outline::start_block(&d.body, super::journal::byte_of(&d.body, c)) {
+                    d.body = e.text;
+                    let c = super::journal::char_of(&d.body, e.sel.0);
+                    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(c))));
+                    state.store(&ctx, body_id);
+                    changed = true;
+                }
+                ctx.memory_mut(|m| m.request_focus(body_id));
+            }
+            // Not while a list of suggestions under the caret has Enter and Tab.
+            let caret = if focused { egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| super::journal::byte_of(&d.body, r.primary.index.0)) } else { None };
+            let suggesting = caret.is_some_and(|c| {
+                crate::slash::typing(&d.body, c).is_some_and(|(at, q)| self.slash_hide != Some(at) && !crate::slash::matches(&q, todos_on).is_empty())
+                    || crate::links::typing_link(&d.body, c).is_some_and(|(at, typed)| self.link_hide != Some(at) && !link_suggestions(&self.notes, &d.path, &typed).is_empty())
+            });
+            if focused && !suggesting && self.task_pop.is_none() && super::journal::keys(&ctx, body_id, &mut d.body, &mut self.folds, &d.path, live_on) {
+                changed = true;
+            }
+        }
         // Live mode: rendered except on the line being edited.
         let live_raw = if live_on { super::live_edit::raw_range(&ctx, egui::Id::unique("note-body"), &d.body) } else { None };
         // The line being edited keeps the look it had when the cursor came to it.
@@ -696,6 +738,8 @@ impl NotesApp {
             code: colors.string,
             todo_tags: if todos_on { todo_tags.clone() } else { Vec::new() },
             images,
+            folds: self.folds.of(&d.path),
+            linked,
         };
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
@@ -869,6 +913,7 @@ impl NotesApp {
                     // Code block panels go under the text.
                     let panels_under = ui.painter().add(egui::Shape::Noop);
                     let glow_under = ui.painter().add(egui::Shape::Noop);
+                    let flash_under = ui.painter().add(egui::Shape::Noop);
                     let out = egui::TextEdit::multiline(&mut d.body)
                         .id(egui::Id::unique("note-body"))
                         .frame(egui::Frame::NONE)
@@ -879,6 +924,34 @@ impl NotesApp {
                         .layouter(&mut layouter)
                         .show(ui);
                     (*out.response).clone().accessible_name("Note");
+                    // A caret that went into folded bullets comes back out.
+                    if live_on && ctx.memory(|m| m.has_focus(body_id)) {
+                        super::journal::keep_caret_out(&ctx, body_id, &d.body, &self.folds.of(&d.path), self.caret_state.map(|c| c.1));
+                    }
+                    // A line a link led to: scrolled to, and lit up for a moment.
+                    let line_rect = |n: usize| {
+                        let start: usize = d.body.split_inclusive('\n').take(n).map(str::len).sum();
+                        let line = d.body.split('\n').nth(n).unwrap_or("");
+                        let a = out.galley.pos_from_cursor(egui::text::CCursor::new(d.body[..start.min(d.body.len())].chars().count())).translate(out.galley_pos.to_vec2());
+                        let b = out.galley.pos_from_cursor(egui::text::CCursor::new(d.body[..(start + line.len()).min(d.body.len())].chars().count())).translate(out.galley_pos.to_vec2());
+                        Rect::from_min_max(Pos2::new(out.galley_pos.x - 8.0, a.top() - 2.0), Pos2::new(out.response.response.rect.right(), b.bottom() + 2.0))
+                    };
+                    if let Some(n) = d.scroll_to.take() {
+                        ui.scroll_to_rect(line_rect(n), Some(egui::Align::Center));
+                    }
+                    if let Some((n, t0)) = d.flash {
+                        let t0 = if t0 < 0.0 { now } else { t0 };
+                        d.flash = Some((n, t0));
+                        let age = (now - t0) as f32;
+                        if age > 2.6 && self.shot.is_none() {
+                            d.flash = None;
+                        } else {
+                            let fade = if self.shot.is_some() { 1.0 } else { (1.0 - (age - 1.2).max(0.0) / 1.4).clamp(0.0, 1.0) };
+                            let r = line_rect(n);
+                            ui.painter().set(flash_under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r, r_sm(), accent_p.gamma_multiply(0.16 * fade)), egui::Shape::rect_stroke(r, r_sm(), Stroke::new(1.0, accent_p.gamma_multiply(0.5 * fade)), egui::StrokeKind::Inside)]));
+                            ctx.request_repaint();
+                        }
+                    }
                     // Live mode: bullets, check boxes, quote bars and rules; a check box click ticks it.
                     if let (Some(hit), Some((state, focused))) = (tick.clone(), keep) {
                         match state {
@@ -897,7 +970,11 @@ impl NotesApp {
                                     changed = true;
                                 }
                             }
-                            super::live_edit::Hit::Link(t) => follow = Some(t),
+                            super::live_edit::Hit::Link(t, s) => follow = Some((t, s)),
+                            super::live_edit::Hit::Fold(line) => {
+                                super::journal::set_fold(&mut self.folds, &d.path, &d.body, line, None);
+                                ctx.request_repaint();
+                            }
                             super::live_edit::Hit::Task(n, at) => {
                                 self.task_pop = Some(super::todos::TaskPop { line: n, at, fresh: true, tag_input: String::new() });
                             }
@@ -918,7 +995,7 @@ impl NotesApp {
                         if let Some(l) = crate::links::link_at(&d.body, byte) {
                             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
                             if out.response.response.clicked() {
-                                follow = Some(l.target);
+                                follow = Some((l.target, l.section));
                             }
                         }
                     }
@@ -1126,6 +1203,12 @@ impl NotesApp {
                     let menu_sel = egui::Id::unique("note-menu-selection");
                     let opened_on = ui.ctx().data_mut(|m| m.remove_temp::<egui::text_edit::TextEditState>(menu_sel));
                     let has_sel = opened_on.as_ref().or(egui::TextEdit::load_state(ui.ctx(), r.id).as_ref()).and_then(|s| s.cursor.char_range()).is_some_and(|c| !c.is_empty());
+                    // The journal bullet the menu was opened on.
+                    let menu_bullet = opened_on.clone().or_else(|| egui::TextEdit::load_state(ui.ctx(), r.id)).and_then(|s| s.cursor.char_range()).and_then(|c| {
+                        let b = super::journal::byte_of(&d.body, c.primary.index.0);
+                        let line = d.body[..b].matches('\n').count();
+                        crate::outline::bullets(&d.body).into_iter().find(|x| x.line == line)
+                    });
                     rivet_menu::context(&r, |m| {
                         if let Some(ui) = m.ui() {
                             let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
@@ -1158,7 +1241,31 @@ impl NotesApp {
                                     fmt_pick = Some(*f);
                                 }
                             }
+                            m.separator();
+                            if m.item("Journal Block", "Shift+Ctrl+J", menu_bullet.is_none()) {
+                                bullet_act = Some(BulletAct::Start);
+                            }
                         });
+                        if let Some(b) = &menu_bullet {
+                            m.separator();
+                            if m.item("Copy Bullet Link", "", true) {
+                                bullet_act = Some(BulletAct::Link(b.line, false));
+                            }
+                            if m.item("Copy File Link", "", true) {
+                                bullet_act = Some(BulletAct::Link(b.line, true));
+                            }
+                            m.menu("Signifier", |m| {
+                                for (label, mark) in SIGNIFIERS {
+                                    let on = b.mark == mark || (mark.is_none() && b.mark == Some('n')) || (mark == Some('x') && b.mark == Some('X'));
+                                    if m.radio(label, "", on) && !on {
+                                        bullet_act = Some(BulletAct::Mark(b.line, mark));
+                                    }
+                                }
+                            });
+                            if daily_on && matches!(b.mark, Some(' ' | '/')) && m.item("Migrate to Today", "", true) {
+                                bullet_act = Some(BulletAct::Migrate(b.line));
+                            }
+                        }
                     });
                 });
             });
@@ -1200,8 +1307,27 @@ impl NotesApp {
         if todos_on {
             self.task_popover(&ctx);
         }
-        if let Some(t) = follow {
-            self.follow_link(&t);
+        if let Some((t, s)) = follow {
+            self.follow_link(&t, s.as_deref());
+        }
+        match bullet_act {
+            Some(BulletAct::Start) => {
+                self.journal_pending = true;
+                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+                ctx.request_repaint();
+            }
+            Some(BulletAct::Link(line, file)) => self.copy_bullet_link(&ctx, line, file),
+            Some(BulletAct::Mark(line, mark)) => {
+                if let Some(d) = self.doc.as_mut()
+                    && let Some(t) = crate::outline::set_mark(&d.body, line, mark)
+                {
+                    d.body = t;
+                    d.dirty = true;
+                    d.edited_at = now;
+                }
+            }
+            Some(BulletAct::Migrate(line)) => self.migrate_to_today(line),
+            None => {}
         }
         if let Some(c) = edit {
             self.edit_cmd = Some(c);
@@ -1363,7 +1489,13 @@ impl NotesApp {
                             self.open_note(&p);
                         }
                     }
-                    Some(Answer::No) => self.save_now(),
+                    // Theirs is written over: the change on disk is taken as seen.
+                    Some(Answer::No) => {
+                        if let Some(d) = self.doc.as_mut() {
+                            d.disk = super::mtime(&d.path);
+                        }
+                        self.save_now();
+                    }
                     None => self.prompt = Some(Prompt::Conflict),
                 }
             }
@@ -1372,6 +1504,20 @@ impl NotesApp {
 }
 
 /// A toolbar icon from the icon theme, or the shared glyph when the theme has none.
+/// Something the text's menu does to a journal bullet, after the menu closes.
+enum BulletAct {
+    /// Start a journal block at the caret.
+    Start,
+    /// Copy a link to the bullet on this line (a file address with `true`).
+    Link(usize, bool),
+    /// Give it this signifier (None: a plain bullet, a note).
+    Mark(usize, Option<char>),
+    Migrate(usize),
+}
+
+/// The signifiers the text's menu offers, with the mark each writes in the box.
+const SIGNIFIERS: [(&str, Option<char>); 7] = [("Todo", Some(' ')), ("Done", Some('x')), ("Event", Some('o')), ("Note", None), ("Migrated", Some('>')), ("Scheduled", Some('<')), ("Cancelled", Some('-'))];
+
 fn icon_or(icon: &Option<egui::TextureHandle>, glyph: Glyph) -> toolbar::Icon<'_> {
     match icon {
         Some(t) => t.into(),
@@ -1711,8 +1857,8 @@ fn plain_header(ui: &mut egui::Ui, title: &str) {
     ui.painter().text(Pos2::new(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, title.to_uppercase(), fonts::ui_font(11.5), ui.visuals().weak_text_color());
 }
 
-/// A slot's title bar: its panel's name, or a tab for each of its panels. Titles drag (to move
-/// the panel); a triangle folds the slot when `open` is given; ⋯ holds the layout choices.
+/// A slot's title bar: its panel's icon, or an icon tab for each of its panels. Icons drag (to
+/// move the panel); a triangle folds the slot when `open` is given; ⋯ holds the layout choices.
 /// Returns the bar's rectangle (a drop target).
 fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open: Option<bool>, stacked: bool, pick: &mut Option<Pick>) -> Rect {
     use crate::layout::{Layout, fold_key, title};
@@ -1733,31 +1879,21 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         x += 16.0;
     }
     let tabs = slot.panels.len() > 1;
+    let px = (glyphs::SIZE * ui.ctx().pixels_per_point()).round() as u32;
     for (k, p) in slot.panels.iter().enumerate() {
         let on = k == slot.active;
-        let text = title(*p).to_uppercase();
-        let g = ui.painter().layout_no_wrap(text, fonts::ui_font(11.5), weak);
-        let w = g.size().x + if tabs { 18.0 } else { 6.0 };
-        let r = Rect::from_min_size(Pos2::new(x, rect.top() + 3.0), Vec2::new(w, rect.height() - 6.0));
-        let resp = ui.interact(r, egui::Id::unique(("panel-title", index, k)), if tabs { Sense::click_and_drag() } else { Sense::DRAG });
-        let resp = if tabs { resp.role(Role::Tab, title(*p)).selected(on) } else { resp.role(Role::Button, format!("Move {}", title(*p))) };
-        let col = if on || !tabs {
-            if resp.hovered() { v.strong_text_color() } else { v.text_color() }
-        } else if resp.hovered() {
-            v.text_color()
-        } else {
-            weak
+        let name = title(*p);
+        let icon = match p {
+            Browse::Folders => Icon::Folder,
+            Browse::Tags => Icon::Label,
         };
-        if tabs && on {
-            let (fill, stroke) = selected_tile(&v, v.panel_fill);
-            ui.painter().rect_filled(r, r_sm(), fill);
-            ui.painter().rect_stroke(r, r_sm(), stroke, egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
-        }
-        let tx = if tabs { r.left() + 9.0 } else { r.left() + 3.0 };
-        ui.painter().text(Pos2::new(tx, r.center().y), Align2::LEFT_CENTER, title(*p).to_uppercase(), fonts::ui_font(11.5), col);
-        let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(if tabs { "Click to show · drag to move this panel" } else { "Drag to move this panel" });
+        let tex = rivet_look::icon::texture(ui.ctx(), icon, px);
+        let tip = if tabs { format!("{name} (Ctrl+T)") } else { name.to_string() };
+        let r = Rect::from_min_size(Pos2::new(x, rect.center().y - 13.0), Vec2::new(32.0, 26.0));
+        let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("panel-title", index, k)).max_rect(r));
+        let resp = toolbar::icon_button(&mut child, tex.as_ref(), name, &tip, true, tabs && on, true, r.size()).interact(Sense::DRAG);
+        let resp = if tabs { resp.role(Role::Tab, name).selected(on).described("Ctrl+T") } else { resp.role(Role::Button, format!("Move {name}")) };
+        let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
         if resp.clicked() && tabs {
             *pick = Some(Pick::ShowTab(*p));
         }
@@ -1767,7 +1903,7 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         if resp.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
-        x = r.right() + 4.0;
+        x = r.right() + 2.0;
     }
     // The ⋯ menu (drawn dots), also on right-click.
     let shown = slot.shown();
@@ -2024,6 +2160,74 @@ mod tests {
         }
     }
 
+    fn key(e: &mut Editor, key: egui::Key, modifiers: egui::Modifiers) {
+        e.pass(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]);
+        e.settle();
+    }
+
+    fn type_text(e: &mut Editor, t: &str) {
+        e.pass(vec![egui::Event::Text(t.into())]);
+        e.settle();
+    }
+
+    fn caret(e: &Editor) -> usize {
+        egui::TextEdit::load_state(&e.ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0).unwrap()
+    }
+
+    #[test]
+    fn journal_blocks_sit_between_paragraphs() {
+        let none = egui::Modifiers::NONE;
+        let mut e = Editor::new("journal", "Prose first.\n\n- [ ] call\n");
+        e.app.s.live_mode = true;
+        // Enter after a task: another task; Tab puts it under the first.
+        e.select(24, 24);
+        key(&mut e, egui::Key::Enter, none);
+        type_text(&mut e, "find the number");
+        key(&mut e, egui::Key::Tab, none);
+        assert_eq!(e.text(), "Prose first.\n\n- [ ] call\n  - [ ] find the number\n");
+        // Enter on an empty bullet comes out a level, then out of the list into a paragraph.
+        key(&mut e, egui::Key::Enter, none);
+        key(&mut e, egui::Key::Enter, none);
+        key(&mut e, egui::Key::Enter, none);
+        type_text(&mut e, "More prose.");
+        assert_eq!(e.text(), "Prose first.\n\n- [ ] call\n  - [ ] find the number\n\nMore prose.\n");
+        // A second block under it, from the key.
+        key(&mut e, egui::Key::J, egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND });
+        type_text(&mut e, "[o] lunch");
+        assert_eq!(e.text(), "Prose first.\n\n- [ ] call\n  - [ ] find the number\n\nMore prose.\n\n- [o] lunch\n");
+        let blocks = rivet_md::parse(&e.text());
+        assert!(matches!(&blocks[..], [rivet_md::Block::Para(_), rivet_md::Block::List(_), rivet_md::Block::Para(_), rivet_md::Block::List(_)]), "{blocks:?}");
+        // Alt+Up has nothing to trade with across a paragraph; Shift+Tab on the top level does nothing.
+        key(&mut e, egui::Key::ArrowUp, egui::Modifiers::ALT);
+        key(&mut e, egui::Key::Tab, egui::Modifiers::SHIFT);
+        assert!(e.text().ends_with("More prose.\n\n- [o] lunch\n"));
+    }
+
+    #[test]
+    fn folding_leaves_the_file_alone() {
+        let text = "# Day\n\n- [ ] call\n\t- [x] find the number\n\t- [>] ask about fees\n- [o] lunch\n";
+        let mut e = Editor::new("fold", text);
+        e.app.s.live_mode = true;
+        e.select(14, 14);
+        key(&mut e, egui::Key::ArrowUp, egui::Modifiers::COMMAND);
+        let path = e.app.doc.as_ref().unwrap().path.clone();
+        assert_eq!(e.app.folds.folded_keys(&path).len(), 1);
+        assert_eq!(e.text(), text);
+        // Down from the folded bullet skips what's folded.
+        key(&mut e, egui::Key::ArrowDown, egui::Modifiers::NONE);
+        assert!(caret(&e) >= text.find("- [o]").unwrap(), "caret at {}", caret(&e));
+        // A link to the bullet gives it an ID at the end of its line, and nothing else changes.
+        e.app.copy_bullet_link(&e.ctx.clone(), 2, false);
+        let id = crate::outline::bullets(&e.text())[0].id.clone().unwrap();
+        assert_eq!(e.text(), text.replace("- [ ] call\n", &format!("- [ ] call ^{id}\n")));
+        // The fold followed the bullet to its new key.
+        assert!(e.app.folds.folded(&path, &format!("^{id}"), false));
+        // Opened again with Ctrl+Down.
+        e.select(14, 14);
+        key(&mut e, egui::Key::ArrowDown, egui::Modifiers::COMMAND);
+        assert!(e.app.folds.folded_keys(&path).is_empty());
+    }
+
     #[test]
     fn menu_copy_copies_the_selection() {
         let mut e = Editor::new("copy", "hello world line\n");
@@ -2046,5 +2250,30 @@ mod tests {
         e.pass(vec![egui::Event::Paste("there".into())]);
         e.settle();
         assert_eq!(e.text(), " there line\n");
+    }
+
+    #[test]
+    fn undo_never_brings_another_notes_text() {
+        let mut e = Editor::new("undo", "Groceries\n");
+        let typed = |e: &mut Editor, t: &str| {
+            e.pass(vec![egui::Event::Text(t.into())]);
+            // A pause, so the typing is a step undo can go back to.
+            e.time += 2.0;
+            e.settle();
+        };
+        e.select(9, 9);
+        typed(&mut e, " and milk");
+        assert_eq!(e.text(), "Groceries and milk\n");
+        let other = std::env::temp_dir().join(format!("rivet-notes-menu-undo-{}", std::process::id())).join("other.md");
+        std::fs::write(&other, "Plans\n").unwrap();
+        e.app.open_note(&other);
+        e.settle();
+        e.select(5, 5);
+        typed(&mut e, " for May");
+        for _ in 0..3 {
+            e.pass(vec![egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }]);
+            e.settle();
+        }
+        assert_eq!(e.text(), "Plans\n");
     }
 }

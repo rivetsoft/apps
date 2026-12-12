@@ -16,7 +16,7 @@ go with it, and keep colors in palettes.
   copy it, add it to a palette or remove it.
 
 > **Alpha.** Rivet Color is young: things may still change or break, and its releases are
-> pre-releases ([every version](https://rivetsoft.github.io/releases/?app=color)).
+> pre-releases ([every version](https://rivetsoft.org/releases/?app=color)).
 
 ## Install
 
@@ -75,6 +75,6 @@ and prints it.
 
 ```sh
 cargo build -p rivet-color
-target/debug/rivet-color --install-desktop-entry
+utilities/rivet-dev install color               # into ~/.local/bin and the app launcher
 target/debug/rivet-color --screenshot out.png   # RIVET_COLOR_SCENE=empty|desktop|copied|delete|loupe, RIVET_COLOR_THEME=light|dark, RIVET_COLOR_PREFS=appearance|keyboard|about
 ```

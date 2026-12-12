@@ -17,7 +17,7 @@ It is the compositor of the [Rivet desktop](../../README.md), written in Rust on
 [Smithay](https://github.com/Smithay/smithay), and lives in the Rivet apps' repository beside
 Rivet Shell and the apps.
 
-The website and the docs are at [rivetsoft.github.io](https://rivetsoft.github.io/).
+The website and the docs are at [rivetsoft.org](https://rivetsoft.org/).
 
 ![Softcore with Rivet Files, Rivet Terminal over Rivet Notes, and Rivet Edit in three columns, the outer two cut off by the edges of the screen](../../docs/screenshots/softcore-strip.jpg)
 
@@ -108,7 +108,7 @@ made for each other, and each works without the other.
 
 [Rivet Manager](../rivet-manager/README.md) and [rivetctl](../rivetctl/README.md) install
 Softcore and put it on the login screen. Or download `softcore-VERSION-x86_64-linux.tar.gz`
-from [Softcore's releases](https://rivetsoft.github.io/releases/?app=softcore), then:
+from [Softcore's releases](https://rivetsoft.org/releases/?app=softcore), then:
 
 ```sh
 tar xzf softcore-VERSION-x86_64-linux.tar.gz
@@ -122,8 +122,8 @@ sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24
 40, Debian 13) and the libraries a Wayland desktop usually has: libseat, libinput, libgbm, EGL,
 libxkbcommon and PipeWire.
 
-To build it from source instead, you need Rust 1.88 or newer and the same libraries with their
-headers, and libdisplay-info:
+To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
+bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
 
 ```sh
 git clone https://github.com/rivetsoft/apps.git
@@ -135,8 +135,8 @@ To try it without installing anything:
 
 ```sh
 cargo build --release -p softcore
-./target/release/softcore              # from a desktop: opens in a window. From a TTY: takes the displays.
-./target/release/softcore --headless   # a display in memory, for checks and screenshots
+../../target/release/softcore              # from a desktop: opens in a window. From a TTY: takes the displays.
+../../target/release/softcore --headless   # a display in memory, for checks and screenshots
 ```
 
 With no GPU, in a container for example, `--headless` draws in software with Mesa's llvmpipe
@@ -155,8 +155,8 @@ Mod+Shift+Slash shows every binding, and Mod+Shift+E leaves.
 - [The manual](docs/manual.md): settings, bindings, rules, displays, screen sharing,
   `softcore msg` and what isn't built yet
 - [What changed](CHANGELOG.md) in each release, and [how a release is made](../../docs/releasing.md)
-- [Softcore on the website](https://rivetsoft.github.io/softcore/), and its
-  [docs](https://rivetsoft.github.io/docs/softcore/)
+- [Softcore on the website](https://rivetsoft.org/softcore/), and its
+  [docs](https://rivetsoft.org/docs/softcore/)
 - [Rivet Shell and the Rivet apps](../../README.md)
 - [Contributing](../../CONTRIBUTING.md): how to send a change, and the rules it follows
 

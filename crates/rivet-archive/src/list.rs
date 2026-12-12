@@ -1,11 +1,11 @@
 //! What is in an archive, and taking only some of it out.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crate::{archive_ext, has, run, seven_zip, stem};
+use crate::{archive_ext, free_name, has, run, scratch_in, seven_zip, stem};
 
 /// One file or folder in an archive.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -253,12 +253,45 @@ fn ls_line(line: &str) -> Option<Entry> {
 }
 
 /// Take only these out of `archive` (paths as `list` gives them; a folder brings what is in
-/// it), into the folder `into`, keeping the folders they are in.
-pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<(), String> {
+/// it), into the folder `into`, keeping the folders they are in. Nothing already there is
+/// written over: as [`extract`](crate::extract) does, each one whose name is taken there gets a
+/// number after it, and the folders around it are shared. Returns where each one went.
+pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     if paths.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     std::fs::create_dir_all(into).map_err(|e| format!("Could not write here: {e}"))?;
+    // A path inside another one picked comes along with it.
+    let inside = |p: &String| paths.iter().any(|q| p.len() > q.len() && p.starts_with(q.as_str()) && p.as_bytes()[q.len()] == b'/');
+    let mut picked: Vec<String> = Vec::new();
+    for p in paths.iter().filter(|p| !inside(p)) {
+        if !picked.contains(p) {
+            picked.push(p.clone());
+        }
+    }
+    let tmp = scratch_in(into);
+    std::fs::create_dir_all(&tmp).map_err(|e| format!("Could not write here: {e}"))?;
+    let result = take_out(archive, &picked, &tmp, cancel).and_then(|()| {
+        let mut made = Vec::new();
+        for p in &picked {
+            let src = tmp.join(p);
+            if src.symlink_metadata().is_err() {
+                continue;
+            }
+            let dir = Path::new(p).parent().map_or_else(|| into.to_path_buf(), |d| into.join(d));
+            std::fs::create_dir_all(&dir).map_err(|e| format!("Could not write here: {e}"))?;
+            let target = free_name(&dir, &src);
+            std::fs::rename(&src, &target).map_err(|e| e.to_string())?;
+            made.push(target);
+        }
+        Ok(made)
+    });
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
+/// Run the tool that takes `paths` out of `archive` into the empty folder `into`.
+fn take_out(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let mut cmd;
     match tool_for(archive)? {
         Tool::Single => return Err("This file holds one thing: extract all of it".into()),

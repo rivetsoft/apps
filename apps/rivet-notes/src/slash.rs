@@ -9,6 +9,7 @@ pub enum Kind {
     H3,
     Bullet,
     Numbered,
+    Journal,
     Task,
     SuperTodo,
     Quote,
@@ -28,12 +29,13 @@ pub struct Item {
     pub hint: &'static str,
 }
 
-pub const ITEMS: [Item; 12] = [
+pub const ITEMS: [Item; 13] = [
     Item { kind: Kind::H1, label: "Heading 1", words: "h1 title big", mark: "H1", hint: "Big section heading" },
     Item { kind: Kind::H2, label: "Heading 2", words: "h2 subtitle", mark: "H2", hint: "Medium heading" },
     Item { kind: Kind::H3, label: "Heading 3", words: "h3", mark: "H3", hint: "Small heading" },
     Item { kind: Kind::Bullet, label: "Bulleted list", words: "ul bullet unordered list", mark: "•", hint: "A simple list" },
     Item { kind: Kind::Numbered, label: "Numbered list", words: "ol ordered number list", mark: "1.", hint: "A list with numbers" },
+    Item { kind: Kind::Journal, label: "Journal block", words: "bullet journal outline outliner bujo log fold", mark: "\u{203a}", hint: "Bullets that fold, move and link" },
     Item { kind: Kind::Task, label: "Todo", words: "task checkbox check todo", mark: "[ ]", hint: "A box to tick" },
     Item { kind: Kind::SuperTodo, label: "Super todo", words: "task due priority todo", mark: "[!]", hint: "A todo with a due date and priority" },
     Item { kind: Kind::Quote, label: "Quote", words: "blockquote cite", mark: "\u{201c}", hint: "Set a passage apart" },
@@ -105,6 +107,7 @@ pub fn apply(body: &str, slash: usize, end: usize, kind: Kind, todo_tag: &str, t
         Kind::H3 => (format!("{nl}### "), 0),
         Kind::Bullet => (format!("{nl}- "), 0),
         Kind::Numbered => (format!("{nl}1. "), 0),
+        Kind::Journal => (if at_start { "- ".to_string() } else { "\n\n- ".to_string() }, 0),
         Kind::Task => (format!("{nl}- [ ] "), 0),
         Kind::SuperTodo => {
             let tail = format!(" #{todo_tag}");
@@ -143,6 +146,10 @@ mod tests {
     fn matches_and_applies() {
         assert_eq!(matches("h2", false)[0].kind, Kind::H2);
         assert_eq!(matches("todo", true)[0].kind, Kind::Task);
+        assert_eq!(matches("journal", false)[0].kind, Kind::Journal);
+        assert_eq!(matches("outline", false)[0].kind, Kind::Journal);
+        assert_eq!(apply("Plan /jo", 5, 8, Kind::Journal, "task", "x"), ("Plan \n\n- ".into(), 9));
+        assert_eq!(apply("/jo", 0, 3, Kind::Journal, "task", "x"), ("- ".into(), 2));
         assert!(matches("", false).iter().all(|i| i.kind != Kind::SuperTodo));
         assert_eq!(apply("/h1", 0, 3, Kind::H1, "task", "x"), ("# ".into(), 2));
         assert_eq!(apply("a\nsome /co", 7, 10, Kind::Code, "task", "x"), ("a\nsome \n```\n\n```".into(), 12));

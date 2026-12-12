@@ -3,6 +3,9 @@
 //! apps' shared look: theme and desktop colors, icons, fonts, in-app windows.
 
 mod draw;
+mod journal;
+
+pub(crate) use journal::parse_target;
 mod live_edit;
 mod peek;
 mod prefs;
@@ -39,6 +42,12 @@ struct Doc {
     edited_at: f64,
     /// The file's date when read or saved (to notice changes made elsewhere).
     disk: Option<std::time::SystemTime>,
+    /// The file's text when read or saved: what a change made elsewhere is merged against, and
+    /// the frontmatter written back as it was.
+    read: String,
+    /// The text was replaced since the editor last showed it, so its undo history is another
+    /// text's.
+    fresh: bool,
     saved_at: Option<String>,
     /// A property being added: its name.
     new_prop: Option<String>,
@@ -63,6 +72,10 @@ struct Doc {
     line_drag: Option<(usize, usize)>,
     /// The line handle last shown: its block and where it is (kept while it's pressed).
     grip: Option<(usize, usize, egui::Rect)>,
+    /// A line a link led to, lit up from this time (the window's clock).
+    flash: Option<(usize, f64)>,
+    /// A line to scroll to once it's laid out.
+    scroll_to: Option<usize>,
 }
 
 /// An editing command from the text's right-click menu, carried out on the next frame (once
@@ -164,6 +177,8 @@ pub struct NotesApp {
     drop_done: bool,
     /// The Wayland drop listener was started.
     wl_drops_started: bool,
+    /// The window was kept open once because the note couldn't be saved.
+    close_refused: bool,
     /// The open note's backlinks: for which note and list, and the notes with their lines.
     backlinks: Option<(PathBuf, u64, Vec<Backlink>)>,
     /// Rivet Notes crashed last time: the report, shown once.
@@ -180,6 +195,12 @@ pub struct NotesApp {
     resolved: Option<resolve::Notice>,
     /// The window's clock as of the last frame, in seconds.
     clock: f64,
+    /// Which journal bullets are folded, in every note.
+    folds: crate::folds::Folds,
+    /// The open note's bullets other notes link to (for which note and list).
+    bullet_links: Option<(PathBuf, u64, std::collections::HashMap<String, Vec<String>>)>,
+    /// Start a journal block at the caret on the next frame (chosen from a menu).
+    journal_pending: bool,
 }
 
 const SAVE_AFTER: f64 = 1.0;
@@ -231,6 +252,10 @@ impl NotesApp {
         // Test hook: RIVET_NOTES_NO_STATUS hides the status bar.
         if std::env::var_os("RIVET_NOTES_NO_STATUS").is_some() {
             s.show_statusbar = false;
+        }
+        // Test hook: RIVET_NOTES_NO_PROPS hides the properties.
+        if std::env::var_os("RIVET_NOTES_NO_PROPS").is_some() {
+            s.show_properties = false;
         }
         // Test hook: RIVET_NOTES_LIVE turns live mode on.
         if std::env::var_os("RIVET_NOTES_LIVE").is_some() {
@@ -300,6 +325,7 @@ impl NotesApp {
             note_images: Default::default(),
             drop_done: false,
             wl_drops_started: false,
+            close_refused: false,
             backlinks: None,
             // Test hook: RIVET_NOTES_CRASH shows the newest crash report.
             crash: if checking { std::env::var_os("RIVET_NOTES_CRASH").and_then(|_| rivet_look::crash::Notice::latest(crate::CRASH)).map(Box::new) } else { rivet_look::crash::Notice::unseen(crate::CRASH).map(Box::new) },
@@ -309,6 +335,9 @@ impl NotesApp {
             comparing: None,
             resolved: None,
             clock: 0.0,
+            folds: if checking { crate::folds::Folds::default() } else { crate::folds::Folds::load(crate::folds::Folds::path()) },
+            bullet_links: None,
+            journal_pending: false,
             memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
                 crate::cloud::Ui::sample()
@@ -332,6 +361,32 @@ impl NotesApp {
         {
             let p = v.join(rel);
             app.open_note(&p);
+        }
+        // A note named on the command line (a file address may name a bullet: `#^abc123`).
+        if let Some((p, section)) = crate::START_FILE.get().cloned() {
+            app.open_note(&p);
+            if let Some(s) = section {
+                app.reveal(&s);
+            }
+        }
+        // Test hooks for checks: RIVET_NOTES_FOLD=words|words folds the journal bullets with those
+        // words; RIVET_NOTES_REVEAL=^id shows a bullet as a link to it would.
+        if checking
+            && let Ok(f) = std::env::var("RIVET_NOTES_FOLD")
+            && let Some(d) = app.doc.as_ref()
+        {
+            let want: Vec<&str> = f.split('|').collect();
+            let lines: Vec<&str> = d.body.split('\n').collect();
+            let all = crate::outline::bullets(&d.body);
+            let keys = crate::outline::keys(&d.body, &all);
+            for (b, k) in all.iter().zip(&keys) {
+                if b.children && want.contains(&crate::outline::words(lines[b.line], b)) {
+                    app.folds.set(&d.path, k, true, b.collapsed);
+                }
+            }
+        }
+        if checking && let Ok(r) = std::env::var("RIVET_NOTES_REVEAL") {
+            app.reveal(&r);
         }
         // Test hook for checks: RIVET_NOTES_SELECT=A,B selects those characters in the note's text.
         if let Some((a, b)) = std::env::var("RIVET_NOTES_SELECT").ok().and_then(|v| {
@@ -459,7 +514,9 @@ impl NotesApp {
             self.note_msg = Some((format!("There's no folder {}", p.display()), true));
             return;
         }
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         self.doc = None;
         self.vault = Some(p.clone());
         self.current_folder.clear();
@@ -582,7 +639,9 @@ impl NotesApp {
         if self.doc.as_ref().is_some_and(|d| d.path == p) {
             return;
         }
-        self.save_now();
+        if !self.save_now() {
+            return;
+        }
         let Ok(text) = std::fs::read_to_string(p) else {
             self.note_msg = Some((format!("Couldn't open {}", p.display()), true));
             return;
@@ -595,6 +654,8 @@ impl NotesApp {
             dirty: false,
             edited_at: 0.0,
             disk: mtime(p),
+            read: text.clone(),
+            fresh: true,
             saved_at: None,
             new_prop: None,
             new_type: crate::props::PropType::Text,
@@ -607,29 +668,45 @@ impl NotesApp {
             grip: None,
             live_held: None,
             live_boxes: Vec::new(),
+            flash: None,
+            scroll_to: None,
         });
         if let (Some(v), Some(dir)) = (&self.vault, p.parent()) {
             self.current_folder = dir.strip_prefix(v).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
         }
     }
 
-    /// Write the open note if it has changes.
-    fn save_now(&mut self) {
-        let Some(d) = self.doc.as_mut() else { return };
+    /// Write the open note if it has changes. False when it couldn't be saved, so whatever was
+    /// going to close it leaves it open.
+    fn save_now(&mut self) -> bool {
+        let device = self.cloud.device();
+        let Some(d) = self.doc.as_mut() else { return true };
         if !d.dirty {
-            return;
+            return true;
         }
         if crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
             d.dirty = false;
-            return;
+            return true;
         }
-        let text = vault::join(d.fm.as_ref(), &d.body);
-        let tmp = d.path.with_extension("md.rivet-tmp");
-        let r = std::fs::write(&tmp, &text).and_then(|_| std::fs::rename(&tmp, &d.path));
-        match r {
-            Ok(()) => {
+        let text = vault::rejoin(&d.read, d.fm.as_ref(), &d.body);
+        let device = if device.is_empty() { "this computer".to_string() } else { device };
+        match vault::save(&d.path, &d.read, d.disk, &text, &device) {
+            Ok(saved) => {
                 d.dirty = false;
                 d.disk = mtime(&d.path);
+                let (now, said) = match saved {
+                    vault::Saved::Written => (text, None),
+                    vault::Saved::Merged(t) => (t, Some("Merged the changes made to this note elsewhere.".to_string())),
+                    vault::Saved::Copied(t, copy) => {
+                        let name = copy.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                        (t, Some(format!("This note changed elsewhere too, so your version is in \"{name}\".")))
+                    }
+                };
+                if said.is_some() {
+                    let (fm, body) = vault::split(&now);
+                    (d.fm, d.body, d.fresh) = (fm, body.to_string(), true);
+                }
+                d.read = now;
                 self.cloud.kick();
                 d.saved_at = Some(chrono::Local::now().format("%H:%M").to_string());
                 // Its title and tags may have changed.
@@ -639,8 +716,16 @@ impl NotesApp {
                     *n = fresh;
                     self.notes_gen += 1;
                 }
+                if let Some(t) = said {
+                    self.note_msg = Some((t, false));
+                    self.rescan();
+                }
+                true
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't save: {e}"), true)),
+            Err(e) => {
+                self.note_msg = Some((format!("Couldn't save: {e}"), true));
+                false
+            }
         }
     }
 
@@ -652,7 +737,7 @@ impl NotesApp {
         let stem = d.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (old, from) = vault::note_title(d.fm.as_ref(), &d.path);
         // A file name can't hold a slash; the rest is kept as typed.
-        let file = new.replace(['/', '\\'], "-");
+        let file = new.replace(['/', '\\'], "-").trim_start_matches(['.', ' ']).to_string();
         if new.is_empty() || (new == old && file == stem) {
             return;
         }
@@ -668,7 +753,7 @@ impl NotesApp {
         }
         // …and the file is renamed to match (saving first), so the sidebar shows it.
         let path = d.path.clone();
-        if file != stem {
+        if file != stem && !file.is_empty() {
             self.rename(&path, &file);
         }
         self.save_now();
@@ -676,19 +761,29 @@ impl NotesApp {
 
     /// Today's daily note: opened when it's there, else made in the daily notes folder.
     pub(super) fn daily_note(&mut self) {
-        let Some(v) = self.vault.clone() else { return };
+        let folder = self.s.daily_folder.trim_matches('/').to_string();
+        let made = self.daily_path(false).is_some_and(|p| !p.exists());
+        let Some(path) = self.daily_path(true) else { return };
+        self.open_note(&path);
+        self.reveal_folder(&folder);
+        if made {
+            self.note_msg = Some((format!("Made today's note, {}.", chrono::Local::now().format("%A %-d %B")), false));
+        }
+    }
+
+    /// Today's daily note; with `make`, made in the daily notes folder when it isn't there yet.
+    pub(super) fn daily_path(&mut self, make: bool) -> Option<PathBuf> {
+        let v = self.vault.clone()?;
         let folder = self.s.daily_folder.trim_matches('/').to_string();
         let dir = v.join(&folder);
         let today = chrono::Local::now();
         let path = dir.join(format!("{}.md", today.format("%Y-%m-%d")));
-        if path.exists() {
-            self.open_note(&path);
-            self.reveal_folder(&folder);
-            return;
+        if path.exists() || !make {
+            return Some(path);
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.note_msg = Some((format!("Couldn't make the daily notes folder: {e}"), true));
-            return;
+            self.note_msg = Some((format!("Couldn't make the daily notes folder. Check that you can write where it goes. ({e})"), true));
+            return None;
         }
         let mut fm = Frontmatter::default();
         fm.set("created", Value::Text(today.format("%Y-%m-%d %H:%M").to_string()));
@@ -696,11 +791,12 @@ impl NotesApp {
         match std::fs::write(&path, vault::join(Some(&fm), "\n")) {
             Ok(()) => {
                 self.rescan();
-                self.open_note(&path);
-                self.reveal_folder(&folder);
-                self.note_msg = Some((format!("Made today's note, {}.", today.format("%A %-d %B")), false));
+                Some(path)
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't make today's note: {e}"), true)),
+            Err(e) => {
+                self.note_msg = Some((format!("Couldn't make today's note. Check that you can write to the daily notes folder. ({e})"), true));
+                None
+            }
         }
     }
 
@@ -712,10 +808,13 @@ impl NotesApp {
 
     /// Open the note a link names (from the open note), or make it beside the open note when
     /// there's no note by that name yet.
-    pub(super) fn follow_link(&mut self, target: &str) {
+    pub(super) fn follow_link(&mut self, target: &str, section: Option<&str>) {
         let from = self.doc.as_ref().map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
         if let Some(p) = vault::resolve(&self.notes, &from, target).map(|n| n.path.clone()) {
             self.open_note(&p);
+            if let Some(s) = section {
+                self.reveal(s);
+            }
             return;
         }
         let folder = from.parent().and_then(|p| self.vault.as_ref().and_then(|v| p.strip_prefix(v).ok())).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -765,7 +864,8 @@ impl NotesApp {
     }
 
     fn rename(&mut self, path: &Path, name: &str) {
-        let name = name.trim();
+        // A name starting with a dot is a hidden file: Notes and sync would never see it.
+        let name = name.trim().trim_start_matches(['.', ' ']);
         if name.is_empty() || name.contains('/') {
             return;
         }
@@ -798,6 +898,7 @@ impl NotesApp {
                     self.s.moved(path, &to);
                     self.s.save();
                 }
+                self.folds.moved(path, &to);
                 if let Some(d) = self.doc.as_mut() {
                     if d.path == path {
                         d.path = to.clone();
@@ -831,6 +932,7 @@ impl NotesApp {
                 if self.s.note_widths.iter().any(|(p, _)| p.starts_with(src)) {
                     self.s.moved(src, &to);
                 }
+                self.folds.moved(src, &to);
                 if let Some(d) = self.doc.as_mut() {
                     if d.path == src {
                         d.path = to.clone();
@@ -868,6 +970,10 @@ impl NotesApp {
     /// Move to the desktop's Trash (through gio, like the desktop does).
     fn trash(&mut self, path: &Path) {
         if self.doc.as_ref().is_some_and(|d| d.path == path || d.path.starts_with(path)) {
+            // Saved first, so the Trash has what was typed last.
+            if !self.save_now() {
+                return;
+            }
             self.doc = None;
         }
         let ok = std::process::Command::new("gio").arg("trash").arg(path).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
@@ -1131,6 +1237,10 @@ impl NotesApp {
                 self.pending_fmt = Some(*f);
             }
         }
+        m.separator();
+        if m.item("Journal Block", "Shift+Ctrl+J", on) {
+            self.journal_pending = true;
+        }
     }
 
     /// The vaults as menu items (switch to one), and Open Folder as Vault.
@@ -1260,6 +1370,7 @@ impl eframe::App for NotesApp {
         // Save after a pause in typing; pick up changes made elsewhere every few seconds.
         if let Some(d) = &self.doc
             && d.dirty
+            && !matches!(self.prompt, Some(Prompt::Conflict))
         {
             if now - d.edited_at >= SAVE_AFTER {
                 self.save_now();
@@ -1286,6 +1397,14 @@ impl eframe::App for NotesApp {
                 }
             }
             ctx.request_repaint_after(std::time::Duration::from_secs(5));
+        }
+        // A note that couldn't be saved keeps the window open once, to say so.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.save_now() && !self.close_refused {
+            self.close_refused = true;
+            if let Some((t, _)) = &mut self.note_msg {
+                t.push_str(" Close again to quit without saving it.");
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         // The window's title names the vault (the toolbar no longer does).
         let title = match &self.vault {

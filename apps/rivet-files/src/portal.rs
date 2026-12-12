@@ -145,28 +145,38 @@ impl Chooser {
 
     /// Run `rivet-files --pick`; Some(Ok) chosen, Some(Err) cancelled, None failed to start.
     async fn run_picker(&self, key: &str, r: &Request) -> Option<Result<Answer, ()>> {
-        use std::io::{Read, Write};
+        use std::io::Write;
         use std::process::{Command, Stdio};
         let mut child = Command::new(picker_exe()).arg("--pick").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().ok()?;
         self.shared.open.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_string(), child.id());
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(r.to_text().as_bytes());
         }
-        // Wait without blocking the bus (other requests and Close keep working).
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(s)) => break s,
-                Ok(None) => async_io::Timer::after(Duration::from_millis(80)).await,
-                Err(_) => return None,
-            };
-        };
-        let mut out = String::new();
-        if let Some(mut so) = child.stdout.take() {
-            let _ = so.read_to_string(&mut out);
-        }
+        let (status, out) = finish(child).await?;
         let a = Answer::parse(&out);
         Some(if status.success() && !a.paths.is_empty() { Ok(a) } else { Err(()) })
     }
+}
+
+/// Wait for a picker without blocking the bus (other requests and Close keep working), reading
+/// what it prints meanwhile: a big selection fills the pipe before the picker can exit.
+async fn finish(mut child: std::process::Child) -> Option<(std::process::ExitStatus, String)> {
+    use std::io::Read;
+    let reader = child.stdout.take().map(|mut so| {
+        std::thread::spawn(move || {
+            let mut out = String::new();
+            let _ = so.read_to_string(&mut out);
+            out
+        })
+    });
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => async_io::Timer::after(Duration::from_millis(80)).await,
+            Err(_) => return None,
+        };
+    };
+    Some((status, reader.and_then(|r| r.join().ok()).unwrap_or_default()))
 }
 
 /// The program to run for each picker window: this one (or the AppImage it came from).
@@ -293,5 +303,16 @@ pub fn run() -> Result<(), String> {
         if !busy && owner.is_some() && owner != me {
             return Ok(());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_big_answer_does_not_fill_the_pipe() {
+        let child = std::process::Command::new("sh").args(["-c", "yes path=/home/me/file | head -c 1000000"]).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let (status, out) = async_io::block_on(super::finish(child)).unwrap();
+        assert!(status.success());
+        assert_eq!(out.len(), 1_000_000);
     }
 }

@@ -1,0 +1,1 @@
+- Fixed two crashes: a Shift-click after the list got shorter (a file deleted, hidden files hidden), and turning off Show Hidden Files from the right-click menu on an empty spot.

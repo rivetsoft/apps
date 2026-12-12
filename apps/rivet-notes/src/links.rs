@@ -9,6 +9,8 @@ use std::ops::Range;
 pub struct Link {
     /// The note it names: a title, a file name, or a path (without `|alias` or `#heading`).
     pub target: String,
+    /// What it leads to inside the note: a heading, or a bullet's block ID (`^abc123`).
+    pub section: Option<String>,
     /// The line it's on, trimmed (shown under backlinks).
     pub context: String,
     /// Where the whole link is in the text.
@@ -47,8 +49,9 @@ pub fn outgoing(body: &str) -> Vec<Link> {
             {
                 let inner = &line[i + 2..i + 2 + off];
                 let target = inner.split(['|', '#']).next().unwrap_or("").trim();
+                let section = inner.split('|').next().and_then(|t| t.split_once('#')).map(|(_, s)| s.trim().to_string()).filter(|s| !s.is_empty());
                 if !target.is_empty() && !inner.contains('\n') {
-                    out.push(Link { target: target.to_string(), context: context.clone(), range: start + i..start + i + 4 + off });
+                    out.push(Link { target: target.to_string(), section, context: context.clone(), range: start + i..start + i + 4 + off });
                 }
                 i += 4 + off;
                 continue;
@@ -61,10 +64,11 @@ pub fn outgoing(body: &str) -> Vec<Link> {
             {
                 let url = line[i + 1 + off + 2..i + 1 + off + 2 + coff].trim();
                 let path = url.split('#').next().unwrap_or("");
+                let section = url.split_once('#').map(|(_, s)| s.replace("%20", " ")).filter(|s| !s.is_empty());
                 if !url.contains("://") && !url.starts_with("mailto:") && (path.ends_with(".md") || path.ends_with(".markdown")) {
                     let target = path.replace("%20", " ");
                     let target = target.trim_start_matches("./").trim_end_matches(".markdown").trim_end_matches(".md").to_string();
-                    out.push(Link { target, context: context.clone(), range: start + i..start + i + 1 + off + 3 + coff });
+                    out.push(Link { target, section, context: context.clone(), range: start + i..start + i + 1 + off + 3 + coff });
                 }
                 i += 1 + off + 3 + coff;
                 continue;
@@ -158,6 +162,8 @@ mod tests {
         assert!(l.context.starts_with("See [[Rivet FTP]]"));
         assert_eq!(link_at(t, 8).map(|l| l.target), Some("Rivet FTP".into()));
         assert_eq!(link_at(t, 1), None);
+        assert_eq!(outgoing(t)[2].section.as_deref(), Some("Ideas"));
+        assert_eq!(outgoing("[[Daily#^abc123|that call]] [x](Plan.md#^q1)").into_iter().map(|l| l.section).collect::<Vec<_>>(), [Some("^abc123".into()), Some("^q1".into())]);
     }
 
     #[test]
