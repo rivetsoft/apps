@@ -842,7 +842,7 @@ impl DocsApp {
         let doc = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.path.display().to_string(), d.kind));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
-            if doc.is_some() && tool(ui, Glyph::Sidebar, "Sidebar (F9)", true, self.sidebar != Side::Hidden).clicked() {
+            if doc.is_some() && tool(ui, Glyph::Sidebar, "Sidebar (F9)", true, false).clicked() {
                 self.run(Cmd::Sidebar);
             }
             if tool(ui, Glyph::Open, "Open a document (Ctrl+O)", !self.chooser.busy(), false).clicked() {

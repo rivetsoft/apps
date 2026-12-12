@@ -1,0 +1,1 @@
+- The Saved connections and Transfers buttons in the toolbar no longer stay highlighted while their panels are open, so they look like the other toolbar buttons.

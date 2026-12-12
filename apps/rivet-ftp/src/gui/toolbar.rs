@@ -121,12 +121,12 @@ impl FtpApp {
                 }
             }
             Tool::Connections => {
-                if self.tool_button(ui, t, true, self.s.show_sidebar, "Saved connections (F9)").toggled(self.s.show_sidebar).clicked() {
+                if self.tool_button(ui, t, true, false, "Saved connections (F9)").toggled(self.s.show_sidebar).clicked() {
                     self.run(Cmd::ToggleSidebar, ctx);
                 }
             }
             Tool::Transfers => {
-                if self.tool_button(ui, t, true, self.s.show_queue, "Transfers (F8)").toggled(self.s.show_queue).clicked() {
+                if self.tool_button(ui, t, true, false, "Transfers (F8)").toggled(self.s.show_queue).clicked() {
                     self.run(Cmd::ToggleQueue, ctx);
                 }
             }

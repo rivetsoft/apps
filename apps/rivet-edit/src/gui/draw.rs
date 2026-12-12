@@ -295,7 +295,7 @@ impl EditApp {
                     Some(t) => t.into(),
                     None => Glyph::Sidebar.into(),
                 };
-                if toolbar::icon_button(ui, side, "", "Sidebar (F9)", self.root.is_some(), self.s.show_sidebar && self.root.is_some(), true, toolbar::BUTTON).clicked() {
+                if toolbar::icon_button(ui, side, "", "Sidebar (F9)", self.root.is_some(), false, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }

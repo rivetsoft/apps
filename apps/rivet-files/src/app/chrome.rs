@@ -1029,7 +1029,7 @@ impl RivetApp {
         let peek = self.s.show_peek;
         let tip = if peek { "Hide the Peek panel (F11)" } else { "Show the Peek panel (F11)" };
         let icons: &[&str] = &["view-reveal-symbolic", "view-visible-symbolic", "document-properties-symbolic"];
-        if self.tool_button(ui, ctx, icons, "i", tip, true, peek) {
+        if self.tool_button(ui, ctx, icons, "i", tip, true, false) {
             self.s.show_peek = !peek;
             self.dirty_settings = true;
         }
