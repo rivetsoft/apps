@@ -233,7 +233,7 @@ impl NotesApp {
                 let has_vault = self.vault.is_some();
                 // The left sidebar, right after the menu (Peek's button mirrors it at the far right).
                 let side_icon = self.icon(&ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, self.s.show_sidebar && has_vault, true, toolbar::BUTTON).clicked() {
+                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, false, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
@@ -261,7 +261,7 @@ impl NotesApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Peek, at the far right.
                     let peek_icon = self.icon(&ctx, &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "dialog-information-symbolic"], 16.0);
-                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, self.s.show_peek && has_vault, true, toolbar::BUTTON).clicked() {
+                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, false, true, toolbar::BUTTON).clicked() {
                         self.s.show_peek = !self.s.show_peek;
                         self.s.save();
                     }
