@@ -76,8 +76,9 @@ note.
   any Markdown app sees the paragraph and the list apart. Typing `- ` starts one too: any
   list is a journal block.
 - **Outliner keys** on a bullet: Enter adds the next bullet (the first one under it when it has
-  some showing), Tab and Shift+Tab move a bullet in and out a level with what's under it,
-  Alt+Up and Alt+Down trade places with the bullet before or after it at the same level. Enter
+  some showing), Tab and Shift+Tab move a bullet in and out a level with what's under it, and
+  Shift+Ctrl+Up and Shift+Ctrl+Down (or Alt+Up and Alt+Down) move a bullet, with what's under
+  it, past the bullet before or after it at the same level. Enter
   on an empty bullet comes out a level, and at the top level it leaves the block: the empty
   line becomes the blank line before your next paragraph.
 - **Folding** (live mode): a bullet with bullets under it folds with Ctrl+Up and opens with
@@ -261,7 +262,7 @@ sample shows the editor's fonts as you choose.
 | Ctrl+D | Daily note (with the Daily notes module on) |
 | Shift+Ctrl+J | Start a journal block at the cursor |
 | Tab / Shift+Tab | On a bullet: in or out a level, with what's under it |
-| Alt+Up / Alt+Down | On a bullet: trade places with the one before or after it |
+| Shift+Ctrl+Up / Shift+Ctrl+Down | On a bullet: move it, with what's under it, past the one before or after it (Alt+Up / Alt+Down too) |
 | Ctrl+Up / Ctrl+Down | On a bullet: fold / open it (live mode) |
 | Enter | On a bullet: the next bullet; on an empty one, out a level or out of the list |
 | F9, Ctrl+M | Show or hide the sidebar, the menu bar |
