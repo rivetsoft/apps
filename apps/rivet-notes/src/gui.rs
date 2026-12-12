@@ -16,6 +16,7 @@ mod resolve;
 mod share;
 mod templates;
 mod todos;
+mod zoom;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -82,6 +83,8 @@ struct Doc {
     flash: Option<(usize, f64)>,
     /// A line to scroll to once it's laid out.
     scroll_to: Option<usize>,
+    /// The journal bullet the note is zoomed into, by key (as its fold is kept).
+    zoom: Option<String>,
 }
 
 /// An editing command from the text's right-click menu, carried out on the next frame (once
@@ -207,6 +210,11 @@ pub struct NotesApp {
     bullet_links: Option<(PathBuf, u64, std::collections::HashMap<String, Vec<String>>)>,
     /// Start a journal block at the caret on the next frame (chosen from a menu).
     journal_pending: bool,
+    /// The places the window has been, for Ctrl+[ (back) and Ctrl+] (forward).
+    back: Vec<zoom::Place>,
+    forward: Vec<zoom::Place>,
+    /// Going back or forward: the move isn't recorded as a new place.
+    going: bool,
     /// Where a template put the caret: the note, and a byte in its text.
     caret_at: Option<(PathBuf, usize)>,
 }
@@ -350,6 +358,9 @@ impl NotesApp {
             folds: if checking { crate::folds::Folds::default() } else { crate::folds::Folds::load(crate::folds::Folds::path()) },
             bullet_links: None,
             journal_pending: false,
+            back: Vec::new(),
+            forward: Vec::new(),
+            going: false,
             caret_at: None,
             memories_offer: if checking { std::env::var("RIVET_NOTES_MEMORIES").ok().filter(|v| v == "offer").map(|_| vault::rivet_memories()) } else { None },
             cloud: if checking {
@@ -379,7 +390,7 @@ impl NotesApp {
         if let Some((p, section)) = crate::START_FILE.get().cloned() {
             app.open_note(&p);
             if let Some(s) = section {
-                app.reveal(&s);
+                app.show_section(&s, false);
             }
         }
         // Test hooks for checks: RIVET_NOTES_FOLD=words|words folds the journal bullets with those
@@ -400,6 +411,17 @@ impl NotesApp {
         }
         if checking && let Ok(r) = std::env::var("RIVET_NOTES_REVEAL") {
             app.reveal(&r);
+        }
+        // RIVET_NOTES_ZOOM=words zooms into the journal bullet with those words.
+        if checking
+            && let Ok(w) = std::env::var("RIVET_NOTES_ZOOM")
+            && let Some(d) = app.doc.as_mut()
+        {
+            let lines: Vec<&str> = d.body.split('\n').collect();
+            let all = crate::outline::bullets(&d.body);
+            if let Some(b) = all.iter().find(|b| crate::outline::words(lines[b.line], b) == w) {
+                d.zoom = zoom::key_at(&d.body, b.line);
+            }
         }
         // Test hook for checks: RIVET_NOTES_SELECT=A,B selects those characters in the note's text.
         if let Some((a, b)) = std::env::var("RIVET_NOTES_SELECT").ok().and_then(|v| {
@@ -665,6 +687,7 @@ impl NotesApp {
             self.note_msg = Some((format!("Couldn't open {}", p.display()), true));
             return;
         };
+        let before = self.place();
         let (fm, body) = vault::split(&text);
         self.doc = Some(Doc {
             path: p.to_path_buf(),
@@ -691,7 +714,9 @@ impl NotesApp {
             live_hold: None,
             flash: None,
             scroll_to: None,
+            zoom: None,
         });
+        self.record(before);
         if let (Some(v), Some(dir)) = (&self.vault, p.parent()) {
             self.current_folder = dir.strip_prefix(v).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
         }
@@ -841,13 +866,19 @@ impl NotesApp {
 
     /// Open the note a link names (from the open note), or make it beside the open note when
     /// there's no note by that name yet.
-    pub(super) fn follow_link(&mut self, target: &str, section: Option<&str>) {
+    /// A link to a bullet opens the note zoomed into it, unless `whole` (Ctrl+click) asks for the
+    /// whole note, scrolled to it.
+    pub(super) fn follow_link(&mut self, target: &str, section: Option<&str>, whole: bool) {
         let from = self.doc.as_ref().map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
         if let Some(p) = vault::resolve(&self.notes, &from, target).map(|n| n.path.clone()) {
+            let before = self.place();
+            let going = std::mem::replace(&mut self.going, true);
             self.open_note(&p);
             if let Some(s) = section {
-                self.reveal(s);
+                self.show_section(s, whole);
             }
+            self.going = going;
+            self.record(before);
             return;
         }
         let folder = from.parent().and_then(|p| self.vault.as_ref().and_then(|v| p.strip_prefix(v).ok())).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -1146,6 +1177,22 @@ impl NotesApp {
         if find {
             ctx.memory_mut(|m| m.request_focus(egui::Id::unique("notes-search")));
         }
+        // Back and forward through the notes and zooms shown: Ctrl+[ and Ctrl+], or the
+        // mouse's side buttons. Ctrl+Esc (or Shift+Esc, where the desktop takes Ctrl+Esc) zooms
+        // all the way out.
+        let (back, fwd, out) = ctx.input_mut(|i| {
+            (
+                i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::OpenBracket)) || i.pointer.button_pressed(egui::PointerButton::Extra1),
+                i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::CloseBracket)) || i.pointer.button_pressed(egui::PointerButton::Extra2),
+                self.doc.as_ref().is_some_and(|d| d.zoom.is_some()) && (i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::Escape)) || i.consume_shortcut(&KeyboardShortcut::new(Modifiers::SHIFT, Key::Escape))),
+            )
+        });
+        if back || fwd {
+            self.go(ctx, back);
+        }
+        if out {
+            self.zoom_to(ctx, None);
+        }
         // F2 renames the open note; Delete (when not typing) moves it to the Trash.
         let typing = ctx.memory(|m| m.focused().is_some());
         let (f2, del) = ctx.input_mut(|i| (i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::F2)), !typing && i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::Delete))));
@@ -1259,6 +1306,16 @@ impl NotesApp {
             }
             if changed {
                 self.s.save();
+            }
+            m.separator();
+            if m.item("Back", "Ctrl+[", !self.back.is_empty()) {
+                self.go(ctx, true);
+            }
+            if m.item("Forward", "Ctrl+]", !self.forward.is_empty()) {
+                self.go(ctx, false);
+            }
+            if m.item("Zoom Out", "Esc", self.doc.as_ref().is_some_and(|d| d.zoom.is_some())) {
+                self.zoom_out(ctx, false);
             }
             m.separator();
             if m.item("Reading View", "Ctrl+Space", self.doc.is_some()) {

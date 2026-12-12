@@ -133,9 +133,20 @@ pub fn analyze_with(text: &str, raw: Option<(usize, usize)>, held: Option<(usize
 /// [`analyze_with`], with journal bullets folded where `folded` says (it's given each
 /// bullet's key and whether the note marks it folded).
 pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>, folded: &dyn Fn(&str, bool) -> bool) -> Live {
+    analyze_zoomed(text, raw, held, triggers, image_h, folded, None)
+}
+
+/// [`analyze_outline`], zoomed into the bullet on line `zoom`: the rest of the note folds
+/// away, the bullet's words are the page's title, and what's under it moves out to the left
+/// edge. The bullet and the ones it sits in show what's under them whatever their folds say.
+pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>, folded: &dyn Fn(&str, bool) -> bool, zoom: Option<usize>) -> Live {
     let bullets = crate::outline::bullets(text);
     let keys = crate::outline::keys(text, &bullets);
-    let hidden = crate::outline::hidden_lines(&bullets, &keys, folded);
+    let zb = zoom.and_then(|z| bullets.iter().find(|b| b.line == z)).cloned();
+    let open: Vec<&String> = zb.as_ref().map(|z| bullets.iter().zip(&keys).filter(|(b, _)| b.line <= z.line && b.end >= z.line).map(|(_, k)| k).collect()).unwrap_or_default();
+    let hidden = crate::outline::hidden_lines(&bullets, &keys, &|k, c| !open.iter().any(|o| *o == k) && folded(k, c));
+    let outside = |i: usize| zb.as_ref().is_some_and(|z| i < z.line || i > z.end);
+    let shift = zb.as_ref().map(|z| z.depth + 1).unwrap_or(0);
     let mut st = vec![St::default(); text.len()];
     let mut decos = Vec::new();
     let mut blocks = Vec::new();
@@ -162,11 +173,43 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
         let indent = body.len() - body.trim_start().len();
         let t = body.trim_start();
         // ---- folded away under a journal bullet
-        if hidden.get(i).copied().unwrap_or(false) {
+        if hidden.get(i).copied().unwrap_or(false) || outside(i) {
             for s in &mut st[r.clone()] {
                 s.fold = true;
                 s.hide = Hide::Tiny;
             }
+            i += 1;
+            continue;
+        }
+        // ---- the bullet zoomed into: its words are the title
+        if let Some(z) = zb.as_ref().filter(|z| z.line == i) {
+            for s in &mut st[r.clone()] {
+                s.heading = 1;
+            }
+            let end = r.start + body.len();
+            let words = (r.start + z.text_at).min(end);
+            for s in &mut st[r.start..words] {
+                s.hide = Hide::Tiny;
+            }
+            // A task keeps its check box in front.
+            if let Some(m @ (' ' | 'x' | 'X' | '/')) = z.mark {
+                let at = r.start + indent + z.marker.len() + 1;
+                for s in &mut st[at..at + 3] {
+                    s.hide = Hide::Clear;
+                    s.heading = 0;
+                }
+                if !touches(&r) {
+                    decos.push(Deco::Check { at: char_at(at), done: matches!(m, 'x' | 'X'), doing: m == '/', byte: at + 1 });
+                }
+            }
+            let mut words_end = end;
+            if let Some((before, _)) = rivet_md::block_id(&text[words..end]) {
+                for s in &mut st[words + before.len()..end] {
+                    s.hide = Hide::Tiny;
+                }
+                words_end = words + before.len();
+            }
+            inline(text, &mut st, words..words_end, touches(&r));
             i += 1;
             continue;
         }
@@ -216,7 +259,7 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
                 s.hide = Hide::Tiny;
             }
             if editing {
-                let depth = b.depth.min(u8::MAX as usize) as u8;
+                let depth = b.depth.saturating_sub(shift).min(u8::MAX as usize) as u8;
                 st[r.start + indent].pad = if b.mark.is_some() { Pad::Lead(depth) } else { Pad::Dot(depth) };
                 if b.mark.is_none() && r.start + b.text_at < r.start + body.len() {
                     st[r.start + b.text_at].pad = Pad::DotText;
@@ -296,7 +339,7 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
             let after = &t[2..];
             let task = after.len() >= 3 && after.starts_with('[') && matches!(after.as_bytes()[1], b' ' | b'x' | b'X' | b'/') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ');
             let sign = (after.len() >= 3 && after.starts_with('[') && after.as_bytes()[2] == b']' && (after.len() == 3 || after.as_bytes()[3] == b' ')).then(|| rivet_md::Sign::from_mark(after.as_bytes()[1] as char)).flatten();
-            let depth = bullet.map(|b| b.depth.min(u8::MAX as usize) as u8).unwrap_or(0);
+            let depth = bullet.map(|b| b.depth.saturating_sub(shift).min(u8::MAX as usize) as u8).unwrap_or(0);
             let words = |st: &mut [St], from: usize, pad: Pad| {
                 if from < r.start + body.len() {
                     st[from].pad = pad;
