@@ -1,0 +1,1 @@
+- `rivet copy sync` writes each app's summaries, README lead, listings and the website's export from its copy block in Cargo.toml, and `rivet check-copy` fails when one drifts or breaks a words rule (docs/copy.md).

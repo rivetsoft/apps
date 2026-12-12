@@ -1,0 +1,1 @@
+- Each app's line in the list matches its summary everywhere else, so the Rivet apps describe themselves the same way here, in your launcher and on the website.

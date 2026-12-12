@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use gui::Start;
 
-const HELP: &str = "Rivet Terminal: a terminal with tabs and split panes
+const HELP: &str = "Rivet Terminal: a terminal with tabs and split panes, in your desktop's colors
 
 Usage:
   rivet-terminal                    Open a window with your shell

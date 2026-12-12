@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Edit
 GenericName=Code Editor
-Comment=A lightweight code editor for folders and files
+Comment=A code editor with a file tree, quick open and syntax colors
 Exec=rivet-edit %F
 Icon=rivet-edit
 Terminal=false

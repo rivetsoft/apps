@@ -8,9 +8,9 @@ Part of [Rivet Apps](../../README.md).
 > [releases page](https://rivetsoft.org/releases/?app=reader). Rivet Manager and rivetctl
 > install it, and its AppImage and archive carry PDFium, the PDF engine it uses.
 
-Every PDF and comic opens on the page you left it at. Read a long document as one scroll of
-pages or a comic a page at a time, find your way with thumbnails, the outline and search, and
-turn on dark pages for reading at night.
+<!-- copy:lead -->
+**Finally read the manual.** Every PDF and comic opens on the page you left it at. One long scroll or a page at a time, with thumbnails, the outline, search and dark pages for reading at night.
+<!-- /copy:lead -->
 
 ![Rivet Reader reading a field guide, with the page thumbnails beside it](../../docs/screenshots/rivet-reader-wide.png)
 

@@ -7,8 +7,11 @@ Part of [Rivet Apps](../../README.md).
 > **Released.** Rivet Notes has stable releases; every version is on the
 > [releases page](https://rivetsoft.org/releases/?app=notes).
 
-Markdown notes in plain folders. A vault is any folder of `.md` files, so there's nothing to
-import and nothing locked in; any other Markdown app can open the same notes.
+<!-- copy:lead -->
+**Jot it down before you forget it. Again.** Markdown notes in plain folders any other app can open. Live editing, links both ways, tags, daily notes and a todos list or board.
+<!-- /copy:lead -->
+
+A vault is any folder of `.md` files, so there's nothing to import and nothing locked in; any other Markdown app can open the same notes.
 
 ![Rivet Notes in live mode, with Peek open](../../docs/screenshots/notes-live-wide.png)
 

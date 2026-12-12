@@ -30,6 +30,13 @@ kind = "gui"
 aliases = ["rivet-greeter"]
 system-deps = ["xkbcommon-dev"]
 
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Look good before you log in."
+line = "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start."
+short = "A login screen in the wallpaper and colors you chose last"
+
 [package.metadata.rivet.release]
 channel = "alpha"
 tag = "rivet-greeter-v"

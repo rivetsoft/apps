@@ -1,7 +1,8 @@
 # <img src="data/rivet-greeter.svg" width="40" alt=""> Rivet Greeter
 
-**Look good before you log in.** A login screen in the wallpaper and colors you chose last,
-with Rivet Shell's lock screen as its face.
+<!-- copy:lead -->
+**Look good before you log in.** The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.
+<!-- /copy:lead -->
 
 **Alpha.** Not there yet: a keyboard layout switch, sign-ins that ask for a second code after
 the password, accounts that aren't on this computer's own list, such as network logins, and

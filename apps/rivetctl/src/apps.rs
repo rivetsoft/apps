@@ -357,14 +357,9 @@ pub fn short(v: Option<&Version>) -> String {
     v.map(Version::short).unwrap_or_else(|| "-".into())
 }
 
-/// What the app is, in rivetctl's words: Rivet Manager's own text calls it "this app".
+/// What the app is: its short summary, the same everywhere (rivet copy).
 pub fn blurb(e: &Entry) -> &str {
-    match e.kind {
-        Kind::Manager => {
-            "Installs and updates the apps in a window, and tells you when there's something new."
-        }
-        _ => &e.blurb,
-    }
+    &e.blurb
 }
 
 /// What to say when there's nothing to install, naming the apps kept at a version with an update waiting.

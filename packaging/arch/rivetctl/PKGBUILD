@@ -3,7 +3,7 @@
 pkgname=rivetctl
 pkgver=0.3.0
 pkgrel=1
-pkgdesc='Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP'
+pkgdesc='Install, update and build the Rivet apps from the terminal'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

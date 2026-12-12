@@ -1,7 +1,8 @@
 # Rivet Contacts
 
-People you write to and meet, kept as vCard files on this computer. Rivet Mail and Rivet
-Calendar read the same files when they suggest an address.
+<!-- copy:lead -->
+**Find out which Dave that was.** Everyone you write to and meet, in plain vCard files. Finds duplicates and merges them, and Rivet Mail and Rivet Calendar suggest addresses from the same book.
+<!-- /copy:lead -->
 
 **Early alpha**, held back from release: build it from source. Syncing with a CardDAV server,
 Google or Microsoft is new and has only been tested against stand-in servers. Not there yet:

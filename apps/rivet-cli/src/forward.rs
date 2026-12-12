@@ -32,6 +32,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("new", "A new app in apps/, from the shared crates"),
     ("app-shot", "Draw the app with its sample data into a picture (rivet shot)"),
     ("check-app", "What in an app drifts from the shared crates and Rivet's words (rivet check)"),
+    ("copy", "copy sync: write every summary, lead and listing from the apps' copy blocks"),
+    ("check-copy", "Where the public words drift from their copy blocks, or break a rule"),
     ("screenshots", "Rivet Files' README pictures"),
     ("readme-screenshots", "The pictures at the top of the main README"),
     ("notes-screenshots", "Rivet Notes' pictures"),

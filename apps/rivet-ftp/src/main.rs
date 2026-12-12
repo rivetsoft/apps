@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 use rivet_connections::{Connection, Store};
 
-const HELP: &str = "Rivet FTP: saved connections for SFTP, FTP and FTPS
+const HELP: &str = "Rivet FTP: copy files to and from servers over SFTP, side by side
 
 Usage:
   rivet-ftp                          Open the window

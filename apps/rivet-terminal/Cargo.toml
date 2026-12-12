@@ -35,6 +35,14 @@ kind = "gui"
 aliases = ["term", "rivet-terminal"]
 system-deps = ["xkbcommon"]
 
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Panefully easy. Terminally addicting."
+line = "Tabs and split panes in six layouts. Drag a pane or a tab to another window and what's running keeps running. In your desktop's colors, or any of Rivet Edit's themes."
+short = "A terminal with tabs and split panes, in your desktop's colors"
+promo = "A super terminal"
+
 [package.metadata.rivet.release]
 channel = "stable"
 tag = "rivet-terminal-v"

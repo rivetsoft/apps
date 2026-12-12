@@ -31,7 +31,7 @@ pub static START_NOTE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// its `#`.
 pub static START_FILE: std::sync::OnceLock<(PathBuf, Option<String>)> = std::sync::OnceLock::new();
 
-const HELP: &str = "Rivet Notes: Markdown notes in plain folders, with frontmatter and tags
+const HELP: &str = "Rivet Notes: Markdown notes in plain folders, with links, tags and todos
 
 Usage:
   rivet-notes [FOLDER]        Open the window (on FOLDER as the vault, or the last one)

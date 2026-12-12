@@ -19,7 +19,7 @@ mod store;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Bookmarks: bookmarks in groups, and a start page drawn from them
+const HELP: &str = "Rivet Bookmarks: keep your bookmarks in groups, with a start page for your browser
 
 Usage:
   rivet-bookmarks                  Open the window

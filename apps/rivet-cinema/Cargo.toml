@@ -39,6 +39,14 @@ aliases = ["rivet-cinema"]
 system-deps = ["xkbcommon", "mpv"]
 screenshots = "cinema-screenshots"
 
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Watch movies and play music you legally own…"
+line = "A queue of files, folders and playlists, a preview as you move along the seek bar, audio tracks and subtitles, and each file starts where you left it."
+short = "Play videos and music from files and folders"
+promo = "Watch movies and play music you legally own…"
+
 [package.metadata.rivet.release]
 channel = "alpha"
 tag = "rivet-cinema-v"

@@ -3,7 +3,7 @@ name = "rivet-mail"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "A mail client for IMAP and SMTP accounts, Google and Microsoft included, built on Rivet's core"
+description = "Read and send mail from your accounts, as conversations"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -41,6 +41,13 @@ aliases = ["rivet-mail"]
 system-deps = ["xkbcommon"]
 screenshots = "app-screenshots"
 tools = true
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Your unread mail, now available offline."
+line = "Google, Microsoft and IMAP accounts as conversations, kept on this computer so they read with no connection. Pictures from the internet wait until you ask, trackers are dropped, and newsletters get a view of their own."
+short = "Read and send mail from your accounts, as conversations"
 
 [package.metadata.rivet.release]
 channel = "alpha"

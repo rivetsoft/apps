@@ -34,54 +34,44 @@ has_release() {
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
 WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
-    DESC= DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
+    # The summary is the app's short, from [package.metadata.rivet.copy] (rivet copy), when it has one.
+    DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" short 2>/dev/null) || DESC=
+    DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
     case "$APP_ID" in
         files)
-            DESC="The file manager your friends will want"
             OPTDEPS="'ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar'"
             CONFLICTS="'rivet-files-bin'" ;;
-        notes) DESC="Markdown notes kept in plain folders, with tags and tasks" ;;
-        edit) DESC="A code editor with a file tree, quick open and syntax colors" ;;
-        terminal) DESC="A terminal with tabs and split panes" ;;
+        notes | edit | terminal) ;;
         ftp)
-            DESC="A two-pane file-transfer client for SFTP"
             DEPS="$DEPS 'openssh'" ;;
         snip)
-            DESC="Clip and mark up screenshots"
             OPTDEPS="'grim: take screenshots on Sway, Hyprland and other wlroots compositors' 'wl-clipboard: copy the picture'" ;;
         shell)
-            DESC="A desktop shell for Wayland compositors with layer-shell, such as niri, Hyprland and Sway"
             # It links libxkbcommon (found with pkg-config when building) and PAM (the lock screen).
             DEPS="$DEPS 'pam'"
             OPTDEPS="'matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'networkmanager: Wi-Fi in quick settings' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights'" ;;
         vice)
-            DESC="Open, extract and make archives"
             DEPS="$DEPS 'libarchive' 'tar' 'unzip' 'zip'" ;;
         calendar)
-            DESC="A calendar kept in plain .ics folders"
             DEPS="$DEPS 'curl'" ;;
         color)
-            DESC="Pick colors from the screen and keep them in palettes"
             OPTDEPS="'grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color'" ;;
         fetch)
-            DESC="A summary of this computer in the terminal, beside Rivet the mascot"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
         rivetctl)
-            DESC="Install, update and build the Rivet apps from the terminal, and serve them to AI assistants over MCP"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
         cli)
+            # A tool for developers, with no public words of its own (docs/copy.md).
             DESC="The rivet command: make, run, check, picture, bundle and release Rivet apps"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
             # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
             CONFLICTS="'rivet-files<0.14.0'" ;;
-        reader) DESC="Read PDFs and comics, continuous or page by page" ;;
+        reader) ;;
         longshot)
-            DESC="Look through the pictures in a folder"
             OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
         manager)
-            DESC="Install and update the Rivet apps from their GitHub releases"
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
             # It was the rivet-welcome package, which an upgrade swaps for this one.
             CONFLICTS="'rivet-welcome'" REPLACES="'rivet-welcome'" ;;
@@ -164,7 +154,11 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         echo "pkgname=$DIST_NAME"
         echo "pkgver=$ver"
         echo "pkgrel=1"
-        echo "pkgdesc='$DESC'"
+        # In single quotes, or double ones when it has an apostrophe (rivet copy writes it the same).
+        case "$DESC" in
+            *"'"*) echo "pkgdesc=\"$(printf '%s' "$DESC" | sed 's/[\\"$`]/\\&/g')\"" ;;
+            *) echo "pkgdesc='$DESC'" ;;
+        esac
         echo "arch=('x86_64' 'aarch64')"
         echo "url='https://github.com/rivetsoft/apps'"
         echo "license=('MIT OR Apache-2.0')"

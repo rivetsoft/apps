@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Reader
 GenericName=Document Viewer
-Comment=Read PDFs and comics
+Comment=Read PDFs and comic books, scrolling or a page at a time
 Exec=rivet-reader %f
 Icon=rivet-reader
 Terminal=false

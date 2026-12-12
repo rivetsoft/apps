@@ -18,7 +18,7 @@ use std::process::ExitCode;
 /// Crash reports, kept on this computer and shown once on the next start.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Cinema", id: "cinema", state: "rivet-cinema", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
-const HELP: &str = "Rivet Cinema: play videos and music
+const HELP: &str = "Rivet Cinema: play videos and music from files and folders
 
 Usage:
   rivet-cinema                        Open with nothing playing: open files, or drop them in

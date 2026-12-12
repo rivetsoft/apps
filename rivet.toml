@@ -60,3 +60,62 @@ what = "builds main into the app's rolling edge pre-release, for the Edge channe
 by = "the Edge builds workflow (rivet edge APP on a computer)"
 workflow = "edge.yml"
 except = ["softcore", "greeter"]
+
+# Rivet's public words (docs/copy.md). Each app's headline, line and short summary are in
+# [package.metadata.rivet.copy] in its Cargo.toml; the site's and this README's are here.
+# `rivet copy sync` writes every place they appear from these, and `rivet check-copy` (inside
+# check-app, so CI) fails when one drifts or breaks a rule below. The site's checks read the same
+# rules from the export.
+
+[copy]
+# What the site vendors (scripts/copy-sync.mjs in rivetsoft/rivetsoft.github.io).
+export = "copy.json"
+# A headline fits one line of a card: the longest pick (Shell's and Vice's) is 52.
+headline-max = 56
+# AUR shows pkgdesc in one line of a list; Arch asks for under 80.
+short-max = 80
+# What never goes in a lead: a headline, line, summary field, README lead, page title or meta
+# description, or a badge. It goes in features or how it's built, lower down.
+built-with = [
+  'no GTK or Qt', 'without GTK or Qt', 'GTK / Qt', 'GTK%20%2F%20Qt',
+  'Rust and egui', 'Rust \+ egui', 'Rust%20%2B%20egui', 'in Rust\b', 'built with', 'built%20with',
+  "built on Rivet's core", 'Smithay',
+]
+# British spellings; Rivet writes American (color, gray, center).
+british = [
+  '\bcolour', '\bgrey', '\bcentre', '\bbehaviour', '\bfavourite', '\bneighbour', '\bhonour',
+  '\bflavour', '\blabour', '\borganis(e|ed|es|ing|ation)', '\bcustomis', '\brecognis',
+  '\bsummaris', '\boptimis', '\bminimis', '\bmaximis', '\banalys(e|ed|es|ing)\b', '\bcatalogue',
+  '\blicence\b', '\btheatre', '\bmetre\b', '\bcheque', '\bjewellery',
+]
+# A product's name is never an ordinary word in another product's words (rivet-voice, Hard
+# limits 6): each product, and what only its own words may say. "*" is nobody's.
+[copy.names]
+"*" = ['\briveted\b', 'held together with rivets', 'wrapped in rivets']
+riveting = ['\briveting\b']
+longshot = ['\blong shot\b']
+vice = ['\bvice\b']
+reader = ['\breaders\b', 'dear reader']
+recap = ['\brecap']
+snip = ['\bsnip']
+fetch = ['\bfetch']
+files = ['\bpeek']
+shell = ['\bshell out', 'out of your shell']
+softcore = ['\bsoft\b', 'hardcore']
+cinema = ['\bcinematic']
+greeter = ['\bgreeter\b']
+burrow-bubble = ['\bburrow', '\bbubble']
+manager = ['warm welcome']
+
+# The site's home page and this README's first lines.
+[copy.home]
+headline = "Use one app, or use them all."
+line = "A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors."
+short = "Linux apps and a desktop that work alike and match your wallpaper"
+promo = "Use one app, or use them all"
+
+# The home page's last band.
+[copy.cta]
+# The note is the small print under it.
+headline = "Act Now! Supplies Are Unlimited!*"
+note = "*It's a download."

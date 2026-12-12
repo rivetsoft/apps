@@ -6,11 +6,14 @@
 [![Latest release](https://img.shields.io/github/v/release/rivetsoft/apps?label=release)](https://github.com/rivetsoft/apps/releases/latest)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#-license)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)](#-install)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20egui-orange)](https://github.com/emilk/egui)
 
 Part of [Rivet Apps](../../README.md).
 
-**The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo almost anything. It can also be the Open and Save window for every app on the desktop.
+<!-- copy:lead -->
+**The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.
+<!-- /copy:lead -->
+
+It can also be the Open and Save window for every app that asks the desktop for one.
 
 Keep it minimal with a few controls, or turn on every bar, button and panel it has.
 

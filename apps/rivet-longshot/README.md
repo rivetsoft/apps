@@ -1,8 +1,8 @@
 # <img src="data/rivet-longshot.svg" width="40" alt=""> Rivet Long Shot
 
-**See your ugly mug.** Open one picture, then arrow through the whole folder. Zoom with the
-wheel, a pinch or a double-click, turn a JPEG without losing a pixel, and play slideshows and
-animations.
+<!-- copy:lead -->
+**See your ugly mug.** Open one picture, then arrow through the whole folder. Zoom with the wheel, a pinch or a double-click, turn a JPEG without losing a pixel, and play slideshows.
+<!-- /copy:lead -->
 
 **Alpha**: its releases are pre-releases
 ([every version](https://rivetsoft.org/releases/?app=longshot)). Not there yet: cropping or

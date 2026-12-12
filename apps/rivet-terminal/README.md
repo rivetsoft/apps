@@ -1,7 +1,10 @@
 # <img src="data/rivet-terminal.svg" width="40" alt=""> Rivet Terminal
 
-A terminal with tabs and split panes, in the Rivet apps' look. **Released**
-([every version](https://rivetsoft.org/releases/?app=terminal)).
+<!-- copy:lead -->
+**Panefully easy. Terminally addicting.** Tabs and split panes in six layouts. Drag a pane or a tab to another window and what's running keeps running. In your desktop's colors, or any of Rivet Edit's themes.
+<!-- /copy:lead -->
+
+**Released** ([every version](https://rivetsoft.org/releases/?app=terminal)).
 
 ![Rivet Terminal showing a picture of hills at sunset with kitten icat, under the command that drew it](../../docs/screenshots/rivet-terminal-images-wide.png)
 

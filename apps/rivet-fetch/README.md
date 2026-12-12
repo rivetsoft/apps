@@ -1,7 +1,10 @@
 # rivetfetch
 
-Shows this computer at a glance in the terminal, beside Rivet the mascot. **Alpha**: its
-releases are pre-releases ([every version](https://rivetsoft.org/releases/?app=fetch)).
+<!-- copy:lead -->
+**Fetch them deets.** Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the terminal, beside Rivet the mascot, in your desktop's accent.
+<!-- /copy:lead -->
+
+**Alpha**: its releases are pre-releases ([every version](https://rivetsoft.org/releases/?app=fetch)).
 
 Rivet is drawn from his pixel art (`docs/mascot/pixel/rivet-pixel.png`), two pixels to a
 character cell, so he looks the same as on the website. It needs a terminal with color; plain

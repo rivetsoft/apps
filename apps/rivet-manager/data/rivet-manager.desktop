@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Manager
 GenericName=App Installer
-Comment=Install and update the Rivet apps
+Comment=Install and update the Rivet apps, with a tray icon for what's new
 Exec=rivet-manager
 Icon=rivet-manager
 Terminal=false

@@ -11,7 +11,7 @@ mod worker;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Mail: mail from IMAP and SMTP accounts, read as conversations
+const HELP: &str = "Rivet Mail: read and send mail from your accounts, as conversations
 
 Usage:
   rivet-mail                       Open the window

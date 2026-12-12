@@ -1,8 +1,10 @@
 # <img src="data/rivet-shell.svg" width="40" alt=""> Rivet Shell
 
-A desktop shell for Wayland, in the Rivet apps' look: a panel, a dock, a launcher, quick
-settings, notifications, desktop widgets and the wallpaper, with a settings window. It needs a
-compositor with layer-shell, such as niri, Hyprland, Sway or Softcore. **Alpha**: its releases are pre-releases. Install it with
+<!-- copy:lead -->
+**Pick a wallpaper. The whole desktop changes outfits.** A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.
+<!-- /copy:lead -->
+
+It needs a compositor with layer-shell, such as niri, Hyprland, Sway or Softcore. **Alpha**: its releases are pre-releases. Install it with
 Rivet Manager, or download it from the [releases page](https://rivetsoft.org/releases/?app=shell).
 
 ![Rivet Shell: the panel, widgets and dock over a wallpaper](../../docs/screenshots/shell-wide.jpg)

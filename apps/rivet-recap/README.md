@@ -3,8 +3,9 @@
 > **Early alpha.** Rivet Recap is not ready for daily use: things are missing, change without
 > notice, or break.
 
-Records meetings on this computer: your microphone and what the computer plays, as two tracks,
-with notes you type while it records. It never joins a meeting or sends anything into one.
+<!-- copy:lead -->
+**Record the meeting. Pretend you were listening.** Records your microphone and what the computer plays as two tracks, with notes you type as it goes. It never joins the call, and transcripts are made on this computer unless you choose a service.
+<!-- /copy:lead -->
 
 **Status:** held back from release. Build it with `cargo build -p rivet-recap`. The design is in
 [docs/recap.md](../../docs/recap.md).

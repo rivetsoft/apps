@@ -49,6 +49,8 @@ run in. In a repository of one app, the name is left out.
 | `rivet release targets` | What runs after a release in this workspace. |
 | `rivet doctor [APP]` | What this computer has and is missing: the tools (Rust, git, squashfs-tools, Zig, gh) and each app's system libraries (PDFium, mpv, the compositor's), with the install command for this distribution. |
 | `rivet manifest [APP] [--sh]` | What rivet knows about the apps; `--sh` prints one app's as the release scripts' variables. |
+| `rivet copy sync [APP…]` | Write every summary, README lead and listing from the apps' copy blocks, and the site's export ([copy.md](copy.md)). `rivet copy show` and `rivet copy get APP FIELD` read them. |
+| `rivet check-copy [APP…]` | Fail when one of those drifts from its copy block, or the words break a rule in `rivet.toml`'s `[copy]`. `check-app` runs it too. |
 | `rivet COMMAND` | Any other `rivet-dev` command: `apps`, `changes`, `edge-changed`, `arch-repo`, `welcome-e2e` and the rest. `rivet help` lists them. |
 
 ## The manifest: `[package.metadata.rivet]`
@@ -71,6 +73,13 @@ aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
 system-deps = ["xkbcommon"]       # what rivet doctor checks for it
 screenshots = "notes-screenshots" # the command that makes all its pictures, if one does
+
+[package.metadata.rivet.copy]     # its public words, written everywhere by rivet copy sync (docs/copy.md)
+headline = "Jot it down before you forget it. Again."
+line = "Markdown notes in plain folders any other app can open. …"
+short = "Markdown notes in plain folders, with links, tags and todos"
+promo = "Markdown and task rollups"   # the promo video's caption, when it has one
+pending = false                   # true while its headline waits for a pick
 
 [package.metadata.rivet.release]
 channel = "stable"                # stable (full releases), alpha (pre-releases) or unreleased

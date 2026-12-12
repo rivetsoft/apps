@@ -1,0 +1,270 @@
+{
+  "about": "Rivet's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
+  "home": {
+    "headline": "Use one app, or use them all.",
+    "line": "A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.",
+    "short": "Linux apps and a desktop that work alike and match your wallpaper",
+    "promo": "Use one app, or use them all"
+  },
+  "cta": {
+    "headline": "Act Now! Supplies Are Unlimited!*",
+    "note": "*It's a download."
+  },
+  "apps": {
+    "burrow-bubble": {
+      "name": "Burrow Bubble",
+      "headline": "Your own cloud, on your own server.",
+      "line": "A server for the Rivet apps and your Rivets that you run yourself. Your data never reaches our servers, because we don't have any.",
+      "short": "The Rivet server you host yourself"
+    },
+    "bookmarks": {
+      "name": "Rivet Bookmarks",
+      "headline": "Finally use the bookmarks you saved.",
+      "line": "Your bookmarks in groups, and a start page made from them for your browser's home page, in your desktop's colors, with a search box over your links. Imports the bookmarks file any browser exports.",
+      "short": "Keep your bookmarks in groups, with a start page for your browser"
+    },
+    "calendar": {
+      "name": "Rivet Calendar",
+      "headline": "See the meetings you want to skip.",
+      "line": "Day, week, month or a list, with events that repeat. Google, Microsoft and CalDAV accounts in one window, kept as plain files on this computer.",
+      "short": "Your events by day, week or month, from plain folders or online accounts",
+      "promo": "See the meetings you want to skip"
+    },
+    "cinema": {
+      "name": "Rivet Cinema",
+      "headline": "Watch movies and play music you legally own…",
+      "line": "A queue of files, folders and playlists, a preview as you move along the seek bar, audio tracks and subtitles, and each file starts where you left it.",
+      "short": "Play videos and music from files and folders",
+      "promo": "Watch movies and play music you legally own…"
+    },
+    "color": {
+      "name": "Rivet Color",
+      "headline": "Grab that hue.",
+      "line": "Pick a color from anywhere on the screen with a loupe and it's copied, in hex, RGB, HSL or OKLCH. Then see its shades, what goes with it and how readable it is, and keep it in a palette.",
+      "short": "Pick colors from the screen and keep them in palettes",
+      "promo": "Grab that hue"
+    },
+    "contacts": {
+      "name": "Rivet Contacts",
+      "headline": "Find out which Dave that was.",
+      "line": "Everyone you write to and meet, in plain vCard files. Finds duplicates and merges them, and Rivet Mail and Rivet Calendar suggest addresses from the same book.",
+      "short": "People you write to and meet, in address books on this computer"
+    },
+    "edit": {
+      "name": "Rivet Edit",
+      "headline": "A dope code editor.",
+      "line": "Open a folder or one file and start typing: VS Code's keys or Vim's, syntax colors, suggestions as you type, go to definition and a Git tab.",
+      "short": "A code editor with a file tree, quick open and syntax colors",
+      "promo": "A dope code editor"
+    },
+    "fetch": {
+      "name": "Rivet Fetch",
+      "headline": "Fetch them deets.",
+      "line": "Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the terminal, beside Rivet the mascot, in your desktop's accent.",
+      "short": "This computer at a glance in the terminal, beside Rivet the mascot",
+      "promo": "Fetch them deets"
+    },
+    "files": {
+      "name": "Rivet Files",
+      "headline": "The file manager your friends will want.",
+      "line": "Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.",
+      "short": "The file manager your friends will want",
+      "promo": "Peek at them files"
+    },
+    "ftp": {
+      "name": "Rivet FTP",
+      "headline": "Move them files across the web.",
+      "line": "This computer on one side, the server on the other, and a transfer queue underneath. SFTP today; FTP and FTPS aren't built yet.",
+      "short": "Copy files to and from servers over SFTP, side by side",
+      "promo": "Move them files across the web"
+    },
+    "greeter": {
+      "name": "Rivet Greeter",
+      "headline": "Look good before you log in.",
+      "line": "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.",
+      "short": "A login screen in the wallpaper and colors you chose last"
+    },
+    "longshot": {
+      "name": "Rivet Long Shot",
+      "headline": "See your ugly mug.",
+      "line": "Open one picture, then arrow through the whole folder. Zoom with the wheel, a pinch or a double-click, turn a JPEG without losing a pixel, and play slideshows.",
+      "short": "Look through the pictures in a folder",
+      "promo": "See your ugly mug"
+    },
+    "mail": {
+      "name": "Rivet Mail",
+      "headline": "Your unread mail, now available offline.",
+      "line": "Google, Microsoft and IMAP accounts as conversations, kept on this computer so they read with no connection. Pictures from the internet wait until you ask, trackers are dropped, and newsletters get a view of their own.",
+      "short": "Read and send mail from your accounts, as conversations"
+    },
+    "manager": {
+      "name": "Rivet Manager",
+      "headline": "Easy app management… with an app!",
+      "line": "Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed.",
+      "short": "Install and update the Rivet apps, with a tray icon for what's new",
+      "promo": "Easy app management… with an app!"
+    },
+    "notes": {
+      "name": "Rivet Notes",
+      "headline": "Jot it down before you forget it. Again.",
+      "line": "Markdown notes in plain folders any other app can open. Live editing, links both ways, tags, daily notes and a todos list or board.",
+      "short": "Markdown notes in plain folders, with links, tags and todos",
+      "promo": "Markdown and task rollups"
+    },
+    "reader": {
+      "name": "Rivet Reader",
+      "headline": "Finally read the manual.",
+      "line": "Every PDF and comic opens on the page you left it at. One long scroll or a page at a time, with thumbnails, the outline, search and dark pages for reading at night.",
+      "short": "Read PDFs and comic books, scrolling or a page at a time",
+      "promo": "View useless files from coworkers"
+    },
+    "recap": {
+      "name": "Rivet Recap",
+      "headline": "Record the meeting. Pretend you were listening.",
+      "line": "Records your microphone and what the computer plays as two tracks, with notes you type as it goes. It never joins the call, and transcripts are made on this computer unless you choose a service.",
+      "short": "Record meetings on this computer and keep notes as they happen"
+    },
+    "shell": {
+      "name": "Rivet Shell",
+      "headline": "Pick a wallpaper. The whole desktop changes outfits.",
+      "line": "A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.",
+      "short": "A panel, dock, launcher, widgets and wallpaper for Wayland desktops",
+      "promo": "Grab yourself a wallpaper"
+    },
+    "snip": {
+      "name": "Rivet Snip",
+      "headline": "Point a big red arrow at the bug.",
+      "line": "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.",
+      "short": "Clip and mark up screenshots"
+    },
+    "terminal": {
+      "name": "Rivet Terminal",
+      "headline": "Panefully easy. Terminally addicting.",
+      "line": "Tabs and split panes in six layouts. Drag a pane or a tab to another window and what's running keeps running. In your desktop's colors, or any of Rivet Edit's themes.",
+      "short": "A terminal with tabs and split panes, in your desktop's colors",
+      "promo": "A super terminal"
+    },
+    "vice": {
+      "name": "Rivet Vice",
+      "headline": "Grab the one file you wanted. Leave the rest zipped.",
+      "line": "Open an archive and walk through it folder by folder. Take out all of it or only what you picked, and make new ones: zip, tar and 7z.",
+      "short": "Open archives, extract from them and make new ones",
+      "promo": "Manage your archives"
+    },
+    "rivetctl": {
+      "name": "rivetctl",
+      "headline": "Easy app management… without the app.",
+      "line": "Install, update, remove and build the Rivet apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.",
+      "short": "Install, update and build the Rivet apps from the terminal"
+    },
+    "riveting": {
+      "name": "Riveting",
+      "headline": "Hire a team. Skip the interviews.",
+      "line": "Give each Rivet a name and a job. They keep their own memory, run routines on a schedule and pass work to each other in rooms, and they answer through the AI you already pay for.",
+      "short": "Chat with your Rivets, alone or in rooms, and see the tasks they are doing"
+    },
+    "softcore": {
+      "name": "Softcore",
+      "headline": "Open way too many windows. Keep scrolling.",
+      "line": "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all.",
+      "short": "A scrolling compositor: windows in columns on a strip you scroll through",
+      "promo": "A scrolling Wayland compositor"
+    }
+  },
+  "rules": {
+    "headline-max": 56,
+    "short-max": 80,
+    "built-with": [
+      "no GTK or Qt",
+      "without GTK or Qt",
+      "GTK / Qt",
+      "GTK%20%2F%20Qt",
+      "Rust and egui",
+      "Rust \\+ egui",
+      "Rust%20%2B%20egui",
+      "in Rust\\b",
+      "built with",
+      "built%20with",
+      "built on Rivet's core",
+      "Smithay"
+    ],
+    "british": [
+      "\\bcolour",
+      "\\bgrey",
+      "\\bcentre",
+      "\\bbehaviour",
+      "\\bfavourite",
+      "\\bneighbour",
+      "\\bhonour",
+      "\\bflavour",
+      "\\blabour",
+      "\\borganis(e|ed|es|ing|ation)",
+      "\\bcustomis",
+      "\\brecognis",
+      "\\bsummaris",
+      "\\boptimis",
+      "\\bminimis",
+      "\\bmaximis",
+      "\\banalys(e|ed|es|ing)\\b",
+      "\\bcatalogue",
+      "\\blicence\\b",
+      "\\btheatre",
+      "\\bmetre\\b",
+      "\\bcheque",
+      "\\bjewellery"
+    ],
+    "names": {
+      "*": [
+        "\\briveted\\b",
+        "held together with rivets",
+        "wrapped in rivets"
+      ],
+      "riveting": [
+        "\\briveting\\b"
+      ],
+      "longshot": [
+        "\\blong shot\\b"
+      ],
+      "vice": [
+        "\\bvice\\b"
+      ],
+      "reader": [
+        "\\breaders\\b",
+        "dear reader"
+      ],
+      "recap": [
+        "\\brecap"
+      ],
+      "snip": [
+        "\\bsnip"
+      ],
+      "fetch": [
+        "\\bfetch"
+      ],
+      "files": [
+        "\\bpeek"
+      ],
+      "shell": [
+        "\\bshell out",
+        "out of your shell"
+      ],
+      "softcore": [
+        "\\bsoft\\b",
+        "hardcore"
+      ],
+      "cinema": [
+        "\\bcinematic"
+      ],
+      "greeter": [
+        "\\bgreeter\\b"
+      ],
+      "burrow-bubble": [
+        "\\bburrow",
+        "\\bbubble"
+      ],
+      "manager": [
+        "warm welcome"
+      ]
+    }
+  }
+}

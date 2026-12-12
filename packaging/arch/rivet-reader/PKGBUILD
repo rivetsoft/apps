@@ -3,7 +3,7 @@
 pkgname=rivet-reader
 pkgver=0.2.0
 pkgrel=1
-pkgdesc='Read PDFs and comics, continuous or page by page'
+pkgdesc='Read PDFs and comic books, scrolling or a page at a time'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

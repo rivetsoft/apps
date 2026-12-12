@@ -24,7 +24,7 @@ const FILE: &str = "softcore.desktop";
 
 fn entry_text() -> String {
     format!(
-        "[Desktop Entry]\nName=Softcore\nComment=The scrolling-tiling compositor for the Rivet desktop\nExec=/{LAUNCHER}\nTryExec=/{LAUNCHER}\nType=Application\nDesktopNames=softcore\nX-Rivet-Welcome=true\n"
+        "[Desktop Entry]\nName=Softcore\nComment=A scrolling compositor: windows in columns on a strip you scroll through\nExec=/{LAUNCHER}\nTryExec=/{LAUNCHER}\nType=Application\nDesktopNames=softcore\nX-Rivet-Welcome=true\n"
     )
 }
 

@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Terminal
 GenericName=Terminal
-Comment=A terminal with tabs and split panes
+Comment=A terminal with tabs and split panes, in your desktop's colors
 Exec=rivet-terminal
 Icon=rivet-terminal
 Terminal=false

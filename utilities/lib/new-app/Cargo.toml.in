@@ -40,6 +40,14 @@ tools = true
 aliases = ["{{program}}"]
 system-deps = ["xkbcommon"]
 
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md). The headline is a draft until it's picked (rivet-voice).
+[package.metadata.rivet.copy]
+headline = "{{line}}"
+line = "{{line}}"
+short = "{{line_bare}}"
+pending = true
+
 [package.metadata.rivet.release]
 channel = "alpha"
 tag = "{{program}}-v"

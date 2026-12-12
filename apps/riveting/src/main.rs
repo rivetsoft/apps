@@ -54,7 +54,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Riveting: talk with your Rivets, in a chat with each and in rooms
+const HELP: &str = "Riveting: chat with your Rivets, alone or in rooms, and see the tasks they are doing
 
 Usage:
   riveting                          Open the window

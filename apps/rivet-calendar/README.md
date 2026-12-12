@@ -1,8 +1,10 @@
 # Rivet Calendar
 
-A calendar kept in plain `.ics` folders. See your days as a month, a week, a day or a list;
-make, change and delete events, including ones that repeat; and see them on the panel's
-calendar in Rivet Shell.
+<!-- copy:lead -->
+**See the meetings you want to skip.** Day, week, month or a list, with events that repeat. Google, Microsoft and CalDAV accounts in one window, kept as plain files on this computer.
+<!-- /copy:lead -->
+
+Your events show on Rivet Shell's panel calendar too.
 
 ![Rivet Calendar's month view, with four calendars](../../docs/screenshots/rivet-calendar-wide.png)
 

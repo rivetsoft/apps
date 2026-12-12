@@ -8,8 +8,11 @@ Part of [Rivet Apps](../../README.md).
 > pre-releases ([every version](https://rivetsoft.org/releases/?app=ftp)).
 > **SFTP works; FTP and FTPS aren't built yet.**
 
-Dual-pane SFTP: this computer on one side, the server on the other, and a transfer queue
-underneath. See the [plan and keys](../../docs/rivet-ftp.md).
+<!-- copy:lead -->
+**Move them files across the web.** This computer on one side, the server on the other, and a transfer queue underneath. SFTP today; FTP and FTPS aren't built yet.
+<!-- /copy:lead -->
+
+See the [plan and keys](../../docs/rivet-ftp.md).
 
 ![Rivet FTP connected to a server, with finished transfers](../../docs/screenshots/ftp-connected-wide.png)
 

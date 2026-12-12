@@ -7,12 +7,12 @@
 [![CI](https://github.com/rivetsoft/apps/actions/workflows/ci.yml/badge.svg)](https://github.com/rivetsoft/apps/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 [![Platform: Linux, Wayland](https://img.shields.io/badge/platform-Linux%20%2F%20Wayland-informational)](#install)
-[![Built with Rust and Smithay](https://img.shields.io/badge/built%20with-Rust%20%2B%20Smithay-orange)](https://github.com/Smithay/smithay)
-![No GTK or Qt](https://img.shields.io/badge/GTK%20%2F%20Qt-none-success)
 ![Status: early](https://img.shields.io/badge/status-early-yellow)
 
-Your windows sit in columns on a strip that runs off both sides of the screen, and you scroll
-through them: side to side, or up and down.
+<!-- copy:lead -->
+**Open way too many windows. Keep scrolling.** Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all.
+<!-- /copy:lead -->
+
 It is the compositor of the [Rivet desktop](../../README.md), written in Rust on
 [Smithay](https://github.com/Smithay/smithay), and lives in the Rivet apps' repository beside
 Rivet Shell and the apps.

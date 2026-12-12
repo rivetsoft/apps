@@ -3,7 +3,7 @@
 pkgname=rivet-calendar
 pkgver=0.2.0
 pkgrel=1
-pkgdesc='A calendar kept in plain .ics folders'
+pkgdesc='Your events by day, week or month, from plain folders or online accounts'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

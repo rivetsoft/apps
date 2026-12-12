@@ -16,7 +16,7 @@ use std::process::ExitCode;
 
 
 const HELP: &str = "\
-rivet-greeter: a login screen for greetd, in Rivet Shell's look
+rivet-greeter: a login screen in the wallpaper and colors you chose last
 
 Usage:
   rivet-greeter                    The login screen (greetd runs this, in cage, Sway or Softcore)

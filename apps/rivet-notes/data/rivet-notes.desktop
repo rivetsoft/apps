@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Notes
 GenericName=Notes
-Comment=Markdown notes in plain folders, with tags, links and todos
+Comment=Markdown notes in plain folders, with links, tags and todos
 Exec=rivet-notes %F
 Icon=rivet-notes
 Terminal=false
