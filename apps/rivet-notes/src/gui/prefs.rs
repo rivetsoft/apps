@@ -368,11 +368,11 @@ impl NotesApp {
                             ui.label("");
                             let count = template_names.len();
                             let said = match count {
-                                0 => "No templates yet".to_string(),
-                                1 => "1 template".to_string(),
-                                n => format!("{n} templates"),
+                                0 => "No templates yet. Add a note to this folder to make one.".to_string(),
+                                1 => "1 template. Ctrl+Alt+N makes a note from one.".to_string(),
+                                n => format!("{n} templates. Ctrl+Alt+N makes a note from one."),
                             };
-                            ui.label(egui::RichText::new(format!("{said}. Ctrl+Alt+N makes a note from one.")).small().color(weak));
+                            ui.label(egui::RichText::new(said).small().color(weak));
                             ui.end_row();
                         });
                     });

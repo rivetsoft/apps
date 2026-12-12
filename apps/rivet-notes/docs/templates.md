@@ -74,7 +74,7 @@ property keeps them.
 
 ```markdown
 ---
-title: "{{title}} {{date:D MMM}}"
+title: "{{title}} {{date:MMM D}}"
 tags: [meeting]
 project: "[[Rivet]]"
 ---
@@ -85,16 +85,16 @@ For {{project}}, {{date:dddd}} at {{time}}.
 - {{cursor}}
 ```
 
-New Note from Template on Thursday 3 December 2026 at 9:05 makes `Meeting 3 Dec.md`:
+New Note from Template on Thursday, December 3, 2026, at 9:05 makes `Meeting Dec 3.md`:
 
 ```markdown
 ---
-title: Meeting 3 Dec
+title: Meeting Dec 3
 tags: [meeting]
 project: "[[Rivet]]"
 created: 2026-12-03 09:05
 ---
-## Meeting 3 Dec
+## Meeting Dec 3
 
 For [[Rivet]], Thursday at 09:05.
 

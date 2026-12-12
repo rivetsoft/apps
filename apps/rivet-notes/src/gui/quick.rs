@@ -156,7 +156,7 @@ impl NotesApp {
                 let folder = self.s.templates_folder.trim_matches('/').replace('/', " › ");
                 let rows: Vec<QuickRow> = ranked.iter().map(|(_, (name, _))| QuickRow::Item { icon: icon.clone(), name: name.clone(), sub: folder.clone() }).collect();
                 let text = match using {
-                    super::templates::Use::New => QuickText { hint: "New note from a template…", empty: "No templates yet. Add notes to the templates folder.", legend: "Up/Down choose   ·   Enter make the note   ·   Esc close" },
+                    super::templates::Use::New => QuickText { hint: "New note from a template…", empty: "No templates yet. Add notes to the templates folder.", legend: "Up/Down choose   ·   Enter create   ·   Esc close" },
                     super::templates::Use::Insert => QuickText { hint: "Insert a template…", empty: "No templates yet. Add notes to the templates folder.", legend: "Up/Down choose   ·   Enter insert   ·   Esc close" },
                 };
                 match panel.show(ctx, "notes-quick-templates", &rows, &text, search.as_ref()) {
