@@ -1,4 +1,4 @@
-- Clicking a journal bullet's fold arrow, or the bullet itself, now only folds or opens it. The caret stays put and the line stays rendered. Top-level bullets' arrows can be clicked now too.
+- Clicking a journal bullet's fold arrow, or the bullet itself, now only folds or unfolds it. The caret stays put and the line stays rendered. Top-level bullets' arrows can be clicked now too.
 - The fold arrow and the line's handle have their own spots in the margin, so they no longer sit on top of each other.
 - A folded bullet shows how many bullets it holds, at the end of its line.
-- Backspace at the start of a bullet's words moves it out a level, and at the top level turns it into a plain line.
+- Backspace at the start of a bullet's text moves it out a level, and at the top level turns it into a plain line.
