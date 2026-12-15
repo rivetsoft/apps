@@ -18,7 +18,7 @@ pub const PREFERENCES: Action = standard::PREFERENCES.group("Edit");
 pub const ACCOUNTS: Action = Action::new("accounts", "Accounts…", "Accounts", "");
 pub const SYNC_NOW: Action = Action::new("sync_now", "Sync Now", "Accounts", "");
 
-pub const SIDEBAR: Action = standard::SIDEBAR.keys("");
+pub const SIDEBAR: Action = standard::SIDEBAR;
 pub const MENU_BAR: Action = standard::MENU_BAR.group("View");
 
 pub const NEXT: Action = Action::new("next_contact", "Next Contact", "Go", "Down, J").browse();

@@ -135,7 +135,8 @@ What "the same in every app" means in practice is a module of `rivet-look`:
   person's `keys.ID=` lines from its settings file, runs what `Keymap::take` returns, shows
   rows with `Menus::action` and draws the Keyboard page with `keys::page`, where any key can be
   changed. The matcher is the same everywhere: exact modifiers, the letter typed before the
-  key's place, digits by place.
+  key's place, digits by place. The standard keymap and each app's exceptions are in
+  docs/keyboard.md, and `rivet check` fails an app that drifts from them.
 - `reading`: text an app lays out itself (Mail's messages) drawn so it can be selected across blocks, a word or line with a double- or triple-click, all of it with Ctrl+A, and copied in reading order; links in it still open on a click.
 - `panes`: split panes: how a tab's panes are arranged, moving between them, and the focused one's edge. Terminal's panes and Mail's splits.
 - `schemes`: color schemes for code and terminals. Edit, Terminal and the Shell's palette

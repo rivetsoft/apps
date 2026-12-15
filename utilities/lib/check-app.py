@@ -48,6 +48,13 @@ The shared pieces from the standardization waves (docs/ecosystem.md, "Target sta
   own-helper        human_size, a "~/" path or fuzzy_score written again. Use rivet_xdg::text
                     and rivet_look::quick::fuzzy_score.
   crash             No crash reports, or none shown. Use rivet_xdg::crash and rivet_look::crash.
+
+The keys (docs/keyboard.md):
+  keys          No src/keys.rs declaring the app's keys, or no test that runs keys::check(ALL) on
+                them, which fails on two actions with the same default key.
+  keys-standard A standard action (rivet_menu::standard) moved off its standard key, or left with
+                none, without its id in keys-exceptions in [package.metadata.rivet]. Adding keys
+                beside the standard ones is fine.
 """
 import os
 import re
@@ -97,6 +104,8 @@ FIX = {
     "own-glyphs": "draw icons with rivet_look::glyphs (glyphs::paint, glyphs::show) or toolbar::icon_button(ui, Glyph::…, …)",
     "own-retro-box": "frame it with rivet_look::ink::retro_frame or ink::framed",
     "own-helper": "use rivet_xdg::text::{human_size, tidy_path, expand_home} and rivet_look::quick::fuzzy_score",
+    "keys": "declare every key in src/keys.rs (Action consts, ALL, FIXED) with a test asserting rivet_look::keys::check(ALL) is empty (docs/keyboard.md)",
+    "keys-standard": "keep the standard key (add others beside it), or list the action's id in keys-exceptions = [\"…\"] in [package.metadata.rivet] and docs/keyboard.md's exceptions",
     "crash": "call rivet_xdg::crash::install(CRASH) in main() and rivet_look::crash::show_unseen(ctx, &CRASH) each frame",
 }
 
@@ -117,6 +126,59 @@ SHARED = [
     ("own-retro-box", re.compile(r"offset:\s*\[\s*4\s*,\s*4\s*\]|\bfn retro_box\b")),
     ("own-helper", re.compile(r"\bfn (?:human_size|fuzzy_score|tilde_path)\b|\bfn (?:tilde|tidy|short)\s*\(\s*\w+\s*:\s*&(?:std::path::)?Path\s*\)")),
 ]
+
+# Apps with a window but no keymap of their own: Rivet Shell's keys live in its own popups and the
+# compositor's bindings, Softcore's in its settings file, Greeter's in the lock screen's face.
+KEYS_EXEMPT = {"shell", "softcore", "greeter"}
+
+STANDARD = os.path.join(ROOT, "crates", "rivet-menu", "src", "standard.rs")
+
+
+def key_set(keys):
+    """A list of keys as rivet_look::keys::parse_list reads it ("Ctrl+, Ctrl+P"), as a set."""
+    out = set()
+    for piece in keys.strip().split(", "):
+        piece = piece.strip()
+        if piece.endswith("+") and not piece.endswith("++") and piece != "+":
+            piece += ","
+        if piece:
+            out.add(piece.lower())
+    return out
+
+
+def standard_keys():
+    """Each standard action's const name: (id, its keys)."""
+    text = read(STANDARD)
+    return {m.group(1): (m.group(2), m.group(3)) for m in re.finditer(r'pub const (\w+): Action = Action::new\("(\w+)",\s*"[^"]*",\s*"[^"]*",\s*"([^"]*)"\)', text)}
+
+
+def check_keys(app):
+    """The app's keys are declared once, tested for clashes, and the standard ones stay standard."""
+    if not app.window or app.id in KEYS_EXEMPT:
+        return
+    path = os.path.join(app.dir, "src", "keys.rs")
+    text = read(path)
+    if not text:
+        app.add(path, 0, "keys", "no src/keys.rs")
+        return
+    if not re.search(r"keys::check\(\s*(?:crate::keys::)?ALL\s*\)", text):
+        app.add(path, 0, "keys", "no test runs keys::check(ALL)")
+    cargo = read(os.path.join(app.dir, "Cargo.toml"))
+    meta = re.search(r"^\[package\.metadata\.rivet\]\n((?:(?!\[)[^\n]*\n)*)", cargo, re.M)
+    ex = re.search(r"keys-exceptions\s*=\s*\[([^\]]*)\]", meta.group(1)) if meta else None
+    allowed = set(re.findall(r'"(\w+)"', ex.group(1))) if ex else set()
+    std = standard_keys()
+    body = re.split(r"^#\[cfg\(test\)\]", text, flags=re.M)[0]
+    for m in re.finditer(r'standard::(\w+)((?:\.\w+\((?:"(?:[^"\\]|\\.)*"|\w+)?\))*)', body):
+        if m.group(1) not in std:
+            continue
+        sid, keys = std[m.group(1)]
+        k = re.search(r'\.keys\("([^"]*)"\)', m.group(2))
+        if not k or sid in allowed:
+            continue
+        if not key_set(keys) <= key_set(k.group(1)):
+            app.add(path, line_of(text, m.start()), "keys-standard", f'{sid} is on "{k.group(1)}", not the standard "{keys}"')
+
 
 # Names that are capitalized wherever they are, so they don't make a label Title Case.
 NAMES = set("""Rivet Riveting Cloud Burrow Bubble Shell Files Notes Edit Terminal Calendar Mail Contacts Bookmarks Recap Snip
@@ -328,6 +390,7 @@ def check(dirname):
         check_code(app, srcs)
         check_copy(app, srcs)
     check_structure(app, srcs)
+    check_keys(app)
     return app
 
 

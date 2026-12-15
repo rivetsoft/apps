@@ -1,0 +1,1 @@
+- F9 shows or hides the sidebar, as in the other Rivet apps.

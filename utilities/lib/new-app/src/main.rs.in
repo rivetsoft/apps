@@ -1,6 +1,7 @@
 //! {{title}}: {{line_lower}}
 
 mod app;
+mod keys;
 mod mcp;
 mod prefs;
 mod settings;
