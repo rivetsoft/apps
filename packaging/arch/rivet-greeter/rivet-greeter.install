@@ -9,7 +9,7 @@ To make Rivet Greeter your login screen, set greetd's default session in
   # command = "softcore --greeter rivet-greeter"
   user = "greeter"
 
-Then change your wallpaper (or run rivet-greeter sync) and restart greetd.
+Then change your wallpaper (or run rivet-greeter sync). It shows at the next restart.
 NOTE
 }
 

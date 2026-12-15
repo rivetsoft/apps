@@ -84,7 +84,8 @@ user = "greeter"
 
 If greetd runs its greeter as an account other than `greeter`, run `sudo rivet-greeter --setup`
 once so the login screen can remember each person's desktop. Then change your wallpaper (or run
-`rivet-greeter sync`), and `sudo systemctl enable greetd` if it isn't your login manager yet.
+`rivet-greeter sync`), and if greetd isn't your login manager yet, turn off the old one and turn
+greetd on: `sudo systemctl disable gdm` (or sddm, lightdm…), then `sudo systemctl enable greetd`.
 Before removing `rivet-greeter`, point greetd's default session at another greeter.
 
 ## Rivet Manager and the packages
