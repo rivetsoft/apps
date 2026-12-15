@@ -1,0 +1,5 @@
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the toolbar's tips, the formatting buttons and Quick Actions show the keys you chose.
+- **Alt+1 to Alt+9 go to a tab**, as in other apps with tabs. It was Ctrl+1 to Ctrl+9 before. The Keyboard page can put them back.
+- **F9 shows or hides the folders**, Ctrl+PgDn and Ctrl+PgUp go to the next and previous tab, and Ctrl+Shift+P opens Quick Actions, which runs any action by its name. F1 or Ctrl+? opens the Keyboard page.
+- The Keyboard page and the menus now show every key Mail has: A archives as E does, Delete deletes as # does, Ctrl+Shift+F forwards as Ctrl+L does, Space or X picks a conversation, and the formatting keys for writing.
+- Keys with Ctrl no longer fire when Shift or Alt is held too, letters follow your keyboard layout, and Ctrl+N, Ctrl+Q and the other window keys work while you write a message.

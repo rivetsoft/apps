@@ -8,7 +8,7 @@
 //! toolbar, the keys and the menus work on it as before. Every other pane is kept in a [`Reader`]
 //! and swapped in only while it's drawn or something arrives for it.
 
-use eframe::egui::{self, Color32, Key, Modifiers, Vec2};
+use eframe::egui::{self, Color32, Vec2};
 use rivet_look::fonts::ui_font;
 use rivet_look::glyphs::Glyph;
 use rivet_look::panes;
@@ -379,12 +379,13 @@ impl MailApp {
         let out = egui::Panel::top("mail-tabs").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(6, 2))).show(ui, |ui| TabStrip::new("mail-tabs", accent).widths(120.0, 240.0).show(ui, &tabs, self.active)).inner;
         let mut split = None;
         let mut close = None;
+        let close_keys = self.key_of(&crate::keys::CLOSE_TAB);
         for (i, r) in out.responses.iter().enumerate() {
             rivet_menu::context(r, |m| {
                 if m.item("Split", "", self.can_split_tab(i)) {
                     split = Some(i);
                 }
-                if m.item("Close Tab", "Ctrl+W", true) {
+                if m.item("Close Tab", &close_keys, true) {
                     close = Some(i);
                 }
             });
@@ -484,7 +485,7 @@ impl MailApp {
             let label = self.pane_label();
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    close = rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", "Close Pane (Ctrl+Shift+W)", true, false, true, Vec2::new(26.0, 24.0)).clicked();
+                    close = rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", &self.tip("Close Pane", &crate::keys::CLOSE_PANE), true, false, true, Vec2::new(26.0, 24.0)).clicked();
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(egui::RichText::new(label).font(ui_font(16.0)).color(v.strong_text_color())).truncate());
                     });
@@ -500,38 +501,6 @@ impl MailApp {
         close
     }
 
-    /// Tabs' and panes' keys, as in Files and Terminal.
-    pub(super) fn tab_keys(&mut self, ctx: &egui::Context) {
-        if self.prefs.is_some() || self.setup.is_some() || self.remove_ask.is_some() {
-            return;
-        }
-        let c = Modifiers::CTRL;
-        let cs = Modifiers::CTRL | Modifiers::SHIFT;
-        let sh = Modifiers::SHIFT;
-        let none = Modifiers::NONE;
-        type Act = fn(&mut MailApp);
-        let table: &[(Modifiers, &[Key], Act)] = &[
-            (c, &[Key::W], |a| if a.tabs.len() > 1 { a.close_tab(a.active) } else { a.close_pane(a.tabs[a.active].focus) }),
-            (cs, &[Key::T], |a| a.reopen_tab()),
-            (cs, &[Key::Tab], |a| a.go_tab(-1)),
-            (c, &[Key::Tab], |a| a.go_tab(1)),
-            (cs, &[Key::W], |a| a.close_pane(a.tabs[a.active].focus)),
-            (none, &[Key::F6], |a| a.step_split(1)),
-            (sh, &[Key::F6], |a| a.step_split(-1)),
-        ];
-        for (mods, keys, act) in table {
-            if take(ctx, *mods, keys) {
-                act(self);
-            }
-        }
-        let digits = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-        for (n, k) in digits.iter().enumerate() {
-            if take(ctx, c, &[*k]) {
-                self.tab_number(n + 1);
-            }
-        }
-    }
-
     /// Leave every pane's draft as a draft (closing the window).
     pub(super) fn leave_all_composers(&mut self) {
         for (t, i) in self.all_panes() {
@@ -540,28 +509,10 @@ impl MailApp {
     }
 }
 
-/// `mods`+one of `keys`, exactly those modifiers.
-fn take(ctx: &egui::Context, mods: Modifiers, keys: &[Key]) -> bool {
-    ctx.input_mut(|i| {
-        let at = i.events.iter().position(|e| is(e, mods, keys));
-        at.map(|k| i.events.remove(k)).is_some()
-    })
-}
-
-/// Whether `e` presses `mods`+one of `keys`. A key that types a Latin letter is that letter
-/// wherever it sits, so on AZERTY Ctrl+Z (where QWERTY has W) stays Undo and never closes the
-/// tab. Any other key is also matched by its place on the keyboard, for layouts without
-/// Latin letters.
-fn is(e: &egui::Event, mods: Modifiers, keys: &[Key]) -> bool {
-    let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e else { return false };
-    let m = Modifiers { command: false, mac_cmd: false, ..*modifiers };
-    let letter = matches!(key.name().as_bytes(), [b'A'..=b'Z']);
-    m == mods && (keys.contains(key) || (!letter && physical_key.is_some_and(|p| keys.contains(&p))))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::Modifiers;
 
     fn app() -> MailApp {
         let mut app = crate::app::tests::sample_app();
@@ -572,18 +523,6 @@ mod tests {
     fn shown(app: &mut MailApp) -> Vec<Option<u64>> {
         let a = app.active;
         (0..app.splits()).map(|i| app.with_pane(a, i, |x| x.open.as_ref().map(|o| o.key))).collect()
-    }
-
-    #[test]
-    fn a_typed_letter_is_never_taken_by_its_place() {
-        let press = |key, physical, modifiers| egui::Event::Key { key, physical_key: Some(physical), pressed: true, repeat: false, modifiers };
-        let c = Modifiers::CTRL;
-        // AZERTY: Z sits where QWERTY has W, and W where it has Z.
-        assert!(!is(&press(Key::Z, Key::W, c), c, &[Key::W]), "Ctrl+Z is Undo, not Close Tab");
-        assert!(is(&press(Key::W, Key::Z, c), c, &[Key::W]));
-        // A key that isn't a Latin letter still goes by its place.
-        assert!(is(&press(Key::Quote, Key::Num1, c), c, &[Key::Num1]));
-        assert!(!is(&press(Key::W, Key::W, c | Modifiers::SHIFT), c, &[Key::W]), "exactly those modifiers");
     }
 
     #[test]

@@ -142,7 +142,8 @@ message to a window of its own (Pop in brings a reply back).
 Keys: Ctrl+N write, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+Shift+F or Ctrl+L forward (each
 to the newest message), E or A archive, # or Delete delete, V move to a folder, Shift+I mark as read,
 Shift+U mark as unread, S star or unstar, ! junk or not junk, J and K or the arrows to move through
-the list, Ctrl+Enter send.
+the list, Ctrl+Enter send, Alt+1 to Alt+9 a tab, F9 the folders, Ctrl+Shift+P Quick Actions. Each can
+be changed on the Keyboard page in Preferences.
 
 ### Many conversations at once
 

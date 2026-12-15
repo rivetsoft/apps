@@ -129,28 +129,9 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, plain: bool, raw: Option<usize
 /// The editor's formatting, from the bar or the keyboard.
 pub(super) use rivet_md::format::Fmt;
 
-/// Formatting asked for from the keyboard while the text has the cursor: Ctrl+B, Ctrl+I,
-/// Ctrl+K, Shift+Ctrl+7 and 8 for lists and Shift+Ctrl+9 for a quote.
-pub(super) fn keys(ui: &egui::Ui) -> Option<Fmt> {
-    ui.input_mut(|i| {
-        let cmd = egui::Modifiers::COMMAND;
-        let shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
-        if i.consume_key(cmd, egui::Key::B) {
-            Some(Fmt::Bold)
-        } else if i.consume_key(cmd, egui::Key::I) {
-            Some(Fmt::Italic)
-        } else if i.consume_key(cmd, egui::Key::K) {
-            Some(Fmt::Link)
-        } else if i.consume_key(shift, egui::Key::Num8) {
-            Some(Fmt::Bullet)
-        } else if i.consume_key(shift, egui::Key::Num7) {
-            Some(Fmt::Numbered)
-        } else if i.consume_key(shift, egui::Key::Num9) {
-            Some(Fmt::Quote)
-        } else {
-            None
-        }
-    })
+/// The formatting asked for by the writing keys pressed (`hits`, action ids), if any.
+pub(super) fn keys(hits: &[&str]) -> Option<Fmt> {
+    crate::keys::FORMATS.iter().find(|(a, _)| hits.contains(&a.id)).map(|(_, f)| *f)
 }
 
 /// Apply \`f\` to the text box \`id\`'s text at its selection, keeping the selection on the result.

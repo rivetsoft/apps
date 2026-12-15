@@ -15,6 +15,7 @@ use rivet_look::chooser::{Ask, Chooser};
 use rivet_look::fonts::{Weight, ui_font, ui_font_weight};
 use rivet_look::glyphs::Glyph;
 use rivet_look::icons::IconTheme;
+use rivet_look::keys::Scope;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::palette::mix;
 use rivet_look::status::Lines;
@@ -192,6 +193,8 @@ pub struct MailApp {
     combined: Option<folders::Combined>,
     asked: String,
     composer: Option<Composer>,
+    /// Quick Actions (Ctrl+Shift+P) while it's open.
+    actions_panel: Option<rivet_look::quick::QuickPanel>,
     /// What's typed in the box at the end of a conversation, which opens a reply with it.
     quick: String,
     /// Messages after Send, waiting out Undo or on their way.
@@ -429,6 +432,7 @@ impl MailApp {
             combined: None,
             asked: String::new(),
             composer: None,
+            actions_panel: None,
             quick: String::new(),
             outgoing: Vec::new(),
             restored: false,
@@ -1331,52 +1335,149 @@ impl MailApp {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.memory(|m| m.focused().is_some()) && self.composer.is_some() {
-            return;
-        }
         let typing = ctx.memory(|m| m.focused().is_some());
-        let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
-        let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
-        if cmd && pressed(egui::Key::Comma) {
-            self.open_prefs(Page::Accounts);
-        }
-        if cmd && !shift && pressed(egui::Key::M) {
-            self.toggle_menubar();
-        }
-        if cmd && pressed(egui::Key::Q) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        if cmd && pressed(egui::Key::N) && !self.accounts.is_empty() {
-            self.compose(Draft { from: self.me(self.acct), ..Default::default() }, Writing::New);
-        }
-        if cmd && !shift && pressed(egui::Key::F) {
-            self.find = true;
-        }
-        if pressed(egui::Key::F5) {
-            self.sync_all();
-        }
-        if self.open.is_some() && !typing {
-            if cmd && pressed(egui::Key::R) {
-                self.reply_to(None, shift);
-            }
-            if cmd && (pressed(egui::Key::L) || (shift && pressed(egui::Key::F))) {
-                self.forward_msg(None);
+        let shift = ctx.input(|i| i.modifiers.shift);
+        let asking = self.prefs.is_some() || self.setup.is_some() || self.remove_ask.is_some();
+        let browse = !typing && !asking;
+        let hits = self.s.keys.take(ctx, |s| match s {
+            Scope::Window => true,
+            Scope::Browse => browse,
+            Scope::Text => false,
+        });
+        let writing_here = self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped);
+        for id in hits {
+            match id {
+                // A reading area has the keyboard: Ctrl+A selects its text.
+                "select_all" if reading::has_keys(ctx) => ctx.input_mut(|i| i.events.push(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND })),
+                "archive" | "delete" | "move" | "mark_read" | "mark_unread" | "star" | "junk" | "pick" if writing_here || self.bulk.moving => {}
+                "select_all" if writing_here => {}
+                "next_tab" | "previous_tab" | "close_tab" | "reopen_tab" | "close_pane" | "next_pane" | "previous_pane" if asking => {}
+                id if asking && crate::keys::TABS_BY_NUMBER.iter().any(|a| a.id == id) => {}
+                id => self.run_action(ctx, id),
             }
         }
         self.pick_keys(ctx, typing);
-        if !typing && !shift && (pressed(egui::Key::ArrowDown) || pressed(egui::Key::J) || pressed(egui::Key::ArrowUp) || pressed(egui::Key::K)) {
-            let pos = self.selected.and_then(|k| self.convs.iter().position(|c| c.key == k));
-            let down = pressed(egui::Key::ArrowDown) || pressed(egui::Key::J);
-            let next = match pos {
-                Some(p) if down => (p + 1).min(self.convs.len().saturating_sub(1)),
-                Some(p) => p.saturating_sub(1),
-                None => 0,
-            };
-            if let Some(c) = self.convs.get(next) {
-                let k = c.key;
-                self.clear_picks();
-                self.select(Some(k));
+        if browse && !shift && ctx.input(|i| i.key_pressed(egui::Key::ArrowDown) || i.key_pressed(egui::Key::ArrowUp)) {
+            let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
+            self.step_conversation(down);
+        }
+    }
+
+    /// The next (or previous) conversation in the list, picked on its own.
+    fn step_conversation(&mut self, down: bool) {
+        let pos = self.selected.and_then(|k| self.convs.iter().position(|c| c.key == k));
+        let next = match pos {
+            Some(p) if down => (p + 1).min(self.convs.len().saturating_sub(1)),
+            Some(p) => p.saturating_sub(1),
+            None => 0,
+        };
+        if let Some(c) = self.convs.get(next) {
+            let k = c.key;
+            self.clear_picks();
+            self.select(Some(k));
+        }
+    }
+
+    /// Do what an action does: from its keys, a menu or Quick Actions.
+    pub(super) fn run_action(&mut self, ctx: &egui::Context, id: &str) {
+        let some = !self.accounts.is_empty();
+        match id {
+            "new_message" if some => {
+                let d = Draft { from: self.me(self.acct), ..Default::default() };
+                self.compose(d, Writing::New);
             }
+            "check_mail" => self.sync_all(),
+            "accounts" => self.open_prefs(Page::Accounts),
+            "add_account" => self.setup = Some(Setup::new()),
+            "remove_account" if some => self.remove_ask = Some(self.acct),
+            "quit" => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            "select_all" if !self.convs.is_empty() => self.pick_all(),
+            "search" if some => self.find = true,
+            "reply" | "reply_all" if self.open.is_some() => self.reply_to(None, id == "reply_all"),
+            "forward" if self.open.is_some() => self.forward_msg(None),
+            "pick" => {
+                if let Some(k) = self.selected {
+                    self.pick_toggle(k);
+                }
+            }
+            "move" if self.target_state().is_some() => self.bulk.moving = true,
+            "archive" | "delete" | "mark_read" | "mark_unread" | "star" | "junk" => {
+                let Some((_, starred)) = self.target_state() else { return };
+                let change = match id {
+                    "archive" => bulk::Change::Archive,
+                    "delete" => bulk::Change::Delete,
+                    "mark_read" => bulk::Change::Read(true),
+                    "mark_unread" => bulk::Change::Read(false),
+                    "star" => bulk::Change::Star(!starred),
+                    _ => bulk::Change::Junk(!self.in_junk()),
+                };
+                self.act(change);
+            }
+            "next_conversation" | "previous_conversation" => self.step_conversation(id == "next_conversation"),
+            "sidebar" => {
+                self.s.show_sidebar = !self.s.show_sidebar;
+                self.s.save();
+            }
+            "menu_bar" => self.toggle_menubar(),
+            "customize_toolbar" => self.open_prefs(Page::Toolbar),
+            "next_tab" => self.go_tab(1),
+            "previous_tab" => self.go_tab(-1),
+            "close_tab" if self.tabs.len() > 1 => self.close_tab(self.active),
+            "close_tab" | "close_pane" => self.close_pane(self.tabs[self.active].focus),
+            "reopen_tab" => self.reopen_tab(),
+            "split" => {
+                if let Some(keys) = self.split_picks() {
+                    self.split_convs(&keys);
+                }
+            }
+            "next_pane" => self.step_split(1),
+            "previous_pane" => self.step_split(-1),
+            "quick_actions" => self.actions_panel = Some(rivet_look::quick::QuickPanel::new()),
+            "preferences" => self.open_prefs(Page::Accounts),
+            "keyboard_shortcuts" => self.open_prefs(Page::Keyboard),
+            "about" => self.open_prefs(Page::About),
+            id => {
+                if let Some(n) = crate::keys::TABS_BY_NUMBER.iter().position(|a| a.id == id) {
+                    self.tab_number(n + 1);
+                }
+            }
+        }
+    }
+
+    /// The keys an action has now, as a menu shows them.
+    pub(super) fn key_of(&self, a: &rivet_look::keys::Action) -> String {
+        self.s.keys.shown(a)
+    }
+
+    /// A tooltip's words, with the action's key now after them when it has one.
+    pub(super) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
+        match self.s.keys.shown(a) {
+            k if k.is_empty() => text.to_string(),
+            k => format!("{text} ({k})"),
+        }
+    }
+
+    /// Quick Actions: every action, with its keys now.
+    fn actions_panel(&mut self, ctx: &egui::Context) {
+        let Some(mut panel) = self.actions_panel.take() else { return };
+        let (sidebar, bar) = (self.s.show_sidebar, self.s.show_menubar);
+        let state = |a: &rivet_look::keys::Action| match a.id {
+            "sidebar" => Some(sidebar),
+            "menu_bar" => Some(bar),
+            _ => None,
+        };
+        let mut leave_out = vec!["quick_actions", "pick", "send", "bold", "italic", "link", "bullets", "numbered", "quote"];
+        if self.tabs.len() < 2 {
+            leave_out.extend(["next_tab", "previous_tab", "close_tab"]);
+            leave_out.extend(crate::keys::TABS_BY_NUMBER.iter().map(|a| a.id));
+        }
+        if self.splits() < 2 {
+            leave_out.extend(["close_pane", "next_pane", "previous_pane"]);
+        }
+        match rivet_look::keys::quick_actions(ctx, &mut panel, &self.s.keys, &leave_out, state) {
+            Some(rivet_look::keys::Quick::Run(id)) => self.run_action(ctx, id),
+            Some(rivet_look::keys::Quick::Close) => {}
+            None => self.actions_panel = Some(panel),
         }
     }
 
@@ -1413,7 +1514,6 @@ impl eframe::App for MailApp {
         self.split_follow_pointer(&ctx);
         self.refresh_convs();
         self.tend_picks();
-        self.tab_keys(&ctx);
         self.keys(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = v.selection.bg_fill;
@@ -1427,7 +1527,9 @@ impl eframe::App for MailApp {
         self.status_bar(ui);
         if !self.accounts.is_empty() {
             let folders_most = folders_most(ui.available_width());
-            egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=folders_most).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui));
+            if self.s.show_sidebar {
+                egui::Panel::left("mail-folders").show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(170.0..=folders_most).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui));
+            }
             if self.view != sorting::View::Senders || self.searched.is_some() {
                 let list_most = list_most(ui.available_width());
                 egui::Panel::left("mail-list")
@@ -1452,6 +1554,7 @@ impl eframe::App for MailApp {
         self.prefs_window(&ctx);
         self.remove_window(&ctx);
         self.move_window(&ctx);
+        self.actions_panel(&ctx);
         if let Some(shot) = self.shot.as_mut() {
             shot.step(&ctx);
         }
@@ -1617,13 +1720,13 @@ impl MailApp {
                 rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, ctx));
             }
             Tool::Write => {
-                if self.tool(ui, icon(t), Some(Glyph::Add), "", "Write a Message (Ctrl+N)", some) {
+                if self.tool(ui, icon(t), Some(Glyph::Add), "", &self.tip("Write a Message", &crate::keys::NEW_MESSAGE), some) {
                     let d = Draft { from: self.me(self.acct), ..Default::default() };
                     self.compose(d, Writing::New);
                 }
             }
             Tool::Refresh => {
-                if self.tool(ui, icon(t), Some(Glyph::Refresh), "", "Check for New Mail", some) {
+                if self.tool(ui, icon(t), Some(Glyph::Refresh), "", &self.tip("Check for New Mail", &crate::keys::CHECK_MAIL), some) {
                     for i in 0..self.accounts.len() {
                         self.sync(i);
                     }
@@ -1631,48 +1734,48 @@ impl MailApp {
             }
             _ if self.hidden(t) => return,
             Tool::Delete => {
-                if self.tool(ui, icon(t), Some(Glyph::Trash), "", "Delete (#)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Trash), "", &self.tip("Delete", &crate::keys::DELETE), state.is_some()) {
                     self.act(bulk::Change::Delete);
                 }
             }
             Tool::Archive => {
-                if self.tool(ui, icon(t), Some(Glyph::Down), "", "Archive (E)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Down), "", &self.tip("Archive", &crate::keys::ARCHIVE), state.is_some()) {
                     self.act(bulk::Change::Archive);
                 }
             }
             Tool::Move => {
-                if self.tool(ui, icon(t), Some(Glyph::Open), "", "Move To (V)", state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Open), "", &self.tip("Move To", &crate::keys::MOVE), state.is_some()) {
                     self.bulk.moving = true;
                 }
             }
             Tool::Junk => {
                 let junk = self.in_junk();
-                if self.tool(ui, icon(t), Some(Glyph::Info), "", if junk { "Not Junk (!)" } else { "Junk (!)" }, state.is_some()) {
+                if self.tool(ui, icon(t), Some(Glyph::Info), "", &self.tip(if junk { "Not Junk" } else { "Junk" }, &crate::keys::JUNK), state.is_some()) {
                     self.act(bulk::Change::Junk(!junk));
                 }
             }
             Tool::Star | Tool::Read => {
                 let Some((unread, starred)) = state else { return };
                 if t == Tool::Star {
-                    if self.tool(ui, icon(t), None, "⚑", if starred { "Unstar (S)" } else { "Star (S)" }, true) {
+                    if self.tool(ui, icon(t), None, "⚑", &self.tip(if starred { "Unstar" } else { "Star" }, &crate::keys::STAR), true) {
                         self.act(bulk::Change::Star(!starred));
                     }
-                } else if self.tool(ui, icon(t), None, "✉", if unread { "Mark as Read (Shift+I)" } else { "Mark as Unread (Shift+U)" }, true) {
+                } else if self.tool(ui, icon(t), None, "✉", &if unread { self.tip("Mark as Read", &crate::keys::MARK_READ) } else { self.tip("Mark as Unread", &crate::keys::MARK_UNREAD) }, true) {
                     self.act(bulk::Change::Read(unread));
                 }
             }
             Tool::Forward => {
-                if self.tool(ui, icon(t), Some(Glyph::Forward), "", "Forward (Ctrl+L)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Forward), "", &self.tip("Forward", &crate::keys::FORWARD), true) {
                     self.forward_msg(None);
                 }
             }
             Tool::ReplyAll => {
-                if self.tool(ui, icon(t), Some(Glyph::Back), "", "Reply to All (Ctrl+Shift+R)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Back), "", &self.tip("Reply to All", &crate::keys::REPLY_ALL), true) {
                     self.reply_to(None, true);
                 }
             }
             Tool::Reply => {
-                if self.tool(ui, icon(t), Some(Glyph::Back), "", "Reply (Ctrl+R)", true) {
+                if self.tool(ui, icon(t), Some(Glyph::Back), "", &self.tip("Reply", &crate::keys::REPLY), true) {
                     self.reply_to(None, false);
                 }
             }
@@ -1704,107 +1807,71 @@ impl MailApp {
     /// The menus, written once: drawn by the toolbar's menu button, as the menu bar, or on Rivet
     /// Shell's panel. Buttons and menu items are Title Case, 1 to 3 words.
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        use crate::keys;
         let some = !self.accounts.is_empty();
         let reading = self.reading();
         let one = reading && !self.many();
         let state = self.target_state();
+        let map = self.s.keys.clone();
+        let mut asked: Vec<&'static str> = Vec::new();
+        let mut run = |m: &mut Menus, a: &rivet_look::keys::Action, on: bool, check: Option<bool>| {
+            let picked = match check {
+                Some(c) => m.action_check(&map, a, c),
+                None => m.action(&map, a, on),
+            };
+            if picked {
+                asked.push(a.id);
+            }
+        };
         m.menu("File", |m| {
-            if m.item("New Message", "Ctrl+N", some) {
-                let d = Draft { from: self.me(self.acct), ..Default::default() };
-                self.compose(d, Writing::New);
-            }
-            if m.item("Check for Mail", "F5", some) {
-                self.sync_all();
-            }
+            run(m, &keys::NEW_MESSAGE, some, None);
+            run(m, &keys::CHECK_MAIL, some, None);
             m.separator();
-            if m.item("Close Tab", "Ctrl+W", self.tabs.len() > 1) {
-                self.close_tab(self.active);
-            }
-            if m.item("Reopen Closed Tab", "Ctrl+Shift+T", !self.closed.is_empty()) {
-                self.reopen_tab();
-            }
+            run(m, &keys::CLOSE_TAB, self.tabs.len() > 1, None);
+            run(m, &keys::REOPEN_TAB, !self.closed.is_empty(), None);
             m.separator();
-            if m.item("Accounts…", "", true) {
-                self.open_prefs(Page::Accounts);
-            }
-            if m.item("Add Account…", "", true) {
-                self.setup = Some(Setup::new());
-            }
-            if m.item("Remove Account…", "", some) {
-                self.remove_ask = Some(self.acct);
-            }
+            run(m, &keys::ACCOUNTS, true, None);
+            run(m, &keys::ADD_ACCOUNT, true, None);
+            run(m, &keys::REMOVE_ACCOUNT, some, None);
             m.separator();
-            if m.item("Quit", "Ctrl+Q", true) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
+            run(m, &keys::QUIT, true, None);
         });
         m.menu("Edit", |m| {
-            if m.item("Select All", "Ctrl+A", !self.convs.is_empty()) {
-                self.pick_all();
-            }
-            if m.item("Search", "Ctrl+F", some) {
-                self.find = true;
-            }
+            run(m, &keys::SELECT_ALL, !self.convs.is_empty(), None);
+            run(m, &keys::SEARCH, some, None);
             m.separator();
-            if m.item("Preferences", "Ctrl+,", true) {
-                self.open_prefs(Page::Accounts);
-            }
+            run(m, &keys::PREFERENCES, true, None);
         });
         m.menu("View", |m| {
+            run(m, &keys::SIDEBAR, true, Some(self.s.show_sidebar));
             // On the panel the window has no bar to show, so the item is left off there.
-            if !m.recording() && m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.s.show_menubar) {
-                self.toggle_menubar();
+            if !m.recording() {
+                run(m, &keys::MENU_BAR, true, Some(self.s.show_menubar));
             }
-            if m.item("Customize Toolbar…", "", true) {
-                self.open_prefs(Page::Toolbar);
-            }
+            run(m, &keys::CUSTOMIZE_TOOLBAR, true, None);
             m.separator();
             let splits = self.splits() > 1;
-            if m.item("Split", "", self.split_picks().is_some())
-                && let Some(keys) = self.split_picks()
-            {
-                self.split_convs(&keys);
-            }
-            if m.item("Close Pane", "Ctrl+Shift+W", splits) {
-                self.close_pane(self.tabs[self.active].focus);
-            }
-            if m.item("Next Pane", "F6", splits) {
-                self.step_split(1);
-            }
+            run(m, &keys::SPLIT, self.split_picks().is_some(), None);
+            run(m, &keys::CLOSE_PANE, splits, None);
+            run(m, &keys::NEXT_PANE, splits, None);
+            run(m, &keys::PREVIOUS_PANE, splits, None);
             m.separator();
             let tabs = self.tabs.len() > 1;
-            if m.item("Next Tab", "Ctrl+Tab", tabs) {
-                self.go_tab(1);
-            }
-            if m.item("Previous Tab", "Ctrl+Shift+Tab", tabs) {
-                self.go_tab(-1);
-            }
+            run(m, &keys::NEXT_TAB, tabs, None);
+            run(m, &keys::PREVIOUS_TAB, tabs, None);
         });
         m.menu("Message", |m| {
-            if m.item("New Message", "Ctrl+N", some) {
-                let d = Draft { from: self.me(self.acct), ..Default::default() };
-                self.compose(d, Writing::New);
-            }
-            if m.item("Reply", "Ctrl+R", one) {
-                self.reply_to(None, false);
-            }
-            if m.item("Reply to All", "Ctrl+Shift+R", one) {
-                self.reply_to(None, true);
-            }
-            if m.item("Forward", "Ctrl+L", one) {
-                self.forward_msg(None);
-            }
+            run(m, &keys::NEW_MESSAGE, some, None);
+            run(m, &keys::REPLY, one, None);
+            run(m, &keys::REPLY_ALL, one, None);
+            run(m, &keys::FORWARD, one, None);
             m.separator();
             let any = state.is_some();
-            if m.item("Archive", "E", any) {
-                self.act(bulk::Change::Archive);
-            }
-            if m.item("Delete", "#", any) {
-                self.act(bulk::Change::Delete);
-            }
+            run(m, &keys::ARCHIVE, any, None);
+            run(m, &keys::DELETE, any, None);
             let folders = if any { self.move_folders() } else { Vec::new() };
             if folders.is_empty() {
-                m.item("Move To", "V", false);
+                m.item("Move To", &map.shown(&keys::MOVE), false);
             } else {
                 m.menu("Move To", |m| {
                     for (name, shown) in &folders {
@@ -1813,35 +1880,24 @@ impl MailApp {
                         }
                     }
                     m.separator();
-                    if m.item("Choose Folder…", "V", true) {
-                        self.bulk.moving = true;
-                    }
+                    run(m, &keys::MOVE.titled("Choose Folder…"), true, None);
                 });
             }
             m.separator();
             let starred = state.is_some_and(|(_, s)| s);
-            if m.item("Mark as Read", "Shift+I", any) {
-                self.act(bulk::Change::Read(true));
-            }
-            if m.item("Mark as Unread", "Shift+U", any) {
-                self.act(bulk::Change::Read(false));
-            }
-            if m.item(if starred { "Unstar" } else { "Star" }, "S", any) {
-                self.act(bulk::Change::Star(!starred));
-            }
-            let junk = self.in_junk();
-            if m.item(if junk { "Not Junk" } else { "Junk" }, "!", any) {
-                self.act(bulk::Change::Junk(!junk));
-            }
+            run(m, &keys::MARK_READ, any, None);
+            run(m, &keys::MARK_UNREAD, any, None);
+            run(m, &keys::STAR.titled(if starred { "Unstar" } else { "Star" }), any, None);
+            run(m, &keys::JUNK.titled(if self.in_junk() { "Not Junk" } else { "Junk" }), any, None);
         });
         m.menu("Help", |m| {
-            if m.item("Keyboard Shortcuts", "", true) {
-                self.open_prefs(Page::Keyboard);
-            }
-            if m.item("About Rivet Mail", "", true) {
-                self.open_prefs(Page::About);
-            }
+            run(m, &keys::QUICK_ACTIONS, true, None);
+            run(m, &keys::KEYBOARD_SHORTCUTS, true, None);
+            run(m, &keys::ABOUT, true, None);
         });
+        for id in asked {
+            self.run_action(ctx, id);
+        }
     }
 
     fn sync_all(&mut self) {
@@ -1885,6 +1941,7 @@ impl MailApp {
     }
 
     fn list(&mut self, ui: &mut egui::Ui) {
+        let keymap = self.s.keys.clone();
         let v = ui.visuals().clone();
         let fname = match (self.combined, self.view) {
             (Some(c), _) => c.label().to_string(),
@@ -2047,7 +2104,7 @@ impl MailApp {
                             menu_split = Some((key, for_picks));
                         }
                         m.separator();
-                        bulk::row_menu(m, &folders, in_junk, &mut chosen)
+                        bulk::row_menu(m, &keymap, &folders, in_junk, &mut chosen)
                     });
                 }
             }
@@ -2126,6 +2183,7 @@ impl MailApp {
         let tex_reply = self.icon(&ctx, "mail-reply-sender-symbolic");
         let tex_all = self.icon(&ctx, "mail-reply-all-symbolic");
         let mut act: Option<(usize, Act)> = None;
+        let keymap = self.s.keys.clone();
         let mut undo: Option<String> = None;
         let inline_here = self.composer.as_ref().is_some_and(|c| c.conv == Some(key));
         let popped_here = self.composer.as_ref().is_some_and(|c| c.conv == Some(key) && c.popped);
@@ -2178,7 +2236,7 @@ impl MailApp {
                         if expanded {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             let small = Vec2::new(28.0, 26.0);
-                            rivet_look::toolbar::icon_menu_button(ui, Glyph::More, "", "More", true, |ui| message_menu(&mut Menus::popup(ui), mi, html, act));
+                            rivet_look::toolbar::icon_menu_button(ui, Glyph::More, "", "More", true, |ui| message_menu(&mut Menus::popup(ui), &keymap, mi, html, act));
                             if rivet_look::toolbar::icon_button(ui, icon_or(tex_all.as_ref(), Glyph::Back), "", "Reply to All", true, false, true, small).clicked() {
                                 *act = Some((mi, Act::ReplyAll));
                             }
@@ -2232,7 +2290,7 @@ impl MailApp {
                         });
                     }
                     let head_resp = head.response;
-                    rivet_menu::context(&head_resp, |m| message_menu(m, mi, html, &mut act));
+                    rivet_menu::context(&head_resp, |m| message_menu(m, &keymap, mi, html, &mut act));
                     // Not where its buttons are.
                     let toggled = head_resp.clicked() && head_resp.interact_pointer_pos().is_some_and(|p| p.x < actions_left);
                     if !expanded {
@@ -2341,10 +2399,10 @@ impl MailApp {
                         let w = ui.available_width() - 3.0 * (small.x + ui.spacing().item_spacing.x);
                         let hint = if to.is_empty() { "Reply".to_string() } else { format!("Reply to {to}") };
                         ui.add(egui::TextEdit::singleline(&mut self.quick).frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 5))).desired_width(w).hint_text(hint)).accessible_name("Reply");
-                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_reply.as_ref(), Glyph::Back), "", "Reply (Ctrl+R)", true, false, true, small).clicked() {
+                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_reply.as_ref(), Glyph::Back), "", &self.tip("Reply", &crate::keys::REPLY), true, false, true, small).clicked() {
                             act = Some((last, Act::Reply));
                         }
-                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_all.as_ref(), Glyph::Back), "", "Reply to All (Ctrl+Shift+R)", true, false, true, small).clicked() {
+                        if rivet_look::toolbar::icon_button(ui, icon_or(tex_all.as_ref(), Glyph::Back), "", &self.tip("Reply to All", &crate::keys::REPLY_ALL), true, false, true, small).clicked() {
                             act = Some((last, Act::ReplyAll));
                         }
                         if rivet_look::toolbar::icon_button(ui, icon_or(tex_fwd.as_ref(), Glyph::Forward), "", "Forward (Ctrl+Shift+F)", true, false, true, small).clicked() {
@@ -3103,9 +3161,9 @@ enum Act {
 
 /// A message's menu: on its … button and on a right-click of its header. An HTML message can
 /// also open in the browser, for a layout the window can't draw.
-fn message_menu(m: &mut Menus, mi: usize, html: bool, act: &mut Option<(usize, Act)>) {
-    for (label, keys, a) in [("Reply", "Ctrl+R", Act::Reply), ("Reply to All", "Ctrl+Shift+R", Act::ReplyAll), ("Forward", "Ctrl+L", Act::Forward)] {
-        if m.item(label, keys, true) {
+fn message_menu(m: &mut Menus, keys: &rivet_look::keys::Keymap, mi: usize, html: bool, act: &mut Option<(usize, Act)>) {
+    for (action, a) in [(crate::keys::REPLY, Act::Reply), (crate::keys::REPLY_ALL, Act::ReplyAll), (crate::keys::FORWARD, Act::Forward)] {
+        if m.item(action.label, &keys.shown(&action), true) {
             *act = Some((mi, a));
         }
     }
@@ -3195,6 +3253,7 @@ mod tests {
             combined: None,
             asked: String::new(),
             composer: None,
+            actions_panel: None,
             quick: String::new(),
             outgoing: Vec::new(),
             restored: false,

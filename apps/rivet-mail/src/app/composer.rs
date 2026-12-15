@@ -672,6 +672,9 @@ impl MailApp {
         let look = editor::Look::of(ui, accent);
         let danger = rivet_look::theme::status(ui.ctx()).danger;
         let warning = rivet_look::theme::status(ui.ctx()).warning;
+        let fmt_tips: Vec<String> = crate::keys::FORMATS.iter().map(|(a, _)| self.tip(a.label, a)).collect();
+        let send_keys = self.key_of(&crate::keys::SEND);
+        let hits = if self.prefs.is_none() { self.s.keys.take(&ctx, |s| s == rivet_look::keys::Scope::Text) } else { Vec::new() };
         let Some(c) = self.composer.as_mut() else { return };
         let mut send = false;
         let mut close = false;
@@ -808,7 +811,7 @@ impl MailApp {
             let body_id = egui::Id::unique(("compose-body", place as u8));
             if ui.memory(|m| m.has_focus(body_id))
                 && !c.draft.plain
-                && let Some(f) = editor::keys(ui)
+                && let Some(f) = editor::keys(&hits)
             {
                 editor::apply(ui.ctx(), body_id, &mut c.draft.body, f);
             }
@@ -937,29 +940,29 @@ impl MailApp {
                     Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(on), egui::RichText::new("Send").color(on)),
                     None => egui::Button::new(egui::RichText::new("Send").color(on)),
                 };
-                if ui.add(b.fill(accent).min_size(Vec2::new(76.0, 28.0)).corner_radius(r_button())).on_hover_text("Ctrl+Enter").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
+                if ui.add(b.fill(accent).min_size(Vec2::new(76.0, 28.0)).corner_radius(r_button())).on_hover_text(send_keys.as_str()).clicked() || hits.contains(&crate::keys::SEND.id) {
                     send = true;
                 }
                 ui.add_space(8.0);
                 let mut fmt = None;
                 if !c.draft.plain {
                     let fg = v.text_color();
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), "Bold (Ctrl+B)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
                         fmt = Some(editor::Fmt::Bold);
                     }
-                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), "Italic (Ctrl+I)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), &fmt_tips[1]) {
                         fmt = Some(editor::Fmt::Italic);
                     }
-                    if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), "Link (Ctrl+K)") {
+                    if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), &fmt_tips[2]) {
                         fmt = Some(editor::Fmt::Link);
                     }
-                    if editor::fmt_button(ui, bullets.as_ref(), egui::RichText::new("•"), "Bulleted List (Shift+Ctrl+8)") {
+                    if editor::fmt_button(ui, bullets.as_ref(), egui::RichText::new("•"), &fmt_tips[3]) {
                         fmt = Some(editor::Fmt::Bullet);
                     }
-                    if editor::fmt_button(ui, numbers.as_ref(), egui::RichText::new("1."), "Numbered List (Shift+Ctrl+7)") {
+                    if editor::fmt_button(ui, numbers.as_ref(), egui::RichText::new("1."), &fmt_tips[4]) {
                         fmt = Some(editor::Fmt::Numbered);
                     }
-                    if editor::fmt_button(ui, quote_icon.as_ref(), egui::RichText::new("❝"), "Quote (Shift+Ctrl+9)") {
+                    if editor::fmt_button(ui, quote_icon.as_ref(), egui::RichText::new("❝"), &fmt_tips[5]) {
                         fmt = Some(editor::Fmt::Quote);
                     }
                     ui.add_space(4.0);
