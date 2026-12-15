@@ -120,8 +120,8 @@ impl RivetApp {
         add(Cmd::Sidebar, "View", "Sidebar", key(&keys::SIDEBAR), Some(s.show_sidebar), true);
         add(Cmd::FolderTree, "View", "Folder Tree in the Sidebar", String::new(), Some(s.sidebar_tree), s.show_sidebar);
         add(Cmd::Peek, "View", "Peek", key(&keys::PEEK), Some(s.show_peek), true);
-        add(Cmd::Statusbar, "View", "Statusbar", key(&keys::STATUS_BAR), Some(s.show_statusbar), true);
-        add(Cmd::Menubar, "View", "Menubar", key(&keys::MENU_BAR), Some(s.show_menubar), true);
+        add(Cmd::Statusbar, "View", "Status Bar", key(&keys::STATUS_BAR), Some(s.show_statusbar), true);
+        add(Cmd::Menubar, "View", "Menu Bar", key(&keys::MENU_BAR), Some(s.show_menubar), true);
         add(Cmd::Split, "View", "Split View", key(&keys::SPLIT_VIEW), Some(self.split.is_some()), true);
         add(Cmd::OtherPane, "View", "Other Pane", key(&keys::OTHER_PANE), None, self.split.is_some());
         add(Cmd::Zen, "View", "Zen Mode", key(&keys::ZEN), Some(s.zen), true);
@@ -139,7 +139,7 @@ impl RivetApp {
         add(Cmd::SidebarRight, "Layout", "Sidebar on the Right", String::new(), Some(s.sidebar_right), s.show_sidebar);
         add(Cmd::PeekLeft, "Layout", "Peek on the Left", String::new(), Some(s.peek_left), s.show_peek);
         add(Cmd::ToolbarBottom, "Layout", "Toolbar at the Bottom", String::new(), Some(s.toolbar_bottom), true);
-        add(Cmd::StatusTop, "Layout", "Statusbar at the Top", String::new(), Some(s.statusbar_top), s.show_statusbar);
+        add(Cmd::StatusTop, "Layout", "Status Bar at the Top", String::new(), Some(s.statusbar_top), s.show_statusbar);
         add(Cmd::AppTitleBar, "Layout", "App Title Bar", String::new(), Some(!s.decorations), true);
         add(Cmd::Theme(ThemeChoice::System), "Theme", "Follow System", String::new(), None, s.theme != ThemeChoice::System);
         add(Cmd::Theme(ThemeChoice::Light), "Theme", "Light", String::new(), None, s.theme != ThemeChoice::Light);

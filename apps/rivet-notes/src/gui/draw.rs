@@ -288,7 +288,9 @@ impl NotesApp {
                 let r = if self.s.daily_notes && has_vault {
                     // With daily notes on, the plus offers both.
                     let (new_key, daily_key) = (self.s.keys.shown(&keys::NEW_NOTE), self.s.keys.shown(&keys::DAILY_NOTE));
-                    toolbar::icon_menu_button(ui, icon_or(&add_icon, Glyph::Add), "", "New note or daily note", true, |ui| {
+                    let keyed = |k: &str| if k.is_empty() { String::new() } else { format!(" ({k})") };
+                    let tip = format!("New note{} or daily note{}", keyed(&new_key), keyed(&daily_key));
+                    toolbar::icon_menu_button(ui, icon_or(&add_icon, Glyph::Add), "", &tip, true, |ui| {
                         let m = &mut rivet_menu::Menus::popup(ui);
                         if m.item("New Note", &new_key, true) {
                             self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });

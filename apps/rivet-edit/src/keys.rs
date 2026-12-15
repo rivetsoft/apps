@@ -205,7 +205,7 @@ pub const FIXED: &[Fixed] = &[
     Fixed { group: LINES, label: "Another cursor", keys: "Alt+click" },
     Fixed { group: LINES, label: "Back to one cursor", keys: "Esc" },
     Fixed { group: LINES, label: "Delete to the line's start / end", keys: "Ctrl+U / Ctrl+K" },
-    Fixed { group: CODE, label: "Go to the definition of a word clicked", keys: "Ctrl+click" },
+    Fixed { group: CODE, label: "Go to the definition of the word you click", keys: "Ctrl+click" },
     Fixed { group: GIT, label: "Commit, in the message", keys: "Ctrl+Enter" },
     Fixed { group: VIM, label: "Insert / append / new line", keys: "i a I A o O" },
     Fixed { group: VIM, label: "Back to Normal", keys: "Esc  or  Ctrl+[" },

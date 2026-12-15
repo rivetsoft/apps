@@ -5,3 +5,4 @@
 - Ctrl+0 puts the zoom back to its usual size, Ctrl+PgDn and Ctrl+PgUp go to the next and previous tab beside Ctrl+Tab, Ctrl+Shift+PgDn and Ctrl+Shift+PgUp move the tab, and Alt+1 to Alt+9 go to that tab.
 - Ctrl+? opens the Keyboard page too, beside F1, and the page now lists Ctrl+Y for Redo and Ctrl+4 for the column view.
 - Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.
+- The View menu says Menu Bar and Status Bar, as the other apps do.

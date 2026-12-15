@@ -583,7 +583,7 @@ impl RivetApp {
                 if m.item("Leave Zen Mode", &self.s.keys.shown(&keys::ZEN), true) {
                     self.toggle_zen();
                 }
-            } else if m.item("Show Menubar", &key, true) {
+            } else if m.item("Show Menu Bar", &key, true) {
                 self.s.show_menubar = true;
                 self.dirty_settings = true;
             }
