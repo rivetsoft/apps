@@ -202,7 +202,7 @@ Rivet talks to X11 or Wayland directly. It does not use GTK or Qt. A normal desk
 | `Ctrl+F` or start typing | Filter this folder |
 | `Ctrl+N` · `Ctrl+Shift+N` | New window · new folder |
 | `Ctrl+T` / `Ctrl+W` | New / close tab |
-| `Alt+Left` · `Alt+Up` or `Backspace` | Back · up a folder |
+| `Alt+Left` or `Backspace` · `Alt+Up` | Back · up a folder |
 | `Ctrl+H` | Show hidden files |
 | `Ctrl+1` `2` `3` `4` | Icon / list / compact / column view |
 | `F2` · `Delete` | Rename (Bulk Rename with several selected) · move to Trash |

@@ -49,9 +49,9 @@ pub const ZOOM_IN: Action = standard::ZOOM_IN.keys("Ctrl++, Ctrl+=").browse();
 pub const ZOOM_OUT: Action = standard::ZOOM_OUT.browse();
 pub const ZOOM_RESET: Action = standard::ZOOM_RESET.browse();
 
-pub const BACK: Action = standard::BACK.browse();
+pub const BACK: Action = standard::BACK.keys("Alt+Left, Backspace").browse();
 pub const FORWARD: Action = standard::FORWARD.browse();
-pub const UP: Action = standard::UP.keys("Alt+Up, Backspace").browse();
+pub const UP: Action = standard::UP.browse();
 pub const HOME: Action = Action::new("home", "Home", GO, "Alt+Home").browse();
 pub const LOCATION: Action = Action::new("location", "Location…", GO, "Ctrl+L");
 pub const SEARCH: Action = standard::FIND.titled("Search for Files…").group(GO);
@@ -179,9 +179,10 @@ mod tests {
     }
 
     #[test]
-    fn backspace_goes_up_a_folder_and_alt_left_goes_back() {
-        assert_eq!(press(Key::Backspace, Modifiers::NONE), vec![UP.id]);
+    fn backspace_and_alt_left_go_back_and_alt_up_goes_up() {
+        assert_eq!(press(Key::Backspace, Modifiers::NONE), vec![BACK.id]);
         assert_eq!(press(Key::ArrowLeft, Modifiers::ALT), vec![BACK.id]);
+        assert_eq!(press(Key::ArrowUp, Modifiers::ALT), vec![UP.id]);
     }
 
     #[test]

@@ -1,0 +1,1 @@
+- The Keyboard page says what Backspace does: it goes back, like Alt+Left. Alt+Up goes to the parent folder.
