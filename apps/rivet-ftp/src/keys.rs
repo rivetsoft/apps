@@ -8,7 +8,7 @@ use rivet_menu::standard;
 pub const NEW_FOLDER: Action = standard::NEW_FOLDER.titled("Create New Folder");
 pub const PREVIEW: Action = Action::new("preview", "Preview", "File", "Space").browse();
 pub const OPEN_IN_EDITOR: Action = Action::new("open_in_editor", "Open in Editor", "File", "F4").browse();
-pub const PROPERTIES: Action = standard::PROPERTIES.keys("Ctrl+I").browse();
+pub const PROPERTIES: Action = standard::PROPERTIES.keys("Ctrl+I, Alt+Enter").browse();
 pub const NEW_WINDOW: Action = standard::NEW_WINDOW.keys("Ctrl+N");
 pub const NEW_TAB: Action = standard::NEW_TAB.group("File");
 pub const NEW_CONNECTION: Action = Action::new("new_connection", "New Connection…", "File", "Ctrl+Shift+K");

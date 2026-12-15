@@ -39,7 +39,7 @@ class SharedPieces(unittest.TestCase):
     def test_every_rule_names_its_fix(self):
         for rule, _ in ca.SHARED:
             self.assertIn(rule, ca.FIX)
-        for rule in ("own-settings", "crash", "tools"):
+        for rule in ("own-settings", "crash", "tools", "keys", "keys-standard"):
             self.assertIn(rule, ca.FIX)
 
     def test_own_dialog(self):
@@ -176,6 +176,45 @@ class Structure(unittest.TestCase):
         with open(os.path.join(self.root, "apps", quiet, "Cargo.toml"), "a") as f:
             f.write('\n[package.metadata.rivet]\nkind = "gui"\ntools = true\n')
         self.assertIn("no mcp command", self.tools_findings(quiet)[0])
+
+    def keys_findings(self, name, keys_rs=None, meta=""):
+        d = os.path.join(self.root, "apps", name)
+        if keys_rs is not None:
+            with open(os.path.join(d, "src", "keys.rs"), "w") as f:
+                f.write(keys_rs)
+        with open(os.path.join(d, "Cargo.toml"), "a") as f:
+            f.write('\n[package.metadata.rivet]\nkind = "gui"\n' + meta)
+        return [(r, t) for _, _, r, t in ca.check(name).findings if r.startswith("keys")]
+
+    TESTED = "\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn every_key_does_one_thing() {\n        assert_eq!(rivet_look::keys::check(ALL), Vec::<String>::new());\n    }\n}\n"
+
+    def test_keys_are_declared_and_tested(self):
+        name = self.app("rivet-keyless", "fn main() { alloc::setup(); }")
+        self.assertEqual(self.keys_findings(name), [("keys", "no src/keys.rs")])
+        name = self.app("rivet-untested", "fn main() { alloc::setup(); }")
+        self.assertEqual(self.keys_findings(name, "pub const ALL: &[Action] = &[];\n"), [("keys", "no test runs keys::check(ALL)")])
+        name = self.app("rivet-keyed", "fn main() { alloc::setup(); }")
+        self.assertEqual(self.keys_findings(name, "pub const ALL: &[Action] = &[];\n" + self.TESTED), [])
+
+    def test_standard_keys_stay_unless_excepted(self):
+        moved = 'pub const NEW_WINDOW: Action = standard::NEW_WINDOW.keys("Ctrl+N");\n' + self.TESTED
+        name = self.app("rivet-moved", "fn main() { alloc::setup(); }")
+        found = self.keys_findings(name, moved)
+        self.assertEqual([r for r, _ in found], ["keys-standard"])
+        self.assertIn("new_window", found[0][1])
+        name = self.app("rivet-excepted", "fn main() { alloc::setup(); }")
+        self.assertEqual(self.keys_findings(name, moved, 'keys-exceptions = ["new_window"]\n'), [])
+        added = 'pub const ZOOM_IN: Action = standard::ZOOM_IN.keys("+, Ctrl++, Ctrl+=").browse();\npub const PREFERENCES: Action = standard::PREFERENCES.keys("Ctrl+, Ctrl+P");\n' + self.TESTED
+        name = self.app("rivet-added", "fn main() { alloc::setup(); }")
+        self.assertEqual(self.keys_findings(name, added), [])
+        dropped = 'pub const SIDEBAR: Action = standard::SIDEBAR.keys("");\n' + self.TESTED
+        name = self.app("rivet-dropped", "fn main() { alloc::setup(); }")
+        self.assertEqual([r for r, _ in self.keys_findings(name, dropped)], ["keys-standard"])
+
+    def test_key_lists_read_as_rivet_look_reads_them(self):
+        self.assertEqual(ca.key_set("Ctrl+, Ctrl+P"), {"ctrl+,", "ctrl+p"})
+        self.assertEqual(ca.key_set("+, =, Ctrl++"), {"+", "=", "ctrl++"})
+        self.assertEqual(ca.key_set(""), set())
 
     def run_main(self, *args):
         saved = sys.argv

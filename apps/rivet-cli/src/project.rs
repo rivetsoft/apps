@@ -39,6 +39,9 @@ pub struct Meta {
     /// What it needs from the system to build or run, as `rivet doctor` names them.
     #[serde(default)]
     pub system_deps: Vec<String>,
+    /// Standard actions it puts on keys of its own, which `rivet check` allows (docs/keyboard.md).
+    #[serde(default)]
+    pub keys_exceptions: Vec<String>,
     /// The workspace command that makes its README pictures again, when one does.
     pub screenshots: Option<String>,
     pub release: Release,
@@ -374,6 +377,14 @@ impl Project {
         for d in &m.system_deps {
             if crate::doctor::dep(d).is_none() {
                 say(format!("system-deps: rivet doctor doesn't know \"{d}\" (one of: {})", crate::doctor::dep_names().join(", ")));
+            }
+        }
+        if !m.keys_exceptions.is_empty() {
+            let keys = std::fs::read_to_string(self.dir.join("src/keys.rs")).unwrap_or_default();
+            for id in &m.keys_exceptions {
+                if !keys.contains(&format!("\"{id}\"")) && !keys.contains(&format!("standard::{}", id.to_uppercase())) {
+                    say(format!("keys-exceptions: \"{id}\" isn't an action in src/keys.rs (docs/keyboard.md)"));
+                }
             }
         }
         for b in &r.bundle {

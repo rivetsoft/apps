@@ -18,6 +18,7 @@ and names the crate behind each part of an app's window.
 - [The rivet command](cli.md): `rivet new`, `dev`, `check`, `shot`, `bundle` and `release`
 - [Making a new app](new-app.md): `rivet new`, `rivet check` and the rivet-app skill
 - [Components](components.md): every shared part, drawn, with the call that draws it
+- [Keyboard shortcuts](keyboard.md): the standard keymap, each app's exceptions, and how an app declares its keys
 - [Icons](icons.md): every icon by name, with the call that draws it
 
 ## Rivet Shell (alpha)

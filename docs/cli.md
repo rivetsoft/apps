@@ -72,6 +72,7 @@ tools = true                      # serves tools to AI assistants, PROGRAM mcp (
 aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
 system-deps = ["xkbcommon"]       # what rivet doctor checks for it
+keys-exceptions = ["new_window"]  # standard actions on keys of its own (docs/keyboard.md)
 screenshots = "notes-screenshots" # the command that makes all its pictures, if one does
 
 [package.metadata.rivet.copy]     # its public words, written everywhere by rivet copy sync (docs/copy.md)

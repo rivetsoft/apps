@@ -132,10 +132,11 @@ fn bad_metadata_is_found() {
     p.meta.program = "notes".into();
     p.meta.release.tag = "notes".into();
     p.meta.system_deps.push("libfoo".into());
+    p.meta.keys_exceptions.push("no_such_action".into());
     p.meta.kind = AppKind::Cli;
     p.meta.scene.push(crate::project::Scene { out: "docs/screenshots/x.png".into(), env: Default::default(), args: vec![], styles: Some(crate::project::Styles::All("all".into())) });
     let found = p.problems().join("\n");
-    for want in ["program \"notes\"", "release tag", "libfoo", "kind = \"cli\" but it uses eframe", "no launcher entry", "{style}"] {
+    for want in ["program \"notes\"", "release tag", "libfoo", "kind = \"cli\" but it uses eframe", "no launcher entry", "{style}", "no_such_action"] {
         assert!(found.contains(want), "{want} in:\n{found}");
     }
 }

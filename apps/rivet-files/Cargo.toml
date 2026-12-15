@@ -45,6 +45,7 @@ tools = true
 aliases = ["rivet-files"]
 system-deps = ["xkbcommon"]
 screenshots = "screenshots"
+keys-exceptions = ["new_window"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
