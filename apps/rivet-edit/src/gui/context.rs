@@ -2,15 +2,17 @@
 //! commands, then cut / copy / paste, selecting matches, comments, find and search.
 //!
 //! Right-clicking outside the selection moves the cursor there first (so Go to Definition is
-//! about the word clicked). The editing items are sent as the keys they stand for at the start
-//! of the next frame, so they go through exactly the same paths as typing them (multiple
-//! cursors and Vim keys included).
+//! about the word clicked). The editing items are asked for as their actions at the start of the
+//! next frame, so they go through exactly the same paths as their keys (multiple cursors
+//! included); Select All is sent as Ctrl+A, for the text box.
 
 use eframe::egui::{self, Key, Modifiers};
+use rivet_look::keys::Action;
 
 use super::navigate::NavCmd;
 use super::*;
 use crate::find::Query;
+use crate::keys;
 
 /// What was chosen in the menu.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,10 +21,9 @@ enum Act {
     Cut,
     Copy,
     Paste,
-    Keys(Modifiers, Key),
-    Find,
+    SelectAll,
+    Run(&'static str),
     SearchFolder(String),
-    Commands,
 }
 
 impl EditApp {
@@ -44,34 +45,28 @@ impl EditApp {
         let lsp = self.lsp_status.as_ref().is_some_and(|(_, _, trouble)| !trouble);
         let vim_normal = self.s.vim_keys && self.vim.mode != crate::vim::Mode::Insert;
         let on_word = word.is_some();
+        let map = &self.s.keys;
+        let run = |m: &mut rivet_menu::Menus, a: &Action, on: bool, act: &mut Option<Act>| {
+            if m.action(map, a, on) {
+                *act = Some(Act::Run(a.id));
+            }
+        };
         rivet_menu::context(resp, |m| {
-            if m.item("Go to Definition", "F12", on_word) {
-                act = Some(Act::Nav(NavCmd::Definition));
-            }
-            if m.item("Find References", "Shift+F12", on_word) {
-                act = Some(Act::Nav(NavCmd::References));
-            }
+            run(m, &keys::GO_TO_DEFINITION, on_word, &mut act);
+            run(m, &keys::FIND_REFERENCES, on_word, &mut act);
             if lsp && m.item("Show What It Is", if self.s.vim_keys { "K" } else { "" }, on_word) {
                 act = Some(Act::Nav(NavCmd::Hover));
             }
-            if lsp && m.item("Rename Symbol…", "F2", on_word) {
-                act = Some(Act::Nav(NavCmd::Rename));
-            }
-            if lsp && m.item("Quick Fix…", "Ctrl+.", true) {
-                act = Some(Act::Nav(NavCmd::Actions));
-            }
-            if lsp && m.item("Format Document", "Shift+Alt+F", true) {
-                act = Some(Act::Nav(NavCmd::Format));
+            if lsp {
+                run(m, &keys::RENAME_SYMBOL, on_word, &mut act);
+                run(m, &keys::QUICK_FIX, true, &mut act);
+                run(m, &keys::FORMAT_DOCUMENT, true, &mut act);
             }
             let can_back = self.nav_can(true);
             let can_fwd = self.nav_can(false);
             if can_back || can_fwd {
-                if m.item("Back", "Alt+Left", can_back) {
-                    act = Some(Act::Nav(NavCmd::Back));
-                }
-                if m.item("Forward", "Alt+Right", can_fwd) {
-                    act = Some(Act::Nav(NavCmd::Forward));
-                }
+                run(m, &keys::BACK, can_back, &mut act);
+                run(m, &keys::FORWARD, can_fwd, &mut act);
             }
             m.separator();
             if m.item("Cut", "Ctrl+X", has_sel) {
@@ -85,33 +80,25 @@ impl EditApp {
             }
             m.separator();
             if m.item("Select All", "Ctrl+A", true) {
-                act = Some(Act::Keys(Modifiers::COMMAND, Key::A));
+                act = Some(Act::SelectAll);
             }
             // Ctrl+D is Vim's half page in Normal mode; the rest work in either.
-            if !vim_normal && m.item("Add Next Match", "Ctrl+D", on_word || has_sel) {
-                act = Some(Act::Keys(Modifiers::COMMAND, Key::D));
+            if !vim_normal {
+                run(m, &keys::ADD_NEXT_MATCH, on_word || has_sel, &mut act);
             }
-            if m.item("Select Every Match", "Shift+Ctrl+L", on_word || has_sel) {
-                act = Some(Act::Keys(Modifiers::COMMAND | Modifiers::SHIFT, Key::L));
-            }
-            if m.item("Comment Out", "Ctrl+/", true) {
-                act = Some(Act::Keys(Modifiers::COMMAND, Key::Slash));
-            }
+            run(m, &keys::EVERY_MATCH, on_word || has_sel, &mut act);
+            run(m, &keys::COMMENT, true, &mut act);
             m.separator();
-            if m.item("Find", "Ctrl+F", true) {
-                act = Some(Act::Find);
-            }
+            run(m, &keys::FIND_IN_FILE, true, &mut act);
             let label = match &word {
                 Some(w) => format!("Search the Folder for “{}”", w.chars().take(24).collect::<String>()),
                 None => "Search the Folder".to_string(),
             };
-            if m.item(&label, "Shift+Ctrl+F", self.root.is_some()) {
+            if m.item(&label, &map.shown(&keys::SEARCH_FOLDER), self.root.is_some()) {
                 act = Some(Act::SearchFolder(word.clone().unwrap_or_default()));
             }
             m.separator();
-            if m.item("Commands…", "Shift+Ctrl+P", true) {
-                act = Some(Act::Commands);
-            }
+            run(m, &keys::QUICK_ACTIONS, true, &mut act);
         });
         let Some(act) = act else { return };
         let ctx = resp.ctx.clone();
@@ -124,15 +111,15 @@ impl EditApp {
                 Some(t) if !t.is_empty() => self.inject.push(egui::Event::Paste(t)),
                 _ => self.note = Some(("Nothing to paste".into(), false)),
             },
-            Act::Keys(modifiers, key) => self.inject.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }),
-            Act::Find => self.find_pending = Some(false),
+            Act::SelectAll => self.inject.push(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND }),
+            Act::Run("find") => self.find_pending = Some(false),
+            Act::Run(id) => self.act(&ctx, id),
             Act::SearchFolder(w) => {
                 if !w.is_empty() {
                     self.search.q = Query { text: w, case: true, word: true, regex: false };
                 }
                 self.open_search();
             }
-            Act::Commands => self.open_quick(quick::QuickKind::Commands),
         }
         ctx.request_repaint();
     }

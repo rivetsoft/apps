@@ -237,6 +237,7 @@ impl MailApp {
         let bullets = self.icons.symbolic(&ctx, "format-list-bulleted-symbolic", 32);
         let numbers = self.icons.symbolic(&ctx, "format-list-numbered-symbolic", 32);
         let picture_icon = self.icons.symbolic(&ctx, "insert-image-symbolic", 32);
+        let fmt_tips: Vec<String> = crate::keys::FORMATS.iter().map(|(a, _)| self.tip(a.label, a)).collect();
         // The address being edited: the account's own, until another of its addresses is picked.
         let pick = sig.as_ref().map(|e| e.email.clone()).filter(|e| addresses.iter().any(|x| x.email.eq_ignore_ascii_case(e))).unwrap_or_else(|| a.email.clone());
         // Checks: RIVET_MAIL_SIG=html opens the HTML view, alias picks the account's alias.
@@ -315,19 +316,19 @@ impl MailApp {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let fg = v.text_color();
                 ui.add_enabled_ui(!html_open, |ui| {
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), "Bold (Ctrl+B)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
                         fmt = Some(editor::Fmt::Bold);
                     }
-                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), "Italic (Ctrl+I)") {
+                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), &fmt_tips[1]) {
                         fmt = Some(editor::Fmt::Italic);
                     }
-                    if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), "Link (Ctrl+K)") {
+                    if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), &fmt_tips[2]) {
                         fmt = Some(editor::Fmt::Link);
                     }
-                    if editor::fmt_button(ui, bullets.as_ref(), egui::RichText::new("•"), "Bulleted List (Shift+Ctrl+8)") {
+                    if editor::fmt_button(ui, bullets.as_ref(), egui::RichText::new("•"), &fmt_tips[3]) {
                         fmt = Some(editor::Fmt::Bullet);
                     }
-                    if editor::fmt_button(ui, numbers.as_ref(), egui::RichText::new("1."), "Numbered List (Shift+Ctrl+7)") {
+                    if editor::fmt_button(ui, numbers.as_ref(), egui::RichText::new("1."), &fmt_tips[4]) {
                         fmt = Some(editor::Fmt::Numbered);
                     }
                     ui.add_space(4.0);
@@ -378,7 +379,7 @@ impl MailApp {
                     }
                 }
                 if ui.memory(|m| m.has_focus(body_id))
-                    && let Some(f) = editor::keys(ui)
+                    && let Some(f) = editor::keys(&self.s.keys.take(ui.ctx(), |s| s == rivet_look::keys::Scope::Text))
                 {
                     editor::apply(ui.ctx(), body_id, &mut ed.own.text, f);
                     changed = true;

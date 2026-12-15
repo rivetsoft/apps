@@ -52,6 +52,8 @@ pub struct Settings {
     pub code_scheme: String,
     /// Folders and files opened before, newest first.
     pub recent: Vec<PathBuf>,
+    /// Each action's keys, with the person's changes (`keys.ID=` lines).
+    pub keys: rivet_look::keys::Keymap,
 }
 
 impl Default for Settings {
@@ -133,6 +135,7 @@ impl Settings {
             line_numbers: f.flag("line_numbers", true),
             code_scheme: f.text_or("code_scheme", ""),
             recent: f.get("recent").unwrap_or("").split(SEP).filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
+            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, f),
         }
     }
 
@@ -162,6 +165,7 @@ impl Settings {
         f.set("line_numbers", self.line_numbers);
         f.set("code_scheme", &self.code_scheme);
         f.set("recent", self.recent.iter().map(|p| p.to_string_lossy().replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string()));
+        self.keys.store(&mut f);
         if let Err(e) = f.save(PROGRAM) {
             eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }
@@ -189,6 +193,17 @@ mod tests {
         assert_eq!(s.tab_width, 2);
         assert_eq!(s.recent, vec![PathBuf::from("/a"), PathBuf::from("/b c")]);
         assert_eq!(s.code_scheme, "Nord");
+    }
+
+    #[test]
+    fn changed_keys_are_read_and_written() {
+        let f = rivet_xdg::settings::Settings::parse("keys.save_all=Ctrl+Shift+S\n");
+        let mut s = Settings::from_file(&f);
+        assert_eq!(s.keys.text(&crate::keys::SAVE_ALL), "Ctrl+Shift+S");
+        s.keys.set(&crate::keys::SAVE_AS, Vec::new());
+        let mut out = rivet_xdg::settings::Settings::default();
+        s.keys.store(&mut out);
+        assert_eq!(out.get("keys.save_as"), Some(""));
     }
 
     #[test]

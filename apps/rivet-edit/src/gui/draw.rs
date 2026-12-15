@@ -112,22 +112,23 @@ impl EditApp {
     /// app menu (rivet-menu).
     pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_tab = !self.tabs.is_empty();
+        let map = self.s.keys.clone();
+        let mut asked: Vec<&'static str> = Vec::new();
+        let mut run = |m: &mut rivet_menu::Menus, a: &rivet_look::keys::Action, on: bool, state: Option<bool>| {
+            let picked = match state {
+                Some(state) => m.action_check(&map, a, state),
+                None => m.action(&map, a, on),
+            };
+            if picked {
+                asked.push(a.id);
+            }
+        };
         m.menu("File", |m| {
-            if m.item("New File", "Ctrl+N", true) {
-                self.new_tab();
-            }
-            if m.item("New Window", "Shift+Ctrl+N", self.shot.is_none()) {
-                self.new_window(None);
-            }
-            if m.item("Open Folder…", "Ctrl+O", true) {
-                self.ask_open(false, false);
-            }
-            if m.item("Open in New Window…", "", true) {
-                self.ask_open(false, true);
-            }
-            if m.item("Open File…", "", true) {
-                self.ask_open(true, false);
-            }
+            run(m, &keys::NEW_FILE, true, None);
+            run(m, &keys::NEW_WINDOW, self.shot.is_none(), None);
+            run(m, &keys::OPEN_FOLDER, true, None);
+            run(m, &keys::OPEN_IN_NEW_WINDOW, true, None);
+            run(m, &keys::OPEN_FILE, true, None);
             m.menu("Open Recent", |m| {
                 if self.s.recent.is_empty() {
                     m.note("Nothing yet");
@@ -145,138 +146,80 @@ impl EditApp {
                 }
             });
             m.separator();
-            if m.item("Save", "Ctrl+S", has_tab) {
-                self.save(self.active);
-            }
-            if m.item("Save As…", "", has_tab) {
-                self.save_as(self.active);
-            }
-            if m.item("Save All", "Shift+Ctrl+S", has_tab) {
-                self.save_all();
-            }
+            run(m, &keys::SAVE, has_tab, None);
+            run(m, &keys::SAVE_AS, has_tab, None);
+            run(m, &keys::SAVE_ALL, has_tab, None);
             m.separator();
-            if m.item("Close Tab", "Ctrl+W", has_tab) {
-                self.close_tab(self.active, false);
-            }
-            if m.item("Quit", "Ctrl+Q", true) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
+            run(m, &keys::CLOSE_TAB, has_tab, None);
+            run(m, &keys::REOPEN_TAB, !self.closed.is_empty(), None);
+            run(m, &keys::QUIT, true, None);
         });
         m.menu("Edit", |m| {
-            if m.item("Undo", "Ctrl+Z", has_tab) {
-                self.undo_asked = Some(false);
-            }
-            if m.item("Redo", "Shift+Ctrl+Z", has_tab) {
-                self.undo_asked = Some(true);
-            }
+            run(m, &keys::UNDO, has_tab, None);
+            run(m, &keys::REDO, has_tab, None);
             m.separator();
             let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
-            if m.item("Expand Selection", "Shift+Alt+Right", tree) {
-                self.tree_asked = Some(folds::TreeCmd::Expand);
-            }
-            if m.item("Shrink Selection", "Shift+Alt+Left", tree) {
-                self.tree_asked = Some(folds::TreeCmd::Shrink);
-            }
+            run(m, &keys::EXPAND_SELECTION, tree, None);
+            run(m, &keys::SHRINK_SELECTION, tree, None);
             m.separator();
-            if m.item("Go to Line…", "Ctrl+G", has_tab) {
-                self.open_quick(quick::QuickKind::Line);
-            }
+            run(m, &keys::FIND_IN_FILE, has_tab, None);
+            run(m, &keys::REPLACE, has_tab, None);
+            run(m, &keys::SEARCH_FOLDER, self.root.is_some(), None);
             m.separator();
-            if m.item("Preferences", "Ctrl+,", true) {
-                self.prefs_open = true;
-            }
+            run(m, &keys::PREFERENCES, true, None);
         });
         m.menu("View", |m| {
-            let mut changed = false;
-            for (on, label, keys) in [(&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.word_wrap, "Word Wrap", "Alt+Z"), (&mut self.s.line_numbers, "Line Numbers", ""), (&mut self.s.show_statusbar, "Status Bar", "")] {
-                if m.check(label, keys, *on) {
-                    *on = !*on;
-                    changed = true;
-                }
+            for (on, a) in [(self.s.show_sidebar, &keys::SIDEBAR), (self.s.word_wrap, &keys::WORD_WRAP), (self.s.line_numbers, &keys::LINE_NUMBERS), (self.s.show_statusbar, &keys::STATUS_BAR)] {
+                run(m, a, true, Some(on));
             }
             // The menu bar can't be turned back on from the panel, so only the window's own has it.
-            if !m.recording() && m.check("Menu Bar", "Ctrl+M", self.s.show_menubar) {
-                self.s.show_menubar = !self.s.show_menubar;
-                changed = true;
-            }
-            if changed {
-                self.s.save();
+            if !m.recording() {
+                run(m, &keys::MENU_BAR, true, Some(self.s.show_menubar));
             }
             m.separator();
-            if m.item("Bigger Code", "Ctrl+=", true) {
-                self.s.code_size = (self.s.code_size + 1.0).min(32.0);
-                self.s.save();
-            }
-            if m.item("Smaller Code", "Ctrl+-", true) {
-                self.s.code_size = (self.s.code_size - 1.0).max(8.0);
-                self.s.save();
-            }
+            run(m, &keys::BIGGER_CODE, true, None);
+            run(m, &keys::SMALLER_CODE, true, None);
+            run(m, &keys::USUAL_CODE_SIZE, true, None);
             m.separator();
             let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
-            for (label, keys, cmd) in [("Fold", "Shift+Ctrl+[", folds::TreeCmd::Fold), ("Unfold", "Shift+Ctrl+]", folds::TreeCmd::Unfold), ("Fold All", "", folds::TreeCmd::FoldAll), ("Unfold All", "", folds::TreeCmd::UnfoldAll)] {
-                if m.item(label, keys, tree) {
-                    self.tree_asked = Some(cmd);
-                }
+            for a in [&keys::FOLD, &keys::UNFOLD, &keys::FOLD_ALL, &keys::UNFOLD_ALL] {
+                run(m, a, tree, None);
             }
         });
         m.menu("Go", |m| {
-            if m.item("Go to File…", "Ctrl+P", self.root.is_some() || has_tab) {
-                self.open_quick(quick::QuickKind::Files);
-            }
-            if m.item("Commands…", "Shift+Ctrl+P", true) {
-                self.open_quick(quick::QuickKind::Commands);
-            }
-            if m.item("Next Tab", "Ctrl+Tab", self.tabs.len() > 1) {
-                self.active = (self.active + 1) % self.tabs.len();
-            }
+            run(m, &keys::GO_TO_FILE, self.root.is_some() || has_tab, None);
+            run(m, &keys::GO_TO_LINE, has_tab, None);
+            run(m, &keys::QUICK_ACTIONS, true, None);
+            m.separator();
+            run(m, &keys::NEXT_TAB, self.tabs.len() > 1, None);
+            run(m, &keys::PREVIOUS_TAB, self.tabs.len() > 1, None);
         });
         m.menu("Git", |m| {
             let repo = self.git.repo.is_some();
             let busy = self.git.running.is_some();
             let up = self.git.status.as_ref().is_some_and(|s| s.branch.upstream.is_some());
-            if m.item("Show Git", "Shift+Ctrl+G", self.root.is_some()) {
-                self.show_git();
-            }
+            run(m, &keys::SHOW_GIT, self.root.is_some(), None);
             m.separator();
-            if m.item("Commit", "", repo && !busy) {
-                self.commit();
-            }
-            if m.item("Stage This File", "", repo && !busy && has_tab) {
-                self.stage_open(true);
-            }
-            if m.item("Unstage This File", "", repo && !busy && has_tab) {
-                self.stage_open(false);
-            }
+            run(m, &keys::COMMIT, repo && !busy, None);
+            run(m, &keys::STAGE_FILE, repo && !busy && has_tab, None);
+            run(m, &keys::UNSTAGE_FILE, repo && !busy && has_tab, None);
             m.separator();
-            if m.item("Next Change", "Alt+F5", has_tab) {
-                self.step_change(false);
-            }
-            if m.item("Previous Change", "Shift+Alt+F5", has_tab) {
-                self.step_change(true);
-            }
-            if m.item("Show Change", "", has_tab) {
-                self.show_change();
-            }
+            run(m, &keys::NEXT_CHANGE, has_tab, None);
+            run(m, &keys::PREVIOUS_CHANGE, has_tab, None);
+            run(m, &keys::SHOW_CHANGE, has_tab, None);
             m.separator();
-            if m.item("Switch Branch…", "", repo && !busy) {
-                self.open_branches();
-            }
-            if m.item("Fetch", "", repo && !busy) {
-                self.git.run(crate::vcs::Op::Fetch);
-            }
-            if m.item("Pull", "", repo && !busy && up) {
-                self.git.run(crate::vcs::Op::Pull);
-            }
-            if m.item(if up || !repo { "Push" } else { "Publish Branch" }, "", repo && !busy) {
-                self.git.run(crate::vcs::Op::Push);
-            }
+            run(m, &keys::SWITCH_BRANCH, repo && !busy, None);
+            run(m, &keys::FETCH, repo && !busy, None);
+            run(m, &keys::PULL, repo && !busy && up, None);
+            run(m, &if up || !repo { keys::PUSH } else { keys::PUSH.titled("Publish Branch") }, repo && !busy, None);
         });
         m.menu("Help", |m| {
-            if m.item("About Rivet Edit", "", true) {
-                self.prefs_open = true;
-                self.prefs_page = super::prefs::Page::About;
-            }
+            run(m, &keys::KEYBOARD_SHORTCUTS, true, None);
+            run(m, &keys::ABOUT, true, None);
         });
+        for id in asked {
+            self.act(ctx, id);
+        }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -295,7 +238,7 @@ impl EditApp {
                     Some(t) => t.into(),
                     None => Glyph::Sidebar.into(),
                 };
-                if toolbar::icon_button(ui, side, "", "Sidebar (F9)", self.root.is_some(), false, true, toolbar::BUTTON).clicked() {
+                if toolbar::icon_button(ui, side, "", &self.tip("Sidebar", &keys::SIDEBAR), self.root.is_some(), false, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
@@ -328,9 +271,10 @@ impl EditApp {
             Some(w) => format!("Go to a file in {w}…"),
             None => "Go to a file…".into(),
         };
-        resp.clone().role(Role::Button, label.as_str()).described("Ctrl+P");
+        let go_keys = self.s.keys.shown(&keys::GO_TO_FILE);
+        resp.clone().role(Role::Button, label.as_str()).described(&go_keys);
         ui.painter().text(Pos2::new(rect.left() + 34.0, rect.center().y), Align2::LEFT_CENTER, label, fonts::ui_font(13.5), v.weak_text_color());
-        ui.painter().text(Pos2::new(rect.right() - 12.0, rect.center().y), Align2::RIGHT_CENTER, "Ctrl+P", fonts::ui_font(12.0), v.weak_text_color().gamma_multiply(0.8));
+        ui.painter().text(Pos2::new(rect.right() - 12.0, rect.center().y), Align2::RIGHT_CENTER, go_keys, fonts::ui_font(12.0), v.weak_text_color().gamma_multiply(0.8));
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.open_quick(quick::QuickKind::Files);
         }
@@ -348,7 +292,8 @@ impl EditApp {
             let changes = self.git.status.as_ref().map(|s| s.entries.len()).unwrap_or(0);
             let px = (glyphs::SIZE * ctx.pixels_per_point()).round() as u32;
             let git = if changes > 0 { format!("Git, {changes} changed") } else { "Git".to_string() };
-            for (side, icon, name, keys) in [(editing::Side::Files, Icon::Folder, "Files", ""), (editing::Side::Search, Icon::Search, "Search", "Shift+Ctrl+F"), (editing::Side::Git, Icon::Branch, git.as_str(), "Shift+Ctrl+G")] {
+            let (search_keys, git_keys) = (self.s.keys.shown(&keys::SEARCH_FOLDER), self.s.keys.shown(&keys::SHOW_GIT));
+            for (side, icon, name, keys) in [(editing::Side::Files, Icon::Folder, "Files", ""), (editing::Side::Search, Icon::Search, "Search", search_keys.as_str()), (editing::Side::Git, Icon::Branch, git.as_str(), git_keys.as_str())] {
                 let on = self.side == side;
                 let tex = rivet_look::icon::texture(&ctx, icon, px);
                 let tip = if keys.is_empty() { name.to_string() } else { format!("{name} ({keys})") };
@@ -404,6 +349,7 @@ impl EditApp {
             }
         }
         let mut pick = None;
+        let search_keys = self.s.keys.shown(&keys::SEARCH_FOLDER);
         egui::ScrollArea::vertical().id_salt("edit-tree").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let marks = Marks { files: &self.git.marks, dirs: &self.git.marked_dirs };
@@ -414,7 +360,7 @@ impl EditApp {
             let below = below.role(Role::GenericContainer, "Space below the files");
             rivet_menu::context(&below, |m| {
                 let mut act = None;
-                treemenu::tree_menu(m, "", true, &mut act);
+                treemenu::tree_menu(m, "", true, &search_keys, &mut act);
                 if let Some(a) = act {
                     pick = Some(Pick::Menu(a));
                 }
@@ -501,12 +447,11 @@ impl EditApp {
         }
         let Some(id) = self.tabs.get(self.active).map(|t| egui::Id::unique(("edit-body", t.path.clone()))) else { return };
         // The suggestion list's keys come first (Enter, Tab, arrows), then the editor's.
-        let ctrl_space = if quick_open {
+        if quick_open {
             self.complete = None;
-            false
         } else {
-            self.complete_keys(&ctx, id)
-        };
+            self.complete_keys(&ctx, id);
+        }
         // A snippet's Tab stops, before Tab indents.
         if !quick_open {
             self.snippet_keys(&ctx, id);
@@ -520,10 +465,34 @@ impl EditApp {
         let vim_block = self.s.vim_keys && self.vim.mode != crate::vim::Mode::Insert && ctx.memory(|m| m.has_focus(id));
         // What was typed this frame (to open or narrow the suggestions).
         let typed: Option<char> = if quick_open { None } else { ctx.input(|i| i.events.iter().rev().find_map(|e| if let egui::Event::Text(t) = e { t.chars().last() } else { None })) };
-        // Undo and redo (Vim's u and Ctrl+R come here as Ctrl+Z too), before the text box's own.
-        self.undo_keys(&ctx, id, !quick_open);
+        // The editor's commands: from their keys (after Vim's, which come first in Normal mode),
+        // the menus and the right-click menu.
+        let mut asked = std::mem::take(&mut self.text_asked);
+        if !quick_open && ctx.memory(|m| m.has_focus(id)) {
+            asked.extend(self.s.keys.take(&ctx, |s| s == rivet_look::keys::Scope::Text));
+        }
+        let mut ctrl_space = false;
+        asked.retain(|a| match *a {
+            "undo" | "redo" => {
+                self.undo_asked.push(*a == "redo");
+                false
+            }
+            "suggestions" => {
+                ctrl_space = true;
+                false
+            }
+            a => match folds::TreeCmd::of(a) {
+                Some(c) => {
+                    self.tree_asked = Some(c);
+                    false
+                }
+                None => true,
+            },
+        });
+        // Undo and redo, before the text box's own.
+        self.undo_keys(&ctx, id);
         if !quick_open {
-            self.editor_keys(&ctx, id);
+            self.editor_keys(&ctx, id, &asked);
         }
         let diags = self.diag_ranges();
         let mut caret: Option<(usize, Rect)> = None;
@@ -894,15 +863,17 @@ impl EditApp {
             Commands,
             Prefs,
         }
-        let mut start: Vec<(Option<egui::TextureHandle>, &str, &str, Go)> = Vec::new();
+        let map = self.s.keys.clone();
+        let k = |a: &rivet_look::keys::Action| map.shown(a);
+        let mut start: Vec<(Option<egui::TextureHandle>, &str, String, Go)> = Vec::new();
         if self.root.is_some() {
-            start.push((named(self, &["edit-find-symbolic"]), "Go to a file", "Ctrl+P", Go::Files));
+            start.push((named(self, &["edit-find-symbolic"]), "Go to a file", k(&keys::GO_TO_FILE), Go::Files));
         }
-        start.push((named(self, &["folder-symbolic"]), if self.root.is_some() { "Open another folder" } else { "Open a folder" }, "Ctrl+O", Go::Folder));
-        start.push((named(self, &["document-edit-symbolic"]), "Open a file", "", Go::File));
-        start.push((named(self, &["document-new-symbolic"]), "New file", "Ctrl+N", Go::New));
-        start.push((named(self, &["utilities-terminal-symbolic"]), "Run a command", "Shift+Ctrl+P", Go::Commands));
-        start.push((named(self, &["preferences-system-symbolic"]), "Preferences", "Ctrl+,", Go::Prefs));
+        start.push((named(self, &["folder-symbolic"]), if self.root.is_some() { "Open another folder" } else { "Open a folder" }, k(&keys::OPEN_FOLDER), Go::Folder));
+        start.push((named(self, &["document-edit-symbolic"]), "Open a file", k(&keys::OPEN_FILE), Go::File));
+        start.push((named(self, &["document-new-symbolic"]), "New file", k(&keys::NEW_FILE), Go::New));
+        start.push((named(self, &["utilities-terminal-symbolic"]), "Run a command", k(&keys::QUICK_ACTIONS), Go::Commands));
+        start.push((named(self, &["preferences-system-symbolic"]), "Preferences", k(&keys::PREFERENCES), Go::Prefs));
         let home = rivet_xdg::places::home();
         let recent: Vec<(PathBuf, String, String, bool)> = self
             .s
@@ -1318,7 +1289,7 @@ fn tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String], files
         }
         rivet_menu::context(&resp, |m| {
             let mut act = None;
-            treemenu::tree_menu(m, sub, true, &mut act);
+            treemenu::tree_menu(m, sub, true, "", &mut act);
             if let Some(a) = act {
                 *pick = Some(Pick::Menu(a));
             }
@@ -1363,7 +1334,7 @@ fn tree(ui: &mut egui::Ui, folder: &str, depth: usize, folders: &[String], files
         let resp = resp.described(tip.clone()).on_hover_text(tip);
         rivet_menu::context(&resp, |m| {
             let mut act = None;
-            treemenu::tree_menu(m, f, false, &mut act);
+            treemenu::tree_menu(m, f, false, "", &mut act);
             if let Some(a) = act {
                 *pick = Some(Pick::Menu(a));
             }

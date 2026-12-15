@@ -2,6 +2,7 @@
 //! conversations, kept on this computer to open at once and read offline.
 
 mod app;
+mod keys;
 mod mcp;
 mod sample;
 mod settings;

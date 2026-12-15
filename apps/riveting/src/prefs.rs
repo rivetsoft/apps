@@ -85,24 +85,6 @@ impl Page {
     }
 }
 
-/// The Keyboard page: what each key does, and the key.
-pub(crate) const KEYS: [(&str, &str); 14] = [
-    ("Add a Rivet", "Ctrl+N"),
-    ("New room", "Ctrl+Shift+N"),
-    ("Chat", "Ctrl+1"),
-    ("Board", "Ctrl+2"),
-    ("Memories", "Ctrl+3"),
-    ("Files", "Ctrl+4"),
-    ("Routines", "Ctrl+5"),
-    ("Previous or next conversation", "Alt+Up, Alt+Down"),
-    ("Search", "Ctrl+F"),
-    ("Step through your messages", "Ctrl+Up, Ctrl+Down"),
-    ("Stop the answer", "Esc"),
-    ("Show or hide the menu bar", "Ctrl+M"),
-    ("Open the menus on the panel", "F10"),
-    ("Preferences", "Ctrl+,"),
-];
-
 /// The window while it's open, and the Rivet `id` the Memory page is for.
 pub struct Prefs {
     page: Page,
@@ -442,7 +424,11 @@ impl App {
                 }
                 Page::Cloud => self.cloud_page(ui),
                 Page::Integrations => self.integrations_page(ui),
-                Page::Keyboard => section(ui, "Keys", &mut |ui| prefs::keys(ui, "riveting-keys", &KEYS)),
+                Page::Keyboard => {
+                    if rivet_look::keys::page(ui, "riveting-keys", &mut self.settings.keys, crate::keys::FIXED) {
+                        self.save();
+                    }
+                }
                 Page::About => {
                     prefs::about(ui, about_icon.as_ref(), "Riveting", &format!("{}, early alpha", env!("CARGO_PKG_VERSION")), "The room your Rivets share, and the tasks they are doing.");
                     ui.vertical_centered(|ui| ui.label(RichText::new("Not there yet: the phone.").color(weak)));

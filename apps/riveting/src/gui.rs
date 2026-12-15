@@ -254,6 +254,8 @@ pub struct App {
     react_search: String,
     /// The line whose hover bar the keyboard brought up (Ctrl+Up from an empty composer).
     bar: Option<(String, usize)>,
+    /// Quick Actions (Ctrl+Shift+P) while it's open.
+    actions_panel: Option<rivet_look::quick::QuickPanel>,
     focus_bar: bool,
     /// The line whose More menu is open.
     more: Option<(String, usize)>,
@@ -421,6 +423,7 @@ impl App {
             prefs_scroll: None,
             react_search: String::new(),
             bar: None,
+            actions_panel: None,
             focus_bar: false,
             more: None,
             status_at: None,
@@ -703,7 +706,7 @@ impl App {
                     app.details.tools.sample(list, &[rivet_computer::mcp::SCREEN_APP, "Rivet Notes"]);
                 }
             }
-            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|about
+            // Test hook: RIVET_RIVETING_PREFS=memory|providers|profile|look|rivet cloud|integrations|keyboard|about
             // opens that page. The integration scenes open Preferences at Integrations.
             "integrations"
             | "integration-key"
@@ -1217,42 +1220,75 @@ impl App {
                 self.focus_composer = true;
             }
         }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
-            self.open_prefs(Page::Providers);
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::M)) {
-            self.toggle_menubar();
-        }
         self.appmenu.keys(ctx);
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::N)) {
-            self.open_room_window(None);
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::N)) {
-            self.add = Some(Draft::new(&self.settings.desk));
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::PageUp)) {
-            self.step(-1);
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::PageDown)) {
-            self.step(1);
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
-            ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD)));
-        }
-        // Memory and Routines have no tab, and keep the shortcuts they had.
-        for (key, view) in [(egui::Key::Num1, View::Chat), (egui::Key::Num2, View::Tasks), (egui::Key::Num3, View::Memory), (egui::Key::Num4, View::Files), (egui::Key::Num5, View::Routines)] {
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, key)) && (view != View::Chat || self.open.is_some()) {
-                match view {
-                    View::Memory => self.show_memory(None),
-                    View::Routines => self.show_routines(None),
-                    _ => self.view = view,
-                }
-            }
+        for id in self.settings.keys.take(ctx, |_| true) {
+            self.run_action(ctx, id);
         }
         let busy = self.open.as_ref().is_some_and(|c| self.busy_in(c));
         let searching = ctx.memory(|m| m.has_focus(egui::Id::unique(SEARCH_FIELD)));
         if busy && !searching && !self.window_open() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             self.stop_open();
+        }
+    }
+
+    /// Do what an action does: from its keys, a menu or Quick Actions.
+    pub(crate) fn run_action(&mut self, ctx: &egui::Context, id: &str) {
+        match id {
+            "add_rivet" => self.add = Some(Draft::new(&self.settings.desk)),
+            "new_room" => self.open_room_window(None),
+            "integrations" => self.open_integrations(),
+            "quit" => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            "view_chat" if self.open.is_some() => self.view = View::Chat,
+            "view_board" => self.view = View::Tasks,
+            "view_memories" => self.show_memory(None),
+            "view_files" => self.view = View::Files,
+            "view_routines" => self.show_routines(None),
+            "sidebar" => {
+                self.settings.show_sidebar = !self.settings.show_sidebar;
+                self.save();
+            }
+            "menu_bar" => self.toggle_menubar(),
+            "previous_conversation" => self.step(-1),
+            "next_conversation" => self.step(1),
+            "find" => ctx.memory_mut(|m| m.request_focus(egui::Id::unique(SEARCH_FIELD))),
+            "quick_actions" => self.actions_panel = Some(rivet_look::quick::QuickPanel::new()),
+            "preferences" => self.open_prefs(Page::Providers),
+            "keyboard_shortcuts" => self.open_prefs(Page::Keyboard),
+            "about" => self.open_prefs(Page::About),
+            _ => {}
+        }
+    }
+
+    /// A tooltip's words, with the action's key now after them when it has one.
+    pub(crate) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
+        match self.settings.keys.shown(a) {
+            k if k.is_empty() => text.to_string(),
+            k => format!("{text} ({k})"),
+        }
+    }
+
+    /// Quick Actions: every action, with its keys now.
+    fn actions_panel(&mut self, ctx: &egui::Context) {
+        let Some(mut panel) = self.actions_panel.take() else { return };
+        let (sidebar, bar, view) = (self.settings.show_sidebar, self.settings.show_menubar, self.view);
+        let state = |a: &rivet_look::keys::Action| match a.id {
+            "sidebar" => Some(sidebar),
+            "menu_bar" => Some(bar),
+            "view_chat" => Some(view == View::Chat),
+            "view_board" => Some(view == View::Tasks),
+            "view_memories" => Some(view == View::Memory),
+            "view_files" => Some(view == View::Files),
+            "view_routines" => Some(view == View::Routines),
+            _ => None,
+        };
+        let mut leave_out = vec!["quick_actions"];
+        if self.open.is_none() {
+            leave_out.push("view_chat");
+        }
+        match rivet_look::keys::quick_actions(ctx, &mut panel, &self.settings.keys, &leave_out, state) {
+            Some(rivet_look::keys::Quick::Run(id)) => self.run_action(ctx, id),
+            Some(rivet_look::keys::Quick::Close) => {}
+            None => self.actions_panel = Some(panel),
         }
     }
 
@@ -1321,10 +1357,10 @@ impl eframe::App for App {
         // it on a lower one, its corners rounded where it meets them.
         let chrome = v.panel_fill;
         let appmenu = self.appmenu.clone();
-        appmenu.frame(&ctx, |m| self.menus(m));
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         if appmenu.placement(self.settings.show_menubar) == rivet_menu::Placement::Bar {
             egui::Panel::top("riveting-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(chrome).inner_margin(egui::Margin::symmetric(6, 2))).show(ui, |ui| {
-                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui)));
+                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), &ctx));
             });
         }
         egui::Panel::top("riveting-toolbar").show_separator_line(false).frame(toolbar::frame(chrome)).show(ui, |ui| self.toolbar(ui));
@@ -1392,6 +1428,7 @@ impl eframe::App for App {
         self.new_card_window(&ctx);
         self.delete_card_window(&ctx);
         self.prefs_window(&ctx);
+        self.actions_panel(&ctx);
         self.delete_memory_window(&ctx);
         self.form_window(&ctx);
         self.routine_windows(&ctx);
@@ -1527,58 +1564,54 @@ impl App {
     }
 
     /// The menus, written once: the menu button's, the menu bar's and the panel's App Menu.
-    pub(crate) fn menus(&mut self, m: &mut rivet_menu::Menus) {
+    pub(crate) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
+        use crate::keys;
         let rooms_ok = self.settings.desk.visible().count() >= 2;
+        let map = self.settings.keys.clone();
+        let mut asked: Vec<&'static str> = Vec::new();
+        let mut run = |m: &mut rivet_menu::Menus, a: &rivet_look::keys::Action, on: bool, state: Option<(bool, bool)>| {
+            let picked = match state {
+                Some((true, on)) => m.radio(a.label, &map.shown(a), on),
+                Some((false, on)) => m.action_check(&map, a, on),
+                None => m.action(&map, a, on),
+            };
+            if picked {
+                asked.push(a.id);
+            }
+        };
         m.menu("File", |m| {
-            if m.item("Add a Rivet…", "Ctrl+N", true) {
-                self.add = Some(Draft::new(&self.settings.desk));
-            }
-            if m.item("New Room…", "Ctrl+Shift+N", rooms_ok) {
-                self.open_room_window(None);
-            }
+            run(m, &keys::ADD_RIVET, true, None);
+            run(m, &keys::NEW_ROOM, rooms_ok, None);
             m.separator();
-            if m.item("Integrations…", "", true) {
-                self.open_integrations();
-            }
-            if m.item("Preferences", "Ctrl+,", true) {
-                self.open_prefs(Page::Providers);
-            }
+            run(m, &keys::INTEGRATIONS, true, None);
+            run(m, &keys::PREFERENCES, true, None);
+            m.separator();
+            run(m, &keys::QUIT, true, None);
         });
         m.menu("View", |m| {
-            let chat = self.open.is_some();
-            if m.radio("Chat", "Ctrl+1", self.view == View::Chat) && chat {
-                self.view = View::Chat;
-            }
-            if m.radio("Board", "Ctrl+2", self.view == View::Tasks) {
-                self.view = View::Tasks;
-            }
-            if m.radio("Memories", "Ctrl+3", self.view == View::Memory) {
-                self.show_memory(None);
-            }
-            if m.radio("Files", "Ctrl+4", self.view == View::Files) {
-                self.view = View::Files;
-            }
-            if m.radio("Routines", "Ctrl+5", self.view == View::Routines) {
-                self.show_routines(None);
+            for (a, view) in [(keys::SHOW_CHAT, View::Chat), (keys::SHOW_BOARD, View::Tasks), (keys::SHOW_MEMORIES, View::Memory), (keys::SHOW_FILES, View::Files), (keys::SHOW_ROUTINES, View::Routines)] {
+                run(m, &a, true, Some((true, self.view == view)));
             }
             m.separator();
-            if m.check("Sidebar", "", self.settings.show_sidebar) {
-                self.settings.show_sidebar = !self.settings.show_sidebar;
-                self.save();
-            }
+            run(m, &keys::SIDEBAR, true, Some((false, self.settings.show_sidebar)));
             // The menu bar can't be turned back on from the panel, so only the window's own has it.
-            if !m.recording() && m.check("Menu Bar", rivet_menu::bar::SHORTCUT, self.settings.show_menubar) {
-                self.toggle_menubar();
+            if !m.recording() {
+                run(m, &keys::MENU_BAR, true, Some((false, self.settings.show_menubar)));
             }
+        });
+        m.menu("Go", |m| {
+            run(m, &keys::PREVIOUS_CONVERSATION, true, None);
+            run(m, &keys::NEXT_CONVERSATION, true, None);
+            run(m, &keys::SEARCH, true, None);
         });
         m.menu("Help", |m| {
-            if m.item("Keyboard Shortcuts", "", true) {
-                self.open_prefs(Page::Keyboard);
-            }
-            if m.item("About Riveting", "", true) {
-                self.open_prefs(Page::About);
-            }
+            run(m, &keys::QUICK_ACTIONS, true, None);
+            run(m, &keys::KEYBOARD_SHORTCUTS, true, None);
+            run(m, &keys::ABOUT, true, None);
         });
+        for id in asked {
+            self.run_action(ctx, id);
+        }
     }
 
     fn toggle_menubar(&mut self) {
@@ -1593,10 +1626,11 @@ impl App {
         let row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
             if self.appmenu.placement(self.settings.show_menubar) == rivet_menu::Placement::Hamburger {
-                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                let ctx = ui.ctx().clone();
+                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
             }
             let on = self.settings.show_sidebar;
-            if self.tool(ui, "sidebar-show-symbolic", "◧", if on { "Hide the sidebar" } else { "Show the sidebar" }, true, false) {
+            if self.tool(ui, "sidebar-show-symbolic", "◧", &self.tip(if on { "Hide the sidebar" } else { "Show the sidebar" }, &crate::keys::SIDEBAR), true, false) {
                 self.settings.show_sidebar = !on;
                 self.save();
             }
@@ -1735,7 +1769,7 @@ impl App {
                 }
                 // A room has no details, so its memory opens from here, and closes again.
                 let on = self.view == View::Memory;
-                if self.tool(ui, "rivet-memory-symbolic", "M", "Room memory (Ctrl+3)", true, on) {
+                if self.tool(ui, "rivet-memory-symbolic", "M", &self.tip("Room memory", &crate::keys::SHOW_MEMORIES), true, on) {
                     if on {
                         self.view = View::Chat;
                     } else {
@@ -1751,7 +1785,8 @@ impl App {
     fn search_field(&mut self, ui: &mut egui::Ui, w: f32) {
         let v = ui.visuals().clone();
         let find = self.icon(ui.ctx(), "edit-find-symbolic");
-        let out = rivet_look::search::SearchBox::new(&mut self.search, SEARCH_FIELD, "Search (Ctrl+F)").width(w).icon(find.as_ref()).show(ui);
+        let hint = self.tip("Search", &crate::keys::SEARCH);
+        let out = rivet_look::search::SearchBox::new(&mut self.search, SEARCH_FIELD, &hint).width(w).icon(find.as_ref()).show(ui);
         let resp = out.response.accessible_name("Search conversations");
         // Esc empties the box first, and then lets go of it.
         if resp.has_focus() && self.search.is_empty() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -2120,9 +2155,10 @@ impl App {
         let v = ui.visuals().clone();
         self.views_nav(ui);
         ui.add_space(12.0);
+        let (add_tip, room_tip) = (self.tip("Add a Rivet", &crate::keys::ADD_RIVET), self.tip("New Room", &crate::keys::NEW_ROOM));
         egui::ScrollArea::vertical().id_salt("sidebar").max_height((ui.available_height() - 40.0).max(40.0)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            match self.heading_with(ui, "Rivets", 0, &[("list-add-symbolic", "+", "Add a Rivet (Ctrl+N)", true), ("folder-new-symbolic", "▤", "New Section", true)]) {
+            match self.heading_with(ui, "Rivets", 0, &[("list-add-symbolic", "+", add_tip.as_str(), true), ("folder-new-symbolic", "▤", "New Section", true)]) {
                 Some(0) => self.add = Some(Draft::new(&self.settings.desk)),
                 Some(_) => self.section_edit = Some(SectionEdit { id: None, rivet: None, name: String::new(), error: None, focus: true }),
                 None => {}
@@ -2133,7 +2169,7 @@ impl App {
             self.rivet_rows(ui, side_fill);
             ui.add_space(14.0);
             let rooms_ok = self.settings.desk.visible().count() >= 2;
-            if self.heading(ui, "Rooms", 1, Some(("list-add-symbolic", if rooms_ok { "New Room (Ctrl+Shift+N)" } else { "A room needs two Rivets or more" }, rooms_ok))) {
+            if self.heading(ui, "Rooms", 1, Some(("list-add-symbolic", if rooms_ok { room_tip.as_str() } else { "A room needs two Rivets or more" }, rooms_ok))) {
                 self.open_room_window(None);
             }
             let desk = &self.settings.desk;
@@ -2189,7 +2225,7 @@ impl App {
     fn views_nav(&mut self, ui: &mut egui::Ui) {
         let open = self.open.is_some();
         let late = self.late_shown();
-        let views = [(View::Chat, "rivet-chat-symbolic", "C", "Chat (Ctrl+1)"), (View::Tasks, "rivet-board-symbolic", "B", "Board (Ctrl+2)"), (View::Files, "document-open-symbolic", "F", "Files (Ctrl+4)")];
+        let views = [(View::Chat, "rivet-chat-symbolic", "C", self.tip("Chat", &crate::keys::SHOW_CHAT)), (View::Tasks, "rivet-board-symbolic", "B", self.tip("Board", &crate::keys::SHOW_BOARD)), (View::Files, "document-open-symbolic", "F", self.tip("Files", &crate::keys::SHOW_FILES))];
         let gap = 4.0;
         let w = ((ui.available_width() - gap * (views.len() - 1) as f32) / views.len() as f32).max(28.0);
         ui.horizontal(|ui| {
@@ -2198,7 +2234,7 @@ impl App {
                 let enabled = view != View::Chat || open;
                 let sel = self.view == view;
                 let tex = self.icon(ui.ctx(), icon);
-                let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, tip, enabled, sel, !sel, Vec2::new(w, 30.0));
+                let resp = toolbar::icon_button(ui, tex.as_ref(), fallback, &tip, enabled, sel, !sel, Vec2::new(w, 30.0));
                 let resp = resp.on_disabled_hover_text(format!("{tip}: open a chat or room first"));
                 let resp = match late.filter(|_| view == View::Tasks) {
                     Some(n) => {
@@ -2231,7 +2267,7 @@ impl App {
             self.usage_button(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if self.tool(ui, "rivet-sliders-symbolic", "⚙", "Preferences (Ctrl+,)", true, self.prefs.is_some()) {
+                if self.tool(ui, "rivet-sliders-symbolic", "⚙", &self.tip("Preferences", &crate::keys::PREFERENCES), true, self.prefs.is_some()) {
                     self.open_prefs(Page::Providers);
                 }
                 let on_integrations = self.prefs.as_ref().is_some_and(|p| p.page() == Page::Integrations);
@@ -3227,14 +3263,7 @@ impl App {
         let shown = frame.inner_margin(egui::Margin { left: 14, right: 10, top: 10, bottom: 8 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::ScrollArea::vertical().id_salt(("composer-scroll", conv.key())).max_height(ui_font(14.0).size * 9.0).stick_to_bottom(true).show(ui, |ui| {
-                let edit = egui::TextEdit::multiline(&mut text)
-                    .id_salt(("composer", conv.key()))
-                    .hint_text(hint)
-                    .frame(egui::Frame::NONE)
-                    .desired_rows(1)
-                    .desired_width(ui.available_width())
-                    .return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter)))
-                    .font(ui_font(14.0));
+                let edit = egui::TextEdit::multiline(&mut text).id_salt(("composer", conv.key())).hint_text(hint).frame(egui::Frame::NONE).desired_rows(1).desired_width(ui.available_width()).return_key(Some(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter))).font(ui_font(14.0));
                 let mut out = edit.show(ui);
                 let resp = (*out.response).clone().accessible_name("Message");
                 if focus {

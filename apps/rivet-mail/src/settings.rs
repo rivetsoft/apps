@@ -36,6 +36,8 @@ pub struct Settings {
     pub first_sync: usize,
     /// The folder open when the window last closed: the account and the folder.
     pub last: String,
+    /// The folder list beside the conversations.
+    pub show_sidebar: bool,
     /// The width of the folder list and of the conversation list.
     pub sidebar_width: f32,
     pub list_width: f32,
@@ -70,6 +72,8 @@ pub struct Settings {
     pub opened: Vec<String>,
     /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
     pub ai: rivet_tools::Switches,
+    /// Each action's keys, with the person's changes (`keys.ID=` lines).
+    pub keys: rivet_look::keys::Keymap,
 }
 
 /// When pictures from the internet are fetched. Ask is the default: hidden until Show Images.
@@ -158,6 +162,7 @@ impl Settings {
             check_minutes: f.value("check_minutes", 10u32).clamp(1, 240),
             first_sync: f.value("first_sync", 500usize).clamp(50, 100_000),
             last: f.text_or("last", ""),
+            show_sidebar: f.flag("show_sidebar", true),
             sidebar_width: f.value("sidebar_width", rivet_look::sidebar::TREE_WIDTH),
             list_width: f.value("list_width", 360.0),
             toolbar,
@@ -175,6 +180,7 @@ impl Settings {
             shut: keys(f.get("sidebar_shut")),
             opened: keys(f.get("sidebar_open")),
             ai: rivet_tools::Switches::from_file(f),
+            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, f),
         }
     }
 
@@ -187,6 +193,7 @@ impl Settings {
         f.set("check_minutes", self.check_minutes);
         f.set("first_sync", self.first_sync);
         f.set("last", &self.last);
+        f.set("show_sidebar", self.show_sidebar);
         f.set("sidebar_width", self.sidebar_width);
         f.set("list_width", self.list_width);
         f.set("toolbar_layout", Tool::text(&self.toolbar));
@@ -204,6 +211,7 @@ impl Settings {
         f.set("sidebar_shut", self.shut.join(SEP));
         f.set("sidebar_open", self.opened.join(SEP));
         self.ai.store(f);
+        self.keys.store(f);
     }
 
     /// Whether a group of the sidebar is open: an account (`account:ID`), its own folders
@@ -384,6 +392,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn changed_keys_are_written_and_read_back() {
+        let mut s = Settings::default();
+        s.keys.set(&crate::keys::TAB_1, rivet_look::keys::parse_list("Ctrl+1").unwrap_or_default());
+        let back = Settings::parse(&s.text());
+        assert_eq!(back.keys.text(&crate::keys::TAB_1), "Ctrl+1");
+        assert_eq!(back.keys.text(&crate::keys::TAB_2), "Alt+2");
+    }
+
+    #[test]
     fn settings_round_trip() {
         let s = Settings {
             look: Appearance { style: Some(rivet_look::style::Style::Retro), mode: Mode::Light, accent: [1, 2, 3], follow_desktop_colors: false, text_size: 15.0 },
@@ -393,6 +410,7 @@ mod tests {
             check_minutes: 5,
             first_sync: 200,
             last: "rivet\tINBOX".replace('\t', ":"),
+            show_sidebar: false,
             sidebar_width: 200.0,
             list_width: 300.0,
             toolbar: vec![Tool::Menu, Tool::Search, Tool::Delete, Tool::Gap, Tool::Gap, Tool::Write],
@@ -410,6 +428,7 @@ mod tests {
             shut: vec!["account:work".into(), "folder:rivet:Clients, old".into()],
             opened: vec!["folders:rivet".into()],
             ai: rivet_tools::Switches { on: true, ask: false, off: vec!["mail_send".into()] },
+            keys: rivet_look::keys::Keymap::new(crate::keys::ALL),
         };
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse("unknown=1\ncheck_minutes=nonsense\n"), Settings::default());
