@@ -1,0 +1,54 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Written by utilities/rivet-dev arch-pkgbuild softcore from utilities/lib/arch.sh: change it there.
+pkgname=softcore
+pkgver=0.2.3
+pkgrel=1
+pkgdesc='A scrolling compositor: windows in columns on a strip you scroll through'
+arch=('x86_64' 'aarch64')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayland' 'fontconfig' 'seatd' 'libinput' 'systemd-libs' 'mesa' 'libdisplay-info' 'libpipewire')
+makedepends=('cargo' 'clang')
+optdepends=('rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'xdg-desktop-portal-gtk: the portal dialogs Rivet has none of its own for')
+options=('!lto')
+_tag=softcore-v0.2.3
+_dir=apps-softcore-v0.2.3
+source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('02ff096fe02a24065097a4072d52b93dea0f54d0f4c669aed15351d39df5c2f5')
+
+prepare() {
+  cd "$_dir"
+  # The archive's files keep their commit times, and cargo tells this release's crates from
+  # another's built in a shared target folder (arch-repo) by those times alone: make them new.
+  find . -type f -exec touch {} +
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$_dir"
+  export RUSTUP_TOOLCHAIN=stable
+  # arch-repo shares one target folder between the packages; on its own, each builds in its own.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+  cargo build --frozen --release -p softcore
+}
+
+package() {
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/softcore" "$pkgdir/usr/bin/softcore"
+  # Started by the login screen, so no launcher entry.
+  icon=apps/softcore/data/softcore-modern.svg
+  [ -f "$icon" ] || icon=apps/softcore/data/softcore.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/softcore.svg"
+
+  sed '/^# Written by Rivet Manager/d' apps/softcore/data/softcore-session > "$srcdir/softcore-session"
+  install -Dm755 "$srcdir/softcore-session" "$pkgdir/usr/bin/softcore-session"
+  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' apps/softcore/data/softcore-session.desktop > "$srcdir/softcore.desktop"
+  install -Dm644 "$srcdir/softcore.desktop" "$pkgdir/usr/share/wayland-sessions/softcore.desktop"
+  install -Dm644 apps/softcore/data/softcore-session.target -t "$pkgdir/usr/lib/systemd/user"
+  install -Dm644 apps/softcore/data/softcore.portal -t "$pkgdir/usr/share/xdg-desktop-portal/portals"
+  install -Dm644 apps/softcore/data/softcore-portals.conf -t "$pkgdir/usr/share/xdg-desktop-portal"
+  install -Dm644 apps/softcore/docs/manual.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 apps/softcore/README.md apps/softcore/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

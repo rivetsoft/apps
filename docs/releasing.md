@@ -73,10 +73,11 @@ Softcore goes through the same steps (`bump softcore`, `ship softcore`, `live so
 | Download | `softcore-0.2.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since the login screen starts it |
 | Built | by `utilities/lib/release-softcore.sh`, in the Release workflow's `softcore` job on Ubuntu 24.04 (glibc 2.39: the compositor's libraries are too new for the apps' 2.31), with libdisplay-info 0.3.0 linked into the program |
 | Inside | the program, its `install.sh` (installs for everyone with sudo), README, changelog, manual and licenses |
+| Arch package | `softcore` in the rivet repository, built from the tag's source against the system's libdisplay-info, with what `softcore install --system` writes placed in `/usr` ([arch.md](arch.md)) |
 
 Rivet Manager and rivetctl don't run its `install.sh`: they put the program in `~/.local/bin`
 and add it to the login screen (`Kind::Compositor` in `crates/rivet-install`). It gets no
-edge builds and no Arch package yet, `release-all` passes over it (it can't be built on a
+edge builds, `release-all` passes over it (it can't be built on a
 newer distribution), and `release softcore` on a computer stops when the program needs a newer
 glibc than 2.39. A pull request that changes the workflow, `release-softcore.sh` or Softcore's
 `install.sh` rehearses its release.
@@ -97,6 +98,7 @@ release table), which changes these:
 | Inside | the program, its own `install.sh` (`apps/rivet-greeter/install.sh`: the program in `/usr/local/bin` with sudo, then `rivet-greeter --setup`; `--uninstall` takes it away), README, changelog and licenses |
 | Edge builds | none (`edge_ok`, and `except` on the edge target in `rivet.toml`) |
 | Rivet Manager and rivetctl | know it (`system: true` in `catalog.rs`) but never list or install it; rivetctl says how to install it when it's named |
+| Arch package | `rivet-greeter` in the rivet repository: the program in `/usr/bin`, and `/var/lib/rivet-greeter` made by systemd-tmpfiles as `--setup` makes it. greetd's settings stay the person's: pacman prints the lines ([arch.md](arch.md)) |
 
 The Release workflow runs its `install.sh` and `--uninstall` on the runner, as root, in place of
 the per-person install and the AppImage check. Editing greetd's settings stays with the person:

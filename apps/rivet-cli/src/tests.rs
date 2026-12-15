@@ -152,7 +152,7 @@ fn release_targets_pick_their_apps() {
     assert!(names("files").contains(&"aur") && names("files").contains(&"flatpak"));
     assert!(!names("notes").contains(&"aur"));
     assert!(names("notes").contains(&"arch") && names("notes").contains(&"website"));
-    assert!(!names("softcore").contains(&"arch"), "Softcore has no Arch package yet");
+    assert!(names("softcore").contains(&"arch") && names("greeter").contains(&"arch"), "Softcore and Rivet Greeter have Arch packages");
     assert!(!names("softcore").contains(&"edge"), "Softcore gets no edge builds");
     assert_eq!(names("mail"), Vec::<&str>::new(), "a held app gets nothing");
     assert_eq!(names("cinema"), vec!["edge"], "held, but on edge");

@@ -17,12 +17,11 @@ REPO_NAME=rivet
 OUT=dist/arch
 
 # Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
-# now or the one before), not held, not Softcore, which has no package yet, and not Rivet Greeter
-# (SYSTEM=1), which its own install.sh installs for everyone. An app that has
-# just stopped being held has no tag until its first release, so it waits until then.
+# now or the one before) and not held. An app that has just stopped being held has no tag until
+# its first release, so it waits until then.
 released_apps() {
     for a in $ALL_APPS; do
-        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$COMPOSITOR" ] && [ -z "$SYSTEM" ] && has_release); then echo "$a"; fi
+        if (app_select "$a" && [ -z "$HOLD" ] && has_release); then echo "$a"; fi
     done
 }
 
@@ -36,7 +35,7 @@ WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' '
 app_meta() {
     # The summary is the app's short, from [package.metadata.rivet.copy] (rivet copy), when it has one.
     DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" short 2>/dev/null) || DESC=
-    DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES=
+    DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES= MAKEDEPS=
     case "$APP_ID" in
         files)
             OPTDEPS="'ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar'"
@@ -71,6 +70,17 @@ app_meta() {
         reader) ;;
         longshot)
             OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
+        softcore)
+            # What the compositor links (smithay, libpipewire, EGL through libglvnd). libdisplay-info
+            # is the system's here, not linked in as the release archive's is. PipeWire's
+            # bindings are made with bindgen, which needs clang.
+            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayland' 'fontconfig' 'seatd' 'libinput' 'systemd-libs' 'mesa' 'libdisplay-info' 'libpipewire'"
+            MAKEDEPS="'clang'"
+            OPTDEPS="'rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'xdg-desktop-portal-gtk: the portal dialogs Rivet has none of its own for'" ;;
+        greeter)
+            # greetd runs it as its greeter account, which greetd's package makes.
+            DEPS="$DEPS 'greetd'"
+            OPTDEPS="'cage: a compositor to show the login screen in' 'softcore: a compositor to show the login screen in' 'sway: a compositor to show the login screen in'" ;;
         manager)
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
             # It was the rivet-welcome package, which an upgrade swaps for this one.
@@ -133,6 +143,8 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
     mkdir -p "$dir"
     if [ -n "$LAUNCHER" ]; then
         desktop="  install -Dm644 $APP/data/$DESKTOP -t \"\$pkgdir/usr/share/applications\""
+    elif [ "$APP_ID" = softcore ] || [ "$APP_ID" = greeter ]; then
+        desktop="  # Started by the login screen, so no launcher entry."
     else
         desktop="  # A program for the terminal, so no launcher entry."
     fi
@@ -148,6 +160,30 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         plugins="  mkdir -p \"\$pkgdir/usr/share/rivet-shell/plugins\"
   cp -a $APP/data/plugins/. \"\$pkgdir/usr/share/rivet-shell/plugins/\""
     fi
+    # What installing for everyone puts in place beside the program, the pacman way. Softcore:
+    # what `softcore install --system` writes, in /usr. Its session entry starts the launcher,
+    # which runs the Softcore Rivet Manager keeps in ~/.local/bin when there is one, else this one;
+    # without the X-Rivet-Welcome line, Rivet Manager leaves the entry to pacman. Rivet Greeter: the
+    # folder `rivet-greeter --setup` makes, through systemd-tmpfiles, and greetd's settings as a
+    # note (rivet-greeter.install), since a package never changes /etc/greetd/config.toml.
+    system= install=
+    case "$APP_ID" in
+        softcore)
+            system="
+  sed '/^# Written by Rivet Manager/d' $APP/data/softcore-session > \"\$srcdir/softcore-session\"
+  install -Dm755 \"\$srcdir/softcore-session\" \"\$pkgdir/usr/bin/softcore-session\"
+  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' $APP/data/softcore-session.desktop > \"\$srcdir/softcore.desktop\"
+  install -Dm644 \"\$srcdir/softcore.desktop\" \"\$pkgdir/usr/share/wayland-sessions/softcore.desktop\"
+  install -Dm644 $APP/data/softcore-session.target -t \"\$pkgdir/usr/lib/systemd/user\"
+  install -Dm644 $APP/data/softcore.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
+  install -Dm644 $APP/data/softcore-portals.conf -t \"\$pkgdir/usr/share/xdg-desktop-portal\"
+  install -Dm644 $APP/docs/manual.md -t \"\$pkgdir/usr/share/doc/\$pkgname\"" ;;
+        greeter)
+            install=$DIST_NAME.install
+            system="
+  install -dm755 \"\$pkgdir/usr/lib/tmpfiles.d\"
+  printf '%s\\n' 'd /var/lib/rivet-greeter 1777 root root -' 'd /var/lib/rivet-greeter/.chosen 0755 greeter greeter -' > \"\$pkgdir/usr/lib/tmpfiles.d/rivet-greeter.conf\"" ;;
+    esac
     {
         echo "# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>"
         echo "# Written by utilities/rivet-dev arch-pkgbuild $APP_ID from utilities/lib/arch.sh: change it there."
@@ -163,11 +199,12 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         echo "url='https://github.com/rivetsoft/apps'"
         echo "license=('MIT OR Apache-2.0')"
         echo "depends=($DEPS)"
-        echo "makedepends=('cargo')"
+        echo "makedepends=('cargo'${MAKEDEPS:+ $MAKEDEPS})"
         [ -z "$OPTDEPS" ] || echo "optdepends=($OPTDEPS)"
         [ -z "$CONFLICTS" ] || echo "conflicts=($CONFLICTS)"
         [ -z "$REPLACES" ] || echo "replaces=($REPLACES)"
         echo "options=('!lto')"
+        [ -z "$install" ] || echo "install=$install"
         echo "_tag=$tag"
         echo "_dir=$top"
         cat <<EOF
@@ -196,15 +233,43 @@ package() {
   install -Dm755 "\${CARGO_TARGET_DIR:-target}/release/$BIN" "\$pkgdir/usr/bin/$BIN"
 $desktop
 $icons
-$plugins$bundle
+$plugins$bundle$system
   install -Dm644 $APP/README.md $APP/CHANGELOG.md -t "\$pkgdir/usr/share/doc/\$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "\$pkgdir/usr/share/licenses/\$pkgname"
 }
 EOF
     } > "$dir/PKGBUILD"
+    [ "$APP_ID" != greeter ] || write_greeter_install > "$dir/$install"
     # The package under the name it had before goes, now this one replaces it.
     [ -z "$OLD_NAME" ] || rm -rf "packaging/arch/$OLD_NAME"
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
+}
+
+# Said by pacman when Rivet Greeter is installed or removed: greetd's settings are the
+# person's own, so the package only says what to change.
+write_greeter_install() {
+    cat <<'EOF'
+# Written by utilities/rivet-dev arch-pkgbuild greeter from utilities/lib/arch.sh: change it there.
+post_install() {
+  cat <<'NOTE'
+To make Rivet Greeter your login screen, set greetd's default session in
+/etc/greetd/config.toml, with a compositor to show it in:
+
+  [default_session]
+  command = "cage -s -- rivet-greeter"
+  # command = "softcore --greeter rivet-greeter"
+  user = "greeter"
+
+Then change your wallpaper (or run rivet-greeter sync). It shows at the next restart.
+NOTE
+}
+
+pre_remove() {
+  if grep -qs '^[^#]*rivet-greeter' /etc/greetd/config.toml; then
+    echo "/etc/greetd/config.toml still starts rivet-greeter. Change its default_session's command to another greeter before you restart greetd, or nobody can sign in."
+  fi
+}
+EOF
 }
 
 build_repo() {
@@ -233,7 +298,7 @@ build_repo() {
         keep="$keep $name"
         rm -rf "$out/build/$name"
         mkdir -p "$out/build/$name"
-        cp "packaging/arch/$name/PKGBUILD" "$out/build/$name/"
+        cp "packaging/arch/$name"/* "$out/build/$name/"
         # packaging/arch/makepkg.conf: built for every x86-64 computer, not only this one.
         conf="$ROOT/packaging/arch/makepkg.conf"
         pkg=$(cd "$out/build/$name" && makepkg --config "$conf" --packagelist)

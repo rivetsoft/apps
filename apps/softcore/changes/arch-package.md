@@ -1,0 +1,2 @@
+- On Arch Linux, Softcore is the `softcore` package in Rivet's pacman repository.
+- `softcore doctor` knows the session entry of Softcore's Arch package, whose launcher is in `/usr/bin`.

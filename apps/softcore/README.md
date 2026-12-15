@@ -122,6 +122,9 @@ sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24
 40, Debian 13) and the libraries a Wayland desktop usually has: libseat, libinput, libgbm, EGL,
 libxkbcommon and PipeWire.
 
+On Arch Linux, it's the `softcore` package in Rivet's pacman repository
+([Rivet on Arch Linux](../../docs/arch.md)): `sudo pacman -S softcore rivet-shell`.
+
 To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
 bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
 

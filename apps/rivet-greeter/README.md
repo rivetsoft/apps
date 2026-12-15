@@ -44,6 +44,10 @@ It puts `rivet-greeter` in `/usr/local/bin` and runs `sudo rivet-greeter --setup
 source code, `apps/rivet-greeter/install.sh` builds it first. `./install.sh --uninstall` takes
 it away again, once greetd's settings no longer start it.
 
+On Arch Linux, it's the `rivet-greeter` package in Rivet's pacman repository
+([Rivet on Arch Linux](../../docs/arch.md)): `sudo pacman -S rivet-greeter` installs it with
+greetd and makes the folder below, so only greetd's settings are left to you.
+
 `--setup` makes `/var/lib/rivet-greeter`, where each person's session leaves a copy of their
 wallpaper, look, name, picture and session (greetd runs the greeter as its own user, which can't
 read anyone's home folder). It then prints the lines for greetd. In `/etc/greetd/config.toml`,

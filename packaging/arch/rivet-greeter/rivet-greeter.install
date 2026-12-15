@@ -1,0 +1,20 @@
+# Written by utilities/rivet-dev arch-pkgbuild greeter from utilities/lib/arch.sh: change it there.
+post_install() {
+  cat <<'NOTE'
+To make Rivet Greeter your login screen, set greetd's default session in
+/etc/greetd/config.toml, with a compositor to show it in:
+
+  [default_session]
+  command = "cage -s -- rivet-greeter"
+  # command = "softcore --greeter rivet-greeter"
+  user = "greeter"
+
+Then change your wallpaper (or run rivet-greeter sync). It shows at the next restart.
+NOTE
+}
+
+pre_remove() {
+  if grep -qs '^[^#]*rivet-greeter' /etc/greetd/config.toml; then
+    echo "/etc/greetd/config.toml still starts rivet-greeter. Change its default_session's command to another greeter before you restart greetd, or nobody can sign in."
+  fi
+}

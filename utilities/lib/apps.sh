@@ -29,8 +29,8 @@ app_select() {
     HOLD=
     EDGE_WHILE_HELD=
     # COMPOSITOR=1: Softcore. Its release is the archive alone, built on Ubuntu 24.04 by
-    # release-softcore.sh (no AppImage: the login screen starts it), with no edge build and no
-    # Arch package yet.
+    # release-softcore.sh (no AppImage: the login screen starts it), with no edge build. Its Arch
+    # package is built from source like the others' (utilities/lib/arch.sh).
     COMPOSITOR=
     # SYSTEM=1: installed for everyone, as root, by the install.sh in its archive (Rivet Greeter:
     # greetd runs it as its own user, which can't reach anyone's ~/.local/bin). Its release is the
