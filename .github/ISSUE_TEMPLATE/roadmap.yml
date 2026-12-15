@@ -1,0 +1,26 @@
+# For maintainers: an accepted idea, as an item on rivetsoft.org/roadmap/. The site shows open
+# issues labeled roadmap plus one of roadmap: now, roadmap: next or roadmap: later, with the
+# Summary below as the card's line and each app: X label as a tag. Move an item by changing its
+# column label; close it when it ships.
+name: Roadmap item
+description: For maintainers. An idea we've taken on, shown on the roadmap.
+labels: ["roadmap", "roadmap: later"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One line for the roadmap card. Plain and true; it's public.
+    validations:
+      required: true
+  - type: input
+    id: idea
+    attributes:
+      label: Idea
+      description: Optional. The Discussions post it came from; its upvotes show on the card.
+      placeholder: https://github.com/rivetsoft/apps/discussions/123
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Optional. What's in it, what isn't, and links to plans or issues.

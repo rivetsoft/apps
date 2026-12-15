@@ -16,6 +16,8 @@ style, Modern or Retro.
 
 The website and the docs are at [rivetsoft.org](https://rivetsoft.org/).
 
+What we're building next is on the [roadmap](https://rivetsoft.org/roadmap/), and your ideas go in [Discussions](https://github.com/rivetsoft/apps/discussions/categories/ideas).
+
 ![The Rivet desktop in the Retro style: Rivet Shell's panel, widgets and dock over a pink dusk, with the launcher showing the Rivet apps](docs/screenshots/readme-desktop-retro.jpg)
 
 <table>

@@ -1,0 +1,62 @@
+# The form for a new post in Discussions' Ideas category. Ideas people upvote here are where the
+# roadmap on rivetsoft.org/roadmap/ starts: one we take on becomes an issue labeled roadmap that
+# links back to its post.
+title: "[Idea] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Search the ideas first. If someone got there before you, upvote theirs and add your reasons in a comment.
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like?
+      description: The result you're after, in your own words.
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app?
+      description: Choose Something new for an app Rivet doesn't have yet.
+      multiple: true
+      options:
+        - Rivet Shell
+        - Softcore
+        - Rivet Manager
+        - Rivet Files
+        - Rivet FTP
+        - Rivet Notes
+        - Rivet Edit
+        - Rivet Terminal
+        - Rivet Color
+        - Rivet Snip
+        - Rivet Vice
+        - Rivet Calendar
+        - Rivet Fetch
+        - Rivet Long Shot
+        - Rivet Reader
+        - Rivet Cinema
+        - Rivet Greeter
+        - Rivet Mail
+        - Rivet Contacts
+        - Rivet Bookmarks
+        - Rivet Recap
+        - Riveting
+        - Burrow Bubble
+        - rivetctl
+        - Something new
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What it would save you, or what you can't do without it.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or mockups
+      description: Optional. Drag pictures or sketches in here.
