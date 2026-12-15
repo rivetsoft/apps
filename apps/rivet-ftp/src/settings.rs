@@ -208,6 +208,8 @@ pub struct Settings {
     pub double_click_sends: bool,
     pub confirm_delete: bool,
     pub clear_finished: bool,
+    /// Transfer speed limit in Kbit/s; 0 is off.
+    pub speed_limit_kbit: u32,
     /// Start the local pane where it was last time (else the home folder).
     pub remember_local: bool,
     pub last_local: String,
@@ -258,6 +260,7 @@ impl Settings {
             double_click_sends: f.flag("double_click_sends", true),
             confirm_delete: f.flag("confirm_delete", true),
             clear_finished: f.flag("clear_finished", false),
+            speed_limit_kbit: f.value("speed_limit_kbit", 0),
             remember_local: f.flag("remember_local", true),
             last_local: f.text_or("last_local", ""),
             editor: f.text_or("editor", ""),
@@ -286,6 +289,7 @@ impl Settings {
         f.set("double_click_sends", self.double_click_sends);
         f.set("confirm_delete", self.confirm_delete);
         f.set("clear_finished", self.clear_finished);
+        f.set("speed_limit_kbit", self.speed_limit_kbit);
         f.set("remember_local", self.remember_local);
         f.set("last_local", self.last_local.replace('\n', ""));
         f.set("editor", self.editor.replace('\n', ""));

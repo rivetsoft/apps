@@ -139,7 +139,15 @@ impl FtpApp {
                                 ui.selectable_value(&mut self.s.double_click_sends, false, "Only selects it");
                             });
                             ui.end_row();
+                            ui.label("Speed limit");
+                            ui.horizontal(|ui| {
+                                ui.add(egui::DragValue::new(&mut self.s.speed_limit_kbit).range(0..=1_000_000).speed(10.0)).accessible_name("Speed limit in Kbit/s");
+                                ui.label(if self.s.speed_limit_kbit == 0 { "Off" } else { "Kbit/s" });
+                            });
+                            ui.end_row();
                         });
+                        ui.add_space(8.0);
+                        hint(ui, "0 leaves transfers unlimited; a limit applies to new connections.");
                         ui.add_space(14.0);
                         ui.checkbox(&mut self.s.clear_finished, "Remove finished transfers from the list");
                     });

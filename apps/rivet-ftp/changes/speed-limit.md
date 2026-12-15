@@ -1,0 +1,1 @@
+- Preferences, Transfers has a speed limit in Kbit/s (off by default), so a big transfer can leave room for the rest of your connection.

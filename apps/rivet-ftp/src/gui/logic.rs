@@ -192,7 +192,7 @@ impl FtpApp {
 
     /// Log in with this password/passphrase (or none).
     pub(super) fn open_session(&mut self, c: Connection, secret: Option<crate::sftp::Secret>, ctx: &egui::Context) {
-        self.browse = Some(Session::open(&c, ctx.clone(), secret.clone()));
+        self.browse = Some(Session::open(&c, ctx.clone(), secret.clone(), self.s.speed_limit_kbit));
         self.secret = secret;
         self.connecting = true;
         self.remote = Pane { loading: true, sort: self.remote.sort, ..Default::default() };
@@ -232,7 +232,7 @@ impl FtpApp {
                     if let Some(c) = self.conn.clone() {
                         self.say(format!("Connected to {}.", c.target()), false);
                         // Transfers get their own session, so browsing never waits behind them.
-                        self.transfer = Some(Session::open(&c, ctx.clone(), self.secret.clone()));
+                        self.transfer = Some(Session::open(&c, ctx.clone(), self.secret.clone(), self.s.speed_limit_kbit));
                         // It worked: keep what was asked to be remembered.
                         for (name, kind, secret) in std::mem::take(&mut self.remember) {
                             if let Err(e) = rivet_connections::secrets::store(&name, kind, &secret) {

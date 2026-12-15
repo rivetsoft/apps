@@ -47,7 +47,7 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 | If it's already there: ask, replace, skip | ✅ | "Replace if newer" and "rename" still to come |
 | Retry a failed transfer | ✅ | |
 | Pause and resume, resume a partial file | ⬜ | `reget` / `reput` |
-| Bandwidth limit | ⬜ | `sftp -l` |
+| Bandwidth limit | ✅ | Preferences, Transfers: speed limit in Kbit/s, off by default (`sftp -l`) |
 | Several transfers at once | ⬜ | One transfer session today |
 | Synchronize folders (compare, then upload/download/mirror) | ⬜ | |
 | Transfer log | ⬜ | |

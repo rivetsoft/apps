@@ -97,7 +97,7 @@ pub struct Session {
 
 impl Session {
     /// Log in on a background thread; `Connected` or `Closed` arrives on `rx`.
-    pub fn open(conn: &Connection, ctx: egui::Context, secret: Option<Secret>) -> Session {
+    pub fn open(conn: &Connection, ctx: egui::Context, secret: Option<Secret>, speed_limit_kbit: u32) -> Session {
         let (tx, req_rx) = channel::<(u64, Request)>();
         let (reply_tx, rx) = channel();
         let conn = conn.clone();
@@ -134,7 +134,7 @@ impl Session {
                 let _ = reply_tx.send(r);
                 ctx.request_repaint();
             };
-            let mut proc = match Proc::start(&conn, secret.as_ref()) {
+            let mut proc = match Proc::start(&conn, secret.as_ref(), speed_limit_kbit) {
                 Ok(p) => p,
                 Err(e) => return send(Reply::Closed(e)),
             };
@@ -203,7 +203,7 @@ struct Proc {
 }
 
 impl Proc {
-    fn start(conn: &Connection, secret: Option<&Secret>) -> Result<Proc, String> {
+    fn start(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32) -> Result<Proc, String> {
         // Log in without a remote folder; folders are always given in full.
         let mut c = conn.clone();
         c.remote = None;
@@ -221,6 +221,7 @@ impl Proc {
         if let Ok(extra) = std::env::var("RIVET_FTP_SSH_ARGS") {
             args.extend(extra.split_whitespace().map(str::to_string));
         }
+        args.extend(speed_limit_args(speed_limit_kbit));
         args.extend(c.sftp_args()?);
         // Checks and documentation pictures: RIVET_FTP_DEMO_SERVER=FOLDER talks to the local
         // sftp-server program directly (no ssh, no network), starting in FOLDER.
@@ -390,6 +391,11 @@ impl Proc {
     }
 }
 
+/// The `sftp -l` argument for a speed limit in Kbit/s; none when the limit is off (0).
+fn speed_limit_args(speed_limit_kbit: u32) -> Vec<String> {
+    if speed_limit_kbit == 0 { Vec::new() } else { vec!["-l".into(), speed_limit_kbit.to_string()] }
+}
+
 /// Marks a refused login in an error message (turned into `Reply::AuthFailed`).
 const AUTH: &str = "\u{1}auth:";
 
@@ -423,6 +429,12 @@ pub fn parent(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speed_limit_arguments() {
+        assert_eq!(speed_limit_args(0), Vec::<String>::new());
+        assert_eq!(speed_limit_args(512), vec!["-l".to_string(), "512".to_string()]);
+    }
 
     #[test]
     fn quoting_and_paths() {
