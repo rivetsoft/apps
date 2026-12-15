@@ -83,7 +83,7 @@ Adding keys beside the standard ones needs no exception.
 | Terminal | `new_tab`, `close_tab`, `quit`, `next_pane`, `previous_pane`, `select_all`, `find`, `zoom_in`, `zoom_out`, `zoom_reset`, `keyboard_shortcuts`, `menu_bar`, `full_screen` |
 
 Softcore's own bindings are in its settings file (`softcore-settings`). It leaves Ctrl+Tab to the
-apps: its own windows of one app switch with Alt+` (the key above Tab) and Alt+Shift+`. Rivet
+apps: its own windows of one app switch with Alt+` (above Tab on a US keyboard) and Alt+Shift+`. Rivet
 Shell's keys live in its own popups, and the compositor binds `rivet-shell msg`.
 
 ## Declaring an app's keys
