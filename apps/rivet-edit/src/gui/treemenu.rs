@@ -27,8 +27,9 @@ pub(crate) enum TreeAct {
     Refresh,
 }
 
-/// The menu for a row (`rel`, a folder or not), or for the workspace when `rel` is empty.
-pub(crate) fn tree_menu(m: &mut rivet_menu::Menus, rel: &str, is_dir: bool, out: &mut Option<TreeAct>) {
+/// The menu for a row (`rel`, a folder or not), or for the workspace when `rel` is empty, with
+/// Search the Folder's keys (`search_keys`) beside it there.
+pub(crate) fn tree_menu(m: &mut rivet_menu::Menus, rel: &str, is_dir: bool, search_keys: &str, out: &mut Option<TreeAct>) {
     let r = rel.to_string();
     let here = if is_dir { r.clone() } else { r.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default() };
     let whole = rel.is_empty();
@@ -55,7 +56,7 @@ pub(crate) fn tree_menu(m: &mut rivet_menu::Menus, rel: &str, is_dir: bool, out:
     }
     m.separator();
     if is_dir || whole {
-        pick(m, if whole { "Search the Folder" } else { "Search in This Folder" }, if whole { "Shift+Ctrl+F" } else { "" }, TreeAct::Search(r.clone()));
+        pick(m, if whole { "Search the Folder" } else { "Search in This Folder" }, if whole { search_keys } else { "" }, TreeAct::Search(r.clone()));
     }
     pick(m, if is_dir || whole { "Open in File Manager" } else { "Show in File Manager" }, "", TreeAct::Reveal(if is_dir || whole { r.clone() } else { here.clone() }));
     pick(m, "Open Terminal Here", "", TreeAct::Terminal(here));

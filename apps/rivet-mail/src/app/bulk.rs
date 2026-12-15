@@ -257,29 +257,30 @@ pub(super) fn paint_box(p: &egui::Painter, center: egui::Pos2, on: bool, hover: 
 }
 
 /// What a row's menu offers: the actions, with Move To's folders and Junk the right way round.
-pub(super) fn row_menu(m: &mut rivet_menu::Menus, folders: &[(String, String)], in_junk: bool, chosen: &mut Option<Change>) {
+pub(super) fn row_menu(m: &mut rivet_menu::Menus, keys: &rivet_look::keys::Keymap, folders: &[(String, String)], in_junk: bool, chosen: &mut Option<Change>) {
     fn item(m: &mut rivet_menu::Menus, label: &str, keys: &str, c: Change, chosen: &mut Option<Change>) {
         if m.item(label, keys, true) {
             *chosen = Some(c);
         }
     }
-    item(m, "Archive", "E", Change::Archive, chosen);
-    item(m, "Delete", "#", Change::Delete, chosen);
+    let k = |a: &rivet_look::keys::Action| keys.shown(a);
+    item(m, "Archive", &k(&crate::keys::ARCHIVE), Change::Archive, chosen);
+    item(m, "Delete", &k(&crate::keys::DELETE), Change::Delete, chosen);
     m.menu("Move To", |m| {
         for (name, shown) in folders {
             item(m, shown, "", Change::Move(name.clone()), chosen);
         }
     });
     m.separator();
-    item(m, "Mark as Read", "Shift+I", Change::Read(true), chosen);
-    item(m, "Mark as Unread", "Shift+U", Change::Read(false), chosen);
-    item(m, "Star", "S", Change::Star(true), chosen);
-    item(m, "Unstar", "S", Change::Star(false), chosen);
+    item(m, "Mark as Read", &k(&crate::keys::MARK_READ), Change::Read(true), chosen);
+    item(m, "Mark as Unread", &k(&crate::keys::MARK_UNREAD), Change::Read(false), chosen);
+    item(m, "Star", &k(&crate::keys::STAR), Change::Star(true), chosen);
+    item(m, "Unstar", &k(&crate::keys::STAR), Change::Star(false), chosen);
     m.separator();
     if in_junk {
-        item(m, "Not Junk", "!", Change::Junk(false), chosen);
+        item(m, "Not Junk", &k(&crate::keys::JUNK), Change::Junk(false), chosen);
     } else {
-        item(m, "Junk", "!", Change::Junk(true), chosen);
+        item(m, "Junk", &k(&crate::keys::JUNK), Change::Junk(true), chosen);
     }
 }
 
@@ -413,30 +414,18 @@ impl MailApp {
         }
     }
 
-    /// Picking and the actions from the keyboard, when no field has it.
+    /// Picking with keys that can't change (Esc, Shift+Up and Down), when no field has the
+    /// keyboard. The rest are actions (crate::keys).
     pub(super) fn pick_keys(&mut self, ctx: &egui::Context, typing: bool) {
-        if typing || self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
+        if typing || self.bulk.moving || self.composer.as_ref().is_some_and(|c| c.conv.is_none() && !c.popped) {
             return;
         }
         let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let pressed = |k: egui::Key| ctx.input(|i| i.key_pressed(k));
-        let typed = |s: &str| ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == s)));
-        if cmd && pressed(egui::Key::A) && !self.convs.is_empty() && !rivet_look::reading::has_keys(ctx) {
-            self.pick_all();
-            return;
-        }
-        if self.bulk.moving {
-            return;
-        }
         if pressed(egui::Key::Escape) && (!self.bulk.picks.keys.is_empty() || self.bulk.matching.as_ref().is_some_and(|m| m.on)) {
             self.clear_picks();
             let cursor = self.selected;
             self.select(cursor);
-        }
-        if (pressed(egui::Key::Space) || (!cmd && pressed(egui::Key::X)))
-            && let Some(k) = self.selected
-        {
-            self.pick_toggle(k);
         }
         if shift && !cmd && (pressed(egui::Key::ArrowDown) || pressed(egui::Key::ArrowUp)) {
             let list = self.list_keys();
@@ -452,26 +441,6 @@ impl MailApp {
                 }
                 self.pick_range(k);
             }
-        }
-        let Some((_, starred)) = self.target_state() else { return };
-        if cmd {
-            return;
-        }
-        if pressed(egui::Key::E) || (!shift && pressed(egui::Key::A)) {
-            self.act(Change::Archive);
-        } else if pressed(egui::Key::Delete) || typed("#") {
-            self.act(Change::Delete);
-        } else if shift && pressed(egui::Key::I) {
-            self.act(Change::Read(true));
-        } else if shift && pressed(egui::Key::U) {
-            self.act(Change::Read(false));
-        } else if !shift && pressed(egui::Key::S) {
-            self.act(Change::Star(!starred));
-        } else if typed("!") {
-            let j = self.in_junk();
-            self.act(Change::Junk(!j));
-        } else if !shift && pressed(egui::Key::V) {
-            self.bulk.moving = true;
         }
     }
 
@@ -1044,23 +1013,24 @@ impl MailApp {
             ui.label(egui::RichText::new(title).font(ui_font(20.0)).color(v.strong_text_color()));
             ui.add_space(18.0);
             let w = 220.0;
+            let k = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
             let button = |ui: &mut egui::Ui, label: &str, keys: &str| ui.add_sized([w, 32.0], egui::Button::new(label).shortcut_text(egui::RichText::new(keys).color(v.weak_text_color()))).clicked();
-            if button(ui, "Archive", "E") {
+            if button(ui, "Archive", &k(&crate::keys::ARCHIVE)) {
                 chosen = Some(Change::Archive);
             }
-            if button(ui, "Delete", "#") {
+            if button(ui, "Delete", &k(&crate::keys::DELETE)) {
                 chosen = Some(Change::Delete);
             }
-            if button(ui, "Move To…", "V") {
+            if button(ui, "Move To…", &k(&crate::keys::MOVE)) {
                 moving = true;
             }
-            if button(ui, if unread { "Mark as Read" } else { "Mark as Unread" }, if unread { "Shift+I" } else { "Shift+U" }) {
+            if button(ui, if unread { "Mark as Read" } else { "Mark as Unread" }, &k(if unread { &crate::keys::MARK_READ } else { &crate::keys::MARK_UNREAD })) {
                 chosen = Some(Change::Read(unread));
             }
-            if button(ui, if starred { "Unstar" } else { "Star" }, "S") {
+            if button(ui, if starred { "Unstar" } else { "Star" }, &k(&crate::keys::STAR)) {
                 chosen = Some(Change::Star(!starred));
             }
-            if button(ui, if junk { "Not Junk" } else { "Junk" }, "!") {
+            if button(ui, if junk { "Not Junk" } else { "Junk" }, &k(&crate::keys::JUNK)) {
                 chosen = Some(Change::Junk(!junk));
             }
             if let Some(keys) = split.as_ref()

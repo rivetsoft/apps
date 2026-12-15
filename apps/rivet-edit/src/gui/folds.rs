@@ -26,6 +26,21 @@ pub(crate) enum TreeCmd {
     Shrink,
 }
 
+impl TreeCmd {
+    /// The command an action stands for, if it's one of these.
+    pub(crate) fn of(action: &str) -> Option<TreeCmd> {
+        Some(match action {
+            "fold" => TreeCmd::Fold,
+            "unfold" => TreeCmd::Unfold,
+            "fold_all" => TreeCmd::FoldAll,
+            "unfold_all" => TreeCmd::UnfoldAll,
+            "expand_selection" => TreeCmd::Expand,
+            "shrink_selection" => TreeCmd::Shrink,
+            _ => return None,
+        })
+    }
+}
+
 /// The width the fold markers take in the gutter.
 pub(crate) const MARKER_W: f32 = 14.0;
 

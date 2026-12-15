@@ -1,7 +1,7 @@
 //! Quick Open (Ctrl+P): jump to any note in the vault by typing part of its title or path.
-//! Quick Actions (Shift+Ctrl+P): every command and option, by name. Both use Rivet's shared
+//! Quick Actions (Ctrl+Shift+P): every command and option, by name. Both use Rivet's shared
 //! quick panel, the same one Rivet Files has. New Note from Template (Ctrl+Alt+N) and Insert
-//! Template (Shift+Ctrl+I) list the vault's templates in it.
+//! Template (Ctrl+Shift+I) list the vault's templates in it.
 
 use eframe::egui;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score, legend};
@@ -28,6 +28,7 @@ enum Cmd {
     SuperTodo,
     Reading,
     Graph(bool),
+    SwitchPanels,
     Sidebar,
     Peek,
     Properties,
@@ -41,6 +42,7 @@ enum Cmd {
     ZenDim,
     Theme(Mode),
     Preferences,
+    Keys,
     Reload,
     SwitchVault(PathBuf),
     OpenVault,
@@ -49,7 +51,7 @@ enum Cmd {
 struct Action {
     group: &'static str,
     label: String,
-    keys: &'static str,
+    keys: String,
     state: Option<bool>,
     cmd: Cmd,
 }
@@ -67,42 +69,45 @@ impl NotesApp {
         let has_vault = self.vault.is_some();
         let has_doc = self.doc.is_some();
         let mut out = Vec::new();
+        let key = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
         let mut add = |group, label: &str, keys, state, cmd, on: bool| {
             if on {
                 out.push(Action { group, label: label.to_string(), keys, state, cmd });
             }
         };
-        add("Note", "New Note", "Ctrl+N", None, Cmd::NewNote, has_vault);
-        add("Note", "New Folder", "Shift+Ctrl+N", None, Cmd::NewFolder, has_vault);
-        add("Note", "New Note from Template…", "Ctrl+Alt+N", None, Cmd::FromTemplate, has_vault);
-        add("Note", "Insert Template…", "Shift+Ctrl+I", None, Cmd::InsertTemplate, has_doc);
-        add("Note", "Daily Note", "Ctrl+D", None, Cmd::DailyNote, has_vault && self.s.daily_notes);
-        add("Todos", "Todos Page", "", None, Cmd::Todos, has_vault && self.s.super_todos);
-        add("Todos", "Make Super Todo", "Shift+Ctrl+T", None, Cmd::SuperTodo, has_doc && self.s.super_todos);
-        add("View", "Reading View", "Ctrl+Space", None, Cmd::Reading, has_doc);
-        add("View", "Graph", "Ctrl+G", None, Cmd::Graph(false), has_vault);
-        add("View", "Graph of This Note", "", None, Cmd::Graph(true), has_doc);
-        add("View", "Sidebar", "F9", Some(self.s.show_sidebar), Cmd::Sidebar, true);
-        add("View", "Peek", "F11", Some(self.s.show_peek), Cmd::Peek, true);
-        add("View", "Properties", "", Some(self.s.show_properties), Cmd::Properties, true);
-        add("View", "Breadcrumbs", "", Some(self.s.show_breadcrumbs), Cmd::Breadcrumbs, true);
-        add("View", "Menu Bar", "Ctrl+M", Some(self.s.show_menubar), Cmd::Menubar, true);
-        add("View", "Status Bar", "", Some(self.s.show_statusbar), Cmd::Statusbar, true);
-        add("Editor", "Live Mode", "", Some(self.s.live_mode), Cmd::LiveMode, true);
-        add("Editor", "Colored Headings", "", Some(self.s.colored_headings), Cmd::ColoredHeadings, true);
-        add("View", "Center Notes by Default", "", Some(self.s.centered), Cmd::Centered, true);
-        add("View", "Zen Mode", "F12", Some(self.zen.is_some()), Cmd::Zen, true);
-        add("Editor", "Dim Other Paragraphs in Zen Mode", "", Some(self.s.zen_dim), Cmd::ZenDim, true);
-        add("Theme", "Follow System", "", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
-        add("Theme", "Light", "", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
-        add("Theme", "Dark", "", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
-        add("App", "Preferences", "Ctrl+,", None, Cmd::Preferences, true);
-        add("Vault", "Reload Vault", "F5", None, Cmd::Reload, has_vault);
-        add("Vault", "Open Folder as Vault…", "", None, Cmd::OpenVault, true);
+        add("Note", "New Note", key(&crate::keys::NEW_NOTE), None, Cmd::NewNote, has_vault);
+        add("Note", "New Folder", key(&crate::keys::NEW_FOLDER), None, Cmd::NewFolder, has_vault);
+        add("Note", "New Note from Template…", key(&crate::keys::FROM_TEMPLATE), None, Cmd::FromTemplate, has_vault);
+        add("Note", "Insert Template…", key(&crate::keys::INSERT_TEMPLATE), None, Cmd::InsertTemplate, has_doc);
+        add("Note", "Daily Note", key(&crate::keys::DAILY_NOTE), None, Cmd::DailyNote, has_vault && self.s.daily_notes);
+        add("Todos", "Todos Page", String::new(), None, Cmd::Todos, has_vault && self.s.super_todos);
+        add("Todos", "Make Super Todo", key(&crate::keys::SUPER_TODO), None, Cmd::SuperTodo, has_doc && self.s.super_todos);
+        add("View", "Reading View", key(&crate::keys::READING_VIEW), None, Cmd::Reading, has_doc);
+        add("View", "Graph", key(&crate::keys::GRAPH), None, Cmd::Graph(false), has_vault);
+        add("View", "Graph of This Note", String::new(), None, Cmd::Graph(true), has_doc);
+        add("View", "Switch Folders and Tags", key(&crate::keys::SWITCH_PANELS), None, Cmd::SwitchPanels, true);
+        add("View", "Sidebar", key(&crate::keys::SIDEBAR), Some(self.s.show_sidebar), Cmd::Sidebar, true);
+        add("View", "Peek", key(&crate::keys::PEEK), Some(self.s.show_peek), Cmd::Peek, true);
+        add("View", "Properties", String::new(), Some(self.s.show_properties), Cmd::Properties, true);
+        add("View", "Breadcrumbs", String::new(), Some(self.s.show_breadcrumbs), Cmd::Breadcrumbs, true);
+        add("View", "Menu Bar", key(&crate::keys::MENU_BAR), Some(self.s.show_menubar), Cmd::Menubar, true);
+        add("View", "Status Bar", String::new(), Some(self.s.show_statusbar), Cmd::Statusbar, true);
+        add("Editor", "Live Mode", String::new(), Some(self.s.live_mode), Cmd::LiveMode, true);
+        add("Editor", "Colored Headings", String::new(), Some(self.s.colored_headings), Cmd::ColoredHeadings, true);
+        add("View", "Center Notes by Default", String::new(), Some(self.s.centered), Cmd::Centered, true);
+        add("View", "Zen Mode", key(&crate::keys::ZEN), Some(self.zen.is_some()), Cmd::Zen, true);
+        add("Editor", "Dim Other Paragraphs in Zen Mode", String::new(), Some(self.s.zen_dim), Cmd::ZenDim, true);
+        add("Theme", "Follow System", String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
+        add("Theme", "Light", String::new(), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
+        add("Theme", "Dark", String::new(), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
+        add("App", "Preferences", key(&crate::keys::PREFERENCES), None, Cmd::Preferences, true);
+        add("App", "Keyboard Shortcuts", key(&crate::keys::KEYBOARD_SHORTCUTS), None, Cmd::Keys, true);
+        add("Vault", "Reload Vault", key(&crate::keys::RELOAD), None, Cmd::Reload, has_vault);
+        add("Vault", "Open Folder as Vault…", String::new(), None, Cmd::OpenVault, true);
         for p in &self.s.vaults {
             if Some(p) != self.vault.as_ref() {
                 let name = crate::vault::vault_name(p);
-                out.push(Action { group: "Vault", label: format!("Switch to {name}"), keys: "", state: None, cmd: Cmd::SwitchVault(p.clone()) });
+                out.push(Action { group: "Vault", label: format!("Switch to {name}"), keys: String::new(), state: None, cmd: Cmd::SwitchVault(p.clone()) });
             }
         }
         out
@@ -239,6 +244,7 @@ impl NotesApp {
                 self.graph_open = false;
                 self.toggle_graph(local);
             }
+            Cmd::SwitchPanels => self.switch_panels(),
             Cmd::Sidebar => self.s.show_sidebar = !self.s.show_sidebar,
             Cmd::Peek => self.s.show_peek = !self.s.show_peek,
             Cmd::Properties => self.s.show_properties = !self.s.show_properties,
@@ -255,6 +261,10 @@ impl NotesApp {
                 self.s.look.follow_desktop_colors = false;
             }
             Cmd::Preferences => self.prefs_open = true,
+            Cmd::Keys => {
+                self.prefs_page = super::prefs::Page::Keyboard;
+                self.prefs_open = true;
+            }
             Cmd::Reload => self.rescan(),
             Cmd::SwitchVault(p) => self.open_vault(p),
             Cmd::OpenVault => self.ask_vault(),

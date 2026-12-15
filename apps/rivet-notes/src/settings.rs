@@ -27,6 +27,8 @@ pub struct Settings {
     pub look: Appearance,
     /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
     pub ai: rivet_tools::Switches,
+    /// The keys of every action, with the person's own from the Keyboard page.
+    pub keys: rivet_look::keys::Keymap,
     pub show_menubar: bool,
     /// The bar along the bottom: the vault, how many notes, the open note's words.
     pub show_statusbar: bool,
@@ -192,6 +194,7 @@ impl Settings {
         Settings {
             look,
             ai: rivet_tools::Switches::from_file(f),
+            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, f),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
             show_statusbar: f.flag("show_statusbar", true),
             show_sidebar: f.flag("show_sidebar", true),
@@ -251,6 +254,7 @@ impl Settings {
         let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
         self.look.store(&mut f);
         self.ai.store(&mut f);
+        self.keys.store(&mut f);
         f.set(rivet_menu::bar::KEY, self.show_menubar);
         f.set("show_statusbar", self.show_statusbar);
         f.set("show_sidebar", self.show_sidebar);

@@ -30,16 +30,16 @@ same menus, Preferences and quick panel.
   Nord, Gruvbox, Catppuccin (Latte, Frappé, Macchiato, Mocha), Tokyo Night (and Day), GitHub
   (Light, Dark, Dimmed), Rosé Pine (Main, Moon, Dawn), Everforest, Ayu (Dark, Mirage, Light),
   Material, Palenight, Kanagawa, Night Owl, Light Owl, VS Code Dark and Light Modern, JetBrains
-  Darcula, Xcode Light and Dark, and High Contrast Dark and Light. Commands → *Color Theme…*
+  Darcula, Xcode Light and Dark, and High Contrast Dark and Light. Quick Actions → *Color Theme…*
   previews each as you move through the list; Preferences → Editor has them too. Or follow the
   app's own colors (the default).
-- **Go to File** (Ctrl+P): type a few letters of a file's name or path. **Commands**
-  (Shift+Ctrl+P): every command and option by name. **Go to Line** (Ctrl+G).
+- **Go to File** (Ctrl+P): type a few letters of a file's name or path. **Quick Actions**
+  (Ctrl+Shift+P): every command and option by name. **Go to Line** (Ctrl+G).
 - Line numbers, the cursor's line and column, word wrap (Alt+Z), Tab puts in spaces, code size
   (Ctrl+= and Ctrl+-), line height, and your choice of monospace font.
 - Saves safely (write, then rename), keeps a file's permissions, reloads files changed elsewhere,
   and asks before closing or quitting with changes.
-- **Git** (Shift+Ctrl+G):
+- **Git** (Ctrl+Shift+G):
   - A panel with conflicts, staged changes and changes not staged yet: stage, unstage or discard
     a file, or a whole section.
   - Commit with a message (Ctrl+Enter), amend the last commit, or undo it.
@@ -64,37 +64,42 @@ same menus, Preferences and quick panel.
 
 ## Keys
 
+Every key below can be changed on the Keyboard page in Preferences (F1).
+
 | Key | |
 | --- | --- |
 | Ctrl+P | Go to a file |
-| Shift+Ctrl+P | Commands |
+| Ctrl+Shift+P | Quick Actions |
 | Ctrl+O | Open a folder (type a path; Enter goes into a folder) |
-| Ctrl+N / Ctrl+S / Shift+Ctrl+S | New file / Save / Save all |
-| Ctrl+Z / Shift+Ctrl+Z or Ctrl+Y | Undo / redo (a word of typing, or a command, at a time) |
-| Ctrl+W, Ctrl+Tab | Close tab, next tab |
+| Ctrl+N / Ctrl+S | New file / Save |
+| Ctrl+Shift+S / Ctrl+Alt+S | Save as / Save all |
+| Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | Undo / redo (a word of typing, or a command, at a time) |
+| Ctrl+W / Ctrl+Shift+T | Close tab / reopen the last one closed |
+| Ctrl+Tab or Ctrl+PgDn / Ctrl+Shift+Tab or Ctrl+PgUp | Next / previous tab |
+| Alt+1 to Alt+9 | Go to that tab |
 | Ctrl+G | Go to line |
 | F9 / Alt+Z / Ctrl+M | Sidebar / word wrap / menu bar |
-| Ctrl+= / Ctrl+- | Bigger / smaller code |
-| Ctrl+, | Preferences |
-| Shift+Ctrl+N | A new window, for another workspace (File, Open in New Window, or a folder's right-click menu, opens one on a folder) |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Bigger / smaller / usual code size |
+| Ctrl+, / F1 or Ctrl+? | Preferences / its Keyboard page |
+| Ctrl+Shift+N | A new window, for another workspace (File, Open in New Window, or a folder's right-click menu, opens one on a folder) |
 | F12 or Ctrl+click, Shift+F12 | Go to Definition, Find References (a list when there are several) |
 | Alt+Left / Alt+Right | Back / forward through the places you jumped from |
 | Ctrl+Space | Suggestions (they also open as you type; Enter or Tab puts one in) |
 | Ctrl+F / Ctrl+H | Find / replace in the file (Enter, F3: next; Shift+Enter, Shift+F3: previous) |
-| Shift+Ctrl+F | Search (and replace) in every file of the folder |
+| Ctrl+Shift+F | Search (and replace) in every file of the folder |
 | Ctrl+D | Select the word, then add the next place it appears (another cursor) |
-| Shift+Ctrl+L | A cursor at every place it appears |
+| Ctrl+Shift+L | A cursor at every place it appears |
 | Alt+click, Ctrl+Alt+Up/Down | Another cursor there, or on the line above/below; Esc: back to one |
 | Alt+Up/Down, Shift+Alt+Up/Down | Move the lines, copy the lines |
-| Shift+Ctrl+K, Ctrl+L | Delete the lines, select the line |
+| Ctrl+Shift+K, Ctrl+L | Delete the lines, select the line |
 | Ctrl+/ , Ctrl+] / Ctrl+[ | Comment the lines out (or back in), indent / outdent |
-| Ctrl+Enter / Shift+Ctrl+Enter | A new line below / above (in the Git panel's message, Ctrl+Enter commits) |
-| Shift+Ctrl+G | The Git panel, ready to write a commit message |
+| Ctrl+Enter / Ctrl+Shift+Enter | A new line below / above (in the Git panel's message, Ctrl+Enter commits) |
+| Ctrl+Shift+G | The Git panel, ready to write a commit message |
 | Alt+F5 / Shift+Alt+F5 | The next / previous change since staged |
 
 ### Vim keys
 
-Switch them on in Preferences > Editor (or Vim Keys in the command list). Normal, Insert, Visual
+Switch them on in Preferences > Editor (or Vim Keys in Quick Actions). Normal, Insert, Visual
 and Visual Line modes; counts; `d` `c` `y` `>` `<` with motions (`w b e 0 ^ $ gg G { } % f t ; ,`)
 and text objects (`iw aw i" a" i( a( i{ a{ i[ a[`); `x X s S C D Y J r ~ p P`; `u` and Ctrl+R;
 `.` to repeat; `/ ? n N * #` to search; `gd`, `gr` and `K` for definition, references and hover; and `:w :q :wq :x :qa :42 :s/old/new/g :%s/old/new/g`.

@@ -31,7 +31,6 @@ mod zen;
 mod commands;
 mod pickview;
 mod split;
-mod keymap;
 
 #[derive(Clone)]
 struct DragFiles(Vec<PathBuf>);
@@ -1287,6 +1286,16 @@ impl RivetApp {
         self.dirty_settings = true;
     }
 
+    /// Back to the zoom Rivet Files starts with, for this view.
+    fn zoom_reset(&mut self) {
+        let d = Settings::default();
+        match self.s.view {
+            ViewMode::List | ViewMode::Compact | ViewMode::Columns => self.s.list_zoom = d.list_zoom,
+            ViewMode::Icons => self.s.zoom = d.zoom,
+        }
+        self.dirty_settings = true;
+    }
+
     fn zoom(&mut self, dir: i32) {
         match self.s.view {
             ViewMode::List | ViewMode::Compact | ViewMode::Columns => {
@@ -2037,41 +2046,36 @@ impl RivetApp {
         let typing = ctx.egui_wants_keyboard_input() && ctx.memory(|m| m.focused()) != self.file_list_focus;
         // Dialogs block shortcuts; in-app windows only while you're working in one.
         let modal = !matches!(self.dialog, Dialog::None) || self.window_focus || self.connect_ask.is_some() || self.quick.is_some();
-        let (mut events, m) = ctx.input(|i| (i.events.clone(), i.modifiers));
+        let quick = self.spotlight.is_some() || self.actions.is_some();
         // Vim keys (an option): letters become commands while the file list has the keyboard.
-        if self.s.vim_keys && !typing && !modal && !self.prefs_focus && self.spotlight.is_none() && self.actions.is_none() {
-            events = self.vim_translate(&events);
+        if self.s.vim_keys && !typing && !modal && !self.prefs_focus && !quick {
+            let events = ctx.input(|i| i.events.clone());
+            let events = self.vim_translate(&events);
+            ctx.input_mut(|i| i.events = events);
         }
+        let hits = self.s.keys.take(ctx, |s| match s {
+            rivet_look::keys::Scope::Window => true,
+            rivet_look::keys::Scope::Browse => !typing && !modal,
+            rivet_look::keys::Scope::Text => false,
+        });
+        let acted = !hits.is_empty();
+        for id in hits {
+            self.run_key(ctx, id, modal, quick);
+        }
+        // Quick Open and Quick Actions have the keyboard while open; their keys close them again.
+        if quick {
+            return;
+        }
+        const TABS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+        if !modal
+            && let Some(n) = ctx.input_mut(|i| TABS.iter().position(|k| rivet_look::keys::take(i, egui::Modifiers::ALT, *k)))
+            && n < self.tabs.len()
+        {
+            self.active = n;
+        }
+        let (events, m) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let pressed = |k: Key| events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, .. } if *key == k));
         let cmd = m.command;
-
-        // Quick Open has the keyboard while it's open; Ctrl+P again closes it.
-        // Quick Open and Quick Actions have the keyboard while open; their keys close them
-        // again, and each one's key swaps to the other.
-        if self.spotlight.is_some() || self.actions.is_some() {
-            if cmd && pressed(Key::P) {
-                if m.shift { self.toggle_actions() } else { self.toggle_spotlight() }
-            }
-            return;
-        }
-        if cmd && pressed(Key::P) && !modal {
-            if m.shift { self.toggle_actions() } else { self.toggle_spotlight() }
-            return;
-        }
-        if pressed(Key::F12) && !modal {
-            self.toggle_zen();
-        }
-        // F3: split view; F6: the other pane.
-        if pressed(Key::F3) && !modal && !crate::picker::active() {
-            self.toggle_split();
-        }
-        if pressed(Key::F6) && !modal && self.split.is_some() {
-            self.focus_pane(!self.split_right);
-        }
-        if pressed(Key::F7) && !modal {
-            self.s.terminal = !self.s.terminal;
-            self.dirty_settings = true;
-        }
 
         if pressed(Key::Escape) {
             if self.path_editing {
@@ -2082,60 +2086,6 @@ impl RivetApp {
                 self.tabs[self.active].resort(&self.mime, &self.s);
             } else if !modal {
                 self.tab_mut().selected.clear();
-            }
-        }
-        if cmd && pressed(Key::L) {
-            self.path_editing = true;
-            self.path_focus = true;
-            self.path_text = self.current_dir().map(|d| d.display().to_string()).unwrap_or_default();
-        }
-        if cmd && m.shift && pressed(Key::F) {
-            self.toggle_filters();
-        } else if cmd && pressed(Key::F) {
-            self.search_open = true;
-            self.search_focus = true;
-        }
-        // Ctrl+, opens Preferences (or closes it when it is already open). Not while picking.
-        if cmd && pressed(Key::Comma) && !crate::picker::active() {
-            if self.prefs_open {
-                self.prefs_open = false;
-            } else {
-                self.open_prefs();
-            }
-        }
-        if cmd && pressed(Key::Q) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        if cmd && pressed(Key::T) {
-            self.pending.push(Action::NewTab);
-        }
-        if cmd && pressed(Key::W) {
-            self.pending.push(Action::CloseTab(self.active));
-        }
-        if m.ctrl && pressed(Key::Tab) && self.tabs.len() > 1 {
-            let n = self.tabs.len();
-            self.active = if m.shift { (self.active + n - 1) % n } else { (self.active + 1) % n };
-        }
-        if pressed(Key::F1) {
-            self.open_keyboard();
-        }
-        if pressed(Key::F8) {
-            self.s.show_statusbar = !self.s.show_statusbar;
-            self.dirty_settings = true;
-        }
-        if pressed(Key::F9) {
-            self.s.show_sidebar = !self.s.show_sidebar;
-            self.dirty_settings = true;
-        }
-        if pressed(Key::F11) {
-            self.s.show_peek = !self.s.show_peek;
-            self.dirty_settings = true;
-        }
-        if (cmd && pressed(Key::M)) || pressed(Key::F10) {
-            self.s.show_menubar = !self.s.show_menubar;
-            self.dirty_settings = true;
-            if !self.s.show_menubar {
-                self.flash("Menu bar hidden. Press Ctrl+M or F10 to bring it back.");
             }
         }
         // Mouse side buttons (back / forward) work like the toolbar arrows (even while a text box has focus).
@@ -2179,7 +2129,7 @@ impl RivetApp {
                         }
                     }
                 }
-                egui::Event::Text(t) if !cmd && !m.alt && !t.trim().is_empty() => {
+                egui::Event::Text(t) if !cmd && !m.alt && !acted && !t.trim().is_empty() => {
                     // Type-ahead: start filtering the folder.
                     self.search_open = true;
                     self.search_focus = true;
@@ -2190,77 +2140,14 @@ impl RivetApp {
             }
         }
 
-        // Space: Preview the selected file (pictures, videos, music, text).
-        if pressed(Key::Space) && !cmd && !m.alt {
-            let sel = self.tab().selected_entries();
-            if let Some(e) = sel.first().filter(|e| sel.len() == 1 && Self::quick_viewable(e)) {
-                self.pending.push(Action::QuickView(e.path.clone()));
-            }
-        }
-        if (m.alt && pressed(Key::ArrowLeft)) || pressed(Key::Backspace) || pressed(Key::BrowserBack) {
+        if pressed(Key::BrowserBack) {
             self.go_back();
         }
-        if (m.alt && pressed(Key::ArrowRight)) || pressed(Key::BrowserForward) {
+        if pressed(Key::BrowserForward) {
             self.go_forward();
         }
-        if m.alt && pressed(Key::ArrowUp) {
-            self.go_up();
-        }
-        if m.alt && pressed(Key::Home) {
-            self.navigate(Location::Dir(places::home()));
-        }
-        if pressed(Key::F5) || (cmd && pressed(Key::R)) {
-            self.reload_all();
-        }
-        if cmd && pressed(Key::H) {
-            self.s.show_hidden = !self.s.show_hidden;
-            self.resort_all();
-        }
-        if cmd && (pressed(Key::Y) || (m.shift && pressed(Key::Z))) {
-            self.pending.push(Action::Redo);
-        } else if cmd && pressed(Key::Z) {
-            self.pending.push(Action::Undo);
-        }
-        if cmd && pressed(Key::A) {
-            self.pending.push(Action::SelectAll);
-        }
-        // Ctrl+Shift+N a new window, Ctrl+N a new folder (the shifted one first).
-        if cmd && m.shift && pressed(Key::N) {
-            self.pending.push(Action::NewWindow);
-        } else if cmd && pressed(Key::N) {
-            self.pending.push(Action::NewFolder);
-        }
-        if cmd && pressed(Key::D)
-            && let Some(d) = self.current_dir() {
-                self.pending.push(Action::AddBookmark(d));
-            }
-        if cmd && (pressed(Key::Plus) || pressed(Key::Equals)) {
-            self.zoom(1);
-        }
-        if cmd && pressed(Key::Minus) {
-            self.zoom(-1);
-        }
-        for (k, v) in [(Key::Num1, ViewMode::Icons), (Key::Num2, ViewMode::List), (Key::Num3, ViewMode::Compact), (Key::Num4, ViewMode::Columns)] {
-            if cmd && pressed(k) {
-                self.s.view = v;
-                self.dirty_settings = true;
-            }
-        }
-        // Only gathered for a key that uses it (a large selection is costly to gather).
-        let wants_sel = pressed(Key::F2) || pressed(Key::Enter) || (cmd && pressed(Key::I));
-        let sel = if wants_sel { self.tab().selected_paths() } else { Vec::new() };
-        if pressed(Key::F2) && sel.len() == 1 {
-            self.pending.push(Action::Rename(sel[0].clone()));
-        } else if pressed(Key::F2) && sel.len() > 1 && self.s.bulk_rename && !matches!(self.tab().loc, Location::Trash) {
-            self.pending.push(Action::BulkRename(sel.clone()));
-        }
-        if pressed(Key::Delete) {
-            self.pending.push(if m.shift { Action::Delete } else { Action::AskDelete });
-        }
-        if (cmd && pressed(Key::I)) || (m.alt && pressed(Key::Enter)) {
-            self.pending.push(Action::Properties(sel.first().cloned()));
-        } else if pressed(Key::Enter) {
-            for p in sel.iter().take(10) {
+        if events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, modifiers, .. } if !modifiers.command && !modifiers.ctrl && !modifiers.alt)) {
+            for p in self.tab().selected_paths().iter().take(10) {
                 self.pending.push(Action::Open(p.clone()));
             }
         }
@@ -2338,6 +2225,163 @@ impl RivetApp {
             t.cursor = Some(ti);
             t.scroll_to = Some(p);
         }
+    }
+
+    /// Runs the action whose keys were pressed. `modal`: a dialog or in-app window has the
+    /// keyboard; `quick`: Quick Open or Quick Actions is open, and only their keys work.
+    fn run_key(&mut self, ctx: &egui::Context, id: &str, modal: bool, quick: bool) {
+        use crate::keys as k;
+        let is = |a: &rivet_look::keys::Action| a.id == id;
+        if quick && !(is(&k::QUICK_OPEN) || is(&k::QUICK_ACTIONS) || is(&k::CLOSE_WINDOW)) {
+            return;
+        }
+        if is(&k::QUICK_OPEN) && (!modal || quick) {
+            self.toggle_spotlight();
+        } else if is(&k::QUICK_ACTIONS) && (!modal || quick) {
+            self.toggle_actions();
+        } else if is(&k::ZEN) && !modal {
+            self.toggle_zen();
+        } else if is(&k::SPLIT_VIEW) && !modal && !crate::picker::active() {
+            self.toggle_split();
+        } else if is(&k::OTHER_PANE) && !modal && self.split.is_some() {
+            self.focus_pane(!self.split_right);
+        } else if is(&k::TERMINAL_MODE) && !modal {
+            self.s.terminal = !self.s.terminal;
+            self.dirty_settings = true;
+        } else if is(&k::LOCATION) {
+            self.edit_location();
+        } else if is(&k::FILTERS) {
+            self.toggle_filters();
+        } else if is(&k::SEARCH) {
+            self.search_open = true;
+            self.search_focus = true;
+        } else if is(&k::PREFERENCES) && !crate::picker::active() {
+            if self.prefs_open {
+                self.prefs_open = false;
+            } else {
+                self.open_prefs();
+            }
+        } else if is(&k::KEYBOARD_SHORTCUTS) {
+            self.open_keyboard();
+        } else if is(&k::CLOSE_WINDOW) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if is(&k::NEW_TAB) {
+            self.pending.push(Action::NewTab);
+        } else if is(&k::CLOSE_TAB) {
+            self.pending.push(Action::CloseTab(self.active));
+        } else if is(&k::NEXT_TAB) || is(&k::PREVIOUS_TAB) {
+            let n = self.tabs.len();
+            if n > 1 {
+                self.active = if is(&k::NEXT_TAB) { (self.active + 1) % n } else { (self.active + n - 1) % n };
+            }
+        } else if is(&k::MOVE_TAB_RIGHT) {
+            if self.active + 1 < self.tabs.len() {
+                self.tabs.swap(self.active, self.active + 1);
+                self.active += 1;
+            }
+        } else if is(&k::MOVE_TAB_LEFT) {
+            if self.active > 0 {
+                self.tabs.swap(self.active, self.active - 1);
+                self.active -= 1;
+            }
+        } else if is(&k::STATUS_BAR) {
+            self.s.show_statusbar = !self.s.show_statusbar;
+            self.dirty_settings = true;
+        } else if is(&k::SIDEBAR) {
+            self.s.show_sidebar = !self.s.show_sidebar;
+            self.dirty_settings = true;
+        } else if is(&k::PEEK) {
+            self.s.show_peek = !self.s.show_peek;
+            self.dirty_settings = true;
+        } else if is(&k::MENU_BAR) {
+            self.s.show_menubar = !self.s.show_menubar;
+            self.dirty_settings = true;
+            if !self.s.show_menubar {
+                let key = self.s.keys.shown(&k::MENU_BAR);
+                self.flash(&if key.is_empty() { "Menu bar hidden.".to_string() } else { format!("Menu bar hidden. Press {key} to bring it back.") });
+            }
+        } else if !modal {
+            self.run_list_key(id);
+        }
+    }
+
+    /// The actions that work only while the file list has the keyboard.
+    fn run_list_key(&mut self, id: &str) {
+        use crate::keys as k;
+        let is = |a: &rivet_look::keys::Action| a.id == id;
+        if is(&k::PREVIEW) {
+            let sel = self.tab().selected_entries();
+            if let Some(e) = sel.first().filter(|e| sel.len() == 1 && Self::quick_viewable(e)) {
+                self.pending.push(Action::QuickView(e.path.clone()));
+            }
+        } else if is(&k::BACK) {
+            self.go_back();
+        } else if is(&k::FORWARD) {
+            self.go_forward();
+        } else if is(&k::UP) {
+            self.go_up();
+        } else if is(&k::HOME) {
+            self.navigate(Location::Dir(places::home()));
+        } else if is(&k::RELOAD) {
+            self.reload_all();
+        } else if is(&k::HIDDEN_FILES) {
+            self.s.show_hidden = !self.s.show_hidden;
+            self.resort_all();
+        } else if is(&k::UNDO) {
+            self.pending.push(Action::Undo);
+        } else if is(&k::REDO) {
+            self.pending.push(Action::Redo);
+        } else if is(&k::SELECT_ALL) {
+            self.pending.push(Action::SelectAll);
+        } else if is(&k::NEW_WINDOW) {
+            self.pending.push(Action::NewWindow);
+        } else if is(&k::NEW_FOLDER) {
+            self.pending.push(Action::NewFolder);
+        } else if is(&k::NEW_DOCUMENT) {
+            if self.current_dir().is_some() {
+                self.pending.push(Action::NewFile(None));
+            }
+        } else if is(&k::OPEN_IN_TERMINAL) {
+            if let Some(d) = self.current_dir() {
+                self.pending.push(Action::Terminal(d));
+            }
+        } else if is(&k::COPY_LOCATION) {
+            self.pending.push(Action::CopyLocation);
+        } else if is(&k::ADD_BOOKMARK) {
+            if let Some(d) = self.current_dir() {
+                self.pending.push(Action::AddBookmark(d));
+            }
+        } else if is(&k::ZOOM_IN) {
+            self.zoom(1);
+        } else if is(&k::ZOOM_OUT) {
+            self.zoom(-1);
+        } else if is(&k::ZOOM_RESET) {
+            self.zoom_reset();
+        } else if let Some(v) = [(&k::ICONS, ViewMode::Icons), (&k::LIST, ViewMode::List), (&k::COMPACT, ViewMode::Compact), (&k::COLUMNS, ViewMode::Columns)].into_iter().find(|(a, _)| is(a)).map(|(_, v)| v) {
+            self.s.view = v;
+            self.dirty_settings = true;
+        } else if is(&k::RENAME) {
+            let sel = self.tab().selected_paths();
+            if sel.len() == 1 {
+                self.pending.push(Action::Rename(sel[0].clone()));
+            } else if sel.len() > 1 && self.s.bulk_rename && !matches!(self.tab().loc, Location::Trash) {
+                self.pending.push(Action::BulkRename(sel));
+            }
+        } else if is(&k::TRASH) {
+            self.pending.push(Action::AskDelete);
+        } else if is(&k::DELETE) {
+            self.pending.push(Action::Delete);
+        } else if is(&k::PROPERTIES) {
+            let first = self.tab().selected_paths().first().cloned();
+            self.pending.push(Action::Properties(first));
+        }
+    }
+
+    /// Ctrl+L, Location… and the toolbar's button: type a location, starting from this one.
+    fn edit_location(&mut self) {
+        self.path_editing = true;
+        self.path_focus = true;
+        self.path_text = self.current_dir().map(|d| d.display().to_string()).unwrap_or_default();
     }
 
     // ---------------------------------------------------------------- item interaction

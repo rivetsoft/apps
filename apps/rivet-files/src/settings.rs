@@ -102,6 +102,8 @@ pub struct Settings {
     pub vim_keys: bool,
     /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
     pub ai: rivet_tools::Switches,
+    /// The keys of every action, with the person's own from the Keyboard page.
+    pub keys: rivet_look::keys::Keymap,
 }
 
 impl Default for Settings {
@@ -154,6 +156,7 @@ impl Default for Settings {
             mono_font: String::new(),
             vim_keys: false,
             ai: rivet_tools::Switches::default(),
+            keys: rivet_look::keys::Keymap::new(crate::keys::ALL),
         }
     }
 }
@@ -225,6 +228,7 @@ impl Settings {
             }
         }
         s.ai = rivet_tools::Switches::from_file(&file);
+        s.keys = rivet_look::keys::Keymap::load(crate::keys::ALL, &file);
         s
     }
 
@@ -233,7 +237,7 @@ impl Settings {
     /// its own copy, so writing the whole copy would undo what another window changed since.
     pub fn save(&self, base: &Settings) {
         let changed = self.changed_since(base);
-        if changed.is_empty() && self.ai == base.ai {
+        if changed.is_empty() && self.ai == base.ai && self.keys == base.keys {
             return;
         }
         let p = path();
@@ -243,6 +247,9 @@ impl Settings {
         }
         if self.ai != base.ai {
             self.ai.store(&mut disk);
+        }
+        if self.keys != base.keys {
+            self.keys.store(&mut disk);
         }
         if let Err(e) = disk.write(&p) {
             eprintln!("rivet-files: couldn't save the settings: {e}");

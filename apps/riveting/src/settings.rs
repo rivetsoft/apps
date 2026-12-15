@@ -55,6 +55,8 @@ pub struct Settings {
     pub on_cloud: bool,
     /// The models at the top of the model picker, as `provider:model`, in the order they were added.
     pub favorite_models: Vec<String>,
+    /// Each action's keys, with the person's changes (`keys.ID=` lines).
+    pub keys: rivet_look::keys::Keymap,
 }
 
 impl Default for Settings {
@@ -78,12 +80,19 @@ impl Default for Settings {
             migrated: None,
             on_cloud: false,
             favorite_models: Vec::new(),
+            keys: rivet_look::keys::Keymap::new(crate::keys::ALL),
         }
     }
 }
 
 /// The keys this build reads and writes itself, besides each provider's model lines.
 const KEYS: &[&str] = &["theme", "accent", "rivets_run", "follow_desktop_colors", "style", "text_size", "stream_replies", "late_notes", "bubbles", "show_sidebar", "show_details", rivet_menu::bar::KEY, "default_model", "favorite_models", "providers_off", "name", "call_me", "color"];
+
+/// Whether a line is an action's keys this build reads and writes itself (`keys.ID=`, which
+/// parse); others stay in the file as they are.
+fn own_keys(k: &str, v: &str) -> bool {
+    k.strip_prefix("keys.").is_some_and(|id| crate::keys::ALL.iter().any(|a| a.id == id)) && rivet_look::keys::parse_list(v).is_ok()
+}
 
 /// Keys an earlier build wrote that this one moves elsewhere or leaves out when it has nothing to
 /// say, so a save takes them out of the file.
@@ -198,6 +207,7 @@ impl Settings {
         s.profile.name = f.text_or("name", &s.profile.name);
         s.profile.call_me = f.text_or("call_me", &s.profile.call_me);
         s.profile.color = color(f.get("color")).unwrap_or(s.profile.color);
+        s.keys = rivet_look::keys::Keymap::load(crate::keys::ALL, &f);
         // The first builds kept the room, its Rivets, lines and cards in this file, one line each.
         old.room = f.all("room").last().map(str::to_string);
         for v in f.all("rivet") {
@@ -218,7 +228,7 @@ impl Settings {
                 "rivet" => parse_rivet(v).is_some(),
                 "line" => parse_line(v).is_some(),
                 "task" => parse_task(v).is_some(),
-                _ => KEYS.contains(&k) || model_keys.iter().any(|m| m == k),
+                _ => KEYS.contains(&k) || model_keys.iter().any(|m| m == k) || own_keys(k, v),
             };
             if !known {
                 s.other.push(format!("{k}={v}"));
@@ -257,6 +267,9 @@ impl Settings {
         }
         let [r, g, b] = self.profile.color;
         out.push_str(&format!("name={}\ncall_me={}\ncolor=#{r:02x}{g:02x}{b:02x}\n", field(&self.profile.name), field(&self.profile.call_me)));
+        for a in crate::keys::ALL.iter().filter(|a| self.keys.changed(a)) {
+            out.push_str(&format!("{}={}\n", rivet_look::keys::setting(a.id), self.keys.text(a)));
+        }
         for line in &self.other {
             out.push_str(line);
             out.push('\n');
@@ -307,6 +320,20 @@ mod tests {
         let e = s.write(&data.join("settings"), &data).unwrap_err();
         assert!(e.starts_with("Couldn't save the Rivets and conversations. Check that your Riveting data folder can be written to. (chats: "), "{e}");
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn changed_keys_are_written_once_and_read_back() {
+        let mut s = Settings::parse("keys.sidebar=Ctrl+B\nkeys.unknown=Ctrl+J\n");
+        assert_eq!(s.keys.text(&crate::keys::SIDEBAR), "Ctrl+B");
+        s.keys.set(&crate::keys::NEW_ROOM, Vec::new());
+        let text = s.text();
+        assert_eq!(text.matches("keys.sidebar=Ctrl+B").count(), 1);
+        assert!(text.contains("keys.new_room=\n"));
+        assert!(text.contains("keys.unknown=Ctrl+J"));
+        let back = Settings::parse(&text);
+        assert_eq!(back.keys.text(&crate::keys::NEW_ROOM), "");
+        assert_eq!(back.keys.text(&crate::keys::ADD_RIVET), "Ctrl+N");
     }
 
     fn scratch(tag: &str) -> PathBuf {

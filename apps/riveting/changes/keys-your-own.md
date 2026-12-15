@@ -1,0 +1,4 @@
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the tooltips and Quick Actions show the keys you chose.
+- **Ctrl+Q quits and F9 shows or hides the sidebar.** Ctrl+Shift+P opens Quick Actions, which runs any action by its name, and F1 or Ctrl+? opens the Keyboard page.
+- The new Go menu and the Keyboard page show Ctrl+PgUp and Ctrl+PgDn beside Alt+Up and Alt+Down for the previous and next conversation.
+- Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.

@@ -14,7 +14,6 @@ use rivet_look::search::{SearchBox, SearchKey};
 use rivet_look::theme::{r_button, r_xs, retro_line, status};
 use rivet_look::{fonts, palette};
 
-use super::folds::TreeCmd;
 use super::*;
 use crate::find::{self, FileHits, Query};
 use crate::ops::{self, Move, Sel};
@@ -162,9 +161,9 @@ fn chevron(ui: &mut egui::Ui, open: bool, tip: &str) -> bool {
 impl EditApp {
     // ---------------------------------------------------------------- keys
 
-    /// The editor's keys while it has the keyboard; returns the selections to show (several
-    /// when there are multiple cursors).
-    pub(crate) fn editor_keys(&mut self, ctx: &egui::Context, id: egui::Id) {
+    /// The editor's commands asked for this frame (`asked`: action ids, from keys or menus) and
+    /// its typing while there are several cursors.
+    pub(crate) fn editor_keys(&mut self, ctx: &egui::Context, id: egui::Id, asked: &[&str]) {
         let Some(t) = self.tabs.get_mut(self.active) else { return };
         let ind = t.indent;
         let focused = ctx.memory(|m| m.has_focus(id));
@@ -189,31 +188,6 @@ impl EditApp {
         if !focused {
             return;
         }
-        let cmd = Modifiers::COMMAND;
-        let shift = Modifiers { shift: true, ..Modifiers::COMMAND };
-        let alt = Modifiers::ALT;
-        let shift_alt = Modifiers { shift: true, alt: true, ..Default::default() };
-        let cmd_alt = Modifiers { alt: true, ..Modifiers::COMMAND };
-        let k = |m: Modifiers, key: Key| KeyboardShortcut::new(m, key);
-        // Folding and Expand Selection, before Ctrl+[ and Ctrl+] (which would take them too). With
-        // Shift a bracket key may come as a brace.
-        let tree = ctx.input_mut(|i| {
-            [
-                (k(shift, Key::OpenBracket), TreeCmd::Fold),
-                (k(shift, Key::OpenCurlyBracket), TreeCmd::Fold),
-                (k(shift, Key::CloseBracket), TreeCmd::Unfold),
-                (k(shift, Key::CloseCurlyBracket), TreeCmd::Unfold),
-                (k(shift_alt, Key::ArrowRight), TreeCmd::Expand),
-                (k(shift_alt, Key::ArrowLeft), TreeCmd::Shrink),
-            ]
-            .into_iter()
-            .find(|(s, _)| i.consume_shortcut(s))
-            .map(|(_, c)| c)
-        });
-        if tree.is_some() {
-            self.tree_asked = tree;
-            return;
-        }
         #[derive(PartialEq)]
         enum Op {
             Next,
@@ -232,28 +206,25 @@ impl EditApp {
             LineAbove,
             SelectLine,
         }
-        let op = ctx.input_mut(|i| {
-            // The more specific ones (more modifiers) first.
-            [
-                (k(shift, Key::L), Op::All),
-                (k(shift, Key::K), Op::DeleteLines),
-                (k(shift, Key::Enter), Op::LineAbove),
-                (k(cmd_alt, Key::ArrowUp), Op::Above),
-                (k(cmd_alt, Key::ArrowDown), Op::Below),
-                (k(shift_alt, Key::ArrowUp), Op::CopyUp),
-                (k(shift_alt, Key::ArrowDown), Op::CopyDown),
-                (k(alt, Key::ArrowUp), Op::MoveUp),
-                (k(alt, Key::ArrowDown), Op::MoveDown),
-                (k(cmd, Key::D), Op::Next),
-                (k(cmd, Key::Slash), Op::Comment),
-                (k(cmd, Key::CloseBracket), Op::Indent),
-                (k(cmd, Key::OpenBracket), Op::Outdent),
-                (k(cmd, Key::Enter), Op::LineBelow),
-                (k(cmd, Key::L), Op::SelectLine),
-            ]
-            .into_iter()
-            .find(|(s, _)| i.consume_shortcut(s))
-            .map(|(_, o)| o)
+        let op = asked.iter().find_map(|id| {
+            Some(match *id {
+                "every_match" => Op::All,
+                "delete_lines" => Op::DeleteLines,
+                "line_above" => Op::LineAbove,
+                "cursor_above" => Op::Above,
+                "cursor_below" => Op::Below,
+                "copy_lines_up" => Op::CopyUp,
+                "copy_lines_down" => Op::CopyDown,
+                "move_lines_up" => Op::MoveUp,
+                "move_lines_down" => Op::MoveDown,
+                "add_next_match" => Op::Next,
+                "comment" => Op::Comment,
+                "indent" => Op::Indent,
+                "outdent" => Op::Outdent,
+                "line_below" => Op::LineBelow,
+                "select_line" => Op::SelectLine,
+                _ => return None,
+            })
         });
         let is_command = op.is_some();
         let multi = t.sels.len() >= 2;
@@ -374,28 +345,13 @@ impl EditApp {
         self.reveal = true;
     }
 
-    /// Ctrl+Z, Shift+Ctrl+Z and Ctrl+Y in the editor (when `keys`), and Undo and Redo from
-    /// the menus. Anything changed since the last frame is recorded first.
-    pub(crate) fn undo_keys(&mut self, ctx: &egui::Context, id: egui::Id, keys: bool) {
+    /// Undo and Redo asked for this frame (true: redo), from keys, the menus and Vim. Anything
+    /// changed since the last frame is recorded first.
+    pub(crate) fn undo_keys(&mut self, ctx: &egui::Context, id: egui::Id) {
+        let asked = std::mem::take(&mut self.undo_asked);
         let Some(t) = self.tabs.get_mut(self.active) else { return };
         let now = sels_now(ctx, id, t);
         t.observe(&now);
-        let mut asked: Vec<bool> = self.undo_asked.take().into_iter().collect();
-        if keys && ctx.memory(|m| m.has_focus(id)) {
-            let k = |m, key| egui::KeyboardShortcut::new(m, key);
-            ctx.input_mut(|i| {
-                // Shift+Ctrl+Z first: Ctrl+Z would match it too.
-                loop {
-                    if i.consume_shortcut(&k(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)) || i.consume_shortcut(&k(Modifiers::COMMAND, Key::Y)) {
-                        asked.push(true);
-                    } else if i.consume_shortcut(&k(Modifiers::COMMAND, Key::Z)) {
-                        asked.push(false);
-                    } else {
-                        break;
-                    }
-                }
-            });
-        }
         let mut last = None;
         for redo in asked {
             let sels = t.undo(redo);
@@ -484,12 +440,18 @@ impl EditApp {
         let (mut next, mut prev, mut close, mut rep_one, mut rep_all) = (false, false, false, false, false);
         let find_id = egui::Id::unique("find-field");
         let rep_id = egui::Id::unique("replace-field");
+        let replace_tip = self.tip("Replace", &crate::keys::REPLACE);
+        let with_f3 = |text: &str, a: &rivet_look::keys::Action| match self.s.keys.shown(a) {
+            k if k.is_empty() => text.to_string(),
+            k => format!("{}, {k})", text.trim_end_matches(')')),
+        };
+        let (prev_tip, next_tip) = (with_f3("Previous (Shift+Enter)", &crate::keys::FIND_PREVIOUS), with_f3("Next (Enter)", &crate::keys::FIND_NEXT));
         egui::Frame::NONE.fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.03)).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 // Show / hide replace.
-                if chevron(ui, bar.show_replace, "Replace (Ctrl+H)") {
+                if chevron(ui, bar.show_replace, &replace_tip) {
                     bar.show_replace = !bar.show_replace;
                 }
                 // Esc closes the bar and keeps what's typed, as before the shared box.
@@ -532,8 +494,8 @@ impl EditApp {
                     lr.on_hover_text(e);
                 }
                 let small = rivet_look::toolbar::SMALL_BUTTON;
-                prev |= rivet_look::toolbar::icon_button(ui, Glyph::Up, "", "Previous (Shift+Enter, Shift+F3)", true, false, true, small).clicked();
-                next |= rivet_look::toolbar::icon_button(ui, Glyph::Down, "", "Next (Enter, F3)", true, false, true, small).clicked();
+                prev |= rivet_look::toolbar::icon_button(ui, Glyph::Up, "", &prev_tip, true, false, true, small).clicked();
+                next |= rivet_look::toolbar::icon_button(ui, Glyph::Down, "", &next_tip, true, false, true, small).clicked();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", "Close (Esc)", true, false, true, small).clicked() {
                         close = true;

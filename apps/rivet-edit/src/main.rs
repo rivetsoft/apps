@@ -3,6 +3,7 @@
 mod find;
 mod gui;
 mod history;
+mod keys;
 mod lines;
 mod lsp;
 mod mcp;

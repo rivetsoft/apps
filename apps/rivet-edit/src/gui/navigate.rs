@@ -9,7 +9,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
-use eframe::egui::{self, Key, Modifiers, Pos2, Vec2};
+use eframe::egui::{self, Pos2, Vec2};
 use rivet_look::theme::r_md;
 
 use super::*;
@@ -83,44 +83,6 @@ fn short(root: &Option<PathBuf>, p: &Path) -> String {
 }
 
 impl EditApp {
-    /// F12, Shift+F12, Alt+Left and Alt+Right.
-    pub(crate) fn nav_keys(&mut self, ctx: &egui::Context) {
-        if self.quick.is_some() || self.prompt.is_some() || self.prefs_open {
-            return;
-        }
-        // Shift+F12 first: a plain F12 check would take it too.
-        let (refs, def, back, fwd) = ctx.input_mut(|i| {
-            (
-                i.consume_key(Modifiers::SHIFT, Key::F12),
-                i.consume_key(Modifiers::NONE, Key::F12),
-                // Not with Shift: Shift+Alt+Left and Right shrink and expand the selection.
-                !i.modifiers.shift && i.consume_key(Modifiers::ALT, Key::ArrowLeft),
-                !i.modifiers.shift && i.consume_key(Modifiers::ALT, Key::ArrowRight),
-            )
-        });
-        let (rename, format, actions) = ctx.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::F2), i.consume_key(Modifiers { shift: true, alt: true, ..Default::default() }, Key::F), i.consume_key(Modifiers::COMMAND, Key::Period)));
-        let cmd = if rename {
-            Some(NavCmd::Rename)
-        } else if format {
-            Some(NavCmd::Format)
-        } else if actions {
-            Some(NavCmd::Actions)
-        } else if refs {
-            Some(NavCmd::References)
-        } else if def {
-            Some(NavCmd::Definition)
-        } else if back {
-            Some(NavCmd::Back)
-        } else if fwd {
-            Some(NavCmd::Forward)
-        } else {
-            None
-        };
-        if cmd.is_some() {
-            self.nav.pending = cmd;
-        }
-    }
-
     /// The open file's path and cursor (a character index).
     fn cursor_now(&self, ctx: &egui::Context) -> Option<(Option<PathBuf>, usize)> {
         let t = self.tabs.get(self.active)?;

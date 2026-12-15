@@ -698,6 +698,7 @@ impl EditApp {
         let v = ctx.global_style().visuals.clone();
         let rel = t.path.as_ref().and_then(|p| self.git.rel(p));
         let mut act: Option<&str> = None;
+        let (next_tip, prev_tip) = (self.tip("Next change", &crate::keys::NEXT_CHANGE), self.tip("Previous change", &crate::keys::PREVIOUS_CHANGE));
         let area = egui::Area::new(egui::Id::unique("git-peek")).order(egui::Order::Foreground).fixed_pos(Pos2::new(text_left, at.bottom() + 2.0));
         let resp = area.show(ctx, |ui| {
             egui::Frame::popup(&ctx.global_style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
@@ -715,10 +716,10 @@ impl EditApp {
                         if small_button(ui, Glyph::Close, "Close (Esc)", true).clicked() {
                             act = Some("close");
                         }
-                        if small_button(ui, Glyph::Down, "Next change (Alt+F5)", total > 1).clicked() {
+                        if small_button(ui, Glyph::Down, &next_tip, total > 1).clicked() {
                             act = Some("next");
                         }
-                        if small_button(ui, Glyph::Up, "Previous change (Shift+Alt+F5)", total > 1).clicked() {
+                        if small_button(ui, Glyph::Up, &prev_tip, total > 1).clicked() {
                             act = Some("prev");
                         }
                         ui.add_space(6.0);

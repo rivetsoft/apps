@@ -82,36 +82,6 @@ impl Page {
     }
 }
 
-/// The keys, for the Keyboard page. Keep it in step with `keys`, the menus and the toolbar.
-const KEYS: &[(&str, &str)] = &[
-    ("Write a message", "Ctrl+N"),
-    ("Check for mail", "F5"),
-    ("Search", "Ctrl+F"),
-    ("Select all", "Ctrl+A"),
-    ("Reply", "Ctrl+R"),
-    ("Reply to all", "Ctrl+Shift+R"),
-    ("Forward", "Ctrl+L"),
-    ("Send the message", "Ctrl+Enter"),
-    ("Next or previous conversation", "J / K"),
-    ("Archive", "E"),
-    ("Delete", "#"),
-    ("Move to a folder", "V"),
-    ("Star or unstar", "S"),
-    ("Mark as read", "Shift+I"),
-    ("Mark as unread", "Shift+U"),
-    ("Junk or not junk", "!"),
-    ("Open a conversation in a new tab", "Middle-click"),
-    ("Close the tab", "Ctrl+W"),
-    ("Reopen a closed tab", "Ctrl+Shift+T"),
-    ("Next or previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"),
-    ("Go to a tab", "Ctrl+1 to Ctrl+9"),
-    ("Close the split", "Ctrl+Shift+W"),
-    ("Next or previous split", "F6 / Shift+F6"),
-    ("Show or hide the menu bar", "Ctrl+M"),
-    ("Preferences", "Ctrl+,"),
-    ("Quit", "Ctrl+Q"),
-];
-
 /// The Preferences window while it's open: its page, where it is, the account picked on the
 /// Accounts page and a new password typed there.
 pub struct Prefs {
@@ -451,7 +421,9 @@ impl MailApp {
                         self.s.save();
                     }
                 }
-                Page::Keyboard => section(ui, "Keys", &mut |ui| prefs::keys(ui, "mail-keys", KEYS)),
+                Page::Keyboard => {
+                    rivet_look::keys::page(ui, "mail-keys", &mut self.s.keys, crate::keys::FIXED);
+                }
                 Page::About => prefs::about(ui, pr.about_icon.as_ref(), "Rivet Mail", &format!("{}, early alpha", env!("CARGO_PKG_VERSION")), "Mail from Google, Microsoft and any IMAP server, kept on this computer."),
             }
         });

@@ -1,5 +1,5 @@
 //! The Rivet Edit window: a folder's files in a tree on the left, open files in tabs on the
-//! right, with tree-sitter colors. Ctrl+P finds a file by typing part of its name, Shift+Ctrl+P
+//! right, with tree-sitter colors. Ctrl+P finds a file by typing part of its name, Ctrl+Shift+P
 //! runs any command. Built on the Rivet apps' shared look: theme and desktop colors, icons,
 //! fonts, in-app windows and the quick panel.
 
@@ -26,12 +26,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use eframe::egui::{self, Key, Modifiers};
 use rivet_look::chooser::{Ask, Chooser};
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
 
+use crate::keys;
 use crate::settings::Settings;
 use crate::workspace;
 
@@ -226,8 +227,12 @@ pub struct EditApp {
     pub(crate) search: editing::Search,
     pub(crate) last_layout: Option<editing::LastLayout>,
     pub(crate) alt_click: bool,
-    /// Undo (false) or Redo (true) chosen from a menu, for the next frame.
-    pub(crate) undo_asked: Option<bool>,
+    /// Undo (false) and Redo (true) asked for by keys, menus and Vim, for the editor this frame.
+    pub(crate) undo_asked: Vec<bool>,
+    /// The editor's commands chosen from a menu (action ids), for the next frame.
+    pub(crate) text_asked: Vec<&'static str>,
+    /// Files whose tabs were closed, the last one last, for Reopen Closed Tab.
+    closed: Vec<PathBuf>,
     /// A folding or selection command from a key, a menu or the command list, for the editor.
     pub(crate) tree_asked: Option<folds::TreeCmd>,
     /// Checks: folds to make and Expand Selection steps to take once the tree is in.
@@ -369,7 +374,9 @@ impl EditApp {
             search: Default::default(),
             last_layout: None,
             alt_click: false,
-            undo_asked: None,
+            undo_asked: Vec::new(),
+            text_asked: Vec::new(),
+            closed: Vec::new(),
             tree_asked: None,
             tree_script: None,
             find_pending: None,
@@ -841,7 +848,10 @@ impl EditApp {
             self.prompt = Some(Prompt::CloseTab(i));
             return;
         }
-        self.tabs.remove(i);
+        if let Some(p) = self.tabs.remove(i).path {
+            self.closed.retain(|c| *c != p);
+            self.closed.push(p);
+        }
         if self.active >= self.tabs.len() {
             self.active = self.tabs.len().saturating_sub(1);
         } else if self.active > i {
@@ -954,97 +964,109 @@ impl EditApp {
         if self.quick.is_some() || self.prompt.is_some() {
             return;
         }
-        let cmd = Modifiers::COMMAND;
-        let shift = Modifiers { shift: true, ..Modifiers::COMMAND };
-        let alt = Modifiers::ALT;
-        // Each key needs exactly its modifiers, so Ctrl+Shift+Tab isn't Ctrl+Tab.
-        let take = rivet_look::keys::take;
-        let new_window = ctx.input_mut(|i| take(i, shift, Key::N));
-        // Git: the panel (Shift+Ctrl+G, as in VS Code), the next and previous change (Alt+F5).
-        let (git, change_back, change) = ctx.input_mut(|i| (take(i, shift, Key::G), take(i, Modifiers { shift: true, ..alt }, Key::F5), take(i, alt, Key::F5)));
-        if git {
-            self.show_git();
-            ctx.memory_mut(|m| m.request_focus(egui::Id::unique("git-message")));
+        for id in self.s.keys.take(ctx, |s| s == rivet_look::keys::Scope::Window) {
+            match id {
+                "preferences" if self.prefs_open => self.prefs_open = false,
+                "go_to_definition" | "find_references" | "rename_symbol" | "format_document" | "quick_fix" | "back" | "forward" if self.prefs_open => {}
+                "show_git" => {
+                    self.act(ctx, id);
+                    ctx.memory_mut(|m| m.request_focus(egui::Id::unique("git-message")));
+                }
+                id => self.act(ctx, id),
+            }
         }
-        if (change || change_back) && !self.tabs.is_empty() {
-            self.step_change(change_back);
+    }
+
+    /// A tooltip's words, with the action's keys now after them when it has any.
+    pub(crate) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
+        match self.s.keys.shown(a) {
+            k if k.is_empty() => text.to_string(),
+            k => format!("{text} ({k})"),
         }
-        let (cmds, files, save_all, save, new, open, close, goto, sidebar, wrap, prefs, menubar, next, bigger, smaller) = ctx.input_mut(|i| {
-            (
-                take(i, shift, Key::P),
-                take(i, cmd, Key::P),
-                take(i, shift, Key::S),
-                take(i, cmd, Key::S),
-                take(i, cmd, Key::N),
-                take(i, cmd, Key::O),
-                take(i, cmd, Key::W),
-                take(i, cmd, Key::G),
-                take(i, Modifiers::NONE, Key::F9),
-                take(i, alt, Key::Z),
-                take(i, cmd, Key::Comma),
-                take(i, cmd, Key::M),
-                tab_step(i),
-                take(i, cmd, Key::Equals) || take(i, cmd, Key::Plus),
-                take(i, cmd, Key::Minus),
-            )
-        });
-        // Find (Ctrl+F), replace (Ctrl+H), search the folder (Shift+Ctrl+F), next / previous (F3).
-        let (search, find, replace, f3_back, f3) = ctx.input_mut(|i| (take(i, shift, Key::F), take(i, cmd, Key::F), take(i, cmd, Key::H), take(i, Modifiers::SHIFT, Key::F3), take(i, Modifiers::NONE, Key::F3)));
-        if search {
-            self.open_search();
-        } else if (find || replace) && !self.tabs.is_empty() {
-            self.open_find(ctx, replace);
+    }
+
+    /// Do what an action does: from its keys, a menu, the command list or the right-click menu.
+    pub(crate) fn act(&mut self, ctx: &egui::Context, id: &str) {
+        use navigate::NavCmd;
+        let has_tab = !self.tabs.is_empty();
+        let mut changed = true;
+        match id {
+            "new_file" => self.new_tab(),
+            "new_window" => self.new_window(None),
+            "open_folder" => self.ask_open(false, false),
+            "open_in_new_window" => self.ask_open(false, true),
+            "open_file" => self.ask_open(true, false),
+            "save" if has_tab => {
+                self.save(self.active);
+            }
+            "save_as" if has_tab => self.save_as(self.active),
+            "save_all" => self.save_all(),
+            "quit" => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            "undo" => self.undo_asked.push(false),
+            "redo" => self.undo_asked.push(true),
+            "find" | "replace" if has_tab => self.open_find(ctx, id == "replace"),
+            "find_next" | "find_previous" => self.find_step(ctx, id == "find_previous"),
+            "search_folder" => self.open_search(),
+            "go_to_definition" => self.nav.pending = Some(NavCmd::Definition),
+            "find_references" => self.nav.pending = Some(NavCmd::References),
+            "rename_symbol" => self.nav.pending = Some(NavCmd::Rename),
+            "format_document" => self.nav.pending = Some(NavCmd::Format),
+            "quick_fix" => self.nav.pending = Some(NavCmd::Actions),
+            "back" => self.nav.pending = Some(NavCmd::Back),
+            "forward" => self.nav.pending = Some(NavCmd::Forward),
+            "sidebar" => self.s.show_sidebar = !self.s.show_sidebar,
+            "word_wrap" => self.s.word_wrap = !self.s.word_wrap,
+            "line_numbers" => self.s.line_numbers = !self.s.line_numbers,
+            "status_bar" => self.s.show_statusbar = !self.s.show_statusbar,
+            "menu_bar" => self.s.show_menubar = !self.s.show_menubar,
+            "zoom_in" => self.s.code_size = (self.s.code_size + 1.0).min(32.0),
+            "zoom_out" => self.s.code_size = (self.s.code_size - 1.0).max(8.0),
+            "zoom_reset" => self.s.code_size = Settings::default().code_size,
+            "quick_open" if self.root.is_some() || has_tab => self.open_quick(quick::QuickKind::Files),
+            "go_to_line" if has_tab => self.open_quick(quick::QuickKind::Line),
+            "next_tab" | "previous_tab" if has_tab => {
+                let step = if id == "next_tab" { 1 } else { self.tabs.len() - 1 };
+                self.active = (self.active + step) % self.tabs.len();
+            }
+            "close_tab" => self.close_tab(self.active, false),
+            "reopen_tab" => {
+                if let Some(p) = self.closed.pop() {
+                    self.open_file(&p);
+                }
+            }
+            "show_git" => self.show_git(),
+            "commit" => self.commit(),
+            "stage_file" | "unstage_file" if has_tab => self.stage_open(id == "stage_file"),
+            "next_change" | "previous_change" if has_tab => self.step_change(id == "previous_change"),
+            "show_change" if has_tab => self.show_change(),
+            "switch_branch" => self.open_branches(),
+            "fetch" => {
+                self.git.run(crate::vcs::Op::Fetch);
+            }
+            "pull" => {
+                self.git.run(crate::vcs::Op::Pull);
+            }
+            "push" => {
+                self.git.run(crate::vcs::Op::Push);
+            }
+            "quick_actions" => self.open_quick(quick::QuickKind::Commands),
+            "preferences" => self.prefs_open = true,
+            "keyboard_shortcuts" | "about" => {
+                self.prefs_open = true;
+                self.prefs_page = if id == "about" { prefs::Page::About } else { prefs::Page::Keyboard };
+            }
+            id => {
+                changed = false;
+                if let Some(n) = keys::TABS_BY_NUMBER.iter().position(|a| a.id == id) {
+                    if n < self.tabs.len() {
+                        self.active = n;
+                    }
+                } else if let Some(a) = self.s.keys.action(id).filter(|a| a.scope == rivet_look::keys::Scope::Text) {
+                    self.text_asked.push(a.id);
+                }
+            }
         }
-        if f3 || f3_back {
-            self.find_step(ctx, f3_back);
-        }
-        if ctx.input_mut(|i| take(i, cmd, Key::Q)) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        if cmds {
-            self.open_quick(quick::QuickKind::Commands);
-        } else if files {
-            self.open_quick(quick::QuickKind::Files);
-        }
-        if save_all {
-            self.save_all();
-        } else if save {
-            self.save(self.active);
-        }
-        if new_window {
-            self.new_window(None);
-        } else if new {
-            self.new_tab();
-        }
-        if open {
-            self.ask_open(false, false);
-        }
-        if close {
-            self.close_tab(self.active, false);
-        }
-        if goto && !self.tabs.is_empty() {
-            self.open_quick(quick::QuickKind::Line);
-        }
-        if sidebar {
-            self.s.show_sidebar = !self.s.show_sidebar;
-            self.s.save();
-        }
-        if wrap {
-            self.s.word_wrap = !self.s.word_wrap;
-            self.s.save();
-        }
-        if prefs {
-            self.prefs_open = !self.prefs_open;
-        }
-        if menubar {
-            self.s.show_menubar = !self.s.show_menubar;
-            self.s.save();
-        }
-        if next != 0 && !self.tabs.is_empty() {
-            self.active = (self.active + self.tabs.len()).saturating_add_signed(next) % self.tabs.len();
-        }
-        if bigger || smaller {
-            self.s.code_size = (self.s.code_size + if bigger { 1.0 } else { -1.0 }).clamp(8.0, 32.0);
+        if changed && matches!(id, "sidebar" | "word_wrap" | "line_numbers" | "status_bar" | "menu_bar" | "zoom_in" | "zoom_out" | "zoom_reset") {
             self.s.save();
         }
     }
@@ -1171,7 +1193,6 @@ impl eframe::App for EditApp {
         appmenu.keys(&ctx);
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.shortcuts(&ctx);
-        self.nav_keys(&ctx);
         self.lsp_tick();
         self.nav_tick(&ctx);
         // A preview that's been edited is kept.
@@ -1213,16 +1234,4 @@ enum Want {
     OpenFolderNewWindow,
     /// Where to save the tab at this index.
     SaveAs(usize),
-}
-
-/// Ctrl+Tab and Ctrl+Page Down: the next tab (1); Ctrl+Shift+Tab: the one before (-1).
-fn tab_step(i: &mut egui::InputState) -> isize {
-    let take = rivet_look::keys::take;
-    if take(i, Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab) {
-        -1
-    } else if take(i, Modifiers::COMMAND, Key::Tab) || take(i, Modifiers::COMMAND, Key::PageDown) {
-        1
-    } else {
-        0
-    }
 }

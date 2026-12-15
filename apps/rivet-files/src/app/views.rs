@@ -637,7 +637,7 @@ impl RivetApp {
                     self.pending.push(Action::Open(p.clone()));
                 }
             }
-            if Self::quick_viewable(e) && ui.add(egui::Button::new("Preview").shortcut_text("Space")).clicked() {
+            if Self::quick_viewable(e) && ui.add(egui::Button::new("Preview").shortcut_text(self.s.keys.shown(&crate::keys::PREVIEW))).clicked() {
                 self.pending.push(Action::QuickView(e.path.clone()));
             }
             // A picture, with Rivet Long Shot installed and not already what Open uses.
@@ -716,16 +716,16 @@ impl RivetApp {
             self.pending.push(Action::CopyLocation);
         }
         ui.separator();
-        if sel.len() == 1 && ui.add(egui::Button::new("Rename…").shortcut_text("F2")).clicked() {
+        if sel.len() == 1 && ui.add(egui::Button::new("Rename…").shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
             self.pending.push(Action::Rename(e.path.clone()));
         }
-        if sel.len() > 1 && self.s.bulk_rename && ui.add(egui::Button::new("Bulk Rename…").shortcut_text("F2")).clicked() {
+        if sel.len() > 1 && self.s.bulk_rename && ui.add(egui::Button::new("Bulk Rename…").shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
             self.pending.push(Action::BulkRename(sel.clone()));
         }
-        if ui.add(egui::Button::new("Move to Trash").shortcut_text("Delete")).clicked() {
+        if ui.add(egui::Button::new("Move to Trash").shortcut_text(self.s.keys.shown(&crate::keys::TRASH))).clicked() {
             self.pending.push(Action::Trash);
         }
-        if ui.add(egui::Button::new("Delete Permanently").shortcut_text("Shift+Delete")).clicked() {
+        if ui.add(egui::Button::new("Delete Permanently").shortcut_text(self.s.keys.shown(&crate::keys::DELETE))).clicked() {
             self.pending.push(Action::Delete);
         }
         if e.is_dir {
@@ -815,7 +815,7 @@ impl RivetApp {
             return;
         }
         let Some(dir) = self.current_dir() else { return };
-        if ui.add(egui::Button::new("Create New Folder").shortcut_text("Ctrl+N")).clicked() {
+        if ui.add(egui::Button::new("Create New Folder").shortcut_text(self.s.keys.shown(&crate::keys::NEW_FOLDER))).clicked() {
             self.pending.push(Action::NewFolder);
         }
         ui.menu_button("Create New Document", |ui| {
@@ -846,7 +846,7 @@ impl RivetApp {
         if ui.add_enabled(self.clipboard.is_some() || crate::wlclip::others_have_files(), egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
             self.pending.push(Action::Paste(None));
         }
-        if ui.add(egui::Button::new("Select All").shortcut_text("Ctrl+A")).clicked() {
+        if ui.add(egui::Button::new("Select All").shortcut_text(self.s.keys.shown(&crate::keys::SELECT_ALL))).clicked() {
             self.pending.push(Action::SelectAll);
         }
         ui.separator();
@@ -854,7 +854,7 @@ impl RivetApp {
             rivet_menu::menu_style(ui);
             self.sort_menu(ui)
         });
-        if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", "Ctrl+H") {
+        if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", &self.s.keys.shown(&crate::keys::HIDDEN_FILES)) {
             self.pending.push(Action::Resort);
         }
         if ui.button("Add to Bookmarks").clicked() {

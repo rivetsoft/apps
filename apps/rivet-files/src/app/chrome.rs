@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 
 use super::{r_md, accent_color, paint_tex, Action, DragFiles, RivetApp};
 use crate::fsops;
+use crate::keys;
 use crate::model::{self, Location};
 use crate::places;
 use rivet_look::a11y::{Access, Role};
@@ -58,6 +59,14 @@ impl RivetApp {
             *value = !*value;
         }
         hit
+    }
+
+    /// A tooltip with the action's key now: "Search (Ctrl+F)", or "Search" with none.
+    pub(super) fn tip(&self, words: &str, a: &rivet_look::keys::Action) -> String {
+        match self.s.keys.shown(a) {
+            k if k.is_empty() => words.to_string(),
+            k => format!("{words} ({k})"),
+        }
     }
 
     pub(super) fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -185,25 +194,25 @@ impl RivetApp {
             ui.spacing_mut().button_padding.x += MENU_EXTRA_PAD;
         }
         m.menu("File", |m| {
-            if m.item("Create New Folder", "Ctrl+N", in_dir.is_some()) {
+            if m.action(&self.s.keys, &keys::NEW_FOLDER, in_dir.is_some()) {
                 self.pending.push(Action::NewFolder);
             }
-            if m.item("Create New Document", "", in_dir.is_some()) {
+            if m.action(&self.s.keys, &keys::NEW_DOCUMENT, in_dir.is_some()) {
                 self.pending.push(Action::NewFile(None));
             }
             m.separator();
-            if m.item("New Window", "Shift+Ctrl+N", true) {
+            if m.action(&self.s.keys, &keys::NEW_WINDOW, true) {
                 self.pending.push(Action::NewWindow);
             }
-            if m.item("New Tab", "Ctrl+T", true) {
+            if m.action(&self.s.keys, &keys::NEW_TAB, true) {
                 self.pending.push(Action::NewTab);
             }
-            if m.item("Open in Terminal", "", in_dir.is_some())
+            if m.action(&self.s.keys, &keys::OPEN_IN_TERMINAL, in_dir.is_some())
                 && let Some(d) = in_dir.clone() {
                     self.pending.push(Action::Terminal(d));
                 }
             m.separator();
-            if m.item("Properties", "Ctrl+I", true) {
+            if m.action(&self.s.keys, &keys::PROPERTIES, true) {
                 let first = self.tab().selected_entries().first().map(|e| e.path.clone());
                 self.pending.push(Action::Properties(first));
             }
@@ -211,10 +220,10 @@ impl RivetApp {
                 self.pending.push(Action::EmptyTrash);
             }
             m.separator();
-            if m.item("Close Tab", "Ctrl+W", true) {
+            if m.action(&self.s.keys, &keys::CLOSE_TAB, true) {
                 self.pending.push(Action::CloseTab(self.active));
             }
-            if m.item("Close Window", "Ctrl+Q", true) {
+            if m.action(&self.s.keys, &keys::CLOSE_WINDOW, true) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
@@ -223,10 +232,10 @@ impl RivetApp {
             let has = !sel.is_empty();
             let undo_label = self.history.next_undo().map(|s| format!("Undo {}", s.describe())).unwrap_or_else(|| "Undo".into());
             let redo_label = self.history.next_redo().map(|s| format!("Redo {}", s.describe())).unwrap_or_else(|| "Redo".into());
-            if m.item(&undo_label, "Ctrl+Z", self.history.next_undo().is_some()) {
+            if m.item(&undo_label, &self.s.keys.shown(&keys::UNDO), self.history.next_undo().is_some()) {
                 self.pending.push(Action::Undo);
             }
-            if m.item(&redo_label, "Shift+Ctrl+Z", self.history.next_redo().is_some()) {
+            if m.item(&redo_label, &self.s.keys.shown(&keys::REDO), self.history.next_redo().is_some()) {
                 self.pending.push(Action::Redo);
             }
             m.separator();
@@ -240,88 +249,90 @@ impl RivetApp {
                 self.pending.push(Action::Paste(None));
             }
             m.separator();
-            if m.item("Select All", "Ctrl+A", true) {
+            if m.action(&self.s.keys, &keys::SELECT_ALL, true) {
                 self.pending.push(Action::SelectAll);
             }
-            if m.item("Copy Location", "", true) {
+            if m.action(&self.s.keys, &keys::COPY_LOCATION, true) {
                 self.pending.push(Action::CopyLocation);
             }
             m.separator();
             if sel.len() > 1 && self.s.bulk_rename {
-                if m.item("Bulk Rename…", "F2", !in_trash) {
+                if m.item("Bulk Rename…", &self.s.keys.shown(&keys::RENAME), !in_trash) {
                     self.pending.push(Action::BulkRename(sel.clone()));
                 }
-            } else if m.item("Rename…", "F2", sel.len() == 1 && !in_trash) {
+            } else if m.action(&self.s.keys, &keys::RENAME, sel.len() == 1 && !in_trash) {
                 self.pending.push(Action::Rename(sel[0].clone()));
             }
             if in_trash {
                 if m.item("Restore", "", has) {
                     self.pending.push(Action::Restore);
                 }
-            } else if m.item("Move to Trash", "Delete", has) {
+            } else if m.action(&self.s.keys, &keys::TRASH, has) {
                 self.pending.push(Action::Trash);
             }
-            if m.item("Delete Permanently", "Shift+Delete", has) {
+            if m.action(&self.s.keys, &keys::DELETE, has) {
                 self.pending.push(Action::Delete);
             }
             m.separator();
-            if m.item("Preferences", "Ctrl+,", true) {
+            if m.action(&self.s.keys, &keys::PREFERENCES, true) {
                 self.open_prefs();
             }
         });
         m.menu("View", |m| {
-            if m.item("Reload", "F5", true) {
+            if m.action(&self.s.keys, &keys::RELOAD, true) {
                 self.reload_all();
             }
             m.separator();
-            for (v, label, key) in [(ViewMode::Icons, "Icons", "Ctrl+1"), (ViewMode::List, "List", "Ctrl+2"), (ViewMode::Compact, "Compact", "Ctrl+3"), (ViewMode::Columns, "Columns", "Ctrl+4")] {
-                if m.radio(label, key, self.s.view == v) {
+            for (v, a) in [(ViewMode::Icons, keys::ICONS), (ViewMode::List, keys::LIST), (ViewMode::Compact, keys::COMPACT), (ViewMode::Columns, keys::COLUMNS)] {
+                if m.radio(a.label, &self.s.keys.shown(&a), self.s.view == v) {
                     self.s.view = v;
                     self.dirty_settings = true;
                 }
             }
             m.separator();
-            if m.check("Show Hidden Files", "Ctrl+H", self.s.show_hidden) {
+            if m.action_check(&self.s.keys, &keys::HIDDEN_FILES, self.s.show_hidden) {
                 self.s.show_hidden = !self.s.show_hidden;
                 self.resort_all();
             }
             // The on / off items, together.
             let mut c = false;
-            for (on, label, key) in [(&mut self.s.show_thumbnails, "Picture Thumbnails", ""), (&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.show_peek, "Peek", "F11"), (&mut self.s.show_statusbar, "Statusbar", "F8")] {
-                if m.check(label, key, *on) {
+            let shown = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
+            let rows = [("Picture Thumbnails", String::new()), (keys::SIDEBAR.label, shown(&keys::SIDEBAR)), (keys::PEEK.label, shown(&keys::PEEK)), (keys::STATUS_BAR.label, shown(&keys::STATUS_BAR))];
+            for (on, (label, key)) in [&mut self.s.show_thumbnails, &mut self.s.show_sidebar, &mut self.s.show_peek, &mut self.s.show_statusbar].into_iter().zip(rows) {
+                if m.check(label, &key, *on) {
                     *on = !*on;
                     c = true;
                 }
             }
             // The menu bar can't be turned back on from a hidden one, so only the window's own has it.
-            if !m.recording() && m.check("Menubar", "Ctrl+M", self.s.show_menubar) {
+            if !m.recording() && m.action_check(&self.s.keys, &keys::MENU_BAR, self.s.show_menubar) {
                 self.s.show_menubar = !self.s.show_menubar;
                 c = true;
             }
             if c {
                 self.dirty_settings = true;
             }
-            if m.check("Split View", "F3", self.split.is_some()) {
+            if m.action_check(&self.s.keys, &keys::SPLIT_VIEW, self.split.is_some()) {
                 self.toggle_split();
             }
-            if self.split.is_some() && m.item("Other Pane", "F6", true) {
+            if self.split.is_some() && m.action(&self.s.keys, &keys::OTHER_PANE, true) {
                 self.focus_pane(!self.split_right);
             }
-            if m.check("Zen Mode", "F12", self.s.zen) {
+            if m.action_check(&self.s.keys, &keys::ZEN, self.s.zen) {
                 self.toggle_zen();
             }
-            if m.check("Terminal Mode", "F7", self.s.terminal) {
+            if m.action_check(&self.s.keys, &keys::TERMINAL_MODE, self.s.terminal) {
                 self.s.terminal = !self.s.terminal;
                 self.dirty_settings = true;
             }
             m.separator();
-            if m.item("Filters", "Ctrl+Shift+F", true) {
+            if m.action(&self.s.keys, &keys::FILTERS, true) {
                 self.toggle_filters();
             }
-            if m.item("Quick Open", "Ctrl+P", true) {
+            if m.action(&self.s.keys, &keys::QUICK_OPEN, true) {
                 self.toggle_spotlight();
             }
-            if m.item("Quick Actions", "Ctrl+Shift+P", true) {
+            if m.action(&self.s.keys, &keys::QUICK_ACTIONS, true) {
                 self.toggle_actions();
             }
             m.separator();
@@ -347,25 +358,28 @@ impl RivetApp {
                 }
             });
             m.separator();
-            if m.item("Zoom In", "Ctrl++", true) {
+            if m.action(&self.s.keys, &keys::ZOOM_IN, true) {
                 self.zoom(1);
             }
-            if m.item("Zoom Out", "Ctrl+-", true) {
+            if m.action(&self.s.keys, &keys::ZOOM_OUT, true) {
                 self.zoom(-1);
+            }
+            if m.action(&self.s.keys, &keys::ZOOM_RESET, true) {
+                self.zoom_reset();
             }
         });
         m.menu("Go", |m| {
-            if m.item("Back", "Alt+Left", !self.tab().back.is_empty()) {
+            if m.action(&self.s.keys, &keys::BACK, !self.tab().back.is_empty()) {
                 self.go_back();
             }
-            if m.item("Forward", "Alt+Right", !self.tab().forward.is_empty()) {
+            if m.action(&self.s.keys, &keys::FORWARD, !self.tab().forward.is_empty()) {
                 self.go_forward();
             }
-            if m.item("Open Parent", "Alt+Up", true) {
+            if m.action(&self.s.keys, &keys::UP, true) {
                 self.go_up();
             }
             m.separator();
-            if m.item("Home", "Alt+Home", true) {
+            if m.action(&self.s.keys, &keys::HOME, true) {
                 self.pending.push(Action::Navigate(Location::Dir(places::home())));
             }
             if m.item("File System", "", true) {
@@ -384,18 +398,16 @@ impl RivetApp {
                 self.open_connect_dialog();
             }
             m.separator();
-            if m.item("Location…", "Ctrl+L", true) {
-                self.path_editing = true;
-                self.path_focus = true;
-                self.path_text = self.current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+            if m.action(&self.s.keys, &keys::LOCATION, true) {
+                self.edit_location();
             }
-            if m.item("Search for Files…", "Ctrl+F", true) {
+            if m.action(&self.s.keys, &keys::SEARCH, true) {
                 self.search_open = true;
                 self.search_focus = true;
             }
         });
         m.menu("Bookmarks", |m| {
-            if m.item("Add to Bookmarks", "Ctrl+D", in_dir.is_some())
+            if m.action(&self.s.keys, &keys::ADD_BOOKMARK, in_dir.is_some())
                 && let Some(d) = in_dir.clone() {
                     self.pending.push(Action::AddBookmark(d));
                 }
@@ -409,7 +421,7 @@ impl RivetApp {
             }
         });
         m.menu("Help", |m| {
-            if m.item("Keyboard Shortcuts", "F1", true) {
+            if m.action(&self.s.keys, &keys::KEYBOARD_SHORTCUTS, true) {
                 self.open_keyboard();
             }
             m.separator();
@@ -475,17 +487,17 @@ impl RivetApp {
             Back => (!self.tab().back.is_empty(), false, "Go back".into()),
             Forward => (!self.tab().forward.is_empty(), false, "Go forward".into()),
             Up => (true, false, "Open the parent folder".into()),
-            EditLocation => (true, self.path_editing, "Type a location (Ctrl+L)".into()),
-            Search => (true, self.search_open, "Search (Ctrl+F)".into()),
+            EditLocation => (true, self.path_editing, self.tip("Type a location", &keys::LOCATION)),
+            Search => (true, self.search_open, self.tip("Search", &keys::SEARCH)),
             ViewIcons => (true, self.s.view == ViewMode::Icons, "Icon view".into()),
             ViewList => (true, self.s.view == ViewMode::List, "List view".into()),
             ViewCompact => (true, self.s.view == ViewMode::Compact, "Compact view".into()),
             ViewColumns => (true, self.s.view == ViewMode::Columns, "Column view".into()),
             NewFolder | Terminal | Bookmark => (self.current_dir().is_some(), false, item.label().into()),
-            ShowHidden => (true, self.s.show_hidden, "Show hidden files (Ctrl+H)".into()),
-            Sidebar => (true, self.s.show_sidebar, "Show or hide the sidebar (F9)".into()),
-            Peek => (true, self.s.show_peek, "Show or hide the Peek panel (F11)".into()),
-            Filters => (true, self.filters_open, "Filters (Ctrl+Shift+F)".into()),
+            ShowHidden => (true, self.s.show_hidden, self.tip("Show hidden files", &keys::HIDDEN_FILES)),
+            Sidebar => (true, self.s.show_sidebar, self.tip("Show or hide the sidebar", &keys::SIDEBAR)),
+            Peek => (true, self.s.show_peek, self.tip("Show or hide the Peek panel", &keys::PEEK)),
+            Filters => (true, self.filters_open, self.tip("Filters", &keys::FILTERS)),
             Trash => (true, self.tab().loc == Location::Trash, "Trash".into()),
             _ => (true, false, item.label().into()),
         };
@@ -564,12 +576,14 @@ impl RivetApp {
 
     /// With the menu bar hidden, its menus live behind this hamburger button.
     fn hamburger_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        rivet_menu::hamburger(ui, "Menu (Ctrl+M shows the menu bar again)", |m| {
+        let key = self.s.keys.shown(&keys::MENU_BAR);
+        let tip = if key.is_empty() { "Menu".to_string() } else { format!("Menu ({key} shows the menu bar again)") };
+        rivet_menu::hamburger(ui, &tip, |m| {
             if self.s.zen {
-                if m.item("Leave Zen Mode", "F12", true) {
+                if m.item("Leave Zen Mode", &self.s.keys.shown(&keys::ZEN), true) {
                     self.toggle_zen();
                 }
-            } else if m.item("Show Menubar", "Ctrl+M", true) {
+            } else if m.item("Show Menu Bar", &key, true) {
                 self.s.show_menubar = true;
                 self.dirty_settings = true;
             }
@@ -843,7 +857,7 @@ impl RivetApp {
                     ui.ctx().copy_text(d.display().to_string());
                     self.flash("Location copied");
                 }
-            if ui.add(egui::Button::new("Edit Location").shortcut_text("Ctrl+L")).clicked() {
+            if ui.add(egui::Button::new("Edit Location").shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
                 self.start_path_editing();
             }
         });
@@ -881,7 +895,7 @@ impl RivetApp {
                                 if ui.button("Open in New Tab").clicked() {
                                     self.pending.push(Action::OpenInNewTab(d.clone()));
                                 }
-                                if ui.add(egui::Button::new("Edit Location").shortcut_text("Ctrl+L")).clicked() {
+                                if ui.add(egui::Button::new("Edit Location").shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
                                     self.start_path_editing();
                                 }
                             });
@@ -918,7 +932,7 @@ impl RivetApp {
                         self.pending.push(Action::Transfer(p.0.clone(), d.to_path_buf(), ctx.input(|i| i.modifiers.ctrl)));
                     }
                 }
-                if ui.button("+").on_hover_text("New tab (Ctrl+T)").clicked() {
+                if ui.button("+").on_hover_text(self.tip("New tab", &keys::NEW_TAB)).clicked() {
                     self.pending.push(Action::NewTab);
                 }
             });

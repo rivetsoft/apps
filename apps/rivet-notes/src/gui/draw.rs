@@ -13,6 +13,8 @@ use rivet_look::search::{self, SearchBox};
 use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
 use rivet_look::{builtin_icons, fonts, highlight, list, palette, sidebar, toolbar};
 
+use crate::keys;
+
 use super::*;
 
 const ROW_H: f32 = list::ROW;
@@ -61,6 +63,19 @@ fn rel_folder(root: &Path, p: &Path, is_dir: bool) -> String {
 /// Where the sidebar says whether the open vault's notes can be shared by link.
 const CAN_LINK: &str = "notes-can-link";
 
+/// Where the sidebar finds the keys of the actions its menus show (set each frame).
+const KEYMAP: &str = "notes-sidebar-keys";
+
+/// The key an action has now, for the sidebar.
+fn side_key(ctx: &egui::Context, a: &rivet_look::keys::Action) -> String {
+    ctx.data(|d| d.get_temp::<rivet_look::keys::Keymap>(egui::Id::unique(KEYMAP))).map(|k| k.shown(a)).unwrap_or_default()
+}
+
+/// [side_key] for a menu's row.
+fn menu_key(m: &mut rivet_menu::Menus, a: &rivet_look::keys::Action) -> String {
+    m.ui().map(|ui| side_key(ui.ctx(), a)).unwrap_or_default()
+}
+
 /// Right-click on a note.
 fn note_menu(m: &mut rivet_menu::Menus, root: &Path, n: &Note, pick: &mut Option<Pick>) {
     if m.item("Open", "", true) {
@@ -68,20 +83,24 @@ fn note_menu(m: &mut rivet_menu::Menus, root: &Path, n: &Note, pick: &mut Option
     }
     m.separator();
     let here = rel_folder(root, &n.path, false);
-    if m.item("New Note…", "Ctrl+N", true) {
+    let key = menu_key(m, &keys::NEW_NOTE);
+    if m.item("New Note…", &key, true) {
         *pick = Some(Pick::NewNote(here.clone()));
     }
-    if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
+    let key = menu_key(m, &keys::NEW_FOLDER);
+    if m.item("Create New Folder…", &key, true) {
         *pick = Some(Pick::NewFolder(here));
     }
     m.separator();
-    if m.item("Rename…", "F2", true) {
+    let key = menu_key(m, &keys::RENAME);
+    if m.item("Rename…", &key, true) {
         *pick = Some(Pick::Rename(n.path.clone()));
     }
     if m.item("Duplicate", "", true) {
         *pick = Some(Pick::Duplicate(n.path.clone()));
     }
-    if m.item("Move to Trash…", "Delete", true) {
+    let key = menu_key(m, &keys::TRASH);
+    if m.item("Move to Trash…", &key, true) {
         *pick = Some(Pick::Trash(n.path.clone()));
     }
     m.separator();
@@ -105,10 +124,12 @@ fn folder_menu(m: &mut rivet_menu::Menus, root: &Path, rel: &str, open: bool, pi
         *pick = Some(Pick::Fold(rel.to_string()));
     }
     m.separator();
-    if m.item("New Note…", "Ctrl+N", true) {
+    let key = menu_key(m, &keys::NEW_NOTE);
+    if m.item("New Note…", &key, true) {
         *pick = Some(Pick::NewNote(rel.to_string()));
     }
-    if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
+    let key = menu_key(m, &keys::NEW_FOLDER);
+    if m.item("Create New Folder…", &key, true) {
         *pick = Some(Pick::NewFolder(rel.to_string()));
     }
     m.separator();
@@ -258,7 +279,7 @@ impl NotesApp {
                 let has_vault = self.vault.is_some();
                 // The left sidebar, right after the menu (Peek's button mirrors it at the far right).
                 let side_icon = self.icon(&ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", "Sidebar (F9)", has_vault, false, true, toolbar::BUTTON).clicked() {
+                if toolbar::icon_button(ui, icon_or(&side_icon, Glyph::Sidebar), "", &self.tip("Sidebar", &keys::SIDEBAR), has_vault, false, true, toolbar::BUTTON).clicked() {
                     self.s.show_sidebar = !self.s.show_sidebar;
                     self.s.save();
                 }
@@ -266,17 +287,20 @@ impl NotesApp {
                 let add_icon = self.icon(&ctx, &["list-add-symbolic", "tab-new-symbolic"], 16.0);
                 let r = if self.s.daily_notes && has_vault {
                     // With daily notes on, the plus offers both.
-                    toolbar::icon_menu_button(ui, icon_or(&add_icon, Glyph::Add), "", "New note (Ctrl+N) or daily note (Ctrl+D)", true, |ui| {
+                    let (new_key, daily_key) = (self.s.keys.shown(&keys::NEW_NOTE), self.s.keys.shown(&keys::DAILY_NOTE));
+                    let keyed = |k: &str| if k.is_empty() { String::new() } else { format!(" ({k})") };
+                    let tip = format!("New note{} or daily note{}", keyed(&new_key), keyed(&daily_key));
+                    toolbar::icon_menu_button(ui, icon_or(&add_icon, Glyph::Add), "", &tip, true, |ui| {
                         let m = &mut rivet_menu::Menus::popup(ui);
-                        if m.item("New Note", "Ctrl+N", true) {
+                        if m.item("New Note", &new_key, true) {
                             self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
                         }
-                        if m.item("Daily Note", "Ctrl+D", true) {
+                        if m.item("Daily Note", &daily_key, true) {
                             self.daily_note();
                         }
                     })
                 } else {
-                    let r = toolbar::icon_button(ui, icon_or(&add_icon, Glyph::Add), "", "New note (Ctrl+N)", has_vault, false, true, toolbar::BUTTON);
+                    let r = toolbar::icon_button(ui, icon_or(&add_icon, Glyph::Add), "", &self.tip("New note", &keys::NEW_NOTE), has_vault, false, true, toolbar::BUTTON);
                     if r.clicked() {
                         self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
                     }
@@ -286,14 +310,14 @@ impl NotesApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Peek, at the far right.
                     let peek_icon = self.icon(&ctx, &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "dialog-information-symbolic"], 16.0);
-                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", "Peek: this note's details and display (F11)", has_vault, false, true, toolbar::BUTTON).clicked() {
+                    if toolbar::icon_button(ui, icon_or(&peek_icon, Glyph::Info), "", &self.tip("Peek: this note's details and display", &keys::PEEK), has_vault, false, true, toolbar::BUTTON).clicked() {
                         self.s.show_peek = !self.s.show_peek;
                         self.s.save();
                     }
                     // The vault's graph, beside Peek.
                     let graph_icon = self.icon(&ctx, &["rivet-graph-symbolic", "network-workgroup-symbolic"], 16.0);
                     let graph: toolbar::Icon = graph_icon.as_ref().into();
-                    if toolbar::icon_button(ui, graph, "Graph", "Graph (Ctrl+G)", has_vault, false, true, toolbar::BUTTON).clicked() {
+                    if toolbar::icon_button(ui, graph, "Graph", &self.tip("Graph", &keys::GRAPH), has_vault, false, true, toolbar::BUTTON).clicked() {
                         self.toggle_graph(false);
                     }
                     // The Todos page (with super todos on).
@@ -382,6 +406,7 @@ impl NotesApp {
         let root = self.vault.clone().unwrap_or_default();
         let can_link = self.cloud.links(&root);
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(CAN_LINK), can_link));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(KEYMAP), self.s.keys.clone()));
         let notes: Vec<Note> = self.notes.iter().filter(|n| self.matches(n)).cloned().collect();
         let searching = !self.search.trim().is_empty();
         let collapsed: BTreeSet<String> = self.s.collapsed.iter().cloned().collect();
@@ -626,6 +651,9 @@ impl NotesApp {
         let linked = if live_on && journal_on { self.bullet_links() } else { Default::default() };
         let cards = if live_on { self.link_cards() } else { Default::default() };
         let journal_key = std::mem::take(&mut self.journal_pending);
+        let block_link_key = std::mem::take(&mut self.block_link_pending);
+        let km = self.s.keys.clone();
+        let reading_tip = self.tip("Reading view", &keys::READING_VIEW);
         let close_icon = self.icon(&ctx, &["window-close-symbolic"], 12.0);
         let read_icon = self.icon(&ctx, &["view-reveal-symbolic", "document-open-symbolic", "x-office-document-symbolic"], 14.0);
         let mut read_now = false;
@@ -644,7 +672,7 @@ impl NotesApp {
             ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let mode = toolbar::icon_button(ui, mode_icon.as_ref(), mode_fallback, mode_tip, true, false, true, Vec2::splat(22.0)).clicked();
-                let read = toolbar::icon_button(ui, read_icon.as_ref(), "Read", "Reading view (Ctrl+Space)", true, false, true, Vec2::splat(22.0)).clicked();
+                let read = toolbar::icon_button(ui, read_icon.as_ref(), "Read", &reading_tip, true, false, true, Vec2::splat(22.0)).clicked();
                 (mode, read)
             })
             .inner
@@ -901,9 +929,9 @@ impl NotesApp {
         {
             let body_id = egui::Id::unique("note-body");
             let focused = ctx.memory(|m| m.has_focus(body_id));
-            let start = journal_on && journal_key || (journal_on && focused && ctx.input_mut(|i| i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND }, Key::J))));
-            // Shift+Ctrl+L: a link to the block at the caret.
-            if focused && ctx.input_mut(|i| i.consume_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND }, Key::L))) {
+            let start = journal_on && journal_key;
+            // Copy Block Link: a link to the block at the caret.
+            if focused && block_link_key {
                 let c = egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0).unwrap_or(0);
                 let line = d.body[..super::journal::byte_of(&d.body, c)].matches('\n').count();
                 match crate::outline::block_at(&d.body, line) {
@@ -1060,32 +1088,7 @@ impl NotesApp {
         if self.shot.is_some() && std::env::var_os("RIVET_NOTES_SELECT").is_some() && self.reading.is_none() {
             ctx.memory_mut(|m| m.request_focus(body_id));
         }
-        let fmt = {
-            use rivet_md::format::Fmt;
-            let cmd = egui::Modifiers::COMMAND;
-            let shift = egui::Modifiers { shift: true, ..egui::Modifiers::COMMAND };
-            let focused = ctx.memory(|m| m.has_focus(body_id));
-            // Shifted keys first (a plain Ctrl pattern also matches with Shift held).
-            let keys: [(egui::Modifiers, Key, Fmt); 15] = [
-                (shift, Key::X, Fmt::Strike),
-                (shift, Key::E, Fmt::CodeBlock),
-                (shift, Key::Num8, Fmt::Bullet),
-                (shift, Key::Num7, Fmt::Numbered),
-                (shift, Key::Num9, Fmt::Task),
-                (shift, Key::Q, Fmt::Quote),
-                (cmd, Key::B, Fmt::Bold),
-                (cmd, Key::I, Fmt::Italic),
-                (cmd, Key::E, Fmt::Code),
-                (cmd, Key::K, Fmt::Link),
-                (cmd, Key::Num1, Fmt::Heading(1)),
-                (cmd, Key::Num2, Fmt::Heading(2)),
-                (cmd, Key::Num3, Fmt::Heading(3)),
-                (cmd, Key::Num0, Fmt::Heading(0)),
-                (cmd, Key::Enter, Fmt::ToggleDone),
-            ];
-            let pressed = if focused { ctx.input_mut(|i| keys.iter().find(|(m, k, _)| i.consume_shortcut(&egui::KeyboardShortcut::new(*m, *k))).map(|(_, _, f)| *f)) } else { None };
-            pressed.or(self.pending_fmt.take())
-        };
+        let fmt = self.pending_fmt.take();
         if let Some(f) = fmt {
             let mut state = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
             let len = d.body.chars().count();
@@ -1667,7 +1670,7 @@ impl NotesApp {
                                     ui.ctx().data_mut(|m| m.insert_temp(menu_sel, s));
                                 }
                             }
-                            for (label, sc, c, on) in [("Undo", "Ctrl+Z", EditCmd::Undo, true), ("Redo", "Shift+Ctrl+Z", EditCmd::Redo, true)] {
+                            for (label, sc, c, on) in [("Undo", "Ctrl+Z", EditCmd::Undo, true), ("Redo", "Ctrl+Shift+Z", EditCmd::Redo, true)] {
                                 if m.item(label, sc, on) {
                                     edit = Some(c);
                                 }
@@ -1684,17 +1687,17 @@ impl NotesApp {
                             }
                             m.separator();
                             m.menu("Format", |m| {
-                                for (k, (f, label, sc)) in rivet_md::format::Fmt::ALL.iter().enumerate() {
+                                for (k, (a, f)) in keys::FORMATS.iter().enumerate() {
                                     if [4, 5, 9, 14].contains(&k) {
                                         m.separator();
                                     }
-                                    if m.item(label, sc, true) {
+                                    if m.action(&km, a, true) {
                                         fmt_pick = Some(*f);
                                     }
                                 }
                                 if journal_on {
                                     m.separator();
-                                    if m.item("Journal Block", "Shift+Ctrl+J", menu_bullet.is_none()) {
+                                    if m.action(&km, &keys::JOURNAL_BLOCK, menu_bullet.is_none()) {
                                         bullet_act = Some(BulletAct::Start);
                                     }
                                 }
@@ -1702,7 +1705,7 @@ impl NotesApp {
                             if let Some(k) = menu_block {
                                 m.separator();
                                 let heading = k.kind == crate::outline::Kind::Heading;
-                                if m.item(if heading { "Copy Heading Link" } else { "Copy Block Link" }, "Shift+Ctrl+L", true) {
+                                if m.item(if heading { "Copy Heading Link" } else { "Copy Block Link" }, &km.shown(&keys::COPY_BLOCK_LINK), true) {
                                     bullet_act = Some(BulletAct::Link(k.first, false));
                                 }
                                 if m.item("Copy File Link", "", true) {
@@ -1714,7 +1717,7 @@ impl NotesApp {
                                 if m.item("Zoom In", "Alt+Right", Some(b.line) != zoom) {
                                     zoom_act = Some(ZoomAct::To(Some(b.line)));
                                 }
-                                if m.item("Copy Bullet Link", "Shift+Ctrl+L", true) {
+                                if m.item("Copy Bullet Link", &km.shown(&keys::COPY_BLOCK_LINK), true) {
                                     bullet_act = Some(BulletAct::Link(b.line, false));
                                 }
                                 if m.item("Copy File Link", "", true) {
@@ -1852,6 +1855,7 @@ impl NotesApp {
             pos.y = bottom.bottom() + 6.0;
         }
         let pick = std::cell::Cell::new(None);
+        let tip = |words: &str, a: &rivet_look::keys::Action| self.tip(words, a);
         let resp = egui::Area::new(egui::Id::unique("fmt-bar")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(4, 3)).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1864,10 +1868,10 @@ impl NotesApp {
                         }
                     };
                     let font = fonts::ui_font(14.0);
-                    b(ui, egui::RichText::new("B").font(egui::FontId::new(font.size, rivet_look::live::editor_bold_family())).color(fg), "Bold (Ctrl+B)", Fmt::Bold); // check-app: allow (the note font the person picked; ui_font is the interface font)
-                    b(ui, egui::RichText::new("I").font(font.clone()).italics().color(fg), "Italic (Ctrl+I)", Fmt::Italic);
-                    b(ui, egui::RichText::new("S").font(font.clone()).strikethrough().color(fg), "Strikethrough (Shift+Ctrl+X)", Fmt::Strike);
-                    b(ui, egui::RichText::new("</>").font(egui::FontId::monospace(12.5)).color(fg), "Code (Ctrl+E)", Fmt::Code);
+                    b(ui, egui::RichText::new("B").font(egui::FontId::new(font.size, rivet_look::live::editor_bold_family())).color(fg), &tip("Bold", &keys::BOLD), Fmt::Bold); // check-app: allow (the note font the person picked; ui_font is the interface font)
+                    b(ui, egui::RichText::new("I").font(font.clone()).italics().color(fg), &tip("Italic", &keys::ITALIC), Fmt::Italic);
+                    b(ui, egui::RichText::new("S").font(font.clone()).strikethrough().color(fg), &tip("Strikethrough", &keys::STRIKETHROUGH), Fmt::Strike);
+                    b(ui, egui::RichText::new("</>").font(egui::FontId::monospace(12.5)).color(fg), &tip("Code", &keys::INLINE_CODE), Fmt::Code);
                     let ib = |ui: &mut egui::Ui, icon: &Option<egui::TextureHandle>, fallback: &str, tip: &str, f: Fmt| {
                         let btn = match icon {
                             Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(fg)),
@@ -1877,21 +1881,21 @@ impl NotesApp {
                             pick.set(Some(f));
                         }
                     };
-                    ib(ui, &link_icon, "Link", "Link (Ctrl+K)", Fmt::Link);
+                    ib(ui, &link_icon, "Link", &tip("Link", &keys::LINK), Fmt::Link);
                     ui.add_space(3.0);
                     let sep = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover()).0;
                     ui.painter().line_segment([sep.center_top(), sep.center_bottom()], Stroke::new(1.0, v.weak_text_color().gamma_multiply(0.5)));
                     ui.add_space(3.0);
-                    for (n, f) in [("H1", Fmt::Heading(1)), ("H2", Fmt::Heading(2)), ("H3", Fmt::Heading(3))] {
-                        b(ui, egui::RichText::new(n).font(fonts::ui_font(12.5)).strong().color(fg), &format!("Heading {} (Ctrl+{})", &n[1..], &n[1..]), f);
+                    for (n, f, a) in [("H1", Fmt::Heading(1), keys::HEADING_1), ("H2", Fmt::Heading(2), keys::HEADING_2), ("H3", Fmt::Heading(3), keys::HEADING_3)] {
+                        b(ui, egui::RichText::new(n).font(fonts::ui_font(12.5)).strong().color(fg), &tip(&format!("Heading {}", &n[1..]), &a), f);
                     }
                     ui.add_space(3.0);
                     let sep = ui.allocate_exact_size(Vec2::new(1.0, 18.0), Sense::hover()).0;
                     ui.painter().line_segment([sep.center_top(), sep.center_bottom()], Stroke::new(1.0, v.weak_text_color().gamma_multiply(0.5)));
                     ui.add_space(3.0);
-                    ib(ui, &list_icon, "List", "Bulleted list (Shift+Ctrl+8)", Fmt::Bullet);
-                    ib(ui, &None, "1.", "Numbered list (Shift+Ctrl+7)", Fmt::Numbered);
-                    ib(ui, &quote_icon, "Quote", "Quote (Shift+Ctrl+Q)", Fmt::Quote);
+                    ib(ui, &list_icon, "List", &tip("Bulleted list", &keys::BULLETED_LIST), Fmt::Bullet);
+                    ib(ui, &None, "1.", &tip("Numbered list", &keys::NUMBERED_LIST), Fmt::Numbered);
+                    ib(ui, &quote_icon, "Quote", &tip("Quote", &keys::QUOTE), Fmt::Quote);
                 });
             });
         });
@@ -2377,10 +2381,12 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
     let bg = ui.interact(ui.max_rect(), egui::Id::unique(("notes-side-bg", kind == Browse::Tags)), Sense::CLICK).role(Role::GenericContainer, if kind == Browse::Tags { "Tags" } else { "Folders" });
     let root = &data.root;
     rivet_menu::context(&bg, |m| {
-        if m.item("New Note…", "Ctrl+N", true) {
+        let key = menu_key(m, &keys::NEW_NOTE);
+        if m.item("New Note…", &key, true) {
             *pick = Some(Pick::NewNote(String::new()));
         }
-        if m.item("Create New Folder…", "Shift+Ctrl+N", true) {
+        let key = menu_key(m, &keys::NEW_FOLDER);
+        if m.item("Create New Folder…", &key, true) {
             *pick = Some(Pick::NewFolder(String::new()));
         }
         m.separator();
@@ -2391,7 +2397,8 @@ fn panel(ui: &mut egui::Ui, kind: Browse, data: &SideData, pick: &mut Option<Pic
             *pick = Some(Pick::FoldAll(false, kind));
         }
         m.separator();
-        if m.item("Reload Vault", "F5", true) {
+        let key = menu_key(m, &keys::RELOAD);
+        if m.item("Reload Vault", &key, true) {
             *pick = Some(Pick::Reload);
         }
         if m.item("Open in File Manager", "", true) {
@@ -2506,11 +2513,12 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
             Browse::Tags => Icon::Label,
         };
         let tex = rivet_look::icon::texture(ui.ctx(), icon, px);
-        let tip = if tabs { format!("{name} (Ctrl+T)") } else { name.to_string() };
+        let key = side_key(ui.ctx(), &keys::SWITCH_PANELS);
+        let tip = if tabs && !key.is_empty() { format!("{name} ({key})") } else { name.to_string() };
         let r = Rect::from_min_size(Pos2::new(x, rect.center().y - 13.0), Vec2::new(32.0, 26.0));
         let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("panel-title", index, k)).max_rect(r));
         let resp = toolbar::icon_button(&mut child, tex.as_ref(), name, &tip, true, tabs && on, true, r.size()).interact(Sense::DRAG);
-        let resp = if tabs { resp.role(Role::Tab, name).selected(on).described("Ctrl+T") } else { resp.role(Role::Button, format!("Move {name}")) };
+        let resp = if tabs { resp.role(Role::Tab, name).selected(on).described(key.clone()) } else { resp.role(Role::Button, format!("Move {name}")) };
         let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
         if resp.clicked() && tabs {
             *pick = Some(Pick::ShowTab(*p));
@@ -2855,8 +2863,8 @@ mod tests {
         let before = (e.app.s.layout.clone(), e.app.s.collapsed.clone());
         key(&mut e, egui::Key::T, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT);
         assert_eq!((e.app.s.layout.clone(), e.app.s.collapsed.clone()), before, "with super todos off, Ctrl+Shift+T does nothing");
-        key(&mut e, egui::Key::T, egui::Modifiers::COMMAND);
-        assert_ne!((e.app.s.layout.clone(), e.app.s.collapsed.clone()), before, "Ctrl+T switches");
+        key(&mut e, egui::Key::F9, egui::Modifiers::SHIFT);
+        assert_ne!((e.app.s.layout.clone(), e.app.s.collapsed.clone()), before, "Shift+F9 switches");
     }
 
     fn type_text(e: &mut Editor, t: &str) {
