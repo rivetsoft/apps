@@ -87,60 +87,6 @@ impl Page {
     }
 }
 
-/// The keys, for the Keyboard page.
-const KEYS: [(&str, &[(&str, &str)]); 4] = [
-    (
-        "Notes",
-        &[
-            ("New note", "Ctrl+N"),
-            ("New folder", "Shift+Ctrl+N"),
-            ("New note from a template", "Ctrl+Alt+N"),
-            ("Insert a template", "Shift+Ctrl+I"),
-            ("Daily note (Daily notes module)", "Ctrl+D"),
-            ("Make a super todo (Super todos module)", "Shift+Ctrl+T"),
-            ("Save now", "Ctrl+S"),
-            ("Rename the note", "F2"),
-            ("Move the note to the Trash", "Delete"),
-            ("Search", "Ctrl+F"),
-            ("Quick Open: go to a note", "Ctrl+P"),
-            ("Quick Actions: every command", "Shift+Ctrl+P"),
-            ("Back / forward through notes", "Ctrl+[ / Ctrl+]"),
-            ("Copy a link to the block at the caret", "Shift+Ctrl+L"),
-        ],
-    ),
-    (
-        "View",
-        &[
-            ("Reading view (Esc closes it)", "Ctrl+Space"),
-            ("Graph of the vault (Esc closes it)", "Ctrl+G"),
-            ("Switch folders / tags", "Ctrl+T"),
-            ("Show or hide the sidebar", "F9"),
-            ("Show or hide Peek", "F11"),
-            ("Zen mode: only the note (Esc leaves it)", "F12"),
-            ("Show or hide the menu bar", "Ctrl+M"),
-            ("Preferences", "Ctrl+,"),
-        ],
-    ),
-    (
-        "Journal blocks",
-        &[
-            ("Start a journal block", "Shift+Ctrl+J"),
-            ("Indent / outdent a bullet", "Tab / Shift+Tab"),
-            ("Move a bullet up / down", "Shift+Ctrl+Up / Down"),
-            ("Fold / unfold a bullet", "Ctrl+Up / Down"),
-            ("Select a bullet", "Click its dot"),
-            ("Select the bullet above / below", "Up / Down"),
-            ("Open the selected bullet's menu", "Shift+F10 or Menu"),
-            ("Let go of the selected bullet", "Esc"),
-            ("Zoom into a bullet", "Ctrl+click its dot"),
-            ("Zoom into / out of a bullet", "Alt+Right / Left"),
-            ("Zoom out one level", "Esc"),
-            ("Zoom all the way out", "Ctrl+Esc (or Shift+Esc)"),
-        ],
-    ),
-    ("Formatting", &[]),
-];
-
 impl NotesApp {
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
         let about_icon = self.app_icon(ctx);
@@ -213,7 +159,7 @@ impl NotesApp {
                             ui.selectable_value(&mut self.s.centered, true, "Centered").on_hover_text("The text keeps to a readable column in the middle");
                         });
                         ui.add_space(4.0);
-                        hint(ui, "A width chosen in Peek (F11) is kept for that note.");
+                        hint(ui, "A width chosen in Peek is kept for that note.");
                     });
                     section(ui, "Headings", &mut |ui| {
                         ui.checkbox(&mut self.s.colored_headings, "Colored headings");
@@ -295,7 +241,8 @@ impl NotesApp {
                     });
                     section(ui, "Zen mode", &mut |ui| {
                         ui.checkbox(&mut self.s.zen_dim, "Dim all but the paragraph you're writing");
-                        hint(ui, "Zen mode (F12) shows only the note. Esc or F12 leaves it.");
+                        let zen = self.s.keys.shown(&crate::keys::ZEN);
+                        hint(ui, &if zen.is_empty() { "Zen mode shows only the note. Esc leaves it.".to_string() } else { format!("Zen mode ({zen}) shows only the note. Esc or {zen} leaves it.") });
                     });
                 }
                 Page::Sidebar => {
@@ -303,8 +250,12 @@ impl NotesApp {
                         use crate::layout::Layout;
                         let stacked = self.s.layout.is_stacked();
                         let shown = self.s.layout.slots[0].shown();
+                        let tabs_tip = match self.s.keys.shown(&crate::keys::SWITCH_PANELS) {
+                            k if k.is_empty() => "Folders and tags share the sidebar".to_string(),
+                            k => format!("Folders and tags share the sidebar ({k} switches)"),
+                        };
                         ui.horizontal(|ui| {
-                            if ui.selectable_label(!stacked, "Tabs").on_hover_text("Folders and tags share the sidebar (Ctrl+T switches)").clicked() && stacked {
+                            if ui.selectable_label(!stacked, "Tabs").on_hover_text(tabs_tip).clicked() && stacked {
                                 self.s.layout = Layout { split: self.s.layout.split, ..Layout::tabs(shown) };
                             }
                             if ui.selectable_label(stacked, "Stacked").on_hover_text("Tags below folders").clicked() && !stacked {
@@ -553,21 +504,8 @@ impl NotesApp {
                     prefs::tools(ui, "Rivet Notes", "notes", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Keyboard => {
-                    for (group, keys) in KEYS {
-                        let rows: Vec<(String, String)> = if group == "Formatting" { rivet_md::format::Fmt::ALL.iter().map(|(_, l, k)| (l.to_string(), k.to_string())).collect() } else { keys.iter().map(|(l, k)| (l.to_string(), k.to_string())).collect() };
-                        let rows: Vec<(&str, &str)> = rows.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-                        section(ui, group, &mut |ui| {
-                            prefs::keys(ui, &format!("keys-{group}"), &rows);
-                            if group == "Formatting" {
-                                ui.add_space(8.0);
-                                hint(ui, "They work on the selection, or the word under the cursor.");
-                            }
-                            if group == "Journal blocks" && !self.s.journal_blocks {
-                                ui.add_space(8.0);
-                                hint(ui, "These need the Journal blocks module, in Modules.");
-                            }
-                        });
-                    }
+                    let fixed: Vec<rivet_look::keys::Fixed> = crate::keys::FIXED.iter().chain(if self.s.journal_blocks { crate::keys::JOURNAL_KEYS } else { &[] }).copied().collect();
+                    rivet_look::keys::page(ui, "notes", &mut self.s.keys, &fixed);
                 }
                 Page::About => {
                     prefs::about(ui, about_icon.as_ref(), "Rivet Notes", env!("CARGO_PKG_VERSION"), "Markdown notes in plain folders, with links, tags and todos.");

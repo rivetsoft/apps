@@ -26,9 +26,11 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Vec2};
 use rivet_look::icons::{self, IconTheme};
+use rivet_look::keys::Scope;
 use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
 
+use crate::keys;
 use crate::settings::{Browse, Settings};
 use crate::vault::{self, Frontmatter, Note, Value};
 
@@ -229,6 +231,8 @@ pub struct NotesApp {
     link_cards: Option<journal::LinkCards>,
     /// Start a journal block at the caret on the next frame (chosen from a menu).
     journal_pending: bool,
+    /// Copy Block Link's key was pressed: the note's text makes the link where the caret is.
+    block_link_pending: bool,
     /// The places the window has been, for Ctrl+[ (back) and Ctrl+] (forward).
     back: Vec<zoom::Place>,
     forward: Vec<zoom::Place>,
@@ -393,6 +397,7 @@ impl NotesApp {
             bullet_links: None,
             link_cards: None,
             journal_pending: false,
+            block_link_pending: false,
             back: Vec::new(),
             forward: Vec::new(),
             going: false,
@@ -1173,113 +1178,36 @@ impl NotesApp {
     // ---------------------------------------------------------------- keys and menus
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.prompt.is_some() {
-            return;
-        }
-        // Ctrl+Space: the rendered page; while it's up, it has the keyboard.
-        if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Space))) {
-            self.toggle_reading(ctx);
-        }
-        if self.reading.is_some() {
-            return;
-        }
-        let cmd = Modifiers::COMMAND;
-        let shift = Modifiers { shift: true, ..Modifiers::COMMAND };
-        let daily_on = self.s.daily_notes;
-        let todos_on = self.s.super_todos;
-        // Each key needs exactly its modifiers: Ctrl+Shift+T is the todo key, never Ctrl+T.
-        let take = rivet_look::keys::take;
-        let alt = Modifiers { alt: true, ..Modifiers::COMMAND };
-        let (from_template, insert_template) = ctx.input_mut(|i| (take(i, alt, Key::N), take(i, shift, Key::I)));
-        if from_template && self.vault.is_some() {
-            self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
-        }
-        if insert_template && self.doc.is_some() {
-            self.toggle_quick(quick::QuickKind::Template(templates::Use::Insert));
-        }
-        let (f, n, s, comma, m, b, st, t, qa, qo, find, pk, day, zen) = ctx.input_mut(|i| {
-            (
-                take(i, shift, Key::N),
-                take(i, cmd, Key::N),
-                take(i, cmd, Key::S),
-                take(i, cmd, Key::Comma),
-                take(i, cmd, Key::M),
-                take(i, Modifiers::NONE, Key::F9),
-                todos_on && take(i, shift, Key::T),
-                take(i, cmd, Key::T),
-                take(i, shift, Key::P),
-                take(i, cmd, Key::P),
-                take(i, cmd, Key::F),
-                take(i, Modifiers::NONE, Key::F11),
-                daily_on && take(i, cmd, Key::D),
-                take(i, Modifiers::NONE, Key::F12),
-            )
+        use keys as k;
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let in_note = ctx.memory(|m| m.has_focus(egui::Id::unique("note-body")));
+        let prompt = self.prompt.is_some();
+        let hits = self.s.keys.take(ctx, |s| match s {
+            Scope::Window => true,
+            Scope::Browse => !prompt && !typing,
+            Scope::Text => !prompt && in_note,
         });
-        if zen {
-            self.toggle_zen(ctx);
-        }
-        if st {
-            self.make_super_todo();
-        }
-        if day && self.vault.is_some() {
-            self.daily_note();
-        }
-        if n && self.vault.is_some() {
-            self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
-        }
-        if f && self.vault.is_some() {
-            self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() });
-        }
-        if s {
-            self.save_now();
-        }
-        if comma {
-            self.prefs_open = !self.prefs_open;
-        }
-        if m {
-            self.s.show_menubar = !self.s.show_menubar;
-            self.s.save();
-        }
-        if b {
-            self.s.show_sidebar = !self.s.show_sidebar;
-            self.s.save();
-        }
-        if pk && self.vault.is_some() {
-            self.s.show_peek = !self.s.show_peek;
-            self.s.save();
-        }
-        if t {
-            // Switch the tabs; with no tabs, fold or open the last pane.
-            let l = &mut self.s.layout;
-            if let Some(i) = l.tabbed() {
-                let s = &mut l.slots[i];
-                s.active = (s.active + 1) % s.panels.len();
-            } else if let Some(last) = l.slots.last() {
-                let k = crate::layout::fold_key(last);
-                if let Some(i) = self.s.collapsed.iter().position(|x| *x == k) {
-                    self.s.collapsed.remove(i);
-                } else {
-                    self.s.collapsed.push(k);
-                }
+        for id in hits {
+            let is = |a: &rivet_look::keys::Action| a.id == id;
+            if prompt && !is(&k::CLOSE_WINDOW) {
+                continue;
             }
-            self.s.save();
+            // The rendered page has the keyboard while it's up.
+            if self.reading.is_some() && !is(&k::READING_VIEW) && !is(&k::CLOSE_WINDOW) {
+                continue;
+            }
+            self.run_key(ctx, id);
         }
-        if qa {
-            self.toggle_quick(quick::QuickKind::Actions);
-        } else if qo && self.vault.is_some() {
-            self.toggle_quick(quick::QuickKind::Open);
+        if prompt || self.reading.is_some() {
+            return;
         }
-        if find {
-            self.find(ctx);
-        }
-        // Back and forward through the notes and zooms shown: Ctrl+[ and Ctrl+], or the
-        // mouse's side buttons. Ctrl+Esc (or Shift+Esc, where the desktop takes Ctrl+Esc) zooms
-        // all the way out.
+        // Back and forward with the mouse's side buttons. Ctrl+Esc (or Shift+Esc, where the
+        // desktop takes Ctrl+Esc) zooms all the way out.
         let (back, fwd, out) = ctx.input_mut(|i| {
             (
-                i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::OpenBracket)) || i.pointer.button_pressed(egui::PointerButton::Extra1),
-                i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::CloseBracket)) || i.pointer.button_pressed(egui::PointerButton::Extra2),
-                self.doc.as_ref().is_some_and(|d| d.zoom.is_some()) && (i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::Escape)) || i.consume_shortcut(&KeyboardShortcut::new(Modifiers::SHIFT, Key::Escape))),
+                i.pointer.button_pressed(egui::PointerButton::Extra1),
+                i.pointer.button_pressed(egui::PointerButton::Extra2),
+                self.doc.as_ref().is_some_and(|d| d.zoom.is_some()) && (i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Escape)) || i.consume_shortcut(&KeyboardShortcut::new(Modifiers::SHIFT, Key::Escape))),
             )
         });
         if back || fwd {
@@ -1288,25 +1216,123 @@ impl NotesApp {
         if out {
             self.zoom_to(ctx, None);
         }
-        // F2 renames the open note; Delete (when not typing) moves it to the Trash.
-        let typing = ctx.memory(|m| m.focused().is_some());
-        let (f2, del) = ctx.input_mut(|i| (i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::F2)), !typing && i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::Delete))));
-        if let Some(p) = self.doc.as_ref().map(|d| d.path.clone()) {
-            if f2 {
-                let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                self.prompt = Some(Prompt::Rename { path: p.clone(), name });
-            }
-            if del {
-                self.prompt = Some(Prompt::Delete(p));
-            }
-        }
-        // Ctrl+G: the graph of the vault. Esc closes it, when nothing else has the keyboard.
-        let (graph, esc) = ctx.input_mut(|i| (i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::G)), self.graph_open && self.zen.is_none() && self.quick.is_none() && !typing && i.consume_key(Modifiers::NONE, Key::Escape)));
-        if graph && self.vault.is_some() && self.zen.is_none() {
-            self.toggle_graph(false);
-        }
-        if esc {
+        // Esc closes the graph, when nothing else has the keyboard.
+        if self.graph_open && self.zen.is_none() && self.quick.is_none() && !typing && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.graph_open = false;
+        }
+    }
+
+    /// A tooltip with the action's key now: "Graph (Ctrl+G)", or "Graph" with none.
+    pub(super) fn tip(&self, words: &str, a: &rivet_look::keys::Action) -> String {
+        match self.s.keys.shown(a) {
+            k if k.is_empty() => words.to_string(),
+            k => format!("{words} ({k})"),
+        }
+    }
+
+    /// Switch the sidebar's tabs (folders and tags); with no tabs, fold or open the last pane.
+    pub(super) fn switch_panels(&mut self) {
+        let l = &mut self.s.layout;
+        if let Some(i) = l.tabbed() {
+            let s = &mut l.slots[i];
+            s.active = (s.active + 1) % s.panels.len();
+        } else if let Some(last) = l.slots.last() {
+            let key = crate::layout::fold_key(last);
+            if let Some(i) = self.s.collapsed.iter().position(|x| *x == key) {
+                self.s.collapsed.remove(i);
+            } else {
+                self.s.collapsed.push(key);
+            }
+        }
+    }
+
+    /// Runs the action whose keys were pressed.
+    fn run_key(&mut self, ctx: &egui::Context, id: &str) {
+        use keys as k;
+        let is = |a: &rivet_look::keys::Action| a.id == id;
+        let has_vault = self.vault.is_some();
+        if let Some((_, f)) = k::FORMATS.iter().find(|(a, _)| is(a)) {
+            self.pending_fmt = Some(*f);
+        } else if is(&k::JOURNAL_BLOCK) {
+            self.journal_pending = true;
+        } else if is(&k::COPY_BLOCK_LINK) {
+            self.block_link_pending = true;
+        } else if is(&k::READING_VIEW) {
+            self.toggle_reading(ctx);
+        } else if is(&k::CLOSE_WINDOW) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if is(&k::FROM_TEMPLATE) {
+            if has_vault {
+                self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
+            }
+        } else if is(&k::INSERT_TEMPLATE) {
+            if self.doc.is_some() {
+                self.toggle_quick(quick::QuickKind::Template(templates::Use::Insert));
+            }
+        } else if is(&k::ZEN) {
+            self.toggle_zen(ctx);
+        } else if is(&k::SUPER_TODO) {
+            if self.s.super_todos {
+                self.make_super_todo();
+            }
+        } else if is(&k::DAILY_NOTE) {
+            if self.s.daily_notes && has_vault {
+                self.daily_note();
+            }
+        } else if is(&k::NEW_NOTE) {
+            if has_vault {
+                self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
+            }
+        } else if is(&k::NEW_FOLDER) {
+            if has_vault {
+                self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() });
+            }
+        } else if is(&k::SAVE) {
+            self.save_now();
+        } else if is(&k::PREFERENCES) {
+            self.prefs_open = !self.prefs_open;
+        } else if is(&k::KEYBOARD_SHORTCUTS) {
+            self.prefs_page = prefs::Page::Keyboard;
+            self.prefs_open = true;
+        } else if is(&k::MENU_BAR) {
+            self.s.show_menubar = !self.s.show_menubar;
+            self.s.save();
+        } else if is(&k::SIDEBAR) {
+            self.s.show_sidebar = !self.s.show_sidebar;
+            self.s.save();
+        } else if is(&k::PEEK) {
+            if has_vault {
+                self.s.show_peek = !self.s.show_peek;
+                self.s.save();
+            }
+        } else if is(&k::SWITCH_PANELS) {
+            self.switch_panels();
+            self.s.save();
+        } else if is(&k::QUICK_ACTIONS) {
+            self.toggle_quick(quick::QuickKind::Actions);
+        } else if is(&k::QUICK_OPEN) {
+            if has_vault {
+                self.toggle_quick(quick::QuickKind::Open);
+            }
+        } else if is(&k::FIND) {
+            self.find(ctx);
+        } else if is(&k::BACK) || is(&k::FORWARD) {
+            self.go(ctx, is(&k::BACK));
+        } else if is(&k::RENAME) || is(&k::TRASH) {
+            if let Some(p) = self.doc.as_ref().map(|d| d.path.clone()) {
+                if is(&k::RENAME) {
+                    let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.prompt = Some(Prompt::Rename { path: p, name });
+                } else {
+                    self.prompt = Some(Prompt::Delete(p));
+                }
+            }
+        } else if is(&k::GRAPH) {
+            if has_vault && self.zen.is_none() {
+                self.toggle_graph(false);
+            }
+        } else if is(&k::RELOAD) && has_vault {
+            self.rescan();
         }
     }
 
@@ -1324,20 +1350,20 @@ impl NotesApp {
     pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_vault = self.vault.is_some();
         m.menu("File", |m| {
-            if m.item("New Note…", "Ctrl+N", has_vault) {
+            if m.action(&self.s.keys, &keys::NEW_NOTE, has_vault) {
                 self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
             }
-            if m.item("New Note from Template…", "Ctrl+Alt+N", has_vault) {
+            if m.action(&self.s.keys, &keys::FROM_TEMPLATE, has_vault) {
                 self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
             }
             if self.s.super_todos && m.item("Todos", "", has_vault) {
                 self.save_now();
                 self.todo_page = true;
             }
-            if self.s.daily_notes && m.item("Daily Note", "Ctrl+D", has_vault) {
+            if self.s.daily_notes && m.action(&self.s.keys, &keys::DAILY_NOTE, has_vault) {
                 self.daily_note();
             }
-            if m.item("Create New Folder…", "Shift+Ctrl+N", has_vault) {
+            if m.action(&self.s.keys, &keys::NEW_FOLDER, has_vault) {
                 self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() });
             }
             m.separator();
@@ -1351,35 +1377,35 @@ impl NotesApp {
                 let _ = rivet_xdg::launch::open_url(&v.to_string_lossy());
             }
             m.separator();
-            if m.item("Save", "Ctrl+S", self.doc.as_ref().is_some_and(|d| d.dirty)) {
+            if m.action(&self.s.keys, &keys::SAVE, self.doc.as_ref().is_some_and(|d| d.dirty)) {
                 self.save_now();
             }
-            if m.item("Close Window", "Ctrl+Q", true) {
+            if m.action(&self.s.keys, &keys::CLOSE_WINDOW, true) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
         m.menu("Edit", |m| {
             let open = self.doc.as_ref().map(|d| d.path.clone());
-            if m.item("Rename Note…", "F2", open.is_some())
+            if m.action(&self.s.keys, &keys::RENAME, open.is_some())
                 && let Some(p) = open.clone()
             {
                 let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 self.prompt = Some(Prompt::Rename { path: p, name });
             }
-            if m.item("Move Note to Trash…", "", open.is_some())
+            if m.action(&self.s.keys, &keys::TRASH, open.is_some())
                 && let Some(p) = open
             {
                 self.prompt = Some(Prompt::Delete(p));
             }
-            if m.item("Insert Template…", "Shift+Ctrl+I", self.doc.is_some()) {
+            if m.action(&self.s.keys, &keys::INSERT_TEMPLATE, self.doc.is_some()) {
                 self.toggle_quick(quick::QuickKind::Template(templates::Use::Insert));
             }
             m.separator();
-            if m.item("Find", "Ctrl+F", true) {
+            if m.action(&self.s.keys, &keys::FIND, true) {
                 self.find(ctx);
             }
             m.separator();
-            if m.item("Preferences", "Ctrl+,", true) {
+            if m.action(&self.s.keys, &keys::PREFERENCES, true) {
                 self.prefs_open = true;
             }
         });
@@ -1400,15 +1426,15 @@ impl NotesApp {
             m.separator();
             let mut changed = false;
             for (on, label, keys) in
-                [(&mut self.s.show_properties, "Properties", ""), (&mut self.s.show_sidebar, "Sidebar", "F9"), (&mut self.s.show_peek, "Peek", "F11"), (&mut self.s.live_mode, "Live Mode", ""), (&mut self.s.show_breadcrumbs, "Breadcrumbs", ""), (&mut self.s.centered, "Center Notes by Default", "")]
+                [(&mut self.s.show_properties, "Properties", String::new()), (&mut self.s.show_sidebar, "Sidebar", self.s.keys.shown(&keys::SIDEBAR)), (&mut self.s.show_peek, "Peek", self.s.keys.shown(&keys::PEEK)), (&mut self.s.live_mode, "Live Mode", String::new()), (&mut self.s.show_breadcrumbs, "Breadcrumbs", String::new()), (&mut self.s.centered, "Center Notes by Default", String::new())]
             {
-                if m.check(label, keys, *on) {
+                if m.check(label, &keys, *on) {
                     *on = !*on;
                     changed = true;
                 }
             }
             // The menu bar can't be turned back on from the panel, so only the window's own has it.
-            if !m.recording() && m.check("Menu Bar", "Ctrl+M", self.s.show_menubar) {
+            if !m.recording() && m.action_check(&self.s.keys, &keys::MENU_BAR, self.s.show_menubar) {
                 self.s.show_menubar = !self.s.show_menubar;
                 changed = true;
             }
@@ -1420,30 +1446,38 @@ impl NotesApp {
                 self.s.save();
             }
             m.separator();
-            if m.item("Back", "Ctrl+[", !self.back.is_empty()) {
+            if m.action(&self.s.keys, &keys::BACK, !self.back.is_empty()) {
                 self.go(ctx, true);
             }
-            if m.item("Forward", "Ctrl+]", !self.forward.is_empty()) {
+            if m.action(&self.s.keys, &keys::FORWARD, !self.forward.is_empty()) {
                 self.go(ctx, false);
             }
             if m.item("Zoom Out", "Esc", self.doc.as_ref().is_some_and(|d| d.zoom.is_some())) {
                 self.zoom_out(ctx, false);
             }
             m.separator();
-            if m.item("Reading View", "Ctrl+Space", self.doc.is_some()) {
+            if m.action(&self.s.keys, &keys::READING_VIEW, self.doc.is_some()) {
                 self.toggle_reading(ctx);
             }
-            if m.check("Graph", "Ctrl+G", self.graph_open) {
+            if m.action_check(&self.s.keys, &keys::GRAPH, self.graph_open) {
                 self.toggle_graph(self.graph_open && self.graph.local);
             }
-            if m.check("Zen Mode", "F12", self.zen.is_some()) {
+            if m.action_check(&self.s.keys, &keys::ZEN, self.zen.is_some()) {
                 self.toggle_zen(ctx);
             }
-            if m.item("Reload Vault", "F5", true) {
+            if m.action(&self.s.keys, &keys::RELOAD, true) {
                 self.rescan();
             }
         });
         m.menu("Help", |m| {
+            if m.action(&self.s.keys, &keys::QUICK_ACTIONS, true) {
+                self.toggle_quick(quick::QuickKind::Actions);
+            }
+            if m.action(&self.s.keys, &keys::KEYBOARD_SHORTCUTS, true) {
+                self.prefs_page = prefs::Page::Keyboard;
+                self.prefs_open = true;
+            }
+            m.separator();
             if m.item("About Rivet Notes", "", true) {
                 self.about_open = true;
                 self.prefs_open = true;
@@ -1453,20 +1487,19 @@ impl NotesApp {
 
     /// The Format menu's items.
     fn format_items(&mut self, m: &mut rivet_menu::Menus) {
-        use rivet_md::format::Fmt;
         let on = self.doc.is_some();
-        for (k, (f, label, sc)) in Fmt::ALL.iter().enumerate() {
+        for (k, (a, f)) in keys::FORMATS.iter().enumerate() {
             // Groups: emphasis, link, headings, lists, code block.
             if [4, 5, 9, 14].contains(&k) {
                 m.separator();
             }
-            if m.item(label, sc, on) {
+            if m.action(&self.s.keys, a, on) {
                 self.pending_fmt = Some(*f);
             }
         }
         if self.s.journal_blocks {
             m.separator();
-            if m.item("Journal Block", "Shift+Ctrl+J", on) {
+            if m.action(&self.s.keys, &keys::JOURNAL_BLOCK, on) {
                 self.journal_pending = true;
             }
         }

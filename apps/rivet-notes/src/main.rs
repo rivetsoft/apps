@@ -7,6 +7,7 @@ mod conflicts;
 mod folds;
 mod graph;
 mod gui;
+mod keys;
 mod layout;
 mod links;
 mod live;
