@@ -103,7 +103,7 @@ pub const QUIT: Action = standard::QUIT;
 pub const ALL: &[Action] = &[NEW_ITEM, NEXT, PREFERENCES, QUIT];
 
 /// Keys the Keyboard page shows that can't change.
-pub const FIXED: &[Fixed] = &[Fixed { group: "Go", label: "Close a window", keys: "Esc" }];
+pub const FIXED: &[Fixed] = &[Fixed { group: "Go", label: "Close Preferences or a dialog", keys: "Esc" }];
 
 #[cfg(test)]
 mod tests {

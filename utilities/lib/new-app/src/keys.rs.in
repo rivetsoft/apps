@@ -21,7 +21,7 @@ pub const ABOUT: Action = Action::new("about", "About {{title}}", "Help", "");
 pub const ALL: &[Action] = &[NEW_ITEM, QUIT, PREFERENCES, SIDEBAR, QUICK_ACTIONS, KEYBOARD_SHORTCUTS, ABOUT];
 
 /// Keys the Keyboard page shows that can't change.
-pub const FIXED: &[Fixed] = &[Fixed { group: "Window", label: "Close a window", keys: "Esc" }];
+pub const FIXED: &[Fixed] = &[Fixed { group: "Window", label: "Close Preferences or a dialog", keys: "Esc" }];
 
 #[cfg(test)]
 mod tests {

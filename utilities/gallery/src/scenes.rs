@@ -216,7 +216,7 @@ pub fn window(w: Win) -> Draw {
 /// Rivet's own icon for a new app, for the About page.
 const ICON: &str = include_str!("../../lib/new-app/data/{{program}}.svg.in");
 
-const KEYS: &[(&str, &str)] = &[("New folder", "Shift+Ctrl+N"), ("Find", "Ctrl+F"), ("Show or hide the sidebar", "F9"), ("Preferences", "Ctrl+,"), ("Close a window", "Esc"), ("Quit", "Ctrl+Q")];
+const KEYS: &[(&str, &str)] = &[("New folder", "Shift+Ctrl+N"), ("Find", "Ctrl+F"), ("Show or hide the sidebar", "F9"), ("Preferences", "Ctrl+,"), ("Close Preferences or a dialog", "Esc"), ("Quit", "Ctrl+Q")];
 
 /// Which Preferences page a scene shows.
 #[derive(Clone, Copy, PartialEq)]
