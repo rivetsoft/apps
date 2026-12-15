@@ -15,6 +15,7 @@ mod cli;
 mod crash;
 mod bench;
 mod filters;
+mod keys;
 mod fsops;
 mod desktop;
 mod mcp;

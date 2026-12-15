@@ -1,0 +1,7 @@
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions and the toolbar's tips show the keys you chose.
+- **Ctrl+N opens a new window and Ctrl+Shift+N makes a new folder**, as in other file managers. They were the other way around: Ctrl+N made a folder and Ctrl+Shift+N opened a window. The Keyboard page can swap them back.
+- **Backspace goes up to the parent folder**, as Alt+Up does. It went back before; Alt+Left still goes back.
+- **F10 opens the menus on the panel** when Rivet Shell shows them there. It showed or hid the menu bar before; Ctrl+M still does.
+- Ctrl+0 puts the zoom back to its usual size, Ctrl+PgDn and Ctrl+PgUp go to the next and previous tab beside Ctrl+Tab, Ctrl+Shift+PgDn and Ctrl+Shift+PgUp move the tab, and Alt+1 to Alt+9 go to that tab.
+- Ctrl+? opens the Keyboard page too, beside F1, and the page now lists Ctrl+Y for Redo and Ctrl+4 for the column view.
+- Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.

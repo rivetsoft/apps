@@ -200,7 +200,9 @@ Rivet talks to X11 or Wayland directly. It does not use GTK or Qt. A normal desk
 | --- | --- |
 | `Ctrl+L` · `Tab` | Type a location · complete the suggested folder |
 | `Ctrl+F` or start typing | Filter this folder |
+| `Ctrl+N` · `Ctrl+Shift+N` | New window · new folder |
 | `Ctrl+T` / `Ctrl+W` | New / close tab |
+| `Alt+Left` · `Alt+Up` or `Backspace` | Back · up a folder |
 | `Ctrl+H` | Show hidden files |
 | `Ctrl+1` `2` `3` `4` | Icon / list / compact / column view |
 | `F2` · `Delete` | Rename (Bulk Rename with several selected) · move to Trash |
@@ -210,9 +212,9 @@ Rivet talks to X11 or Wayland directly. It does not use GTK or Qt. A normal desk
 | `F7` · `F8` · `F9` · `F11` · `F12` | Terminal mode · status bar · sidebar · Peek panel · Zen mode |
 | `Ctrl+Shift+F` | Filters |
 | `Space` · `←` `→` · `Return` | Preview the selection · previous / next file · open it |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` | Undo / redo |
 | `Ctrl+,` | Preferences |
-| `F1` | All shortcuts |
+| `F1` or `Ctrl+?` | All shortcuts, where any of them can be changed |
 
 Prefer Vim keys? Turn them on in Preferences → Behavior: `h` `j` `k` `l` move (in the list view
 `h` `l` go to the parent folder and open), `-` parent folder, `o` open, `gg` `G` first / last,

@@ -135,7 +135,8 @@ impl RivetApp {
         let v = ui.visuals().clone();
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEADER_H), Sense::hover());
         if !active {
-            resp.on_hover_text("Click this side, or press F6, to work in it");
+            let key = self.s.keys.shown(&crate::keys::OTHER_PANE);
+            resp.on_hover_text(if key.is_empty() { "Click this side to work in it".to_string() } else { format!("Click this side, or press {key}, to work in it") });
         }
         let name = self.tab().loc.title();
         let path = self.pane_title();

@@ -239,11 +239,14 @@ impl RivetApp {
             Side::Bottom => "bottom",
         };
         let sides = self.zen_sides();
-        let text = format!(
-            "Zen mode · move to the {} edge for the toolbar{} · Ctrl+P to open any folder · F12 to leave",
-            side(sides[1]),
-            if self.s.show_sidebar { format!(", the {} edge for the sidebar", side(sides[0])) } else { String::new() },
-        );
+        let (open, leave) = (self.s.keys.shown(&crate::keys::QUICK_OPEN), self.s.keys.shown(&crate::keys::ZEN));
+        let mut text = format!("Zen mode · move to the {} edge for the toolbar{}", side(sides[1]), if self.s.show_sidebar { format!(", the {} edge for the sidebar", side(sides[0])) } else { String::new() });
+        if !open.is_empty() {
+            text.push_str(&format!(" · {open} to open any folder"));
+        }
+        if !leave.is_empty() {
+            text.push_str(&format!(" · {leave} to leave"));
+        }
         egui::Area::new(Id::unique("zen-hint"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -(ctx.content_rect().bottom() - area.bottom()) - 24.0))
