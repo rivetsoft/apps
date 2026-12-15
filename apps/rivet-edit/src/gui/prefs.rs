@@ -64,72 +64,6 @@ impl Page {
     }
 }
 
-/// The keys shown on the Keyboard page.
-const KEYS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "Files and commands",
-        &[
-            ("Go to a file", "Ctrl+P"),
-            ("Run a command", "Shift+Ctrl+P"),
-            ("Open a folder", "Ctrl+O"),
-            ("New file", "Ctrl+N"),
-            ("Save", "Ctrl+S"),
-            ("Undo / redo", "Ctrl+Z / Shift+Ctrl+Z"),
-            ("Close the tab", "Ctrl+W"),
-            ("Go to a line", "Ctrl+G"),
-            ("Go to Definition", "F12  or  Ctrl+click"),
-            ("Find References", "Shift+F12"),
-            ("Back / Forward", "Alt+Left / Alt+Right"),
-            ("Sidebar", "F9"),
-            ("Menu bar", "Ctrl+M"),
-            ("Preferences", "Ctrl+,"),
-        ],
-    ),
-    ("Find", &[("Find in the file", "Ctrl+F"), ("Replace in the file", "Ctrl+H"), ("Next / previous match", "F3 / Shift+F3"), ("Search the folder", "Shift+Ctrl+F")]),
-    (
-        "Cursors and lines",
-        &[
-            ("Add the next match", "Ctrl+D"),
-            ("Every match", "Shift+Ctrl+L"),
-            ("Another cursor", "Alt+click"),
-            ("A cursor above / below", "Ctrl+Alt+Up / Down"),
-            ("Back to one cursor", "Esc"),
-            ("Move the lines", "Alt+Up / Down"),
-            ("Copy the lines", "Shift+Alt+Up / Down"),
-            ("Delete the lines", "Shift+Ctrl+K"),
-            ("Select the line", "Ctrl+L"),
-            ("Expand / shrink the selection", "Shift+Alt+Right / Left"),
-            ("Fold / unfold", "Shift+Ctrl+[ / ]"),
-            ("Comment out", "Ctrl+/"),
-            ("Indent / outdent", "Ctrl+] / Ctrl+["),
-            ("New line below / above", "Ctrl+Enter / Shift+Ctrl+Enter"),
-            ("Wrap long lines", "Alt+Z"),
-            ("Suggestions", "Ctrl+Space"),
-        ],
-    ),
-    ("Git", &[("Git panel", "Shift+Ctrl+G"), ("Commit (in the message)", "Ctrl+Enter"), ("Next / previous change", "Alt+F5 / Shift+Alt+F5")]),
-    (
-        "Vim keys (when on)",
-        &[
-            ("Insert / append / new line", "i a I A o O"),
-            ("Back to Normal", "Esc  or  Ctrl+["),
-            ("Move", "h j k l  w b e  0 ^ $  gg G  { }  %"),
-            ("To a character", "f t F T  ; ,"),
-            ("Delete / change / copy", "d c y + a motion, or dd cc yy"),
-            ("Inside / around", "iw aw  i\" a\"  i( a(  i{ a{"),
-            ("Put / undo / redo", "p P  u  Ctrl+R"),
-            ("Repeat the last change", "."),
-            ("Select", "v  V"),
-            ("Fold, unfold, toggle", "zc  zo  za"),
-            ("Fold all, unfold all", "zM  zR"),
-            ("Search", "/ ?  n N  * #"),
-            ("Definition, references, what it is", "gd  gr  K"),
-            ("Save, close, a line", ":w  :q  :wq  :42"),
-            ("Replace", ":s/old/new/g  :%s/old/new/g"),
-        ],
-    ),
-];
-
 impl EditApp {
     pub(crate) fn prefs_window(&mut self, ctx: &egui::Context) {
         let app_icon = self.app_icon(ctx);
@@ -248,7 +182,13 @@ impl EditApp {
                     });
                     section(ui, "Suggestions and errors", &mut |ui| {
                         ui.checkbox(&mut self.s.autocomplete, "Suggest as you type");
-                        hint(ui, "Press Ctrl+Space for suggestions any time. Enter or Tab inserts one; Esc closes the list.");
+                        hint(
+                            ui,
+                            &match self.s.keys.shown(&crate::keys::SUGGESTIONS) {
+                                k if k.is_empty() => "Enter or Tab inserts a suggestion; Esc closes the list.".to_string(),
+                                k => format!("Press {k} for suggestions any time. Enter or Tab inserts one; Esc closes the list."),
+                            },
+                        );
                         ui.add_space(8.0);
                         ui.checkbox(&mut self.s.lsp, "Use language servers");
                         hint(ui, "Underlines errors and gives smarter suggestions with each language's installed server.");
@@ -265,10 +205,19 @@ impl EditApp {
                 Page::Window => {
                     section(ui, "Show", &mut |ui| {
                         ui.checkbox(&mut self.s.show_menubar, "Menu bar");
-                        hint(ui, "When off, the menus move into the menu button at the top left. Ctrl+M turns it on or off.");
+                        hint(
+                            ui,
+                            &match self.s.keys.shown(&crate::keys::MENU_BAR) {
+                                k if k.is_empty() => "When off, the menus move into the menu button at the top left.".to_string(),
+                                k => format!("When off, the menus move into the menu button at the top left. {k} turns it on or off."),
+                            },
+                        );
                         ui.add_space(6.0);
                         ui.checkbox(&mut self.s.show_sidebar, "Sidebar (files, search and Git)");
-                        hint(ui, "F9 shows or hides it.");
+                        let sidebar_keys = self.s.keys.shown(&crate::keys::SIDEBAR);
+                        if !sidebar_keys.is_empty() {
+                            hint(ui, &format!("{sidebar_keys} shows or hides it."));
+                        }
                         ui.add_space(6.0);
                         ui.checkbox(&mut self.s.show_statusbar, "Status bar");
                     });
@@ -295,9 +244,7 @@ impl EditApp {
                     prefs::tools(ui, "Rivet Edit", "edit", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Keyboard => {
-                    for (title, rows) in KEYS {
-                        section(ui, title, &mut |ui| prefs::keys(ui, &format!("edit-keys-{title}"), rows));
-                    }
+                    rivet_look::keys::page(ui, "edit-keys", &mut self.s.keys, crate::keys::FIXED);
                 }
                 Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Edit", env!("CARGO_PKG_VERSION"), "A lightweight code editor for folders and files."),
             }

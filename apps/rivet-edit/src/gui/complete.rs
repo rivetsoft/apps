@@ -264,22 +264,20 @@ impl EditApp {
         ds.iter().map(|d| (at(&t.text, &starts, d.start, utf8), at(&t.text, &starts, d.end, utf8), d.severity, d.message.clone())).collect()
     }
 
-    /// Before the text box: the list's keys (Up, Down, Enter, Tab, Esc) while it's open, and
-    /// Ctrl+Space to open it. Returns whether Ctrl+Space was pressed.
-    pub(crate) fn complete_keys(&mut self, ctx: &egui::Context, id: egui::Id) -> bool {
+    /// Before the text box: the list's keys (Up, Down, Enter, Tab, Esc) while it's open.
+    pub(crate) fn complete_keys(&mut self, ctx: &egui::Context, id: egui::Id) {
         if !ctx.memory(|m| m.has_focus(id)) {
             // A screenshot of the suggestion list has no focused editor, so keep the made-up list.
             if std::env::var_os("RIVET_EDIT_COMPLETE").is_none() {
                 self.complete = None;
                 self.sig = None;
             }
-            return false;
+            return;
         }
-        let ctrl_space = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Space));
-        let Some(c) = self.complete.as_mut() else { return ctrl_space };
+        let Some(c) = self.complete.as_mut() else { return };
         let n = c.shown.len();
         if n == 0 {
-            return ctrl_space;
+            return;
         }
         let none = Modifiers::NONE;
         let (up, down, pgup, pgdn, enter, tab, esc) =
@@ -302,7 +300,6 @@ impl EditApp {
         } else if enter || tab {
             self.accept(ctx, id, sel);
         }
-        ctrl_space
     }
 
     /// Put in the chosen suggestion, in place of the word typed so far, with the changes that

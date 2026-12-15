@@ -154,12 +154,7 @@ impl EditApp {
                 Effect::QuitAll { .. } => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 Effect::Undo(n) | Effect::Redo(n) => {
                     let redo = matches!(f, Effect::Redo(_));
-                    let modifiers = if redo { Modifiers::COMMAND | Modifiers::SHIFT } else { Modifiers::COMMAND };
-                    ctx.input_mut(|i| {
-                        for _ in 0..n.min(100) {
-                            i.events.push(egui::Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers });
-                        }
-                    });
+                    self.undo_asked.extend(std::iter::repeat_n(redo, n.min(100)));
                 }
                 Effect::Message(m, bad) => self.note = Some((m, bad)),
                 Effect::Reveal => self.reveal = true,

@@ -1,5 +1,5 @@
 //! The quick panels (Rivet's shared one): Go to File (Ctrl+P) finds a workspace file by
-//! typing a few letters of its name or path; Commands (Shift+Ctrl+P) runs anything by name; Go
+//! typing a few letters of its name or path; Quick Actions (Ctrl+Shift+P) runs anything by name; Go
 //! to Line (Ctrl+G); and Open Folder / Open File, where a path is typed with its folders listed.
 
 use std::path::{Path, PathBuf};
@@ -10,6 +10,7 @@ use rivet_look::theme::Mode;
 
 use super::folds::TreeCmd;
 use super::*;
+use crate::keys;
 
 /// At most this many files are listed in Go to File (the best matches).
 const SHOWN: usize = 100;
@@ -97,12 +98,14 @@ enum Cmd {
     Branches,
     Git(crate::vcs::Op),
     Tree(super::folds::TreeCmd),
+    /// Any other action, by its id (crate::keys).
+    Act(&'static str),
 }
 
 struct Action {
     group: &'static str,
     label: String,
-    keys: &'static str,
+    keys: String,
     state: Option<bool>,
     cmd: Cmd,
 }
@@ -181,88 +184,96 @@ impl EditApp {
         let has_tab = !self.tabs.is_empty();
         let has_root = self.root.is_some();
         let mut out = Vec::new();
-        let mut add = |group, label: &str, keys, state, cmd, on: bool| {
+        let k = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
+        let mut add = |group, label: &str, keys: String, state, cmd, on: bool| {
             if on {
                 out.push(Action { group, label: label.to_string(), keys, state, cmd });
             }
         };
-        add("File", "Go to File…", "Ctrl+P", None, Cmd::GoToFile, has_root || has_tab);
-        add("File", "New File", "Ctrl+N", None, Cmd::NewFile, true);
-        add("File", "New File in the Workspace…", "", None, Cmd::NewFileHere, has_root);
-        add("File", "Open Folder…", "Ctrl+O", None, Cmd::OpenFolder, true);
-        add("File", "New Window", "Shift+Ctrl+N", None, Cmd::NewWindow, true);
-        add("File", "Open in New Window…", "", None, Cmd::OpenFolderNewWindow, true);
-        add("File", "Open File…", "", None, Cmd::OpenFile, true);
-        add("File", "Open Folder by Path…", "", None, Cmd::BrowseFolder, true);
-        add("File", "Open File by Path…", "", None, Cmd::BrowseFile, true);
-        add("File", "Save", "Ctrl+S", None, Cmd::Save, has_tab);
-        add("File", "Save As…", "", None, Cmd::SaveAs, has_tab);
-        add("File", "Save All", "Shift+Ctrl+S", None, Cmd::SaveAll, has_tab);
-        add("File", "Close Tab", "Ctrl+W", None, Cmd::CloseTab, has_tab);
-        add("Go", "Go to Line…", "Ctrl+G", None, Cmd::GoToLine, has_tab);
-        add("Go", "Go to Definition", "F12", None, Cmd::Nav(super::navigate::NavCmd::Definition), has_tab);
-        add("Go", "Find References", "Shift+F12", None, Cmd::Nav(super::navigate::NavCmd::References), has_tab);
-        add("Go", "Show What It Is (Hover)", "", None, Cmd::Nav(super::navigate::NavCmd::Hover), has_tab);
-        add("Go", "Back", "Alt+Left", None, Cmd::Nav(super::navigate::NavCmd::Back), has_tab);
-        add("Go", "Forward", "Alt+Right", None, Cmd::Nav(super::navigate::NavCmd::Forward), has_tab);
-        add("Edit", "Find", "Ctrl+F", None, Cmd::Find, has_tab);
-        add("Edit", "Replace", "Ctrl+H", None, Cmd::Replace, has_tab);
-        add("Edit", "Search in Folder", "Shift+Ctrl+F", None, Cmd::SearchFiles, has_root);
-        add("Edit", "Rename Symbol…", "F2", None, Cmd::Nav(super::navigate::NavCmd::Rename), has_tab);
-        add("Edit", "Format Document", "Shift+Alt+F", None, Cmd::Nav(super::navigate::NavCmd::Format), has_tab);
-        add("Edit", "Quick Fix…", "Ctrl+.", None, Cmd::Nav(super::navigate::NavCmd::Actions), has_tab);
+        add("File", "Go to File…", k(&keys::GO_TO_FILE), None, Cmd::GoToFile, has_root || has_tab);
+        add("File", "New File", k(&keys::NEW_FILE), None, Cmd::NewFile, true);
+        add("File", "New File in the Workspace…", String::new(), None, Cmd::NewFileHere, has_root);
+        add("File", "Open Folder…", k(&keys::OPEN_FOLDER), None, Cmd::OpenFolder, true);
+        add("File", "New Window", k(&keys::NEW_WINDOW), None, Cmd::NewWindow, true);
+        add("File", "Open in New Window…", k(&keys::OPEN_IN_NEW_WINDOW), None, Cmd::OpenFolderNewWindow, true);
+        add("File", "Open File…", k(&keys::OPEN_FILE), None, Cmd::OpenFile, true);
+        add("File", "Open Folder by Path…", String::new(), None, Cmd::BrowseFolder, true);
+        add("File", "Open File by Path…", String::new(), None, Cmd::BrowseFile, true);
+        add("File", "Save", k(&keys::SAVE), None, Cmd::Save, has_tab);
+        add("File", "Save As…", k(&keys::SAVE_AS), None, Cmd::SaveAs, has_tab);
+        add("File", "Save All", k(&keys::SAVE_ALL), None, Cmd::SaveAll, has_tab);
+        add("File", "Close Tab", k(&keys::CLOSE_TAB), None, Cmd::CloseTab, has_tab);
+        add("Go", "Go to Line…", k(&keys::GO_TO_LINE), None, Cmd::GoToLine, has_tab);
+        add("Go", "Go to Definition", k(&keys::GO_TO_DEFINITION), None, Cmd::Nav(super::navigate::NavCmd::Definition), has_tab);
+        add("Go", "Find References", k(&keys::FIND_REFERENCES), None, Cmd::Nav(super::navigate::NavCmd::References), has_tab);
+        add("Go", "Show What It Is (Hover)", String::new(), None, Cmd::Nav(super::navigate::NavCmd::Hover), has_tab);
+        add("Go", "Back", k(&keys::BACK), None, Cmd::Nav(super::navigate::NavCmd::Back), has_tab);
+        add("Go", "Forward", k(&keys::FORWARD), None, Cmd::Nav(super::navigate::NavCmd::Forward), has_tab);
+        add("Edit", "Find", k(&keys::FIND_IN_FILE), None, Cmd::Find, has_tab);
+        add("Edit", "Replace", k(&keys::REPLACE), None, Cmd::Replace, has_tab);
+        add("Edit", "Search in Folder", k(&keys::SEARCH_FOLDER), None, Cmd::SearchFiles, has_root);
+        add("Edit", "Rename Symbol…", k(&keys::RENAME_SYMBOL), None, Cmd::Nav(super::navigate::NavCmd::Rename), has_tab);
+        add("Edit", "Format Document", k(&keys::FORMAT_DOCUMENT), None, Cmd::Nav(super::navigate::NavCmd::Format), has_tab);
+        add("Edit", "Quick Fix…", k(&keys::QUICK_FIX), None, Cmd::Nav(super::navigate::NavCmd::Actions), has_tab);
         let tree = self.tabs.get(self.active).is_some_and(|t| t.structure.active());
-        add("Edit", "Expand Selection", "Shift+Alt+Right", None, Cmd::Tree(TreeCmd::Expand), tree);
-        add("Edit", "Shrink Selection", "Shift+Alt+Left", None, Cmd::Tree(TreeCmd::Shrink), tree);
-        add("View", "Fold", "Shift+Ctrl+[", None, Cmd::Tree(TreeCmd::Fold), tree);
-        add("View", "Unfold", "Shift+Ctrl+]", None, Cmd::Tree(TreeCmd::Unfold), tree);
-        add("View", "Fold All", "", None, Cmd::Tree(TreeCmd::FoldAll), tree);
-        add("View", "Unfold All", "", None, Cmd::Tree(TreeCmd::UnfoldAll), tree);
-        add("View", "Sidebar", "F9", Some(self.s.show_sidebar), Cmd::Sidebar, true);
-        add("View", "Word Wrap", "Alt+Z", Some(self.s.word_wrap), Cmd::WordWrap, true);
-        add("View", "Line Numbers", "", Some(self.s.line_numbers), Cmd::LineNumbers, true);
-        add("View", "Status Bar", "", Some(self.s.show_statusbar), Cmd::StatusBar, true);
-        add("View", "Menu Bar", "Ctrl+M", Some(self.s.show_menubar), Cmd::MenuBar, true);
-        add("View", "Bigger Code", "Ctrl+=", None, Cmd::Bigger, true);
-        add("View", "Smaller Code", "Ctrl+-", None, Cmd::Smaller, true);
-        add("Theme", "Follow System", "", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
-        add("Theme", "Light", "", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
-        add("Theme", "Dark", "", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
-        add("Editor", "Color Theme…", "", None, Cmd::Themes, true);
-        add("Editor", "Change Language…", "", None, Cmd::Language, has_tab);
-        add("Editor", "Vim Keys", "", Some(self.s.vim_keys), Cmd::VimKeys, true);
-        add("Editor", "Indentation…", "", None, Cmd::Indentation, has_tab);
-        add("Editor", "Convert Indentation to Spaces", "", None, Cmd::ConvertIndent(false), has_tab);
-        add("Editor", "Convert Indentation to Tabs", "", None, Cmd::ConvertIndent(true), has_tab);
-        add("App", "Preferences", "Ctrl+,", None, Cmd::Preferences, true);
-        add("Workspace", "Reload Files", "", None, Cmd::Reload, has_root);
+        add("Edit", "Expand Selection", k(&keys::EXPAND_SELECTION), None, Cmd::Tree(TreeCmd::Expand), tree);
+        add("Edit", "Shrink Selection", k(&keys::SHRINK_SELECTION), None, Cmd::Tree(TreeCmd::Shrink), tree);
+        add("View", "Fold", k(&keys::FOLD), None, Cmd::Tree(TreeCmd::Fold), tree);
+        add("View", "Unfold", k(&keys::UNFOLD), None, Cmd::Tree(TreeCmd::Unfold), tree);
+        add("View", "Fold All", k(&keys::FOLD_ALL), None, Cmd::Tree(TreeCmd::FoldAll), tree);
+        add("View", "Unfold All", k(&keys::UNFOLD_ALL), None, Cmd::Tree(TreeCmd::UnfoldAll), tree);
+        add("View", "Sidebar", k(&keys::SIDEBAR), Some(self.s.show_sidebar), Cmd::Sidebar, true);
+        add("View", "Word Wrap", k(&keys::WORD_WRAP), Some(self.s.word_wrap), Cmd::WordWrap, true);
+        add("View", "Line Numbers", k(&keys::LINE_NUMBERS), Some(self.s.line_numbers), Cmd::LineNumbers, true);
+        add("View", "Status Bar", k(&keys::STATUS_BAR), Some(self.s.show_statusbar), Cmd::StatusBar, true);
+        add("View", "Menu Bar", k(&keys::MENU_BAR), Some(self.s.show_menubar), Cmd::MenuBar, true);
+        add("View", "Bigger Code", k(&keys::BIGGER_CODE), None, Cmd::Bigger, true);
+        add("View", "Smaller Code", k(&keys::SMALLER_CODE), None, Cmd::Smaller, true);
+        add("View", keys::USUAL_CODE_SIZE.label, k(&keys::USUAL_CODE_SIZE), None, Cmd::Act(keys::USUAL_CODE_SIZE.id), true);
+        for a in [keys::NEXT_TAB, keys::PREVIOUS_TAB] {
+            add("Go", a.label, k(&a), None, Cmd::Act(a.id), self.tabs.len() > 1);
+        }
+        add("File", keys::REOPEN_TAB.label, k(&keys::REOPEN_TAB), None, Cmd::Act(keys::REOPEN_TAB.id), !self.closed.is_empty());
+        add("Theme", "Follow System", String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
+        add("Theme", "Light", String::new(), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
+        add("Theme", "Dark", String::new(), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
+        add("Editor", "Color Theme…", String::new(), None, Cmd::Themes, true);
+        add("Editor", "Change Language…", String::new(), None, Cmd::Language, has_tab);
+        add("Editor", "Vim Keys", String::new(), Some(self.s.vim_keys), Cmd::VimKeys, true);
+        add("Editor", "Indentation…", String::new(), None, Cmd::Indentation, has_tab);
+        add("Editor", "Convert Indentation to Spaces", String::new(), None, Cmd::ConvertIndent(false), has_tab);
+        add("Editor", "Convert Indentation to Tabs", String::new(), None, Cmd::ConvertIndent(true), has_tab);
+        add("App", "Preferences", k(&keys::PREFERENCES), None, Cmd::Preferences, true);
+        add("App", keys::KEYBOARD_SHORTCUTS.label, k(&keys::KEYBOARD_SHORTCUTS), None, Cmd::Act(keys::KEYBOARD_SHORTCUTS.id), true);
+        add("Workspace", "Reload Files", String::new(), None, Cmd::Reload, has_root);
         let repo = self.git.repo.is_some();
         let up = self.git.status.as_ref().is_some_and(|s| s.branch.upstream.is_some());
-        add("Git", "Show Git", "Shift+Ctrl+G", None, Cmd::ShowGit, has_root);
-        add("Git", "Commit", "", None, Cmd::Commit, repo);
-        add("Git", "Stage This File", "", None, Cmd::StageFile(true), repo && has_tab);
-        add("Git", "Unstage This File", "", None, Cmd::StageFile(false), repo && has_tab);
-        add("Git", "Stage All Changes", "", None, Cmd::StageAll, repo);
-        add("Git", "Next Change", "Alt+F5", None, Cmd::NextChange(false), has_tab);
-        add("Git", "Previous Change", "Shift+Alt+F5", None, Cmd::NextChange(true), has_tab);
-        add("Git", "Show Change", "", None, Cmd::ShowChange, has_tab);
-        add("Git", "Switch Branch…", "", None, Cmd::Branches, repo);
-        add("Git", "Fetch", "", None, Cmd::Git(crate::vcs::Op::Fetch), repo);
-        add("Git", "Pull", "", None, Cmd::Git(crate::vcs::Op::Pull), repo && up);
-        add("Git", if up { "Push" } else { "Publish Branch" }, "", None, Cmd::Git(crate::vcs::Op::Push), repo);
-        add("Git", "Sync (Pull, then Push)", "", None, Cmd::Git(crate::vcs::Op::Sync), repo && up);
-        add("Git", "Undo Last Commit", "", None, Cmd::Git(crate::vcs::Op::UndoCommit), repo);
-        add("Git", "Initialize Repository", "", None, Cmd::ShowGit, has_root && !repo && !self.git.looking);
+        add("Git", "Show Git", k(&keys::SHOW_GIT), None, Cmd::ShowGit, has_root);
+        add("Git", "Commit", k(&keys::COMMIT), None, Cmd::Commit, repo);
+        add("Git", "Stage This File", k(&keys::STAGE_FILE), None, Cmd::StageFile(true), repo && has_tab);
+        add("Git", "Unstage This File", k(&keys::UNSTAGE_FILE), None, Cmd::StageFile(false), repo && has_tab);
+        add("Git", "Stage All Changes", String::new(), None, Cmd::StageAll, repo);
+        add("Git", "Next Change", k(&keys::NEXT_CHANGE), None, Cmd::NextChange(false), has_tab);
+        add("Git", "Previous Change", k(&keys::PREVIOUS_CHANGE), None, Cmd::NextChange(true), has_tab);
+        add("Git", "Show Change", k(&keys::SHOW_CHANGE), None, Cmd::ShowChange, has_tab);
+        add("Git", "Switch Branch…", k(&keys::SWITCH_BRANCH), None, Cmd::Branches, repo);
+        add("Git", "Fetch", k(&keys::FETCH), None, Cmd::Git(crate::vcs::Op::Fetch), repo);
+        add("Git", "Pull", k(&keys::PULL), None, Cmd::Git(crate::vcs::Op::Pull), repo && up);
+        add("Git", if up { "Push" } else { "Publish Branch" }, k(&keys::PUSH), None, Cmd::Git(crate::vcs::Op::Push), repo);
+        add("Git", "Sync (Pull, then Push)", String::new(), None, Cmd::Git(crate::vcs::Op::Sync), repo && up);
+        add("Git", "Undo Last Commit", String::new(), None, Cmd::Git(crate::vcs::Op::UndoCommit), repo);
+        add("Git", "Initialize Repository", String::new(), None, Cmd::ShowGit, has_root && !repo && !self.git.looking);
         for p in &self.s.recent {
             if Some(p) != self.root.as_ref() {
-                out.push(Action { group: "Recent", label: format!("Open {}", rivet_xdg::text::tidy_path(p)), keys: "", state: None, cmd: Cmd::Recent(p.clone()) });
+                out.push(Action { group: "Recent", label: format!("Open {}", rivet_xdg::text::tidy_path(p)), keys: String::new(), state: None, cmd: Cmd::Recent(p.clone()) });
             }
         }
         out
     }
 
-    fn run(&mut self, cmd: Cmd) {
+    fn run(&mut self, ctx: &egui::Context, cmd: Cmd) {
         match cmd {
+            Cmd::Act(id) => self.act(ctx, id),
             Cmd::NewFile => self.new_tab(),
             Cmd::NewFileHere => self.prompt = Some(Prompt::NewFile { folder: String::new(), name: String::new() }),
             Cmd::OpenFolder => self.ask_open(false, false),
@@ -366,8 +377,12 @@ impl EditApp {
                         QuickRow::Item { icon, name: name.to_string(), sub: if dir.is_empty() { self.workspace_name().unwrap_or_default() } else { dir.replace('/', " › ") } }
                     })
                     .collect();
+                let open_first = match self.s.keys.shown(&keys::OPEN_FOLDER) {
+                    k if k.is_empty() => "Open a folder first".to_string(),
+                    k => format!("Open a folder first ({k})"),
+                };
                 let empty = if self.root.is_none() && self.tabs.is_empty() {
-                    "Open a folder first (Ctrl+O)"
+                    open_first.as_str()
                 } else if self.scan_running() && self.files.is_empty() {
                     "Listing the folder's files…"
                 } else {
@@ -403,7 +418,7 @@ impl EditApp {
                 if !q.is_empty() {
                     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
                 }
-                let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: a.group.to_string(), label: a.label.clone(), keys: a.keys.to_string(), state: a.state }).collect();
+                let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: a.group.to_string(), label: a.label.clone(), keys: a.keys.clone(), state: a.state }).collect();
                 let text = QuickText { hint: "Type a command or option…", empty: "No matching commands", legend: "Up/Down choose   ·   Enter run   ·   Esc close", none: "" };
                 match panel.show(ctx, "edit-quick-commands", &rows, &text, search.as_ref()) {
                     Some(QuickEvent::Pick(i)) => {
@@ -411,7 +426,7 @@ impl EditApp {
                             // On / off options keep the list open, to flip several in a row.
                             let stay = a.state.is_some() && !matches!(a.cmd, Cmd::Theme(_));
                             self.quick = None;
-                            self.run(a.cmd);
+                            self.run(ctx, a.cmd);
                             if stay && self.quick.is_none() {
                                 self.quick = Some((kind, panel));
                             }
