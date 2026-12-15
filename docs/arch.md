@@ -45,6 +45,8 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 | `rivet-ftp` | `rivet-ftp` | Rivet FTP (alpha) |
 | `rivet-snip` | `rivet-snip` | Rivet Snip (alpha) |
 | `rivet-shell` | `rivet-shell` | Rivet Shell (alpha) |
+| `softcore` | `softcore` | Softcore (alpha) |
+| `rivet-greeter` | `rivet-greeter` | Rivet Greeter (alpha) |
 | `rivet-vice` | `rivet-vice` | Rivet Vice (alpha) |
 | `rivet-calendar` | `rivet-calendar` | Rivet Calendar (alpha) |
 | `rivet-color` | `rivet-color` | Rivet Color (alpha) |
@@ -57,6 +59,33 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
+
+## Softcore and Rivet Greeter
+
+`softcore` puts Softcore in your login screen's list of sessions, with its portal settings and
+the systemd target its session starts. Install `rivet-shell` too for the panel, dock and launcher
+it starts.
+
+If Softcore is already in that list from Rivet Manager, rivetctl or its `install.sh`, pacman
+stops on `/usr/share/wayland-sessions/softcore.desktop`. Take that one away first: remove
+Softcore in Rivet Manager, or run `sudo softcore uninstall --system` for `install.sh`'s.
+
+`rivet-greeter` needs greetd, which it brings, and a compositor to show it in: cage, Sway or
+Softcore. The package makes `/var/lib/rivet-greeter`, where each person's wallpaper and look are
+left for the login screen, but never changes greetd's settings. To use it, set the default
+session in `/etc/greetd/config.toml` (pacman prints these lines too):
+
+```toml
+[default_session]
+command = "cage -s -- rivet-greeter"
+# command = "softcore --greeter rivet-greeter"
+user = "greeter"
+```
+
+If greetd runs its greeter as an account other than `greeter`, run `sudo rivet-greeter --setup`
+once so the login screen can remember each person's desktop. Then change your wallpaper (or run
+`rivet-greeter sync`), and `sudo systemctl enable greetd` if it isn't your login manager yet.
+Before removing `rivet-greeter`, point greetd's default session at another greeter.
 
 ## Rivet Manager and the packages
 

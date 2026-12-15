@@ -156,6 +156,10 @@ pub fn run(args: &[String], remove: bool) -> i32 {
 /// comes first in XDG_DATA_DIRS and hides the other).
 const ENTRIES: [&str; 2] = ["/usr/local/share/wayland-sessions/softcore.desktop", "/usr/share/wayland-sessions/softcore.desktop"];
 
+/// The launchers an entry can start: the one for everyone that `install --system` and Rivet
+/// Manager write, and the Arch package's.
+const LAUNCHERS: [&str; 2] = ["/usr/local/bin/softcore-session", "/usr/bin/softcore-session"];
+
 fn runnable(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
@@ -166,7 +170,7 @@ fn session(root: &Path, bin_home: &Path) -> Option<(PathBuf, PathBuf)> {
     let (entry, text) = ENTRIES.iter().map(|e| root.join(e.trim_start_matches('/'))).find_map(|p| Some((p.clone(), std::fs::read_to_string(&p).ok()?)))?;
     let exec = text.lines().find_map(|l| l.trim().strip_prefix("Exec="))?.split_whitespace().next()?.to_string();
     let system = ["usr/local/bin/softcore", "usr/bin/softcore"].map(|p| root.join(p));
-    let program = if exec == "/usr/local/bin/softcore-session" {
+    let program = if LAUNCHERS.contains(&exec.as_str()) {
         std::iter::once(bin_home.join("softcore")).chain(system).find(|p| runnable(p))?
     } else if exec.starts_with('/') {
         root.join(exec.trim_start_matches('/'))
@@ -252,7 +256,10 @@ mod tests {
         assert_eq!(session(&root, &mine), Some((entry.clone(), root.join("usr/local/bin/softcore"))));
         std::fs::write(&entry, ENTRY).unwrap();
         assert_eq!(session(&root, &mine), Some((entry.clone(), mine.join("softcore"))));
-        assert_eq!(session(&root, &root.join("nobody")), Some((entry, root.join("usr/local/bin/softcore"))));
+        assert_eq!(session(&root, &root.join("nobody")), Some((entry.clone(), root.join("usr/local/bin/softcore"))));
+        // The Arch package's entry starts its launcher in /usr/bin, which picks the same way.
+        std::fs::write(&entry, "[Desktop Entry]\nExec=/usr/bin/softcore-session\n").unwrap();
+        assert_eq!(session(&root, &mine), Some((entry, mine.join("softcore"))));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
