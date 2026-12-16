@@ -59,6 +59,8 @@ pub struct IconTheme {
     textures: HashMap<(String, u32), Option<egui::TextureHandle>>,
     /// When set, Rivet's own palette-coloured SVG icons answer first.
     builtin: Option<crate::builtin_icons::BuiltinColors>,
+    /// When set, Rivet's own icons stand in for names the icon theme doesn't have.
+    fallback: Option<crate::builtin_icons::BuiltinColors>,
     builtin_tex: HashMap<(&'static str, u32), egui::TextureHandle>,
     /// Single-colour versions of icons, for drawing on the highlight colour.
     masks: HashMap<(String, u32), Option<egui::TextureHandle>>,
@@ -329,7 +331,7 @@ impl IconTheme {
                 }
             }
         }
-        Self { name: name.to_string(), chain, found: HashMap::new(), textures: HashMap::new(), builtin: None, builtin_tex: HashMap::new(), masks: HashMap::new(), nerd: None, nerd_tex: HashMap::new() }
+        Self { name: name.to_string(), chain, found: HashMap::new(), textures: HashMap::new(), builtin: None, fallback: None, builtin_tex: HashMap::new(), masks: HashMap::new(), nerd: None, nerd_tex: HashMap::new() }
     }
 
     fn build_index(theme: &mut Theme) {
@@ -429,6 +431,16 @@ impl IconTheme {
         }
     }
 
+    /// Have Rivet's own icons (in these colours) stand in when the icon theme has none of the
+    /// names asked for, as on a system with only hicolor; or not.
+    pub fn set_fallback(&mut self, colors: Option<crate::builtin_icons::BuiltinColors>) {
+        if self.fallback != colors {
+            self.fallback = colors;
+            self.builtin_tex.clear();
+            self.masks.clear();
+        }
+    }
+
     /// Switch terminal mode's Nerd Font glyphs on (with these colours) or off.
     pub fn set_nerd(&mut self, nerd: Option<(std::sync::Arc<crate::nerd::NerdFont>, crate::nerd::NerdColors)>) {
         let same = match (&self.nerd, &nerd) {
@@ -510,29 +522,18 @@ impl IconTheme {
         if let Some(icon) = control(names) {
             return crate::icon::texture(ctx, icon, px);
         }
-        if let Some(colors) = self.builtin {
-            for n in names {
-                if let Some((key, _)) = crate::builtin_icons::lookup(n) {
-                    if let Some(icon) = crate::icon::Icon::for_key(key) {
-                        return crate::icon::texture(ctx, icon, px);
-                    }
-                    if let Some(t) = self.builtin_tex.get(&(key, px)) {
-                        return Some(t.clone());
-                    }
-                    let svg = crate::builtin_icons::svg(key, &colors);
-                    if let Some(img) = render_svg(svg.as_bytes(), px) {
-                        let t = ctx.load_texture(format!("builtin:{key}:{px}"), img, egui::TextureOptions::LINEAR);
-                        self.builtin_tex.insert((key, px), t.clone());
-                        return Some(t);
-                    }
-                }
-            }
+        if let Some(colors) = self.builtin
+            && let Some(t) = self.builtin_texture(ctx, names, px, colors)
+        {
+            return Some(t);
         }
         if let Some(t) = self.own_icon(ctx, names, px) {
             return t;
         }
         let lookup_size = nominal_size(px);
-        let (name, path) = self.find(names, lookup_size)?;
+        let Some((name, path)) = self.find(names, lookup_size) else {
+            return self.fallback.and_then(|colors| self.builtin_texture(ctx, names, px, colors));
+        };
         let key = (name.clone(), px);
         if let Some(t) = self.textures.get(&key) {
             return t.clone();
@@ -558,25 +559,52 @@ impl IconTheme {
         if let Some(t) = self.nerd_texture(ctx, names, px, true) {
             return t;
         }
-        if let Some(colors) = self.builtin {
-            for n in names {
-                if let Some((key, _)) = crate::builtin_icons::lookup(n) {
-                    let k = (format!("b:{key}"), px);
-                    if let Some(t) = self.masks.get(&k) {
-                        return t.clone();
-                    }
-                    let img = render_svg(crate::builtin_icons::svg(key, &colors).as_bytes(), px);
-                    let t = img.map(|i| ctx.load_texture(format!("mask:{}:{px}", k.0), to_mask(i), egui::TextureOptions::LINEAR));
-                    self.masks.insert(k, t.clone());
-                    return t;
-                }
-            }
+        if let Some(colors) = self.builtin
+            && let Some(t) = self.builtin_mask(ctx, names, px, colors)
+        {
+            return t;
         }
         if let Some(t) = self.own_icon(ctx, names, px) {
             return t;
         }
-        let (name, path) = self.find(names, nominal_size(px))?;
+        let Some((name, path)) = self.find(names, nominal_size(px)) else {
+            return self.fallback.and_then(|colors| self.builtin_mask(ctx, names, px, colors).flatten());
+        };
         self.mask_path(ctx, &name, &path, px)
+    }
+
+    /// Rivet's own icon for the first name it has one for.
+    fn builtin_texture(&mut self, ctx: &egui::Context, names: &[&str], px: u32, colors: crate::builtin_icons::BuiltinColors) -> Option<egui::TextureHandle> {
+        for n in names {
+            if let Some((key, _)) = crate::builtin_icons::lookup(n) {
+                if let Some(icon) = crate::icon::Icon::for_key(key) {
+                    return crate::icon::texture(ctx, icon, px);
+                }
+                if let Some(t) = self.builtin_tex.get(&(key, px)) {
+                    return Some(t.clone());
+                }
+                let svg = crate::builtin_icons::svg(key, &colors);
+                if let Some(img) = render_svg(svg.as_bytes(), px) {
+                    let t = ctx.load_texture(format!("builtin:{key}:{px}"), img, egui::TextureOptions::LINEAR);
+                    self.builtin_tex.insert((key, px), t.clone());
+                    return Some(t);
+                }
+            }
+        }
+        None
+    }
+
+    /// The single-colour version of Rivet's own icon for the first name it has one for.
+    fn builtin_mask(&mut self, ctx: &egui::Context, names: &[&str], px: u32, colors: crate::builtin_icons::BuiltinColors) -> Option<Option<egui::TextureHandle>> {
+        let key = names.iter().find_map(|n| crate::builtin_icons::lookup(n))?.0;
+        let k = (format!("b:{key}"), px);
+        if let Some(t) = self.masks.get(&k) {
+            return Some(t.clone());
+        }
+        let img = render_svg(crate::builtin_icons::svg(key, &colors).as_bytes(), px);
+        let t = img.map(|i| ctx.load_texture(format!("mask:{}:{px}", k.0), to_mask(i), egui::TextureOptions::LINEAR));
+        self.masks.insert(k, t.clone());
+        Some(t)
     }
 
     pub fn mask_from_path(&mut self, ctx: &egui::Context, path: &Path, px: u32) -> Option<egui::TextureHandle> {
