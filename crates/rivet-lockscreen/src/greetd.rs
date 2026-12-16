@@ -30,11 +30,20 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
     let mut sock = UnixStream::connect(path).map_err(|_| "Couldn't reach the login service. Try again.")?;
     let mut reply = send(&mut sock, &json!({ "type": "create_session", "username": login }))?;
     let mut answered = false;
+    // What the system said along the way, such as an account locked after too many wrong
+    // passwords ("The account is locked due to 3 failed logins." "(10 minutes left to unlock)"),
+    // shown in place of "Wrong password" when it refuses. greetd passes PAM's errors on as
+    // information too.
+    let mut said: Vec<String> = Vec::new();
     loop {
         match reply["type"].as_str() {
             Some("success") => break,
             Some("auth_message") => {
                 // The password once; information and errors are acknowledged with no answer.
+                let text = reply["auth_message"].as_str().unwrap_or_default().trim();
+                if matches!(reply["auth_message_type"].as_str(), Some("info" | "error")) && !text.is_empty() {
+                    said.push(text.to_string());
+                }
                 let secret = matches!(reply["auth_message_type"].as_str(), Some("secret" | "visible"));
                 let response = if secret && !answered {
                     answered = true;
@@ -50,7 +59,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
             }
             _ => {
                 let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
-                return Err(if reply["error_type"].as_str() == Some("auth_error") { "Wrong password".into() } else { reply["description"].as_str().unwrap_or("Sign-in was refused. Try again.").to_string() });
+                return Err(if reply["error_type"].as_str() == Some("auth_error") { if said.is_empty() { "Wrong password".into() } else { said.join(" ") } } else { reply["description"].as_str().unwrap_or("Sign-in was refused. Try again.").to_string() });
             }
         }
     }
@@ -80,6 +89,36 @@ pub mod tests {
         fake(path, None, false)
     }
 
+    /// A greetd for an account pam_faillock has locked: it says so (as information, as greetd
+    /// passes it on), asks for the password anyway, and refuses even the right one.
+    fn fake_greetd_locked(path: &Path) -> std::thread::JoinHandle<Vec<String>> {
+        let listener = UnixListener::bind(path).unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut seen = Vec::new();
+            let replies = [
+                json!({ "type": "auth_message", "auth_message_type": "info", "auth_message": "The account is locked due to 3 failed logins." }),
+                json!({ "type": "auth_message", "auth_message_type": "info", "auth_message": "(10 minutes left to unlock)" }),
+                json!({ "type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:" }),
+                json!({ "type": "error", "error_type": "auth_error", "description": "pam_authenticate: AUTH_ERR" }),
+            ];
+            let mut replies = replies.into_iter();
+            loop {
+                let mut len = [0u8; 4];
+                if s.read_exact(&mut len).is_err() {
+                    return seen;
+                }
+                let mut buf = vec![0u8; u32::from_ne_bytes(len) as usize];
+                s.read_exact(&mut buf).unwrap();
+                let m: serde_json::Value = serde_json::from_slice(&buf).unwrap();
+                seen.push(m["type"].as_str().unwrap().to_string());
+                let body = replies.next().unwrap_or(json!({ "type": "success" })).to_string();
+                s.write_all(&(body.len() as u32).to_ne_bytes()).unwrap();
+                s.write_all(body.as_bytes()).unwrap();
+            }
+        })
+    }
+
     fn fake(path: &Path, password: Option<&'static str>, code: bool) -> std::thread::JoinHandle<Vec<String>> {
         let listener = UnixListener::bind(path).unwrap();
         std::thread::spawn(move || {
@@ -97,7 +136,7 @@ pub mod tests {
                 let kind = m["type"].as_str().unwrap().to_string();
                 let reply = match kind.as_str() {
                     "create_session" if password.is_none() => json!({ "type": "success" }),
-                    "create_session" => json!({ "type": "auth_message", "auth_message_type": "info", "auth_message": "Welcome" }),
+                    "create_session" => json!({ "type": "auth_message", "auth_message_type": "info", "auth_message": "" }),
                     "post_auth_message_response" if asked == 0 => {
                         asked += 1;
                         json!({ "type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:" })
@@ -169,6 +208,15 @@ pub mod tests {
         let server = fake_greetd(&sock, "right", false);
         assert_eq!(sign_in_at(&sock, "sam", "wrong", &["niri-session".into()]), Err("Wrong password".into()));
         assert_eq!(server.join().unwrap(), ["create_session", "post_auth_message_response", "post_auth_message_response", "cancel_session"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_locked_account_says_so_instead_of_wrong_password() {
+        let (sock, dir) = sock("locked");
+        let server = fake_greetd_locked(&sock);
+        assert_eq!(sign_in_at(&sock, "sam", "right", &["niri-session".into()]), Err("The account is locked due to 3 failed logins. (10 minutes left to unlock)".into()));
+        assert_eq!(server.join().unwrap().last().map(String::as_str), Some("cancel_session"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
