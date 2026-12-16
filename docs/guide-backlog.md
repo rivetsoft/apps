@@ -42,6 +42,16 @@ From Rivet Shell's Settings, where each hint is now one short sentence.
   Shell's Settings on niri, Hyprland and mango; on other compositors, in the compositor's own
   settings.
 
+### Profiles: backing up the setup and using it on another computer
+
+A profile holds the panels and their items, the dock, widgets, the launcher, the look (style,
+accent, light or dark, fonts), the wallpaper itself and which plugins are on. Screens and their
+scale, the network, idle and power times, and any command (hooks, the lock command, the picture
+editor) stay with each computer. Export… writes it to one file and Import… opens one; with Burrow
+Bubble paired, Save to Burrow Bubble keeps it on your server and the list there pulls one down.
+Opening a profile shows what it changes, part by part; Apply keeps the setup it replaces, and Undo
+puts that back. The full list is in docs/shell-profiles.md.
+
 ### Plugins: hooks
 
 From `settings_app/plugins.rs`, Hooks section.

@@ -39,6 +39,7 @@ mod palette_pick;
 mod notes_preview;
 mod panel_editor;
 mod plugins;
+mod profiles_page;
 mod search;
 mod softcore_page;
 mod weather_opts;
@@ -54,6 +55,8 @@ enum Page {
     Accounts,
     /// Pairing this computer with a Burrow Bubble server, and how each app's sync is going.
     BurrowBubble,
+    /// The setup as a profile: exported, imported, and kept on Burrow Bubble.
+    Profiles,
     #[default]
     Wallpaper,
     Appearance,
@@ -85,7 +88,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 22] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 23] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -118,6 +121,7 @@ impl Page {
             Page::User => "User",
             Page::Accounts => "Accounts",
             Page::BurrowBubble => "Burrow Bubble",
+            Page::Profiles => "Profiles",
             Page::Wallpaper => "Wallpaper",
             Page::Appearance => "Appearance",
             Page::Applications => "Applications",
@@ -176,6 +180,7 @@ pub struct SettingsApp {
     user: user_page::State,
     accounts: rivet_accounts::ui::page::Page,
     burrow: burrow_page::State,
+    profiles: profiles_page::State,
     vpn: vpn_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -405,6 +410,7 @@ impl SettingsApp {
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
+            profiles: profiles_page::State::new(shot_mode),
             accounts: if shot_mode { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_SHELL_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             apps,
             picker: Default::default(),
@@ -550,7 +556,7 @@ impl eframe::App for SettingsApp {
         let before = self.s.clone();
         self.file_picker.watch(frame);
         if let Some((want, paths)) = self.file_picker.show(&ctx) {
-            self.chosen(want, paths);
+            self.chosen(&ctx, want, paths);
         }
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique(item_opts::PICKER_BUSY), self.file_picker.busy() || self.shot.is_some()));
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
@@ -635,6 +641,7 @@ impl eframe::App for SettingsApp {
                     Page::User => self.user_page(ui, accent),
                     Page::Accounts => self.accounts.show(ui, &section),
                     Page::BurrowBubble => self.burrow_page(ui),
+                    Page::Profiles => self.profiles_page(ui),
                     Page::Panel => self.panel_page(ui),
                     Page::Dock => self.dock_page(ui),
                     Page::Widgets => self.widgets_page(ui),
@@ -1277,11 +1284,14 @@ enum Want {
     RivetIcon,
     /// A folder for a plugin's setting: the plugin and the key.
     PluginFolder(String, String),
+    /// Where to export a profile, and a profile to import.
+    ExportProfile,
+    ImportProfile,
 }
 
 impl SettingsApp {
     /// What the file picker answered.
-    fn chosen(&mut self, want: Want, paths: Vec<PathBuf>) {
+    fn chosen(&mut self, ctx: &egui::Context, want: Want, paths: Vec<PathBuf>) {
         let Some(p) = paths.into_iter().next() else { return };
         match want {
             Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
@@ -1290,6 +1300,8 @@ impl SettingsApp {
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
+            Want::ExportProfile => self.export_profile(ctx, p),
+            Want::ImportProfile => self.import_profile(ctx, p),
         }
     }
 }

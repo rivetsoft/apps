@@ -39,6 +39,7 @@ mod panels;
 mod places_pop;
 mod plugin_store;
 mod plugins;
+mod profile;
 mod polkit;
 mod power_ui;
 mod quick;
