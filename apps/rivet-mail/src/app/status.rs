@@ -6,8 +6,8 @@ use eframe::egui;
 use rivet_look::status::{Line, Mark};
 use rivet_mailbox::account::Auth;
 
+use super::MailApp;
 use super::prefs::Page;
-use super::{MailApp, Step};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Level {
@@ -137,9 +137,8 @@ impl MailApp {
         let Some(a) = self.accounts.get(i).cloned() else { return };
         let Some(p) = a.provider() else { return };
         let mut st = super::Setup::new();
-        st.step = Step::SignIn(p);
-        st.name = a.name.clone();
-        st.email = a.email.clone();
+        st.ui = super::setup_ui().at(rivet_accounts::hosts::Host::for_provider(p));
+        st.ui.name = a.name.clone();
         st.again = Some(a);
         self.setup = Some(st);
     }

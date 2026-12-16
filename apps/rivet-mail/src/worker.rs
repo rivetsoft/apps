@@ -204,15 +204,30 @@ impl Worker {
         });
     }
 
-    /// Check a password account can sign in to its server, then add it.
-    pub fn add_with_password(&self, acct: Account, password: String) {
+    /// Check an account with a password (usually an app password) can sign in to its server,
+    /// keep it once for every Rivet app, then add it here.
+    pub fn add_shared(&self, shared: rivet_accounts::passwords::PasswordAccount, password: String, name: String) {
         self.spawn(move |say| {
+            let acct = account::from_shared(&shared, &name);
             say(Reply::Note { who: acct.email.clone(), text: format!("Signing in to {}…", acct.imap.host) });
             let cred = Credential::Password { user: acct.user().to_string(), pass: password.clone() };
             let result = Imap::connect(&acct.imap, &cred).and_then(|imap| {
                 imap.logout();
-                account::add(acct, Some(&password))
+                let kept = rivet_accounts::passwords::keep(&shared, &password, Some(Service::Mail))?;
+                account::add(account::from_shared(&kept, &name), None).inspect_err(|_| rivet_accounts::passwords::release(&kept.id, Service::Mail))
             });
+            say(Reply::Added(result));
+        });
+    }
+
+    /// Add an account another Rivet app or the Accounts page already added. A sign-in that
+    /// doesn't reach mail yet opens the browser once to add it to the same sign-in.
+    pub fn add_existing(&self, entry: rivet_accounts::store::Entry, name: String, cancel: Arc<AtomicBool>) {
+        self.spawn(move |say| {
+            let result = match entry.kind {
+                rivet_accounts::store::Kind::Password(p) => rivet_accounts::passwords::adopt(&p.id, Service::Mail).and_then(|p| account::add(account::from_shared(&p, &name), None).inspect_err(|_| rivet_accounts::passwords::release(&p.id, Service::Mail))),
+                rivet_accounts::store::Kind::SignIn(s) => signins::grow(&s, Service::Mail, &cancel).and_then(|s| account::from_sign_in(&s, &name).ok_or_else(|| "This sign-in has no provider.".to_string())).and_then(|a| account::add(a, None)),
+            };
             say(Reply::Added(result));
         });
     }

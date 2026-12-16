@@ -23,6 +23,7 @@ pub fn account() -> Account {
         aliases: vec![rivet_mailbox::Addr::new("Rivet", "hello@example.com")],
         no_sort: false,
         bulk_folder: String::new(),
+        shared: String::new(),
     }
 }
 
@@ -40,6 +41,7 @@ pub fn work_account() -> Account {
         aliases: Vec::new(),
         no_sort: false,
         bulk_folder: String::new(),
+        shared: String::new(),
     }
 }
 

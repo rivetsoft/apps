@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use chrono::{Datelike, Local, TimeZone};
 use eframe::egui::{self, Color32, Rect, Sense, Vec2};
-use rivet_accounts::{Client, Provider};
+use rivet_accounts::Provider;
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser};
 use rivet_look::fonts::{Weight, ui_font, ui_font_weight};
@@ -24,8 +24,7 @@ use rivet_look::toolbar::Icon;
 use rivet_look::widgets::{self, one_line};
 use rivet_look::windows::{self, WinState};
 use rivet_look::{dialog, ink, reading, sidebar};
-use rivet_mailbox::account::{self, Account, Auth, Security, Server};
-use rivet_mailbox::autoconfig::Found;
+use rivet_mailbox::account::{self, Account};
 use rivet_mailbox::cache::{Action, Cache, Summary};
 use rivet_mailbox::compose::Draft;
 use rivet_mailbox::html::{Block, Doc, Kind};
@@ -101,68 +100,24 @@ struct OpenConv {
     quoted: Vec<bool>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Step {
-    Address,
-    SignIn(Provider),
-    Password,
-}
-
+/// Adding an account, with the setup every Rivet app shares.
 struct Setup {
-    step: Step,
-    name: String,
-    email: String,
-    password: String,
-    user: String,
-    imap: Server,
-    smtp: Server,
-    imap_port: String,
-    smtp_port: String,
-    servers: bool,
-    guessed: bool,
-    own: bool,
-    client_id: String,
-    client_secret: String,
-    busy: bool,
+    ui: rivet_accounts::ui::Setup,
+    /// Set to stop waiting for the browser.
     cancel: Option<Arc<AtomicBool>>,
-    problem: Option<String>,
     /// The account a sign-in renews (Sign In Again in Preferences).
     again: Option<Account>,
 }
 
 impl Setup {
     fn new() -> Setup {
-        Setup {
-            step: Step::Address,
-            name: String::new(),
-            email: String::new(),
-            password: String::new(),
-            user: String::new(),
-            imap: Server::default(),
-            smtp: Server::default(),
-            imap_port: String::new(),
-            smtp_port: String::new(),
-            servers: false,
-            guessed: false,
-            own: false,
-            client_id: String::new(),
-            client_secret: String::new(),
-            busy: false,
-            cancel: None,
-            problem: None,
-            again: None,
-        }
+        Setup { ui: setup_ui(), cancel: None, again: None }
     }
+}
 
-    fn found(&mut self, f: &Found) {
-        self.imap = f.imap.clone();
-        self.smtp = f.smtp.clone();
-        self.imap_port = f.imap.port.to_string();
-        self.smtp_port = f.smtp.port.to_string();
-        self.user = if f.local_user { self.email.split('@').next().unwrap_or("").to_string() } else { self.email.trim().to_string() };
-        self.guessed = f.guessed;
-        self.servers = f.guessed;
-    }
+/// The shared setup as Mail shows it: with the name mail is sent with.
+fn setup_ui() -> rivet_accounts::ui::Setup {
+    rivet_accounts::ui::Setup::new(Some(rivet_accounts::Service::Mail)).ask_name("Your name", "As people see it")
 }
 
 pub struct MailApp {
@@ -171,6 +126,8 @@ pub struct MailApp {
     icons: IconTheme,
     shot: Option<rivet_kit::Shot>,
     checking: bool,
+    /// The shared accounts as last looked at (`rivet_accounts::store::stamp`), and when.
+    accounts_seen: (u64, f64),
     accounts: Vec<Account>,
     caches: Vec<Cache>,
     syncing: Vec<bool>,
@@ -415,6 +372,7 @@ impl MailApp {
             icons: IconTheme::new("hicolor"),
             shot: screenshot.map(rivet_kit::Shot::new),
             checking,
+            accounts_seen: (0, 0.0),
             syncing: vec![false; n],
             again: vec![false; n],
             synced_at: vec![if checking { f64::INFINITY } else { -1e9 }; n],
@@ -519,25 +477,26 @@ impl MailApp {
         let pick = |app: &MailApp, subject: &str| app.convs.iter().find(|c| c.subject.contains(subject)).map(|c| c.key);
         match scene {
             "empty" => {}
-            "setup" | "setup-password" => {
-                let mut st = Setup::new();
-                st.name = "Rivet".into();
-                st.email = "rivet@example.com".into();
+            // The add-account setup: at its list, or at Google (its quick sign-in, your own app or
+            // an app password), iCloud, or Other with its servers.
+            "setup" | "setup-password" | "setup-google" | "setup-google-own" | "setup-google-password" | "setup-icloud" => {
+                use rivet_accounts::hosts::{GOOGLE, ICLOUD, OTHER};
+                use rivet_accounts::ui::setup::sample_entry;
+                let usable = vec![sample_entry("rivet@icloud.com", ICLOUD, vec![rivet_accounts::Service::Calendar], false), sample_entry("rivet@gmail.com", GOOGLE, vec![rivet_accounts::Service::Calendar], true)];
+                let ui = setup_ui().sample(&[Provider::Google], usable);
+                let mut ui = match scene {
+                    "setup-password" => ui.at(OTHER).sample_fields("rivet@example.com", "").show_servers(),
+                    "setup-google" => ui.at(GOOGLE),
+                    "setup-google-own" => ui.at(GOOGLE).sample_route("own").sample_fields("", "1234567890-abc.apps.googleusercontent.com"),
+                    "setup-google-password" => ui.at(GOOGLE).sample_route("password").sample_fields("rivet@gmail.com", ""),
+                    "setup-icloud" => ui.at(ICLOUD).sample_fields("rivet@icloud.com", ""),
+                    _ => ui,
+                };
                 if scene == "setup-password" {
-                    st.step = Step::Password;
-                    st.password = "app-password".into();
-                    st.found(&Found { imap: Server::new("imap.example.com", 993, Security::Tls), smtp: Server::new("smtp.example.com", 465, Security::Tls), provider: None, local_user: false, guessed: false });
-                    st.servers = true;
+                    ui.found_servers("imap.example.com:993:tls", "smtp.example.com:465:tls");
                 }
-                self.setup = Some(st);
-                self.select(pick(self, "Lunch"));
-            }
-            "setup-google" => {
-                let mut st = Setup::new();
-                st.step = Step::SignIn(Provider::Google);
-                st.name = "Rivet".into();
-                st.email = "rivet@gmail.com".into();
-                self.setup = Some(st);
+                ui.name = if scene == "setup" { String::new() } else { "Rivet".into() };
+                self.setup = Some(Setup { ui, cancel: None, again: None });
                 self.select(pick(self, "Lunch"));
             }
             // A reply written under its conversation, in its own window, or after a failed send.
@@ -1193,14 +1152,10 @@ impl MailApp {
                     }
                 }
                 Reply::Detected { email, found } => {
-                    if let Some(st) = self.setup.as_mut().filter(|s| s.email.trim() == email) {
-                        st.busy = false;
+                    if let Some(st) = self.setup.as_mut().filter(|s| s.ui.address() == email) {
                         match found {
-                            Ok(f) => {
-                                st.found(&f);
-                                st.step = Step::Password;
-                            }
-                            Err(e) => st.problem = Some(e),
+                            Ok(f) => st.ui.found_servers(&f.imap.key(), &f.smtp.key()),
+                            Err(e) => st.ui.problem = Some(e),
                         }
                     }
                 }
@@ -1220,13 +1175,14 @@ impl MailApp {
                         }
                     }
                     Err(e) => {
-                        if let Some(email) = self.setup.as_ref().map(|st| st.email.trim().to_string()) {
+                        if let Some(email) = self.setup.as_ref().map(|st| st.ui.address().to_string()) {
                             self.done_working(&email);
                         }
                         if let Some(st) = self.setup.as_mut() {
-                            st.busy = false;
+                            st.ui.busy = false;
+                            st.ui.waiting = false;
                             st.cancel = None;
-                            st.problem = Some(e);
+                            st.ui.problem = Some(e).filter(|e| e != "Signing in was stopped.");
                         }
                     }
                 },
@@ -1493,6 +1449,17 @@ impl eframe::App for MailApp {
         let ctx = ui.ctx().clone();
         // Screenshots draw the popped-out composer's window inside the main one.
         ctx.set_embed_viewports(self.checking);
+        // An account removed for every app (on the Accounts page, or in another app) is removed
+        // here too; looked at every 2 seconds.
+        let now = ctx.input(|i| i.time);
+        if !self.checking && now - self.accounts_seen.1 > 2.0 {
+            let stamp = rivet_accounts::store::stamp();
+            if stamp != self.accounts_seen.0 && !rivet_mailbox::account::let_go_of_removed().is_empty() {
+                self.select(None);
+                self.reload_accounts();
+            }
+            self.accounts_seen = (stamp, now);
+        }
         let c = self.choice();
         self.look.set_fonts(&ctx, "", "", "");
         self.look.frame(&ctx, &c, self.shot.is_none());
@@ -2508,195 +2475,49 @@ impl MailApp {
 
     fn setup_window(&mut self, ctx: &egui::Context) {
         let Some(st) = self.setup.as_mut() else { return };
-        let title = match st.step {
-            Step::Address => "Add an Account".to_string(),
-            Step::SignIn(p) => format!("Sign In to {}", p.name()),
-            Step::Password => "Add an Account".to_string(),
-        };
-        let chrome = windows::Chrome { title, icon: None, close: None, flush: false };
-        let tall = match st.step {
-            Step::Address => 300.0,
-            Step::SignIn(_) => {
-                if st.own {
-                    300.0
-                } else {
-                    230.0
-                }
-            }
-            Step::Password => {
-                if st.servers {
-                    325.0
-                } else {
-                    270.0
-                }
-            }
-        };
+        st.ui.waiting = st.cancel.is_some();
+        let chrome = windows::Chrome { title: st.ui.title(), icon: None, close: None, flush: false };
+        let tall = st.ui.height();
         let mut win = WinState::new(71, Vec2::new(500.0, tall));
-        let mut act: Option<&'static str> = None;
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(440.0, tall), |ui| {
-            let v = ui.visuals().clone();
-            let weak = |ui: &mut egui::Ui, text: &str| {
-                ui.add(egui::Label::new(egui::RichText::new(text).color(v.weak_text_color()).size(12.5)).wrap());
-            };
-            ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-            ui.add_enabled_ui(!st.busy, |ui| match st.step {
-                Step::Address => {
-                    ui.horizontal(|ui| {
-                        for p in [Provider::Google, Provider::Microsoft] {
-                            if ui.button(format!("Sign In with {}", p.name())).clicked() {
-                                st.step = Step::SignIn(p);
-                            }
-                        }
-                    });
-                    weak(ui, "Or add any account by its address:");
-                    egui::Grid::new("setup-address").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                        ui.label("Your name");
-                        ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("As people see it").desired_width(300.0)).accessible_name("Your name");
-                        ui.end_row();
-                        ui.label("Address");
-                        let r = ui.add(egui::TextEdit::singleline(&mut st.email).hint_text("name@example.com").desired_width(300.0)).accessible_name("Address");
-                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            act = Some("continue");
-                        }
-                        ui.end_row();
-                    });
-                }
-                Step::SignIn(p) => {
-                    let builtin = p.builtin().is_some();
-                    egui::Grid::new("setup-signin").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                        ui.label("Your name");
-                        ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("As people see it").desired_width(290.0)).accessible_name("Your name");
-                        ui.end_row();
-                        if builtin {
-                            ui.label("");
-                            ui.checkbox(&mut st.own, "Sign in with my own client ID");
-                            ui.end_row();
-                        } else {
-                            st.own = true;
-                        }
-                        if st.own {
-                            ui.label("Client ID");
-                            ui.add(egui::TextEdit::singleline(&mut st.client_id).desired_width(290.0)).accessible_name("Client ID");
-                            ui.end_row();
-                            if p.wants_secret() {
-                                ui.label("Client secret");
-                                ui.add(egui::TextEdit::singleline(&mut st.client_secret).password(true).desired_width(290.0)).accessible_name("Client secret");
-                                ui.end_row();
-                            }
-                        }
-                    });
-                    if st.cancel.is_some() {
-                        weak(ui, "Finish signing in in your browser. Rivet Mail is waiting for it.");
-                    } else if !builtin {
-                        weak(ui, &format!("This copy of Rivet Mail has no {} client ID of its own, so it signs in with one you registered.", p.name()));
-                    } else {
-                        weak(ui, &format!("Your browser opens to sign in to {}. Rivet Calendar can use the same sign-in.", p.name()));
-                    }
-                }
-                Step::Password => {
-                    egui::Grid::new("setup-password").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                        ui.label("Address");
-                        ui.label(st.email.trim());
-                        ui.end_row();
-                        ui.label("Password");
-                        ui.add(egui::TextEdit::singleline(&mut st.password).password(true).desired_width(300.0)).accessible_name("Password");
-                        ui.end_row();
-                    });
-                    let host = st.imap.host.to_ascii_lowercase();
-                    if ["gmail", "icloud", "me.com", "yahoo", "fastmail", "aol"].iter().any(|h| host.contains(h)) {
-                        weak(ui, "This provider wants an app password, made in your account's security settings on its website.");
-                    }
-                    if st.guessed {
-                        weak(ui, "These servers are a guess from your address: check them with your provider.");
-                    }
-                    ui.checkbox(&mut st.servers, "Server settings");
-                    if st.servers {
-                        egui::Grid::new("setup-servers").num_columns(4).spacing([8.0, 8.0]).show(ui, |ui| {
-                            for (label, srv, port) in [("Incoming (IMAP)", &mut st.imap, &mut st.imap_port), ("Outgoing (SMTP)", &mut st.smtp, &mut st.smtp_port)] {
-                                ui.label(label);
-                                ui.add_sized([180.0, 24.0], egui::TextEdit::singleline(&mut srv.host)).accessible_name(label);
-                                ui.add_sized([52.0, 24.0], egui::TextEdit::singleline(port)).accessible_name("Port");
-                                egui::ComboBox::from_id_salt(label).selected_text(srv.security.label()).width(96.0).show_ui(ui, |ui| {
-                                    for s in [Security::Tls, Security::StartTls, Security::Plain] {
-                                        ui.selectable_value(&mut srv.security, s, s.label());
-                                    }
-                                });
-                                ui.end_row();
-                            }
-                            ui.label("User name");
-                            ui.add_sized([180.0, 24.0], egui::TextEdit::singleline(&mut st.user)).accessible_name("User name");
-                            ui.end_row();
-                        });
-                        weak(ui, "The password is kept in your keyring.");
-                    }
-                }
-            });
-            if let Some(p) = &st.problem {
-                ui.label(egui::RichText::new(p).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (label, what, ready) = match st.step {
-                    Step::Address => ("Continue", "continue", st.email.contains('@') && st.email.trim().len() > 3),
-                    Step::SignIn(p) => (if st.cancel.is_some() { "Signing In…" } else { "Sign In" }, "sign-in", !st.own || (!st.client_id.trim().is_empty() && (!p.wants_secret() || !st.client_secret.trim().is_empty()))),
-                    Step::Password => (if st.busy { "Adding…" } else { "Add Account" }, "add", !st.password.is_empty() && !st.imap.host.trim().is_empty() && !st.smtp.host.trim().is_empty()),
-                };
-                if ui.add_enabled_ui(!st.busy && ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
-                    act = Some(what);
-                }
-                if ui.button(if st.cancel.is_some() { "Stop" } else { "Cancel" }).clicked() {
-                    act = Some("cancel");
-                }
-                if st.step != Step::Address && st.cancel.is_none() && ui.button("Back").clicked() {
-                    act = Some("back");
-                }
-            });
-        });
-        let Some(st) = self.setup.as_mut() else { return };
-        if !shown.open || act == Some("cancel") {
-            if let Some(c) = st.cancel.take() {
-                c.store(true, Ordering::Relaxed);
-                st.busy = false;
-                return;
-            }
-            self.setup = None;
-            return;
+        let mut picked = None;
+        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(460.0, tall), |ui| picked = st.ui.show(ui));
+        if !shown.open {
+            picked = Some(rivet_accounts::ui::Picked::Cancel);
         }
-        match act {
-            Some("back") => {
-                st.step = Step::Address;
-                st.problem = None;
-            }
-            Some("continue") => {
-                st.problem = None;
-                let email = st.email.trim().to_string();
-                if let Some(f) = rivet_mailbox::autoconfig::known(&email) {
-                    st.found(&f);
-                    st.step = match f.provider {
-                        Some(p) => Step::SignIn(p),
-                        None => Step::Password,
-                    };
-                } else if !self.checking {
-                    st.busy = true;
-                    self.worker.detect(email);
+        let Some(picked) = picked else { return };
+        let name = st.ui.name.trim().to_string();
+        use rivet_accounts::ui::Picked;
+        match picked {
+            Picked::Cancel => match st.cancel.take() {
+                // Stop waiting for the browser, and stay for another try.
+                Some(c) => {
+                    c.store(true, Ordering::Relaxed);
+                    st.ui.busy = false;
+                    st.ui.waiting = false;
                 }
+                None => self.setup = None,
+            },
+            Picked::Lookup(address) => match rivet_mailbox::autoconfig::known(&address) {
+                Some(f) => st.ui.found_servers(&f.imap.key(), &f.smtp.key()),
+                None if !self.checking => self.worker.detect(address),
+                None => {}
+            },
+            Picked::Existing(e) if !self.checking => {
+                let cancel = Arc::new(AtomicBool::new(false));
+                if matches!(e.kind, rivet_accounts::store::Kind::SignIn(_)) {
+                    st.cancel = Some(cancel.clone());
+                }
+                st.ui.busy = true;
+                self.worker.add_existing(e, name, cancel);
             }
-            Some("sign-in") if !self.checking => {
-                let Step::SignIn(p) = st.step else { return };
-                let own = st.own.then(|| Client { id: st.client_id.trim().to_string(), secret: st.client_secret.trim().to_string() });
+            Picked::SignIn { provider, client, own, .. } if !self.checking => {
                 let cancel = Arc::new(AtomicBool::new(false));
                 st.cancel = Some(cancel.clone());
-                st.busy = true;
-                st.problem = None;
-                self.worker.add_with_sign_in(st.name.trim().to_string(), p, own, cancel, st.again.clone());
+                self.worker.add_with_sign_in(name, provider, own.then_some(client), cancel, st.again.clone());
             }
-            Some("add") if !self.checking => {
-                st.imap.port = st.imap_port.trim().parse().unwrap_or(st.imap.port);
-                st.smtp.port = st.smtp_port.trim().parse().unwrap_or(st.smtp.port);
-                let user = if st.user.trim().is_empty() { st.email.trim().to_string() } else { st.user.trim().to_string() };
-                let acct = Account { email: st.email.trim().to_string(), name: st.name.trim().to_string(), auth: Auth::Password(user), imap: st.imap.clone(), smtp: st.smtp.clone(), ..Default::default() };
-                st.busy = true;
-                st.problem = None;
-                self.worker.add_with_password(acct, st.password.clone());
+            Picked::Password { account, password } if !self.checking => {
+                st.ui.busy = true;
+                self.worker.add_shared(account, password, name);
             }
             _ => {}
         }
@@ -3234,6 +3055,7 @@ mod tests {
             icons: IconTheme::new("hicolor"),
             shot: None,
             checking: true,
+            accounts_seen: (0, 0.0),
             accounts: vec![crate::sample::account(), crate::sample::work_account()],
             caches,
             syncing: vec![false; 2],
