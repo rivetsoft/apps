@@ -16,6 +16,7 @@ use rivet_xdg::launch::DesktopApp;
 use crate::config::{Board, DockHide, Placed, Settings, Side, Transition, WidgetKind};
 use crate::ui::find_app;
 
+mod burrow_page;
 mod displays;
 mod item_opts;
 mod launcher;
@@ -51,6 +52,8 @@ enum Page {
     User,
     /// The accounts every Rivet app can use, the same page as Rivet Manager's.
     Accounts,
+    /// Pairing this computer with a Burrow Bubble server, and how each app's sync is going.
+    BurrowBubble,
     #[default]
     Wallpaper,
     Appearance,
@@ -82,7 +85,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 21] = [Page::User, Page::Accounts, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 22] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -114,6 +117,7 @@ impl Page {
         match self {
             Page::User => "User",
             Page::Accounts => "Accounts",
+            Page::BurrowBubble => "Burrow Bubble",
             Page::Wallpaper => "Wallpaper",
             Page::Appearance => "Appearance",
             Page::Applications => "Applications",
@@ -171,6 +175,7 @@ pub struct SettingsApp {
     editor: (Option<String>, Option<f64>),
     user: user_page::State,
     accounts: rivet_accounts::ui::page::Page,
+    burrow: burrow_page::State,
     vpn: vpn_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -398,6 +403,8 @@ impl SettingsApp {
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Accounts page.
+            // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
+            burrow: burrow_page::State::new(shot_mode),
             accounts: if shot_mode { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_SHELL_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             apps,
             picker: Default::default(),
@@ -627,6 +634,7 @@ impl eframe::App for SettingsApp {
                     Page::Sound => self.sound_page(ui),
                     Page::User => self.user_page(ui, accent),
                     Page::Accounts => self.accounts.show(ui, &section),
+                    Page::BurrowBubble => self.burrow_page(ui),
                     Page::Panel => self.panel_page(ui),
                     Page::Dock => self.dock_page(ui),
                     Page::Widgets => self.widgets_page(ui),
