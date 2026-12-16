@@ -1,1 +1,0 @@
-- When one of matugen's templates fails, the rest are still written (matugen 3.1 or later), and the one that failed is named in Rivet Shell's log.

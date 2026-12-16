@@ -4394,7 +4394,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rivet-greeter"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "eframe",
  "rivet-kit",
@@ -4635,7 +4635,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-shell"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "burrow-bubble-client",
  "calloop 0.14.5",
@@ -5456,7 +5456,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "blocking",
  "eframe",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+No password? Then Enter is all it takes.
+
+- An account with no password signs in when you press Enter on the empty field. Before, you had to type something first.
+- On Arch Linux, Rivet Greeter is the `rivet-greeter` package in Rivet's pacman repository. It brings greetd and makes its folder; greetd's settings stay yours to change.
+
 ## 0.1.0
 
 The first release, an alpha. Not there yet: a keyboard layout switch, sign-ins that ask for a

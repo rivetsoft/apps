@@ -1,1 +1,0 @@
-- Settings has a Burrow Bubble page under Account: pair this computer with your server, see how each installed app's sync is going, and forget the server. It's the same card the apps show, on the same pairing.

@@ -1,1 +1,0 @@
-- Switching between the windows of the app in front moved from Ctrl+Tab to Alt+\` (above Tab on a US keyboard), with Alt+Shift+\` going the other way, so Ctrl+Tab changes tabs in apps again even with two of their windows open. A `bind.Ctrl+Tab=switch-app-windows` line in the settings file brings the old key back.

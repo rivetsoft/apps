@@ -1,1 +1,0 @@
-- On Arch Linux, Rivet Greeter is the `rivet-greeter` package in Rivet's pacman repository. It brings greetd and makes its folder; greetd's settings stay yours to change.
