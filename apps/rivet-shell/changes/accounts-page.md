@@ -1,1 +1,0 @@
-- Settings has an Accounts page under Account, beside User. It's the same page as Rivet Manager's: the accounts every Rivet app can use, adding one, and removing one for every app.

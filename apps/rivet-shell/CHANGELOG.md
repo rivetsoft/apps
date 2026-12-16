@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- A Softcore item for the panel, shown only on Softcore: its popover picks columns, rows or floating windows for the workspace in view, turns Softcore's title bars off, on for floating windows or on for all, sets the gaps between windows by dragging, live, with a reset to the default, and sets the focused display's scale, resolution and refresh rate. It changes the same settings as the Softcore and Displays pages, so they always agree. `rivet-shell msg softcore` opens it.
+- When one of matugen's templates fails, the rest are still written (matugen 3.1 or later), and the one that failed is named in Rivet Shell's log.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- Moving the pointer over the desktop, the panel or the dock no longer redraws them when nothing under it changes, so Rivet Shell and Softcore use less of the processor (in a virtual machine, Softcore uses about a third as much).
+- Settings has an Accounts page under Account, beside User. It's the same page as Rivet Manager's: the accounts every Rivet app can use, adding one, and removing one for every app.
+- Settings has a Burrow Bubble page under Account: pair this computer with your server, see how each installed app's sync is going, and forget the server. It's the same card the apps show, on the same pairing.
+- The lock screen tries an empty password when you press Enter with nothing typed, so an account with no password unlocks without typing anything.
+
 ## 0.3.0
 
 Your panel can be an island now. Several, actually.

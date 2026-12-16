@@ -1,1 +1,0 @@
-- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
