@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Settings has a Profiles page: export your panels, dock, widgets, launcher, look, wallpaper, lock screen, notifications and plugins to one file, and import one on another computer. You see what it changes before you apply it, and Undo puts your old setup back.
+- With Burrow Bubble paired, save a profile to your server and pull one down from the list, which shows the computer and day each came from.
+
 ## 0.4.0
 
 Settings made room for your accounts and your Burrow Bubble, and the panel learned to talk to Softcore.
