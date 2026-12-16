@@ -1,1 +1,0 @@
-- In a virtual machine without a graphics card, moving the pointer over a Rivet app no longer has Softcore draw the whole window again each time. Softcore now redraws only what changed, and holds back windows whose new frames come out the same, so hovering costs Softcore about a seventh and the app about two thirds of the processor time it did.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- The keys panel and Settings spell "Center the column" and "Center short columns" the American way.
+- `softcore msg workspaces` gives each workspace's own layout and scroll direction (`own_layout`, `own_scroll`), or null while it follows its display, so a panel can show them and offer a way back to the display's.
+- In a window on X11 without libxkbcommon-x11, Softcore stops at start with the command that installs it, instead of crashing.
+- Switching between the windows of the app in front moved from Ctrl+Tab to Alt+\` (above Tab on a US keyboard), with Alt+Shift+\` going the other way, so Ctrl+Tab changes tabs in apps again even with two of their windows open. A `bind.Ctrl+Tab=switch-app-windows` line in the settings file brings the old key back.
+- On Arch Linux, Softcore is the `softcore` package in Rivet's pacman repository.
+- `softcore doctor` knows the session entry of Softcore's Arch package, whose launcher is in `/usr/bin`.
+- **Smooth in virtual machines.** In QEMU and other virtual machines without a graphics card (standard VGA, QXL, virtio-gpu without 3D), the screen no longer tears, shows half-drawn windows, or leaves copies of the pointer and old pieces of the panel and dock behind. Softcore now waits for each frame to finish drawing before it shows it, on displays that can't do that waiting themselves.
+- Window borders and shadows are drawn only around a window, not over all of it, so a window that redraws a lot (a terminal printing, a video) costs Softcore about a third of the processor time it did when drawing in software.
+- In a virtual machine without a graphics card, moving the pointer over a Rivet app no longer has Softcore draw the whole window again each time. Softcore now redraws only what changed, and holds back windows whose new frames come out the same, so hovering costs Softcore about a seventh and the app about two thirds of the processor time it did.
+
 ## 0.2.3
 
 Undock, dock again, and your windows find their way home.

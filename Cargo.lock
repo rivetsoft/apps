@@ -5456,7 +5456,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "blocking",
  "eframe",
