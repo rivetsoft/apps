@@ -144,6 +144,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Accounts, "", "Accounts", "online accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
     e(Page::BurrowBubble, "", "Burrow Bubble", "server cloud sync pair pairing code self-hosted forget disconnect devices"),
+    e(Page::Profiles, "", "Profiles", "profile backup back up export import restore undo save setup copy another computer burrow bubble"),
     // Notifications
     e(Page::Notifications, "Notifications", "Notifications", "popups toasts cards history mako dunst corner position place width timeout duration seconds how many"),
     e(Page::Notifications, "Screenshots", "Screenshots", "screenshot capture edit image mark up annotate crop snip satty swappy after"),

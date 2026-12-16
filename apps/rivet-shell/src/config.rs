@@ -1282,9 +1282,14 @@ impl Settings {
     }
 
     pub fn load() -> Settings {
+        let Ok(text) = std::fs::read_to_string(path()) else { return Settings::default() };
+        Settings::from_text(&text)
+    }
+
+    /// Settings read from a settings file's lines, as `load` reads the file.
+    pub fn from_text(text: &str) -> Settings {
         let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(path()) else { return s };
-        s.parse(&text);
+        s.parse(text);
         s
     }
 

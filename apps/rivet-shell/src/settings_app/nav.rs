@@ -13,7 +13,7 @@ use super::Page;
 
 /// The pages under a small heading each; About sits apart at the end.
 pub(super) const GROUPS: &[(&str, &[Page])] = &[
-    ("Account", &[Page::User, Page::Accounts, Page::BurrowBubble]),
+    ("Account", &[Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
     ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]),
     ("Desktop", &[Page::Panel, Page::Dock, Page::Widgets, Page::Launcher]),
@@ -27,6 +27,7 @@ pub(super) fn about(page: Page) -> &'static str {
         Page::User => "Your picture, and the place the weather is for",
         Page::Accounts => "Accounts every Rivet app can use",
         Page::BurrowBubble => "Your own server, and what the apps sync with it",
+        Page::Profiles => "Your setup in one file or on Burrow Bubble, to back up or use on another computer",
         Page::Wallpaper => "The desktop picture and how a new one appears",
         Page::Appearance => "Colors, text, and the look of panels and windows",
         Page::Applications => "Other apps that take the theme's colors",
@@ -65,6 +66,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::User => "avatar-default-symbolic",
         Page::Accounts => "rivet-accounts-symbolic",
         Page::BurrowBubble => "rivet-burrow-bubble-symbolic",
+        Page::Profiles => "rivet-archive-symbolic",
         Page::Wallpaper => "preferences-desktop-wallpaper-symbolic",
         Page::Appearance => "preferences-desktop-appearance-symbolic",
         Page::Applications => "preferences-desktop-theme-symbolic",
