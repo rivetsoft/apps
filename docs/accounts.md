@@ -1,4 +1,4 @@
-# Connect Google and Microsoft accounts
+# Connect your accounts
 
 Add your account once in Rivet Manager → Accounts (or in any Rivet app), and every Rivet app can use it.
 
@@ -28,8 +28,8 @@ Riveting reads Google Calendar for your Rivets, so it uses a Google sign-in.
 
 Why the gaps:
 
-- **Google takes app passwords for Gmail only.** Google turned off password sign-in for other apps on March 14, 2025, except for app passwords. But Google's calendar and contacts servers take only a sign-in: "The CalDAV server refuses to authenticate a request unless it arrives over HTTPS with OAuth 2.0 authentication of a Google Account", and for contacts, "Google does not support any other authentication method". So an app password works in Rivet Mail, and Calendar and Contacts need a sign-in.
-- **Microsoft takes no passwords at all.** Outlook.com, Hotmail and Live stopped taking passwords from other apps on September 16, 2024. Every Microsoft account signs in in the browser.
+- **Google takes app passwords for Gmail only.** Google no longer lets other apps sign in with your Google password, only with an app password or a sign-in. But Google's calendar and contacts servers take only a sign-in: "The CalDAV server refuses to authenticate a request unless it arrives over HTTPS with OAuth 2.0 authentication of a Google Account", and for contacts, "Google does not support any other authentication method". So an app password works in Rivet Mail, and Calendar and Contacts need a sign-in.
+- **Microsoft takes no passwords at all.** Outlook.com, Hotmail and Live stopped taking passwords from other apps on September 16, 2024. Every Microsoft account signs in through the browser.
 - **Yahoo has no documented contacts server**, so Rivet doesn't offer Yahoo in Contacts. AOL's app passwords are for mail apps, so Rivet offers AOL in Mail only.
 
 ## Add an account
@@ -57,7 +57,7 @@ Google has up to three choices across the top:
 - **Quick Sign-In:** only in builds that have Rivet's own Microsoft app. The current releases don't have one yet.
 - **Your Own App:** paste your app's **Client ID**, and set **Accounts** to match your registration: **Personal and work or school**, **Personal only** or **Work or school only**. See [Make your own Microsoft app](#make-your-own-microsoft-app).
 
-Microsoft accounts sign in in the browser. Outlook.com doesn't take passwords from mail apps.
+Microsoft accounts sign in through the browser. Outlook.com doesn't take passwords from mail apps.
 
 ### iCloud, Yahoo, Fastmail and AOL
 
@@ -209,7 +209,7 @@ Why each one:
 
 ## Why isn't Rivet's own sign-in enough?
 
-Because we're not paying Google for it. Yet.
+Because Google wants a paid security audit for it, and we haven't bought one.
 
 Gmail's `https://mail.google.com/` scope is one Google calls restricted. Before an app with it can sign in anyone who asks, Google wants a verification and a yearly security assessment (CASA), paid for by the app's maker. Rivet isn't paying for those, so Rivet's own Google app, **Quick Sign-In**, shows Google's unverified-app warning and can sign in only 100 people in total. When those are used up, they're used up.
 
