@@ -18,6 +18,8 @@ pub struct PasswordAccount {
     pub host: String,
     /// The name it signs in with, usually the address.
     pub user: String,
+    /// The mail address, when it isn't the user name (a mail server that signs in by name).
+    pub address: String,
     /// Its mail servers, as `host:port:tls`, `host:port:starttls` or `host:port:plain`; empty when
     /// it has none.
     pub imap: String,
@@ -33,7 +35,22 @@ impl PasswordAccount {
     /// A new account at a provider known by name, with its servers.
     pub fn at(host: &Host, user: &str) -> PasswordAccount {
         let server = |s: Option<MailServer>| s.map(|s| format!("{}:{}:{}", s.host, s.port, if s.tls { "tls" } else { "starttls" })).unwrap_or_default();
-        PasswordAccount { id: id_for(host.key, user), host: host.key.to_string(), user: user.trim().to_string(), imap: server(host.imap), smtp: server(host.smtp), caldav: host.caldav.unwrap_or("").to_string(), carddav: host.carddav.unwrap_or("").to_string(), apps: Vec::new() }
+        PasswordAccount {
+            id: id_for(host.key, user),
+            host: host.key.to_string(),
+            user: user.trim().to_string(),
+            address: String::new(),
+            imap: server(host.imap),
+            smtp: server(host.smtp),
+            caldav: host.caldav.unwrap_or("").to_string(),
+            carddav: host.carddav.unwrap_or("").to_string(),
+            apps: Vec::new(),
+        }
+    }
+
+    /// The mail address: the user name unless it has one of its own.
+    pub fn email(&self) -> &str {
+        if self.address.is_empty() { &self.user } else { &self.address }
     }
 
     pub fn host(&self) -> Host {
@@ -83,6 +100,7 @@ pub fn parse(text: &str) -> Vec<PasswordAccount> {
             match k.trim() {
                 "host" => a.host = v,
                 "user" => a.user = v,
+                "address" => a.address = v,
                 "imap" => a.imap = v,
                 "smtp" => a.smtp = v,
                 "caldav" => a.caldav = v,
@@ -101,7 +119,7 @@ pub fn text(list: &[PasswordAccount]) -> String {
         .map(|a| {
             let apps: Vec<&str> = a.apps.iter().map(|s| s.key()).collect();
             let mut t = format!("[{}]\nhost={}\nuser={}\n", a.id, a.host, a.user);
-            for (k, v) in [("imap", &a.imap), ("smtp", &a.smtp), ("caldav", &a.caldav), ("carddav", &a.carddav)] {
+            for (k, v) in [("address", &a.address), ("imap", &a.imap), ("smtp", &a.smtp), ("caldav", &a.caldav), ("carddav", &a.carddav)] {
                 if !v.is_empty() {
                     t.push_str(&format!("{k}={v}\n"));
                 }

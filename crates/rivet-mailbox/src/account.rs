@@ -110,6 +110,9 @@ pub struct Account {
     /// The folder on the server newsletters and promotions are moved to (`bulk-folder=`);
     /// empty: nothing is moved, they're only shown apart.
     pub bulk_folder: String,
+    /// The shared password account it signs in with (`rivet_accounts::passwords`, `shared=`),
+    /// whose password is kept there for every app; empty for one with its own.
+    pub shared: String,
 }
 
 /// What the servers are signed in to with.
@@ -156,6 +159,10 @@ impl Account {
     /// Its password or a current token, for signing in.
     pub fn credential(&self) -> Result<Credential, String> {
         match &self.auth {
+            Auth::Password(_) if !self.shared.is_empty() => {
+                let pass = rivet_accounts::passwords::password(&self.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+                Ok(Credential::Password { user: self.user().to_string(), pass })
+            }
             Auth::Password(_) => {
                 let pass = rivet_xdg::keyring::lookup(&password_attrs(&self.id)).ok_or("Its password isn't in the keyring: enter it again in the account's settings.")?;
                 Ok(Credential::Password { user: self.user().to_string(), pass })
@@ -213,6 +220,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "sign-replies" => a.sign_replies = Some(v == "yes"),
                 "sort" => a.no_sort = v == "off",
                 "bulk-folder" => a.bulk_folder = v.to_string(),
+                "shared" => a.shared = v.to_string(),
                 "alias" => a.aliases.extend(crate::mime::parse_addrs(v).into_iter().filter(|x| !x.email.is_empty())),
                 _ => {}
             }
@@ -235,7 +243,8 @@ pub fn text(list: &[Account]) -> String {
             let aliases: String = a.aliases.iter().map(|x| format!("alias={}\n", x.display())).collect();
             let sort = if a.no_sort { "sort=off\n".to_string() } else { String::new() };
             let folder = if a.bulk_folder.is_empty() { String::new() } else { format!("bulk-folder={}\n", a.bulk_folder) };
-            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{replies}{aliases}{sort}{folder}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
+            let shared = if a.shared.is_empty() { String::new() } else { format!("shared={}\n", a.shared) };
+            format!("[{}]\nemail={}\nname={}\n{auth}imap={}\nsmtp={}\n{client}{sig}{replies}{aliases}{sort}{folder}{shared}\n", a.id, a.email, a.name, a.imap.key(), a.smtp.key())
         })
         .collect()
 }
@@ -297,8 +306,55 @@ pub fn remove(id: &str) -> Result<(), String> {
     if let Auth::SignIn(p) = a.auth {
         signins::release(p, &a.email, Service::Mail);
     }
+    if !a.shared.is_empty() {
+        rivet_accounts::passwords::release(&a.shared, Service::Mail);
+    }
     let _ = std::fs::remove_dir_all(crate::cache::account_dir(id));
     save(&all)
+}
+
+/// An account from a password account kept for every app, sending as `name`.
+pub fn from_shared(p: &rivet_accounts::passwords::PasswordAccount, name: &str) -> Account {
+    let user = if p.address.is_empty() { String::new() } else { p.user.clone() };
+    Account { email: p.email().to_string(), name: name.trim().to_string(), auth: Auth::Password(user), imap: Server::from_key(&p.imap), smtp: Server::from_key(&p.smtp), shared: p.id.clone(), ..Default::default() }
+}
+
+/// An account from a sign-in kept for every app, which reaches mail already.
+pub fn from_sign_in(s: &signins::SignIn, name: &str) -> Option<Account> {
+    let p = s.provider?;
+    let h = rivet_accounts::hosts::Host::for_provider(p);
+    let key = |m: Option<rivet_accounts::hosts::MailServer>| m.map(|m| format!("{}:{}:{}", m.host, m.port, if m.tls { "tls" } else { "starttls" })).unwrap_or_default();
+    Some(Account { email: s.user.clone(), name: name.trim().to_string(), auth: Auth::SignIn(p), imap: Server::from_key(&key(h.imap)), smtp: Server::from_key(&key(h.smtp)), client: s.client.clone(), ..Default::default() })
+}
+
+/// The shared account an account here signs in with: its password account, or its sign-in.
+pub fn shared_id(a: &Account) -> Option<String> {
+    if !a.shared.is_empty() {
+        return Some(a.shared.clone());
+    }
+    a.provider().map(|p| signins::id_for(p, &a.email))
+}
+
+/// Remove the accounts here that were removed for every app (on the Accounts page, or in
+/// another app), with their mail kept here. Gives their addresses.
+pub fn let_go_of_removed() -> Vec<String> {
+    let gone = rivet_accounts::store::removed();
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let kept = signins::list();
+    let mut out = Vec::new();
+    for a in list() {
+        if let Some(id) = shared_id(&a)
+            && gone.contains(&id)
+            && kept.iter().all(|s| s.id != id)
+            && rivet_accounts::passwords::find(&id).is_none()
+            && remove(&a.id).is_ok()
+        {
+            out.push(a.email);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -320,6 +376,7 @@ mod tests {
             aliases: vec![crate::mime::Addr::new("Rivet Help", "help@example.org"), crate::mime::Addr::new("", "me@example.org")],
             no_sort: false,
             bulk_folder: "Newsletters".into(),
+            shared: "icloud:rivet@icloud.com".into(),
         };
         let g = Account {
             id: "g".into(),
@@ -334,6 +391,7 @@ mod tests {
             aliases: Vec::new(),
             no_sort: true,
             bulk_folder: String::new(),
+            shared: String::new(),
         };
         let list = vec![a, g];
         assert_eq!(parse(&text(&list)), list);

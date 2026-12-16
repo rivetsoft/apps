@@ -453,6 +453,10 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
         return Err("Burrow Bubble address books don't sync yet.".into());
     }
+    if !a.shared.is_empty() {
+        let pass = rivet_accounts::passwords::password(&a.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+        return Ok(Login { user: a.user.clone(), pass, ..Default::default() });
+    }
     let Some(p) = a.provider else {
         return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
     };
@@ -580,8 +584,58 @@ pub fn add_signed_in(root: &Path, s: &signins::SignIn, cancel: &std::sync::atomi
         Provider::Google => crate::google::PEOPLE.to_string(),
         Provider::Microsoft => crate::graph::GRAPH.to_string(),
     };
-    let acct = Account { url: url.clone(), user: s.user.clone(), name: s.user.clone(), provider: Some(p), client: s.client.clone(), cloud: false, id: String::new() };
+    let acct = Account { url: url.clone(), user: s.user.clone(), name: s.user.clone(), provider: Some(p), client: s.client.clone(), ..Default::default() };
     make_account(root, acct, &[(url, s.user.clone())], |_| Ok(()))
+}
+
+/// Add an account with a password kept once for every app (`rivet_accounts::passwords`): find
+/// its address books at its CardDAV address and make a folder for each.
+pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccount, name: &str) -> Result<Vec<PathBuf>, String> {
+    if accounts::accounts().iter().any(|a| a.shared == shared.id) {
+        return Err(format!("{} is added already.", shared.user));
+    }
+    let url = shared.carddav.trim();
+    let url = if url.contains("://") { url.to_string() } else { format!("https://{url}") };
+    let pass = rivet_accounts::passwords::password(&shared.id).ok_or("Its password isn't in the keyring: add the account again.")?;
+    let found = crate::carddav::discover(&url, &Login { user: shared.user.clone(), pass, ..Default::default() })?;
+    let name = if name.trim().is_empty() { shared.user.clone() } else { name.trim().to_string() };
+    let acct = Account { url, user: shared.user.clone(), name, shared: shared.id.clone(), ..Default::default() };
+    make_account(root, acct, &found, |_| Ok(()))
+}
+
+/// Add an account another Rivet app or the Accounts page already added.
+pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
+    match &entry.kind {
+        rivet_accounts::store::Kind::SignIn(s) => add_signed_in(root, s, cancel),
+        rivet_accounts::store::Kind::Password(a) => {
+            let a = rivet_accounts::passwords::adopt(&a.id, Service::Contacts)?;
+            add_shared(root, &a, "").inspect_err(|_| rivet_accounts::passwords::release(&a.id, Service::Contacts))
+        }
+    }
+}
+
+/// Remove the accounts here that were removed for every app (on the Accounts page, or in
+/// another app): their address books go to the Trash. Gives their names.
+pub fn let_go_of_removed(root: &Path) -> Vec<String> {
+    let gone = rivet_accounts::store::removed();
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let kept = signins::list();
+    let mut out = Vec::new();
+    for a in accounts::accounts() {
+        let id = if !a.shared.is_empty() {
+            a.shared.clone()
+        } else if let Some(p) = a.provider {
+            signins::id_for(p, &a.user)
+        } else {
+            continue;
+        };
+        if gone.contains(&id) && kept.iter().all(|s| s.id != id) && rivet_accounts::passwords::find(&id).is_none() && remove_account(root, &a.id).is_ok() {
+            out.push(a.name);
+        }
+    }
+    out
 }
 
 /// Remove an account: its address books here go to the Trash, its password from the keyring,
@@ -598,6 +652,9 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
         && let Some(p) = a.provider
     {
         signins::release(p, &a.user, Service::Contacts);
+    }
+    if let Some(a) = list.iter().find(|a| a.id == id && !a.shared.is_empty()) {
+        rivet_accounts::passwords::release(&a.shared, Service::Contacts);
     }
     let rest: Vec<Account> = list.into_iter().filter(|a| a.id != id).collect();
     accounts::save(&rest).map_err(|e| e.to_string())

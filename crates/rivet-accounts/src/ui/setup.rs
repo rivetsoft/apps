@@ -87,6 +87,8 @@ pub struct Setup {
     own: Client,
     imap: ServerField,
     smtp: ServerField,
+    /// Mail's Other: a user name when the server doesn't sign in with the address.
+    user: String,
     dav: String,
     show_servers: bool,
     /// The Accounts page's sign-ins: which apps it's for.
@@ -95,8 +97,9 @@ pub struct Setup {
     stamp: Option<u64>,
     extras: Vec<(&'static str, &'static str)>,
     looked_up: String,
-    /// For screenshots: what this build has, and no keyring or files read.
-    sample: Option<bool>,
+    /// For screenshots: the providers this build has Rivet's own app for, and no keyring or
+    /// files read.
+    sample: Option<Vec<Provider>>,
 }
 
 impl Setup {
@@ -116,6 +119,7 @@ impl Setup {
             own: Client::default(),
             imap: ServerField { port: "993".into(), security: "tls", ..Default::default() },
             smtp: ServerField { port: "465".into(), security: "tls", ..Default::default() },
+            user: String::new(),
             dav: String::new(),
             show_servers: false,
             services: vec![Service::Mail, Service::Calendar, Service::Contacts],
@@ -145,10 +149,10 @@ impl Setup {
         self
     }
 
-    /// For screenshots: sample accounts instead of this computer's, and whether this build has
-    /// Rivet's own app.
-    pub fn sample(mut self, builtin: bool, usable: Vec<Entry>) -> Setup {
-        self.sample = Some(builtin);
+    /// For screenshots: sample accounts instead of this computer's, and the providers this build
+    /// has Rivet's own app for (release builds: Google).
+    pub fn sample(mut self, builtin: &[Provider], usable: Vec<Entry>) -> Setup {
+        self.sample = Some(builtin.to_vec());
         self.usable = usable.into_iter().filter(|e| self.service.is_none_or(|s| e.usable_for(s))).collect();
         self.stamp = Some(0);
         self
@@ -160,6 +164,12 @@ impl Setup {
         self.password = "abcdefghijklmnop".into();
         self.own.id = client_id.into();
         self.own.secret = if client_id.is_empty() { String::new() } else { "GOCSPX-sample".into() };
+        self
+    }
+
+    /// For screenshots: Other's server settings open.
+    pub fn show_servers(mut self) -> Setup {
+        self.show_servers = true;
         self
     }
 
@@ -178,7 +188,7 @@ impl Setup {
         match self.host {
             None => "Add an Account".into(),
             Some(h) if h.key == hosts::OTHER.key => "Add an Account".into(),
-            Some(h) => format!("Add a {} Account", h.name),
+            Some(h) => format!("Add {} {} Account", if h.name.starts_with(['A', 'E', 'I', 'O', 'U', 'i']) { "an" } else { "a" }, h.name),
         }
     }
 
@@ -220,8 +230,8 @@ impl Setup {
     }
 
     fn builtin(&self, p: Provider) -> bool {
-        match self.sample {
-            Some(b) => b,
+        match &self.sample {
+            Some(b) => b.contains(&p),
             None => p.builtin().is_some(),
         }
     }
@@ -521,6 +531,9 @@ impl Setup {
                         });
                         ui.end_row();
                     }
+                    ui.label("User name");
+                    ui.add_sized([170.0, 24.0], egui::TextEdit::singleline(&mut self.user).hint_text("Your address")).accessible_name("User name");
+                    ui.end_row();
                 });
             }
         }
@@ -591,6 +604,10 @@ impl Setup {
             if self.service.is_some_and(|s| s != Service::Mail) {
                 account.imap.clear();
                 account.smtp.clear();
+            } else if !self.user.trim().is_empty() && self.user.trim() != user {
+                account.address = user.to_string();
+                account.user = self.user.trim().to_string();
+                account.id = crate::passwords::id_for(h.key, &account.user);
             }
         }
         Some(Picked::Password { account, password: self.password.clone() })
