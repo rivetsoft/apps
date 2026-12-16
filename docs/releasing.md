@@ -23,7 +23,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, X and YouTube (`release_follow` in `apps.sh`) | the same |
 
-Notes, Edit, Terminal, Reader, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
+Notes, Edit, Terminal, Reader, Greeter, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
 Manager badges "Alpha" and the website calls alpha: `STABLE` in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh) decides. [stability.md](stability.md) is
 the bar an app meets to become stable, and how to promote it.
@@ -94,7 +94,7 @@ release table), which changes these:
 
 | Thing | Rivet Greeter |
 | --- | --- |
-| Download | `rivet-greeter-0.1.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since greetd starts it and it needs root to set up |
+| Download | `rivet-greeter-0.2.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since greetd starts it and it needs root to set up |
 | Inside | the program, its own `install.sh` (`apps/rivet-greeter/install.sh`: the program in `/usr/local/bin` with sudo, then `rivet-greeter --setup`; `--uninstall` takes it away), README, changelog and licenses |
 | Edge builds | none (`edge_ok`, and `except` on the edge target in `rivet.toml`) |
 | Rivet Manager and rivetctl | know it (`system: true` in `catalog.rs`) but never list or install it; rivetctl says how to install it when it's named |
