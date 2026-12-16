@@ -1,7 +1,7 @@
 # Rivet Shell profiles
 
 A profile is a named snapshot of Rivet Shell's setup, to back up or to use on another computer.
-Rivet Shell's Settings has a Profiles page:
+Rivet Shell's Settings has an Import / Export page, in the System group:
 
 - **Export…** writes the setup to one file (`NAME.rivet-profile`), and **Import…** opens one.
   No server needed.

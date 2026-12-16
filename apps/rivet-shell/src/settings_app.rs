@@ -51,11 +51,11 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 enum Page {
     /// The person: their picture, and the place the weather is for.
     User,
-    /// The accounts every Rivet app can use, the same page as Rivet Manager's.
+    /// Online Accounts: the accounts every Rivet app can use, the same page as Rivet Manager's.
     Accounts,
     /// Pairing this computer with a Burrow Bubble server, and how each app's sync is going.
     BurrowBubble,
-    /// The setup as a profile: exported, imported, and kept on Burrow Bubble.
+    /// Import / Export: the setup as a profile, exported, imported, and kept on Burrow Bubble.
     Profiles,
     #[default]
     Wallpaper,
@@ -118,10 +118,10 @@ impl Page {
 
     fn label(self) -> &'static str {
         match self {
-            Page::User => "User",
-            Page::Accounts => "Accounts",
+            Page::User => "System User",
+            Page::Accounts => "Online Accounts",
             Page::BurrowBubble => "Burrow Bubble",
-            Page::Profiles => "Profiles",
+            Page::Profiles => "Import / Export",
             Page::Wallpaper => "Wallpaper",
             Page::Appearance => "Appearance",
             Page::Applications => "Applications",
@@ -407,7 +407,7 @@ impl SettingsApp {
             editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
-            // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Accounts page.
+            // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
             profiles: profiles_page::State::new(shot_mode),
@@ -1264,9 +1264,9 @@ impl SettingsApp {
             ui.add_space(6.0);
             controls::command(ui, "Open the HUD", "rivet-shell msg hud");
         });
-        // The weather's place and units are the person's, on the User page.
+        // The weather's place and units are the person's, on the System User page.
         if self.s.shows_weather() {
-            hint(ui, if self.s.weather_at.is_some() { "The weather's place and units are on the User page." } else { "Choose the weather's place on the User page." });
+            hint(ui, if self.s.weather_at.is_some() { "The weather's place and units are on the System User page." } else { "Choose the weather's place on the System User page." });
         }
     }
 

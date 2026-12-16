@@ -77,7 +77,7 @@ pub const INDEX: &[Entry] = &[
     // Panels
     e(Page::Panel, "", "Panels", "bar top bottom taskbar status"),
     // Softcore (only found under Softcore)
-    e(Page::Softcore, "", "Softcore", "compositor window manager tiling scrolling columns settings"),
+    e(Page::Softcore, "", "Softcore", "compositor window manager windows tiling scrolling columns settings"),
     e(Page::Softcore, "", "Key bindings", "softcore keyboard shortcuts hotkeys keys bind spawn mod super"),
     e(Page::Softcore, "", "Keyboard layout and key repeat", "softcore xkb language variant options repeat delay rate"),
     e(Page::Softcore, "", "Touchpad: tap to click and natural scrolling", "softcore pointer mouse trackpad cursor size theme"),
@@ -141,10 +141,10 @@ pub const INDEX: &[Entry] = &[
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
     e(Page::User, "You", "Your picture", "avatar face photo profile user account name lock login"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
-    e(Page::Accounts, "", "Accounts", "online accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
+    e(Page::Accounts, "", "Online Accounts", "accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
     e(Page::BurrowBubble, "", "Burrow Bubble", "server cloud sync pair pairing code self-hosted forget disconnect devices"),
-    e(Page::Profiles, "", "Profiles", "profile backup back up export import restore undo save setup copy another computer burrow bubble"),
+    e(Page::Profiles, "", "Import / Export", "profiles profile backup back up export import restore undo save setup copy another computer burrow bubble"),
     // Notifications
     e(Page::Notifications, "Notifications", "Notifications", "popups toasts cards history mako dunst corner position place width timeout duration seconds how many"),
     e(Page::Notifications, "Screenshots", "Screenshots", "screenshot capture edit image mark up annotate crop snip satty swappy after"),
@@ -185,35 +185,33 @@ pub fn find(query: &str) -> Vec<&'static Entry> {
     if words.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<(i32, usize, &Entry)> = INDEX
-        .iter()
-        .enumerate()
-        .filter(|(_, en)| en.page.shown())
-        .filter_map(|(i, en)| {
-            let title = en.title.to_lowercase();
-            let rest = format!("{} {} {} {}", en.page.label(), en.section, en.words, en.item.map(crate::panels::label).unwrap_or_default()).to_lowercase();
-            let mut score = 0;
-            for w in &words {
-                if title.split(|c: char| !c.is_alphanumeric()).any(|t| t.starts_with(w.as_str())) {
-                    score += 4;
-                } else if title.contains(w.as_str()) {
-                    score += 3;
-                } else if rest.split(|c: char| !c.is_alphanumeric()).any(|t| t.starts_with(w.as_str())) {
-                    score += 2;
-                } else if rest.contains(w.as_str()) {
-                    score += 1;
-                } else {
-                    return None;
-                }
-            }
-            if title.starts_with(&words[0]) {
-                score += 2;
-            }
-            Some((score, i, en))
-        })
-        .collect();
+    let mut hits: Vec<(i32, usize, &Entry)> = INDEX.iter().enumerate().filter(|(_, en)| en.page.shown()).filter_map(|(i, en)| score(en, &words).map(|s| (s, i, en))).collect();
     hits.sort_by_key(|h| (-h.0, h.1));
     hits.into_iter().map(|h| h.2).collect()
+}
+
+/// How well `en` matches every one of `words` (lowercase), or None when one isn't found.
+fn score(en: &Entry, words: &[String]) -> Option<i32> {
+    let title = en.title.to_lowercase();
+    let rest = format!("{} {} {} {}", en.page.label(), en.section, en.words, en.item.map(crate::panels::label).unwrap_or_default()).to_lowercase();
+    let mut score = 0;
+    for w in words {
+        if title.split(|c: char| !c.is_alphanumeric()).any(|t| t.starts_with(w.as_str())) {
+            score += 4;
+        } else if title.contains(w.as_str()) {
+            score += 3;
+        } else if rest.split(|c: char| !c.is_alphanumeric()).any(|t| t.starts_with(w.as_str())) {
+            score += 2;
+        } else if rest.contains(w.as_str()) {
+            score += 1;
+        } else {
+            return None;
+        }
+    }
+    if words.first().is_some_and(|w| title.starts_with(w.as_str())) {
+        score += 2;
+    }
+    Some(score)
 }
 
 /// The card being shown after a search: its title and when it was picked.
@@ -330,6 +328,23 @@ mod tests {
         assert!(find("battery").iter().any(|e| e.item == Some("battery")));
         assert!(find("zzz").is_empty());
         assert!(find("  ").is_empty());
+    }
+
+    #[test]
+    fn moved_pages_found() {
+        // Whether a page is shown depends on this computer, so the index is matched as is.
+        let finds = |q: &str, page: Page| {
+            let words: Vec<String> = q.split_whitespace().map(String::from).collect();
+            INDEX.iter().any(|en| en.page == page && score(en, &words).is_some())
+        };
+        for q in ["keys", "windows", "key bindings"] {
+            assert!(finds(q, Page::Softcore), "{q} finds Softcore");
+        }
+        for q in ["profile", "backup", "import", "export"] {
+            assert!(finds(q, Page::Profiles), "{q} finds Import / Export");
+        }
+        assert!(finds("accounts", Page::Accounts));
+        assert!(finds("user", Page::User));
     }
 
     #[test]

@@ -753,7 +753,7 @@ impl CalendarApp {
             });
             self.job = Some((String::new(), rx));
         }
-        // Accounts added, changed or removed in another app or on the Accounts page: looked at
+        // Accounts added, changed or removed in another app or on the Online Accounts page: looked at
         // every 2 seconds; one removed there is removed here too.
         if self.shot.is_none() && self.job.is_none() && now - self.accounts_seen.1 > 2.0 {
             let stamp = rivet_accounts::store::stamp();

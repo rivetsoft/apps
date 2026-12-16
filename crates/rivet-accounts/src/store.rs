@@ -1,5 +1,5 @@
 //! Every account added on this computer, as one list: sign-ins in the browser (`signins`) and
-//! accounts with a password (`passwords`). Each Rivet app, Rivet Manager's Accounts page and Rivet
+//! accounts with a password (`passwords`). Each Rivet app, Rivet Manager's Online Accounts page and Rivet
 //! Shell's read and write the same files and keyring, so an account added in one is there in the
 //! others, and running apps watch [`stamp`] to see a change.
 //!
@@ -20,7 +20,7 @@ pub enum Kind {
     Password(PasswordAccount),
 }
 
-/// An account, as the Accounts page and each app's setup list it.
+/// An account, as the Online Accounts page and each app's setup list it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub id: String,
@@ -101,7 +101,7 @@ fn removed_path() -> std::path::PathBuf {
     crate::dir().join("removed")
 }
 
-/// The ids of accounts removed on the Accounts page (or by another app) for every app.
+/// The ids of accounts removed on the Online Accounts page (or by another app) for every app.
 pub fn removed() -> Vec<String> {
     std::fs::read_to_string(removed_path()).unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
 }

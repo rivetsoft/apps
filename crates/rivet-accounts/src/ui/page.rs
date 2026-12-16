@@ -1,4 +1,4 @@
-//! The Accounts page, the same in Rivet Manager's settings and Rivet Shell's Settings: every
+//! The Online Accounts page, the same in Rivet Manager's settings and Rivet Shell's Settings: every
 //! account on this computer with the apps using it, Add Account, Reconnect or New Password, and
 //! Remove, which removes it for every app after saying which ones use it; then the person's own
 //! Google and Microsoft apps. It reads the shared store, so an account added in an app shows here

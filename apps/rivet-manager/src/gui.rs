@@ -103,7 +103,7 @@ impl SettingsPage {
             SettingsPage::Updates => "Updates",
             SettingsPage::Appearance => "Appearance",
             SettingsPage::Apps => "Where apps go",
-            SettingsPage::Accounts => "Accounts",
+            SettingsPage::Accounts => "Online Accounts",
             SettingsPage::Tools => "AI Tools",
             SettingsPage::Keyboard => "Keyboard",
             SettingsPage::About => "About",
@@ -259,7 +259,7 @@ impl ManagerApp {
             doctor: None,
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
-            // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Accounts page.
+            // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Online Accounts page.
             accounts: if demo { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_MANAGER_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
             intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },

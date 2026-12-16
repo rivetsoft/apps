@@ -1,4 +1,4 @@
-//! The Profiles page: the shell's setup as a profile (`crate::profile`), exported to a file and
+//! The Import / Export page: the shell's setup as a profile (`crate::profile`), exported to a file and
 //! imported from one, and, with Burrow Bubble paired, saved to the server and pulled down from it.
 //! A profile is previewed before it's applied, and the setup it replaces is kept for Undo. Files
 //! and the server are read and written on a thread.

@@ -183,7 +183,7 @@ pub fn set_password(id: &str, password: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `service`'s app starts using an account another app or the Accounts page added.
+/// `service`'s app starts using an account another app or the Online Accounts page added.
 pub fn adopt(id: &str, service: Service) -> Result<PasswordAccount, String> {
     let mut all = list();
     let a = all.iter_mut().find(|a| a.id == id).ok_or("That account is gone.")?;
@@ -195,7 +195,7 @@ pub fn adopt(id: &str, service: Service) -> Result<PasswordAccount, String> {
     Ok(a)
 }
 
-/// `service`'s app stops using an account. It stays for the other apps and on the Accounts page;
+/// `service`'s app stops using an account. It stays for the other apps and on the Online Accounts page;
 /// removing it there removes it from all of them.
 pub fn release(id: &str, service: Service) {
     let mut all = list();

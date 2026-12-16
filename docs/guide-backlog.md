@@ -42,7 +42,7 @@ From Rivet Shell's Settings, where each hint is now one short sentence.
   Shell's Settings on niri, Hyprland and mango; on other compositors, in the compositor's own
   settings.
 
-### Profiles: backing up the setup and using it on another computer
+### Import / Export: backing up the setup and using it on another computer
 
 A profile holds the panels and their items, the dock, widgets, the launcher, the look (style,
 accent, light or dark, fonts), the wallpaper itself and which plugins are on. Screens and their

@@ -106,9 +106,9 @@ fn an_account_added_in_calendar_is_used_by_mail_and_contacts_and_removed_from_al
     let card = rivet_card::accounts::accounts();
     assert_eq!(rivet_card::sync::login_for(&card[0]).unwrap().pass, PASSWORD);
     let entry = store::find(&kept.id).unwrap();
-    assert_eq!(entry.apps(), &[Service::Calendar, Service::Mail, Service::Contacts], "the Accounts page names every app using it");
+    assert_eq!(entry.apps(), &[Service::Calendar, Service::Mail, Service::Contacts], "the Online Accounts page names every app using it");
 
-    // Removed on the Accounts page: every app lets go of it, its copies here go, the password too.
+    // Removed on the Online Accounts page: every app lets go of it, its copies here go, the password too.
     store::remove(&kept.id).unwrap();
     assert_eq!(rivet_cal::caldav::let_go_of_removed(&calendars), vec!["sam@fastmail.com".to_string()]);
     assert!(rivet_cal::caldav::accounts().is_empty());

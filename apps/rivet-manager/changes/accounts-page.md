@@ -1,1 +1,1 @@
-- Settings has an Accounts page: every account the Rivet apps share, which apps use each one, Add Account, a new password or a fresh sign-in, and Remove for every app at once. Your own Google and Microsoft apps are listed there too.
+- Settings has an Online Accounts page: every account the Rivet apps share, which apps use each one, Add Account, a new password or a fresh sign-in, and Remove for every app at once. Your own Google and Microsoft apps are listed there too.

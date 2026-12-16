@@ -335,7 +335,7 @@ pub fn shared_id(a: &Account) -> Option<String> {
     a.provider().map(|p| signins::id_for(p, &a.email))
 }
 
-/// Remove the accounts here that were removed for every app (on the Accounts page, or in
+/// Remove the accounts here that were removed for every app (on the Online Accounts page, or in
 /// another app), with their mail kept here. Gives their addresses.
 pub fn let_go_of_removed() -> Vec<String> {
     let gone = rivet_accounts::store::removed();

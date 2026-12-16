@@ -1,5 +1,5 @@
 //! Adding an account with the setup every Rivet app shares (`rivet_accounts::ui::Setup`): an
-//! account another app or the Accounts page added, a Google or Microsoft sign-in (Rivet's app or
+//! account another app or the Online Accounts page added, a Google or Microsoft sign-in (Rivet's app or
 //! the person's own), or an app password, kept once for every app.
 
 use eframe::egui::{self, Vec2};
