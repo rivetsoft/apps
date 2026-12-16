@@ -935,7 +935,8 @@ impl RivetApp {
         }
     }
 
-    /// Keep Rivet's own icon set (if chosen) coloured like the rest of the window.
+    /// Keep Rivet's own icon set (if chosen, and standing in for icons the theme lacks)
+    /// coloured like the rest of the window.
     fn sync_builtin_icons(&mut self, ctx: &egui::Context) {
         // Terminal mode: Nerd Font glyphs in file-kind colours.
         let nerd = match (&self.nerd_font, self.s.terminal) {
@@ -947,18 +948,11 @@ impl RivetApp {
             _ => None,
         };
         self.icons.set_nerd(nerd);
-        if !self.s.builtin_icons {
-            self.icons.set_builtin(None);
-            return;
-        }
         let st = ctx.style_of(ctx.theme());
         let v = &st.visuals;
-        self.icons.set_builtin(Some(crate::builtin_icons::BuiltinColors {
-            accent: self.icon_base_color(),
-            bg: v.extreme_bg_color,
-            fg: v.text_color(),
-            dark: v.dark_mode,
-        }));
+        let colors = crate::builtin_icons::BuiltinColors { accent: self.icon_base_color(), bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode };
+        self.icons.set_fallback(Some(colors));
+        self.icons.set_builtin(self.s.builtin_icons.then_some(colors));
     }
 
     fn apply_visuals(&mut self, ctx: &egui::Context) {
