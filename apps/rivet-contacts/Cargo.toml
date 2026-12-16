@@ -13,6 +13,7 @@ name = "rivet-contacts"
 path = "src/main.rs"
 
 [dependencies]
+rivet-accounts = { path = "../../crates/rivet-accounts", features = ["ui"] }
 rivet-card = { path = "../../crates/rivet-card" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }

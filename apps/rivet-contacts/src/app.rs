@@ -98,18 +98,37 @@ enum Job {
     Added(Result<Vec<PathBuf>, String>),
 }
 
-/// The Add Account window.
-#[derive(Default)]
+/// The Accounts window: the accounts here, and the setup every Rivet app shares for adding one.
 struct AccountDraft {
-    url: String,
-    user: String,
-    pass: String,
-    name: String,
-    problem: String,
+    setup: rivet_accounts::ui::Setup,
     /// An account being added; set to stop waiting for the browser.
     busy: Option<Arc<AtomicBool>>,
     /// An account asked to be removed, waiting for the answer.
     removing: Option<(String, String)>,
+}
+
+impl Default for AccountDraft {
+    fn default() -> AccountDraft {
+        AccountDraft { setup: rivet_accounts::ui::Setup::new(Some(rivet_accounts::Service::Contacts)), busy: None, removing: None }
+    }
+}
+
+impl AccountDraft {
+    /// As a check shows it (`RIVET_CONTACTS_ACCOUNT`): sample accounts, at the list or a provider.
+    fn sample(which: &str) -> AccountDraft {
+        use rivet_accounts::hosts::{FASTMAIL, GOOGLE, ICLOUD};
+        use rivet_accounts::ui::setup::sample_entry;
+        use rivet_accounts::{Provider, Service};
+        let usable = vec![sample_entry("rivet@gmail.com", GOOGLE, vec![Service::Calendar, Service::Mail], true), sample_entry("rivet@icloud.com", ICLOUD, vec![Service::Mail], false)];
+        let s = rivet_accounts::ui::Setup::new(Some(Service::Contacts)).sample(&[Provider::Google], usable);
+        let setup = match which {
+            "google" => s.at(GOOGLE).sample_route("own").sample_fields("", "1234567890-abc.apps.googleusercontent.com"),
+            "icloud" => s.at(ICLOUD).sample_fields("rivet@icloud.com", ""),
+            "fastmail" => s.at(FASTMAIL).sample_fields("sam@fastmail.com", ""),
+            _ => s,
+        };
+        AccountDraft { setup, ..Default::default() }
+    }
 }
 
 /// What a key, a menu row or Quick Actions can ask for.
@@ -193,6 +212,8 @@ pub struct ContactsApp {
     inbox: Option<Receiver<rivet_xdg::instance::Message>>,
     drops: bool,
     stamp: Option<SystemTime>,
+    /// The accounts store's change marker last looked at, so one removed in another app goes here too.
+    accounts_seen: u64,
     import: Option<PathBuf>,
     job: Option<Receiver<Job>>,
     last_sync: Option<Instant>,
@@ -250,6 +271,7 @@ impl ContactsApp {
             }),
             drops: false,
             stamp: None,
+            accounts_seen: rivet_accounts::store::stamp(),
             import,
             job: None,
             last_sync: None,
@@ -270,6 +292,9 @@ impl ContactsApp {
             app.select_named("Ada Okonkwo");
             app.opened = true;
             app.ask_delete_selected();
+        }
+        if checking && let Ok(w) = std::env::var("RIVET_CONTACTS_ACCOUNT") {
+            app.account = Some(AccountDraft::sample(&w));
         }
         if checking && let Ok(p) = std::env::var("RIVET_CONTACTS_PREFS") {
             app.open_prefs(Page::from_name(&p));
@@ -578,6 +603,15 @@ impl ContactsApp {
             self.store.reload();
         }
         self.stamp = stamp;
+        let seen = rivet_accounts::store::stamp();
+        if seen != self.accounts_seen && self.job.is_none() {
+            self.accounts_seen = seen;
+            let gone = rivet_card::sync::let_go_of_removed(&self.store.root);
+            if !gone.is_empty() {
+                self.store.reload();
+                self.say(format!("Removed {}", gone.join(", ")), false);
+            }
+        }
         self.take_job();
         if self.job.is_none() && self.last_sync.is_none_or(|t| t.elapsed() > SYNC_EVERY) && rivet_card::sync::any_linked(&self.store.root) {
             self.start_sync();
@@ -626,27 +660,53 @@ impl ContactsApp {
             Job::Added(Err(why)) => {
                 if let Some(a) = self.account.as_mut() {
                     a.busy = None;
-                    a.problem = why;
+                    a.setup.busy = false;
+                    a.setup.waiting = false;
+                    a.setup.problem = Some(why).filter(|w| w != "Signing in was stopped.");
                 }
             }
         }
     }
 
-    /// Add an account off the window's thread: a CardDAV server, or a sign-in already kept.
-    fn start_add(&mut self, sign_in: Option<rivet_card::sync::SignIn>) {
+    /// Add an account off the window's thread: one already added on this computer, a sign-in
+    /// in the browser, or an app password kept once for every app.
+    fn start_add(&mut self, picked: rivet_accounts::ui::Picked) {
+        use rivet_accounts::ui::Picked;
+        use rivet_accounts::{Service, passwords, signins, verify};
         let Some(a) = self.account.as_mut() else { return };
         let root = self.store.root.clone();
         let stop = Arc::new(AtomicBool::new(false));
+        a.setup.problem = None;
+        let work: Box<dyn FnOnce(&AtomicBool) -> Result<Vec<std::path::PathBuf>, String> + Send> = match picked {
+            Picked::Existing(e) => {
+                a.setup.waiting = matches!(e.kind, rivet_accounts::store::Kind::SignIn(ref s) if !s.covers(Service::Contacts));
+                Box::new(move |stop| rivet_card::sync::add_existing(&root, &e, stop))
+            }
+            Picked::SignIn { provider, client, own, .. } => {
+                a.setup.waiting = true;
+                Box::new(move |stop| {
+                    let tokens = rivet_accounts::oauth::sign_in(provider, &client, Service::Contacts, stop)?;
+                    if tokens.email.is_empty() {
+                        return Err(format!("{} didn't say which account was signed in to.", provider.name()));
+                    }
+                    let s = signins::keep(provider, &tokens.email, &client, own, Service::Contacts, &tokens)?;
+                    rivet_card::sync::add_signed_in(&root, &s, stop)
+                })
+            }
+            Picked::Password { account, password } => {
+                a.setup.busy = true;
+                Box::new(move |_| {
+                    verify::check(&account, &password, Some(Service::Contacts))?;
+                    let kept = passwords::keep(&account, &password, Some(Service::Contacts))?;
+                    rivet_card::sync::add_shared(&root, &kept, "").inspect_err(|_| passwords::release(&kept.id, Service::Contacts))
+                })
+            }
+            Picked::Cancel | Picked::Lookup(_) | Picked::Extra(_) => return,
+        };
         a.busy = Some(stop.clone());
-        a.problem.clear();
-        let (url, user, pass, name) = (a.url.clone(), a.user.clone(), a.pass.clone(), a.name.clone());
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let r = match sign_in {
-                Some(s) => rivet_card::sync::add_signed_in(&root, &s, &stop),
-                None => rivet_card::sync::add_carddav(&root, &url, &user, &pass, &name),
-            };
-            let _ = tx.send(Job::Added(r));
+            let _ = tx.send(Job::Added(work(&stop)));
         });
         self.job = Some(rx);
     }
@@ -1435,28 +1495,12 @@ impl ContactsApp {
         }
         let chrome = windows::Chrome { title: "Accounts".into(), icon: None, close: None, flush: false };
         let area = ctx.content_rect().shrink(16.0);
-        let accounts = rivet_card::accounts::accounts();
-        let added: Vec<(Option<rivet_card::accounts::Provider>, String)> = accounts.iter().map(|a| (a.provider, a.user.to_lowercase())).collect();
-        let sign_ins: Vec<rivet_card::sync::SignIn> = rivet_card::sync::sign_ins().into_iter().filter(|s| !added.contains(&(s.provider, s.user.to_lowercase()))).collect();
-        let mut act: Option<&str> = None;
-        let mut use_sign_in = None;
-        let mut remove = None;
+        let accounts = if self.shot.is_some() { Vec::new() } else { rivet_card::accounts::accounts() };
+        let mut picked = None;
         let mut win = std::mem::replace(&mut self.account_win, WinState::new(6, Vec2::ZERO));
         let Some(draft) = self.account.as_mut() else { return };
-        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(360.0, 300.0), |ui| {
-            let weak = ui.visuals().weak_text_color();
-            if let Some(stop) = &draft.busy {
-                ui.horizontal(|ui| {
-                    widgets::spinner(ui);
-                    ui.label("Adding the account…");
-                });
-                ui.label(egui::RichText::new("If a browser opens, allow Rivet to see your contacts there.").color(weak).size(12.5));
-                ui.add_space(8.0);
-                if ui.button("Cancel").clicked() {
-                    stop.store(true, Ordering::Relaxed);
-                }
-                return;
-            }
+        let tall = draft.setup.height() + 44.0 * accounts.len() as f32;
+        let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(440.0, tall), |ui| {
             for a in &accounts {
                 ui.horizontal(|ui| {
                     let kind = match a.provider {
@@ -1465,7 +1509,7 @@ impl ContactsApp {
                     };
                     ui.label(format!("{} ({kind})", a.name));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Remove…").clicked() {
+                        if ui.add_enabled(draft.busy.is_none(), egui::Button::new("Remove…")).clicked() {
                             draft.removing = Some((a.id.clone(), a.name.clone()));
                         }
                     });
@@ -1474,51 +1518,23 @@ impl ContactsApp {
             if !accounts.is_empty() {
                 ui.separator();
             }
-            if !sign_ins.is_empty() {
-                ui.label(egui::RichText::new("Signed in with Rivet Calendar or Rivet Mail").color(weak).size(12.5));
-                for (i, s) in sign_ins.iter().enumerate() {
-                    let p = s.provider.map(|p| p.name()).unwrap_or_default();
-                    if ui.button(format!("Add {} ({p})", s.user)).clicked() {
-                        use_sign_in = Some(i);
-                    }
-                }
-                ui.separator();
-            }
-            ui.label(egui::RichText::new("CardDAV server").color(weak).size(12.5));
-            egui::Grid::new("contacts-account").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                ui.label("Server");
-                ui.add(egui::TextEdit::singleline(&mut draft.url).hint_text("dav.example.com").desired_width(240.0)).accessible_name("Server");
-                ui.end_row();
-                ui.label("User name");
-                ui.add(egui::TextEdit::singleline(&mut draft.user).desired_width(240.0)).accessible_name("User name");
-                ui.end_row();
-                ui.label("Password");
-                ui.add(egui::TextEdit::singleline(&mut draft.pass).password(true).desired_width(240.0)).accessible_name("Password");
-                ui.end_row();
-                ui.label("Name");
-                ui.add(egui::TextEdit::singleline(&mut draft.name).hint_text("Optional").desired_width(240.0)).accessible_name("Name");
-                ui.end_row();
-            });
-            if !draft.problem.is_empty() {
-                ui.label(egui::RichText::new(&draft.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
-            }
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let ready = !draft.url.trim().is_empty() && !draft.user.trim().is_empty();
-                if ui.add_enabled(ready, egui::Button::new("Add")).clicked() {
-                    act = Some("add");
-                }
-                if ui.button("Close").clicked() {
-                    act = Some("close");
-                }
-            });
+            picked = draft.setup.show(ui);
         });
         self.account_win = win;
         if let Some((id, name)) = self.account.as_ref().and_then(|a| a.removing.clone()) {
             let title = format!("Remove {name}?");
             let q = Question::danger(&title, "Remove Account").line("Its address books here go to the Trash. On the server they stay as they are.");
             match dialog::confirm(ctx, "contacts-remove-account", &q) {
-                Some(Answer::Yes) => remove = Some(id),
+                Some(Answer::Yes) => {
+                    match rivet_card::sync::remove_account(&self.store.root, &id) {
+                        Ok(()) => self.say("Account removed.", false),
+                        Err(e) => self.say(format!("Couldn't remove the account. {e}"), true),
+                    }
+                    self.store.reload();
+                    if let Some(a) = self.account.as_mut() {
+                        a.removing = None;
+                    }
+                }
                 Some(Answer::No) => {
                     if let Some(a) = self.account.as_mut() {
                         a.removing = None;
@@ -1527,28 +1543,26 @@ impl ContactsApp {
                 None => {}
             }
         }
-        if !shown.open || act == Some("close") {
-            if let Some(stop) = self.account.as_ref().and_then(|a| a.busy.clone()) {
-                stop.store(true, Ordering::Relaxed);
-            }
-            self.account = None;
-            return;
+        if !shown.open {
+            picked = Some(rivet_accounts::ui::Picked::Cancel);
         }
-        if let Some(id) = remove {
-            match rivet_card::sync::remove_account(&self.store.root, &id) {
-                Ok(()) => self.say("Account removed.", false),
-                Err(e) => self.say(format!("Couldn't remove the account. {e}"), true),
+        match picked {
+            Some(rivet_accounts::ui::Picked::Cancel) => {
+                let busy = self.account.as_mut().and_then(|a| a.busy.take());
+                match busy {
+                    // Stop waiting for the browser, and stay for another try.
+                    Some(stop) if shown.open => {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    Some(stop) => {
+                        stop.store(true, Ordering::Relaxed);
+                        self.account = None;
+                    }
+                    None => self.account = None,
+                }
             }
-            self.store.reload();
-            if let Some(a) = self.account.as_mut() {
-                a.removing = None;
-            }
-            return;
-        }
-        if let Some(i) = use_sign_in {
-            self.start_add(sign_ins.into_iter().nth(i));
-        } else if act == Some("add") {
-            self.start_add(None);
+            Some(p) if self.shot.is_none() => self.start_add(p),
+            _ => {}
         }
     }
 
