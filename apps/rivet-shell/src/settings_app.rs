@@ -49,6 +49,8 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 enum Page {
     /// The person: their picture, and the place the weather is for.
     User,
+    /// The accounts every Rivet app can use, the same page as Rivet Manager's.
+    Accounts,
     #[default]
     Wallpaper,
     Appearance,
@@ -80,7 +82,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 20] = [Page::User, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 21] = [Page::User, Page::Accounts, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -111,6 +113,7 @@ impl Page {
     fn label(self) -> &'static str {
         match self {
             Page::User => "User",
+            Page::Accounts => "Accounts",
             Page::Wallpaper => "Wallpaper",
             Page::Appearance => "Appearance",
             Page::Applications => "Applications",
@@ -167,6 +170,7 @@ pub struct SettingsApp {
     /// it was last looked for: once every two seconds, so one installed meanwhile shows up.
     editor: (Option<String>, Option<f64>),
     user: user_page::State,
+    accounts: rivet_accounts::ui::page::Page,
     vpn: vpn_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -393,6 +397,8 @@ impl SettingsApp {
             editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
+            // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Accounts page.
+            accounts: if shot_mode { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_SHELL_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             apps,
             picker: Default::default(),
             file_picker: Chooser::default(),
@@ -620,6 +626,7 @@ impl eframe::App for SettingsApp {
                     Page::Vpn => self.vpn_page(ui),
                     Page::Sound => self.sound_page(ui),
                     Page::User => self.user_page(ui, accent),
+                    Page::Accounts => self.accounts.show(ui, &section),
                     Page::Panel => self.panel_page(ui),
                     Page::Dock => self.dock_page(ui),
                     Page::Widgets => self.widgets_page(ui),

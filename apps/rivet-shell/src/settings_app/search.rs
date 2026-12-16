@@ -141,6 +141,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
     e(Page::User, "You", "Your picture", "avatar face photo profile user account name lock login"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
+    e(Page::Accounts, "", "Accounts", "online accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
+    e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
     // Notifications
     e(Page::Notifications, "Notifications", "Notifications", "popups toasts cards history mako dunst corner position place width timeout duration seconds how many"),
     e(Page::Notifications, "Screenshots", "Screenshots", "screenshot capture edit image mark up annotate crop snip satty swappy after"),

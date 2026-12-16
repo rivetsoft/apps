@@ -335,10 +335,10 @@ connect	transfer	Connect	network-connect
 disconnect	transfer	Disconnect	network-disconnect	fine
 bandwidth	transfer	Speed Limit
 account	accounts	Account	avatar-default	fine
-account-add	accounts	Add Account
+account-add	accounts	Add Account	s:account-add
 sign-in	accounts	Sign In
 sign-out	accounts	Sign Out		fine
-cloud	accounts	Burrow Bubble
+cloud	accounts	Burrow Bubble	s:cloud
 cloud-off	accounts	Offline
 cloud-sync	accounts	Syncing		dense,fine
 cloud-upload	accounts	Upload to the Cloud		fine
