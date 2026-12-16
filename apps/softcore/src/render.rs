@@ -858,12 +858,30 @@ pub fn frame_done(state: &State, output: &Output) {
     let time = state.start.elapsed();
     let visible: Vec<_> = state.tiles(output).iter().filter(|t| !t.hidden).map(|t| t.id).collect();
     let to = |_: &WlSurface, _: &smithay::wayland::compositor::SurfaceData| Some(output.clone());
+    let mut held = false;
     for (id, win) in &state.wins {
         if win.output.as_deref() != Some(output.name().as_str()) {
             continue;
         }
+        // Drawing in software, a window whose last frame changed nothing gets its next frame
+        // callback `STILL` after the one before.
+        if state.software && visible.contains(id) && win.window.toplevel().is_some_and(|t| crate::shm_damage::still(t.wl_surface())) {
+            win.window.send_frame(output, time, Some(crate::shm_damage::STILL), |_, _| None);
+            held = true;
+            continue;
+        }
         let throttle = if visible.contains(id) { Duration::ZERO } else { Duration::from_millis(995) };
         win.window.send_frame(output, time, Some(throttle), to);
+    }
+    // A held callback goes out with a frame drawn after it is due, even if nothing else
+    // asks for one.
+    if held && !state.still_timer.replace(true) {
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(crate::shm_damage::STILL);
+        let _ = state.handle.insert_source(timer, |_, _, state| {
+            state.still_timer.set(false);
+            state.queue_redraw();
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
     }
     for w in &state.unmapped {
         w.send_frame(output, time, Some(Duration::ZERO), to);

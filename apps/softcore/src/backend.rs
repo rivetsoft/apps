@@ -93,6 +93,10 @@ fn new_output_from(name: &str, make: &str, model: &str, serial: &str) -> Output 
 
 /// What both need once there is a renderer: the shaders, and buffers straight from the GPU.
 pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
+    state.software = in_software(renderer);
+    if state.software {
+        tracing::info!("drawing in software: only the parts of windows that change are drawn again");
+    }
     state.shaders = render::Shaders::compile(renderer);
     state.blur.programs = crate::blur::Programs::compile(renderer);
     let formats = renderer.dmabuf_formats();
@@ -113,6 +117,18 @@ pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
         }
     };
     state.dmabuf_global = Some(global);
+}
+
+/// Whether the renderer draws on the processor: Mesa's llvmpipe or softpipe, as in a virtual
+/// machine without a GPU, or its software EGL device.
+fn in_software(renderer: &mut GlesRenderer) -> bool {
+    let name = renderer
+        .with_context(|gl| unsafe {
+            let s = gl.GetString(smithay::backend::renderer::gles::ffi::RENDERER);
+            if s.is_null() { String::new() } else { std::ffi::CStr::from_ptr(s as *const std::ffi::c_char).to_string_lossy().into_owned() }
+        })
+        .unwrap_or_default();
+    name.contains("llvmpipe") || name.contains("softpipe") || EGLDevice::device_for_display(renderer.egl_context().display()).is_ok_and(|d| d.is_software())
 }
 
 /// The render node of the GPU the renderer draws with. Programs' OpenGL, Vulkan and video

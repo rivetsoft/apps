@@ -147,6 +147,10 @@ pub struct State {
     pub backend: Option<crate::backend::Backend>,
     pub ui: Ui,
     pub shaders: Option<Shaders>,
+    /// Drawing on the processor (Mesa's llvmpipe), where every pixel drawn costs.
+    pub software: bool,
+    /// A redraw is on its way for a window's held frame callback.
+    pub still_timer: std::cell::Cell<bool>,
     pub redraw: bool,
     /// A picture to take once the next frame is drawn.
     pub screenshots: crate::shot::Wants,
@@ -314,6 +318,8 @@ impl State {
             backend: None,
             ui: Ui::new(),
             shaders: None,
+            software: false,
+            still_timer: std::cell::Cell::new(false),
             redraw: true,
             screenshots: Default::default(),
             shots: Default::default(),

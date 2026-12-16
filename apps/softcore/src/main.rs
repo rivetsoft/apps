@@ -25,6 +25,7 @@ mod portal;
 mod portal_desktop;
 mod render;
 mod settings_cli;
+mod shm_damage;
 mod shot;
 mod state;
 mod switcher;
