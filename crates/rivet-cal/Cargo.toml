@@ -17,3 +17,8 @@ chrono = "0.4.45"
 chrono-tz = "0.10.4"
 rrule = "0.14.0"
 serde_json = "1.0.154"
+
+[dev-dependencies]
+# The shared-accounts test: an account added here is used by Mail and Contacts.
+rivet-card = { path = "../rivet-card" }
+rivet-mailbox = { path = "../rivet-mailbox" }

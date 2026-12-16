@@ -13,6 +13,7 @@ name = "rivet-calendar"
 path = "src/main.rs"
 
 [dependencies]
+rivet-accounts = { path = "../../crates/rivet-accounts", features = ["ui"] }
 rivet-cal = { path = "../../crates/rivet-cal" }
 rivet-card = { path = "../../crates/rivet-card" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }

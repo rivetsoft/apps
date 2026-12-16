@@ -165,7 +165,7 @@ fn main() -> ExitCode {
                     }
                     let _ = std::io::stdin().read_line(&mut secret);
                 }
-                rivet_cal::oauth::Client { id, secret: secret.trim().to_string() }
+                rivet_cal::oauth::Client { id, secret: secret.trim().to_string(), ..Default::default() }
             });
             eprintln!("Sign in to {} in the browser that opens.", p.name());
             let stop = std::sync::atomic::AtomicBool::new(false);

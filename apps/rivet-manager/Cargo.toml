@@ -22,6 +22,7 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-install = { path = "../../crates/rivet-install" }
 # The Burrow Bubble page: pairing, and each app's sync switches through the same code the apps use.
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
+rivet-accounts = { path = "../../crates/rivet-accounts", features = ["ui"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 # The tray icon (StatusNotifierItem and its dbusmenu) and notifications.
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }

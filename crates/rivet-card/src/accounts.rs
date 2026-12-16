@@ -20,6 +20,9 @@ pub struct Account {
     pub client: String,
     /// Burrow Bubble: signs in as this computer's pairing with the server instead of a password.
     pub cloud: bool,
+    /// The shared password account it signs in with (`rivet_accounts::passwords`), whose
+    /// password is kept there for every app; empty for one with its own.
+    pub shared: String,
 }
 
 fn accounts_path() -> PathBuf {
@@ -44,6 +47,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
+                "shared" => a.shared = v.trim().to_string(),
                 _ => {}
             }
         }
@@ -60,7 +64,8 @@ pub fn text(list: &[Account]) -> String {
                 None => String::new(),
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
-            format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}\n", a.id, a.url, a.user, a.name)
+            let shared = if a.shared.is_empty() { String::new() } else { format!("shared={}\n", a.shared) };
+            format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}{shared}\n", a.id, a.url, a.user, a.name)
         })
         .collect()
 }
@@ -82,8 +87,8 @@ mod tests {
     #[test]
     fn an_account_file_round_trips() {
         let list = vec![
-            Account { id: "work".into(), url: "https://carddav.example".into(), user: "ada@example.com".into(), name: "Work".into(), provider: None, client: String::new(), cloud: false },
-            Account { id: "google:ada@example.com".into(), url: String::new(), user: "ada@example.com".into(), name: "Ada".into(), provider: Some(Provider::Google), client: String::new(), cloud: false },
+            Account { id: "work".into(), url: "https://carddav.example".into(), user: "ada@example.com".into(), name: "Work".into(), provider: None, client: String::new(), cloud: false, shared: "fastmail:ada@example.com".into() },
+            Account { id: "google:ada@example.com".into(), url: String::new(), user: "ada@example.com".into(), name: "Ada".into(), provider: Some(Provider::Google), client: String::new(), cloud: false, shared: String::new() },
         ];
         let back = parse(&text(&list));
         assert_eq!(back, list);

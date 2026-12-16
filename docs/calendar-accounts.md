@@ -1,5 +1,7 @@
 # Calendar and mail accounts: Rivet's client IDs
 
+> **Moved.** How people connect Google, Microsoft, iCloud, Yahoo, Fastmail, AOL and other accounts, make their own Google or Microsoft app, and which scopes each app asks for is now in [accounts.md](accounts.md), set up once in Rivet Manager → Accounts (or any Rivet app) and shared by Mail, Calendar, Contacts and Riveting. This page keeps only how a build gets Rivet's own client IDs (`keys.env` and the release secrets); its Google and Microsoft registration steps below are superseded by accounts.md.
+
 Rivet Calendar and Rivet Mail sign in to Google and Microsoft with OAuth 2.0 for desktop programs
 (RFC 8252): the browser opens the provider's sign-in page, comes back to a port on
 `127.0.0.1` (`localhost` for Microsoft), and the code it brings is swapped for tokens with PKCE.

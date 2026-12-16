@@ -20,6 +20,11 @@
 //! (`rivet_accounts::signins`), which Mail can use too; one signed in to before keeps its token
 //! where it was (`service=rivet-calendar account=ID kind=token`) and goes on working.
 //!
+//! An account with an app password (iCloud, Fastmail, Yahoo) added in any Rivet app or on the
+//! Accounts page is kept once, in `rivet_accounts::passwords`; the account here names it
+//! (`shared=`) and has no password of its own. When it's removed for every app
+//! (`rivet_accounts::store`), [`let_go_of_removed`] removes it here too.
+//!
 //! A Burrow Bubble account is CalDAV at the server's `/dav`, signed in to with this computer's
 //! pairing with that server (`burrow-bubble-client`), so it has no password of its own.
 
@@ -48,6 +53,9 @@ pub struct Account {
     pub client: String,
     /// Burrow Bubble: signs in as this computer's pairing with the server instead of a password.
     pub cloud: bool,
+    /// The shared password account it signs in with (`rivet_accounts::passwords`), whose
+    /// password is kept there; empty for one with its own.
+    pub shared: String,
 }
 
 fn accounts_path() -> PathBuf {
@@ -72,6 +80,7 @@ fn parse_accounts(text: &str) -> Vec<Account> {
                 "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
+                "shared" => a.shared = v.trim().to_string(),
                 _ => {}
             }
         }
@@ -88,7 +97,8 @@ fn accounts_text(list: &[Account]) -> String {
                 None => String::new(),
             };
             let client = if a.client.is_empty() { String::new() } else { format!("client={}\n", a.client) };
-            format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}\n", a.id, a.url, a.user, a.name)
+            let shared = if a.shared.is_empty() { String::new() } else { format!("shared={}\n", a.shared) };
+            format!("[{}]\n{kind}url={}\nuser={}\nname={}\n{client}{shared}\n", a.id, a.url, a.user, a.name)
         })
         .collect()
 }
@@ -124,7 +134,7 @@ fn client_of(a: &Account, p: Provider) -> Result<Client, String> {
     if a.client.is_empty() {
         return p.builtin().ok_or_else(|| format!("This build has no {} client ID: remove the account and add it again with your own.", p.name()));
     }
-    Ok(Client { id: a.client.clone(), secret: rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id)).unwrap_or_default() })
+    Ok(rivet_accounts::clients::resolve(p, &a.client, rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id))))
 }
 
 /// The shared sign-in a signed-in account uses: one for its address and client that covers
@@ -141,6 +151,10 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
         let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or(CLOUD_UNPAIRED)?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
+    }
+    if !a.shared.is_empty() {
+        let pass = rivet_accounts::passwords::password(&a.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+        return Ok(Login { user: a.user.clone(), pass, ..Default::default() });
     }
     let Some(p) = a.provider else {
         return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
@@ -765,7 +779,7 @@ pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
 /// Rivet), find its calendars, and make a folder for each (empty until it's synced). `cancel` stops the wait for the browser.
 pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
     let client = match &own {
-        Some(c) if !c.id.trim().is_empty() => Client { id: c.id.trim().to_string(), secret: c.secret.trim().to_string() },
+        Some(c) if !c.id.trim().is_empty() => Client { id: c.id.trim().to_string(), secret: c.secret.trim().to_string(), audience: c.audience },
         _ => p.builtin().ok_or_else(|| format!("This build has no {} client ID: use your own.", p.name()))?,
     };
     let tokens = crate::oauth::sign_in(p, &client, Service::Calendar, cancel)?;
@@ -795,6 +809,70 @@ pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, 
         }
         signins::keep(p, &user, &client, own, Service::Calendar, &tokens).map(|_| ())
     })
+}
+
+/// Add an account with a password kept once for every app (`rivet_accounts::passwords`): find
+/// its calendars at its CalDAV address and make a folder for each.
+pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccount, name: &str) -> Result<Vec<PathBuf>, String> {
+    if accounts().iter().any(|a| a.shared == shared.id) {
+        return Err(format!("{} is added already.", shared.user));
+    }
+    let pass = rivet_accounts::passwords::password(&shared.id).ok_or("Its password isn't in the keyring: add the account again.")?;
+    let login = Login { user: shared.user.clone(), pass, ..Default::default() };
+    let found = discover(&shared.caldav, &login)?;
+    let name = if name.trim().is_empty() { shared.user.clone() } else { name.trim().to_string() };
+    let acct = Account { url: shared.caldav.clone(), user: shared.user.clone(), name, shared: shared.id.clone(), ..Default::default() };
+    make_account(root, acct, &found, |_, _| Ok(()))
+}
+
+/// Add an account another Rivet app or the Accounts page already added: a sign-in, grown to
+/// reach calendars when it doesn't yet (one consent in the browser, `cancel` stops the wait),
+/// or a password account.
+pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, name: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
+    match &entry.kind {
+        rivet_accounts::store::Kind::Password(a) => {
+            let a = rivet_accounts::passwords::adopt(&a.id, Service::Calendar)?;
+            add_shared(root, &a, name).inspect_err(|_| rivet_accounts::passwords::release(&a.id, Service::Calendar))
+        }
+        rivet_accounts::store::Kind::SignIn(s) => {
+            let p = s.provider.ok_or("This sign-in has no provider.")?;
+            if accounts().iter().any(|a| a.provider == Some(p) && a.user.eq_ignore_ascii_case(&s.user)) {
+                return Err(format!("{} is added already.", s.user));
+            }
+            let s = signins::grow(s, Service::Calendar, cancel)?;
+            let login = Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() };
+            let (_, found) = match p {
+                Provider::Google => google_calendars(&login)?,
+                Provider::Microsoft => crate::graph::calendars(&login)?,
+            };
+            let name = if name.trim().is_empty() { s.user.clone() } else { name.trim().to_string() };
+            let acct = Account { user: s.user.clone(), name, provider: Some(p), client: s.client.clone(), ..Default::default() };
+            make_account(root, acct, &found, |_, _| Ok(()))
+        }
+    }
+}
+
+/// Remove the accounts here that were removed for every app (on the Accounts page, or in another
+/// app): their calendars go to the Trash, as when they're removed here. Gives their names.
+pub fn let_go_of_removed(root: &Path) -> Vec<String> {
+    let gone = rivet_accounts::store::removed();
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for a in accounts() {
+        let shared = if !a.shared.is_empty() {
+            a.shared.clone()
+        } else if let Some(p) = a.provider.filter(|_| !a.user.is_empty()) {
+            signins::id_for(p, &a.user)
+        } else {
+            continue;
+        };
+        if gone.contains(&shared) && signins::list().iter().all(|s| s.id != shared) && remove_account(root, &a.id).is_ok() {
+            out.push(a.name);
+        }
+    }
+    out
 }
 
 /// A Google account's calendars, from the Calendar API's list of them, each at its CalDAV address;
@@ -885,6 +963,9 @@ pub fn remove_account(root: &Path, id: &str) -> Result<(), String> {
     rivet_xdg::keyring::clear(&keyring_attrs(id));
     rivet_xdg::keyring::clear(&token_attrs(id));
     rivet_xdg::keyring::clear(&client_secret_attrs(id));
+    if let Some(a) = accounts().into_iter().find(|a| a.id == id && !a.shared.is_empty()) {
+        rivet_accounts::passwords::release(&a.shared, Service::Calendar);
+    }
     if let Some(a) = accounts().into_iter().find(|a| a.id == id)
         && let Some(p) = a.provider
         && shared_sign_in(&a, &signins::list()).is_some()

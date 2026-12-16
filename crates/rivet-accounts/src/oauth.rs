@@ -114,6 +114,54 @@ impl Service {
 pub struct Client {
     pub id: String,
     pub secret: String,
+    /// Which Microsoft accounts the registration takes; Google's clients ignore it.
+    pub audience: Audience,
+}
+
+/// Which accounts a Microsoft registration signs in, as its "Supported account types" says. It
+/// picks where the sign-in goes: a registration for personal accounts only is turned away at the
+/// address for both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Audience {
+    /// Personal and work or school accounts (`common`).
+    #[default]
+    Any,
+    /// Personal accounts only: Outlook.com, Hotmail (`consumers`).
+    Personal,
+    /// Work or school accounts only (`organizations`).
+    Work,
+}
+
+impl Audience {
+    pub const ALL: [Audience; 3] = [Audience::Any, Audience::Personal, Audience::Work];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Audience::Any => "common",
+            Audience::Personal => "consumers",
+            Audience::Work => "organizations",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Audience {
+        match k.trim() {
+            "consumers" => Audience::Personal,
+            "organizations" => Audience::Work,
+            _ => Audience::Any,
+        }
+    }
+}
+
+impl Client {
+    /// A Google client from the JSON file Google Cloud's console downloads for it
+    /// (`{"installed": {"client_id": …, "client_secret": …}}`), or None when it isn't one.
+    pub fn from_json(text: &str) -> Option<Client> {
+        let v: Value = serde_json::from_str(text.trim()).ok()?;
+        let c = v.get("installed").or_else(|| v.get("web")).unwrap_or(&v);
+        let id = c.get("client_id")?.as_str()?.trim().to_string();
+        let secret = c.get("client_secret").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        (!id.is_empty()).then_some(Client { id, secret, audience: Audience::Any })
+    }
 }
 
 /// Rivet's own registrations, set when a release is built:
@@ -154,7 +202,7 @@ impl Provider {
             Provider::Microsoft => (MICROSOFT_ID, None),
         };
         let id = id.map(str::trim).filter(|i| !i.is_empty())?;
-        Some(Client { id: id.to_string(), secret: secret.unwrap_or("").trim().to_string() })
+        Some(Client { id: id.to_string(), secret: secret.unwrap_or("").trim().to_string(), audience: Audience::Any })
     }
 
     /// Whether this provider's apps need a client secret as well as the ID.
@@ -162,17 +210,17 @@ impl Provider {
         self == Provider::Google
     }
 
-    fn auth_url(self) -> &'static str {
+    fn auth_url(self, client: &Client) -> String {
         match self {
-            Provider::Google => "https://accounts.google.com/o/oauth2/v2/auth",
-            Provider::Microsoft => "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            Provider::Google => "https://accounts.google.com/o/oauth2/v2/auth".into(),
+            Provider::Microsoft => format!("https://login.microsoftonline.com/{}/oauth2/v2.0/authorize", client.audience.key()),
         }
     }
 
-    fn token_url(self) -> &'static str {
+    fn token_url(self, client: &Client) -> String {
         match self {
-            Provider::Google => "https://oauth2.googleapis.com/token",
-            Provider::Microsoft => "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            Provider::Google => "https://oauth2.googleapis.com/token".into(),
+            Provider::Microsoft => format!("https://login.microsoftonline.com/{}/oauth2/v2.0/token", client.audience.key()),
         }
     }
 
@@ -331,8 +379,8 @@ fn answer(stream: &mut TcpStream, app: &str, ok: bool) {
 }
 
 /// The token endpoint's answer, or why there's none.
-fn token_call(p: Provider, pairs: &[(&str, &str)]) -> Result<Value, String> {
-    let r = request("POST", p.token_url(), &Login::default(), &[("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")], Some(&form(pairs)))?;
+fn token_call(p: Provider, client: &Client, pairs: &[(&str, &str)]) -> Result<Value, String> {
+    let r = request("POST", &p.token_url(client), &Login::default(), &[("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")], Some(&form(pairs)))?;
     let v: Value = serde_json::from_str(&r.body).unwrap_or(Value::Null);
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         if e == "invalid_grant" {
@@ -362,7 +410,7 @@ fn auth_address(p: Provider, client: &Client, scope: &str, redirect: &str, state
     } else {
         pairs.push(("prompt", "select_account"));
     }
-    format!("{}?{}", p.auth_url(), form(&pairs))
+    format!("{}?{}", p.auth_url(client), form(&pairs))
 }
 
 /// The browser half of a sign-in from the desktop (RFC 8252): a port on this computer's loopback
@@ -460,7 +508,7 @@ pub fn exchange(p: Provider, client: &Client, code: &str, verifier: &str, redire
     if client.id.trim().is_empty() {
         return Err(format!("This build has no {} client ID: use your own.", p.name()));
     }
-    let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", code), ("code_verifier", verifier), ("grant_type", "authorization_code"), ("redirect_uri", redirect)])?;
+    let v = token_call(p, client, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", code), ("code_verifier", verifier), ("grant_type", "authorization_code"), ("redirect_uri", redirect)])?;
     let t = tokens_of(&v);
     if t.refresh.is_empty() {
         return Err(format!("{} didn't give Rivet a way to stay signed in.", p.name()));
@@ -480,24 +528,37 @@ pub fn web_sign_in_block(p: Provider, client_id: &str) -> Option<&'static str> {
 /// Sign in in the browser for `service`: open the provider's page and wait (up to 5 minutes, or
 /// until `cancel`) for it to send the browser back here.
 pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBool) -> Result<Tokens, String> {
-    sign_in_asking(p, client, service, service.scope(p), cancel)
+    sign_in_asking(p, client, service.app(), service.scope(p), cancel)
+}
+
+/// Sign in once for several apps (the Accounts page's Add Account): every one's scopes in one
+/// consent.
+pub fn sign_in_services(p: Provider, client: &Client, services: &[Service], cancel: &AtomicBool) -> Result<Tokens, String> {
+    let mut scopes: Vec<&str> = Vec::new();
+    for sc in services.iter().flat_map(|s| s.scope(p).split_whitespace()) {
+        if !scopes.contains(&sc) {
+            scopes.push(sc);
+        }
+    }
+    let app = if services.len() == 1 { services[0].app() } else { "Rivet" };
+    sign_in_asking(p, client, app, &scopes.join(" "), cancel)
 }
 
 /// Sign in again to an account already signed in to, asking for `service`'s scopes on top of
 /// those `granted` already ([`Service::incremental`]): the grant grows, and stays one sign-in.
 pub fn sign_in_adding(p: Provider, client: &Client, service: Service, granted: &[String], cancel: &AtomicBool) -> Result<Tokens, String> {
-    sign_in_asking(p, client, service, &service.incremental(p, granted), cancel)
+    sign_in_asking(p, client, service.app(), &service.incremental(p, granted), cancel)
 }
 
-fn sign_in_asking(p: Provider, client: &Client, service: Service, scope: &str, cancel: &AtomicBool) -> Result<Tokens, String> {
+fn sign_in_asking(p: Provider, client: &Client, app: &str, scope: &str, cancel: &AtomicBool) -> Result<Tokens, String> {
     if client.id.trim().is_empty() {
         return Err(format!("This build has no {} client ID: use your own.", p.name()));
     }
     let lb = Loopback::open()?;
     let redirect = p.redirect(lb.port);
     let url = auth_address(p, client, scope, &redirect, &lb.state, &lb.challenge);
-    let code = lb.code(&url, p.name(), service.app(), cancel)?;
-    let v = token_call(p, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &lb.verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
+    let code = lb.code(&url, p.name(), app, cancel)?;
+    let v = token_call(p, client, &[("client_id", &client.id), ("client_secret", &client.secret), ("code", &code), ("code_verifier", &lb.verifier), ("grant_type", "authorization_code"), ("redirect_uri", &redirect)])?;
     let t = tokens_of(&v);
     if t.refresh.is_empty() {
         return Err(format!("{} didn't give Rivet a way to stay signed in.", p.name()));
@@ -532,7 +593,7 @@ pub fn access_token(key: &str, p: Provider, client: &Client, service: Service, r
     if p == Provider::Microsoft {
         pairs.push(("scope", service.scope(p)));
     }
-    let t = tokens_of(&token_call(p, &pairs)?);
+    let t = tokens_of(&token_call(p, client, &pairs)?);
     if !t.refresh.is_empty() && t.refresh != refresh {
         keep(&t.refresh);
     }
@@ -590,7 +651,7 @@ mod tests {
 
     #[test]
     fn each_app_asks_for_its_own_scopes() {
-        let c = Client { id: "id".into(), secret: String::new() };
+        let c = Client { id: "id".into(), ..Default::default() };
         let mail = auth_address(Provider::Google, &c, Service::Mail.scope(Provider::Google), "http://127.0.0.1:5", "s", "ch");
         assert!(mail.contains("scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F"));
         assert!(mail.contains("include_granted_scopes=true") && mail.contains("access_type=offline"));
@@ -598,6 +659,19 @@ mod tests {
         assert!(cal.contains("scope=offline_access%20Calendars.ReadWrite%20User.Read"));
         assert!(Service::Mail.scope(Provider::Microsoft).contains("IMAP.AccessAsUser.All") && Service::Mail.scope(Provider::Microsoft).contains("SMTP.Send"));
         assert_eq!(xoauth2("a@b.c", "T"), "user=a@b.c\x01auth=Bearer T\x01\x01");
+        assert!(cal.starts_with("https://login.microsoftonline.com/common/"));
+        let personal = Client { id: "id".into(), audience: Audience::Personal, ..Default::default() };
+        let only = auth_address(Provider::Microsoft, &personal, "User.Read", "http://localhost:5", "s", "ch");
+        assert!(only.starts_with("https://login.microsoftonline.com/consumers/"), "a personal-only registration signs in at consumers");
+        assert_eq!(Audience::from_key(Audience::Work.key()), Audience::Work);
+    }
+
+    #[test]
+    fn a_downloaded_client_file_fills_in_the_id_and_secret() {
+        let json = r#"{"installed":{"client_id":"123-abc.apps.googleusercontent.com","project_id":"p","client_secret":"GOCSPX-x","redirect_uris":["http://localhost"]}}"#;
+        let c = Client::from_json(json).unwrap();
+        assert_eq!((c.id.as_str(), c.secret.as_str()), ("123-abc.apps.googleusercontent.com", "GOCSPX-x"));
+        assert_eq!(Client::from_json("123-abc.apps.googleusercontent.com"), None);
     }
 
     #[test]
