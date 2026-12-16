@@ -441,7 +441,7 @@ impl Setup {
                 });
                 self.uses(ui);
                 hint(ui, &format!("Your own {} app is set up once for every Rivet app.", p.name()));
-                link(ui, &format!("How to Make a {} App", p.name()), super::DOCS);
+                link(ui, &format!("How to Make a {} App", p.name()), &crate::own_app_docs(p));
             }
             Route::AppPassword => {
                 self.password_fields(ui, "App password");

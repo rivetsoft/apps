@@ -9,8 +9,10 @@ invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the pl
 
 ![Rivet Mail with a conversation open](../../docs/screenshots/rivet-mail-wide.png)
 
-- **Accounts.** Google and Microsoft sign in in the browser; the sign-in is shared with Rivet
-  Calendar, so an account used in both has one sign-in. Any other address signs
+- **Accounts.** Google and Microsoft sign in in the browser, with Quick Sign-In or your own
+  Google or Microsoft app, and Gmail also takes an app password. An account is added once for
+  every Rivet app ([docs/accounts.md](../../docs/accounts.md)), so one used in Calendar too has
+  one sign-in. Any other address signs
   in with a password, kept in the keyring, and its servers are found from the address (common
   providers, then the Thunderbird provider database, then the domain's own settings). Server
   settings shows them to check or change.

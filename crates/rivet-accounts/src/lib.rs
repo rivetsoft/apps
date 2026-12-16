@@ -27,6 +27,14 @@ pub mod xml;
 pub use oauth::{Audience, Client, Provider, Service, Tokens};
 pub use signins::SignIn;
 
+/// The docs page on connecting accounts, linked from the setup and the Accounts page.
+pub const DOCS: &str = "https://rivetsoft.org/docs/accounts/";
+
+/// Where the docs page says how to make your own app for a provider.
+pub fn own_app_docs(p: oauth::Provider) -> String {
+    format!("{DOCS}#make-your-own-{}-app", p.name().to_lowercase())
+}
+
 /// The folder the shared accounts are in: `RIVET_ACCOUNTS_DIR` when set (tests), else
 /// `~/.config/rivet-accounts`.
 pub fn dir() -> std::path::PathBuf {

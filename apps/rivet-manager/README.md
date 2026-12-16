@@ -48,6 +48,9 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   updates it shows a dot and sends a notification once. Click it to open the window; its menu
   has Check for Updates and Install Updates. It works with any tray that speaks
   StatusNotifierItem: Rivet Shell, KDE, waybar and others. Turn it off in Settings.
+- **Accounts.** Settings → Accounts lists the accounts every Rivet app shares, which apps use
+  each one, and adds or removes one for all of them at once
+  ([docs/accounts.md](../../docs/accounts.md)).
 
 ![Rivet Manager's Settings on the Updates page: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 

@@ -19,6 +19,9 @@ Burrow Bubble address books, and the later history of being in touch.
 - **Opening someone.** An email starts a new message in Rivet Mail when it is installed, and
   otherwise in the mail app already set. A phone number and an address open in the app set
   for them.
+- **Accounts.** Google, Microsoft, iCloud, Fastmail and any CardDAV server, synced both ways.
+  An account added once, here, in another Rivet app or on the Accounts page, is there for every
+  Rivet app ([docs/accounts.md](../../docs/accounts.md)).
 - **Import and export.** A `.vcf` file, one contact or many.
 - **Duplicates.** Find two contacts that share an email or a phone, and merge them. Both sides'
   emails, phones and notes are kept.

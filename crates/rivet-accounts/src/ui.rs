@@ -9,8 +9,7 @@ pub mod setup;
 pub use page::Page;
 pub use setup::{Picked, Setup};
 
-/// The docs page on connecting accounts, linked from the setup and the Accounts page.
-pub const DOCS: &str = "https://rivetsoft.org/docs/accounts/";
+pub use crate::DOCS;
 
 /// A hint line: small, in the weak text color, wrapping.
 pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {

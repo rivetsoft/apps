@@ -27,9 +27,11 @@ Your events show on Rivet Shell's panel calendar too.
   computer's version becomes a second event named "(conflict, this computer, the day)", which
   you keep or delete. Passwords are in the keyring.
 - **Google and Microsoft.** Sign in in the browser and their calendars sync the same way
-  (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph). Rivet signs in as its
-  own registered app; anyone can use a client ID of their own instead
-  ([docs/calendar-accounts.md](../../docs/calendar-accounts.md)).
+  (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph), with Quick Sign-In or
+  your own Google or Microsoft app.
+- **Added once.** An account added here, in another Rivet app or on the Accounts page of Rivet
+  Manager or Rivet Shell's Settings is there for every Rivet app, and removing it there removes
+  it here ([docs/accounts.md](../../docs/accounts.md)).
 - **On the panel.** Turn on the Calendar plugin in Rivet Shell's Settings, Plugins: days with
   events get a dot in the panel's calendar, and the chosen day's events are listed under it.
   Click one to open it here.
