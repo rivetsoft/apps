@@ -287,7 +287,7 @@ impl Setup {
             Some(h) => picked = self.provider(ui, h),
         });
         if self.waiting {
-            hint(ui, "Finish signing in in your browser.");
+            hint(ui, "Finish signing in with your browser.");
         }
         if let Some(p) = &self.problem {
             problem(ui, p);
@@ -452,7 +452,7 @@ impl Setup {
             }
         }
         if p == Provider::Microsoft {
-            hint(ui, "Microsoft accounts sign in in the browser. Outlook.com doesn't take passwords from mail apps.");
+            hint(ui, "Microsoft accounts sign in through the browser. Outlook.com doesn't take passwords from mail apps.");
         } else if self.service.is_some_and(|s| s != Service::Mail && s != Service::Rivets) && self.route != Route::AppPassword && h.password_for(Service::Mail) {
             hint(ui, "Google takes app passwords for mail only.");
         }

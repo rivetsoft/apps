@@ -1,3 +1,3 @@
 - Add an account once and every Rivet app can use it. Add Account offers the accounts already on this computer first, then Google, Microsoft, iCloud, Yahoo, Fastmail and any CalDAV server.
-- Sign in to Google or Microsoft with your own app (its client ID, set up once for every Rivet app), or with Quick Sign-In. iCloud, Yahoo and Fastmail take an app password.
+- Sign in to Google with Quick Sign-In or your own app, and to Microsoft with your own app (its client ID, set up once for every Rivet app). iCloud, Yahoo and Fastmail take an app password.
 - An account removed in another Rivet app, or on the Accounts page, is removed here too.

@@ -27,8 +27,8 @@ Your events show on Rivet Shell's panel calendar too.
   computer's version becomes a second event named "(conflict, this computer, the day)", which
   you keep or delete. Passwords are in the keyring.
 - **Google and Microsoft.** Sign in in the browser and their calendars sync the same way
-  (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph), with Quick Sign-In or
-  your own Google or Microsoft app.
+  (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph), with Quick Sign-In for
+  Google, or your own Google or Microsoft app.
 - **Added once.** An account added here, in another Rivet app or on the Accounts page of Rivet
   Manager or Rivet Shell's Settings is there for every Rivet app, and removing it there removes
   it here ([docs/accounts.md](../../docs/accounts.md)).

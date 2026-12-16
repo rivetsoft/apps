@@ -892,7 +892,7 @@ impl CalendarApp {
         self.signing_in = Some(flag.clone());
         self.signing_account = Some(id.clone());
         self.notices.retain(|n| n.account != id);
-        self.notices.insert(0, Notice { account: id.clone(), who: account_who(&id), working: true, text: "Finish signing in in your browser.".into(), detail: String::new(), fix: Some(Fix::Stop) });
+        self.notices.insert(0, Notice { account: id.clone(), who: account_who(&id), working: true, text: "Finish signing in with your browser.".into(), detail: String::new(), fix: Some(Fix::Stop) });
         self.run(ctx, "", move || rivet_cal::caldav::sign_in_again(&id, &flag).map(|()| "Signed in".into()));
     }
 
