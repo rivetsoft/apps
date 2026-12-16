@@ -603,7 +603,7 @@ pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccou
     make_account(root, acct, &found, |_| Ok(()))
 }
 
-/// Add an account another Rivet app or the Accounts page already added.
+/// Add an account another Rivet app or the Online Accounts page already added.
 pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
     match &entry.kind {
         rivet_accounts::store::Kind::SignIn(s) => add_signed_in(root, s, cancel),
@@ -614,7 +614,7 @@ pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, cancel: &
     }
 }
 
-/// Remove the accounts here that were removed for every app (on the Accounts page, or in
+/// Remove the accounts here that were removed for every app (on the Online Accounts page, or in
 /// another app): their address books go to the Trash. Gives their names.
 pub fn let_go_of_removed(root: &Path) -> Vec<String> {
     let gone = rivet_accounts::store::removed();

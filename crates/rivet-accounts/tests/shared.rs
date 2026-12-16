@@ -55,7 +55,7 @@ fn set_up_once_used_everywhere() {
     assert!(gmail.reaches(Service::Mail) && !gmail.reaches(Service::Calendar));
     assert_ne!(store::stamp(), before, "running apps see the change");
 
-    // An app letting go leaves it for the others; removing it on the Accounts page removes it
+    // An app letting go leaves it for the others; removing it on the Online Accounts page removes it
     // for all of them, after listing who uses it.
     passwords::release(&icloud.id, Service::Calendar);
     let e = store::find(&icloud.id).unwrap();

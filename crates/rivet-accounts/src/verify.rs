@@ -16,7 +16,7 @@ fn turned_down(a: &PasswordAccount) -> String {
     if h.app_password.is_some() { format!("{} turned down the password. Check it, or make a new app password.", h.name) } else { "The server turned down the user name or password.".into() }
 }
 
-/// Check the password against the server `service`'s app uses, or, for the Accounts page (none),
+/// Check the password against the server `service`'s app uses, or, for the Online Accounts page (none),
 /// the first server the account has.
 pub fn check(a: &PasswordAccount, password: &str, service: Option<Service>) -> Result<(), String> {
     let dav = match service {

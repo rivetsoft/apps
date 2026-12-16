@@ -220,7 +220,7 @@ impl Worker {
         });
     }
 
-    /// Add an account another Rivet app or the Accounts page already added. A sign-in that
+    /// Add an account another Rivet app or the Online Accounts page already added. A sign-in that
     /// doesn't reach mail yet opens the browser once to add it to the same sign-in.
     pub fn add_existing(&self, entry: rivet_accounts::store::Entry, name: String, cancel: Arc<AtomicBool>) {
         self.spawn(move |say| {

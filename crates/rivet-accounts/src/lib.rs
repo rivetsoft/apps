@@ -1,14 +1,14 @@
 //! Online accounts with no interface, shared by the Rivet apps that reach servers: signing in to
 //! Google and Microsoft in the browser (`oauth`), as Rivet's app or the person's own (`clients`),
 //! the sign-ins one app makes and another can use (`signins`), accounts with an app password
-//! (`passwords`), every account as one list that any app or the Accounts page changes (`store`),
+//! (`passwords`), every account as one list that any app or the Online Accounts page changes (`store`),
 //! the providers known by name (`hosts`), requests over HTTP through curl (`http`), and just
 //! enough XML for WebDAV's answers (`xml`, for CalDAV and CardDAV). Rivet Calendar, Rivet Mail,
 //! Rivet Contacts and Riveting use it; passwords and tokens are kept in the desktop's keyring
 //! through `rivet-xdg`. Contacts adds its scopes to a sign-in those two already made
 //! (`Service::incremental`), rather than signing in a second time.
 //!
-//! With the `ui` feature, the account setup every app shows and the Accounts page Rivet Manager
+//! With the `ui` feature, the account setup every app shows and the Online Accounts page Rivet Manager
 //! and Rivet Shell show (`ui`), drawn with `rivet-look`.
 
 pub mod clients;
@@ -27,7 +27,7 @@ pub mod xml;
 pub use oauth::{Audience, Client, Provider, Service, Tokens};
 pub use signins::SignIn;
 
-/// The docs page on connecting accounts, linked from the setup and the Accounts page.
+/// The docs page on connecting accounts, linked from the setup and the Online Accounts page.
 pub const DOCS: &str = "https://rivetsoft.org/docs/accounts/";
 
 /// Where the docs page says how to make your own app for a provider.

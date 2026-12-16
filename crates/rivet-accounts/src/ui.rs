@@ -1,5 +1,5 @@
 //! The accounts interface every Rivet app shares, drawn with `rivet-look`: the account setup an
-//! app shows when it adds an account (`setup`), and the Accounts page Rivet Manager's settings
+//! app shows when it adds an account (`setup`), and the Online Accounts page Rivet Manager's settings
 //! and Rivet Shell's Settings show (`page`). Both read and write the one store (`crate::store`),
 //! so an account added in one is there in the others.
 

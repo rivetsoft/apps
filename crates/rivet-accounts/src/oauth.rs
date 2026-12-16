@@ -531,7 +531,7 @@ pub fn sign_in(p: Provider, client: &Client, service: Service, cancel: &AtomicBo
     sign_in_asking(p, client, service.app(), service.scope(p), cancel)
 }
 
-/// Sign in once for several apps (the Accounts page's Add Account): every one's scopes in one
+/// Sign in once for several apps (the Online Accounts page's Add Account): every one's scopes in one
 /// consent.
 pub fn sign_in_services(p: Provider, client: &Client, services: &[Service], cancel: &AtomicBool) -> Result<Tokens, String> {
     let mut scopes: Vec<&str> = Vec::new();

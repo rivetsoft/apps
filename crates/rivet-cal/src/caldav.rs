@@ -21,7 +21,7 @@
 //! where it was (`service=rivet-calendar account=ID kind=token`) and goes on working.
 //!
 //! An account with an app password (iCloud, Fastmail, Yahoo) added in any Rivet app or on the
-//! Accounts page is kept once, in `rivet_accounts::passwords`; the account here names it
+//! Online Accounts page is kept once, in `rivet_accounts::passwords`; the account here names it
 //! (`shared=`) and has no password of its own. When it's removed for every app
 //! (`rivet_accounts::store`), [`let_go_of_removed`] removes it here too.
 //!
@@ -825,7 +825,7 @@ pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccou
     make_account(root, acct, &found, |_, _| Ok(()))
 }
 
-/// Add an account another Rivet app or the Accounts page already added: a sign-in, grown to
+/// Add an account another Rivet app or the Online Accounts page already added: a sign-in, grown to
 /// reach calendars when it doesn't yet (one consent in the browser, `cancel` stops the wait),
 /// or a password account.
 pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, name: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
@@ -852,7 +852,7 @@ pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, name: &st
     }
 }
 
-/// Remove the accounts here that were removed for every app (on the Accounts page, or in another
+/// Remove the accounts here that were removed for every app (on the Online Accounts page, or in another
 /// app): their calendars go to the Trash, as when they're removed here. Gives their names.
 pub fn let_go_of_removed(root: &Path) -> Vec<String> {
     let gone = rivet_accounts::store::removed();

@@ -1449,7 +1449,7 @@ impl eframe::App for MailApp {
         let ctx = ui.ctx().clone();
         // Screenshots draw the popped-out composer's window inside the main one.
         ctx.set_embed_viewports(self.checking);
-        // An account removed for every app (on the Accounts page, or in another app) is removed
+        // An account removed for every app (on the Online Accounts page, or in another app) is removed
         // here too; looked at every 2 seconds.
         let now = ctx.input(|i| i.time);
         if !self.checking && now - self.accounts_seen.1 > 2.0 {

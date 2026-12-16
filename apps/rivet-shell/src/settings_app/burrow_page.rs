@@ -9,7 +9,7 @@ use burrow_bubble_client::ui::page;
 use burrow_bubble_client::{settings, status};
 use eframe::egui;
 
-use super::{SettingsApp, hint, section};
+use super::{SettingsApp, controls, hint, section};
 
 /// The page's state: the shared card, and the apps that sync found on this computer.
 #[derive(Default)]
@@ -57,7 +57,13 @@ impl SettingsApp {
         let app = page::App { id: "rivet-shell", why: "Burrow Bubble is a server you host yourself. Pair this computer with it to keep your Rivet apps the same on every device.", settings: None, status: None, ai: None };
         let paired = b.page.server().is_some();
         let lines: Vec<(App, Option<status::Status>)> = installed.iter().map(|a| (*a, b.status(a))).collect();
+        let mut profiles = false;
         b.page.show_with(ui, &section, &app, None, &mut |ui| {
+            section(ui, "Your setup", &mut |ui| {
+                ui.add(egui::Label::new("Save your desktop setup to Burrow Bubble, then pull it down on another computer.").wrap());
+                ui.add_space(4.0);
+                profiles = controls::button(ui, controls::Icon::Forward, "Open Import / Export").clicked();
+            });
             if !paired {
                 return;
             }
@@ -81,5 +87,8 @@ impl SettingsApp {
                 hint(ui, "Turn each app's sync on or off in its Preferences or in Rivet Manager.");
             });
         });
+        if profiles {
+            self.page = super::Page::Profiles;
+        }
     }
 }

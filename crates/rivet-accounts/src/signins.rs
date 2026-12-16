@@ -144,7 +144,7 @@ pub fn keep(p: Provider, user: &str, client: &Client, own: bool, service: Servic
 }
 
 /// Keep a sign-in that asked for every service in `services`, used by `app` when an app made it
-/// (none when the Accounts page did). A sign-in with the person's own app keeps that app as theirs
+/// (none when the Online Accounts page did). A sign-in with the person's own app keeps that app as theirs
 /// for the provider too, so the next sign-in, in any Rivet app, uses it.
 pub fn keep_for(p: Provider, user: &str, client: &Client, own: bool, services: &[Service], app: Option<Service>, tokens: &Tokens) -> Result<SignIn, String> {
     let mut all = list();

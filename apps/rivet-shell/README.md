@@ -64,9 +64,9 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   other apps' Preferences. Changes apply to the running shell at once.
   Under Softcore it has a page for the compositor's own settings and key bindings, which
   changes Softcore's settings file a line at a time and leaves what you wrote there alone.
-- **Profiles**: your panels, dock, widgets, launcher, look, wallpaper and plugins as one file to
+- **Import / Export**: your panels, dock, widgets, launcher, look, wallpaper and plugins as one file to
   back up or import on another computer, or saved to and pulled down from Burrow Bubble (Settings,
-  Profiles). You see what a profile changes before applying it, and Undo puts your setup back.
+  Import / Export). You see what a profile changes before applying it, and Undo puts your setup back.
   Screens, network and idle times stay with each computer ([what goes in](../../docs/shell-profiles.md)).
 
 ## Running it

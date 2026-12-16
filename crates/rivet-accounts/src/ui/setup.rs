@@ -17,7 +17,7 @@ use crate::store::{self, Entry, Kind};
 /// What the person picked, for the app to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Picked {
-    /// An account already added, by another app or on the Accounts page.
+    /// An account already added, by another app or on the Online Accounts page.
     Existing(Entry),
     /// Sign in in the browser as `client` (the person's own app when `own`), for `services`.
     SignIn { provider: Provider, client: Client, own: bool, services: Vec<Service> },
@@ -91,7 +91,7 @@ pub struct Setup {
     user: String,
     dav: String,
     show_servers: bool,
-    /// The Accounts page's sign-ins: which apps it's for.
+    /// The Online Accounts page's sign-ins: which apps it's for.
     services: Vec<Service>,
     usable: Vec<Entry>,
     stamp: Option<u64>,
@@ -103,7 +103,7 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The setup for `service`'s app, or for the Accounts page (none: any app).
+    /// The setup for `service`'s app, or for the Online Accounts page (none: any app).
     pub fn new(service: Option<Service>) -> Setup {
         Setup {
             service,
@@ -264,7 +264,7 @@ impl Setup {
     }
 
     fn refresh(&mut self) {
-        // The Accounts page lists every account itself.
+        // The Online Accounts page lists every account itself.
         if self.sample.is_some() || self.service.is_none() {
             return;
         }
@@ -459,7 +459,7 @@ impl Setup {
         None
     }
 
-    /// The Accounts page's sign-in: which apps it's for, all in one consent.
+    /// The Online Accounts page's sign-in: which apps it's for, all in one consent.
     fn uses(&mut self, ui: &mut egui::Ui) {
         if self.service.is_some() {
             return;
@@ -491,7 +491,7 @@ impl Setup {
     }
 
     /// Any other server: Mail's address, password and servers, or a calendar or contacts
-    /// server's address, user name and password. The Accounts page asks for all of them.
+    /// server's address, user name and password. The Online Accounts page asks for all of them.
     fn other(&mut self, ui: &mut egui::Ui) -> Option<Picked> {
         let mut picked = None;
         let mail = self.service.is_none_or(|s| s == Service::Mail);
