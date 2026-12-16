@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- On Arch Linux, Rivet Greeter is the `rivet-greeter` package in Rivet's pacman repository. It brings greetd and makes its folder; greetd's settings stay yours to change.
+- An account with no password signs in when you press Enter on the empty field, as on the live ISO. Before, you had to type something first.
+
 ## 0.1.0
 
 The first release, an alpha. Not there yet: a keyboard layout switch, sign-ins that ask for a
