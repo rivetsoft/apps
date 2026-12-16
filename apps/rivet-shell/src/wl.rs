@@ -158,6 +158,8 @@ struct Surf {
     wall_rows: Option<(Arc<Vec<u8>>, Rows)>,
     /// The region last asked to be blurred, as rectangles.
     blur_last: Vec<[i32; 4]>,
+    /// What the frame on screen was drawn from, to skip drawing it again unchanged.
+    shown: Option<u64>,
 }
 
 /// A surface's blur, asked of the compositor: let go of when the surface is.
@@ -647,6 +649,7 @@ impl Shell {
             wall_rows: None,
             effect: None,
             blur_last: Vec::new(),
+            shown: None,
             ctx,
             kit,
             tex,
@@ -2114,90 +2117,116 @@ impl Shell {
         surf.access.after(&mut out.platform_output, name);
         let mut delta = std::mem::take(&mut out.textures_delta);
         surf.tex.update(&delta);
+        let new_textures = !delta.is_empty();
         delta.clear();
         let t_t0 = Instant::now();
         let prims = surf.ctx.tessellate(out.shapes, scale as f32);
         let t_tess = t_t0.elapsed();
-        let stride = pw as i32 * 4;
-        let t_b0 = Instant::now();
-        let Ok((buffer, canvas)) = surf.pool.create_buffer(pw as i32, ph as i32, stride, wl_shm::Format::Argb8888) else { return };
-        let t_buf = t_b0.elapsed();
-        match (kind, wall.as_ref()) {
-            (Kind::Background, Some(px)) if px.len() == canvas.len() => {
-                let t = surf.wall_at.elapsed().as_secs_f32() * 1000.0 / settings.wall_transition_ms.max(1) as f32;
-                match surf.wall_from.as_ref().filter(|f| t < 1.0 && f.len() == px.len()) {
-                    Some(from) => {
-                        crate::wall::transition(settings.wall_transition, from, px, canvas, pw as usize, t);
-                        wall_moving = true;
-                    }
-                    None => {
-                        surf.wall_from = None;
-                        canvas.copy_from_slice(px);
-                    }
-                }
-            }
-            (Kind::Popup, Some(px)) if px.len() == canvas.len() => canvas.copy_from_slice(px),
-            (Kind::Background, _) | (Kind::Popup, _) if kind == Kind::Background || editing => {
-                // No picture (yet): the theme's background, a little lighter at the top.
-                let (top, bottom) = (rivet_look::palette::mix(plain, egui::Color32::WHITE, 0.06), plain);
-                for y in 0..ph as usize {
-                    let c = rivet_look::palette::mix(top, bottom, y as f32 / ph.max(1) as f32);
-                    let row = [c.b(), c.g(), c.r(), 255];
-                    for px in canvas[y * pw as usize * 4..(y + 1) * pw as usize * 4].as_chunks_mut::<4>().0 {
-                        *px = row;
+        // The pointer moving over the desktop or a panel runs a frame that often comes out the
+        // same: drawn again in software and sent, it costs the shell and the compositor a
+        // screen's worth of work for nothing, which shows in a virtual machine.
+        let wall_ptr = wall.as_ref().map(|px| Arc::as_ptr(px) as usize);
+        let shown = (!new_textures && surf.wall_from.is_none()).then(|| frame_key(&prims, (pw, ph), plain, wall_ptr, editing)).flatten();
+        let same = shown.is_some() && shown == surf.shown;
+        if !same {
+            let stride = pw as i32 * 4;
+            let t_b0 = Instant::now();
+            let Ok((buffer, canvas)) = surf.pool.create_buffer(pw as i32, ph as i32, stride, wl_shm::Format::Argb8888) else { return };
+            let t_buf = t_b0.elapsed();
+            match (kind, wall.as_ref()) {
+                (Kind::Background, Some(px)) if px.len() == canvas.len() => {
+                    let t = surf.wall_at.elapsed().as_secs_f32() * 1000.0 / settings.wall_transition_ms.max(1) as f32;
+                    match surf.wall_from.as_ref().filter(|f| t < 1.0 && f.len() == px.len()) {
+                        Some(from) => {
+                            crate::wall::transition(settings.wall_transition, from, px, canvas, pw as usize, t);
+                            wall_moving = true;
+                        }
+                        None => {
+                            surf.wall_from = None;
+                            canvas.copy_from_slice(px);
+                        }
                     }
                 }
+                (Kind::Popup, Some(px)) if px.len() == canvas.len() => canvas.copy_from_slice(px),
+                (Kind::Background, _) | (Kind::Popup, _) if kind == Kind::Background || editing => {
+                    // No picture (yet): the theme's background, a little lighter at the top.
+                    let (top, bottom) = (rivet_look::palette::mix(plain, egui::Color32::WHITE, 0.06), plain);
+                    for y in 0..ph as usize {
+                        let c = rivet_look::palette::mix(top, bottom, y as f32 / ph.max(1) as f32);
+                        let row = [c.b(), c.g(), c.r(), 255];
+                        for px in canvas[y * pw as usize * 4..(y + 1) * pw as usize * 4].as_chunks_mut::<4>().0 {
+                            *px = row;
+                        }
+                    }
+                }
+                _ => canvas.fill(0),
             }
-            _ => canvas.fill(0),
-        }
-        let t_r0 = Instant::now();
-        soft::draw(canvas, pw as usize, ph as usize, soft::Order::Bgra, &prims, &surf.tex, scale as f32);
-        // Only the rows that changed since the last frame go to the compositor (typing in the
-        // launcher changes a few lines of a screen-sized surface). The wallpaper changes whole.
-        let row_bytes = pw as usize * 4;
-        let span = |differs: &dyn Fn(usize) -> bool| {
-            let first = (0..ph as usize).find(|&y| differs(y));
-            first.map(|f| (f, (f..ph as usize).rev().find(|&y| differs(y)).unwrap_or(f)))
-        };
-        let rows = if kind != Kind::Background && surf.last.len() == canvas.len() {
-            span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != surf.last[y * row_bytes..(y + 1) * row_bytes])
-        } else if let Some(px) = wall.as_ref().filter(|px| kind == Kind::Background && !wall_moving && px.len() == canvas.len()) {
-            // The wallpaper with widgets drawn on it: the rows the widgets are on are the ones
-            // that differ from the picture, so only those (and the ones they were on last
-            // time) are sent, not the whole screen each time a widget's number changes.
-            let on = span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != px[y * row_bytes..(y + 1) * row_bytes]);
-            let same_picture = surf.wall_rows.as_ref().is_some_and(|(p, _)| Arc::ptr_eq(p, px));
-            let before = surf.wall_rows.replace((px.clone(), on));
-            match before {
-                Some((_, was)) if same_picture => match (was, on) {
-                    (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
-                    (a, b) => a.or(b),
-                },
-                _ => Some((0, ph as usize - 1)),
+            let t_r0 = Instant::now();
+            soft::draw(canvas, pw as usize, ph as usize, soft::Order::Bgra, &prims, &surf.tex, scale as f32);
+            // Only the rows that changed since the last frame go to the compositor (typing in the
+            // launcher changes a few lines of a screen-sized surface). The wallpaper changes whole.
+            let row_bytes = pw as usize * 4;
+            let span = |differs: &dyn Fn(usize) -> bool| {
+                let first = (0..ph as usize).find(|&y| differs(y));
+                first.map(|f| (f, (f..ph as usize).rev().find(|&y| differs(y)).unwrap_or(f)))
+            };
+            let rows = if kind != Kind::Background && surf.last.len() == canvas.len() {
+                span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != surf.last[y * row_bytes..(y + 1) * row_bytes])
+            } else if let Some(px) = wall.as_ref().filter(|px| kind == Kind::Background && !wall_moving && px.len() == canvas.len()) {
+                // The wallpaper with widgets drawn on it: the rows the widgets are on are the ones
+                // that differ from the picture, so only those (and the ones they were on last
+                // time) are sent, not the whole screen each time a widget's number changes.
+                let on = span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != px[y * row_bytes..(y + 1) * row_bytes]);
+                let same_picture = surf.wall_rows.as_ref().is_some_and(|(p, _)| Arc::ptr_eq(p, px));
+                let before = surf.wall_rows.replace((px.clone(), on));
+                match before {
+                    Some((_, was)) if same_picture => match (was, on) {
+                        (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
+                        (a, b) => a.or(b),
+                    },
+                    _ => Some((0, ph as usize - 1)),
+                }
+            } else {
+                surf.wall_rows = None;
+                Some((0, ph as usize - 1))
+            };
+            if kind != Kind::Background {
+                surf.last.clear();
+                surf.last.extend_from_slice(canvas);
             }
-        } else {
-            surf.wall_rows = None;
-            Some((0, ph as usize - 1))
-        };
-        if kind != Kind::Background {
-            surf.last.clear();
-            surf.last.extend_from_slice(canvas);
-        }
-        let ws = surf.layer.wl_surface();
-        if std::env::var_os("RIVET_SHELL_TIMING").is_some() {
-            eprintln!("draw {:?} {}x{}: ui {:.1} ms, tessellate {:.1} ms, buffer {:.1} ms, raster {:.1} ms, all {:.1} ms, rows {:?}", kind, pw, ph, t_ui.as_secs_f64() * 1e3, t_tess.as_secs_f64() * 1e3, t_buf.as_secs_f64() * 1e3, t_r0.elapsed().as_secs_f64() * 1e3, t_u0.elapsed().as_secs_f64() * 1e3, rows);
-        }
-        match rows {
-            Some((y0, y1)) => {
-                ws.damage_buffer(0, y0 as i32, pw as i32, (y1 - y0 + 1) as i32);
-                ws.frame(&self.qh, ws.clone());
-                if buffer.attach_to(ws).is_ok() {
-                    surf.layer.commit();
-                    surf.waiting_frame = true;
+            let ws = surf.layer.wl_surface();
+            if std::env::var_os("RIVET_SHELL_TIMING").is_some() {
+                eprintln!(
+                    "draw {:?} {}x{}: ui {:.1} ms, tessellate {:.1} ms, buffer {:.1} ms, raster {:.1} ms, all {:.1} ms, rows {:?}",
+                    kind,
+                    pw,
+                    ph,
+                    t_ui.as_secs_f64() * 1e3,
+                    t_tess.as_secs_f64() * 1e3,
+                    t_buf.as_secs_f64() * 1e3,
+                    t_r0.elapsed().as_secs_f64() * 1e3,
+                    t_u0.elapsed().as_secs_f64() * 1e3,
+                    rows
+                );
+            }
+            match rows {
+                Some((y0, y1)) => {
+                    ws.damage_buffer(0, y0 as i32, pw as i32, (y1 - y0 + 1) as i32);
+                    ws.frame(&self.qh, ws.clone());
+                    if buffer.attach_to(ws).is_ok() {
+                        surf.layer.commit();
+                        surf.waiting_frame = true;
+                        surf.shown = shown;
+                    } else {
+                        surf.shown = None;
+                    }
+                }
+                // Nothing changed on screen: nothing to send.
+                None => {
+                    drop(buffer);
+                    surf.shown = shown;
                 }
             }
-            // Nothing changed on screen: nothing to send.
-            None => drop(buffer),
         }
         // Animations and hover effects ask to be drawn again soon.
         let delay = out.viewport_output.get(&ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(Duration::MAX);
@@ -2634,6 +2663,7 @@ impl LayerShellHandler for Shell {
             s.configured = true;
             s.waiting_frame = false;
             s.dirty = true;
+            s.shown = None;
         }
     }
 }
@@ -2790,6 +2820,31 @@ fn key_of(k: Keysym) -> Option<egui::Key> {
 }
 
 /// Set the parts of a surface that take the pointer, when they changed (None: all of it).
+/// What a frame is drawn from, as one number: its shapes, its size, the plain desktop's color,
+/// and the picture under them.
+fn frame_key(prims: &[egui::ClippedPrimitive], size: (u32, u32), plain: egui::Color32, wall: Option<usize>, editing: bool) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (size, plain, wall, editing).hash(&mut h);
+    for p in prims {
+        for v in [p.clip_rect.min.x, p.clip_rect.min.y, p.clip_rect.max.x, p.clip_rect.max.y] {
+            v.to_bits().hash(&mut h);
+        }
+        match &p.primitive {
+            egui::epaint::Primitive::Mesh(m) => {
+                m.texture_id.hash(&mut h);
+                m.indices.hash(&mut h);
+                for v in &m.vertices {
+                    (v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), v.color).hash(&mut h);
+                }
+            }
+            // Drawn by code of its own each time: never the same frame.
+            egui::epaint::Primitive::Callback(_) => return None,
+        }
+    }
+    Some(h.finish())
+}
+
 fn set_input(surf: &mut Surf, compositor: &smithay_client_toolkit::compositor::CompositorState, want: Option<Vec<[i32; 4]>>) {
     if want == surf.region {
         return;

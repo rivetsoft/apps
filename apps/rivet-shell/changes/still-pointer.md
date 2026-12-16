@@ -1,0 +1,1 @@
+- Moving the pointer over the desktop, the panel or the dock no longer redraws them when nothing under it changes, so Rivet Shell and Softcore use less of the processor (in a virtual machine, Softcore uses about a third as much).

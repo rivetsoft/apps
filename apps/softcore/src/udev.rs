@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::drm::compositor::FrameFlags;
+use smithay::backend::drm::compositor::{FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements};
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmNode, NodeType};
@@ -326,6 +326,14 @@ impl Udev {
             let (elements, clear) = render::elements(state, &mut self.renderer, &screen.output, true, true);
             match screen.surface.render_frame(&mut self.renderer, &elements, clear, FrameFlags::DEFAULT) {
                 Ok(frame) => {
+                    // A display that can't wait for the drawing itself (no fences: llvmpipe, and
+                    // virtual GPUs such as QEMU's) would show the frame half drawn, and keep the
+                    // half it missed until that part changes again.
+                    if frame.needs_sync()
+                        && let PrimaryPlaneElement::Swapchain(primary) = &frame.primary_element
+                    {
+                        let _ = primary.sync.wait();
+                    }
                     if !frame.is_empty {
                         match screen.surface.queue_frame(()) {
                             Ok(()) => screen.pending = true,

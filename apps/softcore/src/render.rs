@@ -51,6 +51,8 @@ uniform vec2 u_dir;
 uniform float u_radius;
 uniform float u_width;
 uniform float u_alpha;
+uniform vec2 u_off;
+uniform vec2 u_frac;
 
 float rounded(vec2 p, vec2 half_size, float r) {
     vec2 q = abs(p) - half_size + r;
@@ -58,12 +60,14 @@ float rounded(vec2 p, vec2 half_size, float r) {
 }
 
 void main() {
-    vec2 p = v_coords * size - size * 0.5;
-    float outer = rounded(p, size * 0.5, u_radius);
-    float inner = rounded(p, size * 0.5 - u_width, max(u_radius - u_width, 0.0));
+    // This piece is the part u_frac of the whole ring, u_off into it.
+    vec2 full = size / u_frac;
+    vec2 p = (u_off + v_coords * u_frac) * full - full * 0.5;
+    float outer = rounded(p, full * 0.5, u_radius);
+    float inner = rounded(p, full * 0.5 - u_width, max(u_radius - u_width, 0.0));
     float a = clamp(0.5 - outer, 0.0, 1.0) * clamp(inner + 0.5, 0.0, 1.0);
     // From one colour to the other across the whole border, along u_dir.
-    float reach = abs(size.x * u_dir.x) + abs(size.y * u_dir.y);
+    float reach = abs(full.x * u_dir.x) + abs(full.y * u_dir.y);
     float t = clamp(dot(p, u_dir) / max(reach, 1.0) + 0.5, 0.0, 1.0);
     gl_FragColor = mix(u_color, u_color2, t) * a * alpha * u_alpha;
 }
@@ -82,6 +86,8 @@ uniform float u_offset;
 uniform float u_radius;
 uniform vec4 u_color;
 uniform float u_alpha;
+uniform vec2 u_off;
+uniform vec2 u_frac;
 
 float rounded(vec2 p, vec2 half_size, float r) {
     vec2 q = abs(p) - half_size + r;
@@ -89,8 +95,9 @@ float rounded(vec2 p, vec2 half_size, float r) {
 }
 
 void main() {
-    vec2 p = v_coords * size - size * 0.5;
-    vec2 box = size * 0.5 - u_margin;
+    vec2 full = size / u_frac;
+    vec2 p = (u_off + v_coords * u_frac) * full - full * 0.5;
+    vec2 box = full * 0.5 - u_margin;
     float d = rounded(p - vec2(0.0, u_offset), box, u_radius);
     float sigma = u_reach * 0.4;
     float a = u_color.a * exp(-max(d, 0.0) * max(d, 0.0) / (2.0 * sigma * sigma));
@@ -110,6 +117,8 @@ uniform float u_lift;
 uniform float u_radius;
 uniform vec4 u_color;
 uniform float u_alpha;
+uniform vec2 u_off;
+uniform vec2 u_frac;
 
 float rounded(vec2 p, vec2 half_size, float r) {
     vec2 q = abs(p) - half_size + r;
@@ -117,8 +126,9 @@ float rounded(vec2 p, vec2 half_size, float r) {
 }
 
 void main() {
-    vec2 p = v_coords * size;
-    vec2 half_box = (size - u_lift) * 0.5;
+    vec2 full = size / u_frac;
+    vec2 p = (u_off + v_coords * u_frac) * full;
+    vec2 half_box = (full - u_lift) * 0.5;
     float shade = rounded(p - half_box - u_lift, half_box, u_radius);
     float window = rounded(p - half_box, half_box, u_radius);
     float a = clamp(0.5 - shade, 0.0, 1.0) * clamp(window + 0.5, 0.0, 1.0);
@@ -136,9 +146,17 @@ pub struct Shaders {
 
 impl Shaders {
     pub fn compile(renderer: &mut GlesRenderer) -> Option<Shaders> {
-        let border = renderer.compile_custom_pixel_shader(BORDER_SHADER, &[UniformName::new("u_color", UniformType::_4f), UniformName::new("u_color2", UniformType::_4f), UniformName::new("u_dir", UniformType::_2f), UniformName::new("u_radius", UniformType::_1f), UniformName::new("u_width", UniformType::_1f), UniformName::new("u_alpha", UniformType::_1f)]);
-        let shadow = renderer.compile_custom_pixel_shader(SHADOW_SHADER, &["u_margin", "u_reach", "u_offset", "u_radius", "u_alpha"].map(|n| UniformName::new(n, UniformType::_1f)).into_iter().chain([UniformName::new("u_color", UniformType::_4f)]).collect::<Vec<_>>());
-        let hard = renderer.compile_custom_pixel_shader(HARD_SHADOW_SHADER, &[UniformName::new("u_lift", UniformType::_1f), UniformName::new("u_radius", UniformType::_1f), UniformName::new("u_color", UniformType::_4f), UniformName::new("u_alpha", UniformType::_1f)]);
+        let piece = [UniformName::new("u_off", UniformType::_2f), UniformName::new("u_frac", UniformType::_2f)];
+        let border = renderer.compile_custom_pixel_shader(
+            BORDER_SHADER,
+            &[UniformName::new("u_color", UniformType::_4f), UniformName::new("u_color2", UniformType::_4f), UniformName::new("u_dir", UniformType::_2f), UniformName::new("u_radius", UniformType::_1f), UniformName::new("u_width", UniformType::_1f), UniformName::new("u_alpha", UniformType::_1f)]
+                .into_iter()
+                .chain(piece.clone())
+                .collect::<Vec<_>>(),
+        );
+        let shadow = renderer.compile_custom_pixel_shader(SHADOW_SHADER, &["u_margin", "u_reach", "u_offset", "u_radius", "u_alpha"].map(|n| UniformName::new(n, UniformType::_1f)).into_iter().chain([UniformName::new("u_color", UniformType::_4f)]).chain(piece.clone()).collect::<Vec<_>>());
+        let hard = renderer
+            .compile_custom_pixel_shader(HARD_SHADOW_SHADER, &[UniformName::new("u_lift", UniformType::_1f), UniformName::new("u_radius", UniformType::_1f), UniformName::new("u_color", UniformType::_4f), UniformName::new("u_alpha", UniformType::_1f)].into_iter().chain(piece).collect::<Vec<_>>());
         let hard = hard.map_err(|e| tracing::warn!("Retro's shadow shader didn't compile ({e:?}): windows in Retro are drawn without it")).ok();
         match (border, shadow) {
             (Ok(border), Ok(shadow)) => Some(Shaders { border, shadow, hard }),
@@ -287,75 +305,105 @@ struct HardKey {
 /// about them changes, so a still window costs nothing to draw again.
 #[derive(Default)]
 pub struct Deco {
-    border: Option<(PixelShaderElement, BorderKey)>,
-    shadow: Option<(PixelShaderElement, ShadowKey)>,
+    border: Option<(Vec<PixelShaderElement>, BorderKey)>,
+    shadow: Option<(Vec<PixelShaderElement>, ShadowKey)>,
     /// In Retro: the ink outline round the border, and the hard shadow.
-    outline: Option<(PixelShaderElement, BorderKey)>,
-    hard: Option<(PixelShaderElement, HardKey)>,
+    outline: Option<(Vec<PixelShaderElement>, BorderKey)>,
+    hard: Option<(Vec<PixelShaderElement>, HardKey)>,
+}
+
+/// `area` less `hole`, as up to four rectangles: a band above, one below, and one each side
+/// between them. All of `area` when the hole is empty.
+fn around(area: Rect, hole: Rect) -> Vec<Rect> {
+    let (left, top) = (hole.x.max(area.x), hole.y.max(area.y));
+    let (right, bottom) = ((hole.x + hole.w).min(area.x + area.w), (hole.y + hole.h).min(area.y + area.h));
+    if right <= left || bottom <= top {
+        return vec![area];
+    }
+    let pieces = [Rect::new(area.x, area.y, area.w, top - area.y), Rect::new(area.x, bottom, area.w, area.y + area.h - bottom), Rect::new(area.x, top, left - area.x, bottom - top), Rect::new(right, top, area.x + area.w - right, bottom - top)];
+    pieces.into_iter().filter(|r| r.w > 0 && r.h > 0).collect()
+}
+
+/// A shader drawn over `area` but for `hole`, where it draws nothing: only the pixels it
+/// colours are drawn, so a window changing inside its border costs no shading. Software
+/// rendering (llvmpipe, in a virtual machine) would shade every pixel of the window under it.
+fn pieces(slot: &mut Vec<PixelShaderElement>, program: &GlesPixelProgram, area: Rect, hole: Rect, uniforms: Vec<Uniform<'static>>) -> Vec<Elem> {
+    let rects = around(area, hole);
+    if slot.len() != rects.len() {
+        slot.clear();
+    }
+    for (i, r) in rects.iter().enumerate() {
+        let mut u = uniforms.clone();
+        u.push(Uniform::new("u_off", [(r.x - area.x) as f32 / area.w as f32, (r.y - area.y) as f32 / area.h as f32]));
+        u.push(Uniform::new("u_frac", [r.w as f32 / area.w as f32, r.h as f32 / area.h as f32]));
+        match slot.get_mut(i) {
+            Some(e) => {
+                e.resize(logical(*r), None);
+                e.update_uniforms(u);
+            }
+            None => slot.push(PixelShaderElement::new(program.clone(), logical(*r), None, 1.0, u, Kind::Unspecified)),
+        }
+    }
+    slot.iter().cloned().map(Elem::Shader).collect()
 }
 
 fn rgb(c: [u8; 3], a: f32) -> [f32; 4] {
     [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, a]
 }
 
+/// The window inside `rect` that its edges' shaders leave alone: all but where its corners,
+/// rounded by `radius`, may still be coloured (and a pixel for smoothing).
+fn inside(rect: Rect, radius: i32) -> Rect {
+    let i = radius.max(0) + 1;
+    Rect::new(rect.x + i, rect.y + i, rect.w - 2 * i, rect.h - 2 * i)
+}
+
 /// A ring drawn with the border shader, kept in `slot` and touched only when its key changes.
-fn ring(slot: &mut Option<(PixelShaderElement, BorderKey)>, shaders: &Shaders, key: BorderKey) -> Elem {
+fn ring(slot: &mut Option<(Vec<PixelShaderElement>, BorderKey)>, shaders: &Shaders, key: BorderKey) -> Vec<Elem> {
     if let Some((e, k)) = slot
         && *k == key
     {
-        return Elem::Shader(e.clone());
+        return e.iter().cloned().map(Elem::Shader).collect();
     }
     let w = key.width;
-    let area = logical(Rect::new(key.rect.x - w, key.rect.y - w, key.rect.w + 2 * w, key.rect.h + 2 * w));
+    let area = Rect::new(key.rect.x - w, key.rect.y - w, key.rect.w + 2 * w, key.rect.h + 2 * w);
     let turn = (key.angle as f32).to_radians();
     let uniforms = vec![Uniform::new("u_color", rgb(key.color, 1.0)), Uniform::new("u_color2", rgb(key.color2, 1.0)), Uniform::new("u_dir", [turn.sin(), -turn.cos()]), Uniform::new("u_radius", key.radius as f32), Uniform::new("u_width", w as f32), Uniform::new("u_alpha", key.alpha)];
-    match slot {
-        Some((e, k)) => {
-            e.resize(area, None);
-            e.update_uniforms(uniforms);
-            *k = key;
-        }
-        None => *slot = Some((PixelShaderElement::new(shaders.border.clone(), area, None, 1.0, uniforms, Kind::Unspecified), key)),
-    }
-    Elem::Shader(slot.as_ref().unwrap().0.clone())
+    let (elems, k) = slot.get_or_insert_with(|| (Vec::new(), key));
+    *k = key;
+    pieces(elems, &shaders.border, area, inside(key.rect, key.radius - w), uniforms)
 }
 
 impl Deco {
-    fn border(&mut self, shaders: &Shaders, key: BorderKey) -> Elem {
+    fn border(&mut self, shaders: &Shaders, key: BorderKey) -> Vec<Elem> {
         ring(&mut self.border, shaders, key)
     }
 
-    fn outline(&mut self, shaders: &Shaders, key: BorderKey) -> Elem {
+    fn outline(&mut self, shaders: &Shaders, key: BorderKey) -> Vec<Elem> {
         ring(&mut self.outline, shaders, key)
     }
 
-    fn hard_shadow(&mut self, program: &GlesPixelProgram, key: HardKey) -> Elem {
+    fn hard_shadow(&mut self, program: &GlesPixelProgram, key: HardKey) -> Vec<Elem> {
         if let Some((e, k)) = &self.hard
             && *k == key
         {
-            return Elem::Shader(e.clone());
+            return e.iter().cloned().map(Elem::Shader).collect();
         }
-        let area = logical(Rect::new(key.rect.x, key.rect.y, key.rect.w + key.lift, key.rect.h + key.lift));
+        let area = Rect::new(key.rect.x, key.rect.y, key.rect.w + key.lift, key.rect.h + key.lift);
         let uniforms = vec![Uniform::new("u_lift", key.lift as f32), Uniform::new("u_radius", key.radius as f32), Uniform::new("u_color", rgb(key.color, 1.0)), Uniform::new("u_alpha", key.alpha)];
-        match &mut self.hard {
-            Some((e, k)) => {
-                e.resize(area, None);
-                e.update_uniforms(uniforms);
-                *k = key;
-            }
-            None => self.hard = Some((PixelShaderElement::new(program.clone(), area, None, 1.0, uniforms, Kind::Unspecified), key)),
-        }
-        Elem::Shader(self.hard.as_ref().unwrap().0.clone())
+        let (elems, k) = self.hard.get_or_insert_with(|| (Vec::new(), key));
+        *k = key;
+        pieces(elems, program, area, inside(key.rect, key.radius), uniforms)
     }
 
-    fn shadow(&mut self, shaders: &Shaders, key: ShadowKey) -> Elem {
+    fn shadow(&mut self, shaders: &Shaders, key: ShadowKey) -> Vec<Elem> {
         if let Some((e, k)) = &self.shadow
             && *k == key
         {
-            return Elem::Shader(e.clone());
+            return e.iter().cloned().map(Elem::Shader).collect();
         }
         let m = key.size + key.offset.abs();
-        let area = logical(Rect::new(key.rect.x - m, key.rect.y - m, key.rect.w + 2 * m, key.rect.h + 2 * m));
+        let area = Rect::new(key.rect.x - m, key.rect.y - m, key.rect.w + 2 * m, key.rect.h + 2 * m);
         let uniforms = vec![
             Uniform::new("u_margin", m as f32),
             Uniform::new("u_reach", key.size as f32),
@@ -364,15 +412,9 @@ impl Deco {
             Uniform::new("u_color", rgb(key.color, key.opacity)),
             Uniform::new("u_alpha", key.alpha),
         ];
-        match &mut self.shadow {
-            Some((e, k)) => {
-                e.resize(area, None);
-                e.update_uniforms(uniforms);
-                *k = key;
-            }
-            None => self.shadow = Some((PixelShaderElement::new(shaders.shadow.clone(), area, None, 1.0, uniforms, Kind::Unspecified), key)),
-        }
-        Elem::Shader(self.shadow.as_ref().unwrap().0.clone())
+        let (elems, k) = self.shadow.get_or_insert_with(|| (Vec::new(), key));
+        *k = key;
+        pieces(elems, &shaders.shadow, area, inside(key.rect, key.radius), uniforms)
     }
 }
 
@@ -396,31 +438,31 @@ impl Edges {
         let Some(shaders) = state.shaders.as_ref().filter(|_| self.border) else { return Vec::new() };
         let small = |v: i32| if v > 0 { ((v as f64 * self.zoom).round() as i32).max(1) } else { 0 };
         let (width, radius) = (small(state.config.layout.border), small(self.radius));
-        let mut out = vec![deco.border(shaders, BorderKey { rect, color: self.color, color2: self.color2, angle: state.config.border_angle, width, radius, alpha: self.alpha })];
+        let mut out = deco.border(shaders, BorderKey { rect, color: self.color, color2: self.color2, angle: state.config.border_angle, width, radius, alpha: self.alpha });
         if let Some(ink) = self.ink.filter(|_| state.config.retro_outline) {
             let line = small(crate::ui::Ink::LINE);
             let around = Rect::new(rect.x - width, rect.y - width, rect.w + 2 * width, rect.h + 2 * width);
-            out.push(deco.outline(shaders, BorderKey { rect: around, color: ink.line, color2: ink.line, angle: 0, width: line, radius: radius + line, alpha: self.alpha }));
+            out.extend(deco.outline(shaders, BorderKey { rect: around, color: ink.line, color2: ink.line, angle: 0, width: line, radius: radius + line, alpha: self.alpha }));
         }
         out
     }
 
-    fn shadow(&self, state: &State, deco: &mut Deco, rect: Rect) -> Option<Elem> {
+    fn shadow(&self, state: &State, deco: &mut Deco, rect: Rect) -> Vec<Elem> {
         let c = &state.config;
         if let Some(ink) = self.ink {
-            let program = state.shaders.as_ref().and_then(|s| s.hard.as_ref()).filter(|_| self.shadow && c.shadows)?;
+            let Some(program) = state.shaders.as_ref().and_then(|s| s.hard.as_ref()).filter(|_| self.shadow && c.shadows) else { return Vec::new() };
             let small = |v: i32| if v > 0 { ((v as f64 * self.zoom).round() as i32).max(1) } else { 0 };
             let (b, line) = if self.border { (small(c.layout.border), if c.retro_outline { small(crate::ui::Ink::LINE) } else { 0 }) } else { (0, 0) };
             let e = b + line;
             let rect = Rect::new(rect.x - e, rect.y - e, rect.w + 2 * e, rect.h + 2 * e);
             let radius = if self.border { small(self.radius) + line } else { 0 };
-            return Some(deco.hard_shadow(program, HardKey { rect, radius, lift: small(crate::ui::Ink::LIFT), color: ink.shade, alpha: self.alpha }));
+            return deco.hard_shadow(program, HardKey { rect, radius, lift: small(crate::ui::Ink::LIFT), color: ink.shade, alpha: self.alpha });
         }
-        let shaders = state.shaders.as_ref().filter(|_| self.shadow && c.shadows && c.shadow_opacity > 0.0)?;
+        let Some(shaders) = state.shaders.as_ref().filter(|_| self.shadow && c.shadows && c.shadow_opacity > 0.0) else { return Vec::new() };
         let small = |v: i32| if v != 0 { (v as f64 * self.zoom).round() as i32 } else { 0 };
         let b = if self.border { small(c.layout.border).max(1) } else { 0 };
         let rect = Rect::new(rect.x - b, rect.y - b, rect.w + 2 * b, rect.h + 2 * b);
-        Some(deco.shadow(shaders, ShadowKey { rect, radius: small(self.radius), size: small(c.shadow_size).max(1), offset: small(c.shadow_offset), opacity: c.shadow_opacity, color: c.shadow_color, alpha: self.alpha }))
+        deco.shadow(shaders, ShadowKey { rect, radius: small(self.radius), size: small(c.shadow_size).max(1), offset: small(c.shadow_offset), opacity: c.shadow_opacity, color: c.shadow_color, alpha: self.alpha })
     }
 }
 
@@ -688,7 +730,7 @@ fn spot_elements(state: &mut State, output: &str, scale: Scale<f64>, out: &mut V
         let look = state.ui.look(&state.config);
         let w = 2;
         let inner = Rect::new(r.x + w, r.y + w, (r.w - 2 * w).max(1), (r.h - 2 * w).max(1));
-        out.push(d.mark.border(shaders, BorderKey { rect: inner, color: look.active, color2: look.active, angle: 0, width: w, radius: look.radius.min(r.w / 2).min(r.h / 2), alpha: 1.0 }));
+        out.extend(d.mark.border(shaders, BorderKey { rect: inner, color: look.active, color2: look.active, angle: 0, width: w, radius: look.radius.min(r.w / 2).min(r.h / 2), alpha: 1.0 }));
         let a = 0.25;
         let rgba = [look.active[0] as f32 / 255.0 * a, look.active[1] as f32 / 255.0 * a, look.active[2] as f32 / 255.0 * a, a];
         let geo: Rectangle<i32, Physical> = Rectangle::<i32, Logical>::new((r.x, r.y).into(), (r.w, r.h).into()).to_physical_precise_round(scale);
@@ -836,5 +878,35 @@ pub fn frame_done(state: &State, output: &Output) {
     }
     if let CursorImageStatus::Surface(s) = &state.cursor_status {
         send_frames_surface_tree(s, output, time, Some(Duration::ZERO), to);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area(rects: &[Rect]) -> i32 {
+        rects.iter().map(|r| r.w * r.h).sum()
+    }
+
+    #[test]
+    fn around_a_hole_covers_the_rest_once() {
+        let outer = Rect::new(-3, -3, 106, 86);
+        let hole = inside(Rect::new(0, 0, 100, 80), 9);
+        let pieces = around(outer, hole);
+        assert_eq!(pieces.len(), 4);
+        assert_eq!(area(&pieces), outer.w * outer.h - hole.w * hole.h);
+        for (i, a) in pieces.iter().enumerate() {
+            assert!(!a.intersects(&hole));
+            for b in &pieces[i + 1..] {
+                assert!(!a.intersects(b));
+            }
+        }
+    }
+
+    #[test]
+    fn a_window_too_small_for_a_hole_is_drawn_whole() {
+        let outer = Rect::new(0, 0, 20, 20);
+        assert_eq!(around(outer, inside(Rect::new(2, 2, 16, 16), 12)), vec![outer]);
     }
 }
