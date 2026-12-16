@@ -1609,7 +1609,7 @@ impl App {
         ui.add(egui::Label::new(RichText::new("Every Rivet can use it. You can choose which ones once it's added.").small().color(weak)).wrap());
         ui.add_space(8.0);
         if self.integrations.path.is_some() && Provider::Google.builtin().is_none() && !rivet_accounts::clients::has(Provider::Google) {
-            ui.add(egui::Label::new(RichText::new("Set up your own Google app on the Online Accounts page in Rivet Manager or Rivet Shell's Settings first.").color(theme::status(ui.ctx()).warning)).wrap());
+            ui.add(egui::Label::new(RichText::new("Set up your own Google app on the Online Accounts page in Rivet Manager or Rivet Shell first.").color(theme::status(ui.ctx()).warning)).wrap());
             if ui.link("How to Make a Google App").clicked() {
                 let _ = rivet_xdg::launch::open_url(&rivet_accounts::own_app_docs(Provider::Google));
             }
