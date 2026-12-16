@@ -98,6 +98,9 @@ enum Job {
     Added(Result<Vec<PathBuf>, String>),
 }
 
+/// Adding an account, run off the window's thread with a flag that stops it.
+type AddWork = Box<dyn FnOnce(&AtomicBool) -> Result<Vec<std::path::PathBuf>, String> + Send>;
+
 /// The Accounts window: the accounts here, and the setup every Rivet app shares for adding one.
 struct AccountDraft {
     setup: rivet_accounts::ui::Setup,
@@ -677,7 +680,7 @@ impl ContactsApp {
         let root = self.store.root.clone();
         let stop = Arc::new(AtomicBool::new(false));
         a.setup.problem = None;
-        let work: Box<dyn FnOnce(&AtomicBool) -> Result<Vec<std::path::PathBuf>, String> + Send> = match picked {
+        let work: AddWork = match picked {
             Picked::Existing(e) => {
                 a.setup.waiting = matches!(e.kind, rivet_accounts::store::Kind::SignIn(ref s) if !s.covers(Service::Contacts));
                 Box::new(move |stop| rivet_card::sync::add_existing(&root, &e, stop))
