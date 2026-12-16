@@ -48,6 +48,9 @@ impl CompositorHandler for State {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        if self.software {
+            crate::shm_damage::narrow(surface);
+        }
         on_commit_buffer_handler::<Self>(surface);
         self.queue_redraw();
         if is_sync_subsurface(surface) {
