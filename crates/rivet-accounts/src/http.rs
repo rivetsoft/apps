@@ -43,7 +43,7 @@ pub struct Login {
 }
 
 /// A string for curl's config: quoted, with what needs it escaped.
-fn quoted(s: &str) -> String {
+pub(crate) fn quoted(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {

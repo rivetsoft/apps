@@ -48,12 +48,9 @@ pub fn id_for(p: Provider, user: &str) -> String {
     format!("{}:{}", p.key(), user.trim().to_lowercase())
 }
 
-/// Where the list is: `RIVET_ACCOUNTS_DIR` when set (tests), else the config folder.
+/// Where the list is.
 fn path() -> PathBuf {
-    match std::env::var_os("RIVET_ACCOUNTS_DIR") {
-        Some(d) => PathBuf::from(d).join("sign-ins"),
-        None => rivet_xdg::places::config_home().join("rivet-accounts/sign-ins"),
-    }
+    crate::dir().join("sign-ins")
 }
 
 /// The sign-ins in a file's text.
@@ -94,12 +91,9 @@ pub fn list() -> Vec<SignIn> {
 }
 
 fn save(list: &[SignIn]) -> Result<(), String> {
-    let p = path();
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    let tmp = p.with_extension("new");
-    std::fs::write(&tmp, text(list)).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| format!("Couldn't save the sign-in: {e}"))
+    crate::write_atomic(&path(), &text(list)).map_err(|e| format!("Couldn't save the sign-in: {e}"))?;
+    crate::store::touch();
+    Ok(())
 }
 
 /// The sign-in for an account, if any app has one.
@@ -119,18 +113,26 @@ fn secret_attrs(id: &str) -> [(&str, &str); 3] {
 /// What a new sign-in makes of the one already kept for the account: the scopes add up when it
 /// signed in as the same app (a grant only grows), and start again for another client.
 pub fn merged(old: Option<&SignIn>, p: Provider, user: &str, client: &str, service: Service) -> SignIn {
+    merged_for(old, p, user, client, &[service], Some(service))
+}
+
+/// As [`merged`], for a sign-in that asked for every service in `services` at once (the Accounts
+/// page's), used by `app` when an app made it.
+pub fn merged_for(old: Option<&SignIn>, p: Provider, user: &str, client: &str, services: &[Service], app: Option<Service>) -> SignIn {
     let mut s = SignIn { id: id_for(p, user), provider: Some(p), user: user.trim().to_string(), client: client.to_string(), scopes: Vec::new(), apps: Vec::new() };
     if let Some(o) = old.filter(|o| o.client == client) {
         s.scopes = o.scopes.clone();
         s.apps = o.apps.clone();
     }
-    for sc in service.scope(p).split_whitespace() {
+    for sc in services.iter().flat_map(|sv| sv.scope(p).split_whitespace()) {
         if !s.scopes.iter().any(|g| g == sc) {
             s.scopes.push(sc.to_string());
         }
     }
-    if !s.apps.contains(&service) {
-        s.apps.push(service);
+    if let Some(a) = app
+        && !s.apps.contains(&a)
+    {
+        s.apps.push(a);
     }
     s
 }
@@ -138,15 +140,28 @@ pub fn merged(old: Option<&SignIn>, p: Provider, user: &str, client: &str, servi
 /// Keep a sign-in `service`'s app just made: its refresh token in the keyring, replacing an older
 /// one for the account (the newer grant holds everything the older did).
 pub fn keep(p: Provider, user: &str, client: &Client, own: bool, service: Service, tokens: &Tokens) -> Result<SignIn, String> {
+    keep_for(p, user, client, own, &[service], Some(service), tokens)
+}
+
+/// Keep a sign-in that asked for every service in `services`, used by `app` when an app made it
+/// (none when the Accounts page did). A sign-in with the person's own app keeps that app as theirs
+/// for the provider too, so the next sign-in, in any Rivet app, uses it.
+pub fn keep_for(p: Provider, user: &str, client: &Client, own: bool, services: &[Service], app: Option<Service>, tokens: &Tokens) -> Result<SignIn, String> {
     let mut all = list();
     let id = id_for(p, user);
     let pos = all.iter().position(|s| s.id == id);
-    let s = merged(pos.map(|i| &all[i]), p, user, if own { &client.id } else { "" }, service);
+    let s = merged_for(pos.map(|i| &all[i]), p, user, if own { &client.id } else { "" }, services, app);
+    if own && crate::clients::get(p).is_none_or(|c| c.id != client.id) {
+        crate::clients::set(p, client)?;
+    }
+    crate::store::unremove(&id);
     rivet_xdg::keyring::store(&format!("Rivet sign-in for {}", s.user), &token_attrs(&id), &tokens.refresh)?;
     if own && !client.secret.is_empty() {
         rivet_xdg::keyring::store(&format!("Rivet client secret for {}", s.user), &secret_attrs(&id), &client.secret)?;
     }
-    oauth::remember(&cache_key(&id, service), tokens);
+    for sv in services {
+        oauth::remember(&cache_key(&id, *sv), tokens);
+    }
     match pos {
         Some(i) => all[i] = s.clone(),
         None => all.push(s.clone()),
@@ -160,11 +175,11 @@ fn cache_key(id: &str, service: Service) -> String {
 }
 
 /// The app a sign-in signs in as: the person's own, or Rivet's.
-fn client_of(s: &SignIn, p: Provider) -> Result<Client, String> {
+pub fn client_of(s: &SignIn, p: Provider) -> Result<Client, String> {
     if s.client.is_empty() {
         return p.builtin().ok_or_else(|| format!("This build has no {} client ID: remove the account and add it again with your own.", p.name()));
     }
-    Ok(Client { id: s.client.clone(), secret: rivet_xdg::keyring::lookup(&secret_attrs(&s.id)).unwrap_or_default() })
+    Ok(crate::clients::resolve(p, &s.client, rivet_xdg::keyring::lookup(&secret_attrs(&s.id))))
 }
 
 /// The refresh token kept for a sign-in, for handing it to a server the person opted in to.
@@ -214,6 +229,37 @@ pub fn grow(s: &SignIn, service: Service, cancel: &std::sync::atomic::AtomicBool
         return Err(format!("That was {}, not {}. Sign in as {} to add it.", tokens.email, s.user, s.user));
     }
     keep(p, &s.user, &client, !s.client.is_empty(), service, &tokens)
+}
+
+/// Sign in to an account again in the browser, as the same app and asking for everything it was
+/// granted, after the provider signed it out. Every app using it carries on.
+pub fn reconnect(s: &SignIn, cancel: &std::sync::atomic::AtomicBool) -> Result<SignIn, String> {
+    let p = s.provider.ok_or("This sign-in has no provider.")?;
+    let client = client_of(s, p)?;
+    let service = s.apps.first().copied().unwrap_or(Service::Calendar);
+    for sv in crate::store::SERVICES {
+        forget(s, sv);
+    }
+    let tokens = oauth::sign_in_adding(p, &client, service, &s.scopes, cancel)?;
+    if !tokens.email.is_empty() && !tokens.email.eq_ignore_ascii_case(&s.user) {
+        return Err(format!("That was {}, not {}. Sign in as {} to reconnect it.", tokens.email, s.user, s.user));
+    }
+    let granted: Vec<Service> = crate::store::SERVICES.into_iter().filter(|sv| s.covers(*sv)).collect();
+    keep_for(p, &s.user, &client, !s.client.is_empty(), &granted, None, &tokens)
+}
+
+/// Remove a sign-in for every app, with its secrets.
+pub(crate) fn remove(id: &str) -> Result<(), String> {
+    let mut all = list();
+    if let Some(s) = all.iter().find(|s| s.id == id) {
+        for sv in crate::store::SERVICES {
+            forget(s, sv);
+        }
+    }
+    rivet_xdg::keyring::clear(&token_attrs(id));
+    rivet_xdg::keyring::clear(&secret_attrs(id));
+    all.retain(|s| s.id != id);
+    save(&all)
 }
 
 /// Forget a sign-in's access token for `service` (the server turned it down).
