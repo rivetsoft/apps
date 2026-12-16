@@ -205,8 +205,10 @@ fn said(kit: &Kit, v: &View, at: Pos2, room: f32) {
     let col = if kit.dark { Color32::WHITE } else { kit.text };
     if let Some((m, bad)) = v.message {
         let c = if bad { kit.bad } else { col };
-        on_wall_or_card(kit, Pos2::new(at.x, y), &fit(&kit.p, m, &ui_font(15.0 * kit.k), room), c);
-        y += 24.0 * kit.k;
+        for line in crate::face::message_lines(m, |t| fit(&kit.p, t, &ui_font(15.0 * kit.k), room)) {
+            on_wall_or_card(kit, Pos2::new(at.x, y), &line, c);
+            y += 24.0 * kit.k;
+        }
     }
     if v.caps_lock {
         on_wall_or_card(kit, Pos2::new(at.x, y), "Caps Lock is on", col);

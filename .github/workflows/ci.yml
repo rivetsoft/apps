@@ -460,6 +460,16 @@ jobs:
           # No FUSE on the runner: unpack the payload and run it.
           APPIMAGE_EXTRACT_AND_RUN=1 "$image" --version | grep -q "$(app_version)"
 
+      # Rivet Greeter as a person installs it: its install.sh as root, the folder --setup makes,
+      # a wallpaper left with sync, the login screen drawn, and --uninstall.
+      - name: Rivet Greeter end to end
+        if: matrix.app == 'greeter'
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          app_select greeter
+          sh utilities/lib/greeter-e2e.sh "$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet portable-bin)"
+
       # Rivet Reader draws PDFs with PDFium, which its AppImage carries beside the program
       # (BUNDLE=pdfium in utilities/lib/apps.sh): it's there, with its licenses, and loads here.
       - name: Rivet Reader carries PDFium

@@ -442,7 +442,7 @@ impl Lock {
                     Err(e) => {
                         self.fails += 1;
                         self.error_at = Some(Instant::now());
-                        let more = if self.fails >= 3 { format!(" ({} tries)", self.fails) } else { String::new() };
+                        let more = if self.fails >= 3 && e == "Wrong password" { format!(" ({} tries)", self.fails) } else { String::new() };
                         self.message = Some((format!("{e}{more}"), true));
                     }
                 }

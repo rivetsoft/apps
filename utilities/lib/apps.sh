@@ -77,7 +77,7 @@ app_select() {
         cinema | rivet-cinema)
             APP_ID=cinema TITLE="Rivet Cinema" HOLD=1 EDGE_WHILE_HELD=1 ;;
         greeter | rivet-greeter)
-            APP_ID=greeter TITLE="Rivet Greeter" SYSTEM=1 ;;
+            APP_ID=greeter TITLE="Rivet Greeter" STABLE=1 SYSTEM=1 ;;
         mail | rivet-mail)
             APP_ID=mail TITLE="Rivet Mail" HOLD=1 ;;
         contacts | rivet-contacts)

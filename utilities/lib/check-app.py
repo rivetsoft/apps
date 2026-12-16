@@ -68,9 +68,15 @@ REPORT_ONLY = {
     # The compositor: it runs the session, so it has no window, menu or launcher entry of an
     # app's, and its allocator and crash reports are its own.
     "softcore",
-    # The login screen: one full-screen face greetd runs before anyone signs in, so no menu;
-    # its allocator and crash reports wait for its first release.
+    # The login screen: one full-screen face greetd runs before anyone signs in (see RULES_EXEMPT).
     "greeter",
+}
+
+# Rules that don't apply to an app, each with the reason.
+RULES_EXEMPT = {
+    # The login screen has no menu, and greetd's account, which runs it, has nobody to show a
+    # crash report to.
+    "greeter": {"no-menu", "crash"},
 }
 
 # Apps whose menu entry is another window of theirs: Rivet Shell's is its Settings window (the
@@ -391,6 +397,7 @@ def check(dirname):
         check_copy(app, srcs)
     check_structure(app, srcs)
     check_keys(app)
+    app.findings = [f for f in app.findings if f[2] not in RULES_EXEMPT.get(app.id, set())]
     return app
 
 

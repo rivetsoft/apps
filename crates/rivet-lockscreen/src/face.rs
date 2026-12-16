@@ -240,7 +240,7 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
     }
     let field = Rect::from_min_size(Pos2::new(card.left() + pad, card.top() + pad + top), Vec2::new(w - 2.0 * pad, fh));
     password(ui, kit, v, field, acts);
-    under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k), w - pad);
+    under_field(kit, v, Pos2::new(cx, field.bottom() + 20.0 * k), w - pad, false);
     if let Some(n) = v.note {
         let n = fit(p, n, &ink::mono(17.0 * k), w - 2.0 * pad);
         let nw = ink::measure(p, &n, ink::mono(17.0 * k)).x;
@@ -285,7 +285,7 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
         power(ui, kit, v, Pos2::new(slab.right() - pad, bottom), acts, false);
         bottom -= 48.0 * k + 34.0 * k;
     }
-    under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k), slab.width() - 2.0 * pad);
+    under_field(kit, v, Pos2::new(slab.center().x, bottom - 6.0 * k), slab.width() - 2.0 * pad, false);
     bottom -= 26.0 * k;
     let field = Rect::from_min_max(Pos2::new(left, bottom - fh), Pos2::new(slab.right() - pad, bottom));
     password(ui, kit, v, field, acts);
@@ -353,7 +353,7 @@ fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
     if v.power {
         power(ui, kit, v, Pos2::new(bar.right() - pad, bar.bottom() - pad - (av - 48.0 * k) / 2.0), acts, false);
     }
-    under_field(kit, v, Pos2::new(field.center().x, bar.top() - 28.0 * k), bw);
+    under_field(kit, v, Pos2::new(field.center().x, bar.top() - 28.0 * k), bw, true);
     if let Some(n) = v.note {
         let n = fit(p, n, &ink::mono(18.0 * k), bw * 0.4);
         let tw = ink::measure(p, &n, ink::mono(18.0 * k)).x;
@@ -465,17 +465,34 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     w + inset
 }
 
-/// Under the field: what the check said, and Caps Lock, as tags, no wider than `room`.
-fn under_field(kit: &Kit, v: &View, at: Pos2, room: f32) {
+/// A message as the lines it's shown in: one, or, when it doesn't fit, two at its first sentence's
+/// end ("The account is locked due to 3 failed logins." "(10 minutes left to unlock)").
+/// `fit` shortens a line to the room with "…".
+pub(crate) fn message_lines(m: &str, fit: impl Fn(&str) -> String) -> Vec<String> {
+    let whole = fit(m);
+    match m.split_once(". ") {
+        Some((first, rest)) if whole != m => vec![fit(&format!("{first}.")), fit(rest)],
+        _ => vec![whole],
+    }
+}
+
+/// Under the field: what the check said, and Caps Lock, as tags, no wider than `room`. `up`:
+/// a message of two lines starts a line higher, for a face with something right under `at`.
+fn under_field(kit: &Kit, v: &View, at: Pos2, room: f32, up: bool) {
     let mut y = at.y;
     if let Some((m, bad)) = v.message {
-        let m = &fit(&kit.p, m, &ink::mono(15.0 * kit.k), room - 26.0 * kit.k);
-        if bad {
-            kit.tag(Pos2::new(at.x, y), m, kit.bad, -1.0, 15.0);
-        } else {
-            kit.p.text(Pos2::new(at.x, y), egui::Align2::CENTER_CENTER, m, ink::mono(15.0 * kit.k), if kit.dark { Color32::WHITE } else { kit.text });
+        let lines = message_lines(m, |t| fit(&kit.p, t, &ink::mono(15.0 * kit.k), room - 26.0 * kit.k));
+        if up {
+            y -= (lines.len() - 1) as f32 * 34.0 * kit.k;
         }
-        y += 34.0 * kit.k;
+        for m in lines {
+            if bad {
+                kit.tag(Pos2::new(at.x, y), &m, kit.bad, -1.0, 15.0);
+            } else {
+                kit.p.text(Pos2::new(at.x, y), egui::Align2::CENTER_CENTER, &m, ink::mono(15.0 * kit.k), if kit.dark { Color32::WHITE } else { kit.text });
+            }
+            y += 34.0 * kit.k;
+        }
     }
     if v.caps_lock {
         kit.tag(Pos2::new(at.x, y), "Caps Lock is on", v.third, 1.0, 15.0);
@@ -661,6 +678,16 @@ mod tests {
     fn takes_the_clocks_hours() {
         assert_eq!(time_part("%a %b %-d  %H:%M"), "%H:%M");
         assert_eq!(time_part("%-I:%M %p"), "%-I:%M");
+    }
+
+    #[test]
+    fn a_long_message_takes_two_lines() {
+        let fit = |n: usize| move |t: &str| if t.chars().count() <= n { t.to_string() } else { format!("{}…", t.chars().take(n - 1).collect::<String>()) };
+        assert_eq!(message_lines("Wrong password", fit(40)), ["Wrong password"]);
+        let locked = "The account is locked due to 3 failed logins. (10 minutes left to unlock)";
+        assert_eq!(message_lines(locked, fit(80)), [locked]);
+        assert_eq!(message_lines(locked, fit(50)), ["The account is locked due to 3 failed logins.", "(10 minutes left to unlock)"]);
+        assert_eq!(message_lines("Couldn't reach the login service, so try once more", fit(20)), ["Couldn't reach the …"]);
     }
 
     #[test]

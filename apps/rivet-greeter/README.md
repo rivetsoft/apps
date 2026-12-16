@@ -4,10 +4,10 @@
 **Look good before you log in.** The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.
 <!-- /copy:lead -->
 
-**Alpha.** Not there yet: a keyboard layout switch, sign-ins that ask for a second code after
-the password, accounts that aren't on this computer's own list, such as network logins, and
-installing it from Rivet Manager or rivetctl. For now it's `./install.sh` and one line in
-greetd's settings.
+**Released.** Rivet Greeter has stable releases. Not there yet: a keyboard layout switch,
+sign-ins that ask for a second code after the password, and accounts that aren't on this
+computer's own list, such as network logins. Rivet Manager and rivetctl don't install it: it's
+`./install.sh` or the Arch package, then one line in greetd's settings.
 
 ![Rivet Greeter: the time, Sam Rivers and the password field over a blurred wallpaper](../../docs/screenshots/rivet-greeter-wide.png)
 

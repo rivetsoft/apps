@@ -33,6 +33,7 @@ Usage:
 ";
 
 fn main() -> ExitCode {
+    rivet_kit::mem::alloc::setup();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     if args.iter().any(|a| a == "--setup") {
