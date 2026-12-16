@@ -1,0 +1,1 @@
+- The lock screen tries an empty password when you press Enter with nothing typed, so an account with no password unlocks without typing anything.

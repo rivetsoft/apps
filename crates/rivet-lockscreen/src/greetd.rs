@@ -71,6 +71,16 @@ pub mod tests {
     /// A greetd that wants `password` (and, with `code`, a one-time code after it), and
     /// answers each message as greetd would. Gives back the kinds of message it was sent.
     pub fn fake_greetd(path: &Path, password: &'static str, code: bool) -> std::thread::JoinHandle<Vec<String>> {
+        fake(path, Some(password), code)
+    }
+
+    /// A greetd for an account that asks for nothing (no password, as PAM's nullok allows):
+    /// it lets them in as soon as the session is created.
+    pub fn fake_greetd_open(path: &Path) -> std::thread::JoinHandle<Vec<String>> {
+        fake(path, None, false)
+    }
+
+    fn fake(path: &Path, password: Option<&'static str>, code: bool) -> std::thread::JoinHandle<Vec<String>> {
         let listener = UnixListener::bind(path).unwrap();
         std::thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();
@@ -86,12 +96,13 @@ pub mod tests {
                 let m: serde_json::Value = serde_json::from_slice(&buf).unwrap();
                 let kind = m["type"].as_str().unwrap().to_string();
                 let reply = match kind.as_str() {
+                    "create_session" if password.is_none() => json!({ "type": "success" }),
                     "create_session" => json!({ "type": "auth_message", "auth_message_type": "info", "auth_message": "Welcome" }),
                     "post_auth_message_response" if asked == 0 => {
                         asked += 1;
                         json!({ "type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:" })
                     }
-                    "post_auth_message_response" if m["response"] != password && asked == 1 => json!({ "type": "error", "error_type": "auth_error", "description": "pam" }),
+                    "post_auth_message_response" if m["response"] != password.unwrap_or_default() && asked == 1 => json!({ "type": "error", "error_type": "auth_error", "description": "pam" }),
                     "post_auth_message_response" if code && asked == 1 => {
                         asked += 1;
                         json!({ "type": "auth_message", "auth_message_type": "secret", "auth_message": "Code:" })
@@ -121,6 +132,35 @@ pub mod tests {
         assert_eq!(sign_in_at(&sock, "sam", "right", &["niri-session".into()]), Ok(()));
         assert_eq!(server.join().unwrap(), ["create_session", "post_auth_message_response", "post_auth_message_response", "start_session"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_password_is_answered_as_empty() {
+        let (sock, dir) = sock("empty");
+        let server = fake_greetd(&sock, "", false);
+        assert_eq!(sign_in_at(&sock, "liveuser", "", &["softcore".into()]), Ok(()));
+        assert_eq!(server.join().unwrap(), ["create_session", "post_auth_message_response", "post_auth_message_response", "start_session"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_password_for_an_account_with_one_is_wrong() {
+        let (sock, dir) = sock("empty-bad");
+        let server = fake_greetd(&sock, "right", false);
+        assert_eq!(sign_in_at(&sock, "sam", "", &["niri-session".into()]), Err("Wrong password".into()));
+        assert_eq!(server.join().unwrap().last().map(String::as_str), Some("cancel_session"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_account_with_no_question_starts_at_once() {
+        for typed in ["", "anything"] {
+            let (sock, dir) = sock("open");
+            let server = fake_greetd_open(&sock);
+            assert_eq!(sign_in_at(&sock, "liveuser", typed, &["softcore".into()]), Ok(()));
+            assert_eq!(server.join().unwrap(), ["create_session", "start_session"]);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]
