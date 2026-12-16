@@ -51,6 +51,17 @@ impl Page {
         Page { entries, own, adding, sample: true, stamp: Some(0), ..Default::default() }
     }
 
+    /// For screenshots, the same in every app that shows the page: a Gmail account signed in with
+    /// the person's own Google app and an iCloud app password; `add` opens Add Account.
+    pub fn sample_named(which: &str) -> Page {
+        use super::setup::sample_entry;
+        use crate::Service;
+        use crate::hosts::{GOOGLE, ICLOUD};
+        let entries = vec![sample_entry("rivet@gmail.com", GOOGLE, vec![Service::Calendar, Service::Mail, Service::Contacts], true), sample_entry("rivet@icloud.com", ICLOUD, vec![Service::Mail, Service::Calendar], false)];
+        let adding = (which == "add").then(|| Setup::new(None).sample(&[Provider::Google], entries.clone()));
+        Page::sample(entries, vec![(Provider::Google, "1234567890-abc.apps.googleusercontent.com".into())], adding)
+    }
+
     fn refresh(&mut self) {
         if self.sample {
             return;

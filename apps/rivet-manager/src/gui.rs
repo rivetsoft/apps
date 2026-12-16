@@ -89,19 +89,21 @@ enum SettingsPage {
     Updates,
     Appearance,
     Apps,
+    Accounts,
     Tools,
     Keyboard,
     About,
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 6] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::Tools, SettingsPage::Keyboard, SettingsPage::About];
+    const ALL: [SettingsPage; 7] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::Accounts, SettingsPage::Tools, SettingsPage::Keyboard, SettingsPage::About];
 
     fn label(self) -> &'static str {
         match self {
             SettingsPage::Updates => "Updates",
             SettingsPage::Appearance => "Appearance",
             SettingsPage::Apps => "Where apps go",
+            SettingsPage::Accounts => "Accounts",
             SettingsPage::Tools => "AI Tools",
             SettingsPage::Keyboard => "Keyboard",
             SettingsPage::About => "About",
@@ -114,6 +116,7 @@ impl SettingsPage {
             SettingsPage::Updates => "Which versions you get, and when Manager looks for them",
             SettingsPage::Appearance => "How Rivet Manager looks",
             SettingsPage::Apps => "Where the apps you install are kept",
+            SettingsPage::Accounts => "Accounts every Rivet app can use",
             SettingsPage::Tools => "What AI assistants can do with the Rivet apps",
             SettingsPage::Keyboard => "Keys and what they do",
             SettingsPage::About => "",
@@ -125,6 +128,7 @@ impl SettingsPage {
             SettingsPage::Updates => &["software-update-available-symbolic", "view-refresh-symbolic"],
             SettingsPage::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             SettingsPage::Apps => &["folder-symbolic", "inode-directory-symbolic"],
+            SettingsPage::Accounts => rivet_accounts::ui::page::ICONS,
             SettingsPage::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             SettingsPage::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             SettingsPage::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -195,6 +199,7 @@ pub struct ManagerApp {
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
+    accounts: rivet_accounts::ui::page::Page,
     /// The introduction's step, while it shows.
     intro: Option<usize>,
     /// The menus, served to a panel that shows them.
@@ -254,6 +259,8 @@ impl ManagerApp {
             doctor: None,
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
+            // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Accounts page.
+            accounts: if demo { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_MANAGER_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
             intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },
             appmenu: if demo { AppMenu::inert() } else { AppMenu::start() },
@@ -1469,6 +1476,9 @@ impl ManagerApp {
                     ui.add_space(4.0);
                     hint(ui, "Apps installed some other way, such as a package or Flatpak, are left to that.");
                 }),
+                SettingsPage::Accounts => {
+                    self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)));
+                }
                 SettingsPage::Tools => {
                     prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::tools(), &mut self.s.ai);
                 }
