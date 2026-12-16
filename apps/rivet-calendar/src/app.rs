@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
-use rivet_cal::oauth::{Client, Provider};
+use rivet_cal::oauth::Provider;
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
 use rivet_look::a11y::Access;
 use rivet_look::chooser::{Ask, Chooser, Filter};
@@ -27,6 +27,7 @@ use rivet_menu::{AppMenu, Menus, Placement};
 use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
 
+mod accounts;
 mod prefs;
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-calendar", retro: include_str!("../data/rivet-calendar.svg"), modern: include_str!("../data/rivet-calendar-modern.svg") };
@@ -217,34 +218,15 @@ struct CalEdit {
     feed: Option<String>,
 }
 
-/// An account being added: a CalDAV server and a password, or Google or Microsoft, signed in to
-/// in the browser.
-#[derive(Default)]
+/// Adding the Burrow Bubble account.
 struct AccountEdit {
-    provider: Option<Provider>,
-    url: String,
-    user: String,
-    pass: String,
-    name: String,
-    /// Signing in as one's own registered app instead of Rivet's.
-    own: bool,
-    client_id: String,
-    client_secret: String,
-    /// Burrow Bubble, signed in to as this computer.
-    cloud: bool,
     /// The Burrow Bubble server this computer is paired with.
     paired: String,
 }
 
 impl AccountEdit {
-    fn new(provider: Option<Provider>) -> AccountEdit {
-        // With no client ID of Rivet's in this build, one's own is the only way.
-        let own = provider.is_some_and(|p| p.builtin().is_none());
-        AccountEdit { provider, own, ..Default::default() }
-    }
-
     fn cloud(paired: String) -> AccountEdit {
-        AccountEdit { cloud: true, paired, ..Default::default() }
+        AccountEdit { paired }
     }
 }
 
@@ -406,6 +388,10 @@ pub struct CalendarApp {
     /// A word from the last thing done ("Holidays: 24 events").
     note: Option<String>,
     account_edit: Option<AccountEdit>,
+    /// Adding an account: the setup every Rivet app shares.
+    account_setup: Option<rivet_accounts::ui::Setup>,
+    /// The shared accounts as last looked at (`rivet_accounts::store::stamp`), and when.
+    accounts_seen: (u64, f64),
     /// Waiting for a sign-in in the browser: set to stop waiting.
     signing_in: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Asking before an account is removed: its id and name.
@@ -590,6 +576,8 @@ impl CalendarApp {
             feeds_checked: if checking { f64::INFINITY } else { -1e9 },
             note: None,
             account_edit: None,
+            account_setup: None,
+            accounts_seen: (0, 0.0),
             signing_in: None,
             account_ask: None,
             move_ask: None,
@@ -623,24 +611,14 @@ impl CalendarApp {
         if let Some(path) = open.filter(|o| !is_feed_address(o)) {
             app.ask_import(&path);
         }
-        // Checks: RIVET_CALENDAR_ACCOUNT=1 opens the add-account dialog for a CalDAV server;
-        // =google and =microsoft for those, and =google-own with one's own client ID shown;
+        // Checks: RIVET_CALENDAR_ACCOUNT=1 opens the add-account setup at its list, with an
+        // account Mail added; =google, =google-own, =microsoft-own and =icloud open it at that
+        // provider (with one's own app's fields filled in for -own); =other at Other Server;
         // =burrow-bubble as on a computer paired with a server.
         if checking && std::env::var_os("RIVET_CALENDAR_ACCOUNT").is_some_and(|w| w == "burrow-bubble") {
             app.account_edit = Some(AccountEdit::cloud("https://cloud.example.org".into()));
         } else if checking && let Some(which) = std::env::var_os("RIVET_CALENDAR_ACCOUNT") {
-            let which = which.to_string_lossy();
-            let provider = Provider::from_key(which.trim_end_matches("-own"));
-            let mut ae = AccountEdit::new(provider);
-            if provider.is_none() {
-                (ae.url, ae.user, ae.pass) = ("nextcloud.example.org".into(), "sam".into(), "secret".into());
-            }
-            if which.ends_with("-own") {
-                ae.own = true;
-                ae.client_id = "1234567890-abc.apps.googleusercontent.com".into();
-                ae.client_secret = "secret".into();
-            }
-            app.account_edit = Some(ae);
+            app.account_setup = Some(accounts::sample_setup(&which.to_string_lossy()));
         }
         // Checks: RIVET_CALENDAR_PROBLEM=1 shows the bar a problem is told in.
         if checking && std::env::var_os("RIVET_CALENDAR_PROBLEM").is_some() {
@@ -775,6 +753,19 @@ impl CalendarApp {
             });
             self.job = Some((String::new(), rx));
         }
+        // Accounts added, changed or removed in another app or on the Accounts page: looked at
+        // every 2 seconds; one removed there is removed here too.
+        if self.shot.is_none() && self.job.is_none() && now - self.accounts_seen.1 > 2.0 {
+            let stamp = rivet_accounts::store::stamp();
+            if stamp != self.accounts_seen.0 {
+                let gone = rivet_cal::caldav::let_go_of_removed(&self.root);
+                if !gone.is_empty() {
+                    self.note = Some(format!("Removed {}", gone.join(", ")));
+                    self.store.reload();
+                }
+            }
+            self.accounts_seen = (stamp, now);
+        }
         // Calendars on servers: every 5 minutes, and a few seconds after a change here.
         let has_accounts = self.store.calendars.iter().any(|c| c.account.is_some());
         let soon = self.sync_soon.is_some_and(|t| now >= t);
@@ -818,6 +809,7 @@ impl CalendarApp {
                     }
                     if added {
                         self.account_edit = None;
+                        self.account_setup = None;
                         // Its calendars are brought down now, in the background.
                         self.sync_soon = Some(0.0);
                     }
@@ -838,6 +830,8 @@ impl CalendarApp {
                             let fix = (!e.contains("client ID")).then_some(Fix::SignIn);
                             self.notices.push(Notice { account: id, who, working: false, text: "Calendar couldn't sign in. Try again.".into(), detail: e, fix });
                         }
+                    } else if let Some(st) = self.account_setup.as_mut() {
+                        st.problem = Some(e).filter(|e| e != "Signing in was stopped.");
                     } else {
                         self.fail(e);
                     }
@@ -1216,7 +1210,7 @@ impl CalendarApp {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
+        if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_setup.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
             // A question over the editor takes Esc itself, and keeps the editor.
             if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(Key::Escape)) && !self.editor.as_ref().is_some_and(|e| e.confirm) {
                 self.editor = None;
@@ -1224,6 +1218,7 @@ impl CalendarApp {
                 self.trash_ask = None;
                 self.import = None;
                 self.account_edit = None;
+                self.account_setup = None;
                 self.account_ask = None;
                 self.move_ask = None;
                 if let Some(flag) = self.signing_in.take() {
@@ -1441,6 +1436,7 @@ impl eframe::App for CalendarApp {
         self.trash_window(&ctx);
         self.import_window(&ctx);
         self.account_window(&ctx);
+        self.setup_window(&ctx);
         self.account_remove_window(&ctx);
         self.move_window(&ctx);
         self.server_address_window(&ctx);
@@ -2595,143 +2591,37 @@ impl CalendarApp {
         }
     }
 
-    /// Adding an account.
+    /// Adding the Burrow Bubble account this computer is paired with. Other accounts are added
+    /// with the shared setup (`accounts.rs`).
     fn account_window(&mut self, ctx: &egui::Context) {
         let busy = self.job.is_some();
-        let waiting = self.signing_in.is_some();
         let Some(ae) = self.account_edit.as_mut() else { return };
-        let title = match ae.provider {
-            _ if ae.cloud => "Add a Burrow Bubble Account".into(),
-            Some(p) => format!("Add a {} Account", p.name()),
-            None => "Add a CalDAV Account".into(),
-        };
-        let chrome = windows::Chrome { title, icon: None, close: None, flush: false };
-        // As tall as its fields: a server's four, a name alone, or a name and a client.
-        let tall = match ae.provider {
-            _ if ae.cloud => 200.0,
-            None => 300.0,
-            Some(p) if ae.own && p.builtin().is_some() => 290.0,
-            Some(_) if ae.own => 260.0,
-            Some(_) => 220.0,
-        };
+        let chrome = windows::Chrome { title: "Add a Burrow Bubble Account".into(), icon: None, close: None, flush: false };
+        let tall = 200.0;
         let mut win = WinState::new(45, Vec2::new(440.0, tall));
         let mut act = None;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(400.0, tall), |ui| {
             let v = ui.visuals().clone();
-            let weak = |ui: &mut egui::Ui, text: &str| {
-                ui.label(egui::RichText::new(text).color(v.weak_text_color()).size(12.5));
-            };
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-            let ready = match ae.provider {
-                _ if ae.cloud => {
-                    ui.add(egui::Label::new(format!("Rivet Calendar syncs the calendars on {} both ways.", ae.paired)).wrap());
-                    weak(ui, "Phones and other calendar apps use an app password, made on the server's page.");
-                    true
-                }
-                None => {
-                    egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                        ui.label("Server");
-                        ui.add(egui::TextEdit::singleline(&mut ae.url).hint_text("nextcloud.example.org").desired_width(260.0)).accessible_name("Server");
-                        ui.end_row();
-                        ui.label("User name");
-                        ui.add(egui::TextEdit::singleline(&mut ae.user).desired_width(260.0)).accessible_name("User name");
-                        ui.end_row();
-                        ui.label("Password");
-                        ui.add(egui::TextEdit::singleline(&mut ae.pass).password(true).desired_width(260.0)).accessible_name("Password");
-                        ui.end_row();
-                        ui.label("Name");
-                        ui.add(egui::TextEdit::singleline(&mut ae.name).hint_text("Optional").desired_width(260.0)).accessible_name("Name");
-                        ui.end_row();
-                    });
-                    weak(ui, "For iCloud and Fastmail, use an app password made on their website. The password is kept in your keyring.");
-                    !ae.url.trim().is_empty() && !ae.user.trim().is_empty() && !ae.pass.is_empty()
-                }
-                Some(p) => {
-                    let builtin = p.builtin().is_some();
-                    ui.add_enabled_ui(!waiting, |ui| {
-                        egui::Grid::new("account-fields").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                            ui.label("Name");
-                            ui.add(egui::TextEdit::singleline(&mut ae.name).hint_text("Your address, if left empty").desired_width(270.0)).accessible_name("Name");
-                            ui.end_row();
-                            if builtin {
-                                ui.label("");
-                                ui.checkbox(&mut ae.own, "Sign in with my own client ID");
-                                ui.end_row();
-                            }
-                            if ae.own {
-                                ui.label("Client ID");
-                                ui.add(egui::TextEdit::singleline(&mut ae.client_id).desired_width(270.0)).accessible_name("Client ID");
-                                ui.end_row();
-                                if p.wants_secret() {
-                                    ui.label("Client secret");
-                                    ui.add(egui::TextEdit::singleline(&mut ae.client_secret).password(true).desired_width(270.0)).accessible_name("Client secret");
-                                    ui.end_row();
-                                }
-                            }
-                        });
-                    });
-                    if waiting {
-                        weak(ui, "Finish signing in in your browser. Rivet Calendar is waiting for it.");
-                    } else if !builtin {
-                        weak(ui, &format!("This copy of Rivet Calendar has no {} client ID of its own, so it signs in with one you registered.", p.name()));
-                    } else {
-                        weak(ui, &format!("Your browser opens to sign in to {}. Rivet Calendar then syncs your calendars with it.", p.name()));
-                    }
-                    !ae.own || (!ae.client_id.trim().is_empty() && (!p.wants_secret() || !ae.client_secret.trim().is_empty()))
-                }
-            };
+            ui.add(egui::Label::new(format!("Rivet Calendar syncs the calendars on {} both ways.", ae.paired)).wrap());
+            ui.label(egui::RichText::new("Phones and other calendar apps use an app password, made on the server's page.").color(v.weak_text_color()).size(12.5));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = match (ae.provider, busy) {
-                    _ if ae.cloud && busy => "Adding…",
-                    _ if ae.cloud => "Add Account",
-                    (None, true) => "Adding…",
-                    (None, false) => "Add Account",
-                    (Some(_), true) => "Signing In…",
-                    (Some(_), false) => "Sign In",
-                };
-                if ui.add_enabled_ui(!busy && ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
+                if ui.add_enabled_ui(!busy, |ui| widgets::primary_button(ui, if busy { "Adding…" } else { "Add Account" })).inner.clicked() {
                     act = Some(true);
                 }
-                if ui.button(if waiting { "Stop" } else { "Cancel" }).clicked() {
+                if ui.button("Cancel").clicked() {
                     act = Some(false);
                 }
             });
         });
-        if act == Some(false) && waiting {
-            // Stop waiting for the browser; the dialog stays for another try.
-            if let Some(flag) = self.signing_in.take() {
-                flag.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            return;
-        }
         if !shown.open || act == Some(false) {
-            if let Some(flag) = self.signing_in.take() {
-                flag.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
             self.account_edit = None;
             return;
         }
-        if act == Some(true)
-            && let Some(ae) = self.account_edit.as_ref()
-        {
+        if act == Some(true) {
             let root = self.root.clone();
-            let name = ae.name.clone();
             let added = |d: Vec<PathBuf>| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" });
-            match ae.provider {
-                _ if ae.cloud => {
-                    self.run(ctx, "Adding Burrow Bubble…", move || rivet_cal::caldav::add_cloud(&root).map(added));
-                }
-                None => {
-                    let (url, user, pass) = (ae.url.clone(), ae.user.clone(), ae.pass.clone());
-                    self.run(ctx, "Adding the account…", move || rivet_cal::caldav::add_account(&root, &url, &user, &pass, &name).map(added));
-                }
-                Some(p) => {
-                    let own = ae.own.then(|| Client { id: ae.client_id.clone(), secret: ae.client_secret.clone() });
-                    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                    self.signing_in = Some(flag.clone());
-                    self.run(ctx, "Waiting for the browser…", move || rivet_cal::caldav::add_signed_in(&root, p, own, &name, &flag).map(added));
-                }
-            }
+            self.run(ctx, "Adding Burrow Bubble…", move || rivet_cal::caldav::add_cloud(&root).map(added));
         }
     }
 

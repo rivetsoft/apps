@@ -108,7 +108,7 @@ fn hint(ui: &mut egui::Ui, text: &str) {
 impl CalendarApp {
     /// Adding the Burrow Bubble account: its window on a paired computer, and Preferences' Rivet
     /// Cloud page, which pairs it first, on one that isn't.
-    fn add_cloud_account(&mut self) {
+    pub(super) fn add_cloud_account(&mut self) {
         match rivet_cal::caldav::paired_cloud() {
             Some(url) => self.account_edit = Some(AccountEdit::cloud(url)),
             None => self.open_prefs(Page::Cloud),
@@ -158,14 +158,14 @@ impl CalendarApp {
             run(self, m, &keys::QUIT, true);
         });
         m.menu("Accounts", |m| {
+            if m.item("Add an Account…", "", true) {
+                self.account_setup = Some(super::accounts::setup());
+            }
             if m.item("Add a Google Account…", "", true) {
-                self.account_edit = Some(AccountEdit::new(Some(Provider::Google)));
+                self.account_setup = Some(super::accounts::setup().at(rivet_accounts::hosts::GOOGLE));
             }
             if m.item("Add a Microsoft Account…", "", true) {
-                self.account_edit = Some(AccountEdit::new(Some(Provider::Microsoft)));
-            }
-            if m.item("Add a CalDAV Account…", "", true) {
-                self.account_edit = Some(AccountEdit::new(None));
+                self.account_setup = Some(super::accounts::setup().at(rivet_accounts::hosts::MICROSOFT));
             }
             if m.item("Add a Burrow Bubble Account…", "", true) {
                 self.add_cloud_account();
@@ -323,20 +323,14 @@ impl CalendarApp {
         });
         prefs::card(ui, "Add an account", |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Google…").role(Role::Button, "Add a Google account").clicked() {
-                    self.account_edit = Some(AccountEdit::new(Some(Provider::Google)));
-                }
-                if ui.button("Microsoft…").role(Role::Button, "Add a Microsoft account").clicked() {
-                    self.account_edit = Some(AccountEdit::new(Some(Provider::Microsoft)));
-                }
-                if ui.button("CalDAV…").role(Role::Button, "Add a CalDAV account").clicked() {
-                    self.account_edit = Some(AccountEdit::new(None));
+                if ui.button("Add Account…").clicked() {
+                    self.account_setup = Some(super::accounts::setup());
                 }
                 if ui.button("Burrow Bubble…").role(Role::Button, "Add a Burrow Bubble account").clicked() {
                     self.add_cloud_account();
                 }
             });
-            hint(ui, "CalDAV is for Nextcloud, Fastmail, iCloud and other calendar servers.");
+            hint(ui, "An account added once, here or in any Rivet app, is there for every Rivet app.");
         });
         if let Some(id) = sign_in {
             self.sign_in_again(ui.ctx(), &id);
