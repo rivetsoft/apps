@@ -477,7 +477,7 @@ impl Lock {
     }
 
     fn submit(&mut self) {
-        if self.busy || self.typed.is_empty() {
+        if self.busy {
             return;
         }
         self.busy = true;

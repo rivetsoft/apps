@@ -1,0 +1,1 @@
+- An account with no password signs in when you press Enter on the empty field, as on the live ISO. Before, you had to type something first.
