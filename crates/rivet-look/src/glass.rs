@@ -427,7 +427,7 @@ pub fn adjustments(ui: &mut egui::Ui, save: bool, sheen: bool) -> bool {
 /// The one line under Style where windows are see-through but nothing behind them is blurred,
 /// or None.
 pub fn fallback_line() -> Option<&'static str> {
-    (see_through() && !blurs()).then_some("Glass stays mostly solid here: blur behind windows needs Softcore, niri, KWin or Hyprland.")
+    (see_through() && !blurs()).then_some("Glass stays mostly solid here: blur behind windows needs Softcore, Hyprland, niri 26.04 or KWin 6.7, or later.")
 }
 
 #[cfg(test)]
