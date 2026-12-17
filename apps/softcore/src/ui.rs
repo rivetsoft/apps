@@ -74,6 +74,8 @@ pub struct Ui {
     /// The desktop's style (Modern or Retro) when last looked, and how strong its Retro is.
     style: Style,
     strength: rivet_look::style::Strength,
+    /// Glass's adjustments when the desktop's style is Glass.
+    pub glass: Option<rivet_look::glass::Glass>,
     /// The list of a chord's next keys, as last painted.
     chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32))>,
     /// The note shown while a screenshot is chosen, as last painted.
@@ -101,7 +103,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -141,9 +143,11 @@ impl Ui {
         let new = LiveLook::new();
         let dark = rivet_look::palette::prefers_dark();
         let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
-        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength {
+        let glass = crate::glass::desktop();
+        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass {
             return false;
         }
+        self.glass = glass;
         self.strength = strength;
         self.live = new;
         self.dark = dark;
@@ -155,6 +159,11 @@ impl Ui {
         self.look = None;
         self.dirty = true;
         true
+    }
+
+    /// Whether the desktop asked for dark when last looked.
+    pub fn dark(&self) -> bool {
+        self.dark
     }
 
     fn raw(size: (i32, i32)) -> egui::RawInput {

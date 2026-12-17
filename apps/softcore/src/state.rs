@@ -885,6 +885,9 @@ impl State {
         let mut c = std::process::Command::new("sh");
         c.arg("-c").arg(command);
         c.env("WAYLAND_DISPLAY", &self.socket).env("SOFTCORE_SOCKET", self.ipc.path()).env("XDG_CURRENT_DESKTOP", "softcore").env("XDG_SESSION_DESKTOP", "softcore").env("XDG_SESSION_TYPE", "wayland");
+        // Under Glass, what shows through is kept to a band of lightness: Rivet's apps may then
+        // make their surfaces clearer (rivet-look's `glass::banded`).
+        c.env("RIVET_GLASS_BAND", "1");
         // In a window of another desktop, its own sockets would send clients' questions there.
         for k in ["NIRI_SOCKET", "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "DISPLAY"] {
             c.env_remove(k);

@@ -605,6 +605,20 @@ changed. A surface named in `blur_layers` is blurred behind all of its rectangle
 only ones that fill theirs: none are named by default, since Rivet Shell's panel and dock
 are see-through around their bars and a blurred band would cover the windows under them.
 
+A window can ask for blur behind part of itself only (ext-background-effect); then it gets
+none anywhere else. A window that doesn't ask is blurred behind all of it. The blur behind a
+window has the window's round corners. Drawing in software, the blur comes from a picture at
+half the size, which costs about a quarter as much and looks almost the same.
+
+Under Rivet's Glass style (`style=glass` in `~/.config/rivet/look`), the blur's strength comes
+from Glass's Blur setting (the `glass=` line there) instead of `blur_strength`, and shell
+surfaces that ask for blur get it even with `blur` off. What shows through is also kept within
+a band of lightness, half bright at most under dark glass and three quarters at least under
+light glass, with its colors made a little richer (more with the Wallpaper tint), so text on glass
+reads over any wallpaper. A high-contrast theme, or Reduce transparency (`reduce=on` in the `glass=` line),
+turns Glass back to solid surfaces and stops limiting the lightness. What Softcore starts
+gets `RIVET_GLASS_BAND=1`, which tells Rivet's apps their glass may be more see-through.
+
 ## Screenshots
 
 Print, or Mod+S (`screenshot`), dims the screen and waits to be told what the picture is of.
@@ -842,8 +856,8 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
   gestures; input methods; machines with more than one GPU. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice. Presentation timing.
-- Blur doesn't follow a surface's round corners or its
-  see-through parts; it fills the rectangle.
+- Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
+  surface asks for.
 - Animations for floating windows, which jump, as a floating window going to full screen does.
 - In a rule, patterns are `*` only (no regular expressions), and there is nothing yet for
   keeping a window out of screen sharing. Titles on the tabs: the strip shows how many there are and
