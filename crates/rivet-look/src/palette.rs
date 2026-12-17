@@ -76,7 +76,7 @@ pub fn luminance(c: Color32) -> f32 {
 
 /// The text for a fill: white, then Retro's ink, then black, the first that reads on it at WCAG
 /// AA (4.5 to 1). Black reads on any fill white doesn't. Burrow Bubble's web app makes the same
-/// choice (`onFill` in look.js, held to this by tests/web/look-vectors.json).
+/// choice (`onFill` in Burrow Bubble's look.js, held to this by tests/web-look-vectors.json).
 pub fn on_fill(fill: Color32) -> Color32 {
     [Color32::WHITE, crate::ink::INK].into_iter().find(|c| crate::theme::contrast(*c, fill) >= 4.5).unwrap_or(Color32::BLACK)
 }

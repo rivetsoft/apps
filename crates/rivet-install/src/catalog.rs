@@ -331,19 +331,6 @@ pub fn known() -> Vec<Entry> {
                 icons!("rivet-recap", "rivet-recap"),
             )
         },
-        Entry {
-            held: true,
-            ..entry(
-                "burrow-bubble",
-                "Burrow Bubble",
-                "burrow-bubble",
-                "burrow-bubble",
-                "burrow-bubble-v",
-                "The Rivet server you host yourself",
-                Kind::Command,
-                icons!("burrow-bubble", "burrow-bubble"),
-            )
-        },
         entry(
             "fetch",
             "Rivet Fetch",
@@ -858,11 +845,6 @@ mod tests {
                     "riveting-v".to_string(),
                     "riveting".to_string(),
                     "riveting".to_string(),
-                ),
-                "burrow-bubble" => (
-                    "burrow-bubble-v".to_string(),
-                    "burrow-bubble".to_string(),
-                    "burrow-bubble".to_string(),
                 ),
                 "softcore" => (
                     "softcore-v".to_string(),

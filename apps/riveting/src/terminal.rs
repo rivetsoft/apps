@@ -505,7 +505,7 @@ mod tests {
         }
     }
 
-    /// Against a scratch Burrow Bubble server with computers (apps/burrow-bubble/tests/terminal-live.py
+    /// Against a scratch Burrow Bubble server with computers (tests/terminal-live.py in rivetsoft/burrow-bubble
     /// starts one and runs this): BURROW_BUBBLE_E2E_URL, a computer's BURROW_BUBBLE_E2E_TOKEN, the
     /// Rivet in RIVET_TERMINAL_LIVE_RIVET, whose computer is on and asleep, a phone's token in
     /// RIVET_TERMINAL_LIVE_PHONE, an agent's in RIVET_TERMINAL_LIVE_AGENT, and in

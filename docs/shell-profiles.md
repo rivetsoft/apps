@@ -16,7 +16,8 @@ Rivet Shell's Settings has an Import / Export page, in the System group:
 
 The code is `apps/rivet-shell/src/profile.rs` (what goes in, applying, Undo) and
 `settings_app/profiles_page.rs` (the page); the server's side is
-`apps/burrow-bubble/src/shell_profiles.rs`.
+`src/shell_profiles.rs` in
+[rivetsoft/burrow-bubble](https://github.com/rivetsoft/burrow-bubble).
 
 ## What a profile holds
 

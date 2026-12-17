@@ -107,6 +107,14 @@ greeter = ['\bgreeter\b']
 burrow-bubble = ['\bburrow', '\bbubble']
 manager = ['warm welcome']
 
+# Burrow Bubble lives in rivetsoft/burrow-bubble; its words stay here, so copy.json keeps every app.
+[copy.elsewhere.burrow-bubble]
+name = "Burrow Bubble"
+repo = "https://github.com/rivetsoft/burrow-bubble"
+headline = "Your own cloud, on your own server."
+line = "A server for the Rivet apps and your Rivets that you run yourself. Your data never reaches our servers, because we don't have any."
+short = "The Rivet server you host yourself"
+
 # The site's home page and this README's first lines.
 [copy.home]
 headline = "Use one app, or use them all."

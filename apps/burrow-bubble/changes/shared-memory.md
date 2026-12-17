@@ -1,1 +1,0 @@
-- Rivets on the server read and keep the shared memory too, and it's in the Rivet memories vault as Shared memory.

@@ -1,1 +1,0 @@
-- Two Rivets' computers made at the same moment, before the computer image is there, no longer fail with "No such file or directory".
