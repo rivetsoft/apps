@@ -1,1 +1,0 @@
-- In the web app, a Rivet's Provider row and its menu name the provider the default comes to on your server, such as "Default (Claude)", instead of only "Default provider".

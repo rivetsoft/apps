@@ -1,1 +1,0 @@
-- Keeps Rivet Shell profiles: save your shell's setup from one computer and pull it down on another from Rivet Shell's Settings. Preferences, Shell profiles lists them with the computer and day each came from, and you can delete them there.

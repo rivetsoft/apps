@@ -201,7 +201,7 @@ pub const KNOWN: &[AppIcon] = known![
     "rivet-bookmarks" / "rivet-bookmarks",
     "rivet-calendar" / "rivet-calendar",
     "rivet-cinema" / "rivet-cinema",
-    "burrow-bubble" / "burrow-bubble",
+    "../crates/burrow-bubble-client" / "burrow-bubble",
     "rivet-color" / "rivet-color",
     "rivet-contacts" / "rivet-contacts",
     "rivet-edit" / "rivet-edit",

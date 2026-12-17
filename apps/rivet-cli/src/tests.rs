@@ -181,7 +181,6 @@ fn kinds_and_platforms() {
     assert_eq!(kind("rivetctl"), AppKind::Tui);
     assert_eq!(kind("fetch"), AppKind::Cli);
     assert_eq!(kind("cli"), AppKind::Cli);
-    assert_eq!(kind("cloud"), AppKind::Server);
     assert_eq!(kind("softcore"), AppKind::Compositor);
     assert_eq!(kind("notes"), AppKind::Gui);
     assert!(ws.projects.iter().all(|p| p.meta.platforms == [Platform::Linux]));
@@ -192,7 +191,9 @@ fn kinds_and_platforms() {
     mac.meta.platforms.push(Platform::Macos);
     let err = crate::platform::bundle(&ws, &mac, Platform::Macos, Some("dmg"), true).unwrap_err();
     assert!(err.contains("aren't built yet"), "{err}");
-    let err = crate::platform::bundle(&ws, ws.app(Some("cloud")).unwrap(), Platform::Linux, Some("appimage"), true).unwrap_err();
+    let mut server = p.clone();
+    server.meta.kind = AppKind::Server;
+    let err = crate::platform::bundle(&ws, &server, Platform::Linux, Some("appimage"), true).unwrap_err();
     assert!(err.contains("server"), "{err}");
 }
 

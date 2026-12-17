@@ -1,7 +1,7 @@
 //! A live check of computers at Boat, with a real key and a real bill: it never runs on its own.
-//! apps/burrow-bubble/tests/boat-live.sh runs it, reading the key without printing it:
+//! tests/boat-live.sh beside it runs it, reading the key without printing it:
 //!
-//!   apps/burrow-bubble/tests/boat-live.sh ~/boat-key.txt
+//!   crates/rivet-computer/tests/boat-live.sh ~/boat-key.txt
 //!
 //! It makes one small computer, closed to incoming connections, writes a file, runs a command,
 //! stops it, wakes it, reads the file back, removes it and checks nothing tagged is left. Then it

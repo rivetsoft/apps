@@ -87,6 +87,9 @@ class Source:
         self.rules = rules
         self.home = rules.get("home", {})
         self.cta = rules.get("cta", {})
+        # Apps whose source is in a repository of their own (Burrow Bubble), with their words here
+        # so copy.json still has every app: [copy.elsewhere.ID] in rivet.toml, with name and repo.
+        self.elsewhere = rules.get("elsewhere", {})
         self.apps = []
         for p in sorted(glob.glob(os.path.join(ROOT, "apps", "*", "Cargo.toml"))):
             cargo = tomllib.loads(read(p))
@@ -112,9 +115,9 @@ class Source:
                 out["pending"] = True
             return out
 
-        apps = {}
-        for a in self.worded():
-            apps[a.id] = {"name": a.name, **pick(a.copy)}
+        entries = [(os.path.basename(a.dir), a.id, {"name": a.name, **pick(a.copy)}) for a in self.worded()]
+        entries += [(i, i, {"name": c["name"], **pick(c)}) for i, c in self.elsewhere.items()]
+        apps = {i: e for _, i, e in sorted(entries)}
         rules = {k: self.rules[k] for k in ("headline-max", "short-max", "built-with", "british", "names") if k in self.rules}
         return {
             "about": "Rivet's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
@@ -364,6 +367,9 @@ def check(names=None, write=False):
     if every:
         for label, c, need in (("the home page", src.home, ("headline", "line", "short")), ("the call to action", src.cta, ("headline",))):
             for rule, text in copy_findings(rules, "home", label, c, forms, need) if c else []:
+                findings.append(("rivet.toml", 0, rule, text, bool(c.get("pending"))))
+        for i, c in src.elsewhere.items():
+            for rule, text in copy_findings(rules, i, c["name"], c, forms):
                 findings.append(("rivet.toml", 0, rule, text, bool(c.get("pending"))))
         findings += [(*f, False) for f in badge_findings(rules, os.path.join(ROOT, "README.md"))]
     return findings

@@ -1,1 +1,0 @@
-- **On a phone, Routines and Memories share one menu in the Rivets header**, beside Board, as they do on a wide screen.

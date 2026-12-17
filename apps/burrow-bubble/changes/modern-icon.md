@@ -1,1 +1,0 @@
-- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.

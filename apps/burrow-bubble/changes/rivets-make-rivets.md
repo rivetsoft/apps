@@ -1,1 +1,0 @@
-- When a Rivet suggests a new Rivet, the card shows in the phone and web app as well as on paired computers, with a notification. Answering it on one device closes it on the others.

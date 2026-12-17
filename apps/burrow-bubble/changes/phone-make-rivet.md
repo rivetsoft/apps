@@ -1,1 +1,0 @@
-- Make Rivet on a Rivet's suggestion now makes the Rivet from your phone too. Before, the card went away and nothing was made. If answering a card fails, the card stays and says why.

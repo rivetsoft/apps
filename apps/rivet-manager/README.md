@@ -57,7 +57,7 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 ## Burrow Bubble
 
 The Burrow Bubble page is the one place to see and change how this computer syncs with a
-[Burrow Bubble](../burrow-bubble/README.md) server. It pairs this computer (the same pairing every
+[Burrow Bubble](https://github.com/rivetsoft/burrow-bubble) server. It pairs this computer (the same pairing every
 app shares), changes the server's address when it moves, and forgets it. Once paired, it says
 whether the server answers and who you're signed in as, and lists each installed app that
 syncs (Rivet Bookmarks, Calendar, Notes, Edit and Terminal) with its switches, when it last

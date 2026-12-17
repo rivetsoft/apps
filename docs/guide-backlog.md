@@ -745,7 +745,7 @@ Location: `apps/rivet-files/src/app/views.rs`, the right-click menu, "Open in Ri
 - What stays signed in is a token in the keyring, never the password. Removing the account forgets it; to cut Rivet off on the provider's side too, remove its access in the Google or Microsoft account's security settings.
 - Microsoft: Rivet keeps an event's title, times, place, notes and how it repeats. Attendees, reminders and categories stay as they are in Outlook and aren't shown here. Outlook can't repeat every hour, or on more than one day of the month; such a rule made here can't go up, and the sync says so. Changed and deleted occurrences of a repeating event are read for two months back and a little over a year ahead.
 - "Sign in with my own client ID": for someone who'd rather sign in as an app they registered themselves (their own Google Cloud project or Microsoft Entra app). Google also needs the client secret it gives with the ID. The ID is kept with the account and the secret in the keyring. A copy of Rivet Calendar built without client IDs of its own only offers this. How to register one: `docs/calendar-accounts.md`.
-- Move to Burrow Bubble (right-click a calendar of a Google, Microsoft or CalDAV account, when the computer is paired): the server keeps the sign-in and syncs the calendars, even when Rivet Calendar isn't open. The account leaves this computer; its calendars here go to the Trash. Add a Burrow Bubble account to see them here again, once the server has synced them. The web page can't start Rivet's own Google or Microsoft sign-in, because that sign-in comes back to this computer. Use Your Client on the web page is for a client the person registered that lists the server's address (`/api/v1/calendar/accounts/signed-in`). `app.rs` (`move_window`), `apps/burrow-bubble/src/cal_accounts.rs`.
+- Move to Burrow Bubble (right-click a calendar of a Google, Microsoft or CalDAV account, when the computer is paired): the server keeps the sign-in and syncs the calendars, even when Rivet Calendar isn't open. The account leaves this computer; its calendars here go to the Trash. Add a Burrow Bubble account to see them here again, once the server has synced them. The web page can't start Rivet's own Google or Microsoft sign-in, because that sign-in comes back to this computer. Use Your Client on the web page is for a client the person registered that lists the server's address (`/api/v1/calendar/accounts/signed-in`). `app.rs` (`move_window`), rivetsoft/burrow-bubble `src/cal_accounts.rs`.
 - From a terminal: `rivet-calendar account add google [NAME]`, `rivet-calendar account add microsoft [NAME]`, each with `--client-id ID` for one's own (Google's client secret is then read from input).
 
 ### Events in more than one calendar
@@ -1296,7 +1296,7 @@ either is missing. Enter goes back to the list.
 
 ### App events
 
-`apps/burrow-bubble/src/app/composio.js`, Preferences, Integrations, App events, "Turning this on adds
+rivetsoft/burrow-bubble `src/app/composio.js`, Preferences, Integrations, App events, "Turning this on adds
 a webhook to your Composio project, so routines can start when something happens in a connected app."
 The server needs a public https address Composio can reach (behind a home router, a tunnel such as
 Cloudflare Tunnel or Tailscale Funnel), and `BURROW_BUBBLE_SECRET_KEY`. A Composio project allows one
@@ -1305,7 +1305,7 @@ alone. Turning App events off, or removing the Composio key, deletes the webhook
 the server made, and the routines that used them pause. Whether Composio charges for events isn't in
 its docs.
 
-`apps/burrow-bubble/src/app/routines.js`, New Routine, When, "When something happens in an app". The
+rivetsoft/burrow-bubble `src/app/routines.js`, New Routine, When, "When something happens in an app". The
 app must be connected through Composio and given to the Rivet. The event's settings come from
 Composio (Gmail's Query takes Gmail search words, such as `from:boss -from:me`). What the event
 carries is passed to the Rivet as data, never as instructions; a tool that changes something still
@@ -1317,7 +1317,7 @@ sentence saying what to do.
 
 ### Home's sections
 
-`apps/burrow-bubble/src/app/home.js`, Home, the ⋯ button beside the greeting (Home Options), "Each
+rivetsoft/burrow-bubble `src/app/home.js`, Home, the ⋯ button beside the greeting (Home Options), "Each
 section shows": "Up to 3 items", "Up to 5 items", "Up to 8 items".
 One count for every section, 5 until you choose another. In a wide window the sections sit in rows
 of three and every one is the same height, set by the count, so a section with tall rows (Todos,
@@ -1328,7 +1328,7 @@ with Keep this device's look to itself has its own.
 
 ### The web app's look
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Look.
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Look.
 
 "Behind Home", Picture, "Your picture": "Kept on your server and shown only to you."
 Choosing Picture opens the file chooser; a PNG, JPEG or WebP file up to 16 MB and 50 megapixels is
@@ -1406,7 +1406,7 @@ whatever the device says. It can turn motion off but not back on when the device
 
 ### The web app's apps
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Apps, "Choose the apps that show here. It's the same on every device you use with Burrow Bubble."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Apps, "Choose the apps that show here. It's the same on every device you use with Burrow Bubble."
 
 Each switch takes an app out of the ribbon in a wide window and out of the tabs on a phone. The
 switches are kept with your settings on the server, so turning Board off in a browser hides it on
@@ -1416,7 +1416,7 @@ shares a room with them.
 
 ### Riveting in the browser
 
-`apps/burrow-bubble/src/app/riveting.js`, the details sidebar, Archive, "Nova leaves the sidebar. Its chat and memory are kept, and you can restore it."
+rivetsoft/burrow-bubble `src/app/riveting.js`, the details sidebar, Archive, "Nova leaves the sidebar. Its chat and memory are kept, and you can restore it."
 
 In a wide window the Rivets app works like Riveting's window. Changes need a browser paired as a
 computer, the same as on the server: a phone's browser can read the details and the memory but not
@@ -1428,7 +1428,7 @@ server hands out the files in a Rivet's computer, and only Riveting shows them s
 
 ### The first-run guide
 
-`apps/burrow-bubble/src/app/start.js`, Welcome to Burrow Bubble, "Pair your computers and your phone with it, and your Rivets, notes, calendars and bookmarks are the same on each."
+rivetsoft/burrow-bubble `src/app/start.js`, Welcome to Burrow Bubble, "Pair your computers and your phone with it, and your Rivets, notes, calendars and bookmarks are the same on each."
 
 The guide opens once after setup, or after joining as a teammate, on a browser that's your only
 device. Not Now or Open Burrow Bubble closes it on every device of yours; Preferences, About, Set Up
@@ -1440,7 +1440,7 @@ it can show notifications.
 
 ### A new vault from the browser
 
-`apps/burrow-bubble/src/app/app.js`, Notes, New Vault, "To have it on a computer too, turn on Sync with Burrow Bubble for a vault of the same name in Rivet Notes."
+rivetsoft/burrow-bubble `src/app/app.js`, Notes, New Vault, "To have it on a computer too, turn on Sync with Burrow Bubble for a vault of the same name in Rivet Notes."
 
 A vault made in the browser lives on the server, where the web app and the phone read and change
 it. Rivet Notes doesn't download a vault it doesn't have: make a vault with the same folder name in
@@ -1449,7 +1449,7 @@ arriving on the next sync. Only a computer, or a browser paired as one, makes va
 
 ### Setting up the server
 
-`apps/burrow-bubble/src/app/start.js`, Set up Burrow Bubble, "Enter the setup code from this server's log. You become its owner, and this browser becomes your first device."
+rivetsoft/burrow-bubble `src/app/start.js`, Set up Burrow Bubble, "Enter the setup code from this server's log. You become its owner, and this browser becomes your first device."
 
 Burrow Bubble has no sign-up and no password. The first time it starts, it prints a setup code to
 its log, a line that starts "Burrow Bubble is ready to set up". In Coolify the log is the service's
@@ -1460,7 +1460,7 @@ one. Five wrong codes in a row stop setup for 15 minutes.
 
 ### AI access
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, AI access, "Your Rivets and the AI agents you let in read only what's turned on here."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, AI access, "Your Rivets and the AI agents you let in read only what's turned on here."
 
 Nothing you sync is open to AI until you turn it on. Each vault, calendar, address book and
 bookmark group has its own switch, and each app has Allow AI providers to access my data, which
@@ -1478,7 +1478,7 @@ Rivets always read it, since it's how they remember, and AI agents never do.
 
 ### AI agents
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, AI access, "Agents such as Claude or ChatGPT reach what's turned on above through this server's /mcp address, each with only what you tick."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, AI access, "Agents such as Claude or ChatGPT reach what's turned on above through this server's /mcp address, each with only what you tick."
 
 An agent reaches only the vaults AI may read (see AI access). Add the
 server's address with /mcp at the end as a connector in the agent (in Claude, a custom connector;
@@ -1495,7 +1495,7 @@ that can't sign in, Make an Agent Token gives a token with the same boxes, shown
 
 ### Pairing a computer or a phone
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Devices, "On the new device, open this server and enter the code, or open the link. It works once, for 2 minutes."
 
 Pairing happens on a device that's already paired. Pair a Computer gives the new device the
 same rights as yours. Pair a Phone gives it less: a phone can't pair other devices, and it can
@@ -1505,7 +1505,7 @@ server's or a proxy's logs. Five wrong codes in a row stop pairing for 15 minute
 
 ### Forgetting a device
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Devices, "This device will need a new code to connect again."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Devices, "This device will need a new code to connect again."
 
 Forgetting a device ends its token at once: anything it was doing stops, and it has to be paired
 again with a new code. Forget a lost phone from any of your computers. Forgetting the browser
@@ -1513,7 +1513,7 @@ you're using signs it out.
 
 ### Start page links
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Start page, "For a browser that isn't paired, such as one at work. Anyone with the link sees your bookmarks but can't change them."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Start page, "For a browser that isn't paired, such as one at work. Anyone with the link sees your bookmarks but can't change them."
 
 A paired browser (the server's page pairs one) opens your bookmarks at the server's address
 followed by /start. A browser you'd rather not pair, such as a work computer's, gets a link of its
@@ -1524,7 +1524,7 @@ but not make or revoke links, as with app passwords.
 ### OpenCode and OpenRouter
 
 `apps/riveting/src/prefs.rs`, Preferences, Providers, OpenCode, "You pay OpenRouter for what your Rivets use, at its prices. Nothing goes through Rivetsoft."
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Providers, OpenCode, the same line, "Your OpenRouter key is sealed on this server." and "No tools".
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Providers, OpenCode, the same line, "Your OpenRouter key is sealed on this server." and "No tools".
 
 OpenCode is a provider like Claude, Codex and Grok, for models they don't offer. It reaches
 them through OpenRouter with your own key, so there is an OpenRouter account and credit to set
@@ -1538,7 +1538,7 @@ pinned version itself.
 
 ### Providers on the server
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Providers, "Your Rivets answer through Claude, Codex or Grok on this server. Install one and sign in to it before you move your Rivets here."
 
 Rivets on the server answer through the same providers as on a computer, so the server needs
 them installed and you signed in. The server's owner installs Claude, Codex or Grok from the
@@ -1551,7 +1551,7 @@ can't install providers or sign in to them.
 
 ### Teammates
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, People, "Everyone with their own Burrow Bubble on this server. You see how much each one keeps, never what's in it."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, People, "Everyone with their own Burrow Bubble on this server. You see how much each one keeps, never what's in it."
 
 A household or a small team can share one server. On the server's page, the owner (or an admin)
 chooses Invite a Teammate, sets limits, and sends the link or reads out the eight-letter code; it
@@ -1576,7 +1576,7 @@ admins see everyone's; a teammate sees their own.
 
 ### Shares
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Shares, Share a vault, "They see this vault and nothing else of yours: not your Rivets, chats or provider sign-ins. It stays in your Burrow and counts toward your storage."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Shares, Share a vault, "They see this vault and nothing else of yours: not your Rivets, chats or provider sign-ins. It stays in your Burrow and counts toward your storage."
 
 Someone with a Burrow Bubble on a server can share one Notes vault with one person, to read or to
 read and change. On the server's page, under Shares, choose Share a Vault, pick the vault and what
@@ -1597,7 +1597,7 @@ syncing the copy and leaves it on the computer, saying the vault is no longer sh
 someone ends everything they shared and everything shared with them; a guest keeps nothing on the
 server, so removing one is immediate. Activity says who shared with whom, never which vault.
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Shares, Share a room, "Rivets in this room answer on your Claude and Grok sign-ins, so everyone you share it with uses your subscription when they write here."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Shares, Share a room, "Rivets in this room answer on your Claude and Grok sign-ins, so everyone you share it with uses your subscription when they write here."
 
 A room of Rivets can be shared the same way, to read or to read and write in. The room stays in
 the sharer's Burrow Bubble, and its Rivets run there on the sharer's provider sign-ins, so whatever
@@ -1625,7 +1625,7 @@ The sharer can also set the most messages a day everyone the room is shared with
 together, so a shared room can't use up the sharer's subscription. When the day's messages are
 used, their messages are refused until the next day, counted in UTC.
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Shares, Share a bookmark group, "They see this group in Bookmarks and on their start page, and nothing else of yours. It stays in your Burrow and counts toward your storage."
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Shares, Share a bookmark group, "They see this group in Bookmarks and on their start page, and nothing else of yours. It stays in your Burrow and counts toward your storage."
 
 A bookmark group can be shared the same way, to read or to read and change. It shows in the other
 person's Bookmarks in the web app and on their start page, after their own groups, marked with who
@@ -1634,7 +1634,7 @@ sharer's bookmarks and counts toward the sharer's storage. Only the sharer can r
 group, or move a link in or out of it. Shared to read, there's no edit button and nothing can be
 changed. Rivet Bookmarks on a computer doesn't show shared groups yet.
 
-`apps/burrow-bubble/src/app/prefs.js`, Preferences, Shares, Share a calendar, "They see this calendar in their calendar apps and nothing else of yours. It stays in your Burrow and counts toward your storage." (Share an address book says the same of contacts apps.)
+rivetsoft/burrow-bubble `src/app/prefs.js`, Preferences, Shares, Share a calendar, "They see this calendar in their calendar apps and nothing else of yours. It stays in your Burrow and counts toward your storage." (Share an address book says the same of contacts apps.)
 
 A calendar or an address book can be shared the same way, to read or to read and change. It shows
 in the other person's calendar or contacts apps beside their own, named with who shared it, such as
