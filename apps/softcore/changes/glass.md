@@ -1,4 +1,0 @@
-- Glass, Rivet's see-through style: with `style=glass` in Rivet's look file, the blur takes its strength from Glass's Blur setting and keeps what shows through within a band of lightness (darker under dark glass, lighter under light glass), so text on glass stays readable over any wallpaper. Shell surfaces that ask for blur get it under Glass even with `blur` off. High contrast, or Glass's Reduce transparency, turns it back to solid. What Softcore starts gets `RIVET_GLASS_BAND=1`, so Rivet's apps know their glass can be more see-through.
-- A window can say which part of itself wants blur behind it (ext-background-effect); the rest of it gets none. A window that doesn't say is blurred behind all of it, as before.
-- The blur behind a window follows the window's round corners.
-- Drawing in software, the blur is drawn from a picture at half the size, which costs about a quarter as much.
