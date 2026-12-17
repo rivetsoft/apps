@@ -233,13 +233,23 @@ pub fn matugen_error(text: &str) -> String {
     // "╭─[ zed:53:39 ]" names the template and place; the line with "╰──" says what's wrong.
     let place = lines.iter().find_map(|l| l.strip_prefix("╭─[").map(|r| r.trim_end_matches(']').trim().to_string()));
     let what = lines.iter().find_map(|l| l.rsplit_once("──").filter(|_| l.contains('╰')).map(|(_, m)| m.trim().to_string())).filter(|m| !m.is_empty());
-    let kind = lines.iter().find_map(|l| l.strip_prefix("Error:").map(|r| r.trim().to_string()));
+    let kind = lines.iter().find_map(|l| l.strip_prefix("Error:").map(|r| r.trim().to_string())).filter(|k| !k.is_empty());
+    let noise = |l: &str| l.starts_with("Run with") || l.starts_with("Backtrace");
+    // "Error:" followed by numbered causes, "0: …" outermost to "2: …" innermost, each maybe
+    // carried on to the next lines: the innermost says what actually went wrong.
+    fn numbered(l: &str) -> Option<&str> {
+        l.split_once(": ").filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).map(|(_, m)| m)
+    }
+    let cause = lines.iter().rposition(|l| numbered(l).is_some()).map(|i| {
+        let rest = lines[i + 1..].iter().take_while(|l| numbered(l).is_none() && !noise(l));
+        std::iter::once(numbered(lines[i]).unwrap_or_default()).chain(rest.copied()).collect::<Vec<_>>().join(" ")
+    });
     match (place, what) {
         (Some(p), Some(w)) => {
             let template = p.split(':').next().unwrap_or(&p).to_string();
             format!("the template \"{template}\" ({p}): {w}")
         }
-        _ => kind.or_else(|| lines.iter().rev().find(|l| !l.starts_with("Run with") && !l.starts_with("Backtrace")).map(|l| l.to_string())).unwrap_or_else(|| "matugen failed".into()),
+        _ => cause.or(kind).or_else(|| lines.iter().rev().find(|l| !noise(l)).map(|l| l.to_string())).unwrap_or_else(|| "matugen failed".into()),
     }
 }
 
@@ -564,6 +574,11 @@ mod tests {
         // matugen's coloured error output, made readable.
         let out = "\x1b[31mError:\x1b[0m ResolveError\n    ╭─[ zed:53:39 ]\n 53 │ \"color\": \"{{dank16.color4.light.hex}}\",\n    │      ╰──────── Value does not exist in the context\n";
         assert_eq!(matugen_error(out), "the template \"zed\" (zed:53:39): Value does not exist in the context");
+        // matugen 4: an empty "Error:" and numbered causes, coloured; the innermost is the message.
+        let four = "Error: \n   0: \x1b[91mFailed to get source color.\x1b[0m\n   1: \x1b[91mCould not get source color from image: dusk.png\x1b[0m\n   2: \x1b[91mMultiple source colors found, no preference was inputted, and a terminal was not detected.\n      Use --prefer=PREFERENCE to find suitable colors without needing user input.\x1b[0m\n\nBacktrace omitted. Run with RUST_BACKTRACE=1 environment variable to display it.\nRun with RUST_BACKTRACE=full to include a backtrace and source snippets.\n";
+        assert_eq!(matugen_error(four), "Multiple source colors found, no preference was inputted, and a terminal was not detected. Use --prefer=PREFERENCE to find suitable colors without needing user input.");
+        assert_eq!(matugen_error("Error: no such file\n"), "no such file");
+        assert_eq!(matugen_error(""), "matugen failed");
         std::fs::remove_dir_all(&dir).ok();
     }
 }
