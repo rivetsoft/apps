@@ -580,6 +580,10 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         if let Some((wall, programs)) = wall.filter(|_| !t.fullscreen && win.rule.blur != Some(false)) {
             let asked = with_states(&surface, |s| s.cached_state.get::<BackgroundEffectSurfaceCachedState>().current().blur_region.clone());
             let round = Some((outer, look.window_radius()));
+            // Under Glass the title bar is glass too.
+            if bar > 0 && state.ui.glass.is_some() {
+                out.extend(wall.piece(renderer, programs, For::Window(t.id, u32::MAX), Rect::new(rect.x, rect.y - bar, rect.w, bar), shown as f32, round));
+            }
             match asked {
                 None => out.extend(wall.piece(renderer, programs, For::Window(t.id, 0), rect, shown as f32, round)),
                 Some(region) => {
@@ -790,9 +794,23 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
     }
 
     let size = State::output_size(output);
+    // Softcore's own surfaces, which under Glass show the blur of what is under them: where
+    // each is in `out` (its piece goes right under it) and where it is on the display.
+    let mut own: Vec<(usize, Rect)> = Vec::new();
+    let glass = state.ui.glass.is_some();
+    // Each of them is the first thing it puts in `out`, and only that is a picture.
+    let mut mark = |out: &Vec<Elem>, from: usize, at: Option<Rect>| {
+        if let Some(r) = at.filter(|_| glass && matches!(out.get(from), Some(Elem::Memory(_)))) {
+            own.push((from + 1, r));
+        }
+    };
     if panels {
+        let from = out.len();
         switcher_elements(state, renderer, output, scale, (size.w, size.h), &mut out);
+        mark(&out, from, state.ui.switcher_size().map(|(w, h)| Rect::new((size.w - w) / 2, (size.h - h) / 2, w, h)));
+        let from = out.len();
         crate::shot::elements(state, renderer, output, scale, &mut out);
+        mark(&out, from, state.ui.shot_size().map(|(w, h)| Rect::new((size.w - w) / 2, (size.h - h - 48).max(0), w, h)));
     }
     if panels
         && state.active_output() == Some(output)
@@ -800,7 +818,9 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
     {
         let loc = Point::<i32, Logical>::from(((size.w - w) / 2, (size.h - h) / 2)).to_f64().to_physical(scale);
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &buffer, None, None, None, Kind::Unspecified) {
+            let from = out.len();
             out.push(Elem::Memory(e));
+            mark(&out, from, Some(Rect::new((size.w - w) / 2, (size.h - h) / 2, w, h)));
         }
     }
 
@@ -814,7 +834,9 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
         let (buffer, (w, h)) = state.ui.chord_buffer(&state.config, state.mod_is_alt(), (size.w, size.h), &view);
         let loc = Point::<i32, Logical>::from(((size.w - w) / 2, (size.h - h - 48).max(0))).to_f64().to_physical(scale);
         if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &buffer, None, None, None, Kind::Unspecified) {
+            let from = out.len();
             out.push(Elem::Memory(e));
+            mark(&out, from, Some(Rect::new((size.w - w) / 2, (size.h - h - 48).max(0), w, h)));
         }
     }
 
@@ -854,7 +876,7 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
 
     let wanted: Vec<(WlSurface, Rect)> = if programs.is_some() { [Layer::Overlay, Layer::Top].into_iter().flat_map(|l| layer_blur(state, output, l)).collect() } else { Vec::new() };
     match &programs {
-        Some(p) if !wanted.is_empty() => crate::blur::update(&mut behind.scene, renderer, p, mode, scale.x, how, &under, clear),
+        Some(p) if !wanted.is_empty() || !own.is_empty() => crate::blur::update(&mut behind.scene, renderer, p, mode, scale.x, how, &under, clear),
         _ => behind.scene = None,
     }
     let mut n = 0;
@@ -864,6 +886,15 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
     }
     layer_elements(state, renderer, output, Layer::Top, scale, behind.scene.as_mut().zip(programs.as_ref()).map(|(b, p)| (b, p, wanted.as_slice(), &mut n)), &mut out);
     out.append(&mut under);
+    // Under Softcore's own surfaces, last placed first so the places before stay where they were.
+    if let (Some(scene), Some(p)) = (behind.scene.as_mut(), programs.as_ref()) {
+        let radius = rivet_look::theme::r_lg() as i32;
+        for (i, (at, r)) in own.into_iter().enumerate().rev() {
+            if let Some(piece) = scene.piece(renderer, p, For::Own(i as u32), r, 1.0, Some((r, radius))) {
+                out.insert(at, piece);
+            }
+        }
+    }
     state.blur.outputs.insert(name, behind);
 
     (out, clear)

@@ -263,6 +263,11 @@ impl Ui {
         self.switcher = None;
     }
 
+    /// The note shown while a screenshot is chosen: its size, once it has been painted.
+    pub fn shot_size(&self) -> Option<(i32, i32)> {
+        self.shot.as_ref().map(|(_, _, s)| *s)
+    }
+
     /// The window switcher's size, once it has been painted.
     pub fn switcher_size(&self) -> Option<(i32, i32)> {
         self.switcher.as_ref().map(|(_, _, s)| *s)
@@ -366,13 +371,25 @@ impl Ui {
             live.frame(ui.ctx(), &ch, false);
             let v = ui.visuals().clone();
             // The outline takes a little of the accent, so the panel reads as the desktop's own.
-            let edge = if theme::retro() { egui::Stroke::new(2.0, theme::retro_frame(&v)) } else { egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35)) };
-            egui::Frame::new().fill(v.window_fill).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
+            // Under Glass, the glass of the desktop's own surfaces, with Glass's edge and lit along its top.
+            let glass = rivet_look::glass::of(ui.ctx());
+            let edge = if theme::retro() {
+                egui::Stroke::new(2.0, theme::retro_frame(&v))
+            } else if glass.is_some() {
+                v.window_stroke
+            } else {
+                egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35))
+            };
+            let fill = if glass.is_some() { v.panel_fill } else { v.window_fill };
+            let shown = egui::Frame::new().fill(fill).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if let Some(body) = body.take() {
                     body(ui);
                 }
             });
+            if let Some(g) = glass {
+                rivet_look::glass::paint_light(ui.painter(), shown.response.rect, egui::CornerRadius::same(theme::r_lg()), &g, v.dark_mode);
+            }
         });
         self.tex.update(&out.textures_delta);
         out.textures_delta.clear();
@@ -460,7 +477,9 @@ fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
     use crate::titlebar::{Part, buttons};
     let v = ui.visuals().clone();
     let own = |o: Option<[u8; 3]>, d: Color32| o.map_or(d, |c| Color32::from_rgb(c[0], c[1], c[2]));
-    let fill = if view.active { own(c.title_bar_active, v.panel_fill) } else { own(c.title_bar_inactive, v.extreme_bg_color) };
+    // Under Glass both are the glass of an app's frame, which the window's own bar continues.
+    let glass = rivet_look::glass::of(ui.ctx()).is_some();
+    let fill = if view.active || glass { own(if view.active { c.title_bar_active } else { c.title_bar_inactive }, v.panel_fill) } else { own(c.title_bar_inactive, v.extreme_bg_color) };
     let ink = own(c.title_bar_text, if view.active { v.strong_text_color() } else { v.weak_text_color() });
     let (w, h) = (view.size.0 as f32, view.size.1 as f32);
     let p = ui.painter().clone();

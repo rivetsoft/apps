@@ -90,6 +90,11 @@ enum Where {
 }
 
 fn main() {
+    // Softcore's own surfaces are see-through over its blur under Glass, squeezed into the band
+    // like everything else's (rivet-look's `glass::banded`).
+    // SAFETY: the first thing Softcore does, before any thread is started.
+    unsafe { std::env::set_var("RIVET_GLASS_BAND", "1") };
+    rivet_look::glass::set_blurs(true);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("msg") => std::process::exit(ipc::client(&args[1..])),

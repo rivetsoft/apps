@@ -1,0 +1,1 @@
+- Under Glass, Softcore's title bars and its own panels (the keys, Leave Softcore?, the window switcher, the screenshot bar and the sharing picker) are glass too, over a blur of what is behind them.

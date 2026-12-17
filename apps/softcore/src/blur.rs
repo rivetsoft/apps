@@ -160,6 +160,8 @@ pub enum For {
     /// A window, and which piece of what it asked for.
     Window(u32, u32),
     Layer(u32),
+    /// One of Softcore's own surfaces, by its place in the frame.
+    Own(u32),
 }
 
 /// What is behind, sharp and blurred, for one display.
