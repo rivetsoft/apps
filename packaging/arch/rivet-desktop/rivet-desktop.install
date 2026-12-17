@@ -1,6 +1,6 @@
 post_install() {
   cat <<'NOTE'
-To sign in with Rivet Greeter, give greetd Rivet's settings and make it your login screen
+To sign in with Rivet Greeter, give greetd Rivet's settings (this replaces /etc/greetd/config.toml) and make it your login screen
 (--force takes the place of the login screen you have now):
 
   sudo cp /usr/share/rivet-desktop/greetd.toml /etc/greetd/config.toml

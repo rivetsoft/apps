@@ -60,7 +60,7 @@ Markdown, Reader for PDFs and comics, Long Shot for pictures, Vice for archives,
 calendars, and Rivet Terminal as the terminal (`/etc/xdg/xdg-terminals.list`). Your own choices,
 in Rivet Shell's Settings → Default Apps or any other desktop's, come first.
 
-To sign in with Rivet Greeter, give greetd Rivet's settings and make greetd your login screen
+To sign in with Rivet Greeter, give greetd Rivet's settings (this replaces /etc/greetd/config.toml) and make greetd your login screen
 (`--force` takes the place of the one you have now):
 
 ```sh
