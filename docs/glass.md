@@ -59,7 +59,7 @@ A window is see-through only when it opens in Glass (`rivet_kit::app::see_throug
 until it is opened again, and Glass's surfaces are drawn solid in it.
 
 In a see-through window on Wayland, `rivet_kit::glassblur` asks the compositor to blur what is
-behind it through the ext-background-effect protocol (niri, KWin, Hyprland and Softcore speak
+behind it through the ext-background-effect protocol (Softcore, Hyprland, niri 26.04 and KWin 6.7 or later speak
 it), and passes the answer to `glass::set_blurs`. Where nothing is blurred (another compositor,
 or X11), surfaces stay nearly solid (92%), and the Style card says so in one line.
 
