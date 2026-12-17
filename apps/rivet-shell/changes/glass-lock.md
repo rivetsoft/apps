@@ -1,1 +1,0 @@
-- **The lock screen in Glass**: its cards are see-through over the blurred wallpaper, with Glass's adjustments, and nearly solid over a sharp one.

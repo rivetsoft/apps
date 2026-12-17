@@ -4636,7 +4636,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-shell"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "base64",
  "burrow-bubble-client",
