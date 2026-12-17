@@ -1,0 +1,1 @@
+- **Colors from any wallpaper with matugen 4.** matugen 4 stops and asks which color to start from when a wallpaper has several, such as Dusk, so the desktop kept its old colors. Rivet Shell now picks the main color, as matugen 3 always did.

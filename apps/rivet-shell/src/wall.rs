@@ -171,18 +171,25 @@ pub fn matugen_args(path: &Path, mode: Mode, scheme: &str, contrast: f32) -> Vec
 /// halfway (it stops at the first template that fails, leaving the rest unwritten). A matugen that
 /// knows `--continue-on-error` (3.1.0 and later) gets it too, so any other bad template is skipped
 /// and reported while the rest are still written.
+///
+/// matugen 4 asks which colour to start from when a picture has several (Rivet's Dusk has five),
+/// and with no terminal to ask in it stops. A matugen that knows `--source-color-index` gets
+/// `0`, the most dominant colour, which is what matugen 3 always took.
 pub fn run_matugen(path: &Path, mode: Mode, scheme: &str, contrast: f32, done: impl FnOnce(Result<(), String>) + Send + 'static) {
     let mut args = matugen_args(path, mode, scheme, contrast);
-    let probe: Vec<String> = matugen_args(path, mode, scheme, contrast).into_iter().filter(|a| a != "-q").chain(["--dry-run".into(), "--json".into(), "hex".into()]).collect();
+    let mut probe: Vec<String> = matugen_args(path, mode, scheme, contrast).into_iter().filter(|a| a != "-q").chain(["--dry-run".into(), "--json".into(), "hex".into()]).collect();
     std::thread::spawn(move || {
+        let help = std::process::Command::new("matugen").arg("--help").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        let pick = source_color_args(&help);
+        probe.extend(pick.iter().cloned());
+        args.extend(pick);
         // The picture's colours first (nothing written), to make the extra palettes from.
         let colours = std::process::Command::new("matugen").args(&probe).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());
         if let Some(c) = colours.as_ref().and_then(|v| v.get("colors")) {
             args.push("--import-json-string".into());
             args.push(serde_json::json!({ "dank16": dank16(c) }).to_string());
         }
-        let help = std::process::Command::new("matugen").arg("--help").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok();
-        if help.is_some_and(|o| knows_continue_on_error(&String::from_utf8_lossy(&o.stdout))) {
+        if knows_flag(&help, "--continue-on-error") {
             args.push("--continue-on-error".into());
         }
         let r = std::process::Command::new("matugen")
@@ -208,9 +215,15 @@ pub fn run_matugen(path: &Path, mode: Mode, scheme: &str, contrast: f32, done: i
     });
 }
 
-/// Whether matugen's `--help` lists `--continue-on-error`.
-fn knows_continue_on_error(help: &str) -> bool {
-    help.lines().any(|l| l.split([' ', ',', '=']).any(|w| w == "--continue-on-error"))
+/// Whether matugen's `--help` lists an option.
+fn knows_flag(help: &str, flag: &str) -> bool {
+    help.lines().any(|l| l.split([' ', ',', '=']).any(|w| w == flag))
+}
+
+/// The arguments that pick the picture's most dominant colour without asking, for a matugen whose
+/// `--help` is `help` (none for one that never asks).
+fn source_color_args(help: &str) -> Vec<String> {
+    if knows_flag(help, "--source-color-index") { vec!["--source-color-index".into(), "0".into()] } else { Vec::new() }
 }
 
 /// matugen's error output, made readable: which template, where, and what.
@@ -363,10 +376,12 @@ fn stamp_of(dir: &Path, list: &[Picture]) -> Vec<(PathBuf, Option<SystemTime>)> 
             dirs.push(p);
         }
     }
-    dirs.into_iter().map(|d| {
-        let t = std::fs::metadata(&d).and_then(|m| m.modified()).ok();
-        (d, t)
-    }).collect()
+    dirs.into_iter()
+        .map(|d| {
+            let t = std::fs::metadata(&d).and_then(|m| m.modified()).ok();
+            (d, t)
+        })
+        .collect()
 }
 
 fn mtimes(stamp: &[(PathBuf, Option<SystemTime>)]) -> Vec<Option<SystemTime>> {
@@ -532,8 +547,13 @@ mod tests {
         assert!(px.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
         assert_eq!(matugen_args(Path::new("/w.png"), Mode::Light, "scheme-vibrant", 0.0), ["image", "/w.png", "-m", "light", "-t", "scheme-vibrant", "-q"]);
         assert_eq!(matugen_args(Path::new("/w.png"), Mode::Dark, "", -0.5), ["image", "/w.png", "-m", "dark", "--contrast=-0.50", "-q"]);
-        assert!(knows_continue_on_error("Options:\n  -q, --quiet\n      --continue-on-error\n      --fallback-color <STRING>  The color"));
-        assert!(!knows_continue_on_error("Options:\n  -q, --quiet  Whether to show no output\n  -h, --help  Print help"));
+        assert!(knows_flag("Options:\n  -q, --quiet\n      --continue-on-error\n      --fallback-color <STRING>  The color", "--continue-on-error"));
+        assert!(!knows_flag("Options:\n  -q, --quiet  Whether to show no output\n  -h, --help  Print help", "--continue-on-error"));
+        // matugen 4 asks which colour without --source-color-index; matugen 3 has no such option.
+        let four = "Options:\n      --prefer <PREFER>\n      --source-color-index <SOURCE_COLOR_INDEX>\n          Will automatically pick a source color based on the index provided (0 - 4)";
+        assert_eq!(source_color_args(four), ["--source-color-index", "0"]);
+        assert!(source_color_args("Options:\n  -q, --quiet\n      --continue-on-error").is_empty());
+        assert!(source_color_args("").is_empty());
         // A palette for templates that expect dank16, with or without custom colours.
         let c = serde_json::json!({ "primary": { "dark": "#ccbeff", "light": "#625690" }, "red": { "dark": "#ff8080", "light": "#a01010" } });
         let d = dank16(&c);
