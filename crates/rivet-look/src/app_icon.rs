@@ -27,8 +27,8 @@ impl AppIcon {
     /// The picture for `style`.
     pub fn svg(&self, style: Style) -> &'static str {
         match style {
-            Style::Modern | Style::Glass => self.modern,
-            Style::Retro => self.retro,
+            Style::Modern | Style::Glass | Style::Mono | Style::Blueprint => self.modern,
+            Style::Retro | Style::Pixel => self.retro,
         }
     }
 

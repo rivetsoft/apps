@@ -422,6 +422,7 @@ pub fn set_loaded(ctx: &eframe::egui::Context, ui: Option<Arc<eframe::egui::Font
     }
     defs.families.insert(crate::live::editor_family(), ui_list);
     defs.families.insert(crate::live::editor_bold_family(), bold_list);
+    crate::pixel::add_family(&mut defs);
     ctx.set_fonts(defs);
 }
 

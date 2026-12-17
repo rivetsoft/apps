@@ -52,8 +52,18 @@ pub fn set_square(on: bool) {
 pub fn square() -> bool {
     SQUARE.load(Ordering::Relaxed)
 }
+/// The radius scale's shape: 0 Modern's, 1 Pixel's (square: Rivet's own surfaces step their
+/// corners), 2 Blueprint's (small).
+static RADII: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 fn radius(r: u8) -> u8 {
-    if square() { 0 } else { r }
+    if square() {
+        return 0;
+    }
+    match RADII.load(Ordering::Relaxed) {
+        1 => 0,
+        2 => (r / 4).max(1),
+        _ => r,
+    }
 }
 pub fn r_xs() -> u8 {
     radius(4)
@@ -131,17 +141,48 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
     GLASS.store(glass.is_some(), Ordering::Relaxed);
+    let explore = |s: crate::style::Style| look.style == s && !look.terminal;
+    let pixel = explore(crate::style::Style::Pixel).then(crate::pixel::desktop);
+    let mono = explore(crate::style::Style::Mono).then(crate::mono::desktop);
+    let blueprint = explore(crate::style::Style::Blueprint).then(crate::blueprint::desktop);
+    RADII.store(if pixel.is_some() { 1 } else if blueprint.is_some() { 2 } else { 0 }, Ordering::Relaxed);
+    if pixel.is_none() {
+        ctx.tessellation_options_mut(|o| o.feathering = true);
+    }
     let drawn = if retro {
         crate::style::Style::Retro
     } else if glass.is_some() {
         crate::style::Style::Glass
+    } else if pixel.is_some() {
+        crate::style::Style::Pixel
+    } else if mono.is_some() {
+        crate::style::Style::Mono
+    } else if blueprint.is_some() {
+        crate::style::Style::Blueprint
     } else {
         crate::style::Style::Modern
+    };
+    // Mono and Blueprint choose the accent themselves.
+    let accent = match (mono, blueprint) {
+        (Some(m), _) => crate::mono::accent(&m, accent, ctx.global_style().visuals.dark_mode),
+        (_, Some(_)) => crate::blueprint::inks(matches!((pal, look.mode), (Some(p), _) if p.is_dark()) || look.mode == Mode::Dark).accent,
+        _ => accent,
     };
     crate::style::set_drawn(ctx, crate::style::Drawn::new(drawn, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
     if let Some(g) = glass {
         crate::glass::remember(ctx, g);
     }
+    if let Some(p) = pixel {
+        crate::pixel::remember(ctx, p);
+    }
+    if let Some(m) = mono {
+        crate::mono::remember(ctx, m);
+    }
+    if let Some(b) = blueprint {
+        crate::blueprint::remember(ctx, b);
+    }
+    // Mono and Blueprint leave the desktop's generated colors out: they bring their own.
+    let pal = if mono.is_some() || blueprint.is_some() { None } else { pal };
     ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(Fields);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
@@ -238,6 +279,15 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
             if let Some(g) = &glass {
                 crate::glass::apply(v, g, accent, dark);
             }
+            if let Some(p) = &pixel {
+                crate::pixel::apply(v, p, dark);
+            }
+            if let Some(m) = &mono {
+                crate::mono::apply(v, m, accent, dark);
+            }
+            if let Some(b) = &blueprint {
+                crate::blueprint::apply(v, b, dark);
+            }
             if retro {
                 // Retro: the website's sticker look. Outlines on windows, menus and controls,
                 // hard shadows that fall down and right with no blur, roomier controls, and
@@ -302,7 +352,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.active.bg_stroke = Stroke::new(1.5, fg);
                 v.widgets.open.bg_stroke = edge;
             }
-            if crate::a11y::reduced_motion() {
+            if crate::a11y::reduced_motion() || mono.is_some() {
                 st.animation_time = 0.0;
                 st.scroll_animation = egui::style::ScrollAnimation::none();
             }
@@ -316,9 +366,16 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                     f.size = size * crate::fonts::scale();
                 }
             }
-            if retro && let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Heading) {
-                // Headings in the website's mono, as on its tags.
+            if (retro || blueprint.is_some()) && let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Heading) {
+                // Headings in the website's mono, as on its tags; in Blueprint, a drawing's labels.
                 f.family = egui::FontFamily::Monospace;
+            }
+            if let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Small).filter(|_| blueprint.is_some()) {
+                f.family = egui::FontFamily::Monospace;
+            }
+            if let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Heading).filter(|_| pixel.is_some_and(|p| p.font)) {
+                f.family = crate::pixel::family();
+                f.size = crate::pixel::heading_size(f.size);
             }
         });
     }
@@ -423,6 +480,11 @@ pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius
     let radius = radius.into();
     let (mut fill, stroke) = selected_tile(v, bg);
     let mut text = v.strong_text_color();
+    if let Some(px) = p.ctx().data(|d| d.get_temp::<crate::pixel::Pixel>(egui::Id::unique("rivet-pixel-look"))).filter(|_| RADII.load(Ordering::Relaxed) == 1) {
+        // Pixel: the tile's corners stepped, with its edge on the same steps.
+        crate::pixel::paint_surface(p, r, fill, Some(stroke), &px, v.dark_mode, false);
+        return text;
+    }
     if RETRO.load(Ordering::Relaxed) {
         p.rect_filled(r.translate(Vec2::splat(3.0)), radius, retro_ink(v));
         if full {

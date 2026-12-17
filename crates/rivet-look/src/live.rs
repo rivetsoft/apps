@@ -231,6 +231,7 @@ impl LiveLook {
         defs.families.insert(editor_bold_family(), bold);
         let regular = ui_ok.then(|| defs.font_data.get("ui-font").cloned()).flatten();
         fonts::add_weights(&mut defs, ui.as_ref().filter(|_| ui_ok).map(|(f, _)| f.as_str()), regular.as_deref(), &self.weights);
+        crate::pixel::add_family(&mut defs);
         ctx.set_fonts(defs);
         fonts::install_fallback(ctx);
     }
@@ -332,6 +333,7 @@ impl LiveLook {
                 ui = Some((family, data));
             }
             fonts::add_weights(&mut defs, ui.as_ref().map(|(f, _)| f.as_str()), ui.as_ref().map(|(_, d)| d.as_ref()), &self.weights);
+            crate::pixel::add_family(&mut defs);
             ctx.set_fonts(defs);
         }
         crate::a11y::setup(ctx, live);

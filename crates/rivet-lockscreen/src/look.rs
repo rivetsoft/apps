@@ -74,7 +74,7 @@ impl Layout {
     /// The layouts a style offers, its default first.
     pub fn for_style(style: Style) -> &'static [Layout] {
         match style {
-            Style::Modern | Style::Glass => &[Layout::Widgets, Layout::Sidebar],
+            Style::Modern | Style::Glass | Style::Mono | Style::Blueprint | Style::Pixel => &[Layout::Widgets, Layout::Sidebar],
             Style::Retro => &[Layout::Sticker, Layout::Poster, Layout::Desk],
         }
     }
@@ -281,7 +281,7 @@ impl Look {
     /// The lock screen's layout in the style in use.
     pub fn layout(&self) -> Layout {
         match self.style {
-            Style::Modern | Style::Glass => self.modern,
+            Style::Modern | Style::Glass | Style::Mono | Style::Blueprint | Style::Pixel => self.modern,
             Style::Retro => self.retro,
         }
     }

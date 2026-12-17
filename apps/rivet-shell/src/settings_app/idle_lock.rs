@@ -90,6 +90,7 @@ impl SettingsApp {
                     let layout = match style {
                         rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
+                        _ => &mut s.lock_modern,
                     };
                     let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();
                     super::panel_editor::segmented(ui, layout, &choices);

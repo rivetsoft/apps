@@ -34,7 +34,7 @@ pub fn area(m: &Model, full: Rect) -> Rect {
 /// The clock's two lines at a size, and the room they take.
 fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
     let now = Local::now();
-    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg);
+    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), rivet_look::style::heading_font(p.ctx(), 64.0 * scale), fg);
     let d = p.layout_no_wrap(now.format("%A, %B %-d").to_string(), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
     let size = Vec2::new(t.size().x.max(d.size().x + 3.0 * scale), t.size().y + d.size().y - 4.0 * scale);
     (t, d, size)

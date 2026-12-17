@@ -679,7 +679,7 @@ pub fn card(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: i
 /// Whether a surface whose look asks for an outline (`look`) gets one: Retro always outlines
 /// in ink, so there only the Borders switch for the surface (`on`) can turn it off.
 pub fn outline(ctx: &egui::Context, on: bool, look: bool) -> bool {
-    on && (look || rivet_look::style::retro(ctx))
+    on && (look || rivet_look::style::outlined(ctx))
 }
 
 /// A rolled-up sub panel's handle, in its surface: a small tab past its host, to pause the
@@ -837,6 +837,9 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
         }
     }
     let (shadow, stroke) = edge_of(p.ctx(), v, alpha);
+    if open.is_none() && explore_surface(p, r, v, alpha, border, stroke) {
+        return;
+    }
     match open {
         None => {
             cast(p, r, radius, shadow);
@@ -872,6 +875,40 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             }
         }
     }
+}
+
+/// A surface in one of the styles being explored (Pixel, Mono, Blueprint), drawn whole. False
+/// when the window is drawn in another.
+fn explore_surface(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, border: bool, stroke: Stroke) -> bool {
+    let ctx = p.ctx();
+    let edge = border.then_some(stroke);
+    if let Some(px) = rivet_look::pixel::of(ctx) {
+        rivet_look::pixel::paint_surface(p, r, v.panel_fill.gamma_multiply(alpha.max(0.97)), edge, &px, v.dark_mode, alpha > 0.5);
+        return true;
+    }
+    if rivet_look::mono::of(ctx).is_some() {
+        p.rect_filled(r, rivet_look::theme::r_md(), v.panel_fill);
+        if let Some(s) = edge {
+            p.rect_stroke(r, rivet_look::theme::r_md(), s, egui::StrokeKind::Inside);
+        }
+        return true;
+    }
+    if let Some(b) = rivet_look::blueprint::of(ctx) {
+        let radius = rivet_look::theme::r_sm();
+        p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha.max(0.97)));
+        if b.grid {
+            rivet_look::blueprint::paint_grid(p, r.shrink(1.0), r.min, v.dark_mode);
+        }
+        if let Some(s) = edge {
+            p.rect_stroke(r, radius, s, egui::StrokeKind::Inside);
+            // Floating surfaces (not the panels along an edge) get the drawing's corner marks.
+            if r.height() > 60.0 && r.width() > 60.0 {
+                rivet_look::blueprint::paint_marks(p, r, s.color.gamma_multiply(0.8));
+            }
+        }
+        return true;
+    }
+    false
 }
 
 /// A surface's shadow under `r`. A hard one (Retro's) is drawn only where it shows past the
@@ -943,6 +980,15 @@ fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32) -> (egui::Shadow,
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
         return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85) * faint) }, Stroke::new(2.0, rivet_look::theme::retro_frame(v).gamma_multiply(faint)));
+    }
+    if rivet_look::pixel::of(ctx).is_some() {
+        return (egui::Shadow::NONE, Stroke::new(2.0, v.window_stroke.color.gamma_multiply(faint)));
+    }
+    if rivet_look::mono::of(ctx).is_some() {
+        return (egui::Shadow::NONE, Stroke::new(1.0, rivet_look::mono::grays(v.dark_mode).line.gamma_multiply(faint)));
+    }
+    if rivet_look::blueprint::of(ctx).is_some() {
+        return (egui::Shadow::NONE, Stroke::new(1.0, rivet_look::blueprint::inks(v.dark_mode).line.gamma_multiply(0.85 * faint)));
     }
     if let Some(g) = rivet_look::glass::of(ctx) {
         let shadow = egui::Shadow { offset: [0, 4], blur: 24, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 34 }).gamma_multiply(faint) };
@@ -1492,7 +1538,14 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             if m.s.launch_dim {
                 ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(70));
             }
-            Rect::from_min_size(Pos2::new(full.center().x - size.x / 2.0, full.top() + (full.height() * 0.16).max(below + 10.0)), size)
+            let r = Rect::from_min_size(Pos2::new(full.center().x - size.x / 2.0, full.top() + (full.height() * 0.16).max(below + 10.0)), size);
+            // Blueprint: the launcher's width, measured above it.
+            if rivet_look::blueprint::of(ui.ctx()).is_some_and(|b| b.dims) {
+                let k = rivet_look::blueprint::inks(ui.visuals().dark_mode);
+                let y = r.top() - 14.0;
+                rivet_look::blueprint::paint_dimension(ui.painter(), Pos2::new(r.left(), y), Pos2::new(r.right(), y), &format!("{:.0}", r.width()), k.line, k.paper);
+            }
+            r
         }
         PopupKind::Power { .. } if crate::power_ui::centred(m.s) => {
             ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(90));

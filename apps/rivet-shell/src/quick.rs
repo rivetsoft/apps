@@ -134,7 +134,7 @@ fn heading(ui: &mut egui::Ui, name: &str, extra: Option<(&str, Act)>, acts: &mut
     let c = Pos2::new(r.left() + 7.0, r.center().y);
     let tri = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(3.0, 0.0), c + Vec2::new(-2.0, 4.0)] };
     ui.painter().add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
-    ui.painter().text(Pos2::new(r.left() + 18.0, r.center().y), Align2::LEFT_CENTER, name, ui_font(12.5), col);
+    ui.painter().text(Pos2::new(r.left() + 18.0, r.center().y), Align2::LEFT_CENTER, name, rivet_look::style::heading_font(ui.ctx(), 12.5), col);
     if let Some((label, act)) = extra {
         let g = ui.painter().layout_no_wrap(label.to_string(), ui_font(12.0), v.text_color());
         let br = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 16.0, r.top() + 3.0), Pos2::new(r.right(), r.bottom() - 3.0));

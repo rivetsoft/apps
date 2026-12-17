@@ -29,10 +29,16 @@ pub enum Style {
     /// Modern in every shape, size and word, with see-through surfaces over a blur of what is
     /// behind (`glass`).
     Glass,
+    /// Exploration: 8-bit corners, dithered shadows, pixel-font headings (`pixel`).
+    Pixel,
+    /// Exploration: flat grays, no shadows or motion, the accent optional (`mono`).
+    Mono,
+    /// Exploration: navy and cyan, a fine grid, drawing marks and monospace labels (`blueprint`).
+    Blueprint,
 }
 
 impl Style {
-    pub const ALL: [Style; 3] = [Style::Modern, Style::Retro, Style::Glass];
+    pub const ALL: [Style; 6] = [Style::Modern, Style::Retro, Style::Glass, Style::Pixel, Style::Mono, Style::Blueprint];
 
     /// Its word in a settings file.
     pub fn name(self) -> &'static str {
@@ -40,6 +46,9 @@ impl Style {
             Style::Modern => "modern",
             Style::Retro => "retro",
             Style::Glass => "glass",
+            Style::Pixel => "pixel",
+            Style::Mono => "mono",
+            Style::Blueprint => "blueprint",
         }
     }
 
@@ -48,6 +57,9 @@ impl Style {
             Style::Modern => "Modern",
             Style::Retro => "Retro",
             Style::Glass => "Glass",
+            Style::Pixel => "Pixel",
+            Style::Mono => "Mono",
+            Style::Blueprint => "Blueprint",
         }
     }
 
@@ -123,6 +135,72 @@ pub fn with_style(text: &str, style: Style) -> String {
 /// A look file's text with Retro's strength set: other lines are kept as they are.
 pub fn with_strength(text: &str, strength: Strength) -> String {
     with_line(text, "retro", strength.name())
+}
+
+/// A style's adjustments line split into its `key=value` pairs.
+pub(crate) fn pairs(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.split(';').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.trim(), v.trim()))
+}
+
+/// An adjustment's on or off (`was` when it is neither).
+pub(crate) fn on_off(v: &str, was: bool) -> bool {
+    match v {
+        "on" | "true" | "1" | "yes" => true,
+        "off" | "false" | "0" | "no" => false,
+        _ => was,
+    }
+}
+
+/// A style's adjustments from the look file's `key` line, read again whenever the file changed.
+pub(crate) fn cached_line<T: Copy + Default>(cache: &Mutex<Option<(Option<SystemTime>, T)>>, key: &str, parse: fn(&str) -> T) -> T {
+    let p = path();
+    let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
+    let mut cached = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((ct, v)) = *cached
+        && ct == t
+    {
+        return v;
+    }
+    let text = std::fs::read_to_string(&p).unwrap_or_default();
+    let v = text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == key).map(|(_, v)| parse(v)).unwrap_or_default();
+    *cached = Some((t, v));
+    v
+}
+
+/// The adjustments of the style `style`, under its choice on an Appearance page (Glass's are
+/// drawn by `glass::adjustments`). True when one changed.
+pub fn adjustments(ui: &mut egui::Ui, style: Style, save: bool) -> bool {
+    match style {
+        Style::Pixel => crate::pixel::adjustments(ui, save),
+        Style::Mono => crate::mono::adjustments(ui, save),
+        Style::Blueprint => crate::blueprint::adjustments(ui, save),
+        Style::Modern | Style::Retro | Style::Glass => false,
+    }
+}
+
+/// What a style does, in one line under its choice.
+pub fn summary(style: Style) -> Option<&'static str> {
+    match style {
+        Style::Pixel => Some("Pixel draws the shell and every Rivet app with stepped corners, dithered shadows and pixel-font headings."),
+        Style::Mono => Some("Mono draws the shell and every Rivet app in flat grays, with no shadows, blur or motion."),
+        Style::Blueprint => Some("Blueprint draws the shell and every Rivet app as a technical drawing, on a fine grid."),
+        _ => None,
+    }
+}
+
+/// A heading's font at `size` in the window's style: the pixel font in Pixel, the monospace font
+/// in Blueprint, else the interface's.
+pub fn heading_font(ctx: &egui::Context, size: f32) -> egui::FontId {
+    match of(ctx) {
+        Style::Pixel if crate::pixel::of(ctx).is_some_and(|p| p.font) => egui::FontId::new(crate::pixel::heading_size(size), crate::pixel::family()),
+        Style::Blueprint => egui::FontId::monospace(size * 0.92),
+        _ => crate::fonts::ui_font(size),
+    }
+}
+
+/// Whether the window's style always outlines its surfaces.
+pub fn outlined(ctx: &egui::Context) -> bool {
+    matches!(of(ctx), Style::Retro | Style::Pixel | Style::Mono | Style::Blueprint)
 }
 
 pub(crate) fn with_line(text: &str, key: &str, value: &str) -> String {
@@ -245,6 +323,10 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
         crate::glass::adjustments(ui, true, false);
         ui.add_space(4.0);
         line(ui, "These apply to every Rivet app drawn in Glass.");
+    }
+    if matches!(current(*value), Style::Pixel | Style::Mono | Style::Blueprint) {
+        ui.add_space(10.0);
+        adjustments(ui, current(*value), true);
     }
     *value != before
 }

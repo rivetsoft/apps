@@ -193,6 +193,8 @@ pub fn demo_screenshot_note() -> Note {
 impl ShotApp {
     pub fn new(cc: &eframe::CreationContext, path: std::path::PathBuf) -> ShotApp {
         crate::config::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+        // The desktop draws its own wallpaper: no drawing sheet behind it in Blueprint.
+        rivet_look::blueprint::set_sheet(false);
         let mut s = Settings::default();
         // Only Rivet's own apps in the dock: pictures of the shell show no other project's icon.
         s.dock_apps.retain(|a| a.starts_with("rivet-"));

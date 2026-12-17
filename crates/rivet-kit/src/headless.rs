@@ -37,6 +37,8 @@ pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dy
     if std::env::var_os("RIVET_SHOT_BACKDROP").is_some() {
         rivet_look::glass::set_blurs(std::env::var("RIVET_GLASS_NOBLUR").as_deref() != Ok("1"));
     }
+    // Blueprint's sheet (its paper and grid) is painted behind every frame here.
+    rivet_look::blueprint::set_sheet(true);
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app = make(&cc);
@@ -68,6 +70,8 @@ pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dy
         app.raw_input_hook(&ctx, &mut raw);
         let mut out = ctx.run_ui(raw, |ui| {
             let ctx = ui.ctx().clone();
+            // Under everything the frame draws, the background layer's panels included.
+            rivet_look::blueprint::paint_sheet(&ctx);
             app.logic(&ctx, &mut frame);
             app.ui(ui, &mut frame);
         });

@@ -49,11 +49,40 @@ pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::C
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     crate::gui_libs::require();
-    match eframe::run_native(w.title, options, Box::new(move |cc| Ok(if glass { crate::glass::clear(make(cc, None)) } else { make(cc, None) }))) {
+    rivet_look::blueprint::set_sheet(true);
+    match eframe::run_native(w.title, options, Box::new(move |cc| Ok(if glass { crate::glass::clear(Box::new(Sheet(make(cc, None)))) } else { Box::new(Sheet(make(cc, None))) }))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}: couldn't open the window: {e}", w.program);
             ExitCode::FAILURE
         }
+    }
+}
+
+/// An app whose window paints Blueprint's sheet (its paper and grid) behind its panels.
+struct Sheet(Box<dyn eframe::App>);
+
+impl eframe::App for Sheet {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.0.logic(ctx, frame)
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        rivet_look::blueprint::paint_sheet(ui.ctx());
+        self.0.ui(ui, frame);
+    }
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.0.save(storage)
+    }
+    fn auto_save_interval(&self) -> std::time::Duration {
+        self.0.auto_save_interval()
+    }
+    fn clear_color(&self, v: &egui::Visuals) -> [f32; 4] {
+        self.0.clear_color(v)
+    }
+    fn persist_egui_memory(&self) -> bool {
+        self.0.persist_egui_memory()
+    }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.0.raw_input_hook(ctx, raw)
     }
 }

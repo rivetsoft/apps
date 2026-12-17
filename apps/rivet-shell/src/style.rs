@@ -305,7 +305,21 @@ impl Roles {
             Some(p) => Tones { primary_container: p.primary_container, secondary_container: p.secondary_container, tertiary_container: p.tertiary_container, surface_low: p.surface_low, surface_high: p.surface_high, surface_highest: p.surface_highest, error: p.destructive, outline: p.outline },
             None => Tones::default(),
         };
-        Roles { primary, secondary: theme_secondary.unwrap_or(made.0), tertiary: theme_tertiary.unwrap_or(made.1), tones }
+        let roles = Roles { primary, secondary: theme_secondary.unwrap_or(made.0), tertiary: theme_tertiary.unwrap_or(made.1), tones };
+        // Mono and Blueprint bring their own colors: the accent alone (or gray), or the drawing's.
+        let dark = choice.mode != rivet_look::theme::Mode::Light;
+        match rivet_look::style::desktop() {
+            rivet_look::style::Style::Mono => {
+                let a = rivet_look::mono::accent(&rivet_look::mono::desktop(), primary, dark);
+                let a = if rivet_look::mono::desktop().accent { a } else { rivet_look::mono::grays(dark).weak };
+                Roles { primary: a, secondary: a, tertiary: a, tones: Tones::default() }
+            }
+            rivet_look::style::Style::Blueprint => {
+                let k = rivet_look::blueprint::inks(dark);
+                Roles { primary: k.accent, secondary: k.line, tertiary: k.weak, tones: Tones::default() }
+            }
+            _ => roles,
+        }
     }
 
     /// A part's colour, by how much the shell uses the secondary and tertiary.

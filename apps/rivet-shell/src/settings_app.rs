@@ -866,6 +866,10 @@ impl SettingsApp {
                 }
                 ui.add_space(10.0);
                 rivet_look::glass::adjustments(ui, live, true);
+            } else if let Some(line) = rivet_look::style::summary(rivet_look::style::desktop()) {
+                hint(ui, line);
+                ui.add_space(10.0);
+                rivet_look::style::adjustments(ui, rivet_look::style::desktop(), live);
             } else {
                 hint(ui, match rivet_look::style::strength() {
                     rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
