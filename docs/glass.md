@@ -63,6 +63,14 @@ behind it through the ext-background-effect protocol (niri, KWin, Hyprland and S
 it), and passes the answer to `glass::set_blurs`. Where nothing is blurred (another compositor,
 or X11), surfaces stay nearly solid (92%), and the Style card says so in one line.
 
+## The lock screen and Rivet Greeter
+
+In Glass, the Modern layouts' cards are see-through over the screen's own wallpaper
+(`glass::alpha_over`): clear as far as Clarity and their text allow when the wallpaper is
+blurred (Rivet Shell's "Blur the wallpaper"), nearly solid when it's sharp, and solid with high
+contrast. The look file a session leaves for the Greeter carries the `glass=` line
+(`rivet_lockscreen::KEYS`).
+
 ## Checks and screenshots
 
 | Variable | What it does |

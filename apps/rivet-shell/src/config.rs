@@ -1812,6 +1812,7 @@ impl Settings {
             surface_tint: self.surface_tint,
             radius: self.base_look().radius,
             style: rivet_look::style::desktop(),
+            glass: rivet_look::glass::desktop(),
             modern: self.lock_modern,
             retro: self.lock_retro,
             date: self.lock_date,

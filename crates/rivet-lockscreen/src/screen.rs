@@ -744,6 +744,7 @@ impl Lock {
                 battery: live.battery.filter(|_| look.battery),
                 track: live.track.as_ref().filter(|_| look.media).map(|(title, artist, playing)| face::Track { title, artist, playing: *playing }),
                 session: screen.sessions.get(*chosen).filter(|_| screen.mode == Mode::Greet && screen.sessions.len() > 1).map(|s| s.name.as_str()),
+                glass: (look.style == crate::look::Style::Glass).then_some((look.glass, look.blur)),
             };
             ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                 ui.set_clip_rect(at);
