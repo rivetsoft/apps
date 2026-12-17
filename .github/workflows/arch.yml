@@ -223,6 +223,8 @@ jobs:
           echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned or signed by another key."
           # The whole desktop: rivet-desktop and everything it brings resolve and install, and go.
           if ls dist/arch/rivet-desktop-[0-9]*.pkg.tar.zst >/dev/null 2>&1; then
+            # The copy signed by another key above is still in pacman's cache.
+            rm -f /var/cache/pacman/pkg/"$pkg"*
             check pacman --config /tmp/pacman.conf -S --noconfirm rivet/rivet-desktop
             check pacman-key --list-keys 9D6850C37B9F5792F8B95E9FE72BA066C6912598
             for f in /usr/share/applications/mimeapps.list /etc/xdg/xdg-terminals.list /usr/share/backgrounds/rivet/dusk.png /usr/share/wayland-sessions/softcore.desktop; do
