@@ -2,11 +2,13 @@
 
 ## 0.4.0
 
-- Glass, Rivet's see-through style: with `style=glass` in Rivet's look file, the blur takes its strength from Glass's Blur setting and keeps what shows through within a band of lightness (darker under dark glass, lighter under light glass), so text on glass stays readable over any wallpaper. Shell surfaces that ask for blur get it under Glass even with `blur` off. High contrast, or Glass's Reduce transparency, turns it back to solid. What Softcore starts gets `RIVET_GLASS_BAND=1`, so Rivet's apps know their glass can be more see-through.
-- A window can say which part of itself wants blur behind it (ext-background-effect); the rest of it gets none. A window that doesn't say is blurred behind all of it, as before.
-- The blur behind a window follows the window's round corners.
-- Drawing in software, the blur is drawn from a picture at half the size, which costs about a quarter as much.
-- Under Glass, Softcore's title bars and its own panels (the keys panel, the chord panel, Leave Softcore?, the window switcher, the screenshot bar and the sharing picker) are glass too, over a blur of what is behind them.
+Glass arrives: what's behind your windows shows through, and the text on them still reads.
+
+- **Glass.** With `style=glass` in Rivet's look file, the blur takes its strength from Glass's Blur setting and keeps what shows through within a band of lightness (darker under dark glass, lighter under light glass), so text on glass stays readable over any wallpaper. Shell surfaces that ask for blur get it under Glass even with `blur` off. High contrast, or Glass's Reduce transparency, turns it back to solid. What Softcore starts gets `RIVET_GLASS_BAND=1`, so Rivet's apps know their glass can be more see-through.
+- **Softcore's own surfaces in Glass.** Its title bars and its own panels (the keys panel, the chord panel, Leave Softcore?, the window switcher, the screenshot bar and the sharing picker) are glass too, over a blur of what is behind them.
+- **Blur where a window asks for it.** A window can say which part of itself wants blur behind it (ext-background-effect); the rest of it gets none. A window that doesn't say is blurred behind all of it, as before.
+- **Round corners for the blur.** The blur behind a window follows the window's round corners.
+- **Cheaper blur in software.** Drawing in software, the blur is drawn from a picture at half the size, which costs about a quarter as much.
 
 ## 0.3.0
 

@@ -2,7 +2,9 @@
 
 ## 0.3.0
 
-- **Glass**: when your session uses the Glass style, the login screen's cards are see-through over the blurred wallpaper, with your Clarity, Tint, Edge and Sheen. They stay nearly solid over a sharp wallpaper, and solid with high contrast.
+Your login screen goes Glass when your desktop does.
+
+- **Glass.** When your session uses the Glass style, the login screen's cards are see-through over the blurred wallpaper, with your Clarity, Tint, Edge and Sheen. They stay nearly solid over a sharp wallpaper, and solid with high contrast.
 
 ## 0.2.0
 
