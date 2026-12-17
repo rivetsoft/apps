@@ -3,7 +3,7 @@
 //! RIVET_LOCK_ERROR=1 (a wrong password, with Caps Lock on), RIVET_LOCK_CONFIRM=1 (Shut Down
 //! asking for a second click), RIVET_LOCK_SIZE=1920x1080 (the screen, else 1280 by 800),
 //! RIVET_LOCK_TIME=9:41 (the clock, else now), RIVET_LOCK_LAYOUT=widgets|sidebar|sticker|poster|desk,
-//! RIVET_LOCK_BLUR=0 (the wallpaper sharp),
+//! RIVET_LOCK_BLUR=0 (the wallpaper sharp), RIVET_STYLE=glass with RIVET_GLASS=... (the screen in Glass),
 //! RIVET_LOCK_EXTRAS=1 (a note, the battery and a track playing),
 //! RIVET_LOCK_TRACK=TITLE|ARTIST (that track playing; `long` for a made-up one too long for its card),
 //! RIVET_LOCK_NAME=NAME (the person's name, else Rivet),
@@ -29,6 +29,13 @@ pub fn run(path: PathBuf, mut look: Look, greeter: bool, wallpaper: Option<PathB
             crate::look::Style::Modern | crate::look::Style::Glass => look.modern = layout,
             crate::look::Style::Retro => look.retro = layout,
         }
+    }
+    // RIVET_STYLE=glass with RIVET_GLASS=... : the screen in Glass, with those adjustments.
+    if std::env::var("RIVET_STYLE").as_deref() == Ok("glass") {
+        look.style = crate::look::Style::Glass;
+    }
+    if let Ok(g) = std::env::var("RIVET_GLASS") {
+        look.glass = rivet_look::glass::Glass::parse(&g);
     }
     if std::env::var("RIVET_LOCK_BLUR").as_deref() == Ok("0") {
         look.blur = false;
@@ -107,6 +114,7 @@ impl eframe::App for Shot {
                 None => (extras && self.look.media).then_some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
             },
             session: session.as_deref().filter(|_| self.greeter),
+            glass: (self.look.style == crate::look::Style::Glass).then_some((self.look.glass, self.look.blur)),
         };
         face::draw(ui, &view);
         self.shot.step(&ctx);

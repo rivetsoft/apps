@@ -54,11 +54,11 @@ High contrast turns Glass back into solid Modern. A terminal's own colors are ne
 
 ## The window
 
-A window is see-through only when it opens in Glass (`rivet_kit::app::see_through` and
-`rivet_kit::app::clear`, which `rivet_kit::app::run` uses). A window opened solid stays solid
+A window is see-through only when it opens in Glass (`rivet_kit::glass::see_through` and
+`rivet_kit::glass::clear`, which every app's window uses). A window opened solid stays solid
 until it is opened again, and Glass's surfaces are drawn solid in it.
 
-In a see-through window on Wayland, `rivet_kit::glassblur` asks the compositor to blur what is
+In a see-through window on Wayland, `rivet_kit::glass` asks the compositor to blur what is
 behind it through the ext-background-effect protocol (Softcore, Hyprland, niri 26.04 and KWin 6.7 or later speak
 it), and passes the answer to `glass::set_blurs`. Where nothing is blurred (another compositor,
 or X11), surfaces stay nearly solid (92%), and the Style card says so in one line.
@@ -69,6 +69,14 @@ The Shell's panels, dock, pop-ups and widgets are glass over what the compositor
 them, through the Shell's own blur request and its Blur setting. With Blur off, or a compositor
 that can't blur, they stay nearly solid. Each surface gets a light edge along its top (and Sheen
 when it's on). A profile from Import / Export carries the `glass=` line with the style, and Undo puts it back.
+
+## The lock screen and Rivet Greeter
+
+In Glass, the Modern layouts' cards are see-through over the screen's own wallpaper
+(`glass::alpha_over`): clear as far as Clarity and their text allow when the wallpaper is
+blurred (Rivet Shell's "Blur the wallpaper"), nearly solid when it's sharp, and solid with high
+contrast. The look file a session leaves for the Greeter carries the `glass=` line
+(`rivet_lockscreen::KEYS`).
 
 ## Checks and screenshots
 

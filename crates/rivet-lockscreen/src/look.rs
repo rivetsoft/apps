@@ -12,7 +12,7 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::theme::Mode;
 
 /// The keys a look file holds: how the lock screen looks, nothing private.
-pub const KEYS: &[&str] = &["theme", "accent", "secondary", "tertiary", "color_use", "text_size", "font", "clock_format", "lock_blur", "lock_power", "surface_dark", "surface_light", "surface_tint", "look", "style", "lock_modern", "lock_retro", "lock_date", "lock_user", "lock_battery", "lock_media", "lock_dim", "lock_note"];
+pub const KEYS: &[&str] = &["theme", "accent", "secondary", "tertiary", "color_use", "text_size", "font", "clock_format", "lock_blur", "lock_power", "surface_dark", "surface_light", "surface_tint", "look", "style", "glass", "lock_modern", "lock_retro", "lock_date", "lock_user", "lock_battery", "lock_media", "lock_dim", "lock_note"];
 
 /// The usual surface grays, dark and light.
 pub const SURFACES: [[u8; 3]; 2] = rivet_look::theme::SURFACES;
@@ -111,6 +111,8 @@ pub struct Look {
     pub radius: f32,
     /// The desktop's style, and the lock screen's layout in each.
     pub style: Style,
+    /// Glass's adjustments, the look file's `glass=` line.
+    pub glass: rivet_look::glass::Glass,
     pub modern: Layout,
     pub retro: Layout,
     /// What the lock screen shows besides the time and the field.
@@ -147,6 +149,7 @@ impl Default for Look {
             surface_tint: false,
             radius: 14.0,
             style: Style::Modern,
+            glass: rivet_look::glass::DEFAULT,
             modern: Layout::Widgets,
             retro: Layout::Sticker,
             date: true,
@@ -229,6 +232,7 @@ impl Look {
                     }
                 }
                 "style" => l.style = Style::parse(v).unwrap_or_default(),
+                "glass" => l.glass = rivet_look::glass::Glass::parse(v),
                 "lock_modern" => l.modern = Layout::of(Style::Modern, v),
                 "lock_retro" => l.retro = Layout::of(Style::Retro, v),
                 "lock_date" => l.date = b,
@@ -247,7 +251,7 @@ impl Look {
     pub fn text(&self) -> String {
         let [r, g, b] = self.accent;
         format!(
-            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\ntext_size={}\nclock_format={}\nfont={}\nsurface_dark={}\nsurface_light={}\nsurface_tint={}\ncolor_use={}\nsecondary={}\ntertiary={}\nlock_blur={}\nlock_power={}\nlook=radius:{}\nstyle={}\nlock_modern={}\nlock_retro={}\nlock_date={}\nlock_user={}\nlock_battery={}\nlock_media={}\nlock_dim={}\nlock_note={}\n",
+            "theme={}\naccent=#{r:02x}{g:02x}{b:02x}\ntext_size={}\nclock_format={}\nfont={}\nsurface_dark={}\nsurface_light={}\nsurface_tint={}\ncolor_use={}\nsecondary={}\ntertiary={}\nlock_blur={}\nlock_power={}\nlook=radius:{}\nstyle={}\nglass={}\nlock_modern={}\nlock_retro={}\nlock_date={}\nlock_user={}\nlock_battery={}\nlock_media={}\nlock_dim={}\nlock_note={}\n",
             mode_name(self.theme),
             self.text_size,
             self.clock_format.replace('\n', " "),
@@ -262,6 +266,7 @@ impl Look {
             self.power,
             self.radius,
             self.style.name(),
+            self.glass.line(),
             self.modern.key(),
             self.retro.key(),
             self.date,
@@ -338,7 +343,7 @@ mod tests {
 
     #[test]
     fn text_round_trips() {
-        let l = Look { theme: Mode::Dark, accent: [200, 40, 120], secondary: Some([0, 132, 184]), tertiary: None, color_use: 2, text_size: 12.5, font: "Inter".into(), clock_format: "%-I:%M %p".into(), blur: false, power: false, surface_dark: Some([1, 2, 3]), surface_light: None, surface_tint: true, radius: 6.0, style: Style::Retro, modern: Layout::Sidebar, retro: Layout::Desk, date: false, user: false, battery: false, media: false, dim: 60, note: "Call 555 0100 if found".into(), ..Look::default() };
+        let l = Look { theme: Mode::Dark, accent: [200, 40, 120], secondary: Some([0, 132, 184]), tertiary: None, color_use: 2, text_size: 12.5, font: "Inter".into(), clock_format: "%-I:%M %p".into(), blur: false, power: false, surface_dark: Some([1, 2, 3]), surface_light: None, surface_tint: true, radius: 6.0, style: Style::Retro, glass: rivet_look::glass::Glass::parse("clarity=70;tint=accent;sheen=on"), modern: Layout::Sidebar, retro: Layout::Desk, date: false, user: false, battery: false, media: false, dim: 60, note: "Call 555 0100 if found".into(), ..Look::default() };
         assert_eq!(Look::from_text(&l.text()), l);
     }
 

@@ -114,6 +114,9 @@ pub struct View<'a> {
     pub track: Option<Track<'a>>,
     /// The desktop that starts, on a login screen with more than one to choose from.
     pub session: Option<&'a str>,
+    /// Glass's adjustments when the screen is drawn in Glass, and whether the wallpaper under
+    /// its cards is blurred.
+    pub glass: Option<(rivet_look::glass::Glass, bool)>,
 }
 
 /// The colors and sizes every part of the face is drawn with.
@@ -134,6 +137,7 @@ pub(crate) struct Kit {
     pub(crate) r_card: f32,
     pub(crate) r_ctl: f32,
     pub(crate) r_tag: f32,
+    pub(crate) glass: Option<(rivet_look::glass::Glass, bool)>,
 }
 
 impl Kit {
@@ -189,6 +193,8 @@ pub fn draw(ui: &mut egui::Ui, v: &View) -> Vec<LockAct> {
         r_card: r,
         r_ctl: r * 0.6,
         r_tag: r * 0.35,
+        // High contrast draws Glass as solid Modern.
+        glass: v.glass.filter(|_| !rivet_look::a11y::high_contrast()),
     };
     // The wallpaper darkened as much as asked, so what's on it reads.
     kit.p.rect_filled(full, 0.0, Color32::from_black_alpha((v.dim.clamp(0.0, 1.0) * 255.0) as u8));
@@ -729,6 +735,7 @@ mod tests {
                 battery: None,
                 track: Some(Track { title: "Low Tide", artist: "Harbor Lights", playing: true }),
                 session: None,
+                glass: None,
             };
             acts = draw(ui, &view);
         });
@@ -786,6 +793,7 @@ mod tests {
                     battery: Some(82),
                     track: Some(Track { title, artist, playing: true }),
                     session: None,
+                    glass: None,
                 };
                 draw(ui, &view);
             });

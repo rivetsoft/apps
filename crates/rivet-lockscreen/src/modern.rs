@@ -18,6 +18,16 @@ const CARD: f32 = 0.86;
 fn card(kit: &Kit, r: Rect, radius: f32, alpha: f32) {
     let p = &kit.p;
     let rad = corners(radius);
+    if let Some((g, blurred)) = kit.glass {
+        // Glass: as clear as its text allows over the wallpaper, blurred or not, with Glass's
+        // edge and the light along its top.
+        use rivet_look::glass;
+        p.add(Shadow { offset: [0, (6.0 * kit.k) as i8], blur: (30.0 * kit.k) as u8, spread: 0, color: Color32::from_black_alpha(if kit.dark { 110 } else { 46 }) }.as_shape(r, rad));
+        p.rect_filled(r, rad, glass::with_alpha(kit.surface, glass::alpha_over(&g, kit.surface, kit.text, kit.dark, glass::FRAME, blurred, false)));
+        glass::paint_light(p, r, rad, &g, kit.dark);
+        p.rect_stroke(r, rad, Stroke::new(1.0, glass::edge(kit.dark, g.edge as f32 / 100.0)), StrokeKind::Inside);
+        return;
+    }
     p.add(Shadow { offset: [0, (3.0 * kit.k) as i8], blur: (22.0 * kit.k) as u8, spread: 0, color: Color32::from_black_alpha(if kit.dark { 90 } else { 40 }) }.as_shape(r, rad));
     p.rect_filled(r, rad, kit.surface.gamma_multiply(alpha));
     p.rect_stroke(r, rad, Stroke::new(1.0, rivet_look::palette::mix(kit.surface, kit.text, 0.1).gamma_multiply(alpha)), StrokeKind::Inside);

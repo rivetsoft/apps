@@ -254,10 +254,17 @@ pub fn alpha(g: &Glass, fill: Color32, text: Color32, dark: bool, share: f32) ->
     if !see_through() {
         return 1.0;
     }
-    if g.reduce || !blurs() {
+    alpha_over(g, fill, text, dark, share, blurs(), banded())
+}
+
+/// [`alpha`] for a surface over a backdrop its program knows: `blurred` when what is behind it
+/// is blurred, `banded` when squeezed into the band. The lock screen's cards sit over its own
+/// wallpaper, blurred or not.
+pub fn alpha_over(g: &Glass, fill: Color32, text: Color32, dark: bool, share: f32, blurred: bool, banded: bool) -> f32 {
+    if g.reduce || !blurred {
         return floor(fill, text, worst_backdrop(dark, false), 4.5).max(NEAR_SOLID);
     }
-    let least = floor(fill, text, worst_backdrop(dark, banded()), 4.5);
+    let least = floor(fill, text, worst_backdrop(dark, banded), 4.5);
     1.0 - g.clarity as f32 / 100.0 * share * (1.0 - least)
 }
 
