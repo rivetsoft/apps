@@ -130,6 +130,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     // Glass gives way to solid surfaces where text must be strongest.
     let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
+    GLASS.store(glass.is_some(), Ordering::Relaxed);
     let drawn = if retro {
         crate::style::Style::Retro
     } else if glass.is_some() {
@@ -350,7 +351,7 @@ pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
     if RETRO.load(Ordering::Relaxed) {
         return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_strong(v)));
     }
-    (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
+    (mix(bg, v.selection.bg_fill, lit(v, 0.30)), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(lit(v, 0.65).min(1.0))))
 }
 
 /// Retro's hard shadows: the website's ink, or black on dark surfaces, softened when Retro is
@@ -436,6 +437,15 @@ pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius
 
 /// Whether the theme last applied was Retro, for drawing that has visuals but no context.
 static RETRO: AtomicBool = AtomicBool::new(false);
+
+/// Whether the theme last applied was Glass.
+static GLASS: AtomicBool = AtomicBool::new(false);
+
+/// How far toward the accent a lit tile goes: further on light glass, whose milky surface
+/// takes a faint tint for what shows through.
+pub fn lit(v: &egui::Visuals, modern: f32) -> f32 {
+    if GLASS.load(Ordering::Relaxed) && !v.dark_mode { modern * 1.6 } else { modern }
+}
 
 /// Whether the window is drawn Retro. Set by `apply`, so drawing code with no context can ask.
 pub fn retro() -> bool {
