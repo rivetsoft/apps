@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild vice from utilities/lib/arch.sh: change it there.
 pkgname=rivet-vice
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Open archives, extract from them and make new ones'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'libarchive' 'tar' 'unzip' 'zip')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-vice-v0.2.0
-_dir=apps-rivet-vice-v0.2.0
+_tag=rivet-vice-v0.3.0
+_dir=apps-rivet-vice-v0.3.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('2da036b252a41f6342cf28a6590dbd0b32d0b35b64ac7e0af333bcfadcbab35e')
+sha256sums=('80ea3ad9b1f45f3bb5d74d77e6cf78f75bec5ae1097b52d4da0041df194b3364')
 
 prepare() {
   cd "$_dir"

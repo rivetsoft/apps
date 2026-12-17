@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild ftp from utilities/lib/arch.sh: change it there.
 pkgname=rivet-ftp
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='Copy files to and from servers over SFTP, side by side'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'openssh')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-ftp-v0.5.0
-_dir=apps-rivet-ftp-v0.5.0
+_tag=rivet-ftp-v0.6.0
+_dir=apps-rivet-ftp-v0.6.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('566143b4a4322c33ae7bb9250cff58925cfcf18893573c29ec7718ee08d393e6')
+sha256sums=('48d73626abfb7ecfaebb84f2d5a86c216ea13b451e26232935ba72055a415b23')
 
 prepare() {
   cd "$_dir"

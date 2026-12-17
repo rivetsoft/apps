@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild snip from utilities/lib/arch.sh: change it there.
 pkgname=rivet-snip
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Clip and mark up screenshots'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 optdepends=('grim: take screenshots on Sway, Hyprland and other wlroots compositors' 'wl-clipboard: copy the picture')
 options=('!lto')
-_tag=rivet-snip-v0.2.0
-_dir=apps-rivet-snip-v0.2.0
+_tag=rivet-snip-v0.3.0
+_dir=apps-rivet-snip-v0.3.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('505ded7284e334919c4a152597500fc3d51849e9923642b081356a0952d395a1')
+sha256sums=('ad0193c284d7a8f3c159bc5f9b9907e21317a9a3521aefe0d56cb4a853e74e26')
 
 prepare() {
   cd "$_dir"
