@@ -1,0 +1,11 @@
+post_install() {
+  cat <<'NOTE'
+To sign in with Rivet Greeter, give greetd Rivet's settings and make it your login screen
+(--force takes the place of the login screen you have now):
+
+  sudo cp /usr/share/rivet-desktop/greetd.toml /etc/greetd/config.toml
+  sudo systemctl enable --force greetd.service
+
+It shows at the next restart. Or keep your login screen and pick Softcore in its sessions.
+NOTE
+}

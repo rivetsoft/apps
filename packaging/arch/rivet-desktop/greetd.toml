@@ -1,0 +1,8 @@
+# greetd's settings for Rivet Greeter, shown in Softcore. Installed by rivet-desktop as an
+# example: copy it to /etc/greetd/config.toml to use it (docs/arch.md).
+[terminal]
+vt = 1
+
+[default_session]
+command = "softcore --greeter rivet-greeter"
+user = "greeter"

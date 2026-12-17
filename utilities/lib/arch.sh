@@ -4,6 +4,11 @@
 #   utilities/rivet-dev arch-pkgbuild [APP… | all]   packaging/arch/<dist>/PKGBUILD at the app's last release
 #   utilities/rivet-dev arch-repo [APP… | all]       build those into a pacman repository in dist/arch/
 #
+# Beside the apps, the repository has packages that aren't apps (EXTRAS): Rivet's wallpapers, its
+# signing key and rivet-desktop, which brings the whole desktop. Their PKGBUILDs are written by
+# hand and built from the files beside them, so "all" builds them too and arch-pkgbuild leaves
+# them alone. Raise their pkgver to publish a change.
+#
 # Each PKGBUILD builds the program from GitHub's source archive of the app's release tag, checked
 # against its sha256. They're written from the table below and the names in apps.sh, so change
 # them here and run arch-pkgbuild again rather than editing one by hand. Held apps are left out.
@@ -15,6 +20,37 @@ cd "$ROOT"
 . utilities/lib/apps.sh
 REPO_NAME=rivet
 OUT=dist/arch
+EXTRAS="rivet-keyring rivet-wallpapers rivet-desktop"
+
+is_extra() {
+    case " $EXTRAS " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
+# rivet-desktop has to bring every released app that isn't held, except Rivet Manager (pacman
+# updates the apps), and nothing that isn't one; and the defaults its mimeapps.list sets have
+# to be types each app's desktop file says it opens.
+check_desktop() {
+    desk=packaging/arch/rivet-desktop
+    have=$(bash -c '. "$1"; printf "%s\n" "${depends[@]}"' sh "$desk/PKGBUILD")
+    bad=
+    want=
+    for a in $(released_apps); do
+        [ "$a" != manager ] || continue
+        pk=$(app_select "$a" && echo "$DIST_NAME")
+        want="$want $pk"
+        printf '%s\n' "$have" | grep -qx "$pk" || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
+    done
+    for pk in $have; do
+        case " $want " in *" $pk "*) continue ;; esac
+        if is_app "$pk"; then echo "$desk/PKGBUILD depends on $pk, which isn't a released app it should bring." >&2; bad=1; fi
+    done
+    sed -n 's/^\([^#[][^=]*\)=\(.*\)\.desktop;$/\1 \2/p' "$desk/mimeapps.list" | while read -r type app; do
+        f=$(app_select "$app" && echo "$APP/data/$DESKTOP")
+        grep -q "^MimeType=\(.*;\)\?$type;" "$f" || { echo "$desk/mimeapps.list opens $type with $app, but $f doesn't list it in MimeType." >&2; echo bad; }
+    done | grep -q bad && bad=1
+    [ -z "$bad" ]
+}
 
 # Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
 # now or the one before) and not held. An app that has just stopped being held has no tag until
@@ -288,12 +324,17 @@ build_repo() {
     export CARGO_TARGET_DIR="$out/target"
     export PKGDEST="$out" SRCDEST="$out/sources"
     for a in "$@"; do
-        app_select "$a"
-        refuse_held
-        # A renamed app's package keeps its old name until a release under the new one
-        # (Rivet Manager's is rivet-welcome until then).
-        name=$DIST_NAME
-        [ -f "packaging/arch/$name/PKGBUILD" ] || [ -z "$OLD_NAME" ] || name=$OLD_NAME
+        if is_extra "$a"; then
+            name=$a
+            [ "$name" != rivet-desktop ] || check_desktop
+        else
+            app_select "$a"
+            refuse_held
+            # A renamed app's package keeps its old name until a release under the new one
+            # (Rivet Manager's is rivet-welcome until then).
+            name=$DIST_NAME
+            [ -f "packaging/arch/$name/PKGBUILD" ] || [ -z "$OLD_NAME" ] || name=$OLD_NAME
+        fi
         [ -f "packaging/arch/$name/PKGBUILD" ] || { echo "No packaging/arch/$name/PKGBUILD: run utilities/rivet-dev arch-pkgbuild $APP_ID." >&2; exit 1; }
         keep="$keep $name"
         rm -rf "$out/build/$name"
@@ -312,8 +353,11 @@ build_repo() {
         fi
         echo "Building $name…"
         # --syncdeps: pacman installs what the package needs to build and run (asking for sudo),
-        # so a library the build links, such as libxkbcommon, is never missing.
-        (cd "$out/build/$name" && makepkg --config "$conf" --syncdeps --noconfirm $sign)
+        # so a library the build links, such as libxkbcommon, is never missing. rivet-desktop
+        # builds nothing and depends on this repository's packages, which pacman can't find yet.
+        deps=--syncdeps
+        [ "$name" != rivet-desktop ] || deps=--nodeps
+        (cd "$out/build/$name" && makepkg --config "$conf" $deps --noconfirm $sign)
     done
     # Building every app: a package that isn't one of them any more (rivet-welcome) goes.
     if [ -n "${PRUNE:-}" ]; then
@@ -351,12 +395,16 @@ cmd=${1:-}
 [ $# -gt 0 ] && shift
 if [ $# -eq 0 ] || [ "$1" = all ]; then
     PRUNE=1
-    set -- $(released_apps)
+    set -- $(released_apps) $EXTRAS
 fi
 case "$cmd" in
     pkgbuild)
         git fetch -q --tags origin 2>/dev/null || echo "Couldn't fetch tags from GitHub; using the ones here." >&2
-        for a in "$@"; do (write_pkgbuild "$a"); done ;;
+        for a in "$@"; do
+            if is_extra "$a"; then echo "packaging/arch/$a/PKGBUILD is written by hand: raise its pkgver to publish a change."; continue; fi
+            (write_pkgbuild "$a")
+        done ;;
+    check) check_desktop && echo "packaging/arch/rivet-desktop matches the released apps." ;;
     repo) build_repo "$@" ;;
-    *) echo "usage: utilities/lib/arch.sh pkgbuild|repo [APP… | all]" >&2; exit 2 ;;
+    *) echo "usage: utilities/lib/arch.sh pkgbuild|repo|check [APP… | all]" >&2; exit 2 ;;
 esac

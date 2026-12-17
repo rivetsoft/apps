@@ -1,0 +1,1 @@
+- **Rivet's wallpaper for newcomers.** With Rivet's wallpapers installed (the rivet-wallpapers package), anyone who hasn't left a wallpaper yet signs in over Dusk instead of plain gray.

@@ -1,0 +1,26 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# The key the [rivet] repository is signed with (packaging/arch/rivet.asc), the way
+# archlinux-keyring carries Arch's: pacman-key --populate rivet trusts it, and an update to this
+# package brings a renewed or new key. Written by hand, not by arch.sh: raise pkgver (the date)
+# whenever rivet.asc changes.
+pkgname=rivet-keyring
+pkgver=20261216
+pkgrel=1
+pkgdesc="The key Rivet's pacman repository is signed with"
+arch=('any')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+install=rivet-keyring.install
+source=('rivet.gpg' 'LICENSE-MIT' 'LICENSE-APACHE')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+
+# Every key in rivet.asc, by fingerprint; pacman-key --populate signs these locally.
+_trusted=('9D6850C37B9F5792F8B95E9FE72BA066C6912598')
+
+package() {
+  install -Dm644 rivet.gpg -t "$pkgdir/usr/share/pacman/keyrings"
+  printf '%s:4:\n' "${_trusted[@]}" > rivet-trusted
+  : > rivet-revoked
+  install -Dm644 rivet-trusted rivet-revoked -t "$pkgdir/usr/share/pacman/keyrings"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

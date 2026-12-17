@@ -5,7 +5,8 @@ name: Arch repository
 # edge builds.
 #
 # - A published app release rebuilds the repository: every app whose newest release isn't in it
-#   yet is built, so releases published together all get in.
+#   yet is built, so releases published together all get in, and so is any version of
+#   rivet-desktop, rivet-wallpapers or rivet-keyring (written by hand) that isn't in it yet.
 # - Run workflow rebuilds the apps named, or all of them (dry run: build and check only).
 # - A pull request that touches the packaging builds every package in a clean container, signs
 #   them with a key made for the run, installs one with pacman and publishes nothing.
@@ -142,10 +143,14 @@ jobs:
           if [ -n "$FRESH" ]; then
             # Run workflow: the apps named are built again even when their version is there.
             . utilities/lib/apps.sh
-            [ "$APPS" = all ] && APPS=$ALL_APPS
+            extras="rivet-keyring rivet-wallpapers rivet-desktop"
+            [ "$APPS" = all ] && APPS="$ALL_APPS $extras"
             for a in $APPS; do
-              app_select "$a"
-              rm -f dist/arch/"$DIST_NAME"-[0-9]*.pkg.tar.zst dist/arch/"$DIST_NAME"-[0-9]*.pkg.tar.zst.sig
+              case " $extras " in
+                *" $a "*) name=$a ;;
+                *) app_select "$a"; name=$DIST_NAME ;;
+              esac
+              rm -f dist/arch/"$name"-[0-9]*.pkg.tar.zst dist/arch/"$name"-[0-9]*.pkg.tar.zst.sig
             done
           fi
           chown -R builder dist
@@ -175,7 +180,8 @@ jobs:
             printf '%s\n' "$out"
           }
           . utilities/lib/apps.sh
-          first=$(ls dist/arch/*.pkg.tar.zst | head -n 1)
+          # The first app's package (not rivet-desktop, rivet-keyring or rivet-wallpapers).
+          first=$(ls dist/arch/*.pkg.tar.zst | grep -Ev '/rivet-(desktop|keyring|wallpapers)-[0-9]' | head -n 1)
           app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
           as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
           # The container's keyring has Arch's keys but no local key to vouch with, as a real
@@ -215,6 +221,17 @@ jobs:
           refuse "signed by another key" "key"
           rm -rf "$other"
           echo "pacman installed $DIST_NAME from the signed repository, and refused it unsigned or signed by another key."
+          # The whole desktop: rivet-desktop and everything it brings resolve and install, and go.
+          if ls dist/arch/rivet-desktop-[0-9]*.pkg.tar.zst >/dev/null 2>&1; then
+            check pacman --config /tmp/pacman.conf -S --noconfirm rivet/rivet-desktop
+            check pacman-key --list-keys 9D6850C37B9F5792F8B95E9FE72BA066C6912598
+            for f in /usr/share/applications/mimeapps.list /etc/xdg/xdg-terminals.list /usr/share/backgrounds/rivet/dusk.png /usr/share/wayland-sessions/softcore.desktop; do
+              [ -s "$f" ] || { echo "::error::rivet-desktop didn't bring $f."; exit 1; }
+            done
+            check pacman --config /tmp/pacman.conf -Rns --noconfirm rivet-desktop
+            if pacman -Q softcore 2>/dev/null; then echo "::error::softcore is still installed after removing rivet-desktop."; exit 1; fi
+            echo "pacman installed rivet-desktop with everything it brings, and removed it all."
+          fi
 
       - name: Publish on the arch release
         if: steps.plan.outputs.publish == 'true'

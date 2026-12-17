@@ -1,0 +1,55 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# The whole Rivet desktop in one package: Softcore, Rivet Shell, Rivet Greeter and every app
+# that isn't held, except Rivet Manager (pacman keeps these up to date). Written by hand, not by
+# arch.sh, which checks depends against utilities/lib/apps.sh: when an app is released for the
+# first time or held, change the list and raise pkgver, or the published package stays as it is.
+pkgname=rivet-desktop
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='The Rivet desktop: Softcore, Rivet Shell, Rivet Greeter and the Rivet apps'
+arch=('any')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+depends=(
+  # The desktop.
+  'softcore' 'rivet-shell' 'rivet-greeter' 'greetd' 'rivet-wallpapers' 'rivet-keyring'
+  # The apps.
+  'rivet-files' 'rivet-notes' 'rivet-edit' 'rivet-terminal' 'rivet-ftp' 'rivet-snip'
+  'rivet-vice' 'rivet-calendar' 'rivet-color' 'rivet-fetch' 'rivet-longshot' 'rivet-reader'
+  'rivetctl' 'rivet-cli'
+  # Rivet's look: its interface font, and the portals apps open files and share screens through.
+  'noto-fonts' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk'
+)
+optdepends=(
+  'pipewire: sound, and screen sharing'
+  'wireplumber: sound, and screen sharing'
+  'xwayland-satellite: X11 programs'
+  'networkmanager: Wi-Fi in quick settings'
+  'bluez-utils: Bluetooth in quick settings'
+  'power-profiles-daemon: power modes in quick settings'
+  'polkit: password prompts for apps that need administrator rights'
+  'wl-clipboard: copy from the launcher, notifications, Snip and Color'
+  'playerctl: music controls'
+  'matugen: desktop colors from the wallpaper'
+  'grim: screenshots and color picking on other compositors'
+  'slurp: choose the point to pick a color from with grim'
+  'ffmpeg: video previews in Rivet Files'
+  'udisks2: mount drives from Rivet Files'
+  'libheif: HEIC, HEIF and AVIF pictures in Rivet Long Shot'
+  'libjxl: JPEG XL pictures in Rivet Long Shot'
+  'noto-fonts-emoji: emoji'
+  'cage: show Rivet Greeter in cage instead of Softcore'
+)
+backup=('etc/xdg/xdg-terminals.list')
+install=rivet-desktop.install
+source=('mimeapps.list' 'xdg-terminals.list' 'greetd.toml' 'LICENSE-MIT' 'LICENSE-APACHE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+  # Rivet's apps open what they're made for, until someone chooses otherwise.
+  install -Dm644 mimeapps.list -t "$pkgdir/usr/share/applications"
+  install -Dm644 xdg-terminals.list -t "$pkgdir/etc/xdg"
+  # greetd's settings for Rivet Greeter, as an example: /etc/greetd/config.toml is greetd's.
+  install -Dm644 greetd.toml -t "$pkgdir/usr/share/rivet-desktop"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

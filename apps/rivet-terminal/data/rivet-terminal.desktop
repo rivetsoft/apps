@@ -9,6 +9,8 @@ Terminal=false
 Categories=System;TerminalEmulator;
 Keywords=terminal;shell;console;command;prompt;cli;
 StartupWMClass=rivet-terminal
+X-TerminalArgExec=-e
+X-TerminalArgDir=--working-directory
 Actions=new-window;
 
 [Desktop Action new-window]
