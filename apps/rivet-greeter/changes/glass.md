@@ -1,1 +1,0 @@
-- **Glass**: when your session uses the Glass style, the login screen's cards are see-through over the blurred wallpaper, with your Clarity, Tint, Edge and Sheen. They stay nearly solid over a sharp wallpaper, and solid with high contrast.

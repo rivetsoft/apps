@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+Glass comes to the desktop, and Settings tidies up its names.
+
+- **Glass** on the Appearance page, beside Modern and Retro: panels, the dock and pop-ups show what's behind them, blurred, with Clarity, Blur, Tint, Edge, Sheen and Reduce transparency to adjust it for the shell and every Rivet app. A profile from Import / Export carries them.
+- **The lock screen in Glass.** Its cards are see-through over the blurred wallpaper, with Glass's adjustments, and nearly solid over a sharp one.
+- **Clearer names in Settings.** User is now System User and Accounts is now Online Accounts. Profiles is now Import / Export and lives in the System group, Notifications and Clipboard moved to the Desktop group, and a new Rivet group holds Burrow Bubble, Plugins and Softcore. The Burrow Bubble page has a card that opens Import / Export, for saving your setup to your server and pulling it down on another computer.
+- **Colors from any wallpaper with matugen 4.** matugen 4 stops and asks which color to start from when a wallpaper has several, such as Dusk, so the desktop kept its old colors. Rivet Shell now picks the main color, as matugen 3 always did.
+
 ## 0.5.0
 
 Pack up your desktop and take it to the next computer.
