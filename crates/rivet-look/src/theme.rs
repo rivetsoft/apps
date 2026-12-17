@@ -162,6 +162,9 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.panel_fill = Color32::from_rgb(0x30, 0x30, 0x30);
                 v.window_fill = Color32::from_rgb(0x3a, 0x3a, 0x3a);
                 v.faint_bg_color = Color32::from_rgb(0x2b, 0x2b, 0x2b);
+                // Text as the apps' own colors have it (palette::own_css): egui's gray reads
+                // under 4.5 to 1 on pop-ups, below the secondary text that must.
+                v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(0xd6);
             } else {
                 // Light: a slightly deeper chrome and darker secondary text, so
                 // edges, labels and pale icons keep enough contrast on white.
@@ -235,6 +238,10 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.inactive.bg_stroke = Stroke::new(1.0, line);
                 v.window_fill = mix(v.extreme_bg_color, fg, 0.04);
             }
+            // Secondary text reads at WCAG AA on every surface it sits on: content, cards, bars
+            // and pop-ups. Glass sets its own.
+            let surfaces = [v.extreme_bg_color, v.faint_bg_color, v.panel_fill, v.window_fill];
+            v.weak_text_color = Some(readable(v.weak_text_color(), &surfaces, v.text_color()));
             if let Some(g) = &glass {
                 crate::glass::apply(v, g, accent, dark);
             }
@@ -330,6 +337,16 @@ fn raised(fill: Color32, below: [Color32; 2], fg: Color32, dark: bool) -> Color3
     let top = below.iter().map(|c| palette::luminance(*c)).fold(0.0, f32::max);
     let (toward, target) = if dark { (fg, top + 0.05) } else { (Color32::WHITE, (top + 0.03).min(0.985)) };
     (0..=30).map(|i| mix(fill, toward, i as f32 / 100.0)).find(|c| palette::luminance(*c) >= target).unwrap_or_else(|| mix(fill, toward, 0.3))
+}
+
+/// Secondary text `weak` (see-through: as it shows over the first surface) moved toward the text
+/// `fg` as little as it takes to read at 4.5 to 1 on every one of `surfaces`, and never past the
+/// text: a scheme whose own text reads under that gets its text. Burrow Bubble's web app makes
+/// the same step (`themeOf` in look.js).
+fn readable(weak: Color32, surfaces: &[Color32], fg: Color32) -> Color32 {
+    let weak = if weak.a() == 255 { weak } else { surfaces.first().map_or(weak, |s| s.blend(weak)) };
+    let ok = |c: &Color32| surfaces.iter().all(|s| contrast(*c, *s) >= 4.5);
+    (0..=100).map(|i| mix(weak, fg, i as f32 / 100.0)).find(ok).unwrap_or(fg)
 }
 
 /// Paint a texture fitted (aspect kept) and centred in `rect`, tinted. One of Rivet's icons is
@@ -530,6 +547,64 @@ mod tests {
         }
         assert_eq!(on(Color32::from_rgb(0x1e, 0x13, 0x1a)), Color32::WHITE);
         assert_ne!(on(Color32::from_rgb(0xff, 0xf5, 0xd0)), Color32::WHITE);
+    }
+
+    /// Palettes as matugen makes them from a wallpaper (Material's tonal spot, through
+    /// `MATUGEN_TEMPLATE`): for a blue, an orange and a teal wallpaper, dark and light. Each is
+    /// primary, on primary, surface, its container, low and high, and on surface.
+    fn from_wallpapers() -> Vec<Palette> {
+        let schemes: [[&str; 7]; 6] = [
+            ["#b6c6ee", "#304060", "#0d0e12", "#171a1f", "#111318", "#1d2026", "#e3e5f0"],
+            ["#495f8b", "#f9f8ff", "#faf9fe", "#ededf6", "#f3f3fa", "#e7e7f1", "#2f323a"],
+            ["#f6b998", "#5f361d", "#130d09", "#211712", "#1a120d", "#281d17", "#f8e1d6"],
+            ["#89512f", "#fff7f5", "#fff8f6", "#feeae1", "#fff1eb", "#f9e4da", "#3d3028"],
+            ["#9bd0cf", "#0c4848", "#0a0f0f", "#131b1b", "#0e1514", "#192121", "#dce8e7"],
+            ["#1b6969", "#e0fffe", "#f6faf9", "#e7f0ef", "#eef5f4", "#e1eae9", "#2a3434"],
+        ];
+        schemes
+            .iter()
+            .map(|[primary, on_primary, surface, container, low, high, on_surface]| {
+                let css = format!(
+                    "@define-color accent_bg_color {primary}; @define-color accent_fg_color {on_primary}; @define-color window_bg_color {container}; @define-color window_fg_color {on_surface}; @define-color headerbar_bg_color {container}; @define-color sidebar_bg_color {low}; @define-color view_bg_color {surface}; @define-color view_fg_color {on_surface}; @define-color popover_bg_color {high};"
+                );
+                palette::from_css(&css).expect("a wallpaper palette")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn modern_secondary_text_reads_on_every_surface() {
+        let blue = Color32::from_rgb(ACCENTS[0].0[0], ACCENTS[0].0[1], ACCENTS[0].0[2]);
+        let mut cases: Vec<(bool, Color32, Option<Palette>)> = Vec::new();
+        for dark in [true, false] {
+            // The default accent with no palette, with the app's own colors, and on every surface.
+            cases.push((dark, blue, None));
+            let scale: Vec<Option<[u8; 3]>> = if dark { SURFACES_DARK.iter().map(|s| s.0).collect() } else { SURFACES_LIGHT.iter().map(|s| s.0).collect() };
+            for chosen in scale {
+                for tint in [false, true] {
+                    let surface = palette::surface(blue, chosen.map(|[r, g, b]| Color32::from_rgb(r, g, b)), tint, dark);
+                    cases.push((dark, blue, palette::from_css(&palette::own_css(dark, blue, surface))));
+                }
+            }
+        }
+        cases.extend(from_wallpapers().into_iter().map(|p| (p.is_dark(), p.accent.unwrap_or(blue), Some(p))));
+        assert!(cases.iter().any(|c| c.0) && cases.iter().any(|c| !c.0));
+        // The built-in schemes too, but a scheme whose own text reads under 4.5 to 1 (Solarized's)
+        // can only give its secondary text that much.
+        let count = cases.len();
+        for (i, (dark, accent, pal)) in cases.into_iter().chain(looks()).enumerate() {
+            let v = visuals(dark, accent, pal.as_ref(), Style::Modern, Strength::Calm);
+            let (weak, text) = (v.weak_text_color(), v.text_color());
+            assert_eq!(weak.a(), 255);
+            let surfaces = [("base", v.extreme_bg_color), ("card", v.faint_bg_color), ("panel", v.panel_fill), ("popup", v.window_fill)];
+            let want = i < count || surfaces.iter().all(|(_, s)| contrast(text, *s) >= 4.5);
+            for (name, under) in surfaces {
+                let c = contrast(weak, under);
+                assert!(!want || c >= 4.5, "{accent:?} dark={dark} {:?}: secondary text on the {name} reads at {c}", pal.as_ref().and_then(|p| p.view_bg));
+                assert!(c <= contrast(text, under), "{accent:?} dark={dark}: secondary text is no louder than the text on the {name}");
+            }
+            assert!(weak != text || !want, "{accent:?} dark={dark}: secondary text is quieter than the text");
+        }
     }
 
     #[test]
