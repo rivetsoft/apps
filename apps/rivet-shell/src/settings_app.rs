@@ -349,6 +349,10 @@ impl SettingsApp {
                 Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
                 _ => {}
             }
+            // Checks: RIVET_SHELL_ACCENT=rrggbb, as the desktop picture takes it.
+            if let Some(n) = std::env::var("RIVET_SHELL_ACCENT").ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
+                (s.accent, s.follow_desktop_colors) = ([(n >> 16) as u8, (n >> 8) as u8, n as u8], false);
+            }
             // Checks: groups on the first panel (as in its line of the settings file).
             if let Ok(g) = std::env::var("RIVET_SHELL_GROUPS") {
                 s.panels[0].groups = g.split(';').map(crate::panels::Group::parse).collect();
@@ -855,10 +859,19 @@ impl SettingsApp {
                 }
             });
             ui.add_space(8.0);
-            hint(ui, match rivet_look::style::strength() {
-                rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
-                rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
-            });
+            if rivet_look::style::desktop() == rivet_look::style::Style::Glass {
+                hint(ui, "Glass draws the shell and every Rivet app on see-through surfaces over a blur of what's behind.");
+                if let Some(l) = rivet_look::glass::fallback_line() {
+                    hint(ui, l);
+                }
+                ui.add_space(10.0);
+                rivet_look::glass::adjustments(ui, live, true);
+            } else {
+                hint(ui, match rivet_look::style::strength() {
+                    rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
+                    rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
+                });
+            }
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {

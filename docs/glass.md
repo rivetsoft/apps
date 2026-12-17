@@ -31,7 +31,7 @@ every app's Style card write the line; the other lines of the file are kept as t
 | `tint` | `neutral`, `accent`, `wallpaper` | `neutral` | What colors the glass: the theme's surfaces, the accent mixed in, or the theme's surfaces with the colors behind raised by the compositor (Neutral where it can't). |
 | `edge` | 0 to 100 | 35 | The light edge round each surface, from a faint hairline up. |
 | `content` | `on`, `off` | `off` | Lists, text and fields are glass too, not only the frame round them. |
-| `sheen` | `on`, `off` | `off` | A soft light down from the top of each floating surface. |
+| `sheen` | `on`, `off` | `off` | A soft light down from the top of each of Rivet Shell's panels and pop-ups. Only the Shell's Appearance page shows it. |
 | `reduce` | `on`, `off` | `off` | Reduce transparency: surfaces stay nearly solid, keeping Glass's edge and tint. |
 
 `on` also reads `true`, `yes` and `1`; `off` reads `false`, `no` and `0`.
@@ -62,6 +62,13 @@ In a see-through window on Wayland, `rivet_kit::glassblur` asks the compositor t
 behind it through the ext-background-effect protocol (niri, KWin, Hyprland and Softcore speak
 it), and passes the answer to `glass::set_blurs`. Where nothing is blurred (another compositor,
 or X11), surfaces stay nearly solid (92%), and the Style card says so in one line.
+
+## Rivet Shell
+
+The Shell's panels, dock, pop-ups and widgets are glass over what the compositor blurs behind
+them, through the Shell's own blur request and its Blur setting. With Blur off, or a compositor
+that can't blur, they stay nearly solid. Each surface gets a light edge along its top (and Sheen
+when it's on). A Shell profile carries the `glass=` line with the style, and Undo puts it back.
 
 ## Checks and screenshots
 

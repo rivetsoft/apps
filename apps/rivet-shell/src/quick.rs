@@ -302,7 +302,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                         // On: lit like a selected item in the apps; off: a quiet row.
                         if t.on {
                             // In the accent as every Rivet app's; in the toggles' own colour when they have one.
-                            let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, 0.2), Stroke::new(1.0, mix(v.panel_fill, toggle, 0.6))) };
+                            let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.2)), Stroke::new(1.0, mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.6).min(1.0)))) };
                             if retro {
                                 // A solid sticker: an ink outline and a hard shadow.
                                 ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), rivet_look::theme::retro_ink(&v));
