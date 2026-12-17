@@ -823,9 +823,14 @@ fn around(clip: Rect, r: Rect, side: Edge, lo: f32, hi: f32) -> [Rect; 3] {
 /// shadow stays beside the flares), where a popup joins it.
 pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, radius: impl Into<egui::CornerRadius>, border: bool, open: Option<(Edge, f32, f32, f32)>) {
     let radius: egui::CornerRadius = radius.into();
+    // Glass: the theme's surface is see-through already, as far as its text allows; the look's
+    // opacity only takes it clearer when set below the least a surface can be.
+    let glass = rivet_look::glass::of(p.ctx());
+    let alpha = if glass.is_some() && alpha >= crate::style::OPACITY_MIN { 1.0 } else { alpha };
+    let shows = alpha * v.panel_fill.a() as f32 / 255.0;
     // See-through: what's behind it is blurred, in its shape (and only as much of it as shows).
     // Fully clear, nothing is: its items sit on what's behind.
-    if alpha > 0.0 && alpha < 0.97 {
+    if shows > 0.0 && shows < 0.97 {
         let shown = r.intersect(p.clip_rect());
         if shown.is_positive() {
             p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<Glass>>(glass_id()).push((r, radius, shown)));
@@ -836,6 +841,9 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
         None => {
             cast(p, r, radius, shadow);
             p.rect_filled(r, radius, v.panel_fill.gamma_multiply(alpha));
+            if let Some(g) = glass.filter(|_| alpha > 0.0) {
+                rivet_look::glass::paint_light(p, r, radius, &g, v.dark_mode);
+            }
             if border {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
             }
@@ -935,6 +943,10 @@ fn edge_of(ctx: &egui::Context, v: &egui::Visuals, alpha: f32) -> (egui::Shadow,
     if rivet_look::style::retro(ctx) {
         let ink = rivet_look::ink::INK;
         return (egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color: ink.gamma_multiply(alpha.max(0.85) * faint) }, Stroke::new(2.0, rivet_look::theme::retro_frame(v).gamma_multiply(faint)));
+    }
+    if let Some(g) = rivet_look::glass::of(ctx) {
+        let shadow = egui::Shadow { offset: [0, 4], blur: 24, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 34 }).gamma_multiply(faint) };
+        return (shadow, Stroke::new(1.0, rivet_look::glass::edge(v.dark_mode, g.edge as f32 / 100.0).gamma_multiply(faint)));
     }
     let shadow = egui::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }).gamma_multiply(faint) };
     (shadow, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08).gamma_multiply(alpha)))
