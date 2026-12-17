@@ -1,0 +1,50 @@
+# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+# Rivet's wallpapers, drawn in docs/mascot/wallpaper.py. Written by hand, not by arch.sh: raise
+# pkgver when a picture changes, or the published package stays as it is.
+pkgname=rivet-wallpapers
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Rivet's wallpapers: a retro dusk, with and without Rivet"
+arch=('any')
+url='https://github.com/rivetsoft/apps'
+license=('MIT OR Apache-2.0')
+makedepends=('librsvg')
+source=('dusk.svg' 'rivet-dusk.svg' 'LICENSE-MIT' 'LICENSE-APACHE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+# file:KDE id:name. dusk is the default (Rivet Shell and Rivet Greeter show it until one is chosen).
+_pictures=('dusk:Rivet-Dusk:Dusk' 'rivet-dusk:Rivet-at-Dusk:Rivet at Dusk')
+
+build() {
+  for p in "${_pictures[@]}"; do
+    rsvg-convert -w 3840 -h 2160 "${p%%:*}.svg" -o "${p%%:*}.png"
+  done
+}
+
+package() {
+  local dir=/usr/share/backgrounds/rivet
+  install -Dm644 dusk.png rivet-dusk.png -t "$pkgdir$dir"
+
+  # GNOME's and Cinnamon's lists of wallpapers.
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">'
+    echo '<wallpapers>'
+    for p in "${_pictures[@]}"; do
+      printf '  <wallpaper deleted="false">\n    <name>%s</name>\n    <filename>%s/%s.png</filename>\n    <options>zoom</options>\n  </wallpaper>\n' "${p##*:}" "$dir" "${p%%:*}"
+    done
+    echo '</wallpapers>'
+  } > rivet.xml
+  install -Dm644 rivet.xml -t "$pkgdir/usr/share/gnome-background-properties"
+
+  # KDE Plasma's wallpaper packages, each pointing at the picture above.
+  for p in "${_pictures[@]}"; do
+    local id=${p#*:}
+    id=${id%%:*}
+    install -dm755 "$pkgdir/usr/share/wallpapers/$id/contents/images"
+    ln -s "$dir/${p%%:*}.png" "$pkgdir/usr/share/wallpapers/$id/contents/images/3840x2160.png"
+    printf '{\n  "KPlugin": {\n    "Authors": [{ "Name": "Rivetsoft" }],\n    "Id": "%s",\n    "License": "MIT OR Apache-2.0",\n    "Name": "%s"\n  }\n}\n' "$id" "${p##*:}" > "$pkgdir/usr/share/wallpapers/$id/metadata.json"
+  done
+
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

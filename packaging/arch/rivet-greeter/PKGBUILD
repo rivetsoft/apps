@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild greeter from utilities/lib/arch.sh: change it there.
 pkgname=rivet-greeter
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='A login screen in the wallpaper and colors you chose last'
 arch=('x86_64' 'aarch64')
@@ -12,10 +12,10 @@ makedepends=('cargo')
 optdepends=('cage: a compositor to show the login screen in' 'softcore: a compositor to show the login screen in' 'sway: a compositor to show the login screen in')
 options=('!lto')
 install=rivet-greeter.install
-_tag=rivet-greeter-v0.1.0
-_dir=apps-rivet-greeter-v0.1.0
+_tag=rivet-greeter-v0.2.0
+_dir=apps-rivet-greeter-v0.2.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('9294589715b498c5d27c63692aa956f8093e45df03c9ff98e0ce520cbf5a3daa')
+sha256sums=('5e4efa2a4dcf4421e9f48fc027419a4ed57e59272b68b9f54a437e9b970e351d')
 
 prepare() {
   cd "$_dir"

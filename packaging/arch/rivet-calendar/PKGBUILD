@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild calendar from utilities/lib/arch.sh: change it there.
 pkgname=rivet-calendar
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Your events by day, week or month, from plain folders or online accounts'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig' 'curl')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-calendar-v0.2.0
-_dir=apps-rivet-calendar-v0.2.0
+_tag=rivet-calendar-v0.3.0
+_dir=apps-rivet-calendar-v0.3.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('65d3b834f8d07323e9c578151c3da1ca04ad55f662dbe1925353a1b086b56a9d')
+sha256sums=('2c032fc477688f75107e06545dbb318633ecaa0fb1c176053607b7da5bf2c9f3')
 
 prepare() {
   cd "$_dir"

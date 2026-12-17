@@ -96,6 +96,15 @@ pub fn background(path: &Path, w: u32, h: u32, blur: bool) -> Option<Vec<u8>> {
     Some(big.into_raw())
 }
 
+/// The wallpaper Rivet's wallpapers package (rivet-wallpapers) installs: Rivet Shell's first
+/// wallpaper, and the login screen's for anyone who hasn't left one.
+pub const DEFAULT_WALLPAPER: &str = "/usr/share/backgrounds/rivet/dusk.png";
+
+/// `DEFAULT_WALLPAPER`, when it's installed.
+pub fn default_wallpaper() -> Option<PathBuf> {
+    Some(PathBuf::from(DEFAULT_WALLPAPER)).filter(|p| p.is_file())
+}
+
 /// A made-up wallpaper (a soft gradient) saved in `dir`, for checks and screenshots.
 pub fn demo_wallpaper(dir: &Path) -> Option<PathBuf> {
     let (w, h) = (640u32, 400u32);

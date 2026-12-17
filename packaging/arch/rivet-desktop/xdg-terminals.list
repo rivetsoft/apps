@@ -1,0 +1,3 @@
+# The terminal apps open, through xdg-terminal-exec and Rivet's apps. Installed by rivet-desktop;
+# a person's own ~/.config/xdg-terminals.list (Rivet Shell's Settings > Default Apps) comes first.
+rivet-terminal.desktop

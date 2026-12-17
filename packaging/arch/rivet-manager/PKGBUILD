@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild manager from utilities/lib/arch.sh: change it there.
 pkgname=rivet-manager
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc="Install and update the Rivet apps, with a tray icon for what's new"
 arch=('x86_64' 'aarch64')
@@ -12,10 +12,10 @@ makedepends=('cargo')
 conflicts=('rivet-welcome')
 replaces=('rivet-welcome')
 options=('!lto')
-_tag=rivet-manager-v0.5.0
-_dir=apps-rivet-manager-v0.5.0
+_tag=rivet-manager-v0.5.1
+_dir=apps-rivet-manager-v0.5.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('dab0475915a33952555ed875b328c0c291e9e6cda55cd3d6209e8392ce27bf51')
+sha256sums=('a03d09b17035b93234a4bc74bc0a770199b913f6f02309c23a6ec84cfe6881d7')
 
 prepare() {
   cd "$_dir"

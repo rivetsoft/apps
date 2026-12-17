@@ -1,0 +1,1 @@
+- **Starts on Rivet's wallpaper.** With Rivet's wallpapers installed (the rivet-wallpapers package), a new desktop starts on Dusk instead of a plain background.

@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild softcore from utilities/lib/arch.sh: change it there.
 pkgname=softcore
-pkgver=0.2.3
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='A scrolling compositor: windows in columns on a strip you scroll through'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayl
 makedepends=('cargo' 'clang')
 optdepends=('rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'xdg-desktop-portal-gtk: the portal dialogs Rivet has none of its own for')
 options=('!lto')
-_tag=softcore-v0.2.3
-_dir=apps-softcore-v0.2.3
+_tag=softcore-v0.3.0
+_dir=apps-softcore-v0.3.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('02ff096fe02a24065097a4072d52b93dea0f54d0f4c669aed15351d39df5c2f5')
+sha256sums=('1f3e01c62e4425218dfe7b4b434076b90750fe0678c17d5af602f096a5c706fe')
 
 prepare() {
   cd "$_dir"

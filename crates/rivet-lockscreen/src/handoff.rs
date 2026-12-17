@@ -157,12 +157,13 @@ pub fn full_name() -> String {
 // ------------------------------------------------------------------ the greeter's side
 
 /// The people who can sign in (accounts with a home and a real shell), the one who changed
-/// their wallpaper last first.
+/// their wallpaper last first. Anyone who hasn't left a wallpaper gets Rivet's own, when it's
+/// installed.
 pub fn people() -> Vec<Person> {
-    people_in(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), &dir())
+    people_in(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), &dir(), crate::default_wallpaper())
 }
 
-fn people_in(passwd: &str, root: &Path) -> Vec<Person> {
+fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> Vec<Person> {
     let fallback = sessions().into_iter().next().map(|s| s.exec).unwrap_or_default();
     let mut out: Vec<(Person, Option<SystemTime>)> = passwd
         .lines()
@@ -179,6 +180,7 @@ fn people_in(passwd: &str, root: &Path) -> Vec<Person> {
             let read = |n: &str| file(n).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
             let wallpaper = file("wallpaper.png");
             let changed = wallpaper.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+            let wallpaper = wallpaper.or_else(|| default_wallpaper.clone());
             let name = Some(read("name").trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
             // The desktop they chose at the login screen, or the one their session left, whichever is newer.
             let left = file("session").and_then(|p| Some((std::fs::metadata(&p).ok()?.modified().ok(), std::fs::read_to_string(p).ok()?)));
@@ -256,7 +258,7 @@ mod tests {
         let look = Look { accent: [200, 40, 120], secondary: Some([0, 132, 184]), clock_format: "%H.%M".into(), ..Look::default() };
         publish(&look, "Sam Rivers", Some(&wall)).unwrap();
         let passwd = format!("{login}:x:{uid}:{uid}:Someone Else:/home/{login}:/bin/bash\nnobody:x:65534:65534::/:/sbin/nologin\n");
-        let people = people_in(&passwd, &dir);
+        let people = people_in(&passwd, &dir, None);
         assert_eq!(people.len(), 1);
         let p = &people[0];
         assert_eq!(p.wallpaper.as_deref(), Some(dir.join(&login).join("wallpaper.png").as_path()));
@@ -275,9 +277,12 @@ mod tests {
         std::fs::write(dir.join("sam/look"), "accent=#ff0000\n").unwrap();
         // The folder is this account's, so for an account with any other uid it isn't trusted.
         let other = if uid == 1000 { 1001 } else { 1000 };
-        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir);
+        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, None);
         assert_eq!(people.len(), 1);
         assert_eq!((people[0].name.as_str(), people[0].look.accent, people[0].wallpaper.is_none()), ("Sam Rivers", Look::default().accent, true));
+        // With Rivet's wallpaper installed, someone who left none is shown on it.
+        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, Some(PathBuf::from("/rivet/dusk.png")));
+        assert_eq!(people[0].wallpaper.as_deref(), Some(Path::new("/rivet/dusk.png")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -307,9 +312,9 @@ mod tests {
         let passwd = format!("{login}:x:{uid}:{uid}:Sam:/home/{login}:/bin/bash\n");
         at(&left, 1_000);
         at(&chose, 2_000);
-        assert_eq!(people_in(&passwd, &dir)[0].session, ["chosen-desktop"]);
+        assert_eq!(people_in(&passwd, &dir, None)[0].session, ["chosen-desktop"]);
         at(&left, 3_000);
-        assert_eq!(people_in(&passwd, &dir)[0].session, ["left-desktop", "--x"]);
+        assert_eq!(people_in(&passwd, &dir, None)[0].session, ["left-desktop", "--x"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

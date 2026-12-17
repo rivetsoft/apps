@@ -1,0 +1,1 @@
+- **Works with xdg-terminal-exec.** Apps that open a terminal through it now run their command in Rivet Terminal, in the right folder.

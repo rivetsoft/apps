@@ -26,13 +26,57 @@ the repository soon after it's published.
 
    pacman then installs nothing from it that the key above didn't sign.
 
-3. Install apps from it:
+3. Install the whole Rivet desktop, or just the apps you want:
 
    ```sh
-   sudo pacman -Syu rivet-files rivet-notes
+   sudo pacman -Syu rivet-desktop
+   sudo pacman -Syu rivet-keyring rivet-files rivet-notes
    ```
 
-Updates come with the rest of your system, through `sudo pacman -Syu`.
+Updates come with the rest of your system, through `sudo pacman -Syu`. `rivet-keyring` (which
+`rivet-desktop` brings) keeps Rivet's key up to date in pacman's keyring, the way
+`archlinux-keyring` does Arch's, so a renewed key arrives with an update.
+
+All of it in one go, as one command:
+
+```sh
+curl -fsSL https://rivetsoft.org/rivet.asc | sudo pacman-key --add - \
+  && sudo pacman-key --lsign-key 9D6850C37B9F5792F8B95E9FE72BA066C6912598 \
+  && printf '\n[rivet]\nSigLevel = Required DatabaseRequired\nServer = https://github.com/rivetsoft/apps/releases/download/arch\n' | sudo tee -a /etc/pacman.conf \
+  && sudo pacman -Syu rivet-desktop
+```
+
+## The whole desktop
+
+`rivet-desktop` brings everything: Softcore, Rivet Shell, Rivet Greeter with greetd, every
+released app below except Rivet Manager (pacman keeps the apps up to date instead), Rivet's
+wallpapers (`rivet-wallpapers`), its key (`rivet-keyring`), the Noto fonts Rivet's look is
+drawn in and the desktop portals. Extras such as PipeWire, NetworkManager, Bluetooth and
+matugen are optional: `pacman -Qi rivet-desktop` lists them.
+
+It also makes Rivet's apps the default for what they open, in
+`/usr/share/applications/mimeapps.list`: Files for folders, Edit for text and code, Notes for
+Markdown, Reader for PDFs and comics, Long Shot for pictures, Vice for archives, Calendar for
+calendars, and Rivet Terminal as the terminal (`/etc/xdg/xdg-terminals.list`). Your own choices,
+in Rivet Shell's Settings → Default Apps or any other desktop's, come first.
+
+To sign in with Rivet Greeter, give greetd Rivet's settings (this replaces /etc/greetd/config.toml) and make greetd your login screen
+(`--force` takes the place of the one you have now):
+
+```sh
+sudo cp /usr/share/rivet-desktop/greetd.toml /etc/greetd/config.toml
+sudo systemctl enable --force greetd.service
+```
+
+Or keep your login screen and pick Softcore in its list of sessions.
+
+`sudo pacman -Rns rivet-desktop` removes it and everything it brought that nothing else needs.
+
+### Wallpapers
+
+`rivet-wallpapers` puts Rivet's wallpapers in `/usr/share/backgrounds/rivet`, where Rivet
+Shell's wallpaper picker, GNOME and KDE Plasma find them. Rivet Shell starts on `dusk.png` until
+you choose another, and Rivet Greeter shows it for anyone who hasn't left a wallpaper yet.
 
 ## The apps
 
@@ -56,6 +100,9 @@ Updates come with the rest of your system, through `sudo pacman -Syu`.
 | `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
 | `rivetctl` | `rivetctl` | rivetctl |
 | `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
+| `rivet-desktop` | | All of the above but Rivet Manager, with greetd, the wallpapers and the key |
+| `rivet-wallpapers` | | Rivet's wallpapers |
+| `rivet-keyring` | | The key the repository is signed with |
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that
 haven't been released yet have no package.
@@ -101,7 +148,7 @@ package, or remove the package before installing the app with Rivet Manager.
 sudo pacman -Rns rivet-notes
 ```
 
-To stop using the repository, remove the apps you installed from it, then the `[rivet]` section
+To stop using the repository, remove the apps you installed from it (and `rivet-keyring`), then the `[rivet]` section
 from `/etc/pacman.conf`, then `/var/lib/pacman/sync/rivet.db` and
 `/var/lib/pacman/sync/rivet.files`. `sudo pacman-key --delete 9D6850C37B9F5792F8B95E9FE72BA066C6912598`
 removes the key.
@@ -159,8 +206,15 @@ builds. The release is a pre-release and never the latest.
   deleted at its end, installs one with `SigLevel = Required`, checks that pacman refuses it
   unsigned or signed by another key, and publishes nothing.
 
-The recipes are written by `utilities/lib/arch.sh` from the names in
-[`utilities/lib/apps.sh`](../utilities/lib/apps.sh), so held apps get none. Change a package's
+The apps' recipes are written by `utilities/lib/arch.sh` from the names in
+[`utilities/lib/apps.sh`](../utilities/lib/apps.sh), so held apps get none.
+`rivet-desktop`, `rivet-wallpapers` and `rivet-keyring` are written by hand and built from the
+files beside them (the wallpapers from `docs/mascot/wallpaper`, the key from `rivet.asc`), with
+every `all` build. Raise a package's `pkgver` to publish a change to it: a version already in
+the repository isn't built again. When an app is released for the first time or held, change
+`rivet-desktop`'s depends; `sh utilities/lib/arch.sh check` (run by every build of it) fails
+when they don't match the released apps, or when its `mimeapps.list` gives an app a type its
+desktop file doesn't list. Change a package's
 description or dependencies in `arch.sh`, not in its PKGBUILD, and after a release run
 `utilities/rivet-dev arch-pkgbuild notes` (or `all`) so the PKGBUILDs here match what the
 workflow builds. Packages are built with
@@ -176,11 +230,11 @@ rivetsoft/rivetsoft.github.io), so change both together. Its private half is the
 without a passphrase. The workflow refuses to publish when the secret is missing or isn't the key
 in `rivet.asc`, so the repository is never online unsigned.
 
-Before the key expires, extend it (`gpg --quick-set-expire`), commit the new `rivet.asc` and
-update the secret. People who already trust the key run `sudo pacman-key --add rivet.asc` again
-to pick up the new date. Changing to a different key means a new fingerprint in this page, and
-everyone trusting it again; a `rivet-keyring` package could carry that later, as Arch's
-`archlinux-keyring` does.
+Before the key expires, extend it (`gpg --quick-set-expire`), commit the new `rivet.asc`, raise
+`rivet-keyring`'s `pkgver` (the date) and update the secret: people with `rivet-keyring` get the
+new date with their next update, and others run `sudo pacman-key --add rivet.asc` again. To
+change to a different key, add its fingerprint to `_trusted` in `rivet-keyring`'s PKGBUILD
+and release that while the old key still signs, so everyone trusts the new one before it's used.
 
 On a computer, `GPGKEY=FINGERPRINT utilities/rivet-dev arch-repo` signs the same way, with a key
 in your own keyring.

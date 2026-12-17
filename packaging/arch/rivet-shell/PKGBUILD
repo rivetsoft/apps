@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild shell from utilities/lib/arch.sh: change it there.
 pkgname=rivet-shell
-pkgver=0.2.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc='A panel, dock, launcher, widgets and wallpaper for Wayland desktops'
 arch=('x86_64' 'aarch64')
@@ -11,10 +11,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 optdepends=('matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'networkmanager: Wi-Fi in quick settings' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights')
 options=('!lto')
-_tag=rivet-shell-v0.2.0
-_dir=apps-rivet-shell-v0.2.0
+_tag=rivet-shell-v0.5.0
+_dir=apps-rivet-shell-v0.5.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('af7555e44c802fd3fb85e995fbf2331dfe81e7c30175e2596096f5e1db5a75ca')
+sha256sums=('044328a24ae51e65dc6b40475a9743899a891dd2fd1735d8659b860389dba2dc')
 
 prepare() {
   cd "$_dir"

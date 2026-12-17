@@ -1282,8 +1282,15 @@ impl Settings {
     }
 
     pub fn load() -> Settings {
-        let Ok(text) = std::fs::read_to_string(path()) else { return Settings::default() };
+        let Ok(text) = std::fs::read_to_string(path()) else { return Settings::first() };
         Settings::from_text(&text)
+    }
+
+    /// The settings before there's a settings file: the defaults, on Rivet's own wallpaper when
+    /// rivet-wallpapers installed it.
+    fn first() -> Settings {
+        let wallpaper = rivet_lockscreen::default_wallpaper().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        Settings { wallpaper, ..Settings::default() }
     }
 
     /// Settings read from a settings file's lines, as `load` reads the file.
