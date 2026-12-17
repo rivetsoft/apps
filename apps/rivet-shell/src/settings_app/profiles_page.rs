@@ -59,8 +59,8 @@ pub(super) struct State {
     rx: Receiver<Done>,
 }
 
-fn look_now() -> (Style, Strength) {
-    (rivet_look::style::desktop(), rivet_look::style::strength())
+fn look_now() -> profile::Look {
+    (rivet_look::style::desktop(), rivet_look::style::strength(), rivet_look::glass::desktop())
 }
 
 fn now() -> i64 {
@@ -97,12 +97,12 @@ impl State {
                     Entry { id: "2".into(), name: "Laptop".into(), computer: "thinkpad".into(), made: at - 3 * day },
                     Entry { id: "3".into(), name: "Living room".into(), computer: "htpc".into(), made: at - 20 * day },
                 ]));
-                st.backup = Some(Backup { applied: "Laptop".into(), made: at - day, style: Style::Modern, strength: Strength::Calm, settings: String::new() });
+                st.backup = Some(Backup { applied: "Laptop".into(), made: at - day, style: Style::Modern, strength: Strength::Calm, glass: Default::default(), settings: String::new() });
             } else {
                 st.server = Some(None);
             }
             if mode == "preview" {
-                let profile = Profile { name: "Laptop".into(), computer: "thinkpad".into(), made: 1_797_120_000, style: Some(Style::Retro), strength: None, screens: Vec::new(), settings: String::new(), pictures: Vec::new(), left: vec!["wallpaper".into()] };
+                let profile = Profile { name: "Laptop".into(), computer: "thinkpad".into(), made: 1_797_120_000, style: Some(Style::Retro), strength: None, glass: None, screens: Vec::new(), settings: String::new(), pictures: Vec::new(), left: vec!["wallpaper".into()] };
                 let changes = vec![("Panels", 6), ("Dock", 2), ("Look", 4), ("Plugins", 1)];
                 st.preview = Some(Preview { profile, changes });
             }
@@ -132,7 +132,7 @@ impl State {
     /// Opens a profile to preview against the setup now.
     fn open(&mut self, p: Profile, s: &Settings, screens: &[String]) {
         let new = p.applied(s, screens, &profile::pictures_dir());
-        let changes = profile::changes(s, look_now(), &new, (p.style, p.strength));
+        let changes = profile::changes(s, look_now(), &new, (p.style, p.strength, p.glass));
         self.preview = Some(Preview { profile: p, changes });
     }
 }
@@ -191,7 +191,7 @@ impl SettingsApp {
             return;
         }
         self.s = pv.profile.applied(&self.s, &self.screens, &dir);
-        let styled = pv.profile.style.map_or(Ok(()), rivet_look::style::set_desktop).and_then(|_| pv.profile.strength.map_or(Ok(()), rivet_look::style::set_strength));
+        let styled = pv.profile.style.map_or(Ok(()), rivet_look::style::set_desktop).and_then(|_| pv.profile.strength.map_or(Ok(()), rivet_look::style::set_strength)).and_then(|_| pv.profile.glass.map_or(Ok(()), rivet_look::glass::set_desktop));
         profile::tidy_pictures(&dir, &self.s, Some(&backup));
         self.profiles.backup = Some(backup);
         self.profiles.said = Some(match styled {
@@ -207,7 +207,7 @@ impl SettingsApp {
             return;
         }
         self.s = b.restored(&self.s);
-        let _ = rivet_look::style::set_desktop(b.style).and_then(|_| rivet_look::style::set_strength(b.strength));
+        let _ = rivet_look::style::set_desktop(b.style).and_then(|_| rivet_look::style::set_strength(b.strength)).and_then(|_| rivet_look::glass::set_desktop(b.glass));
         let _ = std::fs::remove_file(Backup::path());
         profile::tidy_pictures(&profile::pictures_dir(), &self.s, None);
         self.profiles.said = Some((format!("Put back the setup from before {}.", b.applied), false));

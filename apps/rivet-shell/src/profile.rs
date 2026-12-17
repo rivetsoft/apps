@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
+use rivet_look::glass::Glass;
 use rivet_look::style::{Strength, Style};
 use serde_json::{Value, json};
 
@@ -177,6 +178,8 @@ pub struct Profile {
     pub made: i64,
     pub style: Option<Style>,
     pub strength: Option<Strength>,
+    /// Glass's adjustments.
+    pub glass: Option<Glass>,
     /// The screens it was made on, in order: a panel on the second goes to the second here.
     pub screens: Vec<String>,
     /// Its settings as `key=value` lines, portable keys only.
@@ -236,7 +239,7 @@ fn picture(key: &str, value: &str) -> Option<Picture> {
 
 impl Profile {
     /// The shell's setup as a profile, with the pictures its settings name.
-    pub fn capture(s: &Settings, name: &str, computer: &str, screens: &[String], look: (Style, Strength), made: i64) -> Profile {
+    pub fn capture(s: &Settings, name: &str, computer: &str, screens: &[String], look: Look, made: i64) -> Profile {
         let (mut settings, mut pictures, mut left) = (String::new(), Vec::new(), Vec::new());
         for (k, v) in portable_lines(&s.text()) {
             if PICTURES.contains(&k.as_str()) && is_path(&v) {
@@ -249,7 +252,7 @@ impl Profile {
             settings.push_str(&format!("{k}={v}\n"));
         }
         let name = one_line(name, MAX_NAME);
-        Profile { name: if name.is_empty() { "Rivet Shell".into() } else { name }, computer: one_line(computer, MAX_NAME), made, style: Some(look.0), strength: Some(look.1), screens: screens.iter().take(MAX_SCREENS).cloned().collect(), settings, pictures, left }
+        Profile { name: if name.is_empty() { "Rivet Shell".into() } else { name }, computer: one_line(computer, MAX_NAME), made, style: Some(look.0), strength: Some(look.1), glass: Some(look.2), screens: screens.iter().take(MAX_SCREENS).cloned().collect(), settings, pictures, left }
     }
 
     pub fn to_json(&self) -> Value {
@@ -263,6 +266,7 @@ impl Profile {
             "made": self.made,
             "style": self.style.map(Style::name),
             "strength": self.strength.map(Strength::name),
+            "glass": self.glass.map(|g| g.line()),
             "screens": self.screens,
             "settings": self.settings,
             "pictures": pictures,
@@ -314,7 +318,18 @@ impl Profile {
         let left = v["left"].as_array().map(|a| a.iter().filter_map(Value::as_str).filter(|k| PICTURES.contains(k)).map(String::from).collect()).unwrap_or_default();
         let screens = v["screens"].as_array().map(|a| a.iter().filter_map(Value::as_str).map(|s| one_line(s, 64)).filter(|s| !s.is_empty()).take(MAX_SCREENS).collect()).unwrap_or_default();
         let name = one_line(text("name"), MAX_NAME);
-        Ok(Profile { name: if name.is_empty() { "Rivet Shell".into() } else { name }, computer: one_line(text("computer"), MAX_NAME), made: v["made"].as_i64().unwrap_or(0), style: Style::parse(text("style")), strength: Strength::parse(text("strength")), screens, settings, pictures, left })
+        Ok(Profile {
+            name: if name.is_empty() { "Rivet Shell".into() } else { name },
+            computer: one_line(text("computer"), MAX_NAME),
+            made: v["made"].as_i64().unwrap_or(0),
+            style: Style::parse(text("style")),
+            strength: Strength::parse(text("strength")),
+            glass: v["glass"].as_str().map(Glass::parse),
+            screens,
+            settings,
+            pictures,
+            left,
+        })
     }
 
     /// Reads a profile file.
@@ -417,9 +432,12 @@ fn fnv(b: &[u8]) -> u64 {
     b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| (h ^ *x as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
+/// The desktop's look a profile carries: the style, Retro's strength and Glass's adjustments.
+pub type Look = (Style, Strength, Glass);
+
 /// What applying a profile changes, by area in the preview's order, with how many settings
 /// each: only the areas that change.
-pub fn changes(current: &Settings, now: (Style, Strength), new: &Settings, then: (Option<Style>, Option<Strength>)) -> Vec<(&'static str, usize)> {
+pub fn changes(current: &Settings, now: Look, new: &Settings, then: (Option<Style>, Option<Strength>, Option<Glass>)) -> Vec<(&'static str, usize)> {
     let was: std::collections::BTreeMap<String, String> = portable_lines(&current.text()).into_iter().collect();
     let will: std::collections::BTreeMap<String, String> = portable_lines(&new.text()).into_iter().collect();
     let mut keys: Vec<&String> = was.keys().chain(will.keys()).collect();
@@ -444,6 +462,9 @@ pub fn changes(current: &Settings, now: (Style, Strength), new: &Settings, then:
     if then.1.is_some_and(|s| s != now.1) {
         add("Look");
     }
+    if then.2.is_some_and(|g| g != now.2) {
+        add("Look");
+    }
     out.retain(|(_, n)| *n > 0);
     out
 }
@@ -457,13 +478,14 @@ pub struct Backup {
     pub made: i64,
     pub style: Style,
     pub strength: Strength,
+    pub glass: Glass,
     pub settings: String,
 }
 
 impl Backup {
-    pub fn of(current: &Settings, look: (Style, Strength), applied: &str, made: i64) -> Backup {
+    pub fn of(current: &Settings, look: Look, applied: &str, made: i64) -> Backup {
         let settings = portable_lines(&current.text()).into_iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-        Backup { applied: applied.to_string(), made, style: look.0, strength: look.1, settings }
+        Backup { applied: applied.to_string(), made, style: look.0, strength: look.1, glass: look.2, settings }
     }
 
     /// The shell's settings with this setup put back.
@@ -476,7 +498,7 @@ impl Backup {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let v = json!({ "kind": BACKUP_KIND, "applied": self.applied, "made": self.made, "style": self.style.name(), "strength": self.strength.name(), "settings": self.settings });
+        let v = json!({ "kind": BACKUP_KIND, "applied": self.applied, "made": self.made, "style": self.style.name(), "strength": self.strength.name(), "glass": self.glass.line(), "settings": self.settings });
         if let Some(d) = path.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -496,6 +518,7 @@ impl Backup {
             made: v["made"].as_i64().unwrap_or(0),
             style: Style::parse(v["style"].as_str().unwrap_or_default()).unwrap_or_default(),
             strength: Strength::parse(v["strength"].as_str().unwrap_or_default()).unwrap_or_default(),
+            glass: Glass::parse(v["glass"].as_str().unwrap_or_default()),
             settings,
         })
     }
@@ -578,7 +601,7 @@ mod tests {
     #[test]
     fn what_goes_in_and_what_stays_out() {
         let dir = tmp("in-out");
-        let p = Profile::capture(&desk(&dir), "Desk", "minicachy", &["DP-1".into(), "HDMI-A-1".into()], (Style::Retro, Strength::Loud), 1_766_000_000);
+        let p = Profile::capture(&desk(&dir), "Desk", "minicachy", &["DP-1".into(), "HDMI-A-1".into()], (Style::Retro, Strength::Loud, Glass::default()), 1_766_000_000);
         let ks = keys(&p.settings);
         for k in ["accent", "dock_apps", "panel.0", "panel.1", "widget.0", "launch_favorite_apps", "plugins", "plugin.notes.vault", "lock_modern"] {
             assert!(ks.iter().any(|x| x == k), "{k} goes in");
@@ -592,7 +615,7 @@ mod tests {
         let mut s = desk(&dir);
         s.wallpaper = "/nowhere/gone.png".into();
         s.launcher_custom = "start-here".into();
-        let p = Profile::capture(&s, "Desk", "minicachy", &[], (Style::Modern, Strength::Calm), 0);
+        let p = Profile::capture(&s, "Desk", "minicachy", &[], (Style::Modern, Strength::Calm, Glass::default()), 0);
         assert!(p.pictures.is_empty() && p.left == ["wallpaper"]);
         assert!(p.settings.contains("launcher_custom=start-here\n"), "an icon's name goes as it is");
     }
@@ -600,7 +623,7 @@ mod tests {
     #[test]
     fn a_profile_survives_its_file() {
         let dir = tmp("file");
-        let p = Profile::capture(&desk(&dir), "Desk: \"main\"\n", "minicachy", &["DP-1".into()], (Style::Retro, Strength::Calm), 1_766_000_000);
+        let p = Profile::capture(&desk(&dir), "Desk: \"main\"\n", "minicachy", &["DP-1".into()], (Style::Retro, Strength::Calm, Glass::default()), 1_766_000_000);
         assert_eq!(p.name, "Desk: \"main\"");
         let f = dir.join(file_name(&p.name));
         assert_eq!(f.file_name().unwrap(), "Desk main.rivet-profile");
@@ -612,7 +635,7 @@ mod tests {
     fn applying_takes_the_profile_and_undo_puts_this_computer_back() {
         let dir = tmp("apply");
         let from = desk(&dir);
-        let p = Profile::capture(&from, "Desk", "desk", &["DP-1".into(), "HDMI-A-1".into()], (Style::Retro, Strength::Loud), 1);
+        let p = Profile::capture(&from, "Desk", "desk", &["DP-1".into(), "HDMI-A-1".into()], (Style::Retro, Strength::Loud, Glass::default()), 1);
         // This computer: its own look, screens, idle time, hook and display.
         let mut here = Settings { accent: [0xe6, 0x61, 0x00], hooks: vec![("unlock".into(), "echo hi".into())], idle_lock: 60, wallpaper: "/home/me/own.jpg".into(), ..Settings::default() };
         here.displays.push(crate::displays::Display::parse("eDP-1", "scale=1.5"));
@@ -626,11 +649,11 @@ mod tests {
         assert!(new.wallpaper.starts_with(&*pics.to_string_lossy()) && new.wallpaper.ends_with(".png"), "{}", new.wallpaper);
         p.write_pictures(&pics).unwrap();
         assert_eq!(std::fs::read(&new.wallpaper).unwrap(), PNG);
-        let changed = changes(&here, (Style::Modern, Strength::Calm), &new, (p.style, p.strength));
+        let changed = changes(&here, (Style::Modern, Strength::Calm, Glass::default()), &new, (p.style, p.strength, p.glass));
         assert!(changed.iter().any(|(a, _)| *a == "Look") && changed.iter().any(|(a, _)| *a == "Dock") && changed.iter().any(|(a, _)| *a == "Wallpaper"), "{changed:?}");
-        assert!(changes(&new, (Style::Retro, Strength::Loud), &new, (p.style, p.strength)).is_empty(), "nothing changes applying it twice");
+        assert!(changes(&new, (Style::Retro, Strength::Loud, Glass::default()), &new, (p.style, p.strength, p.glass)).is_empty(), "nothing changes applying it twice");
 
-        let backup = Backup::of(&here, (Style::Modern, Strength::Calm), &p.name, 2);
+        let backup = Backup::of(&here, (Style::Modern, Strength::Calm, Glass::default()), &p.name, 2);
         let f = dir.join("backup");
         backup.save(&f).unwrap();
         let backup = Backup::load(&f).unwrap();
@@ -672,5 +695,22 @@ mod tests {
         for bad in [json!({ "kind": "something", "format": 1 }), json!({ "kind": KIND, "format": 99 }), json!({ "kind": KIND })] {
             assert!(Profile::from_json(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn glass_goes_along() {
+        let dir = tmp("glass");
+        let g = Glass { clarity: 70, blur: 3, tint: rivet_look::glass::Tint::Accent, edge: 90, content: true, sheen: true, reduce: false };
+        let p = Profile::capture(&desk(&dir), "Desk", "minicachy", &[], (Style::Glass, Strength::Calm, g), 1);
+        let back = Profile::from_json(&p.to_json()).unwrap();
+        assert_eq!((back.style, back.glass), (Some(Style::Glass), Some(g)));
+        let mut old = p.to_json();
+        old.as_object_mut().unwrap().remove("glass");
+        assert_eq!(Profile::from_json(&old).unwrap().glass, None, "a profile from before Glass leaves the adjustments as they are");
+        let here = desk(&dir);
+        assert_eq!(changes(&here, (Style::Glass, Strength::Calm, Glass::default()), &here, (back.style, back.strength, back.glass)), vec![("Look", 1)]);
+        let path = dir.join("backup");
+        Backup::of(&here, (Style::Glass, Strength::Calm, g), "Desk", 1).save(&path).unwrap();
+        assert_eq!(Backup::load(&path).unwrap().glass, g);
     }
 }

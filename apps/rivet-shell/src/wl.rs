@@ -1940,6 +1940,9 @@ impl Shell {
         };
         let join_was = self.popup.as_ref().and_then(|p| p.join);
         let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, .. } = self;
+        // Glass: the shell's surfaces show what's behind them, blurred where the compositor can and
+        // blur is on, and nearly solid where not.
+        rivet_look::glass::set_blurs(settings.blur && *blur_cap);
         // The desktop's widgets are arranged on the wallpaper, over the windows: its screen's
         // picture as the wallpaper surface has it now.
         let edit_wall: Option<Arc<Vec<u8>>> = if kind == Kind::Popup && popup.as_ref().is_some_and(|p| p.kind == PopupKind::WidgetEdit) {
