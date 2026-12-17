@@ -1,1 +1,1 @@
-- **Glass** on the Appearance page, beside Modern and Retro: panels, the dock and pop-ups show what's behind them, blurred, with Clarity, Blur, Tint, Edge, Sheen and Reduce transparency to adjust it for the shell and every Rivet app. Profiles carry them.
+- **Glass** on the Appearance page, beside Modern and Retro: panels, the dock and pop-ups show what's behind them, blurred, with Clarity, Blur, Tint, Edge, Sheen and Reduce transparency to adjust it for the shell and every Rivet app. A profile from Import / Export carries them.
