@@ -45,8 +45,7 @@ fn board_text(board: &Value) -> String {
 pub fn say(url: &str, to: Option<String>, room: Option<String>, show_reasoning: bool, text: &str) -> Result<(), String> {
     let wanted = burrow_bubble_client::address(url)?;
     let token = |name: &str| std::env::var(name).ok().filter(|t| !t.trim().is_empty());
-    // RIVET_CLOUD_TOKEN is the name from before the server was Burrow Bubble.
-    let server = match token("BURROW_BUBBLE_TOKEN").or_else(|| token("RIVET_CLOUD_TOKEN")) {
+    let server = match token("BURROW_BUBBLE_TOKEN") {
         Some(token) => Server::with_token(&wanted, &token)?,
         None => Server::saved().filter(|s| s.url == wanted).ok_or("--server needs this computer paired with that server (Preferences, Burrow Bubble), or its device token in BURROW_BUBBLE_TOKEN")?,
     };

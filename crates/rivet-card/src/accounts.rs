@@ -44,7 +44,7 @@ pub fn parse(text: &str) -> Vec<Account> {
                 "url" => a.url = v.trim().to_string(),
                 "user" => a.user = v.trim().to_string(),
                 "name" => a.name = v.trim().to_string(),
-                "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
+                "kind" if v.trim() == "burrow-bubble" => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
                 "shared" => a.shared = v.trim().to_string(),

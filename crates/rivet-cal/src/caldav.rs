@@ -77,7 +77,7 @@ fn parse_accounts(text: &str) -> Vec<Account> {
                 "url" => a.url = v.trim().to_string(),
                 "user" => a.user = v.trim().to_string(),
                 "name" => a.name = v.trim().to_string(),
-                "kind" if matches!(v.trim(), "burrow-bubble" | "rivet-cloud") => a.cloud = true,
+                "kind" if v.trim() == "burrow-bubble" => a.cloud = true,
                 "kind" => a.provider = Provider::from_key(v.trim()),
                 "client" => a.client = v.trim().to_string(),
                 "shared" => a.shared = v.trim().to_string(),
@@ -1233,9 +1233,6 @@ mod tests {
         assert_eq!((list[0].cloud, list[0].provider), (true, None));
         assert_eq!((list[1].cloud, list[1].provider), (false, None));
         assert_eq!(accounts_text(&list), text);
-        let old = parse_accounts("[rivet-cloud]\nkind=rivet-cloud\nurl=https://cloud.example.com/dav/\nuser=Latitude\nname=Rivet Cloud\n\n");
-        assert!(old[0].cloud && old[0].provider.is_none(), "an account added while it was Rivet Cloud");
-        assert!(accounts_text(&old).contains("kind=burrow-bubble\n"));
     }
 
     /// Against a running Burrow Bubble: BURROW_BUBBLE_E2E_URL and a computer's BURROW_BUBBLE_E2E_TOKEN.

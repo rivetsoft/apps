@@ -51,21 +51,9 @@ impl std::fmt::Debug for Server {
     }
 }
 
-/// `~/.config/burrow-bubble`: the connection, the apps' switches and settings. Burrow Bubble was
-/// Rivet Cloud until December 2026, so the first call moves `~/.config/rivet-cloud` here when
-/// there's no new folder yet.
+/// `~/.config/burrow-bubble`: the connection, the apps' switches and settings.
 pub fn config_dir() -> PathBuf {
-    static MOVED: std::sync::Once = std::sync::Once::new();
-    let home = rivet_xdg::places::config_home();
-    MOVED.call_once(|| carry_old_config(&home));
-    home.join("burrow-bubble")
-}
-
-fn carry_old_config(home: &std::path::Path) {
-    let (old, new) = (home.join("rivet-cloud"), home.join("burrow-bubble"));
-    if !new.exists() && old.is_dir() {
-        let _ = std::fs::rename(&old, &new);
-    }
+    rivet_xdg::places::config_home().join("burrow-bubble")
 }
 
 fn file() -> PathBuf {
@@ -74,21 +62,6 @@ fn file() -> PathBuf {
 
 fn attrs(url: &str) -> [(&str, &str); 3] {
     [("service", "burrow-bubble"), ("kind", "device-token"), ("server", url)]
-}
-
-/// The token's keyring entry while the server was Rivet Cloud.
-fn old_attrs(url: &str) -> [(&str, &str); 3] {
-    [("service", "rivet-cloud"), ("kind", "device-token"), ("server", url)]
-}
-
-/// The token for `url` kept under Rivet Cloud's name, moved to Burrow Bubble's: stored under the
-/// new name, then removed under the old one once that worked.
-fn carry_old_token(url: &str, keys: &dyn Keys) -> Option<String> {
-    let token = keys.lookup(&old_attrs(url))?;
-    if keys.store(&format!("Burrow Bubble at {url}"), &attrs(url), &token).is_ok() {
-        keys.clear(&old_attrs(url));
-    }
-    Some(token)
 }
 
 /// A server's address as typed: https unless it says otherwise, with no slash at the end.
@@ -135,7 +108,6 @@ pub fn forget_here(url: &str) -> Result<(), String> {
 
 fn unpair(url: &str, keys: &dyn Keys, path: &std::path::Path, moved: &std::path::Path) -> Result<(), String> {
     keys.clear(&attrs(url));
-    keys.clear(&old_attrs(url));
     let _ = std::fs::remove_file(moved);
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't remove the connection: {e}")),
@@ -266,7 +238,7 @@ impl Server {
     /// The server this computer is paired with, if it is.
     pub fn saved() -> Option<Server> {
         let mut s = Server::read(&std::fs::read_to_string(file()).ok()?)?;
-        s.token = rivet_xdg::keyring::lookup(&attrs(&s.url)).or_else(|| carry_old_token(&s.url, &Desktop))?;
+        s.token = rivet_xdg::keyring::lookup(&attrs(&s.url))?;
         Some(s)
     }
 
@@ -618,7 +590,6 @@ fn same_server(device: &str, status: u16, me: &Value, to: Option<&str>) -> Resul
 
 /// The keyring, or a stand-in in the tests.
 trait Keys {
-    fn lookup(&self, attrs: &[(&str, &str)]) -> Option<String>;
     fn store(&self, label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String>;
     fn clear(&self, attrs: &[(&str, &str)]);
 }
@@ -626,10 +597,6 @@ trait Keys {
 struct Desktop;
 
 impl Keys for Desktop {
-    fn lookup(&self, attrs: &[(&str, &str)]) -> Option<String> {
-        rivet_xdg::keyring::lookup(attrs)
-    }
-
     fn store(&self, label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String> {
         rivet_xdg::keyring::store(label, attrs, secret)
     }
@@ -708,9 +675,6 @@ mod tests {
     struct Memory(std::cell::RefCell<std::collections::BTreeMap<Vec<(String, String)>, String>>);
 
     impl Keys for Memory {
-        fn lookup(&self, attrs: &[(&str, &str)]) -> Option<String> {
-            self.0.borrow().get(&attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>()).cloned()
-        }
         fn store(&self, _: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String> {
             self.0.borrow_mut().insert(attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), secret.into());
             Ok(())
@@ -722,38 +686,6 @@ mod tests {
 
     fn key(url: &str) -> Vec<(String, String)> {
         attrs(url).iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
-    }
-
-    #[test]
-    fn a_rivet_cloud_pairing_carries_over_once() {
-        let home = std::env::temp_dir().join(format!("burrow-bubble-carry-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let old = home.join("rivet-cloud");
-        std::fs::create_dir_all(old.join("settings")).unwrap();
-        std::fs::write(old.join("connection"), "url=https://cloud.example.org\ndevice=d1\nname=Latitude\n").unwrap();
-        std::fs::write(old.join("settings/rivet-notes"), "theme=dark\n").unwrap();
-        carry_old_config(&home);
-        let new = home.join("burrow-bubble");
-        assert!(!old.exists(), "the old folder is moved, not copied");
-        let back = Server::read(&std::fs::read_to_string(new.join("connection")).unwrap()).unwrap();
-        assert_eq!((back.url.as_str(), back.device.as_str()), ("https://cloud.example.org", "d1"));
-        assert_eq!(std::fs::read_to_string(new.join("settings/rivet-notes")).unwrap(), "theme=dark\n");
-        std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join("connection"), "url=https://stale.example.org\n").unwrap();
-        carry_old_config(&home);
-        assert!(std::fs::read_to_string(new.join("connection")).unwrap().contains("cloud.example.org"), "a later old folder never replaces the new one");
-        let _ = std::fs::remove_dir_all(&home);
-
-        let keys = Memory::default();
-        let url = "https://cloud.example.org";
-        assert_eq!(carry_old_token(url, &keys), None, "nothing to carry");
-        keys.store("Rivet Cloud at https://cloud.example.org", &old_attrs(url), "device-token").unwrap();
-        assert_eq!(carry_old_token(url, &keys).as_deref(), Some("device-token"));
-        assert_eq!(keys.lookup(&attrs(url)).as_deref(), Some("device-token"), "kept under service=burrow-bubble");
-        assert_eq!(keys.lookup(&old_attrs(url)), None, "and gone from service=rivet-cloud");
-        keys.store("", &old_attrs(url), "again").unwrap();
-        unpair(url, &keys, &home.join("none"), &home.join("none-moved")).unwrap();
-        assert!(keys.0.borrow().is_empty(), "forgetting the server clears both names");
     }
 
     #[test]
