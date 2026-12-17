@@ -20,10 +20,10 @@ use smithay::output::Output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale, Transform};
 use smithay::wayland::background_effect::BackgroundEffectSurfaceCachedState;
-use smithay::wayland::compositor::{RectangleKind, with_states};
+use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::Layer;
 
-use crate::blur::{Backdrop, For};
+use crate::blur::{Backdrop, For, Programs};
 use crate::layout::{Rect, Tile, WinId};
 use crate::state::State;
 
@@ -36,6 +36,7 @@ smithay::backend::renderer::element::render_elements! {
     Cropped=CropRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Texture=TextureRenderElement<GlesTexture>,
     Solid=smithay::backend::renderer::element::solid::SolidColorRenderElement,
+    Piece=crate::blur::Piece,
 }
 
 /// A ring with round outer corners, and inner corners rounded by the same centre: drawn over
@@ -185,7 +186,8 @@ fn popup_elements(renderer: &mut GlesRenderer, surface: &WlSurface, at: Point<i3
 }
 
 /// The parts of a display that shell surfaces of a layer want blurred behind them: what a
-/// surface asked for itself, or all of it when the settings name it.
+/// surface asked for itself, or all of it when the settings name it. Under Glass too, whatever
+/// the settings' `blur` and `blur_layers`: Rivet Shell asks for its glass.
 fn layer_blur(state: &State, output: &Output, layer: Layer) -> Vec<(WlSurface, Rect)> {
     let map = layer_map_for_output(output);
     let mut out = Vec::new();
@@ -199,12 +201,8 @@ fn layer_blur(state: &State, output: &Output, layer: Layer) -> Vec<(WlSurface, R
         }
         match asked {
             Some(region) => {
-                for (kind, r) in region.rects {
-                    if matches!(kind, RectangleKind::Add)
-                        && let Some(r) = r.intersection(Rectangle::from_size(g.size))
-                    {
-                        out.push((l.wl_surface().clone(), Rect::new(g.loc.x + r.loc.x, g.loc.y + r.loc.y, r.size.w, r.size.h)));
-                    }
+                for r in crate::blur::region(&region, Rectangle::from_size(g.size)) {
+                    out.push((l.wl_surface().clone(), Rect::new(g.loc.x + r.loc.x, g.loc.y + r.loc.y, r.size.w, r.size.h)));
                 }
             }
             None if rule == Some(true) => out.push((l.wl_surface().clone(), Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h))),
@@ -216,7 +214,7 @@ fn layer_blur(state: &State, output: &Output, layer: Layer) -> Vec<(WlSurface, R
 
 /// `blur`: the picture of what is behind, and where these surfaces want it.
 #[allow(clippy::type_complexity)]
-fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>, mut blur: Option<(&mut Backdrop, &[(WlSurface, Rect)], &mut u32)>, out: &mut Vec<Elem>) {
+fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output, layer: Layer, scale: Scale<f64>, mut blur: Option<(&mut Backdrop, &Programs, &[(WlSurface, Rect)], &mut u32)>, out: &mut Vec<Elem>) {
     let map = layer_map_for_output(output);
     // Menus of every surface on the layer first, so a neighbour never covers one.
     let layers: Vec<_> = map.layers_on(layer).rev().filter_map(|l| map.layer_geometry(l).map(|g| (l.clone(), l.wl_surface().clone(), g, state.config.layer_rule(l.namespace())))).collect();
@@ -233,10 +231,10 @@ fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outpu
             let edges = Edges { border: false, shadow: true, color: [0; 3], color2: [0; 3], radius: look.radius, alpha: rule.opacity.unwrap_or(1.0), zoom: 1.0, ink: None };
             out.extend(edges.shadow(state, &mut deco.borrow_mut(), Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h)));
         }
-        if let Some((behind, wanted, n)) = &mut blur {
+        if let Some((behind, programs, wanted, n)) = &mut blur {
             for (_, rect) in wanted.iter().filter(|(s, _)| s == surface) {
                 **n += 1;
-                out.extend(behind.piece(renderer, For::Layer(**n), *rect, 1.0));
+                out.extend(behind.piece(renderer, programs, For::Layer(**n), *rect, 1.0, None));
             }
         }
     }
@@ -512,7 +510,7 @@ fn tab_element(state: &mut State, t: &Tile, scale: Scale<f64>, out: &mut Vec<Ele
     out.push(Elem::Solid(smithay::backend::renderer::element::solid::SolidColorRenderElement::new(win.tab.as_ref().unwrap().0.clone(), geo, smithay::backend::renderer::utils::CommitCounter::default(), rgba, Kind::Unspecified)));
 }
 
-fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, scale: Scale<f64>, wall: Option<&mut Backdrop>, out: &mut Vec<Elem>) {
+fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, scale: Scale<f64>, wall: Option<(&mut Backdrop, &Programs)>, out: &mut Vec<Elem>) {
     tab_element(state, t, scale, out);
     if t.hidden {
         return;
@@ -577,9 +575,25 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
             None => surface_elements(renderer, &surface, at - geo.loc, scale, alpha, out),
         }
         // What shows through it, blurred: the wallpaper, since tiled windows have nothing else
-        // behind them (a floating one shows the wallpaper too, not the windows under it).
-        if let Some(wall) = wall.filter(|_| !t.fullscreen && win.rule.blur != Some(false)) {
-            out.extend(wall.piece(renderer, For::Window(t.id), rect, shown as f32));
+        // behind them (a floating one shows the wallpaper too, not the windows under it). Where
+        // the window asked for it, or all of it when it didn't say; with its corners rounded.
+        if let Some((wall, programs)) = wall.filter(|_| !t.fullscreen && win.rule.blur != Some(false)) {
+            let asked = with_states(&surface, |s| s.cached_state.get::<BackgroundEffectSurfaceCachedState>().current().blur_region.clone());
+            let round = Some((outer, look.window_radius()));
+            match asked {
+                None => out.extend(wall.piece(renderer, programs, For::Window(t.id, 0), rect, shown as f32, round)),
+                Some(region) => {
+                    // In the window's own coordinates, past its shadow (`geo.loc`), drawn at its
+                    // size now.
+                    let by = if t.rect.w > 0 && geo.size.w > 0 { rect.w as f64 / geo.size.w as f64 } else { 1.0 };
+                    let pieces = crate::blur::region(&region, geo);
+                    for (i, r) in pieces.into_iter().enumerate() {
+                        let at = |v: i32, from: i32| (((v - from) as f64) * by).round() as i32;
+                        let piece = Rect::new(rect.x + at(r.loc.x, geo.loc.x), rect.y + at(r.loc.y, geo.loc.y), at(r.loc.x + r.size.w, r.loc.x), at(r.loc.y + r.size.h, r.loc.y));
+                        out.extend(wall.piece(renderer, programs, For::Window(t.id, i as u32 + 1), piece, shown as f32, round));
+                    }
+                }
+            }
         }
         out.extend(edges.shadow(state, &mut win.deco, outer));
     }
@@ -814,38 +828,41 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
         window_elements(state, renderer, &t, scale, None, &mut out);
     }
     spot_elements(state, &name, scale, &mut out);
-    let programs = state.blur.programs.clone().filter(|_| state.config.blur);
+    // Under Glass, what is behind is always blurred, as strongly as Glass says and squeezed
+    // into its band.
+    let glass = state.ui.glass;
+    let programs = state.blur.programs.clone().filter(|_| state.config.blur || glass.is_some());
     let mut behind = state.blur.outputs.remove(&name).unwrap_or_default();
     let mode = output.current_mode().map(|m| output.current_transform().transform_size(m.size)).unwrap_or_default();
-    let strength = state.config.blur_strength;
+    let how = crate::blur::How { strength: glass.as_ref().map_or(state.config.blur_strength, crate::glass::strength), band: crate::glass::Band::of(glass, state.ui.dark()), half: state.software };
 
     // From the bottom up, since what is above may want a blurred picture of what is below.
     let mut low = Vec::new();
     layer_elements(state, renderer, output, Layer::Bottom, scale, None, &mut low);
     layer_elements(state, renderer, output, Layer::Background, scale, None, &mut low);
     match &programs {
-        Some(p) if !tiles.is_empty() => crate::blur::update(&mut behind.wall, renderer, p, mode, scale.x, strength, &low, clear),
+        Some(p) if !tiles.is_empty() => crate::blur::update(&mut behind.wall, renderer, p, mode, scale.x, how, &low, clear),
         _ => behind.wall = None,
     }
     let mut under = Vec::new();
     closing_elements(state, renderer, output, scale, &mut under);
     for t in tiles.iter().rev().filter(|t| !t.fullscreen) {
-        window_elements(state, renderer, t, scale, behind.wall.as_mut(), &mut under);
+        window_elements(state, renderer, t, scale, behind.wall.as_mut().zip(programs.as_ref()), &mut under);
     }
     crate::overview::backdrop(state, output, scale, &mut under);
     under.append(&mut low);
 
     let wanted: Vec<(WlSurface, Rect)> = if programs.is_some() { [Layer::Overlay, Layer::Top].into_iter().flat_map(|l| layer_blur(state, output, l)).collect() } else { Vec::new() };
     match &programs {
-        Some(p) if !wanted.is_empty() => crate::blur::update(&mut behind.scene, renderer, p, mode, scale.x, strength, &under, clear),
+        Some(p) if !wanted.is_empty() => crate::blur::update(&mut behind.scene, renderer, p, mode, scale.x, how, &under, clear),
         _ => behind.scene = None,
     }
     let mut n = 0;
-    layer_elements(state, renderer, output, Layer::Overlay, scale, behind.scene.as_mut().map(|b| (b, wanted.as_slice(), &mut n)), &mut out);
+    layer_elements(state, renderer, output, Layer::Overlay, scale, behind.scene.as_mut().zip(programs.as_ref()).map(|(b, p)| (b, p, wanted.as_slice(), &mut n)), &mut out);
     for t in tiles.iter().rev().filter(|t| t.fullscreen) {
         window_elements(state, renderer, t, scale, None, &mut out);
     }
-    layer_elements(state, renderer, output, Layer::Top, scale, behind.scene.as_mut().map(|b| (b, wanted.as_slice(), &mut n)), &mut out);
+    layer_elements(state, renderer, output, Layer::Top, scale, behind.scene.as_mut().zip(programs.as_ref()).map(|(b, p)| (b, p, wanted.as_slice(), &mut n)), &mut out);
     out.append(&mut under);
     state.blur.outputs.insert(name, behind);
 

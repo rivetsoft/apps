@@ -51,7 +51,7 @@ fn owned(v: Value<'_>) -> OwnedValue {
 }
 
 /// Whether the desktop's GTK theme is a high-contrast one, the only place a Rivet desktop says so.
-fn high_contrast() -> bool {
+pub(crate) fn high_contrast() -> bool {
     let c = rivet_xdg::places::config_home();
     ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"].iter().filter_map(|f| std::fs::read_to_string(c.join(f)).ok()).flat_map(|t| t.lines().map(str::to_string).collect::<Vec<_>>()).any(|l| {
         l.trim().strip_prefix("gtk-theme-name").is_some_and(|v| v.trim_start_matches([' ', '=']).trim().to_lowercase().contains("highcontrast"))
