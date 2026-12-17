@@ -4,12 +4,12 @@
 
 - **See how sync is going at a glance.** While sync is on, a cloud icon at the right of the status bar
   shows whether your bookmarks are synced, syncing, waiting to be sent, can't reach the server or have
-  a problem. Click it for when they last synced, the last error, Sync Now and Rivet Cloud Preferences.
+  a problem. Click it for when they last synced, the last error, Sync Now and Burrow Bubble Preferences.
 - **Full Preferences.** Preferences now has pages down a sidebar, as in the other Rivet apps:
-  Appearance, Start page, Browsers, Rivet Cloud, Keyboard and About. On Appearance you can stop
+  Appearance, Start page, Browsers, Burrow Bubble, Keyboard and About. On Appearance you can stop
   following the desktop's colors and choose light or dark, an accent and a text size. On Start
   page you can choose a picture to show behind the start page, or keep Rivet Shell's wallpaper.
-- **Sync with Rivet Cloud.** Pair this computer with your own Rivet Cloud server in Preferences and
+- **Sync with Burrow Bubble.** Pair this computer with your own Burrow Bubble server in Preferences and
   turn on Sync bookmarks, and your bookmarks stay the same on every paired computer and in the
   server's phone app. Two computers can change different things about one bookmark and both
   changes stay; the same thing changed on both keeps the later change, and a removed bookmark

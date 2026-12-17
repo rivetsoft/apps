@@ -143,8 +143,6 @@ pub fn all() -> Vec<Entry> {
 
 /// The entry with this id.
 pub fn get(id: &str) -> Option<Entry> {
-    // Burrow Bubble's entry was rivet-cloud, and integrations added then still name it so.
-    let id = if id == "rivet-cloud" { "burrow-bubble" } else { id };
     all().into_iter().find(|e| e.id == id)
 }
 
@@ -246,7 +244,6 @@ mod tests {
     fn burrow_bubble_waits_for_a_server_and_the_rest_dont() {
         assert_eq!(get("burrow-bubble").unwrap().ready(false), Ready::NeedsCloud);
         assert_eq!(get("burrow-bubble").unwrap().ready(true), Ready::Yes);
-        assert_eq!(get("rivet-cloud").unwrap().id, "burrow-bubble", "an integration added while it was Rivet Cloud");
         assert_eq!(get("github").unwrap().ready(false), Ready::Yes);
         assert!(get("api").unwrap().asks_address() && !get("local-mcp").unwrap().asks_address());
         assert!(get("mcp").unwrap().asks_address() && !get("burrow-bubble").unwrap().asks_address() && !get("1password").unwrap().asks_address());

@@ -152,7 +152,7 @@ pub fn lookup(name: &str) -> Option<(&'static str, bool)> {
             // Settings pages and quick settings.
             "avatar-default" | "system-users" | "rivet-user" => "s:user",
             "rivet-accounts" | "goa-panel" => "s:account-add",
-            "rivet-burrow-bubble" | "rivet-cloud" => "s:cloud",
+            "rivet-burrow-bubble" => "s:cloud",
             "preferences-desktop-wallpaper" | "rivet-wallpaper" => "s:wallpaper",
             "preferences-desktop-appearance" | "rivet-appearance" => "s:appearance",
             "preferences-desktop-theme" | "rivet-themed-apps" => "s:themed-apps",
