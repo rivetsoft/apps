@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rivetsoft-lockup-modern-dark.svg">
+    <img src="docs/brand/rivetsoft-lockup-modern-light.svg" width="280" alt="Rivetsoft">
+  </picture>
+</p>
+
 # Rivet
 
 [![CI](https://github.com/rivetsoft/apps/actions/workflows/ci.yml/badge.svg)](https://github.com/rivetsoft/apps/actions/workflows/ci.yml)
