@@ -68,7 +68,7 @@ or X11), surfaces stay nearly solid (92%), and the Style card says so in one lin
 The Shell's panels, dock, pop-ups and widgets are glass over what the compositor blurs behind
 them, through the Shell's own blur request and its Blur setting. With Blur off, or a compositor
 that can't blur, they stay nearly solid. Each surface gets a light edge along its top (and Sheen
-when it's on). A Shell profile carries the `glass=` line with the style, and Undo puts it back.
+when it's on). A profile from Import / Export carries the `glass=` line with the style, and Undo puts it back.
 
 ## Checks and screenshots
 
