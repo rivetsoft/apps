@@ -188,13 +188,21 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let inbox = if separate { None } else { instance::listen() };
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Terminal").with_app_id("rivet-terminal").with_inner_size([960.0, 620.0]).with_min_inner_size([420.0, 260.0]);
+    let glass = rivet_kit::glass::see_through("rivet-terminal");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Terminal").with_app_id("rivet-terminal").with_inner_size([960.0, 620.0]).with_min_inner_size([420.0, 260.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Terminal", options, Box::new(move |cc| Ok(Box::new(gui::Windows::new(gui::TermApp::new(cc, start, None, inbox)))))) {
+    match eframe::run_native(
+        "Rivet Terminal",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::Windows::new(gui::TermApp::new(cc, start, None, inbox)));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-terminal: couldn't open the window: {e}");

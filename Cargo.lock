@@ -4437,6 +4437,7 @@ dependencies = [
  "rivet-xdg",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

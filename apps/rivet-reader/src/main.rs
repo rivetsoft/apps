@@ -103,13 +103,21 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     rivet_xdg::crash::install(CRASH);
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Reader").with_app_id("rivet-reader").with_inner_size([1100.0, 780.0]).with_min_inner_size([560.0, 400.0]);
+    let glass = rivet_kit::glass::see_through("rivet-reader");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Reader").with_app_id("rivet-reader").with_inner_size([1100.0, 780.0]).with_min_inner_size([560.0, 400.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Reader", options, Box::new(move |cc| Ok(Box::new(gui::DocsApp::new(cc, file, None))))) {
+    match eframe::run_native(
+        "Rivet Reader",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::DocsApp::new(cc, file, None));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-reader: couldn't open the window: {e}");

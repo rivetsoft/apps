@@ -70,7 +70,8 @@ fn fixes_accent(keys: impl IntoIterator<Item = String>) -> bool {
 }
 
 pub fn luminance(c: Color32) -> f32 {
-    (0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32) / 255.0
+    let [r, g, b, _] = c.to_srgba_unmultiplied();
+    (0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32) / 255.0
 }
 
 /// The text for a fill: white, then Retro's ink, then black, the first that reads on it at WCAG
@@ -80,9 +81,19 @@ pub fn on_fill(fill: Color32) -> Color32 {
     [Color32::WHITE, crate::ink::INK].into_iter().find(|c| crate::theme::contrast(*c, fill) >= 4.5).unwrap_or(Color32::BLACK)
 }
 
+/// `a` moved `t` of the way to `b`. A see-through color (one of Glass's surfaces) is mixed by
+/// its color, and what comes out near it stays see-through, so a hover drawn from a glass
+/// surface is glass too; it turns as solid as `b` over the first 0.15 of the way, so a tile
+/// lit in a color, and text, symbols and lines drawn from a surface toward the text, are solid.
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round().clamp(0.0, 255.0) as u8;
-    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
+    if a.a() == 255 && b.a() == 255 {
+        return Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()));
+    }
+    let (a, b) = (a.to_srgba_unmultiplied(), b.to_srgba_unmultiplied());
+    let s = (t / 0.15).clamp(0.0, 1.0);
+    let alpha = (a[3] as f32 + (b[3] as f32 - a[3] as f32) * s).round().clamp(0.0, 255.0) as u8;
+    Color32::from_rgba_unmultiplied(l(a[0], b[0]), l(a[1], b[1]), l(a[2], b[2]), alpha)
 }
 
 /// The secondary and tertiary colors made from an accent when none is chosen: the accent with

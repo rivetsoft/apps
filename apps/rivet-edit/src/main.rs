@@ -173,13 +173,21 @@ fn main() -> ExitCode {
     if start.folder.is_none() && start.files.is_empty() && !new_window {
         start.folder = settings::Settings::load().recent.into_iter().find(|p| p.is_dir());
     }
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Edit").with_app_id("rivet-edit").with_inner_size([1180.0, 760.0]).with_min_inner_size([620.0, 400.0]);
+    let glass = rivet_kit::glass::see_through("rivet-edit");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Edit").with_app_id("rivet-edit").with_inner_size([1180.0, 760.0]).with_min_inner_size([620.0, 400.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Edit", options, Box::new(move |cc| Ok(Box::new(gui::EditApp::new(cc, start, None, inbox))))) {
+    match eframe::run_native(
+        "Rivet Edit",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::EditApp::new(cc, start, None, inbox));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-edit: couldn't open the window: {e}");

@@ -42,13 +42,14 @@ pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::C
         crate::headless::run(size.unwrap_or(w.size), move |cc| make(cc, Some(Shot::new(path))));
         return ExitCode::SUCCESS;
     }
-    let mut viewport = egui::ViewportBuilder::default().with_title(w.title).with_app_id(w.program).with_inner_size(w.size).with_min_inner_size(w.min_size);
+    let glass = crate::glass::see_through(w.program);
+    let mut viewport = egui::ViewportBuilder::default().with_title(w.title).with_app_id(w.program).with_inner_size(w.size).with_min_inner_size(w.min_size).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(w.icon) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     crate::gui_libs::require();
-    match eframe::run_native(w.title, options, Box::new(|cc| Ok(make(cc, None)))) {
+    match eframe::run_native(w.title, options, Box::new(move |cc| Ok(if glass { crate::glass::clear(make(cc, None)) } else { make(cc, None) }))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}: couldn't open the window: {e}", w.program);

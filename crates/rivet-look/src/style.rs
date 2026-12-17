@@ -1,11 +1,12 @@
-//! Modern or Retro: the desktop-wide style every Rivet app and Rivet Shell follow. Modern is
-//! the apps' usual look; Retro is the website's: ink outlines, hard offset shadows, headings
-//! on small tilted tags and the theme's colors used boldly.
+//! Modern, Retro or Glass: the desktop-wide style every Rivet app and Rivet Shell follow. Modern
+//! is the apps' usual look; Retro is the website's: ink outlines, hard offset shadows, headings
+//! on small tilted tags and the theme's colors used boldly; Glass is Modern with see-through
+//! surfaces (`glass`, docs/glass.md).
 //!
-//! The desktop's choice is the line `style=modern|retro` in `~/.config/rivet/look`, a
+//! The desktop's choice is the line `style=modern|retro|glass` in `~/.config/rivet/look`, a
 //! key=value file that skips keys it doesn't know (Rivet Shell's Settings writes it; it can be
 //! edited by hand, and no file means Modern). An app's own settings may hold
-//! `style=follow|modern|retro`, which [`current`] resolves against the desktop's. The file is
+//! `style=follow|modern|retro|glass`, which [`current`] resolves against the desktop's. The file is
 //! watched with the desktop's colors (`palette::load` lists it), so a change restyles running
 //! apps.
 
@@ -25,16 +26,20 @@ pub enum Style {
     #[default]
     Modern,
     Retro,
+    /// Modern in every shape, size and word, with see-through surfaces over a blur of what is
+    /// behind (`glass`).
+    Glass,
 }
 
 impl Style {
-    pub const ALL: [Style; 2] = [Style::Modern, Style::Retro];
+    pub const ALL: [Style; 3] = [Style::Modern, Style::Retro, Style::Glass];
 
     /// Its word in a settings file.
     pub fn name(self) -> &'static str {
         match self {
             Style::Modern => "modern",
             Style::Retro => "retro",
+            Style::Glass => "glass",
         }
     }
 
@@ -42,6 +47,7 @@ impl Style {
         match self {
             Style::Modern => "Modern",
             Style::Retro => "Retro",
+            Style::Glass => "Glass",
         }
     }
 
@@ -119,7 +125,7 @@ pub fn with_strength(text: &str, strength: Strength) -> String {
     with_line(text, "retro", strength.name())
 }
 
-fn with_line(text: &str, key: &str, value: &str) -> String {
+pub(crate) fn with_line(text: &str, key: &str, value: &str) -> String {
     let line = format!("{key}={value}");
     let mut out: Vec<String> = Vec::new();
     let mut set = false;
@@ -139,7 +145,7 @@ fn with_line(text: &str, key: &str, value: &str) -> String {
     out.join("\n") + "\n"
 }
 
-/// The style forced for checks and screenshots (`RIVET_STYLE=modern|retro`), if any.
+/// The style forced for checks and screenshots (`RIVET_STYLE=modern|retro|glass`), if any.
 fn forced() -> Option<Style> {
     std::env::var("RIVET_STYLE").ok().and_then(|v| Style::parse(&v))
 }
@@ -182,6 +188,13 @@ pub fn current(app_override: Option<Style>) -> Style {
     app_override.unwrap_or_else(desktop)
 }
 
+/// The style `program` draws in, read from its settings file before it has loaded them: its own
+/// `style=` line, else the desktop's.
+pub fn of_program(program: &str) -> Style {
+    let own = std::fs::read_to_string(rivet_xdg::settings::path(program)).ok().and_then(|text| text.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "style").and_then(|(_, v)| parse_override(v)));
+    current(own)
+}
+
 /// Make `style` the desktop's, keeping the rest of the look file.
 pub fn set_desktop(style: Style) -> std::io::Result<()> {
     save(|old| with_style(old, style))
@@ -192,7 +205,7 @@ pub fn set_strength(strength: Strength) -> std::io::Result<()> {
     save(|old| with_strength(old, strength))
 }
 
-fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
+pub(crate) fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
     let p = path();
     let old = std::fs::read_to_string(&p).unwrap_or_default();
     let new = change(&old);
@@ -207,8 +220,11 @@ fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
     std::fs::rename(&tmp, &p)
 }
 
-/// The style choice in an app's Preferences, the same in every app: Follow the Desktop, Modern
-/// or Retro, with a line saying where the desktop's choice is made. True when it changed.
+/// The style choice in an app's Preferences, the same in every app: Follow the Desktop, Modern,
+/// Retro or Glass, with a line saying where the desktop's choice is made. When the window is
+/// drawn in Glass, Glass's adjustments follow (the desktop's, shared by every window in Glass),
+/// with a line where nothing behind windows is blurred. True when the style changed (a change to
+/// Glass's adjustments is saved right away).
 pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     let before = *value;
     let mut choices: Vec<(Option<Style>, &str)> = vec![(None, "Follow the Desktop")];
@@ -216,7 +232,20 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     crate::widgets::segmented(ui, value, &choices);
     ui.add_space(4.0);
     let weak = ui.visuals().weak_text_color();
-    ui.add(egui::Label::new(egui::RichText::new("The desktop's style is chosen on the Appearance page of Rivet Shell's settings.").small().color(weak)).wrap());
+    let line = |ui: &mut egui::Ui, text: &str| {
+        ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
+    };
+    line(ui, "The desktop's style is chosen on the Appearance page of Rivet Shell's settings.");
+    if current(*value) == Style::Glass {
+        if let Some(l) = crate::glass::fallback_line() {
+            ui.add_space(2.0);
+            line(ui, l);
+        }
+        ui.add_space(10.0);
+        crate::glass::adjustments(ui, true, false);
+        ui.add_space(4.0);
+        line(ui, "These apply to every Rivet app drawn in Glass.");
+    }
     *value != before
 }
 
@@ -291,6 +320,10 @@ pub fn of(ctx: &egui::Context) -> Style {
 
 pub fn retro(ctx: &egui::Context) -> bool {
     of(ctx) == Style::Retro
+}
+
+pub fn glass(ctx: &egui::Context) -> bool {
+    of(ctx) == Style::Glass
 }
 
 #[cfg(test)]

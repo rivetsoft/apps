@@ -154,13 +154,21 @@ fn main() -> ExitCode {
         rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
         rivet_xdg::instance::Claim::Alone => None,
     };
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]);
+    let glass = rivet_kit::glass::see_through("rivet-mail");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Mail", options, Box::new(move |cc| Ok(Box::new(app::MailApp::new(cc, start, None, inbox))))) {
+    match eframe::run_native(
+        "Rivet Mail",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(app::MailApp::new(cc, start, None, inbox));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-mail: couldn't open the window: {e}");

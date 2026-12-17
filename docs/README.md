@@ -20,6 +20,7 @@ and names the crate behind each part of an app's window.
 - [Components](components.md): every shared part, drawn, with the call that draws it
 - [Keyboard shortcuts](keyboard.md): the standard keymap, each app's exceptions, and how an app declares its keys
 - [Icons](icons.md): every icon by name, with the call that draws it
+- [Glass](glass.md): the third style, its look-file keys, and how text stays readable on it
 
 ## Rivet Shell (alpha)
 

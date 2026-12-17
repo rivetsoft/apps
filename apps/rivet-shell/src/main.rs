@@ -174,13 +174,21 @@ fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     rivet_xdg::crash::install(CRASH);
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]);
+    let glass = rivet_kit::glass::see_through("rivet-shell-settings");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&settings_app::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Shell Settings", options, Box::new(|cc| Ok(Box::new(settings_app::SettingsApp::new(cc, None))))) {
+    match eframe::run_native(
+        "Rivet Shell Settings",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(settings_app::SettingsApp::new(cc, None));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-shell: couldn't open the settings window: {e}");

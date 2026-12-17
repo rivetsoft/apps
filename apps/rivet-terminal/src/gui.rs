@@ -594,7 +594,7 @@ impl TermApp {
     fn open_window(&mut self, start: Start, tabs: Vec<TermTab>, size: Vec2) {
         let id = self.next_id;
         self.next_id += 1;
-        let builder = egui::ViewportBuilder::default().with_title("Rivet Terminal").with_app_id("rivet-terminal").with_inner_size(size).with_min_inner_size([420.0, 260.0]);
+        let builder = egui::ViewportBuilder::default().with_title("Rivet Terminal").with_app_id("rivet-terminal").with_inner_size(size).with_min_inner_size([420.0, 260.0]).with_transparent(rivet_look::glass::see_through());
         let mut win = Win::new(egui::ViewportId::from_hash_of(("rivet-term-window", id)), builder, start);
         win.tabs = tabs;
         std::mem::swap(&mut self.w, &mut win);

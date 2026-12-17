@@ -437,11 +437,13 @@ fn main() -> ExitCode {
         println!("Rivet Manager is already open.");
         return ExitCode::SUCCESS;
     }
+    let glass = rivet_kit::glass::see_through("rivet-manager");
     let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_title("Rivet Manager")
         .with_app_id("rivet-manager")
         .with_inner_size([1000.0, 720.0])
-        .with_min_inner_size([520.0, 380.0]);
+        .with_min_inner_size([520.0, 380.0])
+        .with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
@@ -458,7 +460,8 @@ fn main() -> ExitCode {
             if let Ok(mut c) = ctx_slot.lock() {
                 *c = Some(cc.egui_ctx.clone());
             }
-            Ok(Box::new(gui::ManagerApp::new(cc, None, raise)))
+            let app: Box<dyn eframe::App> = Box::new(gui::ManagerApp::new(cc, None, raise));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
         }),
     ) {
         Ok(()) => ExitCode::SUCCESS,

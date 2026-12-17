@@ -1714,7 +1714,7 @@ impl PlayApp {
             self.on_top = false;
             return;
         };
-        let builder = egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema-pip").with_inner_size([420.0, 236.0]).with_min_inner_size([200.0, 112.0]).with_decorations(false).with_window_level(egui::WindowLevel::AlwaysOnTop);
+        let builder = egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema-pip").with_inner_size([420.0, 236.0]).with_min_inner_size([200.0, 112.0]).with_decorations(false).with_window_level(egui::WindowLevel::AlwaysOnTop).with_transparent(rivet_look::glass::see_through());
         let mut leave = false;
         let mut toggle = false;
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("rivet-cinema-pip"), builder, |ui, _| {

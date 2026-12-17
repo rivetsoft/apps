@@ -37,7 +37,7 @@ pub struct Look<'a> {
     pub palette: Option<&'a Palette>,
     /// Terminal mode: flat, boxed, square.
     pub terminal: bool,
-    /// Modern or Retro (see `style::current`).
+    /// Modern, Retro or Glass (see `style::current`).
     pub style: crate::style::Style,
 }
 
@@ -127,8 +127,21 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     let status = StatusColors::from_theme(accent);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("rivet-status-colors"), status));
     let retro = look.style == crate::style::Style::Retro && !look.terminal;
+    // Glass gives way to solid surfaces where text must be strongest.
+    let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
-    crate::style::set_drawn(ctx, crate::style::Drawn::new(if retro { crate::style::Style::Retro } else { crate::style::Style::Modern }, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    GLASS.store(glass.is_some(), Ordering::Relaxed);
+    let drawn = if retro {
+        crate::style::Style::Retro
+    } else if glass.is_some() {
+        crate::style::Style::Glass
+    } else {
+        crate::style::Style::Modern
+    };
+    crate::style::set_drawn(ctx, crate::style::Drawn::new(drawn, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    if let Some(g) = glass {
+        crate::glass::remember(ctx, g);
+    }
     ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(Fields);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
@@ -221,6 +234,9 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, line);
                 v.widgets.inactive.bg_stroke = Stroke::new(1.0, line);
                 v.window_fill = mix(v.extreme_bg_color, fg, 0.04);
+            }
+            if let Some(g) = &glass {
+                crate::glass::apply(v, g, accent, dark);
             }
             if retro {
                 // Retro: the website's sticker look. Outlines on windows, menus and controls,
@@ -335,7 +351,7 @@ pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
     if RETRO.load(Ordering::Relaxed) {
         return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_strong(v)));
     }
-    (mix(bg, v.selection.bg_fill, 0.30), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.65)))
+    (mix(bg, v.selection.bg_fill, lit(v, 0.30)), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(lit(v, 0.65).min(1.0))))
 }
 
 /// Retro's hard shadows: the website's ink, or black on dark surfaces, softened when Retro is
@@ -377,7 +393,8 @@ pub fn on(fill: Color32) -> Color32 {
 /// How far apart two colors are, as WCAG counts it: 1 (the same) to 21 (black on white).
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     let l = |c: Color32| {
-        let [r, g, b] = [c.r(), c.g(), c.b()].map(|x| {
+        let [r, g, b, _] = c.to_srgba_unmultiplied();
+        let [r, g, b] = [r, g, b].map(|x| {
             let x = x as f32 / 255.0;
             if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
         });
@@ -420,6 +437,15 @@ pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius
 
 /// Whether the theme last applied was Retro, for drawing that has visuals but no context.
 static RETRO: AtomicBool = AtomicBool::new(false);
+
+/// Whether the theme last applied was Glass.
+static GLASS: AtomicBool = AtomicBool::new(false);
+
+/// How far toward the accent a lit tile goes: further on light glass, whose milky surface
+/// takes a faint tint for what shows through.
+pub fn lit(v: &egui::Visuals, modern: f32) -> f32 {
+    if GLASS.load(Ordering::Relaxed) && !v.dark_mode { modern * 1.6 } else { modern }
+}
 
 /// Whether the window is drawn Retro. Set by `apply`, so drawing code with no context can ask.
 pub fn retro() -> bool {

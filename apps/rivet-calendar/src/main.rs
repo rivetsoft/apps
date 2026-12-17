@@ -272,13 +272,21 @@ fn main() -> ExitCode {
         rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
         rivet_xdg::instance::Claim::Alone => None,
     };
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Calendar").with_app_id("rivet-calendar").with_inner_size([1100.0, 740.0]).with_min_inner_size([640.0, 460.0]);
+    let glass = rivet_kit::glass::see_through("rivet-calendar");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Calendar").with_app_id("rivet-calendar").with_inner_size([1100.0, 740.0]).with_min_inner_size([640.0, 460.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Calendar", options, Box::new(move |cc| Ok(Box::new(app::CalendarApp::new(cc, launch, None, inbox))))) {
+    match eframe::run_native(
+        "Rivet Calendar",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(app::CalendarApp::new(cc, launch, None, inbox));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-calendar: couldn't open the window: {e}");

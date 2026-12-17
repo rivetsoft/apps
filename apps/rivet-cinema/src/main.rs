@@ -113,13 +113,21 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     rivet_xdg::crash::install(CRASH);
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema").with_inner_size([1100.0, 680.0]).with_min_inner_size([360.0, 300.0]);
+    let glass = rivet_kit::glass::see_through("rivet-cinema");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema").with_inner_size([1100.0, 680.0]).with_min_inner_size([360.0, 300.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, renderer: eframe::Renderer::Glow, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Cinema", options, Box::new(move |cc| Ok(Box::new(gui::PlayApp::new(cc, files, None))))) {
+    match eframe::run_native(
+        "Rivet Cinema",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::PlayApp::new(cc, files, None));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-cinema: couldn't open the window: {e}");

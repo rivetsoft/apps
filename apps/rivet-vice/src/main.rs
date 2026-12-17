@@ -190,13 +190,21 @@ fn main() -> ExitCode {
         rivet_kit::headless::run(size.unwrap_or([900.0, 600.0]), move |cc| Box::new(gui::ViceApp::new(cc, start, screenshot)));
         return ExitCode::SUCCESS;
     }
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Vice").with_app_id("rivet-vice").with_inner_size([900.0, 620.0]).with_min_inner_size([520.0, 360.0]);
+    let glass = rivet_kit::glass::see_through("rivet-vice");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Vice").with_app_id("rivet-vice").with_inner_size([900.0, 620.0]).with_min_inner_size([520.0, 360.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Vice", options, Box::new(move |cc| Ok(Box::new(gui::ViceApp::new(cc, start, None))))) {
+    match eframe::run_native(
+        "Rivet Vice",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::ViceApp::new(cc, start, None));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-vice: couldn't open the window: {e}");
