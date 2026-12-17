@@ -127,8 +127,20 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     let status = StatusColors::from_theme(accent);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("rivet-status-colors"), status));
     let retro = look.style == crate::style::Style::Retro && !look.terminal;
+    // Glass gives way to solid surfaces where text must be strongest.
+    let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
-    crate::style::set_drawn(ctx, crate::style::Drawn::new(if retro { crate::style::Style::Retro } else { crate::style::Style::Modern }, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    let drawn = if retro {
+        crate::style::Style::Retro
+    } else if glass.is_some() {
+        crate::style::Style::Glass
+    } else {
+        crate::style::Style::Modern
+    };
+    crate::style::set_drawn(ctx, crate::style::Drawn::new(drawn, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    if let Some(g) = glass {
+        crate::glass::remember(ctx, g);
+    }
     ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(Fields);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
@@ -221,6 +233,9 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, line);
                 v.widgets.inactive.bg_stroke = Stroke::new(1.0, line);
                 v.window_fill = mix(v.extreme_bg_color, fg, 0.04);
+            }
+            if let Some(g) = &glass {
+                crate::glass::apply(v, g, accent, dark);
             }
             if retro {
                 // Retro: the website's sticker look. Outlines on windows, menus and controls,
@@ -377,7 +392,8 @@ pub fn on(fill: Color32) -> Color32 {
 /// How far apart two colors are, as WCAG counts it: 1 (the same) to 21 (black on white).
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     let l = |c: Color32| {
-        let [r, g, b] = [c.r(), c.g(), c.b()].map(|x| {
+        let [r, g, b, _] = c.to_srgba_unmultiplied();
+        let [r, g, b] = [r, g, b].map(|x| {
             let x = x as f32 / 255.0;
             if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
         });

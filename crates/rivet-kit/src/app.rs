@@ -19,6 +19,36 @@ pub struct Window {
     pub min_size: [f32; 2],
 }
 
+/// An app in a see-through window: everything as the app does it, but cleared to nothing.
+struct Clear(Box<dyn eframe::App>);
+
+impl eframe::App for Clear {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.0.logic(ctx, frame)
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.0.ui(ui, frame)
+    }
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.0.save(storage)
+    }
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        self.0.on_exit(gl)
+    }
+    fn auto_save_interval(&self) -> std::time::Duration {
+        self.0.auto_save_interval()
+    }
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+    fn persist_egui_memory(&self) -> bool {
+        self.0.persist_egui_memory()
+    }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.0.raw_input_hook(ctx, raw)
+    }
+}
+
 /// Takes `--screenshot FILE` out of the arguments, and gives FILE.
 pub fn screenshot_arg(args: &mut Vec<String>) -> Option<PathBuf> {
     let i = args.iter().position(|a| a == "--screenshot")?;
@@ -42,13 +72,16 @@ pub fn run(w: &Window, screenshot: Option<PathBuf>, make: impl FnOnce(&eframe::C
         crate::headless::run(size.unwrap_or(w.size), move |cc| make(cc, Some(Shot::new(path))));
         return ExitCode::SUCCESS;
     }
-    let mut viewport = egui::ViewportBuilder::default().with_title(w.title).with_app_id(w.program).with_inner_size(w.size).with_min_inner_size(w.min_size);
+    // Glass: a window the compositor can see through, cleared to nothing under the app's own
+    // see-through surfaces. Chosen when the window opens: a window made solid stays solid.
+    let glass = rivet_look::style::desktop() == rivet_look::style::Style::Glass;
+    let mut viewport = egui::ViewportBuilder::default().with_title(w.title).with_app_id(w.program).with_inner_size(w.size).with_min_inner_size(w.min_size).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(w.icon) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     crate::gui_libs::require();
-    match eframe::run_native(w.title, options, Box::new(|cc| Ok(make(cc, None)))) {
+    match eframe::run_native(w.title, options, Box::new(move |cc| Ok(if glass { Box::new(Clear(make(cc, None))) as Box<dyn eframe::App> } else { make(cc, None) }))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}: couldn't open the window: {e}", w.program);

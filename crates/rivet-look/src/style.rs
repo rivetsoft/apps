@@ -25,16 +25,20 @@ pub enum Style {
     #[default]
     Modern,
     Retro,
+    /// Modern in every shape, size and word, with see-through surfaces over a blur of what is
+    /// behind (`glass`).
+    Glass,
 }
 
 impl Style {
-    pub const ALL: [Style; 2] = [Style::Modern, Style::Retro];
+    pub const ALL: [Style; 3] = [Style::Modern, Style::Retro, Style::Glass];
 
     /// Its word in a settings file.
     pub fn name(self) -> &'static str {
         match self {
             Style::Modern => "modern",
             Style::Retro => "retro",
+            Style::Glass => "glass",
         }
     }
 
@@ -42,6 +46,7 @@ impl Style {
         match self {
             Style::Modern => "Modern",
             Style::Retro => "Retro",
+            Style::Glass => "Glass",
         }
     }
 
@@ -119,7 +124,7 @@ pub fn with_strength(text: &str, strength: Strength) -> String {
     with_line(text, "retro", strength.name())
 }
 
-fn with_line(text: &str, key: &str, value: &str) -> String {
+pub(crate) fn with_line(text: &str, key: &str, value: &str) -> String {
     let line = format!("{key}={value}");
     let mut out: Vec<String> = Vec::new();
     let mut set = false;
@@ -192,7 +197,7 @@ pub fn set_strength(strength: Strength) -> std::io::Result<()> {
     save(|old| with_strength(old, strength))
 }
 
-fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
+pub(crate) fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
     let p = path();
     let old = std::fs::read_to_string(&p).unwrap_or_default();
     let new = change(&old);
@@ -291,6 +296,10 @@ pub fn of(ctx: &egui::Context) -> Style {
 
 pub fn retro(ctx: &egui::Context) -> bool {
     of(ctx) == Style::Retro
+}
+
+pub fn glass(ctx: &egui::Context) -> bool {
+    of(ctx) == Style::Glass
 }
 
 #[cfg(test)]

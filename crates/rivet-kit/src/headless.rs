@@ -16,6 +16,22 @@ use eframe::egui::{self, Pos2, Rect, Vec2, ViewportCommand, ViewportId};
 /// Give up after this long (a check stops a program at 90 s).
 const LIMIT: Duration = Duration::from_secs(60);
 
+/// For a window drawn in Glass: what the compositor shows behind it. `RIVET_SHOT_BACKDROP=wall.png`
+/// is the wallpaper, shown on a screen `RIVET_SHOT_BACKDROP_SCREEN=WxH` points big (1920x1080),
+/// with the window's corner at `RIVET_SHOT_BACKDROP_AT=X,Y` (0,0). `RIVET_GLASS_BAND=0` draws it
+/// as a compositor that only blurs.
+fn glass_backdrop(ctx: &egui::Context, px: [usize; 2], scale: f32) -> Option<egui::ColorImage> {
+    let g = rivet_look::glass::of(ctx)?;
+    let wall = crate::backdrop::load(std::path::Path::new(&std::env::var("RIVET_SHOT_BACKDROP").ok()?))?;
+    let pair = |k: &str, sep: char, d: [f32; 2]| std::env::var(k).ok().and_then(|v| v.split_once(sep).and_then(|(a, b)| Some([a.trim().parse().ok()?, b.trim().parse().ok()?]))).unwrap_or(d);
+    let screen = pair("RIVET_SHOT_BACKDROP_SCREEN", 'x', [1920.0, 1080.0]);
+    let at = pair("RIVET_SHOT_BACKDROP_AT", ',', [0.0, 0.0]);
+    let shown = crate::backdrop::cover(&wall, screen.map(|v| (v * scale).round() as usize));
+    let dark = ctx.global_style().visuals.dark_mode;
+    let behind = crate::backdrop::glass_backdrop(&shown, g.blur, dark, rivet_look::glass::banded(), g.tint == rivet_look::glass::Tint::Wallpaper);
+    Some(crate::backdrop::crop(&behind, at.map(|v| (v * scale).round() as usize), px))
+}
+
 /// Run the app's frames in memory until it closes itself (after saving its screenshot).
 pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dyn eframe::App>) {
     let ctx = egui::Context::default();
@@ -65,7 +81,11 @@ pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dy
                 ViewportCommand::Screenshot(callback) => {
                     let prims = ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
                     let clear = app.clear_color(&ctx.global_style().visuals);
-                    let image = crate::soft::render_scaled(&prims, &textures, [(size[0] * scale).round() as usize, (size[1] * scale).round() as usize], clear, scale);
+                    let px = [(size[0] * scale).round() as usize, (size[1] * scale).round() as usize];
+                    let image = match glass_backdrop(&ctx, px, scale) {
+                        Some(base) => crate::soft::render_over(&prims, &textures, &base, scale),
+                        None => crate::soft::render_scaled(&prims, &textures, px, clear, scale),
+                    };
                     callback.complete(Arc::new(image));
                 }
                 _ => {}

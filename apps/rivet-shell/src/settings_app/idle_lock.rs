@@ -88,7 +88,7 @@ impl SettingsApp {
                 rivet_look::prefs::grid(ui, "lock-layout", |ui| {
                     ui.label("Layout");
                     let layout = match style {
-                        rivet_lockscreen::Style::Modern => &mut s.lock_modern,
+                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
                     };
                     let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();

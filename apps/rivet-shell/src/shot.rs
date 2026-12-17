@@ -35,6 +35,11 @@ pub struct ShotApp {
     wall_img: Option<egui::ColorImage>,
     popup: Option<Popup>,
     shot: rivet_kit::Shot,
+    /// Glass: the wallpaper as the compositor shows it behind a glass surface, and the glass
+    /// shapes the last frame drew, so this frame shows the blur under them.
+    behind: Option<(bool, egui::TextureHandle)>,
+    behind_img: Option<egui::ColorImage>,
+    glass: Vec<ui::Glass>,
 }
 
 fn demo_ai() -> crate::ai::Quotas {
@@ -676,7 +681,7 @@ impl ShotApp {
         if popup.as_ref().is_some_and(|p| p.kind == PopupKind::Bluetooth) {
             status.bluetooth = Some(true);
         }
-        ShotApp { s, kit: Kit::new(false), status, extra, apps, wall: None, wall_img, popup, shot: rivet_kit::Shot::new(path) }
+        ShotApp { s, kit: Kit::new(false), status, extra, apps, wall: None, behind_img: wall_img.clone(), wall_img, popup, shot: rivet_kit::Shot::new(path), behind: None, glass: Vec::new() }
     }
 }
 
@@ -701,6 +706,24 @@ impl eframe::App for ShotApp {
             }
             None => {
                 p.rect_filled(full, egui::CornerRadius::ZERO, ui.visuals().extreme_bg_color);
+            }
+        }
+        // Glass: what Softcore draws under each see-through shape (wl.rs asks it to), blurred.
+        if let Some(g) = rivet_look::glass::of(&ctx) {
+            let dark = ui.visuals().dark_mode;
+            if self.behind.as_ref().is_none_or(|(d, _)| *d != dark)
+                && let Some(img) = self.behind_img.as_ref()
+            {
+                let px = [full.width().round() as usize, full.height().round() as usize];
+                let shown = rivet_kit::backdrop::cover(img, px);
+                let b = rivet_kit::backdrop::glass_backdrop(&shown, g.blur, dark, rivet_look::glass::banded(), g.tint == rivet_look::glass::Tint::Wallpaper);
+                self.behind = Some((dark, ctx.load_texture("glass-backdrop", b, egui::TextureOptions::LINEAR)));
+            }
+            if let Some((_, t)) = &self.behind {
+                for (r, radius, shown) in &self.glass {
+                    let uv = Rect::from_min_max(Pos2::new(r.left() / full.width(), r.top() / full.height()), Pos2::new(r.right() / full.width(), r.bottom() / full.height()));
+                    p.with_clip_rect(*shown).add(egui::epaint::RectShape::filled(*r, *radius, Color32::WHITE).with_texture(t.id(), uv));
+                }
             }
         }
         self.extra.join = self.popup.as_ref().and_then(|p| Some((p.attach?, p.join?.0, p.join?.1)));
@@ -825,6 +848,7 @@ impl eframe::App for ShotApp {
             self.popup = Some(p);
             self.extra.appmenu_want = None;
         }
+        self.glass = ui::take_glass(&ctx);
         self.shot.step(&ctx);
     }
 }

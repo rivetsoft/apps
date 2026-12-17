@@ -26,7 +26,7 @@ pub fn run(path: PathBuf, mut look: Look, greeter: bool, wallpaper: Option<PathB
         let layout = Layout::from_key(&l);
         look.style = layout.style();
         match look.style {
-            crate::look::Style::Modern => look.modern = layout,
+            crate::look::Style::Modern | crate::look::Style::Glass => look.modern = layout,
             crate::look::Style::Retro => look.retro = layout,
         }
     }

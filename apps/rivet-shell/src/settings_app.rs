@@ -349,6 +349,10 @@ impl SettingsApp {
                 Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
                 _ => {}
             }
+            // Checks: RIVET_SHELL_ACCENT=rrggbb, as the desktop picture takes it.
+            if let Some(n) = std::env::var("RIVET_SHELL_ACCENT").ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
+                (s.accent, s.follow_desktop_colors) = ([(n >> 16) as u8, (n >> 8) as u8, n as u8], false);
+            }
             // Checks: groups on the first panel (as in its line of the settings file).
             if let Ok(g) = std::env::var("RIVET_SHELL_GROUPS") {
                 s.panels[0].groups = g.split(';').map(crate::panels::Group::parse).collect();
@@ -853,12 +857,42 @@ impl SettingsApp {
                     }
                     ui.end_row();
                 }
+                if style == rivet_look::style::Style::Glass {
+                    use rivet_look::glass::Tint;
+                    let mut g = rivet_look::glass::desktop();
+                    let was = g;
+                    ui.label("Clarity");
+                    ui.add(egui::Slider::new(&mut g.clarity, 0..=100).suffix("%")).accessible_name("Clarity");
+                    ui.end_row();
+                    ui.label("Blur");
+                    ui.add(egui::Slider::new(&mut g.blur, 1..=10)).accessible_name("Blur");
+                    ui.end_row();
+                    ui.label("Tint");
+                    panel_editor::segmented(ui, &mut g.tint, &Tint::ALL.map(|t| (t, t.label())));
+                    ui.end_row();
+                    ui.label("Edge");
+                    ui.add(egui::Slider::new(&mut g.edge, 0..=100).suffix("%")).accessible_name("Edge");
+                    ui.end_row();
+                    ui.label("Glass behind content");
+                    rivet_look::widgets::switch(ui, &mut g.content, true, "Glass behind content");
+                    ui.end_row();
+                    ui.label("Sheen");
+                    rivet_look::widgets::switch(ui, &mut g.sheen, true, "Sheen");
+                    ui.end_row();
+                    if g != was && live && let Err(e) = rivet_look::glass::set_desktop(g) {
+                        self.note = Some(format!("Couldn't save the style: {e}"));
+                    }
+                }
             });
             ui.add_space(8.0);
-            hint(ui, match rivet_look::style::strength() {
-                rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
-                rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
-            });
+            if rivet_look::style::desktop() == rivet_look::style::Style::Glass {
+                hint(ui, "Glass draws the shell and every Rivet app as Modern, on see-through surfaces over a blur of what's behind.");
+            } else {
+                hint(ui, match rivet_look::style::strength() {
+                    rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
+                    rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
+                });
+            }
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
