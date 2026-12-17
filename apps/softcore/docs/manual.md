@@ -617,7 +617,7 @@ a band of lightness, half bright at most under dark glass and three quarters at 
 light glass, with its colors made a little richer (more with the Wallpaper tint), so text on glass
 reads over any wallpaper. A high-contrast theme, or Reduce transparency (`reduce=on` in the `glass=` line),
 turns Glass back to solid surfaces and stops limiting the lightness. What Softcore starts
-gets `RIVET_GLASS_BAND=1`, which tells Rivet's apps their glass may be clearer.
+gets `RIVET_GLASS_BAND=1`, which tells Rivet's apps their glass may be more see-through.
 
 ## Screenshots
 
