@@ -144,6 +144,9 @@ What "the same in every app" means in practice is a module of `rivet-look`:
 - `highlight`: the light code coloring Files' Peek and other previews use.
 - `ink`: the Retro look, as on the website: outlined stickers and tags with hard shadows,
   and tilted text. Every corner comes from one radius.
+- `glass`: the Glass look, Modern with see-through surfaces, and its adjustments (the look
+  file's `glass=` line). An app's window is see-through through `rivet_kit::glass`
+  (`see_through`, `clear`). Text on glass always reads at 4.5 to 1. Design in docs/glass.md.
 
 Before writing something an app needs, look for it here. Before adding to one app something a
 second app will want (a control, a dialog, a file-type rule, a way to launch things), put it in

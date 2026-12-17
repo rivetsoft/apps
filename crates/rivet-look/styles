@@ -3,3 +3,4 @@
 # in src/style.rs holds it to Style::ALL, so a new style is added to both.
 modern
 retro
+glass

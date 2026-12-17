@@ -331,6 +331,8 @@ fn main() -> eframe::Result {
         .with_inner_size([settings.window_w, settings.window_h])
         .with_min_inner_size([520.0, 340.0])
         .with_decorations(settings.decorations);
+    let glass = rivet_look::style::current(settings.style) == rivet_look::style::Style::Glass;
+    viewport = viewport.with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&desktop::ICON) {
         viewport = viewport.with_icon(icon);
     }
@@ -364,7 +366,10 @@ fn main() -> eframe::Result {
     let result = eframe::run_native(
         "Rivet",
         options,
-        Box::new(move |cc| Ok(Box::new(app::RivetApp::new(cc, settings, start, screenshot, demo)))),
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(app::RivetApp::new(cc, settings, start, screenshot, demo));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
     );
     // A picker reports what was chosen on stdout (exit 0), or exits 1 when cancelled.
     if picker::active() {

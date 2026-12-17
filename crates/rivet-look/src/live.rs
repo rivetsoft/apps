@@ -374,7 +374,7 @@ impl LiveLook {
         if live {
             self.follow_app_icon(ctx, style);
         }
-        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}", c.mode, crate::style::strength(), crate::a11y::generation());
+        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}{}", c.mode, crate::style::strength(), crate::a11y::generation(), crate::glass::key());
         if self.key.as_ref() == Some(&key) {
             return;
         }

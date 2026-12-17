@@ -18,6 +18,8 @@ rivet-look = { path = "../rivet-look" }
 rivet-mem = { path = "../rivet-mem" }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
+# Asking for blur behind a window drawn in Glass (`glass`).
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # The `window` feature (`app`): holding settings in screenshot runs.
 rivet-xdg = { path = "../rivet-xdg", optional = true }
 

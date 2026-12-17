@@ -153,13 +153,21 @@ fn main() -> ExitCode {
     if start.source.is_none() {
         start.replace = false;
     }
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Snip").with_app_id("rivet-snip").with_inner_size([1100.0, 760.0]).with_min_inner_size([640.0, 420.0]);
+    let glass = rivet_kit::glass::see_through("rivet-snip");
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Snip").with_app_id("rivet-snip").with_inner_size([1100.0, 760.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
-    match eframe::run_native("Rivet Snip", options, Box::new(move |cc| Ok(Box::new(gui::SnipApp::new(cc, start, None))))) {
+    match eframe::run_native(
+        "Rivet Snip",
+        options,
+        Box::new(move |cc| {
+            let app: Box<dyn eframe::App> = Box::new(gui::SnipApp::new(cc, start, None));
+            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
+        }),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-snip: couldn't open the window: {e}");

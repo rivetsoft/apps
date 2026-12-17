@@ -101,6 +101,16 @@ pub fn render_scaled(prims: &[ClippedPrimitive], textures: &Textures, size: [usi
     ColorImage::new([w, h], pixels)
 }
 
+/// Draw over a picture (the same size as the result, in pixels): a window over what a compositor
+/// shows behind it.
+pub fn render_over(prims: &[ClippedPrimitive], textures: &Textures, base: &ColorImage, scale: f32) -> ColorImage {
+    let [w, h] = base.size;
+    let mut buf: Vec<u8> = base.pixels.iter().flat_map(|p| [p.r(), p.g(), p.b(), p.a()]).collect();
+    draw(&mut buf, w, h, Order::Rgba, prims, textures, scale);
+    let pixels = buf.as_chunks::<4>().0.iter().map(|p| Color32::from_rgba_premultiplied(p[0], p[1], p[2], p[3])).collect();
+    ColorImage::new([w, h], pixels)
+}
+
 /// One edge of a triangle as a line equation, `e = a·x + b·y + c`, positive inside. It's built
 /// from the edge's two ends in a fixed order, so the two triangles that share an edge get exactly
 /// opposite values and a pixel on it belongs to one of them only (the "top-left" rule decides
