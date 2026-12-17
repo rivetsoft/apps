@@ -72,6 +72,10 @@ Or keep your login screen and pick Softcore in its list of sessions.
 
 `sudo pacman -Rns rivet-desktop` removes it and everything it brought that nothing else needs.
 
+To try it before installing, [Rivet Mixtape](https://github.com/rivetsoft/rivet-mixtape) is a
+CachyOS-based live ISO with `rivet-desktop` on it. It starts from a USB stick or a virtual
+machine, and a restart puts everything back.
+
 ### Wallpapers
 
 `rivet-wallpapers` puts Rivet's wallpapers in `/usr/share/backgrounds/rivet`, where Rivet

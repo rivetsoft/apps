@@ -76,6 +76,10 @@ From the easiest way to the most hands-on:
 Releases marked Alpha are pre-releases: early versions that may change, with what's missing
 listed in each app's README.
 
+To try the desktop before installing anything, start
+[Rivet Mixtape](https://github.com/rivetsoft/rivet-mixtape), a live ISO with `rivet-desktop` on it,
+from a USB stick or a virtual machine.
+
 ## The apps
 
 Released, each with its own version and changelog:
