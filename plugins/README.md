@@ -1,10 +1,8 @@
-# Shared plugins
+# Shared plugins (moved)
 
-`registry.json` is the list of Rivet Shell plugins other people have shared. Rivet Shell reads it
-(Settings, Plugins, Get Plugins, and `rivet-shell plugin available`) and so does the
-website.
+The list of Rivet Shell plugins other people have shared is now
+[`shell/registry.json`](https://github.com/rivetsoft/plugins/blob/main/shell/registry.json) in
+[rivetsoft/plugins](https://github.com/rivetsoft/plugins). Submit yours there.
 
-To add yours, open a pull request that changes `registry.json`. A plugin is listed once; its
-author publishes updates themselves, in the release file the listing points to. What a listing
-and a release file need is in
-[PLUGINS.md](../apps/rivet-shell/PLUGINS.md#sharing-a-plugin).
+`registry.json` here is frozen. Rivet Shell 0.6.0 and earlier read it, so it stays, empty, and
+nothing is added to it.
