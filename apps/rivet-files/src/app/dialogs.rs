@@ -1125,7 +1125,7 @@ impl RivetApp {
                         icons::IconSet::Theme(t) => t.clone(),
                     };
                     egui::ComboBox::from_id_salt("icontheme").selected_text(current).width(260.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(self.s.icon_theme.is_rivet(), builtin_label).on_hover_text("Rivet's icons, colored from your accent").clicked() {
+                        if ui.selectable_label(self.s.icon_theme.is_rivet(), builtin_label).on_hover_text("Rivet's icons, in your desktop's colors").clicked() {
                             new_theme = Some(icons::IconSet::Rivet);
                         }
                         ui.separator();
