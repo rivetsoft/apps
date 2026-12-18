@@ -1,0 +1,1 @@
+- **Rivet Manager is stable.** Its releases are full releases from now on, and its own card says Stable instead of Alpha.
