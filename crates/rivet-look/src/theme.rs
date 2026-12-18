@@ -143,6 +143,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
         crate::glass::remember(ctx, g);
     }
     ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(Fields);
+    ctx.add_widget_theme::<egui::widget_style::ButtonStyle>(Buttons);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
         // Start from a clean style each time so colours from an old palette never linger.
@@ -469,6 +470,88 @@ pub fn retro() -> bool {
     RETRO.load(Ordering::Relaxed)
 }
 
+/// The class of a button that is the main thing to do ([`crate::widgets::primary`]). In Retro
+/// it is filled in the accent here, so it lightens under the pointer and darkens when pressed.
+pub const PRIMARY: &str = "rivet::button::primary";
+
+/// The class of a button, or of a ui holding buttons, that stays flat until it is pointed at
+/// ([`crate::widgets::quiet`]): a "…" menu, a row of tool buttons.
+pub const QUIET: &str = "rivet::button::quiet";
+
+/// How far a Retro button stands off its hard shadow, in points.
+pub const RETRO_BUTTON_LIFT: i8 = 3;
+
+/// Buttons as egui draws them, and in Retro as the website's stickers: an ink edge and a hard
+/// shadow that the button sinks into, halfway under the pointer and all the way when pressed,
+/// in the same room so nothing beside it moves. Quiet buttons (and those egui hides at rest)
+/// stay flat, with a tint under the pointer. Buttons a ui draws without an edge (a menu bar)
+/// and chosen ones (tabs, toggles) are left as they are.
+struct Buttons;
+
+impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
+    fn style(&mut self, args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::ButtonStyle {
+        use egui::class::HasClasses as _;
+        use egui::widget_style::{StyleArgs, WidgetState as W};
+        let default = |a: &StyleArgs<'_>| egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, a);
+        if crate::style::of(args.ctx) != crate::style::Style::Retro {
+            return default(args);
+        }
+        // egui counts a focused button as pressed; only a held pointer presses one here.
+        let focus = args.state == W::Active && !args.ctx.input(|i| i.pointer.any_down());
+        let state = if focus { W::Inactive } else { args.state };
+        let at = StyleArgs { state, ..*args };
+        let mut s = default(&at);
+        let classes = args.classes;
+        let selected = classes.has_class(&egui::Button::CLASS_SELECTED);
+        let hides = classes.has_class(&egui::Button::CLASS_HIDE_FRAME_WHEN_INACTIVE);
+        let edged = default(&StyleArgs { state: W::Inactive, ..*args }).atom_layout.frame.stroke.width > 0.0;
+        if selected || !(edged || hides) {
+            return if focus { default(args) } else { s };
+        }
+        let v = &args.style.visuals;
+        let accent = v.selection.bg_fill;
+        let pad: egui::Margin = args.style.spacing.button_padding.into();
+        let primary = args.has_class(PRIMARY);
+        let f = &mut s.atom_layout.frame;
+        let ring = Stroke::new(2.0, if primary { retro_strong(v) } else { accent });
+        if hides || args.has_class(QUIET) {
+            f.fill = match state {
+                W::Hovered => mix(v.panel_fill, accent, 0.22),
+                W::Active => mix(v.panel_fill, accent, 0.45),
+                _ => Color32::TRANSPARENT,
+            };
+            f.stroke = if focus { ring } else { Stroke::NONE };
+            f.shadow = egui::Shadow::NONE;
+            f.corner_radius = CornerRadius::same(r_button());
+            f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
+            return s;
+        }
+        let lift = RETRO_BUTTON_LIFT;
+        let sunk = match state {
+            W::Hovered => lift / 2,
+            W::Active => lift,
+            _ => 0,
+        };
+        f.fill = match (primary, state) {
+            (true, W::Hovered) => mix(accent, Color32::WHITE, if v.dark_mode { 0.12 } else { 0.1 }),
+            (true, W::Active) => mix(accent, Color32::BLACK, 0.12),
+            (true, _) => accent,
+            (false, W::Hovered) => mix(v.panel_fill, accent, 0.25),
+            (false, W::Active) => mix(v.panel_fill, accent, 0.45),
+            (false, _) => v.widgets.inactive.weak_bg_fill,
+        };
+        f.stroke = if focus { Stroke::new(ring.width, ring.color) } else { Stroke::new(1.5, retro_strong(v)) };
+        f.corner_radius = CornerRadius::same(r_button());
+        f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
+        f.outer_margin = egui::Margin { left: sunk, top: sunk, right: lift - sunk, bottom: lift - sunk };
+        f.shadow = egui::Shadow { offset: [lift - sunk; 2], blur: 0, spread: 0, color: v.window_shadow.color };
+        if primary {
+            s.atom_layout.text_style.color = on(f.fill);
+        }
+        s
+    }
+}
+
 /// Text fields as egui draws them, plus an outline when the look gives them none (Modern).
 /// Without it a field is a fill a few shades off the surface under it, which disappears on
 /// white pop-ups in light schemes and on the content surface in dark ones.
@@ -604,6 +687,40 @@ mod tests {
                 assert!(c <= contrast(text, under), "{accent:?} dark={dark}: secondary text is no louder than the text on the {name}");
             }
             assert!(weak != text || !want, "{accent:?} dark={dark}: secondary text is quieter than the text");
+        }
+    }
+
+    #[test]
+    fn retro_buttons_stand_on_a_hard_shadow_and_quiet_ones_stay_flat() {
+        use egui::class::HasClasses as _;
+        use egui::widget_style::ButtonStyle;
+        let accent = Color32::from_rgb(ACCENTS[0].0[0], ACCENTS[0].0[1], ACCENTS[0].0[2]);
+        for (style, dark) in [(Style::Retro, true), (Style::Retro, false), (Style::Modern, true)] {
+            let ctx = egui::Context::default();
+            apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: None, terminal: false, style }, Strength::Calm);
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                let none = egui::class::Classes::default();
+                let plain: ButtonStyle = ui.widget_style(ui.next_auto_id(), &none);
+                let primary: ButtonStyle = ui.widget_style(ui.next_auto_id(), &egui::class::Classes::default().with_class(PRIMARY));
+                let quiet: ButtonStyle = ui.scope_builder(egui::UiBuilder::new().with_class(QUIET), |ui| ui.widget_style(ui.next_auto_id(), &none)).inner;
+                let v = ui.visuals().clone();
+                if style == Style::Modern {
+                    assert_eq!(plain.atom_layout.frame.shadow, egui::Shadow::NONE, "Modern buttons stay as egui draws them");
+                    return;
+                }
+                let lift = RETRO_BUTTON_LIFT;
+                for s in [&plain, &primary] {
+                    let f = &s.atom_layout.frame;
+                    assert_eq!(f.shadow, egui::Shadow { offset: [lift; 2], blur: 0, spread: 0, color: v.window_shadow.color }, "dark={dark}");
+                    assert_eq!(f.outer_margin, egui::Margin { left: 0, top: 0, right: lift, bottom: lift }, "the shadow's room is kept, so a press moves nothing beside it");
+                    assert_eq!(f.stroke, Stroke::new(1.5, retro_strong(&v)));
+                }
+                assert_eq!(primary.atom_layout.frame.fill, v.selection.bg_fill);
+                assert!(contrast(primary.atom_layout.text_style.color, v.selection.bg_fill) >= 4.5);
+                let q = &quiet.atom_layout.frame;
+                assert_eq!((q.fill, q.stroke, q.shadow), (Color32::TRANSPARENT, Stroke::NONE, egui::Shadow::NONE), "a quiet button is flat at rest");
+            });
+            out.textures_delta.clear();
         }
     }
 

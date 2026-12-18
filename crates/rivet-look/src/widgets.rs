@@ -334,9 +334,23 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, color: Option<Color32>, label:
 
 /// A filled accent button: the main thing to do in a dialog or on a page.
 pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    let v = ui.visuals();
-    let fill = v.selection.bg_fill;
-    ui.add(egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(fill).corner_radius(crate::theme::r_button()))
+    let b = egui::Button::new(egui::RichText::new(text).color(ui.visuals().selection.stroke.color)).corner_radius(crate::theme::r_button());
+    ui.add(primary(ui, b))
+}
+
+/// `button` as the main thing to do: filled in the accent, and in Retro lightened under the
+/// pointer and darkened when pressed. Give its words `selection.stroke.color`.
+pub fn primary<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
+    use egui::class::HasClasses as _;
+    let b = button.with_class(crate::theme::PRIMARY);
+    if crate::theme::retro() { b } else { b.fill(ui.visuals().selection.bg_fill) }
+}
+
+/// Buttons drawn in `add` stay flat until they are pointed at, in Retro too: a "…" menu, a row
+/// of tool buttons.
+pub fn quiet<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    use egui::class::HasClasses as _;
+    ui.scope_builder(egui::UiBuilder::new().with_class(crate::theme::QUIET), add).inner
 }
 
 /// A button with words at `height`: a toolbar's ([`crate::toolbar::BUTTON`]) or, in a section's
@@ -345,7 +359,7 @@ pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 /// the accent like [`primary_button`], for the main thing to do.
 pub fn text_button(ui: &mut egui::Ui, text: &str, primary: bool, height: f32) -> egui::Response {
     let v = ui.visuals();
-    let b = if primary { egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color)).fill(v.selection.bg_fill) } else { egui::Button::new(text) };
+    let b = if primary { self::primary(ui, egui::Button::new(egui::RichText::new(text).color(v.selection.stroke.color))) } else { egui::Button::new(text) };
     ui.scope(|ui| {
         ui.spacing_mut().button_padding.x = (height * 0.38).round();
         ui.add(b.corner_radius(crate::theme::r_button()).min_size(Vec2::new(0.0, height)))
@@ -371,9 +385,12 @@ pub fn choice<'a, R>(ui: &mut egui::Ui, id: impl egui::AsIdSalt, selected: impl 
     .inner
 }
 
-/// A small colored label ("Alpha", "Newer"): `color` mixed into the surface, and in Retro
-/// outlined like a sticker.
+/// A small colored label ("Alpha", "Newer"): `color` mixed into the surface. In Retro a soft
+/// round pill, shorter than a button and with no edge or shadow, so it never reads as one.
 pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    if crate::theme::retro() {
+        return pill(ui, text, color);
+    }
     let v = ui.visuals();
     let bg = crate::palette::mix(v.panel_fill, color, if v.dark_mode { 0.28 } else { 0.18 });
     let fg = crate::palette::mix(color, v.strong_text_color(), if v.dark_mode { 0.35 } else { 0.25 });
@@ -387,6 +404,18 @@ pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
             ui.label(egui::RichText::new(text).font(ui_font(11.0)).color(fg));
         })
         .response
+}
+
+/// Retro's [`tag`].
+fn pill(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    let v = ui.visuals();
+    let bg = crate::palette::mix(v.panel_fill, color, if v.dark_mode { 0.32 } else { 0.22 });
+    let fg = crate::palette::mix(color, v.strong_text_color(), if v.dark_mode { 0.25 } else { 0.35 });
+    let g = ui.painter().layout_no_wrap(text.to_string(), ui_font(10.5), fg);
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 14.0, 16.0), egui::Sense::hover());
+    ui.painter().rect_filled(r, egui::CornerRadius::same(8), bg);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, fg);
+    resp.role(Role::Label, text)
 }
 
 /// A button with a symbol: in Retro, Rivet's own `icon` beside `label`; otherwise `plain`, with

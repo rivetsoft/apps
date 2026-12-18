@@ -122,7 +122,7 @@ impl EditApp {
             ui.label(small("This folder isn't a Git repository yet."));
             ui.add_space(8.0);
             let busy = self.git.running.is_some();
-            let b = egui::Button::new(egui::RichText::new("Initialize Repository").color(v.selection.stroke.color)).fill(v.selection.bg_fill).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
+            let b = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new("Initialize Repository").color(v.selection.stroke.color))).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
             if ui.add_enabled(!busy && self.root.is_some(), b).on_hover_text("Runs git init in this folder").clicked()
                 && let Some(r) = self.root.clone()
             {
