@@ -1,0 +1,1 @@
+- The window keeps up with changes made elsewhere: an app installed, updated, removed or kept by the tray, rivetctl or a terminal shows within a few seconds, with no need to open the window again.
