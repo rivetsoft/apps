@@ -363,7 +363,7 @@ impl ManagerApp {
             app.s.channel = channel;
             if std::env::var_os("RIVET_WELCOME_INSTALLED").is_none() {
                 // SAFETY: set before any other thread reads the environment.
-                unsafe { std::env::set_var("RIVET_WELCOME_INSTALLED", "files=0.6.0,notes=0.1.0,terminal=0.1.0,manager=0.1.0") };
+                unsafe { std::env::set_var("RIVET_WELCOME_INSTALLED", "files=0.14.0,notes=0.7.0,terminal=0.5.0,manager=0.6.0") };
             }
             // The Doctor page: Fedora, with everything there unless RIVET_DOCTOR_MISSING names
             // what's missing, and nothing on this computer looked at.
