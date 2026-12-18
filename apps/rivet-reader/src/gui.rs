@@ -1629,7 +1629,7 @@ impl DocsApp {
         // Where the link under the pointer goes, along the bottom.
         if let Some(text) = self.hover_link.clone() {
             let ctx = ui.ctx().clone();
-            egui::Area::new(egui::Id::unique("docs-link")).order(egui::Order::Foreground).interactable(false).fixed_pos(Pos2::new(rect.left() + 10.0, rect.bottom() - 10.0)).pivot(Align2::LEFT_BOTTOM).show(&ctx, |ui| {
+            egui::Area::new(egui::Id::unique("docs-link")).order(rivet_look::windows::OVER_CONTENT).interactable(false).fixed_pos(Pos2::new(rect.left() + 10.0, rect.bottom() - 10.0)).pivot(Align2::LEFT_BOTTOM).show(&ctx, |ui| {
                 let frame = egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 4));
                 rivet_look::ink::framed(frame, &v).show(ui, |ui| {
                     ui.set_max_width((view.x - 40.0).max(100.0));

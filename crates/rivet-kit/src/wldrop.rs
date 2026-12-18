@@ -130,13 +130,13 @@ pub fn set_preview(on: bool) {
 }
 
 /// The drop highlight: `area` tinted with the accent and outlined, and what a drop does in
-/// its middle. Drawn above everything else in the window; in Retro, a sticker with a hard
-/// shadow.
+/// its middle. Drawn over the app's content and under its in-app windows; in Retro, a sticker
+/// with a hard shadow.
 pub fn highlight(ctx: &egui::Context, area: egui::Rect, title: &str, hint: &str) {
     use rivet_look::{fonts::ui_font, palette::mix, theme};
     let v = ctx.global_style().visuals.clone();
     let accent = v.selection.bg_fill;
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("rivet-drop-highlight")));
+    let p = ctx.layer_painter(egui::LayerId::new(rivet_look::windows::OVER_CONTENT, egui::Id::unique("rivet-drop-highlight")));
     let r = area.shrink(10.0);
     let fill = mix(v.panel_fill, accent, 0.12).gamma_multiply(0.94);
     if theme::retro() {

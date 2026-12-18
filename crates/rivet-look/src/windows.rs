@@ -39,6 +39,12 @@ pub struct Shown {
 
 const HEADER_H: f32 = 36.0;
 
+/// The order for what an app floats over its own content: notices and toasts, a player's
+/// controls, hover hints, the drop highlight. Above the app's panels, and under its in-app
+/// windows (Preferences, About, dialogs), menus and tooltips, so a window open over the app
+/// covers them and takes the clicks where it is.
+pub const OVER_CONTENT: egui::Order = egui::Order::Background;
+
 /// The surface of an in-app window: on dark looks a step above the pop-up level (menus, cards),
 /// which is itself above the app's chrome and content, so a window over any of them reads as
 /// raised. Light looks are already near white there, and lean on the edge and the shadow;

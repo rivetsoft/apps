@@ -1,0 +1,1 @@
+- Preferences, About and Details stay on top of the player. Notices like "Played to the end of the queue", the controls, seek previews and the drop highlight used to draw over them, and the controls took clicks meant for the window.
