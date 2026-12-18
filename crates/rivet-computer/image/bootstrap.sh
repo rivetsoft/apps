@@ -1,6 +1,6 @@
 #!/bin/sh
 # Makes a fresh Debian (12 or later) or Ubuntu (24.04 or later) machine into a Rivet computer at
-# version 8: the same packages and Rivet apps as the container image, and the same
+# version 9: the same packages and Rivet apps as the container image, and the same
 # /etc/rivet-computer-version. Made from contents and version beside it by
 # `RIVET_COMPUTER_REGENERATE=1 cargo test -p rivet-computer image`: change those, not this file.
 #
@@ -12,11 +12,11 @@
 # name another registry and image.
 set -eu
 
-version=8
+version=9
 registry=${RIVET_COMPUTER_REGISTRY:-https://ghcr.io}
 repository=${RIVET_COMPUTER_REPOSITORY:-rivetsoft/rivet-computer}
-programs="rivet-notes rivet-files rivet-edit rivet-calendar rivet-terminal rivet-ftp rivet-snip rivet-vice rivet-color rivet-longshot rivet-reader rivetctl rivetfetch rivet rivet-bookmarks softcore rivet-shell rivet-computer-session"
-packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g openssh-client libarchive-tools zip fonts-noto-core"
+programs="rivet-notes rivet-files rivet-edit rivet-calendar rivet-terminal rivet-ftp rivet-snip rivet-vice rivet-color rivet-longshot rivet-reader rivet-cinema rivetctl rivetfetch rivet rivet-bookmarks softcore rivet-shell rivet-computer-session"
+packages="ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g openssh-client libarchive-tools zip libmpv2 ffmpeg fonts-noto-core"
 browser="chromium"
 
 say() { printf 'rivet-computer: %s\n' "$*" >&2; }
