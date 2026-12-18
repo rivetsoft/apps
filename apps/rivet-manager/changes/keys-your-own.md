@@ -1,5 +1,0 @@
-- **A Keyboard page** in Settings lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus show the keys you chose.
-- **Ctrl+, opens Settings**, F1 or Ctrl+? opens its Keyboard page, and Quick Actions (Ctrl+Shift+P) runs any action by its name.
-- Ctrl+W closes the window, as it did, and the File menu now shows it beside Quit (Ctrl+Q).
-- Keys no longer fire with an extra Shift or Alt held, and letters follow your keyboard layout.
-- Settings' headings in the Retro style show their letters again, where they showed boxes.
