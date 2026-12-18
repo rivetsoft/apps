@@ -217,7 +217,7 @@ impl egui::Plugin for FocusRing {
         if !r.interact_rect.is_positive() {
             return;
         }
-        let (rect, radius) = if inside == Some(r.id) { (r.interact_rect.shrink(2.0), crate::theme::r_lg()) } else { (r.interact_rect.expand(2.0), crate::theme::r_sm()) };
+        let (rect, radius) = if inside == Some(r.id) { (r.interact_rect.shrink(2.0), crate::theme::r_lg()) } else { (r.interact_rect.expand(2.0), if crate::theme::glass_drawn() { crate::theme::r_button() } else { crate::theme::r_sm() }) };
         let v = ctx.global_style().visuals.clone();
         let width = if high_contrast() { 3.0 } else { 2.0 };
         let color = if high_contrast() { v.strong_text_color() } else { v.selection.bg_fill };

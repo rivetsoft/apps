@@ -59,18 +59,24 @@ pub fn r_xs() -> u8 {
     radius(4)
 } // tiny things: swatches, selection band
 pub fn r_sm() -> u8 {
-    radius(6)
+    radius(if glass_drawn() { 8 } else { 6 })
 } // controls: buttons, pills, tabs, items, list rows
 pub fn r_md() -> u8 {
-    radius(10)
+    radius(if glass_drawn() { 16 } else { 10 })
 } // bars and cards: location bar, sidebar rows, menus, settings cards
 pub fn r_lg() -> u8 {
-    radius(14)
+    radius(if glass_drawn() { 22 } else { 14 })
 } // big surfaces: the file area, in-app windows
 /// Buttons and the controls drawn like them (choices, dropdowns, symbol buttons): the control
-/// radius, or in Retro 4 px, as on the website's buttons.
+/// radius, in Retro 4 px, as on the website's buttons, and in Glass a capsule.
 pub fn r_button() -> u8 {
-    if RETRO.load(Ordering::Relaxed) { radius(4) } else { r_sm() }
+    if RETRO.load(Ordering::Relaxed) {
+        radius(4)
+    } else if glass_drawn() {
+        radius(u8::MAX)
+    } else {
+        r_sm()
+    }
 }
 
 /// Info / danger / warning / success: a fixed base hue (70%) tinted by the theme accent (30%),
@@ -465,6 +471,11 @@ pub fn lit(v: &egui::Visuals, modern: f32) -> f32 {
     if GLASS.load(Ordering::Relaxed) && !v.dark_mode { modern * 1.6 } else { modern }
 }
 
+/// Whether the window is drawn in Glass. Set by `apply`, so drawing code with no context can ask.
+pub fn glass_drawn() -> bool {
+    GLASS.load(Ordering::Relaxed)
+}
+
 /// Whether the window is drawn Retro. Set by `apply`, so drawing code with no context can ask.
 pub fn retro() -> bool {
     RETRO.load(Ordering::Relaxed)
@@ -493,8 +504,10 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
         use egui::class::HasClasses as _;
         use egui::widget_style::{StyleArgs, WidgetState as W};
         let default = |a: &StyleArgs<'_>| egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, a);
-        if crate::style::of(args.ctx) != crate::style::Style::Retro {
-            return default(args);
+        match crate::style::of(args.ctx) {
+            crate::style::Style::Retro => {}
+            crate::style::Style::Glass => return crate::glass::button(args),
+            crate::style::Style::Modern => return default(args),
         }
         // egui counts a focused button as pressed; only a held pointer presses one here.
         let focus = args.state == W::Active && !args.ctx.input(|i| i.pointer.any_down());

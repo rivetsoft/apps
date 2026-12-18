@@ -278,8 +278,8 @@ pub(crate) fn remember(ctx: &egui::Context, g: Glass) {
 }
 
 /// Glass over Modern's visuals: each surface see-through as far as Clarity and its text allow,
-/// tinted, with a light edge, softer and wider shadows, controls drawn as lighter glass on it,
-/// and text a step stronger.
+/// tinted, with a light edge, softer and wider shadows, text a step stronger, and controls as
+/// clear capsules edged in light (`button` adds the light round them).
 pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: bool) {
     // Text a step stronger than Modern's: it sits on a moving backdrop, and the stronger it is
     // the clearer its surface can be.
@@ -309,19 +309,140 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
         v.text_edit_bg_color = v.text_edit_bg_color.map(|c| glassy(c, CONTENT));
     }
     let e = g.edge as f32 / 100.0;
-    v.window_stroke = Stroke::new(1.0, edge(dark, e));
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, with_alpha(fg, if dark { 0.1 } else { 0.12 }));
-    // Controls: a lighter pane on the surface, solid, so what is drawn from it (a chosen segment,
-    // a hover) keeps the color it is drawn on.
-    let pane = |a: f32| mix(tint(base), Color32::WHITE, if dark { a } else { (a * 5.0).min(0.95) });
-    v.widgets.inactive.weak_bg_fill = pane(0.08);
-    v.widgets.hovered.weak_bg_fill = pane(0.14);
-    v.widgets.active.weak_bg_fill = pane(0.2);
-    v.widgets.open.weak_bg_fill = pane(0.12);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, edge(dark, e * 0.6));
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, edge(dark, (e + 0.3).min(1.0)));
+    let white = |a: f32| with_alpha(Color32::WHITE, a);
+    // Edges and dividers are drawn in light: a surface's rim catches it.
+    v.window_stroke = Stroke::new(1.0, if dark { white(0.3 + 0.25 * e) } else { white(1.0) });
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, if dark { white(0.07 + 0.17 * e) } else { white(0.85) });
+    // Controls: clear capsules on the surface, as see-through as their text allows over what
+    // can be behind the surface, with the light drawn round them counted in.
+    let base = tint(base);
+    let panel = v.panel_fill;
+    let lip = if dark { LIP } else { 0.0 };
+    let pane = |c: Color32, want: f32, light: (Color32, f32)| with_alpha(c, want.max(least(c, fg, &unders(panel, light))));
+    let to = |c: Color32, a: f32| mix(base, c, a);
+    let (rest, hover, press) = if dark { (to(Color32::WHITE, 0.1), to(Color32::WHITE, 0.14), to(Color32::BLACK, 0.25)) } else { (to(Color32::WHITE, 0.85), to(Color32::WHITE, 0.95), to(Color32::WHITE, 0.35)) };
+    let want = if dark { 0.3 } else { 0.4 };
+    v.widgets.inactive.weak_bg_fill = pane(rest, want, (Color32::WHITE, lip));
+    v.widgets.open.weak_bg_fill = pane(hover, want, (Color32::WHITE, lip));
+    v.widgets.hovered.weak_bg_fill = pane(hover, want, halo(dark, accent));
+    v.widgets.active.weak_bg_fill = pane(press, want + 0.2, (Color32::WHITE, 0.0));
+    let (r, h, a) = if dark { (white(0.14 + 0.34 * e), white(0.6), white(0.14)) } else { (white(1.0), white(1.0), with_alpha(Color32::BLACK, 0.12)) };
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, r);
+    v.widgets.open.bg_stroke = Stroke::new(1.0, h);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, h);
+    v.widgets.active.bg_stroke = Stroke::new(1.0, a);
+    let round = CornerRadius::same(crate::theme::r_button());
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.corner_radius = round;
+        w.expansion = 0.0;
+    }
+    // The accent as a primary button fills it: as see-through as its words allow.
+    let words = v.selection.stroke.color;
+    let lit = |c: Color32, light: (Color32, f32)| (PRIMARY_CLEAR.max(least(c, words, &unders(panel, light))) * 255.0).round() as u8;
+    let at = &ACCENT_ALPHA[dark as usize];
+    at[0].store(lit(accent, (Color32::WHITE, lip)), Ordering::Relaxed);
+    at[1].store(lit(accent, halo(dark, accent)), Ordering::Relaxed);
+    at[2].store(lit(mix(accent, Color32::BLACK, 0.15), (Color32::WHITE, 0.0)), Ordering::Relaxed);
     let shade = |y: i8, blur: u8, alpha: u8| egui::Shadow { offset: [0, y], blur, spread: 0, color: Color32::from_black_alpha(alpha) };
     (v.window_shadow, v.popup_shadow) = if dark { (shade(14, 44, 150), shade(6, 22, 110)) } else { (shade(12, 40, 56), shade(5, 18, 36)) };
+}
+
+/// How see-through a primary button would be, if its words allowed.
+const PRIMARY_CLEAR: f32 = 0.7;
+
+/// The white of the lip along the top of a control at rest on dark glass.
+const LIP: f32 = 0.16;
+
+/// The accent's alpha in a primary button at rest, under the pointer and pressed, for light and
+/// dark Glass (set by `apply`).
+static ACCENT_ALPHA: [[AtomicU8; 3]; 2] = [const { [const { AtomicU8::new(255) }; 3] }; 2];
+
+/// The light round a control under the pointer: white on dark glass, the accent on light.
+fn halo(dark: bool, accent: Color32) -> (Color32, f32) {
+    if dark { (Color32::WHITE, 0.24) } else { (with_alpha(accent, 1.0), 0.34) }
+}
+
+/// What may be under a control on the frame: `panel` (see-through) over the lightest and the
+/// darkest backdrop it can have, with `light` (a color at an alpha) drawn under the control.
+fn unders(panel: Color32, light: (Color32, f32)) -> [Color32; 2] {
+    let (lo, hi) = if banded() { (BAND_DARK.0, BAND_LIGHT.1) } else { (0.0, 1.0) };
+    let a = panel.a() as f32 / 255.0;
+    [lo, hi].map(|l| over(light.0, light.1, over(panel, a, Color32::from_gray((l * 255.0).round() as u8))))
+}
+
+/// The least alpha at which `text` reads at 4.5 to 1 on `fill` over every one of `under`.
+fn least(fill: Color32, text: Color32, under: &[Color32]) -> f32 {
+    under.iter().map(|u| floor(fill, text, *u, 4.5)).fold(0.0, f32::max)
+}
+
+/// The class Liquid's primary buttons share with Retro's.
+fn primary(args: &egui::widget_style::StyleArgs<'_>) -> bool {
+    args.has_class(crate::theme::PRIMARY)
+}
+
+/// Glass's buttons: clear capsules edged in light, with a lip of light along the top at rest on
+/// dark glass and a halo of light under the pointer; a press puts the light out. The primary
+/// and chosen ones are the accent, see-through as far as their words allow. Buttons egui draws
+/// without an edge (a menu bar) are left as they are, and quiet ones stay clear until pointed at.
+pub(crate) fn button(args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::ButtonStyle {
+    use egui::class::HasClasses as _;
+    use egui::widget_style::{StyleArgs, WidgetState as W};
+    let default = |a: &StyleArgs<'_>| egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, a);
+    // egui counts a focused button as pressed; only a held pointer presses one here, and the
+    // focus ring shows the focus.
+    let focus = args.state == W::Active && !args.ctx.input(|i| i.pointer.any_down());
+    let state = if focus { W::Inactive } else { args.state };
+    let mut s = default(&StyleArgs { state, ..*args });
+    let v = &args.style.visuals;
+    let dark = v.dark_mode;
+    let classes = args.classes;
+    let selected = classes.has_class(&egui::Button::CLASS_SELECTED);
+    let quiet = classes.has_class(&egui::Button::CLASS_HIDE_FRAME_WHEN_INACTIVE) || args.has_class(crate::theme::QUIET);
+    let edged = default(&StyleArgs { state: W::Inactive, ..*args }).atom_layout.frame.stroke.width > 0.0;
+    if !(edged || quiet || selected) {
+        return s;
+    }
+    let primary = primary(args);
+    let f = &mut s.atom_layout.frame;
+    if quiet && !selected && state == W::Inactive {
+        f.fill = Color32::TRANSPARENT;
+        f.stroke = Stroke::NONE;
+        f.shadow = egui::Shadow::NONE;
+        return s;
+    }
+    let accent = with_alpha(v.selection.bg_fill, 1.0);
+    let (light, alpha) = halo(dark, accent);
+    let lit = |a: f32| with_alpha(Color32::WHITE, a);
+    f.shadow = match state {
+        W::Hovered if !quiet => egui::Shadow { offset: [0, 0], blur: 14, spread: 0, color: with_alpha(light, alpha) },
+        W::Hovered | W::Active => egui::Shadow::NONE,
+        _ if dark => egui::Shadow { offset: [0, -1], blur: 0, spread: 0, color: lit(LIP) },
+        _ => egui::Shadow { offset: [0, 1], blur: 2, spread: 0, color: with_alpha(Color32::BLACK, 0.12) },
+    };
+    if primary || selected {
+        let i = match state {
+            W::Hovered => 1,
+            W::Active => 2,
+            _ => 0,
+        };
+        let c = if i == 2 { mix(accent, Color32::BLACK, 0.15) } else { accent };
+        f.fill = with_alpha(c, ACCENT_ALPHA[dark as usize][i].load(Ordering::Relaxed) as f32 / 255.0);
+        if state != W::Active {
+            f.stroke = Stroke::new(1.0, lit(if dark { 0.45 } else { 0.7 }));
+        }
+        s.atom_layout.text_style.color = v.selection.stroke.color;
+    }
+    s
+}
+
+/// Glass's tag: a capsule outlined in its own color over a faint wash of it, so it reads as a
+/// label beside the clear buttons. Gives its fill, words, edge and radius.
+pub fn tag_look(v: &egui::Visuals, color: Color32) -> (Color32, Color32, Stroke, u8) {
+    let dark = v.dark_mode;
+    let fg = mix(color, v.strong_text_color(), if dark { 0.35 } else { 0.4 });
+    let wash = mix(with_alpha(v.panel_fill, 1.0), color, if dark { 0.14 } else { 0.1 });
+    let fill = with_alpha(wash, 0.3f32.max(least(wash, fg, &unders(v.panel_fill, (Color32::WHITE, 0.0)))));
+    (fill, fg, Stroke::new(1.0, with_alpha(color, if dark { 0.75 } else { 0.6 })), u8::MAX)
 }
 
 /// The edge round a glass surface at strength `e` (0 to 1): light on dark glass; on light glass
@@ -462,6 +583,57 @@ mod tests {
                 }
                 assert!(least < 1.0, "dark {dark} banded {banded}: glass would be solid");
             }
+        }
+    }
+
+    /// Every button's words read at 4.5 to 1 over the lightest and darkest backdrop behind a
+    /// fully clear frame, in every state, with the light drawn round it counted in; quiet ones
+    /// are clear at rest, and the primary stays see-through where its words allow.
+    #[test]
+    fn liquid_buttons_read_in_every_state() {
+        use egui::class::HasClasses as _;
+        use egui::widget_style::{StyleArgs, WidgetState as W};
+        set_blurs(true);
+        let g = Glass { clarity: 100, ..DEFAULT };
+        for dark in [true, false] {
+            let accent = Color32::from_rgb(0xd5, 0x3f, 0x8c);
+            let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            v.selection.bg_fill = accent;
+            v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+            apply(&mut v, &g, accent, dark);
+            assert!(v.panel_fill.a() < 255, "dark {dark}: the frame is see-through");
+            let ctx = egui::Context::default();
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                ui.style_mut().visuals = v.clone();
+                let style = ui.style().clone();
+                for (name, classes) in [("plain", egui::class::Classes::default()), ("primary", egui::class::Classes::default().with_class(crate::theme::PRIMARY)), ("quiet", egui::class::Classes::default().with_class(egui::Button::CLASS_HIDE_FRAME_WHEN_INACTIVE))] {
+                    for state in [W::Inactive, W::Hovered, W::Active] {
+                        let s = button(&StyleArgs { classes: &classes, state, stack: ui.stack(), style: &style, ctx: ui.ctx() });
+                        let f = s.atom_layout.frame;
+                        if name == "quiet" && state == W::Inactive {
+                            assert_eq!((f.fill, f.stroke, f.shadow), (Color32::TRANSPARENT, Stroke::NONE, egui::Shadow::NONE));
+                            continue;
+                        }
+                        let light = match state {
+                            W::Hovered if name != "quiet" => halo(dark, accent),
+                            W::Inactive if dark => (Color32::WHITE, LIP),
+                            _ => (Color32::WHITE, 0.0),
+                        };
+                        for u in unders(v.panel_fill, light) {
+                            let shown = over(f.fill, f.fill.a() as f32 / 255.0, u);
+                            let text = s.atom_layout.text_style.color;
+                            // Never below 4.5 to 1, or below the fill itself made solid.
+                            let want = contrast(text, with_alpha(f.fill, 1.0)).min(4.5) - 0.05;
+                            let c = contrast(text, shown);
+                            assert!(c >= want, "dark {dark} {name} {state:?}: {c:.2} over {u:?}");
+                        }
+                        if name == "primary" && state == W::Inactive && dark {
+                            assert!(f.fill.a() < 255, "the primary stays see-through on dark glass");
+                        }
+                    }
+                }
+            });
+            out.textures_delta.clear();
         }
     }
 
