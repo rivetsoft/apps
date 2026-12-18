@@ -138,7 +138,7 @@ pub fn toast_at(ctx: &egui::Context, id: &str, lines: &[Line], anchor: egui::Ali
     }
     let width = TOAST_WIDTH.min(ctx.content_rect().width() - 48.0).max(200.0);
     let mut act = None;
-    egui::Area::new(egui::Id::unique(("rivet-toast", id))).anchor(anchor, offset).order(egui::Order::Foreground).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique(("rivet-toast", id))).anchor(anchor, offset).order(crate::windows::OVER_CONTENT).show(ctx, |ui| {
         crate::dialog::frame(ctx).inner_margin(egui::Margin { left: 12, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(width);
             act = bar(ui, lines);

@@ -248,7 +248,7 @@ impl RivetApp {
             text.push_str(&format!(" · {leave} to leave"));
         }
         egui::Area::new(Id::unique("zen-hint"))
-            .order(egui::Order::Foreground)
+            .order(rivet_look::windows::OVER_CONTENT)
             .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -(ctx.content_rect().bottom() - area.bottom()) - 24.0))
             .interactable(false)
             .show(ctx, |ui| {

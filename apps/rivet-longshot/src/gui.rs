@@ -1022,7 +1022,7 @@ impl ViewApp {
             && sl.paused
         {
             let at = Pos2::new(area.center().x, area.top() + 20.0);
-            egui::Area::new(ui.scope_id().with("paused")).fixed_pos(at).pivot(Align2::CENTER_TOP).order(egui::Order::Foreground).show(&ctx, |ui| {
+            egui::Area::new(ui.scope_id().with("paused")).fixed_pos(at).pivot(Align2::CENTER_TOP).order(rivet_look::windows::OVER_CONTENT).show(&ctx, |ui| {
                 dialog::frame(&ctx).inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
                     ui.label(RichText::new("Slideshow paused").color(v.strong_text_color()));
                 });

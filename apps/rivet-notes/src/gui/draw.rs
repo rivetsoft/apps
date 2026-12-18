@@ -238,7 +238,7 @@ impl NotesApp {
         });
         // Without the status bar, a problem shows over the bottom of the window (click to hide).
         if !statusbar && let Some((m, true)) = self.note_msg.clone() {
-            let r = egui::Area::new(egui::Id::unique("notes-problem")).order(egui::Order::Foreground).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -18.0)).show(ctx, |ui| {
+            let r = egui::Area::new(egui::Id::unique("notes-problem")).order(rivet_look::windows::OVER_CONTENT).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -18.0)).show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
                     ui.label(egui::RichText::new(m).color(status(ctx).danger)).announce();
                 });

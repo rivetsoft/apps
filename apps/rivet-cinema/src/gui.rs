@@ -361,7 +361,7 @@ impl PlayApp {
     /// "audio" (a music file), "prefs" (Preferences), "empty" (nothing open) and "missing"
     /// (libmpv isn't installed, and why on this computer). RIVET_CINEMA_SAMPLE is the folder of sample media
     /// (utilities/lib/cinema-samples.sh makes it). "details" opens Details over the video, and
-    /// "drop" holds files over the window. RIVET_THEME is light or dark, RIVET_CINEMA_PREFS opens
+    /// "drop" holds files over the window, and "ended" has played to the end with a notice up. RIVET_THEME is light or dark, RIVET_CINEMA_PREFS opens
     /// Preferences on a page (playback, tracks, appearance, keyboard, about), and
     /// RIVET_CINEMA_MENUBAR=1 shows the menu bar.
     fn scene(&mut self) {
@@ -423,6 +423,10 @@ impl PlayApp {
             "queue" => self.show_queue = true,
             "prefs" => self.open_prefs(Page::default()),
             "details" => self.show_info = true,
+            "ended" => {
+                self.ended = true;
+                self.note(format!("Speed {}", speed_text(1.5)));
+            }
             _ => {}
         }
     }
@@ -1092,7 +1096,7 @@ impl PlayApp {
             let chapter = self.st.chapters.iter().rev().find(|(c, _)| *c <= secs).map(|(_, n)| n.clone()).filter(|n| !n.is_empty());
             let w = if frame.is_some() { 200.0 } else { 90.0 };
             let x = x.clamp(r.left() + w / 2.0, r.right() - w / 2.0);
-            egui::Area::new(egui::Id::unique("seek-preview")).order(egui::Order::Tooltip).interactable(false).fixed_pos(Pos2::new(x, r.top() - 10.0)).pivot(Align2::CENTER_BOTTOM).show(ui.ctx(), |ui| {
+            egui::Area::new(egui::Id::unique("seek-preview")).order(rivet_look::windows::OVER_CONTENT).interactable(false).fixed_pos(Pos2::new(x, r.top() - 10.0)).pivot(Align2::CENTER_BOTTOM).show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         if let Some(t) = &frame {
@@ -1379,7 +1383,7 @@ impl PlayApp {
         }
         let v = ctx.global_style().visuals.clone();
         let w = (rect.width() - 32.0).clamp(300.0, 1000.0);
-        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(egui::Order::Foreground).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
+        let bar = egui::Area::new(egui::Id::unique("play-controls")).order(rivet_look::windows::OVER_CONTENT).fixed_pos(Pos2::new(rect.center().x, rect.bottom() - 16.0)).pivot(Align2::CENTER_BOTTOM).show(&ctx, |ui| {
             boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_lg()), &v).inner_margin(egui::Margin { left: 16, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
                 ui.set_width(w - 28.0);
                 self.seek_row(ui, accent);
@@ -1391,7 +1395,7 @@ impl PlayApp {
         // In fullscreen, what is playing, along the top.
         if self.fullscreen() {
             let title = self.now().title;
-            egui::Area::new(egui::Id::unique("play-title")).order(egui::Order::Foreground).fixed_pos(rect.left_top() + Vec2::new(20.0, 16.0)).interactable(false).show(&ctx, |ui| {
+            egui::Area::new(egui::Id::unique("play-title")).order(rivet_look::windows::OVER_CONTENT).fixed_pos(rect.left_top() + Vec2::new(20.0, 16.0)).interactable(false).show(&ctx, |ui| {
                 boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()), &v).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
                     ui.label(egui::RichText::new(title).size(15.0).strong());
                 });
@@ -1648,7 +1652,7 @@ impl PlayApp {
 
     /// The menu button, at the window's top right where there is no row of controls for it.
     fn corner_menu(&mut self, ctx: &egui::Context, rect: Rect) {
-        egui::Area::new(egui::Id::unique("cinema-menu")).order(egui::Order::Foreground).fixed_pos(rect.right_top() + Vec2::new(-12.0, 9.0)).pivot(Align2::RIGHT_TOP).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("cinema-menu")).order(rivet_look::windows::OVER_CONTENT).fixed_pos(rect.right_top() + Vec2::new(-12.0, 9.0)).pivot(Align2::RIGHT_TOP).show(ctx, |ui| {
             rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, ctx));
         });
     }
@@ -1753,7 +1757,7 @@ fn boxed(modern: egui::Frame, v: &egui::Visuals) -> egui::Frame {
 
 /// A box in the middle of the video, for what it says while there's no picture.
 fn over_video(ctx: &egui::Context, id: &str, at: Pos2, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Area::new(egui::Id::unique(("cinema-over", id))).order(egui::Order::Foreground).interactable(false).fixed_pos(at).pivot(Align2::CENTER_CENTER).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique(("cinema-over", id))).order(rivet_look::windows::OVER_CONTENT).interactable(false).fixed_pos(at).pivot(Align2::CENTER_CENTER).show(ctx, |ui| {
         let v = ui.visuals().clone();
         boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.94)).corner_radius(r_md()), &v).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, add);
     });

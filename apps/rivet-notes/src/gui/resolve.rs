@@ -418,7 +418,7 @@ impl NotesApp {
         }
         ctx.request_repaint_after(std::time::Duration::from_secs(1));
         let (mut undo, mut hide) = (false, false);
-        egui::Area::new(egui::Id::unique("notes-resolved")).order(egui::Order::Foreground).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -44.0)).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("notes-resolved")).order(rivet_look::windows::OVER_CONTENT).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -44.0)).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
