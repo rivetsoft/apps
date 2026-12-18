@@ -195,8 +195,10 @@ Removing a plugin deletes its folder and keeps your settings for it.
 
 ## Sharing a plugin
 
-The list is [`plugins/registry.json`](../../plugins/registry.json) in Rivet's repository. A
-plugin is added to it once, by a pull request; after that you publish updates yourself.
+The list is [`shell/registry.json`](https://github.com/rivetsoft/plugins/blob/main/shell/registry.json)
+in [rivetsoft/plugins](https://github.com/rivetsoft/plugins), where plugins for the Rivet apps are
+submitted. A plugin is added to it once, by a pull request; after that you publish updates
+yourself.
 
 **1. A release file.** Keep a small JSON file at an `https` address that doesn't change, such as
 `release.json` on your repository's main branch. It names the current version:
@@ -216,7 +218,8 @@ plugin is added to it once, by a pull request; after that you publish updates yo
   update when the two differ.
 - The shell refuses a download that doesn't match `sha256`.
 
-**2. A listing.** Open a pull request that adds the plugin to `plugins/registry.json`:
+**2. A listing.** Open a pull request on rivetsoft/plugins that adds the plugin to
+`shell/registry.json`:
 
 ```json
 {
@@ -232,9 +235,13 @@ plugin is added to it once, by a pull request; after that you publish updates yo
 - `id` is the folder the plugin is installed as: small letters, digits, `-` and `_`. It can't be
   the id of a plugin that comes with the shell.
 - `homepage` is where the source can be read.
+- The pull request's check reads your listing, release file and download with the shell's rules.
+  [Its README](https://github.com/rivetsoft/plugins/blob/main/shell/README.md) has the details,
+  and [CONTRIBUTING](https://github.com/rivetsoft/plugins/blob/main/CONTRIBUTING.md) what a review
+  looks for.
 
 **Updating.** Publish the new archive and change your release file. People who have the plugin
-see Update in Settings; nothing in Rivet's repository changes. That also means nobody at Rivet
+see Update in Settings; the list doesn't change. That also means nobody at Rivet
 reads an update before it reaches people, which is why third-party plugins carry a warning and
 stay off until they're turned on.
 

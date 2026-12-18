@@ -1,5 +1,5 @@
-//! Plugins from other people: the list anyone can add theirs to (`plugins/registry.json` in
-//! Rivet's repository, which the website shows too), and putting one in the person's plugins
+//! Plugins from other people: the list anyone can add theirs to (`shell/registry.json` in
+//! rivetsoft/plugins, which the website shows too), and putting one in the person's plugins
 //! folder or taking it out again. Everything here downloads or touches the disk, so it's called
 //! from a thread or the command line, never from a frame.
 //!
@@ -16,7 +16,7 @@ use crate::plugins::{Manifest, found, user_dir};
 
 /// The list, as published. `RIVET_SHELL_REGISTRY=FILE-or-URL` reads another (checks, and trying
 /// a listing before proposing it).
-const REGISTRY: &str = "https://raw.githubusercontent.com/rivetsoft/apps/main/plugins/registry.json";
+const REGISTRY: &str = "https://raw.githubusercontent.com/rivetsoft/plugins/main/shell/registry.json";
 
 /// The biggest download taken: a plugin is a script or a small program.
 const MAX_BYTES: &str = "33554432";
@@ -334,8 +334,8 @@ mod tests {
         assert_eq!(parse_release("not found", false), None);
     }
 
-    /// The list in the repository: every listing in it must be one the shell would show, and
-    /// none may take the name of a plugin that comes with the shell.
+    /// The copy of the list Rivet Shell 0.6.0 and earlier read: every listing in it must be one
+    /// the shell would show, and none may take the name of a plugin that comes with the shell.
     #[test]
     fn the_published_list_is_sound() {
         let text = include_str!("../../../plugins/registry.json");

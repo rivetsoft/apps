@@ -86,7 +86,7 @@ examples to copy.
 From `settings_app/plugins.rs`, the Get Plugins window ("Other people make third-party plugins. A
 plugin can do anything you can, so turn on only ones you trust.").
 
-The list is `plugins/registry.json` in Rivet's repository. A plugin is accepted into it once; its
+The list is `shell/registry.json` in rivetsoft/plugins. A plugin is accepted into it once; its
 author then publishes updates themselves, in a release file the listing points to, which names the
 current version, its archive and the archive's checksum. The shell refuses a download that doesn't
 match that checksum, but nobody at Rivet reads an update before it reaches people, which is why
