@@ -2,45 +2,49 @@ name: Rivet computer image
 
 # Builds the image a Rivet's computer is made from (crates/rivet-computer/image/Containerfile,
 # made from the list beside it): Debian with the Rivet apps, for amd64 and arm64, on GitHub's
-# runners, so a server never has to compile it. From main (a push or a manual run), and only while
+# runners, so a server never has to compile it. Its apps, Softcore and Rivet Shell are the
+# releases the [rivet] repository carries, each built from its release's source: the first job
+# reads which from the repository's database (crates/rivet-computer/image/releases.py), as Rivet
+# Mixtape does. From main (a push or a manual run), and only while
 # the repository variable RIVET_COMPUTER_PUBLISH is 1, it is pushed to
 # ghcr.io/rivetsoft/rivet-computer as :<version> (crates/rivet-computer/image/version), :edge and
 # :sha-<short commit>; never :latest. Burrow Bubble pulls :<version>, and bootstrap.sh takes the
 # apps from it. Without the variable, and on pull requests that change the image, it is built and
 # checked, then dropped.
 #
-# Once a week it is built from main on a schedule too. Every build passes the week as REFRESH, so
-# the first build of a week fetches Debian's packages and the web browser again and not from the
-# cache, security fixes included, and publishes them under the same :<version>. Burrow Bubble
-# fetches that tag again once a day and makes a sleeping computer again from the newer build.
+# Once a day it runs on a schedule too, like Mixtape's check for new Rivet packages, and builds
+# from main when the releases in [rivet] or the week differ from the published image's labels.
+# Every build passes the week as REFRESH, so the first build of a week fetches Debian's packages
+# and the web browser again and not from the cache, security fixes included. Either way it
+# publishes under the same :<version>: Burrow Bubble fetches that tag again once a day and makes
+# a sleeping computer again from the newer build.
 
 on:
   push:
     branches: [main]
-    # The image, the apps in it (a test in rivet-computer keeps this list matched to the image's),
-    # and the crates and lock file they're built from.
+    # What the image takes from the commit (a test in rivet-computer keeps this list matched to
+    # the image's): the list, the programs built from the commit and the crates and lock file
+    # they're built from, rivet-desktop's and the wallpapers' recipes, and where release tags come
+    # from. The apps built from releases change with a release, which the schedule picks up.
     paths:
       - crates/rivet-computer/image/**
-      - apps/rivet-notes/**
-      - apps/rivet-files/**
-      - apps/rivet-edit/**
-      - apps/rivet-calendar/**
       - apps/rivet-bookmarks/**
-      - apps/rivet-terminal/**
-      - apps/rivetctl/**
-      - apps/softcore/**
-      - apps/rivet-shell/**
       - crates/**
       - Cargo.toml
       - Cargo.lock
+      - packaging/arch/rivet-desktop/**
+      - packaging/arch/rivet-wallpapers/**
+      - utilities/lib/apps.sh
       - .github/workflows/rivet-computer-image.yml
   pull_request:
     paths:
       - crates/rivet-computer/image/**
+      - packaging/arch/rivet-desktop/**
+      - packaging/arch/rivet-wallpapers/**
       - .github/workflows/rivet-computer-image.yml
   workflow_dispatch:
   schedule:
-    - cron: "23 4 * * 1"
+    - cron: "53 7 * * *"
 
 permissions:
   contents: read
@@ -54,8 +58,45 @@ env:
   PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' && vars.RIVET_COMPUTER_PUBLISH == '1' }}
 
 jobs:
+  releases:
+    name: The releases in [rivet]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      releases: ${{ steps.read.outputs.releases }}
+      week: ${{ steps.read.outputs.week }}
+      build: ${{ steps.read.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: crates/rivet-computer/image
+
+      - name: Read them, and whether the published image has them already
+        id: read
+        run: |
+          set -euo pipefail
+          releases=$(python3 -I crates/rivet-computer/image/releases.py)
+          week=$(date -u +%G-W%V)
+          echo "$releases" | tr ' ' '\n'
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          echo "week=$week" >> "$GITHUB_OUTPUT"
+          build=true
+          # A scheduled run builds only when a release or the week changed since the published build.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            version=$(cat crates/rivet-computer/image/version)
+            labels=$(skopeo inspect --override-os linux --override-arch amd64 "docker://$IMAGE:$version" 2>/dev/null | jq -c '.Labels // {}' || echo '{}')
+            if [ "$(jq -r '."org.rivetsoft.rivet-computer.releases" // ""' <<<"$labels")" = "$releases" ] \
+              && [ "$(jq -r '."org.rivetsoft.rivet-computer.refreshed" // ""' <<<"$labels")" = "$week" ]; then
+              echo "The published image has these releases and this week's packages already."
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.arch }})
+    needs: releases
+    if: needs.releases.outputs.build == 'true'
     strategy:
       matrix:
         include:
@@ -64,7 +105,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # Every app built from its release's source when a release changed.
+    timeout-minutes: 150
     permissions:
       contents: read
       packages: write
@@ -81,10 +123,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: The week, which the packages and the browser are fetched again for
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-
       # Each architecture builds natively on its own runner and is pushed by digest alone; the
       # publish job below puts the two under one set of tags.
       - name: Build
@@ -95,22 +133,29 @@ jobs:
           file: crates/rivet-computer/image/Containerfile
           platforms: linux/${{ matrix.arch }}
           labels: org.opencontainers.image.source=https://github.com/rivetsoft/apps
-          build-args: REFRESH=${{ steps.week.outputs.week }}
+          build-args: |
+            REFRESH=${{ needs.releases.outputs.week }}
+            RELEASES=${{ needs.releases.outputs.releases }}
           cache-from: type=gha,scope=rivet-computer-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=rivet-computer-${{ matrix.arch }}
           outputs: ${{ env.PUBLISH == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=docker,name=rivet-computer:check' }}
 
-      - name: The image has its version and every app in the list runs
+      - name: The image has its version and releases, and every app in the list runs
         if: env.PUBLISH != 'true'
+        env:
+          RELEASES: ${{ needs.releases.outputs.releases }}
         run: |
           version=$(cat crates/rivet-computer/image/version)
           test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-version)" = "$version"
+          test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-releases | tr ' ' '=' | paste -sd ' ')" = "$RELEASES"
+          # rivet-desktop's default apps and wallpaper, from its own recipes.
+          docker run --rm rivet-computer:check sh -c 'grep -qx "inode/directory=rivet-files.desktop;" /usr/share/applications/mimeapps.list && grep -qx rivet-terminal.desktop /etc/xdg/xdg-terminals.list && test -s /usr/share/backgrounds/rivet/dusk.png && test -s /usr/local/lib/rivet-reader/libpdfium.so'
           for program in $(awk '$1 == "app" { print $4 }' crates/rivet-computer/image/contents); do
             echo "$program --help"
             docker run --rm rivet-computer:check "$program" --help > /dev/null
           done
           docker run --rm rivet-computer:check sh -c 'rivet-notes --screenshot /tmp/notes.png && test -s /tmp/notes.png'
-          test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-refreshed)" = "${{ steps.week.outputs.week }}"
+          test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-refreshed)" = "${{ needs.releases.outputs.week }}"
           # The screen starts in software, with no GPU and no capabilities, and takes a picture.
           docker run --rm --cap-drop all --network none rivet-computer:check sh -c 'rivet-computer-session screen /tmp/screen.png && test -s /tmp/screen.png && rivet-computer-session stop'
 

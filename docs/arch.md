@@ -216,7 +216,8 @@ The apps' recipes are written by `utilities/lib/arch.sh` from the names in
 files beside them (the wallpapers from `docs/mascot/wallpaper`, the key from `rivet.asc`), with
 every `all` build. Raise a package's `pkgver` to publish a change to it: a version already in
 the repository isn't built again. When an app is released for the first time or held, change
-`rivet-desktop`'s depends; `sh utilities/lib/arch.sh check` (run by every build of it) fails
+`rivet-desktop`'s depends, and a Rivet's computer's list (`crates/rivet-computer/image/contents`), which
+a test holds to them: the computer builds the same releases, on Debian; `sh utilities/lib/arch.sh check` (run by every build of it) fails
 when they don't match the released apps, or when its `mimeapps.list` gives an app a type its
 desktop file doesn't list. Change a package's
 description or dependencies in `arch.sh`, not in its PKGBUILD, and after a release run

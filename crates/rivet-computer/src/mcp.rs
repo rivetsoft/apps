@@ -1079,7 +1079,7 @@ mod tests {
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let with = about(&c);
         assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet-files (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
-        assert!(with.contains(", rivetctl. Use them through their tools first"), "{with}");
+        assert!(with.contains(", rivetctl, rivetfetch (Rivet Fetch), rivet (Rivet CLI), rivet-bookmarks (Rivet Bookmarks). Use them through their tools first"), "{with}");
         assert!(with.contains("It also has a screen") && with.contains("Use it for what the apps' tools can't do"), "{with}");
         let plain = about(&c.with_image(crate::Image::Plain));
         assert!(!plain.contains("Rivet apps") && !plain.contains("screen"), "a plain computer mentions neither: {plain}");
@@ -1148,7 +1148,11 @@ mod tests {
         assert_eq!(names(&list), want, "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
         let tools = list["result"]["tools"].as_array().unwrap();
         assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
-        assert_eq!(tools[3]["inputSchema"]["properties"]["program"]["enum"], json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-bookmarks", "rivet-terminal"]), "rivetctl has no window");
+        assert_eq!(
+            tools[3]["inputSchema"]["properties"]["program"]["enum"],
+            json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-terminal", "rivet-ftp", "rivet-snip", "rivet-vice", "rivet-color", "rivet-longshot", "rivet-reader", "rivet-bookmarks"]),
+            "rivetctl, rivetfetch and rivet have no window"
+        );
         let apps = crate::image::apps().iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).count();
         assert!(apps < crate::image::apps().iter().filter(|a| a.window).count(), "an app with no tools (Rivet Terminal) is never run to ask");
         assert_eq!(mcp_runs(&fake), apps, "each app with a window and tools is asked once, and rivetctl never");

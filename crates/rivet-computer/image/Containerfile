@@ -3,40 +3,58 @@
 #
 # Build it from the top of the apps repository:
 #
-#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer .
+#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer \
+#     --build-arg RELEASES="$(python3 crates/rivet-computer/image/releases.py)" .
 #
 # It compiles the apps (about 4 GB of RAM, many minutes), so GitHub builds it
 # (.github/workflows/rivet-computer-image.yml) and servers pull it. No engine is installed and no
 # sign-in goes in: the engines stay outside the computer and reach it only through its tools.
 
-FROM docker.io/library/rust:1-slim-bookworm AS build
+FROM docker.io/library/rust:1-slim-bookworm AS toolchain
 # What the compositor is compiled against. Debian 12 has no libdisplay-info, so it comes from
 # bookworm-backports, and the image carries the library itself (/usr/local/lib).
 RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends pkg-config libclang-dev libseat-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev libegl-dev libwayland-dev libpipewire-0.3-dev libpam0g-dev libdisplay-info-dev/bookworm-backports \
+ && apt-get install -y --no-install-recommends pkg-config libclang-dev libseat-dev libinput-dev libudev-dev libgbm-dev libdrm-dev libxkbcommon-dev libegl-dev libwayland-dev libpipewire-0.3-dev libpam0g-dev libdisplay-info-dev/bookworm-backports curl librsvg2-bin \
  && rm -rf /var/lib/apt/lists/*
+
+# The apps and session programs rivet-desktop brings, each built from the source of the release
+# the [rivet] repository carries: RELEASES, "package=version" each, from releases.py. This stage
+# takes nothing else from the repository, so it's built again only when a release changes.
+FROM toolchain AS releases
+ARG RELEASES
+COPY utilities/lib/apps.sh crates/rivet-computer/image/build.sh /usr/local/share/rivet-build/
+# The cache mounts keep crates and compiled dependencies between builds on the same machine.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    set -e; \
+    CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out app:rivet-notes:apps/rivet-notes:rivet-notes app:rivet-files:apps/rivet-files:rivet-files app:rivet-edit:apps/rivet-edit:rivet-edit app:rivet-calendar:apps/rivet-calendar:rivet-calendar app:rivet-terminal:apps/rivet-terminal:rivet-terminal app:rivet-ftp:apps/rivet-ftp:rivet-ftp app:rivet-snip:apps/rivet-snip:rivet-snip app:rivet-vice:apps/rivet-vice:rivet-vice app:rivet-color:apps/rivet-color:rivet-color app:rivet-longshot:apps/rivet-longshot:rivet-longshot app:rivet-reader:apps/rivet-reader:rivet-reader console:rivetctl:apps/rivetctl:rivetctl console:rivet-fetch:apps/rivet-fetch:rivetfetch console:rivet-cli:apps/rivet-cli:rivet session:softcore:apps/softcore:softcore session:rivet-shell:apps/rivet-shell:rivet-shell; \
+    mkdir -p /out/usr/local/lib; \
+    for library in libdisplay-info.so.2; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done
+
+# The computer's own programs and apps held back from release, built from this commit; and the
+# files of [rivet]'s hand-written packages (rivet-desktop's default apps, the wallpapers), made
+# by their own recipes.
+FROM toolchain AS commit
 WORKDIR /src
 COPY . .
-# The cache mounts keep crates and compiled dependencies between builds on the same machine.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     set -e; \
-    cargo build --release --locked -p rivet-notes -p rivet-files -p rivet-edit -p rivet-calendar -p rivet-bookmarks -p rivet-terminal -p rivetctl -p softcore -p rivet-shell -p rivet-computer-session; \
-    mkdir -p /out/usr/local/bin /out/usr/local/lib /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
-    for program in rivet-notes rivet-files rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl softcore rivet-shell rivet-computer-session; do install -s -m 755 "target/release/$program" /out/usr/local/bin/; done; \
-    for library in libdisplay-info.so.2; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done; \
-    for dir in rivet-notes rivet-files rivet-edit rivet-calendar rivet-bookmarks rivet-terminal rivetctl; do \
-      cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
-      cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
-      if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
+    sh crates/rivet-computer/image/build.sh commit /out app:rivet-bookmarks:apps/rivet-bookmarks:rivet-bookmarks session:rivet-computer-session:crates/rivet-computer-session:rivet-computer-session; \
+    for package in rivet-desktop rivet-wallpapers; do \
+      (cd "packaging/arch/$package" && srcdir=$PWD pkgdir=/out bash -ec '. ./PKGBUILD; if declare -F build >/dev/null; then build; fi; package'); \
     done; \
     cp -r crates/rivet-computer/image/files/. /out/; \
-    echo 7 > /out/etc/rivet-computer-version
+    echo 8 > /out/etc/rivet-computer-version
+
+FROM scratch AS rivet
+COPY --from=releases /out/ /
+COPY --from=commit /out/ /
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g tini \
+ && apt-get install -y --no-install-recommends ca-certificates curl wget git less nano procps python3 python3-pip python3-venv unzip xz-utils file jq shared-mime-info fontconfig fonts-dejavu-core hicolor-icon-theme dbus-daemon libgl1-mesa-dri libegl1 libegl-mesa0 libgles2 libgbm1 libwayland-client0 libwayland-server0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 xkb-data libseat1 libinput10 libpipewire-0.3-0 libpam0g openssh-client libarchive-tools zip fonts-noto-core tini \
  && rm -rf /var/lib/apt/lists/*
 ENV HOME=/home/rivet LANG=C.UTF-8 PIP_BREAK_SYSTEM_PACKAGES=1
 # The plain user the Rivet's programs run as. The container's first process stays root, which
@@ -55,9 +73,11 @@ RUN echo "$REFRESH" > /etc/rivet-computer-refreshed \
  && apt-get install -y --no-install-recommends chromium \
  && rm -rf /var/lib/apt/lists/*
 # Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
-COPY --link --from=build /out/ /
+COPY --link --from=rivet / /
 RUN ldconfig
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="7"
+# The releases and the week it was built from, which the workflow compares before building again.
+ARG RELEASES
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="8" org.rivetsoft.rivet-computer.releases="$RELEASES" org.rivetsoft.rivet-computer.refreshed="$REFRESH"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
 # leave behind, so the machine that runs the container needs no init program of its own.
 ENTRYPOINT ["/usr/bin/tini", "--"]

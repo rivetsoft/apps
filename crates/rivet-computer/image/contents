@@ -6,19 +6,39 @@
 # writes Containerfile and bootstrap.sh again, and a plain `cargo test` fails while either is stale.
 # Change this list, then bump the number in version, so computers made before are made again.
 #
+# The Rivet part follows rivet-desktop (packaging/arch/rivet-desktop/PKGBUILD), the package that
+# is the Rivet desktop on Arch and in Rivet Mixtape, so the two can't drift apart either: each
+# package it depends on is named here once, as an app or session program below, a system package,
+# a package whose recipe the image runs, or one a computer goes without, and a test fails while
+# one isn't. Apps and session programs are built from the source of the release the [rivet]
+# repository carries (releases.py reads which from its database, as Mixtape does), so a computer
+# has the same versions as a desktop. A new release reaches computers with the image's next
+# build, under the same version: bump version only when this list changes.
+#
 # The files/ folder beside this list is copied over the image's root as it is: settings for
 # programs in the list that aren't Rivet's own, such as the browser's policies.
 #
 # One entry a line:
 #   package NAME                   a Debian package, installed with apt (the same name on Ubuntu)
-#   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package, its
-#                                  program, and the rest of the line is its name
+#   app DIR PACKAGE PROGRAM NAME   a Rivet app: its folder under apps/, its cargo package (which is
+#                                  its package in [rivet] too), its program, and the rest of the
+#                                  line is its name
 #   console PROGRAM                an app above that has no window, only a terminal interface,
 #                                  so it can't draw a screenshot, and a Rivet uses it through
 #                                  run, not through tools of its own
 #   session DIR PACKAGE PROGRAM    a program of the screen (the headless session the screen tools
 #                                  drive): its folder, its cargo package and its program. Built
 #                                  and installed like the apps, but not offered to a Rivet as one
+#   commit PACKAGE REASON          an app or session program built from the image's own commit, not
+#                                  from a release: the computer's own, or one held back from
+#                                  release. Never one rivet-desktop brings
+#   system ARCH DEBIAN             a package rivet-desktop depends on that isn't Rivet's, as the
+#                                  Debian package installed in its place
+#   packaging NAME                 a package of [rivet] written by hand (packaging/arch/NAME): its
+#                                  PKGBUILD's build and package steps run in the build stage, so
+#                                  the image has the same files a desktop gets from it
+#   without NAME REASON            a package rivet-desktop depends on that a computer goes without,
+#                                  and why
 #   build NAME                     a Debian package the apps are compiled against, in the build
 #                                  stage only. NAME/bookworm-backports takes it from backports
 #   library FILE                   a shared library copied from the build stage into
@@ -89,18 +109,49 @@ package libpam0g
 # a person opens on the screen is the one the browser tools drive.
 browser chromium chromium Chromium
 
+# What the apps below run: Rivet FTP's ssh and sftp, and Rivet Vice's archive tools.
+package openssh-client
+package libarchive-tools
+package zip
+
+# rivet-desktop's apps, built from their releases.
 app rivet-notes rivet-notes rivet-notes Rivet Notes
 app rivet-files rivet-files rivet-files Rivet Files
 app rivet-edit rivet-edit rivet-edit Rivet Edit
 app rivet-calendar rivet-calendar rivet-calendar Rivet Calendar
-app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks
 app rivet-terminal rivet-terminal rivet-terminal Rivet Terminal
+app rivet-ftp rivet-ftp rivet-ftp Rivet FTP
+app rivet-snip rivet-snip rivet-snip Rivet Snip
+app rivet-vice rivet-vice rivet-vice Rivet Vice
+app rivet-color rivet-color rivet-color Rivet Color
+app rivet-longshot rivet-longshot rivet-longshot Rivet Long Shot
+app rivet-reader rivet-reader rivet-reader Rivet Reader
 app rivetctl rivetctl rivetctl rivetctl
+app rivet-fetch rivet-fetch rivetfetch Rivet Fetch
+app rivet-cli rivet-cli rivet Rivet CLI
 console rivetctl
+console rivetfetch
+console rivet
+
+# Rivet Bookmarks is held back from release, so [rivet] has no package of it yet. A computer has
+# it for its tools. Once it's released and rivet-desktop brings it, take its commit line out.
+app rivet-bookmarks rivet-bookmarks rivet-bookmarks Rivet Bookmarks
+commit rivet-bookmarks Held back from release, so there's no release to build it from
 
 session apps/softcore softcore softcore
 session apps/rivet-shell rivet-shell rivet-shell
 session crates/rivet-computer-session rivet-computer-session rivet-computer-session
+commit rivet-computer-session The computer's own: it runs the screen and the browser for the tools
+
+# The rest of rivet-desktop.
+system noto-fonts fonts-noto-core
+packaging rivet-desktop
+packaging rivet-wallpapers
+without rivet-greeter The login screen: a computer's screen starts signed in, through rivet-computer-session
+without greetd What starts Rivet Greeter, which a computer goes without
+without rivet-keyring pacman's key for the [rivet] repository: a computer installs nothing from it
+without xdg-desktop-portal Nothing in a computer asks for one: its apps open and save through Rivet Files, and the screen's live view comes from Softcore itself
+without xdg-desktop-portal-gtk The dialogs of the portal above, which a computer goes without
 
 # What Softcore and Rivet Shell are compiled against.
 build pkg-config
@@ -116,4 +167,7 @@ build libwayland-dev
 build libpipewire-0.3-dev
 build libpam0g-dev
 build libdisplay-info-dev/bookworm-backports
+# What the build stage fetches releases with, and what rivet-wallpapers' recipe draws its pictures with.
+build curl
+build librsvg2-bin
 library libdisplay-info.so.2

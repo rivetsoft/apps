@@ -40,9 +40,10 @@ fn entries(kind: &str) -> impl Iterator<Item = &'static str> {
     CONTENTS.lines().map(str::trim).filter(|l| !l.starts_with('#')).filter_map(move |l| l.strip_prefix(kind)?.strip_prefix(' ')).map(str::trim)
 }
 
-/// The system packages, by their Debian names.
+/// The system packages, by their Debian names: the list's own, and the ones it installs in place
+/// of what rivet-desktop depends on.
 pub fn packages() -> Vec<&'static str> {
-    entries("package").collect()
+    entries("package").chain(entries("system").filter_map(|e| e.split_whitespace().nth(1))).collect()
 }
 
 /// The Rivet apps, in the list's order.
@@ -170,36 +171,54 @@ mod tests {
 #
 # Build it from the top of the apps repository:
 #
-#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer .
+#   podman build -f crates/rivet-computer/image/Containerfile -t rivet-computer \
+#     --build-arg RELEASES="$(python3 crates/rivet-computer/image/releases.py)" .
 #
 # It compiles the apps (about 4 GB of RAM, many minutes), so GitHub builds it
 # (.github/workflows/rivet-computer-image.yml) and servers pull it. No engine is installed and no
 # sign-in goes in: the engines stay outside the computer and reach it only through its tools.
 
-FROM docker.io/library/rust:1-slim-bookworm AS build
+FROM docker.io/library/rust:1-slim-bookworm AS toolchain
 # What the compositor is compiled against. Debian 12 has no libdisplay-info, so it comes from
 # bookworm-backports, and the image carries the library itself (/usr/local/lib).
 RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
  && apt-get update \
  && apt-get install -y --no-install-recommends {build} \
  && rm -rf /var/lib/apt/lists/*
+
+# The apps and session programs rivet-desktop brings, each built from the source of the release
+# the [rivet] repository carries: RELEASES, "package=version" each, from releases.py. This stage
+# takes nothing else from the repository, so it's built again only when a release changes.
+FROM toolchain AS releases
+ARG RELEASES
+COPY utilities/lib/apps.sh crates/rivet-computer/image/build.sh /usr/local/share/rivet-build/
+# The cache mounts keep crates and compiled dependencies between builds on the same machine.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    set -e; \
+    CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out {releases}; \
+    mkdir -p /out/usr/local/lib; \
+    for library in {libraries}; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done
+
+# The computer's own programs and apps held back from release, built from this commit; and the
+# files of [rivet]'s hand-written packages (rivet-desktop's default apps, the wallpapers), made
+# by their own recipes.
+FROM toolchain AS commit
 WORKDIR /src
 COPY . .
-# The cache mounts keep crates and compiled dependencies between builds on the same machine.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     set -e; \
-    cargo build --release --locked {cargo}; \
-    mkdir -p /out/usr/local/bin /out/usr/local/lib /out/usr/local/share/applications /out/usr/local/share/icons/hicolor/scalable/apps /out/etc; \
-    for program in {programs}; do install -s -m 755 "target/release/$program" /out/usr/local/bin/; done; \
-    for library in {libraries}; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done; \
-    for dir in {dirs}; do \
-      cp "apps/$dir"/data/*.desktop /out/usr/local/share/applications/; \
-      cp "apps/$dir"/data/*.svg /out/usr/local/share/icons/hicolor/scalable/apps/; \
-      if [ -d "apps/$dir/data/icons" ]; then cp -r "apps/$dir/data/icons/." /out/usr/local/share/icons/; fi; \
+    sh crates/rivet-computer/image/build.sh commit /out {commits}; \
+    for package in {packaging}; do \
+      (cd "packaging/arch/$package" && srcdir=$PWD pkgdir=/out bash -ec '. ./PKGBUILD; if declare -F build >/dev/null; then build; fi; package'); \
     done; \
     cp -r crates/rivet-computer/image/files/. /out/; \
     echo {version} > /out/etc/rivet-computer-version
+
+FROM scratch AS rivet
+COPY --from=releases /out/ /
+COPY --from=commit /out/ /
 
 FROM docker.io/library/debian:bookworm-slim
 RUN apt-get update \
@@ -212,9 +231,11 @@ RUN useradd --uid 1000 --user-group --home-dir /home/rivet --shell /bin/bash riv
  && mkdir -p /home/rivet && chown rivet:rivet /home/rivet
 WORKDIR /home/rivet
 {browser_layer}# Everything of Rivet's is in this one layer, which is what bootstrap.sh takes from it.
-COPY --link --from=build /out/ /
+COPY --link --from=rivet / /
 RUN ldconfig
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}"
+# The releases and the week it was built from, which the workflow compares before building again.
+ARG RELEASES
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="{version}" org.rivetsoft.rivet-computer.releases="$RELEASES" org.rivetsoft.rivet-computer.refreshed="$REFRESH"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
 # leave behind, so the machine that runs the container needs no init program of its own.
 ENTRYPOINT ["{init}", "--"]
@@ -340,9 +361,12 @@ mkdir -p /usr/local/share /usr/local/lib /home/rivet /run/rivet-computer
 cp -R "$work/root/usr/local/bin/." /usr/local/bin/
 cp -R "$work/root/usr/local/share/." /usr/local/share/
 cp -R "$work/root/usr/local/lib/." /usr/local/lib/
-# Settings: the browser's policies, the path to what the Rivet installs in its home folder, and
-# the screen session's folder, which is made again each time the machine starts.
-for dir in chromium profile.d tmpfiles.d; do
+# rivet-desktop's default apps and Rivet's wallpapers, where a desktop has them too.
+if [ -d "$work/root/usr/share" ]; then cp -R "$work/root/usr/share/." /usr/share/; fi
+# Settings: the browser's policies, the path to what the Rivet installs in its home folder, the
+# screen session's folder, which is made again each time the machine starts, and the terminal
+# rivet-desktop makes the default.
+for dir in chromium profile.d tmpfiles.d xdg; do
     if [ -d "$work/root/etc/$dir" ]; then
         mkdir -p "/etc/$dir"
         cp -R "$work/root/etc/$dir/." "/etc/$dir/"
@@ -357,16 +381,53 @@ if [ "$(stat -c %U /home/rivet)" != rivet ]; then
     chown rivet: /home/rivet
 fi
 ldconfig
+# Which release each Rivet program was built from.
+[ ! -f "$work/root/etc/rivet-computer-releases" ] || cp "$work/root/etc/rivet-computer-releases" /etc/
 # Written last, so a run that stops partway is run again in full.
 cp "$work/root/etc/rivet-computer-version" /etc/rivet-computer-version
 say "This machine is a Rivet computer at version $version."
 "##;
 
+    /// The packages built from the image's commit, not from a release.
+    fn commits() -> Vec<&'static str> {
+        entries("commit").filter_map(|e| e.split_whitespace().next()).collect()
+    }
+
+    /// rivet-desktop's depends that aren't Rivet's: their Arch name and the Debian package in their place.
+    fn system() -> Vec<(&'static str, &'static str)> {
+        entries("system")
+            .filter_map(|e| {
+                let mut p = e.split_whitespace();
+                Some((p.next()?, p.next()?))
+            })
+            .collect()
+    }
+
+    /// [rivet]'s hand-written packages whose recipes run in the build stage.
+    fn packaging() -> Vec<&'static str> {
+        entries("packaging").collect()
+    }
+
+    /// rivet-desktop's depends a computer goes without, each with why.
+    fn without() -> Vec<(&'static str, &'static str)> {
+        entries("without").filter_map(|e| e.split_once(' ').map(|(p, why)| (p, why.trim()))).collect()
+    }
+
+    /// Each app and session program as build.sh takes it, KIND:PACKAGE:DIR:PROGRAM, with whether
+    /// it's built from the image's commit.
+    fn builds() -> Vec<(String, bool)> {
+        let commits = commits();
+        let apps = apps().into_iter().map(|a| (if a.window { "app" } else { "console" }, a.package, format!("apps/{}", a.dir), a.program));
+        let session = session().into_iter().map(|s| ("session", s.package, s.dir.to_string(), s.program));
+        apps.chain(session).map(|(kind, package, dir, program)| (format!("{kind}:{package}:{dir}:{program}"), commits.contains(&package))).collect()
+    }
+
     fn render(template: &str) -> String {
         let apps = apps();
         let session = session();
-        let cargo: Vec<&str> = apps.iter().map(|a| a.package).chain(session.iter().map(|s| s.package)).collect();
         let programs: Vec<&str> = apps.iter().map(|a| a.program).chain(session.iter().map(|s| s.program)).collect();
+        let builds = builds();
+        let pick = |commit: bool| builds.iter().filter(|(_, c)| *c == commit).map(|(e, _)| e.as_str()).collect::<Vec<_>>().join(" ");
         let (init_package, init) = init().expect("image/contents names the container's init");
         template
             .replace("{init_package}", init_package)
@@ -377,9 +438,10 @@ say "This machine is a Rivet computer at version $version."
             .replace("{packages}", &packages().join(" "))
             .replace("{build}", &build_packages().join(" "))
             .replace("{libraries}", &libraries().join(" "))
-            .replace("{cargo}", &cargo.iter().map(|p| format!("-p {p}")).collect::<Vec<_>>().join(" "))
+            .replace("{releases}", &pick(false))
+            .replace("{commits}", &pick(true))
+            .replace("{packaging}", &packaging().join(" "))
             .replace("{programs}", &programs.join(" "))
-            .replace("{dirs}", &apps.iter().map(|a| a.dir).collect::<Vec<_>>().join(" "))
     }
 
     #[test]
@@ -415,15 +477,106 @@ say "This machine is a Rivet computer at version $version."
         assert_eq!(Image::pulled(Some("registry.example/rivet-computer:7")), Image::Rivet { name: "registry.example/rivet-computer:7".into(), pull: true });
     }
 
+    /// What a package's PKGBUILD depends on: the quoted names in its `depends=(…)`.
+    fn depends(pkgbuild: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut inside = false;
+        for line in pkgbuild.lines() {
+            let line = line.split('#').next().unwrap_or("");
+            if !inside {
+                let Some(rest) = line.trim_start().strip_prefix("depends=(") else { continue };
+                out.extend(rest.split('\'').skip(1).step_by(2).map(str::to_string));
+                inside = !rest.contains(')');
+                continue;
+            }
+            out.extend(line.split('\'').skip(1).step_by(2).map(str::to_string));
+            if line.contains(')') {
+                break;
+            }
+        }
+        out
+    }
+
     #[test]
-    fn the_image_workflow_builds_on_main_when_an_app_in_the_image_changes() {
+    fn depends_reads_a_pkgbuild() {
+        let pkgbuild = "optdepends=('x: y')\ndepends=(\n  # The desktop.\n  'a' 'b' # 'c'\n  'd'\n)\nmakedepends=('e')\n";
+        assert_eq!(depends(pkgbuild), ["a", "b", "d"]);
+        assert_eq!(depends("depends=('a' 'b')\noptdepends=('c')"), ["a", "b"]);
+    }
+
+    /// The computer and rivet-desktop are one Rivet desktop: every package rivet-desktop depends on
+    /// is in the list once, and every Rivet program the list builds from a release is one of them.
+    #[test]
+    fn the_list_follows_rivet_desktop() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let desktop = root.join("packaging/arch/rivet-desktop");
+        let wanted = depends(&std::fs::read_to_string(desktop.join("PKGBUILD")).unwrap());
+        assert!(wanted.len() > 10, "rivet-desktop's depends: {wanted:?}");
+        let commits = commits();
+        let built: Vec<&str> = apps().iter().map(|a| a.package).chain(session().iter().map(|s| s.package)).collect();
+        let releases: Vec<&str> = built.iter().copied().filter(|p| !commits.contains(p)).collect();
+        let system = system();
+        let packaging = packaging();
+        let without = without();
+        let mut wrong = Vec::new();
+        for want in &wanted {
+            let w = want.as_str();
+            let ways = [releases.contains(&w), system.iter().any(|(a, _)| *a == w), packaging.contains(&w), without.iter().any(|(p, _)| *p == w)];
+            match ways.iter().filter(|&&b| b).count() {
+                1 => {}
+                0 => wrong.push(format!("rivet-desktop depends on {w}, which image/contents doesn't name: add it as an app or session program, a system, packaging or without line")),
+                _ => wrong.push(format!("image/contents names {w} more than one way")),
+            }
+        }
+        let named = releases.iter().map(|p| (*p, "is built from a release")).chain(system.iter().map(|(p, _)| (*p, "is a system line"))).chain(packaging.iter().filter(|p| **p != "rivet-desktop").map(|p| (*p, "is a packaging line"))).chain(without.iter().map(|(p, _)| (*p, "is a without line")));
+        for (p, how) in named {
+            if !wanted.iter().any(|w| w == p) {
+                wrong.push(format!("{p} {how} in image/contents, but rivet-desktop doesn't depend on it"));
+            }
+        }
+        for c in &commits {
+            if !built.contains(c) {
+                wrong.push(format!("image/contents builds {c} from the commit, but it isn't an app or session program"));
+            }
+        }
+        for (p, why) in &without {
+            if why.is_empty() {
+                wrong.push(format!("image/contents leaves out {p} without saying why"));
+            }
+        }
+        for p in &packaging {
+            if !root.join("packaging/arch").join(p).join("PKGBUILD").is_file() {
+                wrong.push(format!("packaging/arch/{p}/PKGBUILD isn't there"));
+            }
+        }
+        if !packaging.contains(&"rivet-desktop") {
+            wrong.push("image/contents doesn't run rivet-desktop's recipe, which sets the default apps".into());
+        }
+        // The default apps and terminal rivet-desktop sets are apps with a window in the computer.
+        let windows: Vec<String> = apps().iter().filter(|a| a.window).flat_map(|a| std::fs::read_dir(root.join("apps").join(a.dir).join("data")).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned())).filter(|n| n.ends_with(".desktop")).collect();
+        let lists = std::fs::read_to_string(desktop.join("mimeapps.list")).unwrap() + &std::fs::read_to_string(desktop.join("xdg-terminals.list")).unwrap();
+        for line in lists.lines().filter(|l| !l.starts_with('#') && !l.starts_with('[')) {
+            for id in line.rsplit('=').next().unwrap_or("").split(';').map(str::trim).filter(|id| id.ends_with(".desktop")) {
+                if !windows.iter().any(|w| w == id) {
+                    wrong.push(format!("rivet-desktop opens something with {id}, which no app in image/contents has"));
+                }
+            }
+        }
+        wrong.dedup();
+        assert!(wrong.is_empty(), "image/contents and rivet-desktop disagree:\n{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn the_image_workflow_builds_when_what_it_takes_from_the_commit_changes() {
         let workflow = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/rivet-computer-image.yml")).unwrap();
-        for a in apps() {
-            assert!(workflow.contains(&format!("      - apps/{}/**\n", a.dir)), "the workflow's paths name apps/{}", a.dir);
+        let commits = commits();
+        let mut paths: Vec<String> = apps().iter().filter(|a| commits.contains(&a.package)).map(|a| format!("apps/{}", a.dir)).collect();
+        paths.extend(session().iter().filter(|s| commits.contains(&s.package) && s.dir.starts_with("apps/")).map(|s| s.dir.to_string()));
+        paths.extend(packaging().iter().map(|p| format!("packaging/arch/{p}")));
+        for p in paths {
+            assert!(workflow.contains(&format!("      - {p}/**\n")), "the workflow's paths name {p}");
         }
-        for s in session().iter().filter(|s| s.dir.starts_with("apps/")) {
-            assert!(workflow.contains(&format!("      - {}/**\n", s.dir)), "the workflow's paths name {}", s.dir);
-        }
+        assert!(workflow.contains("      - utilities/lib/apps.sh\n"), "the workflow's paths name apps.sh, where the release tags come from");
     }
 
     /// The image and the bootstrap script are made from the list. With RIVET_COMPUTER_REGENERATE=1
