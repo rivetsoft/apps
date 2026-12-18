@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
         assert_eq!(
             tools[3]["inputSchema"]["properties"]["program"]["enum"],
-            json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-terminal", "rivet-ftp", "rivet-snip", "rivet-vice", "rivet-color", "rivet-longshot", "rivet-reader", "rivet-bookmarks"]),
+            json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-terminal", "rivet-ftp", "rivet-snip", "rivet-vice", "rivet-color", "rivet-longshot", "rivet-reader", "rivet-cinema", "rivet-bookmarks"]),
             "rivetctl, rivetfetch and rivet have no window"
         );
         let apps = crate::image::apps().iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).count();

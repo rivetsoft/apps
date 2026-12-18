@@ -4,7 +4,7 @@
 # arch.sh, which checks depends against utilities/lib/apps.sh: when an app is released for the
 # first time or held, change the list and raise pkgver, or the published package stays as it is.
 pkgname=rivet-desktop
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='The Rivet desktop: Softcore, Rivet Shell, Rivet Greeter and the Rivet apps'
 arch=('any')
@@ -16,6 +16,7 @@ depends=(
   # The apps.
   'rivet-files' 'rivet-notes' 'rivet-edit' 'rivet-terminal' 'rivet-ftp' 'rivet-snip'
   'rivet-vice' 'rivet-calendar' 'rivet-color' 'rivet-fetch' 'rivet-longshot' 'rivet-reader'
+  'rivet-cinema'
   'rivetctl' 'rivet-cli'
   # Rivet's look: its interface font, and the portals apps open files and share screens through.
   'noto-fonts' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk'

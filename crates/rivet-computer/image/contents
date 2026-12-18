@@ -109,10 +109,13 @@ package libpam0g
 # a person opens on the screen is the one the browser tools drive.
 browser chromium chromium Chromium
 
-# What the apps below run: Rivet FTP's ssh and sftp, and Rivet Vice's archive tools.
+# What the apps below run: Rivet FTP's ssh and sftp, Rivet Vice's archive tools, and the
+# libmpv Rivet Cinema plays through, with ffmpeg for its seek bar's frames.
 package openssh-client
 package libarchive-tools
 package zip
+package libmpv2
+package ffmpeg
 
 # rivet-desktop's apps, built from their releases.
 app rivet-notes rivet-notes rivet-notes Rivet Notes
@@ -126,6 +129,7 @@ app rivet-vice rivet-vice rivet-vice Rivet Vice
 app rivet-color rivet-color rivet-color Rivet Color
 app rivet-longshot rivet-longshot rivet-longshot Rivet Long Shot
 app rivet-reader rivet-reader rivet-reader Rivet Reader
+app rivet-cinema rivet-cinema rivet-cinema Rivet Cinema
 app rivetctl rivetctl rivetctl rivetctl
 app rivet-fetch rivet-fetch rivetfetch Rivet Fetch
 app rivet-cli rivet-cli rivet Rivet CLI

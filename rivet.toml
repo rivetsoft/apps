@@ -34,7 +34,7 @@ after = "publish"
 what = "builds, signs and adds it to the rivet pacman repository"
 by = "the Arch repository workflow; then rivet arch-pkgbuild APP in a pull request"
 workflow = "arch.yml"
-# The apps with a PKGBUILD in packaging/arch, and Rivet Cinema, whose PKGBUILD the workflow writes at its first release.
+# The apps with a PKGBUILD in packaging/arch.
 apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "manager", "rivetctl"]
 
 [[target]]
