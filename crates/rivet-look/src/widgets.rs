@@ -343,7 +343,7 @@ pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 pub fn primary<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
     use egui::class::HasClasses as _;
     let b = button.with_class(crate::theme::PRIMARY);
-    if crate::theme::retro() { b } else { b.fill(ui.visuals().selection.bg_fill) }
+    if crate::theme::retro() || crate::theme::glass_drawn() { b } else { b.fill(ui.visuals().selection.bg_fill) }
 }
 
 /// Buttons drawn in `add` stay flat until they are pointed at, in Retro too: a "…" menu, a row
@@ -395,9 +395,10 @@ pub fn tag(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
     let bg = crate::palette::mix(v.panel_fill, color, if v.dark_mode { 0.28 } else { 0.18 });
     let fg = crate::palette::mix(color, v.strong_text_color(), if v.dark_mode { 0.35 } else { 0.25 });
     let line = if crate::theme::retro() { Stroke::new(1.5, crate::theme::retro_frame(v)) } else { Stroke::NONE };
+    let (bg, fg, line, radius) = if crate::theme::glass_drawn() { crate::glass::tag_look(v, color) } else { (bg, fg, line, crate::theme::r_button()) };
     egui::Frame::NONE
         .fill(bg)
-        .corner_radius(crate::theme::r_button())
+        .corner_radius(radius)
         .stroke(line)
         .inner_margin(egui::Margin::symmetric(6, 1))
         .show(ui, |ui| {

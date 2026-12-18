@@ -1,9 +1,23 @@
 # Glass
 
-Glass is the third desktop style, beside Modern and Retro. It is Modern in every shape, size and
-word, with see-through surfaces: what is behind a window or a shell surface shows through,
-blurred by the compositor, under a tinted layer that keeps text readable, with a light edge round
-each surface. The code is `crates/rivet-look/src/glass.rs`.
+Glass is the third desktop style, beside Modern and Retro. Its surfaces are see-through: what is
+behind a window or a shell surface shows through, blurred by the compositor, under a tinted layer
+that keeps text readable, with a light edge round each surface. The code is
+`crates/rivet-look/src/glass.rs`.
+
+## Its controls
+
+Glass draws its controls in light, where Retro draws them in ink. Buttons are clear capsules edged
+in light: at rest on dark glass a lip of light runs along their top, under the pointer a halo of
+light glows round them, and a press puts the light out. The main button (`widgets::primary`) and
+chosen ones are the accent, as see-through as their words allow. Quiet buttons
+(`widgets::quiet`, and those egui hides at rest) stay clear until pointed at. A tag
+(`widgets::tag`) is a capsule outlined in its own color over a faint wash of it. Dividers and
+edges are drawn in light, and corners are rounder than Modern's: 8 for rows, 16 for cards and
+bars, 22 for big surfaces. All of it is rivet-look's one button provider (`theme.rs`), which
+hands Glass's buttons to `glass::button`, so no app draws them itself. A control's fill is held
+to the same rule as a surface's: its words read at 4.5 to 1 over the lightest and darkest
+backdrop that can show through, with the light drawn round it counted in.
 
 ## The look file
 
