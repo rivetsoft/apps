@@ -1,0 +1,1 @@
+- Files and folders inside an archive show Rivet's own icons, as Rivet Files does, instead of the desktop's icon theme.

@@ -16,6 +16,13 @@ pub struct BuiltinColors {
     pub dark: bool,
 }
 
+impl BuiltinColors {
+    /// Rivet's icons in this accent, on these visuals' colors.
+    pub fn new(accent: Color32, v: &eframe::egui::Visuals) -> Self {
+        BuiltinColors { accent, bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode }
+    }
+}
+
 // ---------------------------------------------------------------- colour maths
 
 fn hex(c: Color32) -> String {

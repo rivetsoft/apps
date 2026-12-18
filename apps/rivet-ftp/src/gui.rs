@@ -296,7 +296,10 @@ pub struct FtpApp {
     ctx: egui::Context,
     store: Store,
     mime: MimeDb,
+    /// The desktop's icon theme, for the window's own symbols.
     icons: IconTheme,
+    /// What files and folders in the panes are drawn with: Rivet's own icons unless changed.
+    files: IconTheme,
     /// The theme, fonts and the desktop's colors, followed live.
     look: LiveLook,
 
@@ -414,6 +417,8 @@ impl eframe::App for FtpApp {
         self.look.set_fonts(&ctx, "", "", "");
         self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &self.s.look.choice(), self.shot.is_none());
+        let colors = rivet_look::builtin_icons::BuiltinColors::new(self.look.accent(&self.s.look.choice()), &ctx.global_style().visuals);
+        self.files.use_set(&rivet_look::icons::IconSet::default(), colors);
         rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         self.poll(&ctx);
         self.poll_local();

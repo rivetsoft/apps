@@ -68,20 +68,20 @@ EOF
 shot_palette "$XDG_CONFIG_HOME"
 
 BIN=./target/debug/rivet-files
-RIVET_ICON_THEME=Papirus "$BIN" "$H" --screenshot "$OUT/icons-wide.png"
-RIVET_ICON_THEME=Papirus "$BIN" "$H/Documents" --view list --screenshot "$OUT/list-wide.png"
-RIVET_ICONS=builtin RIVET_ICON_COLOR=tertiary "$BIN" "$H" --screenshot "$OUT/rivet-icons-wide.png"
-RIVET_ICON_THEME=Papirus RIVET_OPEN_PREFS=1 "$BIN" "$H" --screenshot "$OUT/preferences-wide.png"
+"$BIN" "$H" --screenshot "$OUT/icons-wide.png"
+"$BIN" "$H/Documents" --view list --screenshot "$OUT/list-wide.png"
+RIVET_ICON_COLOR=tertiary "$BIN" "$H" --screenshot "$OUT/rivet-icons-wide.png"
+RIVET_OPEN_PREFS=1 "$BIN" "$H" --screenshot "$OUT/preferences-wide.png"
 # The Peek panel: highlighted code, and a picture (items are sorted by name).
-RIVET_ICON_THEME=Papirus RIVET_PEEK=1 RIVET_SELECT=4 "$BIN" "$H/Projects" --screenshot "$OUT/peek-code-wide.png"
-RIVET_ICON_THEME=Papirus RIVET_PEEK=1 RIVET_SELECT=2 "$BIN" "$H/Pictures" --screenshot "$OUT/peek-picture-wide.png"
+RIVET_PEEK=1 RIVET_SELECT=4 "$BIN" "$H/Projects" --screenshot "$OUT/peek-code-wide.png"
+RIVET_PEEK=1 RIVET_SELECT=2 "$BIN" "$H/Pictures" --screenshot "$OUT/peek-picture-wide.png"
 # As minimal or as bloated as you like.
 # Minimal: no menu bar, no status bar, no Peek; Places in the sidebar; a short toolbar.
-RIVET_ICON_THEME=Papirus RIVET_NO_STATUSBAR=1 RIVET_TOOLBAR="menu,back,forward,path,view-icons,view-list" \
+RIVET_NO_STATUSBAR=1 RIVET_TOOLBAR="menu,back,forward,path,view-icons,view-list" \
     "$BIN" "$H" --hide-menubar --screenshot "$OUT/minimal-wide.png"
 # Bloated: menu bar, a full toolbar, tabs, status bar and Peek on a picture.
 # (The extra tab opens last and is the active one, so the picture is selected there.)
-RIVET_ICON_THEME=Papirus RIVET_PEEK=1 RIVET_SELECT=2 RIVET_EXTRA_TAB="$H/Pictures" \
+RIVET_PEEK=1 RIVET_SELECT=2 RIVET_EXTRA_TAB="$H/Pictures" \
     RIVET_TOOLBAR="back,forward,up,reload,home,new-folder,new-tab,path,search,view-icons,view-list,view-compact,show-hidden,terminal,trash,peek" \
     "$BIN" "$H/Documents" --screenshot "$OUT/bloated-wide.png"
 # Tools: the Filters panel (a "this folder" filter showing folders and pictures) and Bulk Rename.
@@ -93,17 +93,17 @@ name_mode=contains
 name=
 date=any
 EOF
-RIVET_ICON_THEME=Papirus RIVET_FILTERS="$T/filters" RIVET_FILTERS_OPEN=1 RIVET_TOOLBAR="back,forward,up,reload,home,computer,edit-location,path,search,filters,view-icons,view-list,view-compact,menu" \
+RIVET_FILTERS="$T/filters" RIVET_FILTERS_OPEN=1 RIVET_TOOLBAR="back,forward,up,reload,home,computer,edit-location,path,search,filters,view-icons,view-list,view-compact,menu" \
     "$BIN" "$H" --screenshot "$OUT/filters-wide.png"
-RIVET_ICON_THEME=Papirus RIVET_SELECT=0,1,2 RIVET_DIALOG=bulkrename RIVET_CLICKS="type:holiday_@20" \
+RIVET_SELECT=0,1,2 RIVET_DIALOG=bulkrename RIVET_CLICKS="type:holiday_@20" \
     "$BIN" "$H/Pictures" --screenshot "$OUT/bulk-rename-wide.png"
 # Zen mode with the toolbar and sidebar slid in, and Quick Open (Ctrl+P).
-RIVET_ICON_THEME=Papirus RIVET_ZEN=1 RIVET_ZEN_SHOW=toolbar,sidebar \
+RIVET_ZEN=1 RIVET_ZEN_SHOW=toolbar,sidebar \
     "$BIN" "$H/Documents" --screenshot "$OUT/zen-wide.png"
-RIVET_ICON_THEME=Papirus RIVET_ZEN=1 RIVET_SPOTLIGHT=p \
+RIVET_ZEN=1 RIVET_SPOTLIGHT=p \
     "$BIN" "$H" --screenshot "$OUT/quick-open-wide.png"
 # The file picker answering another app's Save request.
-RIVET_ICON_THEME=Papirus RIVET_PICK_REQUEST="mode=save\\ntitle=Save As\\napp=org.mozilla.firefox\\nname=quarterly-report.pdf\\nfolder=$H/Documents\\nfilter=PDF documents\\tglob:*.pdf\\nfilter=All files\\tglob:*" \
+RIVET_PICK_REQUEST="mode=save\\ntitle=Save As\\napp=org.mozilla.firefox\\nname=quarterly-report.pdf\\nfolder=$H/Documents\\nfilter=PDF documents\\tglob:*.pdf\\nfilter=All files\\tglob:*" \
     "$BIN" --pick --screenshot "$OUT/file-picker-wide.png" </dev/null || [ -f "$OUT/file-picker-wide.png" ] # a picker closed without a choice exits 1
 
 # Terminal mode on a code file (needs a Nerd Font installed for the glyph icons).
@@ -127,7 +127,7 @@ palette() {
 @define-color secondary $8;
 @define-color tertiary $9;
 EOF
-    RIVET_ICONS=builtin "$BIN" "$H" --screenshot "$OUT/theme-$name-wide.png"
+    "$BIN" "$H" --screenshot "$OUT/theme-$name-wide.png"
 }
 palette ember  '#ffb4a1' '#561f10' '#201a19' '#f1dfdb' '#271d1b' '#1a1110' '#352826' '#e7bdb3' '#d8c58d'
 palette moss   '#a5d395' '#11380b' '#1a1c18' '#e2e3dc' '#1e201c' '#12140f' '#282b25' '#bccbb0' '#a0cfd0'

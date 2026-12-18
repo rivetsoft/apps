@@ -117,7 +117,7 @@ impl Settings {
         Settings {
             look,
             ai: rivet_tools::Switches::from_file(f),
-            builtin_icons: f.flag("builtin_icons", true),
+            builtin_icons: f.flag("builtin_icons", rivet_look::icons::IconSet::default().is_rivet()),
             typed_icons: f.flag("typed_icons", true),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
             show_sidebar: f.flag("show_sidebar", true),

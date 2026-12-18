@@ -21,6 +21,7 @@ impl FtpApp {
             store: Store::load(),
             mime: MimeDb::load(),
             icons: IconTheme::new(&icons::detect_system_theme()),
+            files: IconTheme::for_set(&icons::IconSet::default()),
             look: LiveLook::new(),
             local: Pane { path: home.to_string_lossy().into_owned(), ..Default::default() },
             remote: Pane::default(),
@@ -150,13 +151,13 @@ impl FtpApp {
     pub(super) fn icon(&mut self, ctx: &egui::Context, e: &Entry) -> Option<egui::TextureHandle> {
         let px = (16.0 * ctx.pixels_per_point()).round() as u32;
         if e.is_dir {
-            return self.icons.texture(ctx, &["folder", "inode-directory"], px);
+            return self.files.texture(ctx, &["folder", "inode-directory"], px);
         }
         let mime = self.mime.guess_by_name(Path::new(&e.name)).unwrap_or_else(|| "application/octet-stream".into());
         let names = self.mime.icon_names(&mime);
         let mut refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         refs.push("text-x-generic");
-        self.icons.texture(ctx, &refs, px)
+        self.files.texture(ctx, &refs, px)
     }
 
     pub(super) fn named_icon(&mut self, ctx: &egui::Context, names: &[&str]) -> Option<egui::TextureHandle> {

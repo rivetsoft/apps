@@ -1,0 +1,1 @@
+- Both panes show files and folders in Rivet's own icons, colored to match the rest of the window, instead of the desktop's icon theme.

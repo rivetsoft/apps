@@ -385,11 +385,13 @@ Page::About => prefs::about(ui, icon.as_ref(), "Rivet Stopwatch", env!("CARGO_PK
 Rivet has five sets of icons, each for its own job. [Icons](icons.md) lists every one by name, with
 the call that draws it, in light and dark, Modern and Retro.
 
+Which icons an app draws files with is one choice, `rivet_look::icons::IconSet`: Rivet's set (the default, an empty `icon_theme=`), the desktop's theme (`system`) or an installed theme by name. An app with no setting for it uses `IconSet::default()`.
+
 | Set | For | Draw it with |
 | --- | --- | --- |
 | `rivet_look::glyphs` | Controls: toolbar buttons, player controls, close, find, zoom, the Keyboard and About pages' symbols | `toolbar::icon_button(ui, Glyph::…, …)`, `glyphs::paint(painter, rect, glyph, color)`, `glyphs::show(ui, glyph, size)` |
-| `rivet_look::builtin_icons` | Files, folders, drives and places in Rivet's own color icons, colored from the palette; and symbolic icons for toolbars, sidebars and Preferences by freedesktop name | `IconTheme::texture` with the built-in set on (`set_builtin`), `IconTheme::symbol` for its symbolic icons |
-| The desktop's icon theme | Apps and files in the theme the person chose (Papirus, Adwaita and the rest), found through `rivet_look::icons` | `IconTheme::new(name)`, `texture`, `mask` |
+| `rivet_look::builtin_icons` | Files, folders, drives and places in Rivet's own color icons, colored from the palette: the default in every app; and symbolic icons for toolbars, sidebars and Preferences by freedesktop name | `IconTheme::for_set(&set)` and `use_set(&set, BuiltinColors::new(accent, visuals))` each frame, then `texture`; `IconTheme::symbol` for its symbolic icons |
+| The desktop's icon theme | App icons, names Rivet's set has no icon for, and files when the person picks a theme (`IconSet::System` or `IconSet::Theme`), found through `rivet_look::icons` | `IconTheme::for_set`, `texture`, `mask` |
 | `rivet_look::mdi` | File types in Rivet Edit's file tree and tabs (Material Design Icons, one color each) | Edit's own code |
 | `rivet_look::nerd` | Terminal mode: every built-in icon name mapped to a Nerd Font glyph | `IconTheme::set_nerd` |
 

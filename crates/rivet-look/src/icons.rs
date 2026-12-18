@@ -172,6 +172,54 @@ pub fn detect_system_theme() -> String {
     "hicolor".to_string()
 }
 
+/// Which icons an app draws files, folders and places with. Rivet's own set is the default in
+/// every app; the desktop's icon theme and any installed theme are choices. An app keeps the
+/// choice as one setting (`setting`, `from_setting`): empty for Rivet's set, `system` for the
+/// desktop's theme, else the theme's name. App icons and names Rivet's set has no icon for always
+/// come from an icon theme: the named one, else the desktop's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum IconSet {
+    #[default]
+    Rivet,
+    System,
+    Theme(String),
+}
+
+impl IconSet {
+    const SYSTEM: &str = "system";
+
+    /// The choice an app's setting holds. Empty, or a value it doesn't know, is Rivet's set.
+    pub fn from_setting(value: &str) -> Self {
+        match value.trim() {
+            "" | "rivet" | "builtin" => IconSet::Rivet,
+            Self::SYSTEM => IconSet::System,
+            name => IconSet::Theme(name.to_string()),
+        }
+    }
+
+    /// What an app's settings file keeps for this choice.
+    pub fn setting(&self) -> &str {
+        match self {
+            IconSet::Rivet => "",
+            IconSet::System => Self::SYSTEM,
+            IconSet::Theme(name) => name,
+        }
+    }
+
+    /// Whether Rivet's own icons answer first.
+    pub fn is_rivet(&self) -> bool {
+        *self == IconSet::Rivet
+    }
+
+    /// The freedesktop theme to read: the chosen one, else the desktop's.
+    pub fn theme_name(&self) -> String {
+        match self {
+            IconSet::Theme(name) => name.clone(),
+            IconSet::Rivet | IconSet::System => detect_system_theme(),
+        }
+    }
+}
+
 /// All installed icon themes that have folder/mime icons (for the preferences list).
 pub fn installed_themes() -> Vec<String> {
     let mut names = Vec::new();
@@ -332,6 +380,18 @@ impl IconTheme {
             }
         }
         Self { name: name.to_string(), chain, found: HashMap::new(), textures: HashMap::new(), builtin: None, fallback: None, builtin_tex: HashMap::new(), masks: HashMap::new(), nerd: None, nerd_tex: HashMap::new() }
+    }
+
+    /// The icon theme for a choice of icons. Call `use_set` each frame to color Rivet's.
+    pub fn for_set(set: &IconSet) -> Self {
+        Self::new(&set.theme_name())
+    }
+
+    /// Draw with this choice of icons, Rivet's in these colors: first while the choice is Rivet's
+    /// set, else only for names the theme has no icon for.
+    pub fn use_set(&mut self, set: &IconSet, colors: crate::builtin_icons::BuiltinColors) {
+        self.set_fallback(Some(colors));
+        self.set_builtin(set.is_rivet().then_some(colors));
     }
 
     fn build_index(theme: &mut Theme) {
@@ -553,6 +613,16 @@ impl IconTheme {
         tex
     }
 
+    /// An app's icon by its `Icon=` name and any stand-ins: the icon theme's, since Rivet's set has
+    /// files and places but no apps, and Rivet's own only when the theme has none of the names.
+    pub fn app_texture(&mut self, ctx: &egui::Context, names: &[&str], px: u32) -> Option<egui::TextureHandle> {
+        let (builtin, fallback) = (self.builtin.take(), self.fallback);
+        self.fallback = fallback.or(builtin);
+        let t = self.texture(ctx, names, px);
+        (self.builtin, self.fallback) = (builtin, fallback);
+        t
+    }
+
     /// A single-colour (white, tint it) version of the first available icon: its shape,
     /// with a little shading kept so inner details such as document lines stay visible.
     pub fn mask(&mut self, ctx: &egui::Context, names: &[&str], px: u32) -> Option<egui::TextureHandle> {
@@ -763,4 +833,20 @@ pub fn render_svg(data: &[u8], px: u32) -> Option<egui::ColorImage> {
     let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(dx, dy);
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     Some(egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], pixmap.data()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IconSet;
+
+    #[test]
+    fn rivets_set_is_the_default_and_every_choice_round_trips() {
+        assert_eq!(IconSet::default(), IconSet::Rivet);
+        assert_eq!(IconSet::from_setting(""), IconSet::Rivet);
+        for set in [IconSet::Rivet, IconSet::System, IconSet::Theme("Papirus-Dark".into())] {
+            assert_eq!(IconSet::from_setting(set.setting()), set);
+        }
+        assert!(IconSet::Rivet.is_rivet() && !IconSet::System.is_rivet());
+        assert_eq!(IconSet::Theme("Papirus".into()).theme_name(), "Papirus");
+    }
 }

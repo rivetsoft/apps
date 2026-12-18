@@ -39,9 +39,9 @@ pub struct Settings {
     pub zoom: f32, // icon size in points for the icon view
     pub list_zoom: f32,
     pub decorations: bool,
-    pub icon_theme: String, // empty = follow the system
-    /// Use Rivet's own SVG icons, recoloured from the desktop palette.
-    pub builtin_icons: bool,
+    /// The icons for files, folders and places: Rivet's own (the default), the desktop's theme or
+    /// an installed theme.
+    pub icon_theme: rivet_look::icons::IconSet,
     /// UI font family; empty = the desktop's font.
     pub ui_font: String,
     /// The archive format Compress… last used ("zip", "tar.gz"…).
@@ -117,8 +117,7 @@ impl Default for Settings {
             zoom: 64.0,
             list_zoom: 22.0,
             decorations: true,
-            icon_theme: String::new(),
-            builtin_icons: false,
+            icon_theme: rivet_look::icons::IconSet::default(),
             ui_font: String::new(),
             compress_format: "zip".into(),
             ui_font_size: 0.0,
@@ -182,8 +181,7 @@ impl Settings {
                 "zoom" => s.zoom = f.unwrap_or(s.zoom).clamp(24.0, 256.0),
                 "list_zoom" => s.list_zoom = f.unwrap_or(s.list_zoom).clamp(16.0, 64.0),
                 "decorations" => s.decorations = b,
-                "icon_theme" => s.icon_theme = v.to_string(),
-                "builtin_icons" => s.builtin_icons = b,
+                "icon_theme" => s.icon_theme = rivet_look::icons::IconSet::from_setting(v),
                 "ui_font" => s.ui_font = v.to_string(),
                 "compress_format" => s.compress_format = v.to_string(),
                 "ui_font_size" => s.ui_font_size = f.unwrap_or(0.0).clamp(0.0, 28.0),
@@ -227,6 +225,10 @@ impl Settings {
                 _ => {}
             }
         }
+        // Before Rivet's set was the default, choosing it was `builtin_icons=true` beside the theme.
+        if file.get("builtin_icons") == Some("true") {
+            s.icon_theme = rivet_look::icons::IconSet::Rivet;
+        }
         s.ai = rivet_tools::Switches::from_file(&file);
         s.keys = rivet_look::keys::Keymap::load(crate::keys::ALL, &file);
         s
@@ -244,6 +246,9 @@ impl Settings {
         let mut disk = rivet_xdg::settings::Settings::read(&p);
         for (k, v) in &changed {
             disk.set(k, v);
+        }
+        if changed.iter().any(|(k, _)| *k == "icon_theme") {
+            disk.remove("builtin_icons");
         }
         if self.ai != base.ai {
             self.ai.store(&mut disk);
@@ -276,8 +281,7 @@ impl Settings {
             ("zoom", self.zoom.to_string()),
             ("list_zoom", self.list_zoom.to_string()),
             ("decorations", self.decorations.to_string()),
-            ("icon_theme", self.icon_theme.to_string()),
-            ("builtin_icons", self.builtin_icons.to_string()),
+            ("icon_theme", self.icon_theme.setting().to_string()),
             ("ui_font", self.ui_font.to_string()),
             ("ui_font_size", self.ui_font_size.to_string()),
             ("icon_color", self.icon_color.id().to_string()),

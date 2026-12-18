@@ -71,7 +71,7 @@ impl Settings {
         }
         Settings {
             look,
-            builtin_icons: f.flag("builtin_icons", true),
+            builtin_icons: f.flag("builtin_icons", rivet_look::icons::IconSet::default().is_rivet()),
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
             font: f.text_or("font", ""),
             font_size: f.value("font_size", 13.0f32).clamp(6.0, 48.0),
