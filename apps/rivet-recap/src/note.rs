@@ -396,7 +396,7 @@ mod tests {
         transcript.others = vec![sample_line(72_000, "Let's start with the beta.")];
         transcript.you = vec![sample_line(80_000, "Friday works.")];
         let summary = Summary { summary: "The beta ships Friday.".into(), decisions: vec!["Ship Friday.".into()], todos: vec!["Sam: send the pricing draft".into()], questions: vec!["Who owns the migration?".into()], problem: String::new() };
-        let text = render(&meeting, "legal needs pricing", &transcript, &summary, "task", &["Aaron Mazade".into(), "Sam Ortiz".into()]);
+        let text = render(&meeting, "legal needs pricing", &transcript, &summary, "task", &["Jo Park".into(), "Sam Ortiz".into()]);
         assert!(text.contains("title: Weekly sync"));
         assert!(text.find("## Summary").unwrap() < text.find("## Transcript").unwrap());
         assert!(text.contains("- [ ] Sam: send the pricing draft #task"));
