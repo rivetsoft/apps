@@ -1,0 +1,1 @@
+- The sidebar keeps its width while the Git view is open. Before, it widened a little every time the window redrew, as when the mouse moved, until it filled half the window.

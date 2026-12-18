@@ -16,6 +16,7 @@ struct Rig {
     frame: eframe::Frame,
     start: Instant,
     path: PathBuf,
+    scope: egui::Id,
 }
 
 impl Rig {
@@ -27,7 +28,7 @@ impl Rig {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let app = EditApp::new(&cc, Start { folder: None, files: vec![path.clone()] }, Some(dir.join("unused.png")), None);
-        let mut r = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), start: Instant::now(), path };
+        let mut r = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), start: Instant::now(), path, scope: egui::Id::NULL };
         r.step(Vec::new());
         r.path = r.app.tabs[0].path.clone().unwrap();
         r
@@ -41,8 +42,9 @@ impl Rig {
             info.inner_rect = Some(screen);
             info.focused = Some(true);
         }
-        let (app, frame) = (&mut self.app, &mut self.frame);
+        let (app, frame, scope) = (&mut self.app, &mut self.frame, &mut self.scope);
         let mut out = self.ctx.run_ui(raw, |ui| {
+            *scope = ui.scope_id();
             let ctx = ui.ctx().clone();
             app.logic(&ctx, frame);
             app.ui(ui, frame);
@@ -196,4 +198,55 @@ fn ctrl_shift_tab_goes_to_the_tab_before() {
     assert_eq!(r.app.active, 2, "and round from the first to the last");
     r.step(vec![tab(Modifiers::COMMAND)]);
     assert_eq!(r.app.active, 0, "Ctrl+Tab goes forward");
+}
+
+/// A folder that is a Git repository with one commit, its head detached.
+fn detached_repo(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("rivet-edit-scenario-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("README.md"), "# Hello\n").unwrap();
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-c", "user.name=Rivet", "-c", "user.email=rivet@example.com", "-c", "commit.gpgsign=false"]).args(args).current_dir(&dir).output().unwrap().status.success(), "git {args:?}");
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "First"]);
+    git(&["checkout", "-q", "--detach"]);
+    dir
+}
+
+/// The sidebar's width, as its panel keeps it.
+fn side_width(r: &Rig) -> f32 {
+    egui::containers::panel::PanelState::load(&r.ctx, r.scope.with("edit-side")).expect("the sidebar is shown").outer_rect.width()
+}
+
+/// The sidebar keeps its width while the pointer moves over the window, with the Git panel open
+/// in every look (the branch row was wider than the sidebar, which grew to fit it on every frame).
+#[test]
+fn the_git_sidebar_keeps_its_width() {
+    for style in [rivet_look::style::Style::Retro, rivet_look::style::Style::Modern, rivet_look::style::Style::Glass] {
+        let dir = detached_repo(&format!("git-side-{}", style.name()));
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let app = EditApp::new(&cc, Start { folder: Some(dir.clone()), files: Vec::new() }, Some(dir.join("unused.png")), None);
+        let mut r = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), start: Instant::now(), path: dir, scope: egui::Id::NULL };
+        r.app.s.look.style = Some(style);
+        r.app.s.show_sidebar = true;
+        r.app.side = super::editing::Side::Git;
+        let wait = Instant::now();
+        while r.app.git.status.is_none() && wait.elapsed() < Duration::from_secs(20) {
+            r.step(Vec::new());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(r.app.git.status.is_some(), "{style:?}: the status was read");
+        for _ in 0..3 {
+            r.step(Vec::new());
+        }
+        let before = side_width(&r);
+        let mut widths = Vec::new();
+        for i in 0..40 {
+            r.step(vec![Event::PointerMoved(Pos2::new(700.0 + i as f32 * 5.0, 300.0 + (i % 7) as f32 * 9.0))]);
+            widths.push(side_width(&r));
+        }
+        assert!(widths.iter().all(|w| (w - before).abs() < 0.5), "{style:?}: the sidebar started {before} wide and went {widths:?}");
+    }
 }
