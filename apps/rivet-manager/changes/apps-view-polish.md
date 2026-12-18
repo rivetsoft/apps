@@ -1,0 +1,4 @@
+- The window has a real toolbar now: Rivet Manager's icon and name, the views, and a search box that finds apps by name and description. Under it, All, Installed and Updates pick which apps show, beside Update All and a button that checks for updates. A bar along the bottom says how many updates are ready and when Manager last looked.
+- Every app's card is the same height, with its description, a line with what's going on and the installed version, and its buttons in a row along the bottom: Open and Update to 0.6.0, or one wide Install. Edge builds say just Update, with the build's day on the card.
+- A card shows Edge, Alpha or Stable only when that app gets a different channel than the rest.
+- In a narrow window the views fold into one menu, the cards go one across and their buttons keep to their own row, so nothing is drawn over anything else.
