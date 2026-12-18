@@ -1646,7 +1646,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     // into the card's padding, so it ends where the description starts.
     let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + NAME_H + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
     if c.more {
-        let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &format!("More for {}", c.title), true, |ui| more(ui)).rect);
+        let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| widgets::quiet(ui, |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &format!("More for {}", c.title), true, |ui| more(ui)).rect));
         out.parts.push(r);
     }
 
