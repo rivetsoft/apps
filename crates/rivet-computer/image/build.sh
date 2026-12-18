@@ -65,6 +65,10 @@ case "$mode" in
             src=$work/$package
             mkdir -p "$src"
             curl -fsSL --proto '=https' --retry 3 "https://github.com/rivetsoft/apps/archive/refs/tags/$tag.tar.gz" | tar -xz -C "$src" --strip-components=1
+            # The archive's files keep their commit times, and cargo tells one release's crates
+            # from another's built in the same target folder by those times alone: make them new,
+            # as [rivet]'s PKGBUILDs do.
+            find "$src" -type f -exec touch {} +
             (cd "$src" && cargo build --release --locked -p "$package")
             install_entry "$src" "$entry"
             # Libraries the release carries beside the program (Rivet Reader's PDFium), where the
