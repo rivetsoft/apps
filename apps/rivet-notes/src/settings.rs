@@ -200,7 +200,7 @@ impl Settings {
             show_sidebar: f.flag("show_sidebar", true),
             layout,
             show_properties: f.flag("show_properties", true),
-            builtin_icons: f.flag("builtin_icons", true),
+            builtin_icons: f.flag("builtin_icons", rivet_look::icons::IconSet::default().is_rivet()),
             ui_font: f.text_or("ui_font", ""),
             editor_font: f.text_or("editor_font", ""),
             mono_font: f.text_or("mono_font", ""),

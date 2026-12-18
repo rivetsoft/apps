@@ -120,7 +120,8 @@ What "the same in every app" means in practice is a module of `rivet-look`:
 - `live`: what every app does to look like the others: the desktop's font, the theme from a
   light or dark choice and an accent, and the desktop's colors followed live.
 - `theme`, `palette`, `fonts`, `icons`: the egui theme, corner radii, status colors, the icon
-  theme and Rivet's own icons. An app never picks a color or radius of its own.
+  theme and Rivet's own icons (`IconSet`: Rivet's set is every app's default for files, folders and
+  places). An app never picks a color or radius of its own.
 - `quick`: the quick panel (Ctrl+P: Quick Open, Quick Actions) and its fuzzy matching. Rivet
   Shell's launcher ranks with the same `fuzzy_score`.
 - `windows`: windows inside the app (Preferences, About): title bar, drag, resize; `show_bare`

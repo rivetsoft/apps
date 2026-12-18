@@ -593,7 +593,7 @@ impl RivetApp {
             let t = if icon.starts_with('/') {
                 self.icons.texture_from_path(ctx, Path::new(&icon), px)
             } else {
-                self.icons.texture(ctx, &[icon.as_str(), "application-x-executable"], px)
+                self.icons.app_texture(ctx, &[icon.as_str(), "application-x-executable"], px)
             };
             icons.insert(*i, t);
         }
@@ -1009,7 +1009,7 @@ impl RivetApp {
         if self.installed_themes.is_empty() {
             self.installed_themes = icons::installed_themes();
         }
-        let mut new_theme: Option<String> = None;
+        let mut new_theme: Option<icons::IconSet> = None;
         let mut matugen_msg: Option<String> = None;
         let mut system_msg: Option<String> = None;
         let mut link_result: Option<Result<String, String>> = None;
@@ -1118,33 +1118,28 @@ impl RivetApp {
                 egui::Grid::new("prefs-look-icons").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
                     ui.label("Icon theme");
                     let sys = format!("System ({})", self.system_icon_theme);
-                    let builtin_label = "Rivet (follows your colors)".to_string();
-                    let current = if self.s.builtin_icons {
-                        builtin_label.clone()
-                    } else if self.s.icon_theme.is_empty() {
-                        sys.clone()
-                    } else {
-                        self.s.icon_theme.clone()
+                    let builtin_label = "Rivet's own".to_string();
+                    let current = match &self.s.icon_theme {
+                        icons::IconSet::Rivet => builtin_label.clone(),
+                        icons::IconSet::System => sys.clone(),
+                        icons::IconSet::Theme(t) => t.clone(),
                     };
                     egui::ComboBox::from_id_salt("icontheme").selected_text(current).width(260.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(self.s.builtin_icons, builtin_label).on_hover_text("Rivet's own icons, recolored from matugen / your desktop colors").clicked() {
-                            self.s.builtin_icons = true;
-                            changed = true;
+                        if ui.selectable_label(self.s.icon_theme.is_rivet(), builtin_label).on_hover_text("Rivet's icons, in your desktop's colors").clicked() {
+                            new_theme = Some(icons::IconSet::Rivet);
                         }
                         ui.separator();
-                        if ui.selectable_label(!self.s.builtin_icons && self.s.icon_theme.is_empty(), sys).clicked() {
-                            self.s.builtin_icons = false;
-                            new_theme = Some(String::new());
+                        if ui.selectable_label(self.s.icon_theme == icons::IconSet::System, sys).clicked() {
+                            new_theme = Some(icons::IconSet::System);
                         }
                         for t in &self.installed_themes {
-                            if ui.selectable_label(!self.s.builtin_icons && self.s.icon_theme == *t, t).clicked() {
-                                self.s.builtin_icons = false;
-                                new_theme = Some(t.clone());
+                            if ui.selectable_label(matches!(&self.s.icon_theme, icons::IconSet::Theme(n) if n == t), t).clicked() {
+                                new_theme = Some(icons::IconSet::Theme(t.clone()));
                             }
                         }
                     });
                     ui.end_row();
-                    if self.s.builtin_icons {
+                    if self.s.icon_theme.is_rivet() {
                         ui.label("Icon color");
                         ui.horizontal(|ui| {
                             use crate::settings::IconColor;
@@ -1555,7 +1550,7 @@ impl RivetApp {
             open = false;
         }
         if let Some(t) = new_theme {
-            self.set_theme_name(t);
+            self.set_icon_set(t);
         }
         if let Some(m) = matugen_msg {
             self.flash(&m);

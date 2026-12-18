@@ -523,7 +523,7 @@ impl RivetApp {
         };
         let app_icon = match &app {
             Some((_, icon)) if icon.starts_with('/') => self.icons.texture_from_path(ctx, std::path::Path::new(icon), (18.0 * ctx.pixels_per_point()) as u32),
-            Some((_, icon)) => self.icon(ctx, &[icon.as_str(), "application-x-executable"], 18.0),
+            Some((_, icon)) => self.icons.app_texture(ctx, &[icon.as_str(), "application-x-executable"], super::icon_px(18.0 * ctx.pixels_per_point())),
             _ if e.is_dir && here => self.icon(ctx, &["utilities-terminal", "utilities-terminal-symbolic"], 18.0),
             _ => None,
         };

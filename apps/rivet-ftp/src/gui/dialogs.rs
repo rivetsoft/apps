@@ -514,7 +514,7 @@ impl FtpApp {
                 let refs: Vec<&str> = names.iter().map(|s| s.as_str()).chain(["text-x-generic"]).collect();
                 let kind = if i.entry.is_dir { "Folder".to_string() } else { self.mime.describe(&mime) };
                 let place = if i.side == Side::Local { "on this computer" } else { "on the server" };
-                (self.icons.texture(ctx, &refs, px), format!("{kind}, {place}"))
+                (self.files.texture(ctx, &refs, px), format!("{kind}, {place}"))
             }
             _ => (None, String::new()),
         };

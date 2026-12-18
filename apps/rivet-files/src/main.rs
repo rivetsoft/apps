@@ -196,8 +196,9 @@ fn main() -> eframe::Result {
     if let Ok(t) = std::env::var("RIVET_TOOLBAR") {
         settings.toolbar = settings::parse_toolbar(&t);
     }
-    if std::env::var("RIVET_ICONS").as_deref() == Ok("builtin") {
-        settings.builtin_icons = true;
+    // Test hook: RIVET_ICONS=rivet, system or a theme's name.
+    if let Ok(set) = std::env::var("RIVET_ICONS") {
+        settings.icon_theme = rivet_look::icons::IconSet::from_setting(&set);
     }
     if let Some(v) = std::env::var("RIVET_SIDEBAR_ICON").ok().and_then(|v| v.parse::<f32>().ok()) {
         settings.sidebar_icon = v;

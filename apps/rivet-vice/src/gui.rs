@@ -17,7 +17,7 @@ use rivet_look::chooser::{self, Chooser, Filter};
 use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
 use rivet_look::glyphs::Glyph;
-use rivet_look::icons::IconTheme;
+use rivet_look::icons::{IconSet, IconTheme};
 use rivet_look::keys::{Action, Scope};
 use rivet_look::list::{self, Column};
 use rivet_look::live::LiveLook;
@@ -88,9 +88,10 @@ pub struct ViceApp {
     pub(crate) s: Settings,
     pub(crate) prefs: Prefs,
     appmenu: AppMenu,
-    /// The desktop's icon theme, and Rivet's own icons for what it hasn't got.
+    /// The desktop's icon theme, for the window's own symbols.
     pub(crate) icons: IconTheme,
-    own: IconTheme,
+    /// What files and folders are drawn with: Rivet's own icons unless changed.
+    files: IconTheme,
     mime: MimeDb,
     shot: Option<rivet_kit::Shot>,
     archive: Option<PathBuf>,
@@ -240,7 +241,7 @@ impl ViceApp {
             prefs: Prefs::new(),
             appmenu: if live { AppMenu::start() } else { AppMenu::inert() },
             icons: IconTheme::new(&rivet_look::icons::detect_system_theme()),
-            own: IconTheme::new("hicolor"),
+            files: IconTheme::for_set(&IconSet::default()),
             mime: MimeDb::load(),
             shot: screenshot.map(rivet_kit::Shot::new),
             archive: None,
@@ -328,7 +329,7 @@ impl ViceApp {
     /// An icon at `px` points: the desktop's icon theme's, else Rivet's own.
     fn icon(&mut self, ctx: &egui::Context, names: &[&str], px: f32) -> Option<egui::TextureHandle> {
         let px = (px * ctx.pixels_per_point()).round() as u32;
-        self.icons.texture(ctx, names, px).or_else(|| self.own.texture(ctx, names, px))
+        self.icons.texture(ctx, names, px).or_else(|| self.files.texture(ctx, names, px))
     }
 
     /// An entry's icon for its type.
@@ -337,7 +338,7 @@ impl ViceApp {
         let mut refs: Vec<&str> = names.iter().map(String::as_str).collect();
         refs.push("text-x-generic");
         let px = (px * ctx.pixels_per_point()).round() as u32;
-        self.icons.texture(ctx, &refs, px).or_else(|| self.own.texture(ctx, &refs, px))
+        self.files.texture(ctx, &refs, px)
     }
 
     fn archive_name(&self) -> String {
@@ -1205,7 +1206,7 @@ impl eframe::App for ViceApp {
         self.shortcuts(&ctx);
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&choice);
-        self.own.set_builtin(Some(BuiltinColors { accent, bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode }));
+        self.files.use_set(&IconSet::default(), BuiltinColors::new(accent, &v));
         if appmenu.placement(self.s.show_menubar) == Placement::Bar {
             egui::Panel::top("vice-menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin::symmetric(toolbar::SIDE_PAD, 2))).show(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| self.menus(&mut Menus::draw(ui), &ctx));

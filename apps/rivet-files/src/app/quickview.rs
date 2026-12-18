@@ -40,7 +40,7 @@ impl RivetApp {
         let app = crate::launch::default_app(&self.apps, &cur.mime).map(|a| (a.name.clone(), a.icon.clone()));
         let app_icon = match &app {
             Some((_, icon)) if icon.starts_with('/') => self.icons.texture_from_path(ctx, std::path::Path::new(icon), (18.0 * ctx.pixels_per_point()) as u32),
-            Some((_, icon)) => self.icon(ctx, &[icon.as_str(), "application-x-executable"], 18.0),
+            Some((_, icon)) => self.icons.app_texture(ctx, &[icon.as_str(), "application-x-executable"], super::icon_px(18.0 * ctx.pixels_per_point())),
             None => None,
         };
         let label = match &app {

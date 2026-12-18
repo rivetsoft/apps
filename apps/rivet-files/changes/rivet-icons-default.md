@@ -1,0 +1,1 @@
+- **Rivet's own icons are the default.** Folders, files and places use Rivet's set, in your colors. Your desktop's icon theme and any installed theme are still in Preferences, under Appearance, and a theme you picked before stays picked.

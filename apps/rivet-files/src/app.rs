@@ -526,7 +526,6 @@ impl RivetApp {
         let private = screenshot.is_some();
         let ctx = cc.egui_ctx.clone();
         let system_icon_theme = icons::detect_system_theme();
-        let theme_name = if settings.icon_theme.is_empty() { system_icon_theme.clone() } else { settings.icon_theme.clone() };
         let mime = Arc::new(MimeDb::load());
         let start_loc = match start {
             Some(p) if p.to_string_lossy().starts_with("network:") => Location::Network,
@@ -541,7 +540,7 @@ impl RivetApp {
         let last_decorations = settings.decorations;
         let (pal, watched) = palette::load();
         let mut app = RivetApp {
-            icons: IconTheme::new(&theme_name),
+            icons: IconTheme::for_set(&settings.icon_theme),
             system_icon_theme,
             installed_themes: Vec::new(),
             thumbs: Thumbnailer::new(ctx.clone()),
@@ -841,8 +840,8 @@ impl RivetApp {
         let detected = icons::detect_system_theme();
         if detected != self.system_icon_theme {
             self.system_icon_theme = detected;
-            if self.s.icon_theme.is_empty() {
-                self.icons = IconTheme::new(&self.system_icon_theme);
+            if !matches!(self.s.icon_theme, icons::IconSet::Theme(_)) {
+                self.icons = IconTheme::for_set(&self.s.icon_theme);
             }
         }
     }
@@ -951,8 +950,7 @@ impl RivetApp {
         let st = ctx.style_of(ctx.theme());
         let v = &st.visuals;
         let colors = crate::builtin_icons::BuiltinColors { accent: self.icon_base_color(), bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode };
-        self.icons.set_fallback(Some(colors));
-        self.icons.set_builtin(self.s.builtin_icons.then_some(colors));
+        self.icons.use_set(&self.s.icon_theme, colors);
     }
 
     fn apply_visuals(&mut self, ctx: &egui::Context) {
@@ -1273,10 +1271,9 @@ impl RivetApp {
         self.ops.push(fsops::spawn_op(kind, src, dest));
     }
 
-    fn set_theme_name(&mut self, name: String) {
-        self.s.icon_theme = name;
-        let n = if self.s.icon_theme.is_empty() { self.system_icon_theme.clone() } else { self.s.icon_theme.clone() };
-        self.icons = IconTheme::new(&n);
+    fn set_icon_set(&mut self, set: icons::IconSet) {
+        self.s.icon_theme = set;
+        self.icons = IconTheme::for_set(&self.s.icon_theme);
         self.dirty_settings = true;
     }
 
