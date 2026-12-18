@@ -174,14 +174,16 @@ mod tests {
 
     #[test]
     fn what_needs_updating() {
-        assert!(row("files", Some(("0.6.0", true))).update().is_some());
-        assert!(row("files", Some(("0.7.0", true))).update().is_none());
+        assert!(row("files", Some(("0.14.0", true))).update().is_some());
+        assert!(row("files", Some(("0.14.1", true))).update().is_none());
         // Newer than released (a build from source): nothing to do.
-        assert!(row("files", Some(("0.8.0", true))).update().is_none());
+        assert!(row("files", Some(("0.15.0", true))).update().is_none());
         // From a package: left to the package manager.
-        assert!(row("files", Some(("0.6.0", false))).update().is_none());
+        assert!(row("files", Some(("0.14.0", false))).update().is_none());
         assert!(row("files", None).installable().is_some());
-        assert!(row("shell", None).installable().is_none());
+        let mut unreleased = row("shell", None);
+        unreleased.latest = None;
+        assert!(unreleased.installable().is_none());
         // Rivet Manager from an AppImage: here already, so no Install and no update to count,
         // though a copy can still be installed when asked for.
         let mut w = row("manager", Some(("0.0.1", false)));
@@ -189,18 +191,18 @@ mod tests {
         assert!(w.installable().is_none() && w.update().is_none());
         assert!(w.install_copy().is_some());
         assert!(
-            row("files", Some(("0.6.0", false)))
+            row("files", Some(("0.14.0", false)))
                 .install_copy()
                 .is_none()
         );
         let rows = [
-            row("files", Some(("0.6.0", true))),
-            row("notes", Some(("0.1.0", true))),
-            row("edit", Some(("0.1.0", true))),
+            row("files", Some(("0.14.0", true))),
+            row("notes", Some(("0.7.0", true))),
+            row("edit", Some(("0.5.0", true))),
         ];
         assert_eq!(
             update_names(&rows),
-            ["Rivet Files 0.7.0", "Rivet Notes 0.2.0"]
+            ["Rivet Files 0.14.1", "Rivet Notes 0.7.1"]
         );
     }
 
@@ -235,17 +237,17 @@ mod tests {
             r.pinned = Version::parse(have);
             r
         };
-        let files = keep("files", "0.6.0");
+        let files = keep("files", "0.14.0");
         assert!(files.update().is_none());
         assert_eq!(
             files.available().map(|l| l.1.to_string()).as_deref(),
-            Some("0.7.0")
+            Some("0.14.1")
         );
         // Update All, the tray's count and its notification all go by these.
         let rows = [
             files,
-            keep("notes", "0.1.0"),
-            row("edit", Some(("0.1.0", true))),
+            keep("notes", "0.7.0"),
+            row("edit", Some(("0.5.0", true))),
             row("terminal", Some(("0.0.1", true))),
         ];
         assert!(updates(&rows).iter().all(|r| r.pinned.is_none()));
@@ -256,7 +258,7 @@ mod tests {
                 .any(|n| n.starts_with("Rivet Files") || n.starts_with("Rivet Notes"))
         );
         // Let go again, it updates as before.
-        let mut free = keep("files", "0.6.0");
+        let mut free = keep("files", "0.14.0");
         free.pinned = None;
         assert!(free.update().is_some());
         // Kept on an edge build: the next edge build and the way back to a release both wait.

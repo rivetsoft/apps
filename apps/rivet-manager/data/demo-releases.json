@@ -21,212 +21,422 @@
   ]
  },
  {
-  "tag_name": "softcore-v0.1.0",
-  "name": "Softcore 0.1.0",
+  "tag_name": "rivet-cinema-v0.1.0",
+  "name": "Rivet Cinema 0.1.0",
   "draft": false,
   "prerelease": true,
-  "published_at": "2026-11-28T00:00:00Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/softcore-v0.1.0",
-  "body": "",
+  "published_at": "2026-12-18T17:20:47Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-cinema-v0.1.0",
+  "body": "- **Rivet Cinema, a new app**: plays video and music files, folders and `.m3u` or `.pls`",
   "assets": [
    {
-    "name": "softcore-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/softcore-v0.1.0/softcore-0.1.0-x86_64-linux.tar.gz",
-    "size": 6858911
+    "name": "rivet-cinema-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cinema-v0.1.0/rivet-cinema-0.1.0-x86_64-linux.tar.gz",
+    "size": 8134769
    },
    {
-    "name": "softcore-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/softcore-v0.1.0/softcore-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
+    "name": "rivet-cinema-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cinema-v0.1.0/rivet-cinema-0.1.0-x86_64-linux.tar.gz.sha256",
+    "size": 105
    }
   ]
  },
  {
-  "tag_name": "rivet-manager-v0.1.0",
-  "name": "Rivet Manager 0.1.0",
-  "draft": false,
-  "prerelease": true,
-  "published_at": "2026-11-18T10:00:00Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-manager-v0.1.0",
-  "body": "The first version.",
-  "assets": [
-   {
-    "name": "rivet-manager-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.1.0/rivet-manager-0.1.0-x86_64-linux.tar.gz",
-    "size": 9000000
-   },
-   {
-    "name": "rivet-manager-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.1.0/rivet-manager-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
-   }
-  ]
- },
- {
-  "tag_name": "rivet-terminal-v0.1.0",
-  "name": "Rivet Terminal 0.1.0",
-  "draft": false,
-  "prerelease": true,
-  "published_at": "2026-11-17T20:19:43Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-terminal-v0.1.0",
-  "body": "The first version.",
-  "assets": [
-   {
-    "name": "rivet-terminal-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-terminal-v0.1.0/rivet-terminal-0.1.0-x86_64-linux.tar.gz",
-    "size": 9000000
-   },
-   {
-    "name": "rivet-terminal-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-terminal-v0.1.0/rivet-terminal-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
-   }
-  ]
- },
- {
-  "tag_name": "rivet-edit-v0.1.0",
-  "name": "Rivet Edit 0.1.0",
-  "draft": false,
-  "prerelease": true,
-  "published_at": "2026-11-17T20:17:01Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-edit-v0.1.0",
-  "body": "The first version.",
-  "assets": [
-   {
-    "name": "rivet-edit-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-edit-v0.1.0/rivet-edit-0.1.0-x86_64-linux.tar.gz",
-    "size": 9000000
-   },
-   {
-    "name": "rivet-edit-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-edit-v0.1.0/rivet-edit-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
-   }
-  ]
- },
- {
-  "tag_name": "rivet-notes-v0.2.0",
-  "name": "Rivet Notes 0.2.0",
-  "draft": false,
-  "prerelease": true,
-  "published_at": "2026-11-17T20:16:14Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-notes-v0.2.0",
-  "body": "- Super todos on a board.",
-  "assets": [
-   {
-    "name": "rivet-notes-0.2.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.2.0/rivet-notes-0.2.0-x86_64-linux.tar.gz",
-    "size": 9000000
-   },
-   {
-    "name": "rivet-notes-0.2.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.2.0/rivet-notes-0.2.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
-   }
-  ]
- },
- {
-  "tag_name": "rivet-ftp-v0.2.0",
-  "name": "Rivet FTP 0.2.0",
-  "draft": false,
-  "prerelease": true,
-  "published_at": "2026-11-17T20:15:25Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-ftp-v0.2.0",
-  "body": "- Edit server files in place.",
-  "assets": [
-   {
-    "name": "rivet-ftp-0.2.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.2.0/rivet-ftp-0.2.0-x86_64-linux.tar.gz",
-    "size": 9000000
-   },
-   {
-    "name": "rivet-ftp-0.2.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.2.0/rivet-ftp-0.2.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
-   }
-  ]
- },
- {
-  "tag_name": "v0.7.0",
-  "name": "Rivet Files 0.7.0",
+  "tag_name": "rivet-manager-v0.6.0",
+  "name": "Rivet Manager 0.6.0",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-11-17T20:08:21Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/v0.7.0",
-  "body": "- Peek previews for more file types.",
+  "published_at": "2026-12-18T14:43:38Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-manager-v0.6.0",
+  "body": "- **Rivet Manager is stable.** Its releases are full releases from now on, and its own card says Stable instead of Alpha.",
   "assets": [
    {
-    "name": "rivet-files-0.7.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.7.0/rivet-files-0.7.0-x86_64-linux.tar.gz",
-    "size": 9000000
+    "name": "rivet-manager-0.6.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.6.0/rivet-manager-0.6.0-x86_64-linux.tar.gz",
+    "size": 7593586
    },
    {
-    "name": "rivet-files-0.7.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.7.0/rivet-files-0.7.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
+    "name": "rivet-manager-0.6.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-manager-v0.6.0/rivet-manager-0.6.0-x86_64-linux.tar.gz.sha256",
+    "size": 106
    }
   ]
  },
  {
-  "tag_name": "rivet-ftp-v0.1.0",
-  "name": "Rivet FTP 0.1.0",
+  "tag_name": "rivet-shell-v0.6.0",
+  "name": "Rivet Shell 0.6.0",
   "draft": false,
   "prerelease": true,
-  "published_at": "2026-11-17T05:25:07Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-ftp-v0.1.0",
-  "body": "The first version.",
+  "published_at": "2026-12-17T07:26:36Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-shell-v0.6.0",
+  "body": "- **Glass** on the Appearance page, beside Modern and Retro: panels, the dock and pop-ups show what's behind them, blurred, with Clarity, Blur, Tint, Edge, Sheen and Reduce transparency to adjust it for the shell and every Rivet app. A profile from Import / Export carries them.",
   "assets": [
    {
-    "name": "rivet-ftp-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.1.0/rivet-ftp-0.1.0-x86_64-linux.tar.gz",
-    "size": 9000000
+    "name": "rivet-shell-0.6.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-shell-v0.6.0/rivet-shell-0.6.0-x86_64-linux.tar.gz",
+    "size": 11696864
    },
    {
-    "name": "rivet-ftp-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.1.0/rivet-ftp-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
+    "name": "rivet-shell-0.6.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-shell-v0.6.0/rivet-shell-0.6.0-x86_64-linux.tar.gz.sha256",
+    "size": 104
    }
   ]
  },
  {
-  "tag_name": "rivet-notes-v0.1.0",
-  "name": "Rivet Notes 0.1.0",
+  "tag_name": "softcore-v0.4.0",
+  "name": "Softcore 0.4.0",
   "draft": false,
   "prerelease": true,
-  "published_at": "2026-11-17T05:24:54Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-notes-v0.1.0",
-  "body": "The first version.",
+  "published_at": "2026-12-17T07:26:33Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/softcore-v0.4.0",
+  "body": "- **Glass.** With `style=glass` in Rivet's look file, the blur takes its strength from Glass's Blur setting and keeps what shows through within a band of lightness (darker under dark glass, lighter under light glass), so text on glass stays readable over any wallpaper. Shell surfaces that ask for blur get it under Glass even with `blur` off. High contrast, or Glass's Reduce transparency, turns it back to solid. What Softcore starts gets `RIVET_GLASS_BAND=1`, so Rivet's apps know their glass can be more see-through.",
   "assets": [
    {
-    "name": "rivet-notes-0.1.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.1.0/rivet-notes-0.1.0-x86_64-linux.tar.gz",
-    "size": 9000000
+    "name": "softcore-0.4.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/softcore-v0.4.0/softcore-0.4.0-x86_64-linux.tar.gz",
+    "size": 7450798
    },
    {
-    "name": "rivet-notes-0.1.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.1.0/rivet-notes-0.1.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
+    "name": "softcore-0.4.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/softcore-v0.4.0/softcore-0.4.0-x86_64-linux.tar.gz.sha256",
+    "size": 101
    }
   ]
  },
  {
-  "tag_name": "v0.6.0",
-  "name": "Rivet Files 0.6.0",
+  "tag_name": "rivet-color-v0.3.1",
+  "name": "Rivet Color 0.3.1",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-15T14:37:37Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-color-v0.3.1",
+  "body": "- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.",
+  "assets": [
+   {
+    "name": "rivet-color-0.3.1-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-color-v0.3.1/rivet-color-0.3.1-x86_64-linux.tar.gz",
+    "size": 6743675
+   },
+   {
+    "name": "rivet-color-0.3.1-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-color-v0.3.1/rivet-color-0.3.1-x86_64-linux.tar.gz.sha256",
+    "size": 104
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-notes-v0.7.1",
+  "name": "Rivet Notes 0.7.1",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-11-15T01:26:14Z",
-  "html_url": "https://github.com/rivetsoft/apps/releases/tag/v0.6.0",
-  "body": "- Split view.",
+  "published_at": "2026-12-14T20:31:09Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-notes-v0.7.1",
+  "body": "- The live/source mode button moved from the window's toolbar to the note's breadcrumb line, beside the reading view's eye (or beside the title when breadcrumbs are off). It still switches every note; with no note open, use View → Live Mode or Quick Actions.",
   "assets": [
    {
-    "name": "rivet-files-0.6.0-x86_64-linux.tar.gz",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.6.0/rivet-files-0.6.0-x86_64-linux.tar.gz",
-    "size": 9000000
+    "name": "rivet-notes-0.7.1-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.7.1/rivet-notes-0.7.1-x86_64-linux.tar.gz",
+    "size": 8290134
    },
    {
-    "name": "rivet-files-0.6.0-x86_64-linux.tar.gz.sha256",
-    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.6.0/rivet-files-0.6.0-x86_64-linux.tar.gz.sha256",
-    "size": 100
+    "name": "rivet-notes-0.7.1-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.7.1/rivet-notes-0.7.1-x86_64-linux.tar.gz.sha256",
+    "size": 104
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.14.1",
+  "name": "Rivet Files 0.14.1",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-14T17:49:33Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/v0.14.1",
+  "body": "- Copying a folder into itself or one of its subfolders is refused, as moving one already was. It used to copy the folder into its own copy until the disk was full.",
+  "assets": [
+   {
+    "name": "rivet-files-0.14.1-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.14.1/rivet-files-0.14.1-x86_64-linux.tar.gz",
+    "size": 9292300
+   },
+   {
+    "name": "rivet-files-0.14.1-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.14.1/rivet-files-0.14.1-x86_64-linux.tar.gz.sha256",
+    "size": 105
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-notes-v0.7.0",
+  "name": "Rivet Notes 0.7.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-14T17:26:52Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-notes-v0.7.0",
+  "body": "- **Templates.** Notes in the vault's `Templates` folder are templates (the folder can be changed on the Modules page of Preferences). New Note from Template (Ctrl+Alt+N) makes a note from one in the current folder, and Insert Template (Shift+Ctrl+I) puts one into the open note at the caret. Both list the templates in the quick panel.",
+  "assets": [
+   {
+    "name": "rivet-notes-0.7.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.7.0/rivet-notes-0.7.0-x86_64-linux.tar.gz",
+    "size": 8289567
+   },
+   {
+    "name": "rivet-notes-0.7.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.7.0/rivet-notes-0.7.0-x86_64-linux.tar.gz.sha256",
+    "size": 104
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-calendar-v0.3.0",
+  "name": "Rivet Calendar 0.3.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T18:22:23Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-calendar-v0.3.0",
+  "body": "- **A window like Rivet Files'.** The toolbar and the sidebar are one surface, with the days set into it on rounded corners, and the toolbar has Files' height and buttons.",
+  "assets": [
+   {
+    "name": "rivet-calendar-0.3.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-calendar-v0.3.0/rivet-calendar-0.3.0-x86_64-linux.tar.gz",
+    "size": 8369990
+   },
+   {
+    "name": "rivet-calendar-0.3.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-calendar-v0.3.0/rivet-calendar-0.3.0-x86_64-linux.tar.gz.sha256",
+    "size": 107
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-cli-v0.1.0",
+  "name": "Rivet CLI 0.1.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T17:38:49Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-cli-v0.1.0",
+  "body": "- First version: the `rivet` command for Rivet apps. `rivet new`, `dev`, `check`, `shot`, `bundle` and `release` work on an app from the `[package.metadata.rivet]` in its Cargo.toml, `rivet doctor` lists what this computer is missing to build and release them, and every `rivet-dev` command runs as `rivet COMMAND`.",
+  "assets": [
+   {
+    "name": "rivet-cli-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cli-v0.1.0/rivet-cli-0.1.0-x86_64-linux.tar.gz",
+    "size": 468603
+   },
+   {
+    "name": "rivet-cli-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cli-v0.1.0/rivet-cli-0.1.0-x86_64-linux.tar.gz.sha256",
+    "size": 102
+   }
+  ]
+ },
+ {
+  "tag_name": "rivetctl-v0.4.0",
+  "name": "rivetctl 0.4.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-11T17:38:47Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivetctl-v0.4.0",
+  "body": "- **Use the installed Rivet apps from your AI program.** `rivetctl mcp` now offers every installed app's tools beside its own, named for the app (`notes_search`, `files_list`, `calendar_add_event`), and they work with the apps' windows closed. Before one of them changes something, rivetctl asks you through your AI program (Claude Code asks in its own window). A tool that destroys something always asks. Add it with `claude mcp add rivet -- rivetctl mcp`.",
+  "assets": [
+   {
+    "name": "rivetctl-0.4.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivetctl-v0.4.0/rivetctl-0.4.0-x86_64-linux.tar.gz",
+    "size": 1443532
+   },
+   {
+    "name": "rivetctl-0.4.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivetctl-v0.4.0/rivetctl-0.4.0-x86_64-linux.tar.gz.sha256",
+    "size": 101
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-vice-v0.3.0",
+  "name": "Rivet Vice 0.3.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T17:38:41Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-vice-v0.3.0",
+  "body": "- Show in Files opens the folder in the file manager chosen for folders, else Rivet Files, where away from GNOME and KDE it could open in another app that lists folders.",
+  "assets": [
+   {
+    "name": "rivet-vice-0.3.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-vice-v0.3.0/rivet-vice-0.3.0-x86_64-linux.tar.gz",
+    "size": 6794040
+   },
+   {
+    "name": "rivet-vice-0.3.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-vice-v0.3.0/rivet-vice-0.3.0-x86_64-linux.tar.gz.sha256",
+    "size": 103
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-snip-v0.3.0",
+  "name": "Rivet Snip 0.3.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T17:38:32Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-snip-v0.3.0",
+  "body": "- **Full-size screenshots open.** A picture of a whole screen, several monitors, or a HiDPI display is no longer turned away for being too large. Snip opens it at any size, and Copy and Save keep every pixel.",
+  "assets": [
+   {
+    "name": "rivet-snip-0.3.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-snip-v0.3.0/rivet-snip-0.3.0-x86_64-linux.tar.gz",
+    "size": 6970936
+   },
+   {
+    "name": "rivet-snip-0.3.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-snip-v0.3.0/rivet-snip-0.3.0-x86_64-linux.tar.gz.sha256",
+    "size": 103
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-ftp-v0.6.0",
+  "name": "Rivet FTP 0.6.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T17:38:30Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-ftp-v0.6.0",
+  "body": "- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet FTP's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.",
+  "assets": [
+   {
+    "name": "rivet-ftp-0.6.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.6.0/rivet-ftp-0.6.0-x86_64-linux.tar.gz",
+    "size": 8181245
+   },
+   {
+    "name": "rivet-ftp-0.6.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-ftp-v0.6.0/rivet-ftp-0.6.0-x86_64-linux.tar.gz.sha256",
+    "size": 102
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-terminal-v0.5.0",
+  "name": "Rivet Terminal 0.5.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-11T17:38:27Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-terminal-v0.5.0",
+  "body": "- **Pictures in the terminal.** Programs that show pictures with kitty's graphics protocol now draw real images: `kitten icat`, chafa and timg in kitty mode, yazi's previews, and apps built on ratatui-image, such as music players showing album art. Pictures scroll with the text and the scrollback, leave with it when the screen is cleared, and are kept under about 200 MB per pane, letting go of the oldest first. Sixel and iTerm2 pictures aren't supported yet.",
+  "assets": [
+   {
+    "name": "rivet-terminal-0.5.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-terminal-v0.5.0/rivet-terminal-0.5.0-x86_64-linux.tar.gz",
+    "size": 7432326
+   },
+   {
+    "name": "rivet-terminal-0.5.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-terminal-v0.5.0/rivet-terminal-0.5.0-x86_64-linux.tar.gz.sha256",
+    "size": 107
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-edit-v0.5.0",
+  "name": "Rivet Edit 0.5.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-11T17:38:24Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-edit-v0.5.0",
+  "body": "- **Menus on the panel.** With Rivet Shell's App Menu item on a panel, Rivet Edit's menus show there and the window leaves out its own menu bar and menu button. F10 opens them there. Take the item off the panel, or use another desktop, and the menu bar comes back at once.",
+  "assets": [
+   {
+    "name": "rivet-edit-0.5.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-edit-v0.5.0/rivet-edit-0.5.0-x86_64-linux.tar.gz",
+    "size": 9819712
+   },
+   {
+    "name": "rivet-edit-0.5.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-edit-v0.5.0/rivet-edit-0.5.0-x86_64-linux.tar.gz.sha256",
+    "size": 103
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.14.0",
+  "name": "Rivet Files 0.14.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-11T17:38:19Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/v0.14.0",
+  "body": "- **Undo on messages.** Moving, copying, renaming or trashing files says what it did with an Undo button beside it, in the status bar or floating over the window, for ten seconds.",
+  "assets": [
+   {
+    "name": "rivet-files-0.14.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.14.0/rivet-files-0.14.0-x86_64-linux.tar.gz",
+    "size": 9262579
+   },
+   {
+    "name": "rivet-files-0.14.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/v0.14.0/rivet-files-0.14.0-x86_64-linux.tar.gz.sha256",
+    "size": 105
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-reader-v0.2.0",
+  "name": "Rivet Reader 0.2.0",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-11T15:02:39Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-reader-v0.2.0",
+  "body": "- **One long scroll or a page at a time.** Read a document as one scroll of pages, or a comic",
+  "assets": [
+   {
+    "name": "rivet-reader-0.2.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-reader-v0.2.0/rivet-reader-0.2.0-x86_64-linux.tar.gz",
+    "size": 11360907
+   },
+   {
+    "name": "rivet-reader-0.2.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-reader-v0.2.0/rivet-reader-0.2.0-x86_64-linux.tar.gz.sha256",
+    "size": 105
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-longshot-v0.2.0",
+  "name": "Rivet Long Shot 0.2.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-11T14:53:00Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-longshot-v0.2.0",
+  "body": "- **Rivet Long Shot, a new app**: open one picture, then arrow through the whole folder, in the",
+  "assets": [
+   {
+    "name": "rivet-longshot-0.2.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-longshot-v0.2.0/rivet-longshot-0.2.0-x86_64-linux.tar.gz",
+    "size": 8262754
+   },
+   {
+    "name": "rivet-longshot-0.2.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-longshot-v0.2.0/rivet-longshot-0.2.0-x86_64-linux.tar.gz.sha256",
+    "size": 107
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-fetch-v0.1.1",
+  "name": "Rivet Fetch 0.1.1",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-11-27T15:18:44Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-fetch-v0.1.1",
+  "body": "- A `rivet-memory` module shows the memory each running Rivet app uses, largest first.",
+  "assets": [
+   {
+    "name": "rivet-fetch-0.1.1-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-fetch-v0.1.1/rivet-fetch-0.1.1-x86_64-linux.tar.gz",
+    "size": 408377
+   },
+   {
+    "name": "rivet-fetch-0.1.1-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-fetch-v0.1.1/rivet-fetch-0.1.1-x86_64-linux.tar.gz.sha256",
+    "size": 104
    }
   ]
  }

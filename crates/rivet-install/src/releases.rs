@@ -660,7 +660,7 @@ mod tests {
             "../../../apps/rivet-manager/data/demo-releases.json"
         ))
         .unwrap();
-        assert!(list.iter().any(|r| r.tag == "v0.7.0" && !r.prerelease));
+        assert!(list.iter().any(|r| r.tag == "v0.14.1" && !r.prerelease));
         assert!(list.iter().all(|r| r.tag != "rivet-draft-v9.0.0"));
         assert!(
             parse(r#"{"message":"API rate limit exceeded"}"#)

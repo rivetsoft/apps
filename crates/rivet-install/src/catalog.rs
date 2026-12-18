@@ -595,10 +595,11 @@ mod tests {
         let (r, v) = latest(files, &list, Channel::Stable).unwrap();
         assert_eq!(
             (r.tag.as_str(), v.to_string()),
-            ("v0.7.0", "0.7.0".to_string())
+            ("v0.14.1", "0.14.1".to_string())
         );
         let shell = k.iter().find(|e| e.id == "shell").unwrap();
-        assert!(latest(shell, &list, Channel::Stable).is_none());
+        let unreleased: Vec<Release> = list.iter().filter(|r| !r.tag.starts_with("rivet-shell-v")).cloned().collect();
+        assert!(latest(shell, &unreleased, Channel::Stable).is_none());
     }
 
     fn release(tag: &str, pre: bool, assets: &[&str]) -> Release {
