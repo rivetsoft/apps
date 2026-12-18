@@ -309,7 +309,7 @@ title: Weekly sync
 created: 2026-12-07 14:00
 date: 2026-12-07
 duration: 42 min
-attendees: [Aaron Mazade, Sam Ortiz, Kit Lee]
+attendees: [Jo Park, Sam Ortiz, Kit Lee]
 tags: [meeting]
 app: Google Meet
 ---
@@ -324,7 +324,7 @@ Two or three short paragraphs.
 ## Todos
 
 - [ ] Sam: send the pricing draft to legal #task due:2026-12-10
-- [ ] Aaron: book the room for the demo #task
+- [ ] Jo: book the room for the demo #task
 
 ## Open questions
 
@@ -339,7 +339,7 @@ What was typed during the call, as typed.
 **Sam Ortiz** 00:01:12
 Morning. Let's start with the beta.
 
-**Aaron Mazade** 00:01:20
+**Jo Park** 00:01:20
 Sure.
 ```
 

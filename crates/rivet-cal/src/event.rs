@@ -328,9 +328,9 @@ mod tests {
 
     #[test]
     fn attendees_are_the_name_or_the_address() {
-        let text = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Sync\r\nDTSTART:20261207T140000\r\nORGANIZER;CN=Aaron Mazade:mailto:aaron@example.com\r\nATTENDEE;CN=Sam Ortiz:mailto:sam@example.com\r\nATTENDEE:mailto:kit@example.com\r\nEND:VEVENT\r\n";
+        let text = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Sync\r\nDTSTART:20261207T140000\r\nORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz:mailto:sam@example.com\r\nATTENDEE:mailto:kit@example.com\r\nEND:VEVENT\r\n";
         let mut ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
-        assert_eq!(ev.attendees(), vec!["Aaron Mazade".to_string(), "Sam Ortiz".to_string(), "kit@example.com".to_string()]);
+        assert_eq!(ev.attendees(), vec!["Jo Park".to_string(), "Sam Ortiz".to_string(), "kit@example.com".to_string()]);
         assert_eq!(ev.invitees(), vec![("Sam Ortiz".into(), "sam@example.com".into()), (String::new(), "kit@example.com".into())]);
         ev.set_invitees(&[("Ada".into(), "ada@example.com".into())]);
         assert_eq!(ev.invitees(), vec![("Ada".into(), "ada@example.com".into())]);
