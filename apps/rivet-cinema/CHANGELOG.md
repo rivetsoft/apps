@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 The first release, an alpha. Not there yet: streams and web addresses, a queue kept between
 runs, an equalizer, and a menu of chapters.
@@ -43,3 +43,4 @@ runs, an equalizer, and a menu of chapters.
 - **Right-click to copy and paste** in text fields.
 - Crash reports are kept on this computer and shown once on the next start.
 - On X11 without libxkbcommon-x11, it stops at start with the command that installs it.
+
