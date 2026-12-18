@@ -4,12 +4,18 @@
 **Watch movies and play music you legally own…** A queue of files, folders and playlists, a preview as you move along the seek bar, audio tracks and subtitles, and each file starts where you left it.
 <!-- /copy:lead -->
 
-It is unreleased: Rivet Manager and rivetctl install its nightly edge builds on the
-Edge channel, or build it from source. Either way it needs libmpv, below.
+**Alpha**: its releases are pre-releases
+([every version](https://rivetsoft.org/releases/?app=cinema)). Not there yet: streams and web
+addresses, and a queue kept between runs. Install it with Rivet Manager or rivetctl, or [download it](https://rivetsoft.org/cinema/). However you install it, it plays
+through your system's libmpv, below.
 
 ![Rivet Cinema showing a video with its controls, the seek bar and the subtitles menu](../../docs/screenshots/rivet-cinema-wide.png)
 
 ![Rivet Cinema with a music file: its cover, title and the queue](../../docs/screenshots/rivet-cinema-music-wide.png)
+
+![Rivet Cinema in the Retro style, with its queue open beside the video](../../docs/screenshots/rivet-cinema-retro-wide.png)
+
+![Rivet Cinema in the Retro style, playing music](../../docs/screenshots/rivet-cinema-music-retro-wide.png)
 
 ```sh
 cargo build -p rivet-cinema
@@ -24,11 +30,13 @@ it starts. Install it with the system's packages:
 | System | Package |
 | --- | --- |
 | Fedora | `mpv-libs` |
-| Debian, Ubuntu | `libmpv2` |
-| Arch | `mpv` |
+| Debian, Ubuntu 24.04 and later | `libmpv2` |
+| Ubuntu 22.04, Linux Mint 21 | `libmpv1` |
+| Arch | `mpv` (Rivet's Arch package brings it) |
 
 On Fedora the `mpv` player package doesn't bring `mpv-libs` with it, so install `mpv-libs` even
-when mpv is there. Without it the window still opens and says what to install. The seek bar's frames come from
+when mpv is there. Without it the window still opens and says what to install, and the Doctor in
+Rivet Manager and rivetctl gives the command for your system. The seek bar's frames come from
 `ffmpeg` when it is installed.
 
 ## What it does

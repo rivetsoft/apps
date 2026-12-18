@@ -275,25 +275,24 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let edge = ids(Channel::Edge);
-        let edge_while_held = ["cinema"];
-        for id in edge_while_held {
-            assert!(edge.contains(&id.to_string()), "{id} on edge");
-            assert!(
-                !ids(Channel::Stable).contains(&id.to_string()),
-                "{id} on stable"
-            );
-            assert!(
-                !ids(Channel::Pre).contains(&id.to_string()),
-                "{id} on alpha"
-            );
+        for id in catalog::known().into_iter().filter(|e| e.edge_while_held).map(|e| e.id) {
+            assert!(edge.contains(&id), "{id} on edge");
+            assert!(!ids(Channel::Stable).contains(&id), "{id} on stable");
+            assert!(!ids(Channel::Pre).contains(&id), "{id} on alpha");
         }
+        // No app is on edge while held now. One that is shows on Edge only, as Rivet Cinema did
+        // until its first release.
+        let mut cinema = catalog::known().into_iter().find(|e| e.id == "cinema").unwrap();
+        (cinema.held, cinema.edge_while_held) = (true, true);
+        assert!(listed(&cinema, Channel::Edge, false));
+        assert!(!listed(&cinema, Channel::Stable, false) && !listed(&cinema, Channel::Pre, false));
         assert!(
             !edge
                 .iter()
                 .any(|i| ["mail"].contains(&i.as_str()))
         );        // Released now: on every channel.
         for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
-            for id in ["rivetctl", "reader", "longshot"] {
+            for id in ["rivetctl", "reader", "longshot", "cinema"] {
                 assert!(ids(c).contains(&id.to_string()), "{id} on {c:?}");
             }
             // Installed for everyone by its own install.sh: never offered, held apps or not.

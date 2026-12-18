@@ -100,6 +100,7 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-calendar/data/rivet-calendar.svg" width="64" alt=""> | Rivet&nbsp;Calendar | **See the meetings you want to skip.** Your events by day, week or month, from plain folders or online accounts. | Alpha | [README](apps/rivet-calendar/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/calendar/) |
 | <img src="apps/rivet-color/data/rivet-color.svg" width="64" alt=""> | Rivet&nbsp;Color | **Grab that hue.** Pick colors from the screen and keep them in palettes. | Alpha | [README](apps/rivet-color/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/color/) |
 | <img src="apps/rivet-longshot/data/rivet-longshot.svg" width="64" alt=""> | Rivet&nbsp;Long&nbsp;Shot | **See your ugly mug.** Look through the pictures in a folder. | Alpha | [README](apps/rivet-longshot/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/longshot/) |
+| <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="64" alt=""> | Rivet&nbsp;Cinema | **Watch movies and play music you legally own…** Play videos and music from files and folders. | Alpha | [README](apps/rivet-cinema/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/cinema/) |
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | **Fetch them deets.** This computer at a glance in the terminal, beside Rivet the mascot. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/fetch/) |
 | <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | **Easy app management… with an app!** Install and update the Rivet apps, with a tray icon for what's new. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/welcome/) |
 | <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | **Easy app management… without the app.** Install, update and build the Rivet apps from the terminal. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/rivetctl/) |
@@ -107,11 +108,10 @@ Released, each with its own version and changelog:
 ### Not released yet
 
 These are on the main branch but have no release and no download. Build one from source to try
-it. Rivet Cinema also has nightly builds on Rivet Manager's Edge channel.
+it.
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | |
 | --- | --- | --- | --- |
-| <img src="apps/rivet-cinema/data/rivet-cinema.svg" width="64" alt=""> | Rivet&nbsp;Cinema | **Watch movies and play music you legally own…** Play videos and music from files and folders. | [README](apps/rivet-cinema/README.md) |
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | **Your unread mail, now available offline.** Read and send mail from your accounts, as conversations. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | **Finally use the bookmarks you saved.** Keep your bookmarks in groups, with a start page for your browser. | [README](apps/rivet-bookmarks/README.md) |
 | <img src="apps/rivet-recap/data/rivet-recap.svg" width="64" alt=""> | Rivet&nbsp;Recap | **Record the meeting. Pretend you were listening.** Record meetings on this computer and keep notes as they happen. | [Design](docs/recap.md) |

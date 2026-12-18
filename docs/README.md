@@ -63,6 +63,11 @@ and names the crate behind each part of an app's window.
 
 - [Rivet Color](../apps/rivet-color/README.md): picking, the shell plugin, key bindings and where colors are kept
 
+## Rivet Cinema (alpha)
+
+- [Rivet Cinema](../apps/rivet-cinema/README.md): playing, the queue, keys, Keep on Top's compositor rules, and the libmpv it plays through
+- [Changelog](../apps/rivet-cinema/CHANGELOG.md)
+
 ## Rivet Mail (not released yet)
 
 - [Rivet Recap](recap.md): recording meetings through PipeWire, with no bot, into a Rivet Notes vault

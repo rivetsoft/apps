@@ -1,0 +1,2 @@
+- `rivetctl list` and `rivetctl install cinema` have Rivet Cinema on every channel, now that it has releases. Before, only the Edge channel had it.
+- `rivetctl doctor` names `libmpv1` for Rivet Cinema on Ubuntu 22.04 and the systems built on it, where `libmpv2` isn't a package.

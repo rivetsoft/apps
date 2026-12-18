@@ -31,8 +31,8 @@ Usage:
   rivet-cinema -h, --help             This help
   rivet-cinema -V, --version          The version
 
-Rivet Cinema plays through libmpv. Install mpv-libs (Fedora), libmpv2 (Debian, Ubuntu)
-or mpv (Arch) if it isn't there.";
+Rivet Cinema plays through libmpv. Install mpv-libs (Fedora), libmpv2 (Debian, Ubuntu),
+libmpv1 (Ubuntu 22.04) or mpv (Arch) if it isn't there.";
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
