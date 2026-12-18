@@ -55,7 +55,7 @@ app_select() {
         # Rivet Welcome before it was renamed: its old tags and archives are rivet-welcome (OLD_NAME), and each
         # release makes one of those too, for a Rivet Welcome to update itself into Rivet Manager.
         manager | rivet-manager | welcome | rivet-welcome)
-            APP_ID=manager TITLE="Rivet Manager" OLD_NAME=rivet-welcome ;;
+            APP_ID=manager TITLE="Rivet Manager" OLD_NAME=rivet-welcome STABLE=1 ;;
         snip | rivet-snip)
             APP_ID=snip TITLE="Rivet Snip" ;;
         shell | rivet-shell)

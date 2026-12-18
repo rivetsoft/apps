@@ -54,9 +54,12 @@ and names the crate behind each part of an app's window.
 
 - [Rivet Terminal](../apps/rivet-terminal/README.md): keys, build and run
 
-## Rivet Manager and Rivet Snip (alpha)
+## Rivet Manager (stable)
 
 - [Rivet Manager](../apps/rivet-manager/README.md): installing and updating the apps
+
+## Rivet Snip (alpha)
+
 - [Rivet Snip](../apps/rivet-snip/README.md): clipping and marking up screenshots, and handing it a picture from a compositor
 
 ## Rivet Color (alpha)

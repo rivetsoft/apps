@@ -738,6 +738,19 @@ pub fn svg_texture(ctx: &egui::Context, name: &str, svg: &str, px: u32) -> Optio
     render_svg(svg.as_bytes(), px).map(|img| ctx.load_texture(name, img, egui::TextureOptions::LINEAR))
 }
 
+/// An SVG that isn't square, such as a wordmark, `px` pixels tall and as wide as its shape.
+pub fn render_svg_tall(data: &[u8], px: u32) -> Option<egui::ColorImage> {
+    let opt = resvg::usvg::Options::default();
+    let tree = resvg::usvg::Tree::from_data(data, &opt).ok()?;
+    let size = tree.size();
+    let h = px.max(1);
+    let scale = h as f32 / size.height();
+    let w = (size.width() * scale).ceil().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(w, h)?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    Some(egui::ColorImage::from_rgba_premultiplied([w as usize, h as usize], pixmap.data()))
+}
+
 pub fn render_svg(data: &[u8], px: u32) -> Option<egui::ColorImage> {
     let opt = resvg::usvg::Options::default();
     let tree = resvg::usvg::Tree::from_data(data, &opt).ok()?;

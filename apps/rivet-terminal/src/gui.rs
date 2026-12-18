@@ -1245,7 +1245,7 @@ impl TermApp {
         let Some(mut f) = self.w.find.take() else { return };
         let mut close = false;
         let mut step: Option<bool> = None;
-        egui::Area::new(egui::Id::unique(("rivet-term-find", self.w.vp))).order(egui::Order::Foreground).fixed_pos(Pos2::new(area.right() - 372.0, area.top() + 10.0)).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique(("rivet-term-find", self.w.vp))).order(rivet_look::windows::OVER_CONTENT).fixed_pos(Pos2::new(area.right() - 372.0, area.top() + 10.0)).show(ctx, |ui| {
             dialog::frame(ctx).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;

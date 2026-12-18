@@ -23,7 +23,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, X and YouTube (`release_follow` in `apps.sh`) | the same |
 
-Notes, Edit, Terminal, Reader, Greeter, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
+Notes, Edit, Terminal, Reader, Greeter, Rivet Manager, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
 Manager badges "Alpha" and the website calls alpha: `STABLE` in
 [`utilities/lib/apps.sh`](../utilities/lib/apps.sh) decides. [stability.md](stability.md) is
 the bar an app meets to become stable, and how to promote it.

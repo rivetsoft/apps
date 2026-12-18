@@ -1,0 +1,1 @@
+- Preferences and About stay on top of the page. Notices, the link shown under the pointer and the drop highlight used to draw over them.
