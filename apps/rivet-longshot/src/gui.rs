@@ -1091,7 +1091,7 @@ impl ViewApp {
             ui.label(RichText::new(text).color(v.strong_text_color()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if how != How::No {
-                    let b = egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_button());
+                    let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong())).corner_radius(r_button());
                     if ui.add_enabled(!self.saving, b).on_hover_text("Ctrl+S").clicked() {
                         self.save_turn(&ctx);
                     }

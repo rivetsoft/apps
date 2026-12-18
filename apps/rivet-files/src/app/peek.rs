@@ -622,7 +622,7 @@ impl RivetApp {
                     }
                 }
             } else {
-                let restore = egui::Button::new(egui::RichText::new("Restore").color(v.selection.stroke.color)).fill(v.selection.bg_fill).min_size(Vec2::new(main_w, 30.0));
+                let restore = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new("Restore").color(v.selection.stroke.color))).min_size(Vec2::new(main_w, 30.0));
                 if ui.add(restore).clicked() {
                     self.pending.push(Action::Restore);
                 }

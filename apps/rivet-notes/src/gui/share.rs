@@ -157,7 +157,7 @@ impl SharePanel {
                         let w = ui.available_width() - 110.0;
                         let mut url = link.url.clone();
                         ui.add(egui::TextEdit::singleline(&mut url).desired_width(w).font(egui::TextStyle::Monospace).min_size(Vec2::new(0.0, 30.0)).align(egui::Align2::LEFT_CENTER)).accessible_name("Link");
-                        let b = egui::Button::new(egui::RichText::new(label).color(v.selection.stroke.color).strong()).fill(v.selection.bg_fill).corner_radius(r_sm()).min_size(Vec2::new(100.0, 30.0));
+                        let b = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new(label).color(v.selection.stroke.color).strong())).corner_radius(r_sm()).min_size(Vec2::new(100.0, 30.0));
                         if ui.add(b).clicked() {
                             ctx.copy_text(link.url.clone());
                             self.copied = Some(now);
