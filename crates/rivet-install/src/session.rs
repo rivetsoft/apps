@@ -84,8 +84,16 @@ fn pretend() -> Option<Status> {
     }
 }
 
+/// Checks (`RIVET_WELCOME_INSTALLED`) see no entry unless they pretend one, so a screenshot
+/// doesn't depend on this computer's login screen.
 pub fn status() -> Status {
-    pretend().unwrap_or_else(|| status_in(Path::new("/")))
+    pretend().unwrap_or_else(|| {
+        if std::env::var_os("RIVET_WELCOME_INSTALLED").is_some() {
+            Status::Missing
+        } else {
+            status_in(Path::new("/"))
+        }
+    })
 }
 
 /// The program an entry's Exec line starts, without its arguments.
