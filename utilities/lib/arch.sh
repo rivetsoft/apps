@@ -104,6 +104,10 @@ app_meta() {
             # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
             CONFLICTS="'rivet-files<0.14.0'" ;;
         reader) ;;
+        cinema)
+            # It plays through libmpv, opened at run time, which Arch's mpv package has. mpv brings
+            # ffmpeg, which draws the seek bar's frames.
+            DEPS="$DEPS 'mpv'" ;;
         longshot)
             OPTDEPS="'libheif: HEIC, HEIF and AVIF pictures' 'libjxl: JPEG XL pictures' 'imagemagick: HEIC, AVIF and JPEG XL pictures without libheif or libjxl' 'ffmpeg: HEIC and AVIF pictures without libheif'" ;;
         softcore)

@@ -1,1 +1,0 @@
-- The Queue button no longer turns the accent color while the queue is open, so it looks like the buttons beside it.

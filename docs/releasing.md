@@ -42,6 +42,14 @@ Rivet Reader's archive also carries PDFium, the library it draws PDFs with, in
 (`BUNDLE=pdfium`; `utilities/lib/pdfium.sh` fetches the pinned build). A build from source, by
 rivetctl or Rivet Manager, downloads the same build (`utilities/lib/install-app.sh`).
 
+Rivet Cinema's downloads carry no libmpv: it opens the system's when it starts (`mpv-libs` on
+Fedora, `libmpv2` on Debian and Ubuntu 24.04 and later, `libmpv1` on Ubuntu 22.04, `mpv` on Arch,
+whose package depends on it). Without it the window opens and says what to install, and Rivet
+Manager's and rivetctl's Doctor give the command for the system. PDFium is one library with
+no dependencies of its own; libmpv brings FFmpeg, libass, libplacebo and the system's video
+drivers with it, and each system builds it with its own codecs and licenses, so it isn't
+bundled ([the app's README](../apps/rivet-cinema/README.md#license-and-libmpv)).
+
 Every name comes from the table in `utilities/lib/apps.sh`. Rivet Manager keeps the same names
 in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
 `every_released_app_is_known` fails when an app is in one and not the other. Rivet Manager also
@@ -198,7 +206,8 @@ edge build, though its number is lower.
 ## Holding an app back
 
 An app that is built and listed but not ready to go out has `HOLD=1` on its line in
-`app_select` (`utilities/lib/apps.sh`). Rivet Cinema and Rivet Mail are held this way.
+`app_select` (`utilities/lib/apps.sh`). Rivet Mail, Rivet Contacts, Rivet Bookmarks, Rivet Recap
+and Riveting are held this way.
 
 - `rivet release build mail` and `rivet release bump mail` refuse it, saying it's held and
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
@@ -212,10 +221,9 @@ An app that is built and listed but not ready to go out has `HOLD=1` on its line
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
   it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
   `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
-  it still gets no release, alpha or stable, and no place on the website. These are on edge
-  while held: Rivet Cinema. Its edge build loads the
-  system's libmpv when it starts (`mpv-libs` on Fedora, `libmpv2` on Debian and Ubuntu, `mpv`
-  on Arch), which no build carries.
+  it still gets no release, alpha or stable, and no place on the website. No app is on edge
+  while held now; Rivet Long Shot, Rivet Reader and Rivet Cinema were, before their first
+  releases.
 
 To let it go out, remove `HOLD=1` from `apps.sh` and `held: true` from `catalog.rs` in the
 same pull request, with a line in Rivet Manager's changelog.

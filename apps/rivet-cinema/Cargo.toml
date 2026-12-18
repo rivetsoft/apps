@@ -51,5 +51,3 @@ promo = "Watch movies and play music you legally own…"
 channel = "alpha"
 tag = "rivet-cinema-v"
 dist = "rivet-cinema"
-held = true
-edge-while-held = true

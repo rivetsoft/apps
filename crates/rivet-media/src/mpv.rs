@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, OnceLock};
 
 /// What to tell a person when libmpv isn't there.
-pub const MISSING: &str = "Install mpv-libs (Fedora), libmpv2 (Debian, Ubuntu) or mpv (Arch) to play video and audio.";
+pub const MISSING: &str = "Install mpv-libs (Fedora), libmpv2 (Debian, Ubuntu), libmpv1 (Ubuntu 22.04) or mpv (Arch) to play video and audio.";
 
 const FORMAT_NONE: c_int = 0;
 const FORMAT_STRING: c_int = 1;

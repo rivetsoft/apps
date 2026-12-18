@@ -75,7 +75,7 @@ app_select() {
         reader | rivet-reader)
             APP_ID=reader TITLE="Rivet Reader" STABLE=1 BUNDLE=pdfium ;;
         cinema | rivet-cinema)
-            APP_ID=cinema TITLE="Rivet Cinema" HOLD=1 EDGE_WHILE_HELD=1 ;;
+            APP_ID=cinema TITLE="Rivet Cinema" ;;
         greeter | rivet-greeter)
             APP_ID=greeter TITLE="Rivet Greeter" STABLE=1 SYSTEM=1 ;;
         mail | rivet-mail)

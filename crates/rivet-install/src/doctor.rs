@@ -220,6 +220,27 @@ const LIBMPV: Packages = pkg(
     Some("mpv"),
     Some("libmpv2"),
 );
+/// Ubuntu 22.04 and the systems built on it (Linux Mint 21, Pop!_OS 22.04) have mpv 0.34,
+/// whose library is libmpv1.
+const LIBMPV_JAMMY: Packages = Packages {
+    debian: Some("libmpv1"),
+    ..LIBMPV
+};
+
+/// The packages with libmpv on the system this /etc/os-release describes.
+fn libmpv_on(os_release: &str) -> Packages {
+    let jammy = os_release.lines().any(|l| {
+        matches!(
+            l.split_once('='),
+            Some(("UBUNTU_CODENAME" | "VERSION_CODENAME", v)) if v.trim_matches('"') == "jammy"
+        )
+    });
+    if jammy {
+        LIBMPV_JAMMY
+    } else {
+        LIBMPV
+    }
+}
 const XKBCOMMON: Packages = pkg(
     Some("libxkbcommon"),
     Some("libxkbcommon0"),
@@ -1163,6 +1184,10 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             let fix = match (here, n.find) {
                 (true, _) => Fix::None,
                 (false, Find::Pdfium) => Fix::Action(Action::Reinstall(e.id.clone())),
+                (false, _) if n.packages == LIBMPV => {
+                    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+                    package_fix(manager, n.what, &[libmpv_on(&os)])
+                }
                 (false, _) => package_fix(manager, n.what, &[n.packages]),
             };
             items.push(item(
@@ -1593,6 +1618,15 @@ mod tests {
                 command: "sudo pacman -S --needed mpv".into()
             }
         );
+        let apt = |os_release| package_fix(Some(Manager::Apt), "libmpv", &[libmpv_on(os_release)]);
+        let jammy = Fix::Command {
+            packages: vec!["libmpv1"],
+            command: "sudo apt install libmpv1".into(),
+        };
+        assert_eq!(apt("ID=ubuntu\nVERSION_ID=\"22.04\"\nVERSION_CODENAME=jammy\nUBUNTU_CODENAME=jammy\n"), jammy);
+        assert_eq!(apt("ID=linuxmint\nID_LIKE=\"ubuntu debian\"\nVERSION_CODENAME=virginia\nUBUNTU_CODENAME=jammy\n"), jammy);
+        assert_eq!(apt("ID=ubuntu\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n"), fix(Manager::Apt));
+        assert_eq!(apt("ID=debian\nVERSION_CODENAME=bookworm\n"), fix(Manager::Apt));
         assert!(
             matches!(package_fix(Some(Manager::Apt), "matugen", &[MATUGEN]), Fix::Say(s) if s.contains("Debian or Ubuntu") && s.contains("matugen"))
         );

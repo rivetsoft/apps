@@ -207,20 +207,16 @@ pub fn known() -> Vec<Entry> {
             Kind::App,
             icons!("rivet-vice", "rivet-vice"),
         ),
-        Entry {
-            held: true,
-            edge_while_held: true,
-            ..entry(
-                "cinema",
-                "Rivet Cinema",
-                "rivet-cinema",
-                "rivet-cinema",
-                "rivet-cinema-v",
-                "Play videos and music from files and folders",
-                Kind::App,
-                icons!("rivet-cinema", "rivet-cinema"),
-            )
-        },
+        entry(
+            "cinema",
+            "Rivet Cinema",
+            "rivet-cinema",
+            "rivet-cinema",
+            "rivet-cinema-v",
+            "Play videos and music from files and folders",
+            Kind::App,
+            icons!("rivet-cinema", "rivet-cinema"),
+        ),
         entry(
             "calendar",
             "Rivet Calendar",

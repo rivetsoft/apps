@@ -1,5 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the controls' tips and Quick Actions show the keys you chose.
-- **F11 fills the screen**, beside F. The File menu shows Close Window (Ctrl+W), and Previous and Next show Page Up and Page Down beside P and N on the Keyboard page.
-- **Quick Actions** (Ctrl+Shift+P) runs any action by its name, and F1 or Ctrl+? opens the Keyboard page.
-- Keys with Ctrl no longer fire when Shift is held too, and letters follow your keyboard layout.
-- Preferences' headings in the Retro style show their letters again, where they showed boxes.
