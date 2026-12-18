@@ -48,7 +48,7 @@ short = "Install and update the Rivet apps, with a tray icon for what's new"
 promo = "Easy app management… with an app!"
 
 [package.metadata.rivet.release]
-channel = "alpha"
+channel = "stable"
 tag = "rivet-manager-v"
 dist = "rivet-manager"
 old-name = "rivet-welcome"
