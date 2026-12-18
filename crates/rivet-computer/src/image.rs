@@ -192,8 +192,10 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
 FROM toolchain AS releases
 ARG RELEASES
 COPY utilities/lib/apps.sh crates/rivet-computer/image/build.sh /usr/local/share/rivet-build/
-# The cache mounts keep crates and compiled dependencies between builds on the same machine.
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# The cache mounts keep crates and compiled dependencies between builds on the same machine. The
+# crates' one is locked, so this stage and the commit stage below never write it at once: they
+# build one after the other.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target \
     set -e; \
     CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out {releases}; \
@@ -206,7 +208,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM toolchain AS commit
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target \
     set -e; \
     sh crates/rivet-computer/image/build.sh commit /out {commits}; \

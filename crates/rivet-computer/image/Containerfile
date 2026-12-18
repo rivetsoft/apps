@@ -24,8 +24,10 @@ RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/s
 FROM toolchain AS releases
 ARG RELEASES
 COPY utilities/lib/apps.sh crates/rivet-computer/image/build.sh /usr/local/share/rivet-build/
-# The cache mounts keep crates and compiled dependencies between builds on the same machine.
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# The cache mounts keep crates and compiled dependencies between builds on the same machine. The
+# crates' one is locked, so this stage and the commit stage below never write it at once: they
+# build one after the other.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target \
     set -e; \
     CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out app:rivet-notes:apps/rivet-notes:rivet-notes app:rivet-files:apps/rivet-files:rivet-files app:rivet-edit:apps/rivet-edit:rivet-edit app:rivet-calendar:apps/rivet-calendar:rivet-calendar app:rivet-terminal:apps/rivet-terminal:rivet-terminal app:rivet-ftp:apps/rivet-ftp:rivet-ftp app:rivet-snip:apps/rivet-snip:rivet-snip app:rivet-vice:apps/rivet-vice:rivet-vice app:rivet-color:apps/rivet-color:rivet-color app:rivet-longshot:apps/rivet-longshot:rivet-longshot app:rivet-reader:apps/rivet-reader:rivet-reader console:rivetctl:apps/rivetctl:rivetctl console:rivet-fetch:apps/rivet-fetch:rivetfetch console:rivet-cli:apps/rivet-cli:rivet session:softcore:apps/softcore:softcore session:rivet-shell:apps/rivet-shell:rivet-shell; \
@@ -38,7 +40,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM toolchain AS commit
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target \
     set -e; \
     sh crates/rivet-computer/image/build.sh commit /out app:rivet-bookmarks:apps/rivet-bookmarks:rivet-bookmarks session:rivet-computer-session:crates/rivet-computer-session:rivet-computer-session; \
