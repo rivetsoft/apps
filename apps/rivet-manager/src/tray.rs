@@ -156,7 +156,7 @@ fn told_file() -> PathBuf {
 
 /// When anything that changes the answer last changed: the releases list, the apps kept at a
 /// version, the channels and the programs.
-fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
+pub fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
     let changed = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let mut out = vec![releases::cache_stamp(), changed(rivet_install::pin::path()), changed(rivet_install::channel::own_path()), changed(crate::settings::path())];
     out.extend(rows.iter().map(|r| std::fs::metadata(local::bin_home().join(&r.entry.bin)).and_then(|m| m.modified()).ok()));

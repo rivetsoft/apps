@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
@@ -181,6 +181,10 @@ pub struct ManagerApp {
     checking: bool,
     check_rx: Option<Receiver<Result<Vec<Release>, String>>>,
     rows_rx: Option<Receiver<Vec<Row>>>,
+    /// What the rows were last read from, so a change made elsewhere (the tray, rivetctl, a
+    /// terminal) shows here too, and when that was last looked at.
+    seen: Vec<Option<SystemTime>>,
+    watched_at: Instant,
     error: Option<String>,
     /// Installs and updates under way, by app id.
     jobs: HashMap<String, Progress>,
@@ -242,6 +246,8 @@ impl ManagerApp {
             checking: false,
             check_rx: None,
             rows_rx: None,
+            seen: Vec::new(),
+            watched_at: Instant::now(),
             error: None,
             jobs: HashMap::new(),
             notes: HashMap::new(),
@@ -380,6 +386,7 @@ impl ManagerApp {
         {
             self.rows_rx = None;
             self.rows = rows;
+            self.seen = crate::tray::stamp(&self.rows);
             self.loaded = true;
             if self.doctor.is_some() || self.view == View::Doctor {
                 self.run_doctor();
@@ -450,6 +457,32 @@ impl ManagerApp {
             self.ctx
                 .request_repaint_after(std::time::Duration::from_millis(150));
         }
+        self.watch();
+    }
+
+    /// Every two seconds, read the rows again when the tray, rivetctl or a terminal changed
+    /// what's installed, kept or released since they were read.
+    fn watch(&mut self) {
+        if self.shot.is_some() || !self.loaded {
+            return;
+        }
+        if self.watched_at.elapsed() >= Duration::from_secs(2) {
+            self.watched_at = Instant::now();
+            let idle = self.jobs.is_empty() && self.tasks.is_empty() && self.rows_rx.is_none() && !self.checking;
+            let now = crate::tray::stamp(&self.rows);
+            if idle && now != self.seen {
+                if now.first() != self.seen.first()
+                    && let Some((list, when)) = releases::load_cached()
+                {
+                    self.releases = list;
+                    self.checked = Some(when);
+                }
+                self.seen = now;
+                self.notes.clear();
+                self.refresh_rows();
+            }
+        }
+        self.ctx.request_repaint_after(Duration::from_secs(2));
     }
 
     /// Run `work` off this thread (it may wait on a password window), and show what it says
