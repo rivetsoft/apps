@@ -151,7 +151,8 @@ impl EditApp {
                 Some(u) => format!("On {label}, tracking {u}. Click to switch branch."),
                 None => format!("On {label}, not pushed to a remote yet. Click to switch branch."),
             };
-            let (r, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - 52.0).max(60.0), 24.0), Sense::click());
+            let buttons = 2.0 * (24.0 + ui.spacing().item_spacing.x);
+            let (r, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - buttons).max(60.0), 24.0), Sense::click());
             let resp = resp.role(Role::Button, format!("Git branch {label}")).described(tip.as_str());
             if resp.hovered() {
                 ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
