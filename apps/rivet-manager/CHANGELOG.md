@@ -2,23 +2,25 @@
 
 ## 0.6.0
 
-- Each app's line in the list matches its summary everywhere else, so the Rivet apps describe themselves the same way here, in your launcher and on the website.
-- A failed update no longer leaves Rivet Welcome, or a Rivet Manager still started as `rivet-welcome`, missing: it's put back as it was.
-- Putting an app back after a failed update no longer removes it first. Each file goes back in place, and what the update added is removed after, so closing the window halfway leaves the app there. If that's interrupted, the next try goes back to the version from before. Rivet Reader's PDFium and Rivet Shell's own plugins come back too.
-- The tray no longer updates an app you've kept at its version since it last checked, and neither the tray nor the window installs an older version over a newer one installed in the meantime.
-- Removing Rivet Files first stops it from being the desktop's file picker, so other apps' Open and Save windows keep working. Removing Rivet Reader takes its PDFium with it, and removing Rivet Shell turns off its service.
-- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+Rivet Manager goes stable, and its window notices what changed while you were looking elsewhere.
+
+- **Rivet Manager is stable.** Its releases are full releases from now on, and its own card says Stable instead of Alpha.
+- **The window keeps up with changes made elsewhere.** An app installed, updated, removed or kept at its version by the tray, rivetctl or a terminal shows within a few seconds, with no need to open the window again.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
 - **A Keyboard page** in Settings lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus show the keys you chose.
 - **Ctrl+, opens Settings**, F1 or Ctrl+? opens its Keyboard page, and Quick Actions (Ctrl+Shift+P) runs any action by its name.
 - Ctrl+W closes the window, as it did, and the File menu now shows it beside Quit (Ctrl+Q).
 - Keys no longer fire with an extra Shift or Alt held, and letters follow your keyboard layout.
-- Settings' headings in the Retro style show their letters again, where they showed boxes.
-- Settings has an Online Accounts page: every account the Rivet apps share, which apps use each one, Add Account, a new password or a fresh sign-in, and Remove for every app at once. Your own Google and Microsoft apps are listed there too.
-- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
-- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
-- The window keeps up with changes made elsewhere: an app installed, updated, removed or kept at its version by the tray, rivetctl or a terminal shows within a few seconds, with no need to open the window again.
-- **Rivet Manager is stable.** Its releases are full releases from now on, and its own card says Stable instead of Alpha.
+- **An Online Accounts page** in Settings: every account the Rivet apps share, which apps use each one, Add Account, a new password or a fresh sign-in, and Remove for every app at once. Your own Google and Microsoft apps are listed there too.
+- **Safer rollback.** Putting an app back after a failed update no longer removes it first. Each file goes back in place, and what the update added is removed after, so closing the window halfway leaves the app there. If that's interrupted, the next try goes back to the version from before. Rivet Reader's PDFium and Rivet Shell's own plugins come back too.
+- A failed update no longer leaves Rivet Welcome, or a Rivet Manager still started as `rivet-welcome`, missing: it's put back as it was.
+- The tray no longer updates an app you've kept at its version since it last checked, and neither the tray nor the window installs an older version over a newer one installed in the meantime.
+- Removing Rivet Files first stops it from being the desktop's file picker, so other apps' Open and Save windows keep working. Removing Rivet Reader takes its PDFium with it, and removing Rivet Shell turns off its service.
 - **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- Settings' headings in the Retro style show their letters again, where they showed boxes.
+- Each app's line in the list matches its summary everywhere else, so the Rivet apps describe themselves the same way here, in your launcher and on the website.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
 
 ## 0.5.1
 
