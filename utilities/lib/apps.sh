@@ -159,7 +159,7 @@ release_shot() {
 
 # The line that ends every release's notes: release_follow >> NOTES
 release_follow() {
-    printf '\n%s\n' "Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)"
+    printf '\n%s\n' "Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)"
 }
 
 # The app's version, from its Cargo.toml.
