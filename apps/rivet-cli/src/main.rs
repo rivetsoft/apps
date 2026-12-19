@@ -5,6 +5,7 @@
 mod doctor;
 mod forward;
 mod platform;
+mod plugin;
 mod project;
 mod release;
 mod shot;
@@ -44,6 +45,9 @@ In a repository of one app, the name can be left out.
                            (rivet release --help)
   doctor [APP]             What this computer is missing to build, picture and release the apps
   manifest [APP] [--sh]    What rivet knows about the apps (--sh: as the release scripts' names)
+  plugin pack [DIR] [--download URL] [--min-version VERSION]
+                           A Rivet Shell plugin's folder as ID-VERSION.tar.gz, with its SHA-256
+                           and the release to add to its listing in rivetsoft/plugins
   help [COMMAND]           This, or the steps of release
 
 Everything utilities/rivet-dev does is a rivet command too, with the same options:
@@ -84,6 +88,7 @@ fn run(args: &[String]) -> Result<ExitCode> {
         "help" | "-h" | "--help" => {
             match rest.first().map(String::as_str) {
                 Some("release") => print!("{}", release::HELP),
+                Some("plugin") => print!("{}", plugin::HELP),
                 _ => help(),
             }
             return Ok(ExitCode::SUCCESS);
@@ -93,6 +98,7 @@ fn run(args: &[String]) -> Result<ExitCode> {
             return Ok(ExitCode::SUCCESS);
         }
         "doctor" => return doctor::run(Workspace::find().ok().as_ref(), &rest),
+        "plugin" => return plugin::run(&rest),
         _ => {}
     }
     let ws = Workspace::find()?;

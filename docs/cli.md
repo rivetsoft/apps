@@ -49,6 +49,7 @@ run in. In a repository of one app, the name is left out.
 | `rivet release targets` | What runs after a release in this workspace. |
 | `rivet doctor [APP]` | What this computer has and is missing: the tools (Rust, git, squashfs-tools, Zig, gh) and each app's system libraries (PDFium, mpv, the compositor's), with the install command for this distribution. |
 | `rivet manifest [APP] [--sh]` | What rivet knows about the apps; `--sh` prints one app's as the release scripts' variables. |
+| `rivet plugin pack [DIR] [--download URL] [--min-version VERSION]` | A Rivet Shell plugin's folder (`DIR`, or this one) as `ID-VERSION.tar.gz` in the current folder, holding the folder `ID/`: the id is the folder's name and the version is `version=` in its `plugin.conf`, which also needs `exec=`. Refuses links that reach outside the folder and anything that isn't a file, a folder or a link, as the shell does, and leaves out `.git`. Prints the archive's SHA-256 and the release to put at the top of the listing's `releases` in rivetsoft/plugins (apps/rivet-shell/PLUGINS.md). Needs no workspace. |
 | `rivet copy sync [APP…]` | Write every summary, README lead and listing from the apps' copy blocks, and the site's export ([copy.md](copy.md)). `rivet copy show` and `rivet copy get APP FIELD` read them. |
 | `rivet check-copy [APP…]` | Fail when one of those drifts from its copy block, or the words break a rule in `rivet.toml`'s `[copy]`. `check-app` runs it too. |
 | `rivet COMMAND` | Any other `rivet-dev` command: `apps`, `changes`, `edge-changed`, `arch-repo`, `welcome-e2e` and the rest. `rivet help` lists them. |
@@ -221,17 +222,17 @@ it. Styles for `styles = "all"` come from the `styles` file in the rivet-look ch
 fetched.
 
 What works outside the repository today: `rivet dev`, `rivet check` (the metadata), `rivet
-doctor`, `rivet manifest` and `rivet release --dry-run`. The rest say they need Rivet's workspace
-for now, until their scripts are in Rust and the crates have tags.
+doctor`, `rivet manifest`, `rivet release --dry-run` and `rivet plugin pack`. The rest say they
+need Rivet's workspace for now, until their scripts are in Rust and the crates have tags.
 
 ## How it's built
 
 `apps/rivet-cli` is one Rust program with no interface crates: serde and toml read the metadata,
 and the rest is the standard library. `src/project.rs` is the manifest and the workspace,
 `src/release.rs` the release steps and their dry run, `src/platform.rs` the bundles per platform,
-`src/shot.rs` the pictures, `src/doctor.rs` the checks of the computer, and `src/forward.rs` hands
-the other commands to `utilities/rivet-dev`. A test fails when `rivet-dev` gains a command `rivet`
-doesn't pass on.
+`src/shot.rs` the pictures, `src/doctor.rs` the checks of the computer, `src/plugin.rs` packs Rivet
+Shell plugins, and `src/forward.rs` hands the other commands to `utilities/rivet-dev`. A test fails
+when `rivet-dev` gains a command `rivet` doesn't pass on.
 
 ## What comes next
 

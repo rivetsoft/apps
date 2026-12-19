@@ -1,0 +1,1 @@
+- **`rivet plugin pack` gets a Rivet Shell plugin ready to share.** It packs the plugin's folder as `ID-VERSION.tar.gz`, checks it the way the shell will (`version=` and `exec=` in its plugin.conf, no links out of the folder), and prints its SHA-256 and the release to add to its listing in rivetsoft/plugins.
