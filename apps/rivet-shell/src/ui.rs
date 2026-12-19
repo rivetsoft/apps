@@ -116,6 +116,8 @@ pub enum PopupKind {
     Notifications,
     /// The clipboard history (`sel`: the copy chosen with the arrow keys).
     Clipboard { sel: Option<usize> },
+    /// The battery: its charge, time left and health, devices' batteries, the power mode.
+    Battery,
     /// Sound devices and apps (`drag`: a volume being dragged).
     Sound { drag: Option<(u64, u32)> },
     /// A plugin's menu.
@@ -362,6 +364,8 @@ pub enum Act {
     /// Float the windows of the workspace with the focus, or put them back in columns.
     FloatingLayout,
     NextProfile,
+    /// Switch to this power mode.
+    Profile(String),
     DarkStyle(bool),
     Pin(String),
     Unpin(String),
@@ -596,14 +600,6 @@ impl Kit {
                 if path.is_absolute() { self.icons.texture_from_path(ctx, &path, size) } else { self.own_icon(ctx, c, size) }
             }
         }
-    }
-
-    /// One of Rivet's own symbolic icons by name, white to be tinted: the Retro style's symbols.
-    pub fn set_icon(&mut self, ctx: &egui::Context, name: &str, px: f32) -> Option<egui::TextureHandle> {
-        if name.is_empty() {
-            return None;
-        }
-        self.icons.symbolic(ctx, name, (px * ctx.pixels_per_point()).round() as u32)
     }
 
     /// An icon by its name in the icon theme, or a picture's path (a plugin's).
@@ -1472,6 +1468,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::About => Vec2::new(crate::appmenu_ui::ABOUT_W, crate::appmenu_ui::about_height(m)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
+        PopupKind::Battery => Vec2::new(crate::battery_pop::WIDTH, crate::battery_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => Vec2::ZERO,
     };
     let mut anchored = false;
@@ -1591,6 +1588,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Plugin { id } => plugin_menu(&mut child, id, m, kit),
         PopupKind::Auth { typed, round } => crate::auth_pop::popup(&mut child, typed, round, m, kit),
         PopupKind::Media => crate::media_pop::popup(&mut child, m, kit),
+        PopupKind::Battery => crate::battery_pop::popup(&mut child, m, kit),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => {}
     }
 }

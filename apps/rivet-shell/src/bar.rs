@@ -31,9 +31,11 @@ const SLOT: f32 = 30.0;
 /// Inside an item's ends, and between its symbol and its text.
 const PAD: f32 = 8.0;
 const ICON_GAP: f32 = 6.0;
-/// How wide the symbols are drawn (the battery, with its tip, a little wider).
+/// How wide the symbols are drawn.
 const ICON: f32 = 16.0;
-const BATT_ICON: f32 = 20.0;
+/// The status symbols (volume, brightness, battery), from Rivet's icons.
+const LEVEL_ICON: f32 = glyph::SIZE;
+const BATT_ICON: f32 = glyph::BATTERY;
 /// The launcher's icon, when it's a picture (the system's logo, or a custom one).
 const LAUNCHER_ICON: f32 = 20.0;
 /// The Rivet menu's icon, likewise.
@@ -192,8 +194,8 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
             Some(n) => (b.text_w(s.weather_units.temp(n.temp)) + PAD * 2.0 + WEATHER_ICON + ICON_GAP, false),
             None => (SLOT, false),
         },
-        "volume" => (level_w(b, s.vol_show, ICON, &volume_text(st.volume?, s.vol_show, false)), false),
-        "brightness" => (level_w(b, s.bright_show, ICON, &format!("{}%", st.brightness?)), false),
+        "volume" => (level_w(b, s.vol_show, LEVEL_ICON, &volume_text(st.volume?, s.vol_show, false)), false),
+        "brightness" => (level_w(b, s.bright_show, LEVEL_ICON, &format!("{}%", st.brightness?)), false),
         "battery" => {
             let (pct, charging) = st.battery?;
             if s.batt_hide_full && charging && pct >= 99 {
@@ -242,8 +244,8 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
         "media" => (if shown_media(b).is_some() { SLOT } else { return None }, false),
         "system" => (STACK, false),
         "weather" => (if b.m.extra.weather.now.is_some() { STACK } else { SLOT }, false),
-        "volume" => (level_w(b, s.vol_show, ICON, &volume_text(st.volume?, s.vol_show, true)), false),
-        "brightness" => (level_w(b, s.bright_show, ICON, &format!("{}%", st.brightness?)), false),
+        "volume" => (level_w(b, s.vol_show, LEVEL_ICON, &volume_text(st.volume?, s.vol_show, true)), false),
+        "brightness" => (level_w(b, s.bright_show, LEVEL_ICON, &format!("{}%", st.brightness?)), false),
         "battery" => {
             let (pct, charging) = st.battery?;
             if s.batt_hide_full && charging && pct >= 99 {
@@ -1645,7 +1647,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let col = if muted { weak } else { fg };
             let resp = b.button(ui, r, id);
             let s = b.m.s;
-            level(&p, r, b.vert, s.vol_show, ICON, &volume_text((vol, muted), s.vol_show, b.vert), col, |c| glyph::speaker(&p, c, muted, col));
+            level(&p, r, b.vert, s.vol_show, LEVEL_ICON, &volume_text((vol, muted), s.vol_show, b.vert), col, |c| glyph::volume(&p, c, vol, muted, col));
             if s.vol_scroll && resp.hovered() {
                 let dy = wheel(ui);
                 if dy.abs() > 0.5 {
@@ -1667,7 +1669,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let Some(v) = st.brightness else { return };
             let resp = b.button(ui, r, id);
             let s = b.m.s;
-            level(&p, r, b.vert, s.bright_show, ICON, &format!("{v}%"), fg, |c| glyph::sun(&p, c, fg));
+            level(&p, r, b.vert, s.bright_show, LEVEL_ICON, &format!("{v}%"), fg, |c| glyph::sun(&p, c, fg));
             if s.bright_scroll && resp.hovered() {
                 let dy = wheel(ui);
                 if dy.abs() > 0.5 {
@@ -1692,7 +1694,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                     "Wired".to_string()
                 }
                 Net::None => {
-                    glyph::wifi(&p, r.center(), weak.gamma_multiply(0.5));
+                    glyph::wifi_off(&p, r.center(), weak);
                     "Not connected".to_string()
                 }
             };
@@ -1777,13 +1779,18 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let show = b.m.s.batt_show;
             // With no icon, the percent takes the accent while charging.
             let tcol = if show == Show::Text && charging { accent } else { col };
-            level(&p, r, b.vert, show, BATT_ICON, &format!("{pct}%"), tcol, |c| glyph::battery(&p, c, pct, charging, col, accent));
-            let mut tip = if charging { format!("Battery {pct}%, charging") } else { format!("Battery {pct}%") };
+            level(&p, r, b.vert, show, BATT_ICON, &format!("{pct}%"), tcol, |c| glyph::battery(&p, c, BATT_ICON, pct, charging, col));
+            let mut tip = match &st.power {
+                Some(pw) => format!("Battery {pct}%, {}", crate::battery_pop::state(pw.charge).to_lowercase()),
+                None if charging => format!("Battery {pct}%, charging"),
+                None => format!("Battery {pct}%"),
+            };
+            tip = tip.trim_end_matches(", ").to_string();
             if let Some(pr) = &st.profile {
-                tip.push_str(&format!(" · {}", pr.replace('-', " ")));
+                tip.push_str(&format!(" · {}", crate::battery_pop::mode_name(pr)));
             }
-            if resp.on_hover_text(tip).clicked() {
-                let a = b.control(b.at(r));
+            if resp.on_hover_text(format!("{tip} · click for battery and power mode")).clicked() {
+                let a = b.popup(PopupKind::Battery, b.at(r));
                 b.acts.push(a);
             }
         }

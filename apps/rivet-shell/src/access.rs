@@ -35,6 +35,7 @@ pub fn popup_name(kind: &PopupKind) -> &'static str {
         PopupKind::Weather => "Weather",
         PopupKind::Notifications => "Notifications",
         PopupKind::Sound { .. } => "Sound",
+        PopupKind::Battery => "Battery",
         PopupKind::Plugin { .. } => "Plugin menu",
         PopupKind::TrayMenu { .. } => "Tray menu",
         PopupKind::AppMenu { .. } => "Menu",

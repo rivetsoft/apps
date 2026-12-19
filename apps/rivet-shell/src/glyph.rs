@@ -3,18 +3,34 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, Vec2};
 
 use rivet_look::glyphs::{self, Glyph};
+use rivet_look::icon::{self, Icon};
 
-/// One of the symbols every Rivet app shares, `size` points square around `c`.
+/// How big the status symbols (the panel's, quick settings', the popups') are drawn.
+pub const SIZE: f32 = 18.0;
+/// The battery's square: it's wide and low, so a little bigger to read as tall as the others.
+pub const BATTERY: f32 = 22.0;
+
+/// One of Rivet's icons as a status symbol: the status size, all in `col`.
+fn family(p: &egui::Painter, c: Pos2, i: Icon, col: Color32, _active: bool) {
+    icon::paint_status(p, Rect::from_center_size(c, Vec2::splat(SIZE)), i, col);
+}
+
+/// One of the symbols every Rivet app shares, `size` points square around `c`: as a status
+/// symbol, in one color, when Rivet's icons have it.
 fn shared(p: &egui::Painter, c: Pos2, size: f32, g: Glyph, col: Color32) {
-    glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(size)), g, col);
+    let r = Rect::from_center_size(c, Vec2::splat(size));
+    match g.family() {
+        Some(i) => icon::paint_status(p, r, i, col),
+        None => glyphs::paint(p, r, g, col),
+    }
 }
 
 pub fn power(p: &egui::Painter, c: Pos2, col: Color32) {
-    shared(p, c, 16.0, Glyph::Power, col);
+    shared(p, c, SIZE, Glyph::Power, col);
 }
 
 pub fn moon(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
-    shared(p, c, 16.0, Glyph::Moon, col);
+    shared(p, c, SIZE, Glyph::Moon, col);
 }
 
 pub fn refresh(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -45,18 +61,18 @@ pub fn lock(p: &egui::Painter, c: Pos2, col: Color32) {
 }
 
 pub fn speaker(p: &egui::Painter, c: Pos2, muted: bool, col: Color32) {
-    shared(p, c, 16.0, if muted { Glyph::Muted } else { Glyph::Volume(2) }, col);
+    shared(p, c, SIZE, if muted { Glyph::Muted } else { Glyph::Volume(2) }, col);
 }
 
-fn arc(p: &egui::Painter, c: Pos2, r: f32, from: f32, to: f32, s: Stroke) {
-    let n = 14;
-    let pts: Vec<Pos2> = (0..=n)
-        .map(|i| {
-            let a = from + (to - from) * i as f32 / n as f32;
-            c + Vec2::new(a.cos(), a.sin()) * r
-        })
-        .collect();
-    p.add(Shape::line(pts, s));
+/// The speaker with as many waves as the volume (0–100) reaches.
+pub fn volume(p: &egui::Painter, c: Pos2, vol: u32, muted: bool, col: Color32) {
+    let g = match vol {
+        _ if muted => Glyph::Muted,
+        0..=33 => Glyph::Volume(0),
+        34..=66 => Glyph::Volume(1),
+        _ => Glyph::Volume(2),
+    };
+    shared(p, c, SIZE, g, col);
 }
 
 pub fn grid(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -122,78 +138,33 @@ pub fn rivet(p: &egui::Painter, c: Pos2, col: Color32, accent: Color32) {
 }
 
 pub fn gear(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.7, col);
-    p.circle_stroke(c, 5.2, s);
-    p.circle_filled(c, 1.8, col);
-    for k in 0..8 {
-        let a = k as f32 * std::f32::consts::FRAC_PI_4;
-        let d = Vec2::new(a.cos(), a.sin());
-        p.line_segment([c + d * 5.2, c + d * 7.6], Stroke::new(2.2, col));
-    }
+    family(p, c, Icon::Settings, col, false);
 }
 
 /// The quick settings item's symbol, as chosen.
 pub fn quick(p: &egui::Painter, c: Pos2, col: Color32, icon: crate::config::QuickIcon) {
     use crate::config::QuickIcon;
-    match icon {
-        QuickIcon::Sliders => sliders(p, c, col),
-        QuickIcon::Gear => gear(p, c, col),
-        // Two switches: the upper one on (filled, knob to the right), the lower one off.
-        QuickIcon::Toggles => {
-            let s = Stroke::new(1.5, col);
-            let size = Vec2::new(15.0, 7.0);
-            let on = Rect::from_center_size(c + Vec2::new(0.0, -4.5), size);
-            let off = Rect::from_center_size(c + Vec2::new(0.0, 4.5), size);
-            p.rect_filled(on, 3.5, col); // check-app: allow (part of a symbol, at its own scale)
-            p.circle_filled(on.right_center() - Vec2::new(3.5, 0.0), 2.0, Color32::from_black_alpha(150));
-            p.rect_stroke(off.shrink(0.75), 2.75, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
-            p.circle_filled(off.left_center() + Vec2::new(3.5, 0.0), 1.5, col);
-        }
-        // Four tiles, the first lit.
-        QuickIcon::Tiles => {
-            let s = Stroke::new(1.5, col);
-            for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                let r = Rect::from_center_size(c + Vec2::new(dx * 4.5, dy * 4.5), Vec2::splat(7.0));
-                if dx < 0.0 && dy < 0.0 {
-                    p.rect_filled(r, 1.5, col); // check-app: allow (part of a symbol, at its own scale)
-                } else {
-                    p.rect_stroke(r.shrink(0.75), 0.75, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
-                }
-            }
-        }
-    }
+    let i = match icon {
+        QuickIcon::Sliders => Icon::QuickSettings,
+        QuickIcon::Gear => Icon::Settings,
+        QuickIcon::Toggles => Icon::Toggles,
+        QuickIcon::Tiles => Icon::Tiles,
+    };
+    family(p, c, i, col, false);
 }
 
-/// Three sliders: quick settings.
+/// Sliders: adjust (a mixer, settings for a list).
 pub fn sliders(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.6, col);
-    for (dy, knob) in [(-5.0, 3.0), (0.0, -3.5), (5.0, 1.0)] {
-        p.line_segment([c + Vec2::new(-7.5, dy), c + Vec2::new(7.5, dy)], s);
-        p.circle_filled(c + Vec2::new(knob, dy), 2.4, col);
-    }
+    family(p, c, Icon::Sliders, col, false);
 }
 
+/// The notifications' bell; Do Not Disturb when `off`.
 pub fn bell(p: &egui::Painter, c: Pos2, col: Color32, off: bool) {
-    let s = Stroke::new(1.6, col);
-    use std::f32::consts::PI;
-    arc(p, c + Vec2::new(0.0, -1.5), 4.5, PI, 2.0 * PI, s);
-    p.line_segment([c + Vec2::new(-4.5, -1.5), c + Vec2::new(-5.5, 4.0)], s);
-    p.line_segment([c + Vec2::new(4.5, -1.5), c + Vec2::new(5.5, 4.0)], s);
-    p.line_segment([c + Vec2::new(-7.0, 4.0), c + Vec2::new(7.0, 4.0)], s);
-    p.circle_filled(c + Vec2::new(0.0, 6.5), 1.5, col);
-    p.circle_filled(c + Vec2::new(0.0, -7.0), 1.1, col);
-    if off {
-        p.line_segment([c + Vec2::new(-7.0, -7.0), c + Vec2::new(7.0, 7.0)], Stroke::new(1.8, col));
-    }
+    family(p, c, if off { Icon::DoNotDisturb } else { Icon::Bell }, col, false);
 }
 
 pub fn sun(p: &egui::Painter, c: Pos2, col: Color32) {
-    p.circle_stroke(c, 3.6, Stroke::new(1.6, col));
-    for k in 0..8 {
-        let a = k as f32 * std::f32::consts::FRAC_PI_4;
-        let d = Vec2::new(a.cos(), a.sin());
-        p.line_segment([c + d * 5.8, c + d * 7.8], Stroke::new(1.5, col));
-    }
+    family(p, c, Icon::Brightness, col, false);
 }
 
 /// A pencil, slanting up to the right: edit.
@@ -238,29 +209,19 @@ pub fn spark(p: &egui::Painter, c: Pos2, col: Color32) {
     p.add(Shape::convex_polygon(star(c + Vec2::new(5.5, -5.5), 2.8).into_iter().step_by(6).collect(), col, Stroke::NONE));
 }
 
-pub fn bluetooth(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
-    let pts = vec![c + Vec2::new(-4.5, -4.0), c + Vec2::new(4.0, 3.5), c + Vec2::new(0.0, 7.5), c + Vec2::new(0.0, -7.5), c + Vec2::new(4.0, -3.5), c + Vec2::new(-4.5, 4.0)];
-    p.add(Shape::line(pts, Stroke::new(1.6, col)));
+/// Bluetooth, crossed out when the radio is off.
+pub fn bluetooth(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
+    family(p, c, if on { Icon::Bluetooth } else { Icon::BluetoothOff }, col, false);
 }
 
-pub fn cup(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
-    let s = Stroke::new(1.6, col);
-    let body = vec![c + Vec2::new(-6.0, -2.0), c + Vec2::new(-5.0, 5.5), c + Vec2::new(3.0, 5.5), c + Vec2::new(4.0, -2.0), c + Vec2::new(-6.0, -2.0)];
-    p.add(Shape::line(body, s));
-    use std::f32::consts::PI;
-    arc(p, c + Vec2::new(4.5, 1.2), 2.6, -PI / 2.0, PI / 2.0, s);
-    for dx in [-3.0, 1.0] {
-        p.line_segment([c + Vec2::new(dx, -7.5), c + Vec2::new(dx, -4.5)], Stroke::new(1.4, col));
-    }
+/// Keep Awake.
+pub fn cup(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
+    family(p, c, Icon::KeepAwake, col, on);
 }
 
-/// A window over another (floating windows): the front one filled when it is on.
+/// A window over another (floating windows).
 pub fn floating(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
-    let back = egui::Rect::from_min_size(c + Vec2::new(-7.0, -7.0), Vec2::new(9.5, 8.0));
-    let front = egui::Rect::from_min_size(c + Vec2::new(-2.5, -1.0), Vec2::new(9.5, 8.0));
-    p.rect_stroke(back, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
-    p.rect_filled(front.expand(1.5), 2.5, if on { col } else { Color32::TRANSPARENT }); // check-app: allow (part of a symbol, at its own scale)
-    p.rect_stroke(front, 1.5, Stroke::new(1.5, col), egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
+    family(p, c, Icon::Floating, col, on);
 }
 
 /// Windows in columns side by side, the middle one in front.
@@ -287,81 +248,67 @@ pub fn chevron(p: &egui::Painter, c: Pos2, col: Color32, right: bool) {
     p.add(Shape::line(vec![c + Vec2::new(-2.0 * d, -4.5), c + Vec2::new(2.5 * d, 0.0), c + Vec2::new(-2.0 * d, 4.5)], Stroke::new(1.6, col)));
 }
 
-pub fn bolt(p: &egui::Painter, c: Pos2, col: Color32, _on: bool) {
-    let pts = vec![c + Vec2::new(1.5, -8.0), c + Vec2::new(-5.0, 1.0), c + Vec2::new(-0.5, 1.0), c + Vec2::new(-1.5, 8.0), c + Vec2::new(5.0, -1.0), c + Vec2::new(0.5, -1.0), c + Vec2::new(1.5, -8.0)];
-    p.add(Shape::line(pts, Stroke::new(1.5, col)));
+/// A power profile by its name (power-saver, balanced, performance).
+pub fn profile(p: &egui::Painter, c: Pos2, col: Color32, name: &str) {
+    let i = match name {
+        "power-saver" => Icon::PowerSaver,
+        "performance" => Icon::Performance,
+        _ => Icon::Balanced,
+    };
+    family(p, c, i, col, false);
 }
 
-/// A shield (a VPN): filled when it is on.
+/// A shield (a VPN), crossed out when it's off.
 pub fn vpn(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
-    let pts = vec![c + Vec2::new(0.0, -7.5), c + Vec2::new(6.0, -5.0), c + Vec2::new(6.0, 0.5), c + Vec2::new(3.5, 5.0), c + Vec2::new(0.0, 7.5), c + Vec2::new(-3.5, 5.0), c + Vec2::new(-6.0, 0.5), c + Vec2::new(-6.0, -5.0)];
-    if on {
-        p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
-    } else {
-        p.add(Shape::closed_line(pts, Stroke::new(1.5, col)));
-    }
+    family(p, c, if on { Icon::Vpn } else { Icon::VpnOff }, col, on);
 }
 
 pub fn mic(p: &egui::Painter, c: Pos2, col: Color32, muted: bool) {
-    let s = Stroke::new(1.6, col);
-    p.rect_stroke(Rect::from_center_size(c + Vec2::new(0.0, -2.5), Vec2::new(5.5, 10.0)), 2.75, s, egui::StrokeKind::Middle);
-    use std::f32::consts::PI;
-    arc(p, c + Vec2::new(0.0, -1.0), 6.0, 0.0, PI, s);
-    p.line_segment([c + Vec2::new(0.0, 5.0), c + Vec2::new(0.0, 8.0)], s);
-    if muted {
-        p.line_segment([c + Vec2::new(-7.0, -7.0), c + Vec2::new(7.0, 7.0)], Stroke::new(1.8, col));
-    }
+    family(p, c, if muted { Icon::MicrophoneMuted } else { Icon::Microphone }, col, false);
 }
 
 pub fn contrast(p: &egui::Painter, c: Pos2, col: Color32) {
-    use std::f32::consts::PI;
-    p.circle_stroke(c, 7.0, Stroke::new(1.6, col));
-    let pts: Vec<Pos2> = (0..=12)
-        .map(|i| {
-            let a = -PI / 2.0 + PI * i as f32 / 12.0;
-            c + Vec2::new(a.cos(), a.sin()) * 7.0
-        })
-        .collect();
-    p.add(Shape::convex_polygon(pts, col, Stroke::NONE));
+    family(p, c, Icon::Contrast, col, false);
 }
 
-/// A battery, 20 wide with its tip, centred on `c`.
-pub fn battery(p: &egui::Painter, c: Pos2, pct: u32, charging: bool, col: Color32, accent: Color32) {
-    let body = Rect::from_center_size(c - Vec2::new(1.0, 0.0), Vec2::new(17.0, 10.0));
-    p.rect_stroke(body, 2.5, Stroke::new(1.5, col), egui::StrokeKind::Inside); // check-app: allow (part of a symbol, at its own scale)
-    p.rect_filled(Rect::from_min_size(Pos2::new(body.right() + 1.0, c.y - 2.5), Vec2::new(2.0, 5.0)), 1.0, col);
-    let inner = body.shrink(2.5);
-    let w = inner.width() * (pct as f32 / 100.0).clamp(0.05, 1.0);
-    p.rect_filled(Rect::from_min_size(inner.min, Vec2::new(w, inner.height())), 1.0, if charging { accent } else { col });
+/// The battery's icon for a charge (0–100): one of five levels, or the bolt while plugged in.
+pub fn battery_icon(pct: u32, charging: bool) -> Icon {
+    match (charging, pct) {
+        (true, _) => Icon::BatteryCharging,
+        (_, 0..=5) => Icon::BatteryEmpty,
+        (_, 6..=30) => Icon::BatteryLow,
+        (_, 31..=60) => Icon::BatteryMedium,
+        (_, 61..=90) => Icon::BatteryHigh,
+        _ => Icon::BatteryFull,
+    }
+}
+
+/// A battery at its charge, `size` points square around `c`.
+pub fn battery(p: &egui::Painter, c: Pos2, size: f32, pct: u32, charging: bool, col: Color32) {
+    icon::paint_status(p, Rect::from_center_size(c, Vec2::splat(size)), battery_icon(pct, charging), col);
 }
 
 pub fn wifi(p: &egui::Painter, c: Pos2, col: Color32) {
-    use std::f32::consts::PI;
-    let base = c + Vec2::new(0.0, 5.0);
-    for r in [5.0, 9.0] {
-        arc(p, base, r, -PI * 0.78, -PI * 0.22, Stroke::new(1.7, col));
-    }
-    p.circle_filled(base + Vec2::new(0.0, -1.0), 1.7, col);
+    family(p, c, Icon::Wifi, col, false);
 }
 
-/// Wi-Fi with its strength (0–100): the arcs it doesn't reach are faint.
+/// Wi-Fi turned off, or not connected.
+pub fn wifi_off(p: &egui::Painter, c: Pos2, col: Color32) {
+    family(p, c, Icon::WifiOff, col, false);
+}
+
+/// Wi-Fi with its strength (0–100), in three steps.
 pub fn wifi_signal(p: &egui::Painter, c: Pos2, col: Color32, signal: u8) {
-    use std::f32::consts::PI;
-    let base = c + Vec2::new(0.0, 5.0);
-    let faint = col.gamma_multiply(0.28);
-    for (r, need) in [(5.0, 35), (9.0, 65)] {
-        arc(p, base, r, -PI * 0.78, -PI * 0.22, Stroke::new(1.7, if signal >= need { col } else { faint }));
-    }
-    p.circle_filled(base + Vec2::new(0.0, -1.0), 1.7, col);
+    let i = match signal {
+        0..=34 => Icon::Wifi1,
+        35..=64 => Icon::Wifi2,
+        _ => Icon::Wifi3,
+    };
+    family(p, c, i, col, false);
 }
 
 pub fn wired(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.6, col);
-    p.rect_stroke(Rect::from_center_size(c + Vec2::new(0.0, 2.0), Vec2::new(14.0, 8.0)), 1.5, s, egui::StrokeKind::Inside);
-    p.line_segment([c + Vec2::new(0.0, -2.0), c + Vec2::new(0.0, -7.0)], s);
-    for dx in [-3.5, 0.0, 3.5] {
-        p.line_segment([c + Vec2::new(dx, 1.0), c + Vec2::new(dx, 3.5)], Stroke::new(1.2, col));
-    }
+    family(p, c, Icon::Wired, col, false);
 }
 
 pub fn clock(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -450,7 +397,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "ai" => spark(p, c, col),
         "softcore" => columns(p, c, col),
         "weather" => crate::weather_ui::icon(p, c, 18.0, crate::weather::Sky::PartlyCloudy, true, col, accent),
-        "battery" => battery(p, c, 70, false, col, accent),
+        "battery" => battery(p, c, BATTERY, 70, false, col),
         "notifications" => bell(p, c, col, false),
         "clipboard" => clipboard(p, c, col),
         "quick-settings" => quick(p, c, col, quick_icon),
