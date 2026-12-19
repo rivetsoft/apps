@@ -111,6 +111,8 @@ const LINE_GAP: f32 = 4.0;
 const MORE_OUT: f32 = 4.0;
 const ACTION_H: f32 = 30.0;
 const ACTION_GAP: f32 = 10.0;
+/// The widest a card's button gets: in a wide card the buttons keep to this, at the card's right.
+const ACTION_MAX: f32 = 180.0;
 /// Between two cards, across and down.
 const CARD_SPACE: f32 = 12.0;
 
@@ -1716,8 +1718,18 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     let action_r = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - ACTION_H), rect.right_bottom());
     let n = c.slots.len().max(1) as f32;
     let each = (action_r.width() - ACTION_GAP * (n - 1.0)) / n;
+    let is_button = |s: &Slot| matches!(s, Slot::Button(..) | Slot::Danger(_));
+    let buttons = c.slots.iter().filter(|s| is_button(s)).count();
+    let others = c.slots.len() - buttons;
+    let button_w = each.min(ACTION_MAX);
+    // Lines and bars take what the buttons leave; buttons alone sit together at the right.
+    let other_w = if others > 0 { (action_r.width() - ACTION_GAP * (n - 1.0) - button_w * buttons as f32) / others as f32 } else { 0.0 };
+    let used = button_w * buttons as f32 + other_w * others as f32 + ACTION_GAP * (n - 1.0);
+    let mut left = action_r.right() - used;
     for (k, slot) in c.slots.iter().enumerate() {
-        let r = Rect::from_min_size(egui::pos2(action_r.left() + k as f32 * (each + ACTION_GAP), action_r.top()), Vec2::new(each, ACTION_H));
+        let w = if is_button(slot) { button_w } else { other_w };
+        let r = Rect::from_min_size(egui::pos2(left, action_r.top()), Vec2::new(w, ACTION_H));
+        left += w + ACTION_GAP;
         // A danger button fills its place by stretching in a justified row.
         let layout = match slot {
             Slot::Danger(_) => Layout::left_to_right(Align::Center).with_main_justify(true).with_cross_justify(true),
@@ -1943,6 +1955,26 @@ mod tests {
                     for (b, rb) in out.parts.iter().enumerate().skip(a + 1) {
                         assert!(!ra.shrink(0.5).intersects(rb.shrink(0.5)), "at {width} px card {n}'s parts {a} ({ra:?}) and {b} ({rb:?}) overlap");
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_cards_buttons_keep_their_size_at_its_right() {
+        for width in [1000.0, 1920.0, 2560.0] {
+            let outs = drawn(width);
+            for (n, out) in outs.iter().enumerate() {
+                let row_top = out.card.bottom() - CARD_PAD - ACTION_H - 0.5;
+                let row: Vec<&Rect> = out.parts.iter().filter(|r| r.top() >= row_top).collect();
+                for r in &row {
+                    if (r.height() - ACTION_H).abs() < 0.5 {
+                        assert!(r.width() <= ACTION_MAX + 0.5, "at {width} px card {n}'s button ({r:?}) is wider than {ACTION_MAX}");
+                    }
+                }
+                let has_button = row.iter().any(|r| (r.height() - ACTION_H).abs() < 0.5);
+                if let Some(last) = row.iter().map(|r| r.right()).reduce(f32::max).filter(|_| has_button) {
+                    assert!((out.card.right() - CARD_PAD - last).abs() < 1.0, "at {width} px card {n}'s actions end at {last}, not at its right");
                 }
             }
         }
