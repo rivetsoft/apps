@@ -1,0 +1,1 @@
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
