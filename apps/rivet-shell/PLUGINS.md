@@ -197,7 +197,7 @@ The shell installs the newest release in the list that runs on your version of t
 release turns out to be harmful, Rivetsoft revokes it: the shell turns it off and keeps it off,
 Settings, Plugins says why on its row, and `rivet-shell plugin list` says revoked. You can still
 remove it, or update to a release that isn't revoked. The shell checks for revoked plugins
-shortly after it starts and every 6 hours, while you have a plugin installed from outside the
+shortly after it starts and every six hours, while you have a plugin that didn't come with the
 shell.
 
 ## Sharing a plugin
