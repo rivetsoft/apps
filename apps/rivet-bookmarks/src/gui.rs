@@ -797,6 +797,7 @@ impl BookmarksApp {
         let synced = self.s.sync && !g.id.is_empty();
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ctx);
+        let mut mark = None;
         let resp = ui
             .horizontal(|ui| {
                 if retro {
@@ -807,7 +808,7 @@ impl BookmarksApp {
                 }
                 ui.label(egui::RichText::new(count.to_string()).font(ui_font(12.0)).color(mix(v.weak_text_color(), v.panel_fill, 0.3)));
                 if hidden {
-                    burrow_bubble_client::ui::ai::hidden_tag(ui);
+                    mark = Some(ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover()).0);
                 }
                 if ui.small_button("+").on_hover_text("Add a link to this group").clicked() {
                     self.new_link(gi);
@@ -815,6 +816,9 @@ impl BookmarksApp {
             })
             .response;
         let resp = ui.interact(resp.rect, ui.scope_id().with(("group", gi)), Sense::click_and_drag()).role(Role::Heading, self.book.groups[gi].name.as_str());
+        if let Some(r) = mark {
+            burrow_bubble_client::ui::ai::hidden_icon(ui, r, ui.scope_id().with(("ai-off", gi)));
+        }
         rivet_menu::context(&resp, |m| {
             if m.item("Add Link", "", true) {
                 self.new_link(gi);

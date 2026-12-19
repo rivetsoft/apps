@@ -5,7 +5,7 @@
 use crate::ai::Shared;
 use egui::{RichText, Sense, Vec2};
 
-/// The tag's words, and the tooltip on an item AI can't see.
+/// The tag's words, and the tooltip and name of the mark on an item AI can't see.
 pub const HIDDEN: &str = "Hidden from AI";
 
 /// The app's switch, its hint and the last error. Off and greyed out until the server's
@@ -42,6 +42,15 @@ pub fn error(ui: &mut egui::Ui, shared: &Shared) {
     if let Some(e) = shared.error() {
         ui.add(egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color)).wrap());
     }
+}
+
+/// The mark beside an item's name AI can't see: Rivet's crossed-out spark (`Icon::AiOff`) in
+/// `rect`, faint, saying "Hidden from AI" on hover and to a screen reader. Call it after
+/// anything under it that takes clicks (a row's own interact), or its tooltip never shows.
+pub fn hidden_icon(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id) -> egui::Response {
+    use rivet_look::a11y::{Access, Role};
+    rivet_look::icon::paint(ui.painter(), rect, rivet_look::icon::Icon::AiOff, ui.visuals().weak_text_color(), false);
+    ui.interact(rect, id, Sense::hover()).role(Role::Image, HIDDEN).tip(HIDDEN)
 }
 
 /// The small "Hidden from AI" tag beside an item's name: an ink tag in Retro, an outlined one
