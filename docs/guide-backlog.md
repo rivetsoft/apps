@@ -86,10 +86,12 @@ examples to copy.
 From `settings_app/plugins.rs`, the Get Plugins window ("Other people make third-party plugins. A
 plugin can do anything you can, so turn on only ones you trust.").
 
-The list is `shell/registry.json` in rivetsoft/plugins. A plugin is accepted into it once; its
-author then publishes updates themselves, in a release file the listing points to, which names the
-current version, its archive and the archive's checksum. The shell refuses a download that doesn't
-match that checksum, but nobody at Rivet reads an update before it reaches people, which is why
+The list is `shell/registry.json` in rivetsoft/plugins. Every release of a plugin is pinned in it
+(its version, archive, the archive's checksum and the oldest shell it runs on), and listings and
+every update are reviewed and approved by Rivetsoft before people get them; the shell installs the
+newest release it runs on and refuses a download that doesn't match its checksum. A release that
+turns out to be harmful is revoked in `shell/revoked.json`: the shell turns it off and keeps it off,
+and its row in Settings, Plugins says why. A plugin can still do anything you can, which is why
 third-party plugins carry the warning. Installing copies the plugin into
 `~/.local/share/rivet-shell/plugins/`; it runs only once it's turned on. Remove deletes that folder
 and keeps the plugin's settings. View Source opens the plugin's own page. A plugin that isn't in

@@ -83,6 +83,8 @@ pub enum Msg {
     LockKey { caps: bool, on: bool },
     /// The clipboard's text, read for a paste into the pop-up.
     Paste(String),
+    /// The list of revoked plugins was read again: turn off any of them that's on.
+    Revoked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,7 +498,9 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     shell.set_polkit();
     shell.set_ai();
     shell.apply_comp();
+    shell.turn_off_revoked();
     shell.plugins.sync(&shell.s.plugins.clone(), &shell.s.plugin_set.clone());
+    shell.watch_revoked();
     shell.event("start", &[]);
     WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| e.to_string())?;
     handle.insert_source(ipc, |ev, _, shell: &mut Shell| {
@@ -883,6 +887,38 @@ impl Shell {
         self.reload_settings(false);
     }
 
+    /// Turn off every plugin that's on and whose release was taken back (from the revocations
+    /// last read, so it holds while offline).
+    fn turn_off_revoked(&mut self) {
+        if self.s.plugins.is_empty() {
+            return;
+        }
+        let found = crate::plugins::found();
+        if !found.iter().any(crate::plugin_store::removable) {
+            return;
+        }
+        let revoked = crate::plugin_store::revoked();
+        let off: Vec<String> = found.iter().filter(|m| self.s.plugins.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_some()).map(|m| m.id.clone()).collect();
+        if !off.is_empty() {
+            self.change_settings(|s| off.iter().for_each(|id| s.turn_off_plugin(id)));
+        }
+    }
+
+    /// Read the revoked plugins again shortly after the start and then every 6 hours, on a
+    /// thread, while any plugin the person installed is here.
+    fn watch_revoked(&self) {
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(60));
+            loop {
+                if crate::plugin_store::any_installed() && crate::plugin_store::check_revoked().is_some() && tx.send(Msg::Revoked).is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            }
+        });
+    }
+
     /// The app list, read again on a thread.
     fn reload_apps(&self) {
         let tx = self.tx.clone();
@@ -1132,6 +1168,7 @@ impl Shell {
                     self.show_osd(if caps { OsdKind::CapsLock } else { OsdKind::NumLock }, on as u32, false);
                 }
             }
+            Msg::Revoked => self.turn_off_revoked(),
             Msg::Apps(apps) => {
                 self.editor = rivet_xdg::edit::find(&apps, &self.s.picture_editor);
                 let key = |l: &[rivet_xdg::launch::DesktopApp]| l.iter().map(|a| format!("{}\t{}\t{}", a.id, a.name, a.icon)).collect::<Vec<_>>();
