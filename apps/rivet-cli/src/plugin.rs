@@ -57,12 +57,11 @@ fn pack_command(args: &[String]) -> Result<ExitCode> {
     println!("Wrote {} ({} KB)", p.archive.display(), p.bytes.div_ceil(1024));
     println!("sha256 {}", p.sha256);
     println!();
-    println!("Put this at the top of \"releases\" in the {} listing (shell/registry.json in rivetsoft/plugins):", p.id);
-    println!("{entry}");
     if download.is_none() {
-        println!();
         println!("Upload the archive, then put its https address in \"download\".");
     }
+    println!("Put this at the top of \"releases\" in the {} listing (shell/registry.json in rivetsoft/plugins):", p.id);
+    println!("{entry}");
     Ok(ExitCode::SUCCESS)
 }
 
