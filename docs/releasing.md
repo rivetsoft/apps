@@ -21,7 +21,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | AppImage | `Rivet_Files-0.10.0-x86_64.AppImage` | `Rivet_Notes-0.4.1-x86_64.AppImage` |
 | Checksums | a `.sha256` beside each file | the same |
 | Source | GitHub's "Source code" archives at the tag | the same |
-| Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, X and YouTube (`release_follow` in `apps.sh`) | the same |
+| Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, Bluesky, X and YouTube (`release_follow` in `apps.sh`) | the same |
 
 Notes, Edit, Terminal, Reader, Greeter, Rivet Manager, rivetctl and Files are full releases. The rest are pre-releases, which Rivet
 Manager badges "Alpha" and the website calls alpha: `STABLE` in

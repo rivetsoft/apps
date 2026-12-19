@@ -148,7 +148,7 @@ online.
 - [Development](docs/development.md): building, checking and the layout of this repository
 - [Making a new app](docs/new-app.md): the generator, the conformance check and the step-by-step, so a new app matches the rest
 
-Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
+Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
 
 ## License
 
