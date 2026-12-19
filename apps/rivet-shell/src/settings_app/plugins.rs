@@ -289,7 +289,11 @@ impl SettingsApp {
                                 s.plugins.sort();
                             }
                         }
+                        // The buttons on the right keep the width they took last frame, so the text wraps before them.
+                        let buttons_id = egui::Id::unique(("shell-plugin-buttons", &m.id));
+                        let buttons_w: f32 = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(0.0);
                         ui.vertical(|ui| {
+                            ui.set_max_width((ui.available_width() - if buttons_w > 0.0 { buttons_w + 12.0 } else { 0.0 }).max(160.0));
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(&m.name).strong());
@@ -315,31 +319,40 @@ impl SettingsApp {
                                 ui.label(egui::RichText::new(format!("Revoked: {why}")).color(danger).size(12.0));
                             }
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            // One the person installed: it can be removed, and updated when the list has a newer one.
-                            if plugin_store::removable(m) {
-                                if busy.as_deref() == Some(m.id.as_str()) {
-                                    super::controls::button_if(ui, false, super::controls::Icon::Reset, "Working…");
+                        let buttons = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let mut draw = |ui: &mut egui::Ui| {
+                                // One the person installed: it can be removed, and updated when the list has a newer one.
+                                if plugin_store::removable(m) {
+                                    if busy.as_deref() == Some(m.id.as_str()) {
+                                        super::controls::button_if(ui, false, super::controls::Icon::Reset, "Working…");
+                                        return;
+                                    }
+                                    if super::controls::danger_if(ui, busy.is_none(), "Remove…").clicked() {
+                                        ask_remove = Some(m.id.clone());
+                                    }
+                                    if let Some(l) = plugin_store::update(m, &listed)
+                                        && super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &format!("Update to {}", l.version)).clicked()
+                                    {
+                                        install = Some(l.clone());
+                                    }
+                                }
+                                if !on {
                                     return;
                                 }
-                                if super::controls::danger_if(ui, busy.is_none(), "Remove…").clicked() {
-                                    ask_remove = Some(m.id.clone());
+                                if s.panels.iter().any(|p| p.has(&item)) {
+                                    ui.label(egui::RichText::new("On a panel").color(v.weak_text_color()).size(12.0));
+                                } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, "Add to Panel").on_hover_text("Puts its item on the first panel. Move it on the Panels page.").clicked() {
+                                    s.panels[0].zones[2].insert(0, item.clone());
                                 }
-                                if let Some(l) = plugin_store::update(m, &listed)
-                                    && super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &format!("Update to {}", l.version)).clicked()
-                                {
-                                    install = Some(l.clone());
-                                }
-                            }
-                            if !on {
-                                return;
-                            }
-                            if s.panels.iter().any(|p| p.has(&item)) {
-                                ui.label(egui::RichText::new("On a panel").color(v.weak_text_color()).size(12.0));
-                            } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, "Add to Panel").on_hover_text("Puts its item on the first panel. Move it on the Panels page.").clicked() {
-                                s.panels[0].zones[2].insert(0, item.clone());
-                            }
+                            };
+                            draw(ui);
+                            ui.min_rect().width()
                         });
+                        let used = if buttons.inner.is_finite() { buttons.inner.max(0.0) } else { 0.0 };
+                        if (used - buttons_w).abs() > 0.5 {
+                            ui.data_mut(|d| d.insert_temp(buttons_id, used));
+                            ui.ctx().request_repaint();
+                        }
                     });
                     if self.store.removing.as_deref() == Some(m.id.as_str()) {
                         let title = format!("Remove {}?", m.name);
