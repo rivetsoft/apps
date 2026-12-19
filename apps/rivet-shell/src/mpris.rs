@@ -612,7 +612,7 @@ fn command(conn: &Connection, p: &Player, cmd: &Cmd) {
     }
 }
 
-fn text(v: &Value) -> Option<String> {
+pub(crate) fn text(v: &Value) -> Option<String> {
     match v {
         Value::Str(s) => Some(s.to_string()),
         Value::ObjectPath(p) => Some(p.to_string()),
@@ -629,7 +629,7 @@ fn texts(v: &Value) -> Vec<String> {
     }
 }
 
-fn flag(v: &Value) -> Option<bool> {
+pub(crate) fn flag(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
         Value::Value(b) => flag(b),
@@ -638,7 +638,7 @@ fn flag(v: &Value) -> Option<bool> {
 }
 
 /// A number of any width (players send lengths as signed or unsigned, 32 or 64 bits).
-fn num(v: &Value) -> Option<f64> {
+pub(crate) fn num(v: &Value) -> Option<f64> {
     Some(match v {
         Value::I64(n) => *n as f64,
         Value::U64(n) => *n as f64,

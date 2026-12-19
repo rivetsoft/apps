@@ -1218,6 +1218,7 @@ impl Shell {
                     ("softcore", _) if self.comp == Compositor::Softcore => self.open_popup(Popup::at(PopupKind::Softcore { drag: None }, right, "")),
                     ("weather", _) => self.open_popup(Popup::at(PopupKind::Weather, right, "")),
                     ("sound" | "audio", _) => self.open_popup(Popup::at(PopupKind::Sound { drag: None }, right, "")),
+                    ("battery", _) if self.prev_status.battery.is_some() => self.open_popup(Popup::at(PopupKind::Battery, right, "")),
                     ("volume", "up" | "down") => self.act(Act::Volume(arg == "up")),
                     ("volume", "mute") => self.act(Act::Mute),
                     ("mic", "mute") => self.act(Act::MicMute),
@@ -1484,7 +1485,7 @@ impl Shell {
             let md = st.media.clone().unwrap_or_default();
             self.event("media", &[("title", &md.title), ("artist", &md.artist), ("player", &md.player), ("playing", if md.playing { "true" } else { "false" })]);
         }
-        let panel_changed = st.workspaces != prev.workspaces || st.volume != prev.volume || st.net != prev.net || st.battery != prev.battery || st.window != prev.window || st.media != prev.media || st.brightness != prev.brightness;
+        let panel_changed = st.workspaces != prev.workspaces || st.volume != prev.volume || st.net != prev.net || st.battery != prev.battery || st.power != prev.power || st.window != prev.window || st.media != prev.media || st.brightness != prev.brightness;
         // The app menu item shows the focused app only on the screen with its window.
         let panel_changed = panel_changed || st.focus_app != prev.focus_app || st.focus_pid != prev.focus_pid || st.focus_ws != prev.focus_ws;
         // The Now Playing item's progress line, each time it moves a step.
@@ -1493,8 +1494,8 @@ impl Shell {
         let dock_changed = st.running != prev.running;
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));
-        let control_open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth));
-        let control_changed = st.volume != prev.volume || st.mic != prev.mic || st.brightness != prev.brightness || st.media != prev.media || st.net != prev.net || st.wifi_on != prev.wifi_on || st.bluetooth != prev.bluetooth || st.vpns != prev.vpns || st.profile != prev.profile;
+        let control_open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth | PopupKind::Battery));
+        let control_changed = st.power != prev.power || st.volume != prev.volume || st.mic != prev.mic || st.brightness != prev.brightness || st.media != prev.media || st.net != prev.net || st.wifi_on != prev.wifi_on || st.bluetooth != prev.bluetooth || st.vpns != prev.vpns || st.profile != prev.profile || st.profiles != prev.profiles;
         // What the widgets show: the system's readings, and what's playing.
         let media_changed = st.media != prev.media || st.media_pos != prev.media_pos;
         let board_changed = |board: Board| self.s.widgets.iter().any(|w| w.board == board && ((w.kind == WidgetKind::System && bg_changed) || (w.kind == WidgetKind::Media && media_changed)));
@@ -2385,9 +2386,13 @@ impl Shell {
                 self.live.refresh(true);
             }
             Act::NextProfile => {
-                if let Some(p) = self.prev_status.profile.clone() {
-                    sys::next_profile(&p);
+                if let Some(next) = self.prev_status.profile.as_deref().and_then(|p| crate::upower::next(p, &self.prev_status.profiles)) {
+                    crate::upower::set_profile(&next);
                 }
+                self.live.refresh(true);
+            }
+            Act::Profile(mode) => {
+                crate::upower::set_profile(&mode);
                 self.live.refresh(true);
             }
             Act::NightLight(on) => self.night.set(on, self.s.night_kelvin),

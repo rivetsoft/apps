@@ -219,10 +219,14 @@ pub struct Status {
     pub bluetooth: Option<bool>,
     /// The VPNs there are, and which are on.
     pub vpns: Vec<crate::vpn::Vpn>,
-    /// power-profiles-daemon's profile (power-saver, balanced, performance).
+    /// The power mode in use (power-saver, balanced, performance), when a daemon offers them.
     pub profile: Option<String>,
-    /// Battery percent and charging.
+    /// The power modes offered, least power first.
+    pub profiles: Vec<String>,
+    /// Battery percent and charging (or full).
     pub battery: Option<(u32, bool)>,
+    /// The battery in full, when UPower tells: its state, time left, health, devices' batteries.
+    pub power: Option<crate::upower::Battery>,
     /// Processor use, 0–100.
     pub cpu: f32,
     /// Memory used and total, in bytes.
@@ -435,6 +439,10 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
         .name("rivet-shell status".into())
         .spawn(move || {
             let mut cpu = CpuMeter::default();
+            // The system bus, for UPower and the power modes; what only the slow reading asks
+            // (the battery's health, devices' batteries).
+            let bus = crate::upower::system();
+            let mut power_details: (Option<u32>, Vec<crate::upower::Gadget>) = (None, Vec::new());
             let long_ago = Instant::now() - Duration::from_secs(60);
             let (mut slow_at, mut tick_at, mut comp_at, mut audio_at, mut media_at) = (long_ago, long_ago, long_ago, long_ago, long_ago);
             // Where the track was when the player was last asked, to count on from.
@@ -490,7 +498,12 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                     tick_at = Instant::now();
                     next.cpu = cpu.read();
                     next.mem = memory();
-                    next.battery = battery();
+                    (next.power, next.battery) = match bus.as_ref().map(crate::upower::battery) {
+                        Some(Ok(Some(b))) => (Some(crate::upower::Battery { health: power_details.0, devices: power_details.1.clone(), ..b }), Some((b.pct, b.charging()))),
+                        Some(Ok(None)) => (None, None),
+                        // No UPower to ask: the kernel's files.
+                        _ => (None, battery()),
+                    };
                 }
                 let publish = |next: Status, s: &mut Status| {
                     if next != *s {
@@ -511,7 +524,17 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                     next.wifi_on = wifi_radio();
                     next.bluetooth = bluetooth();
                     next.vpns = crate::vpn::read().list;
-                    next.profile = output("powerprofilesctl", &["get"]).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+                    let modes = bus.as_ref().and_then(crate::upower::profiles);
+                    (next.profile, next.profiles) = match modes {
+                        Some(p) => (Some(p.active), p.offered),
+                        None => (None, Vec::new()),
+                    };
+                    if let Some(c) = &bus {
+                        power_details = crate::upower::details(c);
+                        if let Some(b) = next.power.as_mut() {
+                            (b.health, b.devices) = power_details.clone();
+                        }
+                    }
                 }
                 publish(next, &mut s);
                 // Asked to look again (a slider moved, a toggle flipped, news from outside):
@@ -1103,16 +1126,6 @@ pub fn set_bluetooth(on: bool) {
     spawn("timeout", &["5", "bluetoothctl", "power", if on { "on" } else { "off" }]);
 }
 
-/// The next power profile: power-saver → balanced → performance (where offered) → power-saver.
-pub fn next_profile(now: &str) {
-    let offered = output("powerprofilesctl", &["list"]).unwrap_or_default();
-    let all: Vec<&str> = ["power-saver", "balanced", "performance"].into_iter().filter(|p| offered.contains(&format!("{p}:"))).collect();
-    if all.is_empty() {
-        return;
-    }
-    let i = all.iter().position(|p| *p == now).map(|i| (i + 1) % all.len()).unwrap_or(0);
-    spawn("powerprofilesctl", &["set", all[i]]);
-}
 
 /// Text to the clipboard (wl-copy).
 pub fn copy(text: &str) {

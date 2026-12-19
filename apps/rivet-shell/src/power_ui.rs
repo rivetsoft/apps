@@ -3,7 +3,7 @@
 //! happen at once; the rest ask for a second click, unless that's turned off.
 
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_lg, r_md};
 
@@ -137,40 +137,15 @@ fn who(m: &Model) -> String {
     if m.extra.user.is_empty() { "Power".to_string() } else { m.extra.user.clone() }
 }
 
-/// An action's symbol around `c`, `k` times the panel's size.
+/// An action's symbol around `c`, `k` times the panel's size, from Rivet's icons.
 pub fn icon(p: &egui::Painter, c: Pos2, k: f32, pw: Power, col: Color32) {
-    use std::f32::consts::PI;
-    let s = Stroke::new(1.1 + 0.55 * k, col);
-    let at = |x: f32, y: f32| c + Vec2::new(x, y) * k;
-    let arc = |cx: f32, cy: f32, r: f32, from: f32, to: f32| {
-        let pts: Vec<Pos2> = (0..=20).map(|i| from + (to - from) * i as f32 / 20.0).map(|a| at(cx + a.cos() * r, cy + a.sin() * r)).collect();
-        p.add(Shape::line(pts, s));
+    use rivet_look::icon::Icon;
+    let i = match pw {
+        Power::Lock => Icon::Lock,
+        Power::Suspend => Icon::Suspend,
+        Power::LogOut => Icon::LogOut,
+        Power::Restart => Icon::Restart,
+        Power::ShutDown => Icon::Power,
     };
-    match pw {
-        Power::Lock => {
-            p.rect_stroke(Rect::from_min_max(at(-5.5, -1.0), at(5.5, 7.0)), 2.0 * k, s, egui::StrokeKind::Middle);
-            arc(0.0, -3.0, 3.5, PI, 2.0 * PI);
-            p.line_segment([at(-3.5, -3.0), at(-3.5, -1.0)], s);
-            p.line_segment([at(3.5, -3.0), at(3.5, -1.0)], s);
-            p.circle_filled(at(0.0, 3.0), 1.3 * k, col);
-        }
-        Power::Suspend => {
-            arc(0.0, 0.0, 7.0, PI * 0.15, PI * 1.85);
-            arc(3.6, -2.4, 5.2, PI * 0.42, PI * 1.25);
-        }
-        Power::LogOut => {
-            p.add(Shape::line(vec![at(0.5, -7.0), at(-6.5, -7.0), at(-6.5, 7.0), at(0.5, 7.0)], s));
-            p.line_segment([at(-2.0, 0.0), at(7.5, 0.0)], s);
-            p.add(Shape::line(vec![at(4.0, -3.5), at(7.5, 0.0), at(4.0, 3.5)], s));
-        }
-        Power::Restart => {
-            arc(0.0, 0.0, 6.5, -PI * 0.25, PI * 1.45);
-            let tip = Vec2::new((-PI * 0.25).cos(), (-PI * 0.25).sin()) * 6.5;
-            p.add(Shape::convex_polygon(vec![at(tip.x - 4.0, tip.y - 2.4), at(tip.x + 1.8, tip.y - 4.0), at(tip.x + 0.8, tip.y + 2.4)], col, Stroke::NONE));
-        }
-        Power::ShutDown => {
-            arc(0.0, 1.0, 6.5, -PI / 2.0 + 0.7, 3.0 * PI / 2.0 - 0.7);
-            p.line_segment([at(0.0, -7.0), at(0.0, 0.5)], s);
-        }
-    }
+    rivet_look::icon::paint(p, Rect::from_center_size(c, Vec2::splat(crate::glyph::SIZE * k)), i, col, false);
 }

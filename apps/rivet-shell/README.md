@@ -12,7 +12,8 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
 - **Panel**: a launcher button, workspaces (Softcore, niri, Hyprland, Sway), the focused window's title,
   the clock (click for a calendar), what's playing (click for the player: cover, progress,
   controls and a visualizer), volume and brightness
-  (scroll to change), network, battery, notifications, quick settings and a power menu (lock,
+  (scroll to change), network, battery (click for its charge, time left and power mode),
+  notifications, quick settings and a power menu (lock,
   suspend, log out, restart, shut down; the last three ask first). Floating or edge to edge, at
   the top or the bottom.
 - **Panels**: as many as you like, each along the top or bottom of every screen or of one,

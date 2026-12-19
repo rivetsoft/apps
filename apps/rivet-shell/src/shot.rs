@@ -3,7 +3,7 @@
 //! with made-up status, so checks never show the person's wallpaper or machine.
 //!
 //! Hooks: RIVET_SHELL_POPUP=launcher|calendar|power|control|notifications|dock-menu|downloads|trash|auth (the password dialog), RIVET_SHELL_THEME=light|dark,
-//! RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
+//! RIVET_SHELL_POPUP=battery (RIVET_SHELL_BATTERY, RIVET_SHELL_PROFILES: see demo_power), RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
 //! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
 //! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style); RIVET_SHELL_POPUP=media with
@@ -40,6 +40,33 @@ pub struct ShotApp {
     behind: Option<(bool, egui::TextureHandle)>,
     behind_img: Option<egui::ColorImage>,
     glass: Vec<ui::Glass>,
+}
+
+/// RIVET_SHELL_BATTERY=none (a desktop) | charging | full | plugged | PERCENT (on battery): the
+/// battery, with a wireless mouse and headphones (76% on battery without it).
+fn demo_power() -> Option<crate::upower::Battery> {
+    use crate::upower::{Battery, Charge, Gadget, GadgetKind};
+    let (pct, charge) = match std::env::var("RIVET_SHELL_BATTERY").as_deref() {
+        Ok("none") => return None,
+        Ok("charging") => (64, Charge::Charging),
+        Ok("full") => (100, Charge::Full),
+        Ok("plugged") => (80, Charge::NotCharging),
+        Ok(n) => (n.parse().unwrap_or(76), Charge::Discharging),
+        Err(_) => (76, Charge::Discharging),
+    };
+    let devices = vec![Gadget { name: "Wireless Mouse".into(), kind: GadgetKind::Mouse, pct: 64, charging: false }, Gadget { name: "Headphones".into(), kind: GadgetKind::Headset, pct: 12, charging: false }];
+    Some(Battery { pct, charge, to_full: if charge == Charge::Charging { 65 * 60 } else { 0 }, to_empty: if charge == Charge::Discharging { pct as u64 * 330 } else { 0 }, health: Some(91), devices })
+}
+
+/// RIVET_SHELL_PROFILES=none (no power mode daemon) | power-saver | balanced | performance (the
+/// mode in use; balanced without it).
+fn demo_profiles() -> Option<crate::upower::Profiles> {
+    let active = match std::env::var("RIVET_SHELL_PROFILES") {
+        Ok(p) if p == "none" => return None,
+        Ok(p) => p,
+        Err(_) => "balanced".into(),
+    };
+    Some(crate::upower::Profiles { active, offered: crate::upower::MODES.iter().map(|s| s.to_string()).collect() })
 }
 
 fn demo_ai() -> crate::ai::Quotas {
@@ -141,8 +168,10 @@ pub fn demo_status() -> Status {
         wifi_on: Some(true),
         bluetooth: Some(false),
         vpns: crate::vpn::demo().list,
-        profile: Some("balanced".into()),
-        battery: Some((76, false)),
+        profile: demo_profiles().map(|p| p.active),
+        profiles: demo_profiles().map(|p| p.offered).unwrap_or_default(),
+        battery: demo_power().map(|b| (b.pct, b.charging())),
+        power: demo_power(),
         cpu: 23.0,
         mem: (6_700_000_000, 16_000_000_000),
     }
@@ -509,6 +538,7 @@ impl ShotApp {
             Ok("ai") => Some(Popup { kind: PopupKind::Ai, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("weather") => Some(Popup { kind: PopupKind::Weather, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            Ok("battery") => Some(Popup { kind: PopupKind::Battery, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
             Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),

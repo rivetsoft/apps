@@ -45,7 +45,7 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("brightness", "Brightness", "Scroll to change the brightness (laptops)"),
     ("network", "Network", "Wi-Fi or wired. Click to pick a network."),
     ("bluetooth", "Bluetooth", "Click to connect or pair devices"),
-    ("battery", "Battery", "Click for quick settings"),
+    ("battery", "Battery", "Click for the charge, time left and power mode"),
     ("ai", "AI Usage", "Claude, Codex and other plans' limits"),
     ("softcore", "Softcore", "This workspace's layout, title bars, gaps and display. Only on Softcore."),
     ("weather", "Weather", "The sky and the temperature. Click for the forecast."),

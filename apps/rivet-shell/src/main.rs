@@ -10,6 +10,7 @@ mod audio;
 mod auth_pop;
 mod auth;
 mod bar;
+mod battery_pop;
 mod board;
 mod browser;
 mod themed;
@@ -33,6 +34,7 @@ mod launcher;
 mod lock;
 mod media_pop;
 mod mpris;
+mod upower;
 mod notes;
 mod notes_pop;
 mod panels;
@@ -85,7 +87,7 @@ Usage:
                                     same words when it's installed, else shows it from here;
                                     sudo rivet-shell greeter --setup makes its shared folder
   rivet-shell msg COMMAND           Tell the running shell: launcher, control-center, calendar,
-                                    power, network, bluetooth, ai, weather, sound, media,
+                                    power, network, bluetooth, battery, ai, weather, sound, media,
                                     clipboard (each opens or closes it); clipboard N (copies
                                     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
                                     mic mute, brightness up|down|N, media play-pause|next|previous|raise,

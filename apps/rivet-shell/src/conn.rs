@@ -13,13 +13,13 @@ use crate::radio::{BtDevice, Job, WifiNet};
 use crate::sys::Net;
 use crate::ui::{Act, Kit, Model, PopupKind, find_app, one_line, ui_font};
 
-const HEAD: f32 = 46.0;
-const ROW: f32 = 42.0;
-const SECTION: f32 = 26.0;
+pub(crate) const HEAD: f32 = 46.0;
+pub(crate) const ROW: f32 = 42.0;
+pub(crate) const SECTION: f32 = 26.0;
 const ASK: f32 = 44.0;
 const NOTE: f32 = 40.0;
 const ERR: f32 = 34.0;
-const FOOT: f32 = 34.0;
+pub(crate) const FOOT: f32 = 34.0;
 /// Rows shown before the list scrolls.
 const MAX_ROWS: f32 = 7.0;
 
@@ -354,7 +354,7 @@ fn bt_row(ui: &mut egui::Ui, d: &BtDevice, busy: &Option<String>, accent: Color3
         (false, false, false) => "Click to pair",
     };
     let (r, resp) = row(ui, d.connected, &d.name, sub, working.then_some(accent), 100.0);
-    glyph::bluetooth(ui.painter(), Pos2::new(r.left() + 17.0, r.center().y), if d.connected { accent } else { v.text_color() }, d.connected);
+    glyph::bluetooth(ui.painter(), Pos2::new(r.left() + 17.0, r.center().y), if d.connected { accent } else { v.text_color() }, true);
     let mut button_clicked = false;
     if ui.rect_contains_pointer(r) && !working && d.paired {
         let (clicked, left) = text_button(ui, r, r.right() - 6.0, &format!("bt-a-{}", d.mac), if d.connected { "Disconnect" } else { "Forget" });
