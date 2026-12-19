@@ -147,5 +147,5 @@ pub fn icon(p: &egui::Painter, c: Pos2, k: f32, pw: Power, col: Color32) {
         Power::Restart => Icon::Restart,
         Power::ShutDown => Icon::Power,
     };
-    rivet_look::icon::paint(p, Rect::from_center_size(c, Vec2::splat(crate::glyph::SIZE * k)), i, col, false);
+    rivet_look::icon::paint_status(p, Rect::from_center_size(c, Vec2::splat(crate::glyph::SIZE * k)), i, col);
 }

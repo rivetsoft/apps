@@ -7,15 +7,22 @@ use rivet_look::icon::{self, Icon};
 
 /// How big the status symbols (the panel's, quick settings', the popups') are drawn.
 pub const SIZE: f32 = 18.0;
+/// The battery's square: it's wide and low, so a little bigger to read as tall as the others.
+pub const BATTERY: f32 = 22.0;
 
-/// One of Rivet's icons at the status symbols' size; `active` strengthens its second tone.
-fn family(p: &egui::Painter, c: Pos2, i: Icon, col: Color32, active: bool) {
-    icon::paint(p, Rect::from_center_size(c, Vec2::splat(SIZE)), i, col, active);
+/// One of Rivet's icons as a status symbol: the status size, all in `col`.
+fn family(p: &egui::Painter, c: Pos2, i: Icon, col: Color32, _active: bool) {
+    icon::paint_status(p, Rect::from_center_size(c, Vec2::splat(SIZE)), i, col);
 }
 
-/// One of the symbols every Rivet app shares, `size` points square around `c`.
+/// One of the symbols every Rivet app shares, `size` points square around `c`: as a status
+/// symbol, in one color, when Rivet's icons have it.
 fn shared(p: &egui::Painter, c: Pos2, size: f32, g: Glyph, col: Color32) {
-    glyphs::paint(p, Rect::from_center_size(c, Vec2::splat(size)), g, col);
+    let r = Rect::from_center_size(c, Vec2::splat(size));
+    match g.family() {
+        Some(i) => icon::paint_status(p, r, i, col),
+        None => glyphs::paint(p, r, g, col),
+    }
 }
 
 pub fn power(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -278,7 +285,7 @@ pub fn battery_icon(pct: u32, charging: bool) -> Icon {
 
 /// A battery at its charge, `size` points square around `c`.
 pub fn battery(p: &egui::Painter, c: Pos2, size: f32, pct: u32, charging: bool, col: Color32) {
-    icon::paint(p, Rect::from_center_size(c, Vec2::splat(size)), battery_icon(pct, charging), col, false);
+    icon::paint_status(p, Rect::from_center_size(c, Vec2::splat(size)), battery_icon(pct, charging), col);
 }
 
 pub fn wifi(p: &egui::Painter, c: Pos2, col: Color32) {
@@ -390,7 +397,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "ai" => spark(p, c, col),
         "softcore" => columns(p, c, col),
         "weather" => crate::weather_ui::icon(p, c, 18.0, crate::weather::Sky::PartlyCloudy, true, col, accent),
-        "battery" => battery(p, c, SIZE, 70, false, col),
+        "battery" => battery(p, c, BATTERY, 70, false, col),
         "notifications" => bell(p, c, col, false),
         "clipboard" => clipboard(p, c, col),
         "quick-settings" => quick(p, c, col, quick_icon),

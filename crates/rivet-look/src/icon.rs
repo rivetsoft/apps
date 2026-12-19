@@ -115,6 +115,15 @@ pub const MODERN: Treatment = Treatment { line: [1.0, 1.0, 2.0], cap: 0.5, round
 /// that parts merge) with the website's dot screen.
 pub const RETRO: Treatment = Treatment { line: [RETRO_SMALL.line, 2.0, 3.0], cap: 0.5, round: 4.0, tone: Tone::Dots { pitch: 3.5, fill: 0.6, from: 20.0, span: 4.0, small: 0.25 }, shadow: RETRO_SMALL.shadow, dense_shadow: RETRO_SMALL.dense_shadow, fine: RETRO_SMALL.fine };
 
+/// A status bar's symbols (a panel's battery, Wi-Fi, bell) in Modern and Glass on a dense screen
+/// (two pixels a point or more): one color, with no second tone, so every symbol on the bar is
+/// the bar's text color, and a line as heavy as the text beside it. Drawn with [`paint_status`].
+pub const STATUS: Treatment = Treatment { line: [1.5, 1.5, 2.5], tone: Tone::Flat { rest: 0.0, active: 0.0 }, ..MODERN };
+
+/// [`STATUS`] on a screen of fewer pixels: Modern's line, one whole pixel, which is as heavy as
+/// text there; a heavier one would fill the gaps between an icon's parts at a panel's size.
+pub const STATUS_LOW: Treatment = Treatment { line: [1.0, 1.0, 2.0], ..STATUS };
+
 /// The treatment for the look in use.
 pub fn treatment() -> &'static Treatment {
     if crate::theme::retro() { &RETRO } else { &MODERN }
@@ -547,8 +556,17 @@ struct Drawn {
     icon: Option<Icon>,
 }
 
-/// An icon, its size in pixels, the screen's scale (its bits) and whether it's Retro.
-type Key = (Icon, u32, u32, bool);
+/// The treatments the cache keeps apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Look {
+    Modern,
+    Retro,
+    Status,
+    StatusLow,
+}
+
+/// An icon, its size in pixels, the screen's scale (its bits) and the treatment.
+type Key = (Icon, u32, u32, Look);
 
 #[derive(Clone, Default)]
 struct Cache {
@@ -562,16 +580,23 @@ fn cache(ctx: &egui::Context) -> Cache {
 }
 
 fn drawn(ctx: &egui::Context, icon: Icon, px: u32) -> Drawn {
-    let retro = crate::theme::retro();
+    drawn_as(ctx, icon, px, if crate::theme::retro() { Look::Retro } else { Look::Modern })
+}
+
+fn drawn_as(ctx: &egui::Context, icon: Icon, px: u32, look: Look) -> Drawn {
     let c = cache(ctx);
     let scale = ctx.pixels_per_point();
-    let key = (icon, px, scale.to_bits(), retro);
+    let key = (icon, px, scale.to_bits(), look);
     if let Some(d) = c.drawn.lock().unwrap().get(&key) {
         return d.clone();
     }
-    let t = if retro { &RETRO } else { &MODERN };
+    let (t, style) = match look {
+        Look::Modern => (&MODERN, "modern"),
+        Look::Retro => (&RETRO, "retro"),
+        Look::Status => (&STATUS, "status"),
+        Look::StatusLow => (&STATUS_LOW, "status-low"),
+    };
     let m = masks(icon, px, scale, t);
-    let style = if retro { "retro" } else { "modern" };
     let load = |layer: &str, a: &[u8]| a.iter().any(|&v| v > 0).then(|| ctx.load_texture(format!("icon:{}:{px}:{scale}:{style}:{layer}", icon.name()), image(px, a), egui::TextureOptions::LINEAR));
     let both: Vec<u8> = m.line.iter().zip(&m.solid).map(|(a, b)| (*a).max(*b)).collect();
     let d = Drawn { line: load("line", &m.line), tone: load("tone", &m.tone), solid: load("solid", &m.solid), shadow: load("shadow", &m.shadow), both: load("both", &both), icon: Some(icon) };
@@ -602,6 +627,21 @@ pub fn paint(p: &egui::Painter, r: Rect, icon: Icon, color: Color32, active: boo
     let d = drawn(p.ctx(), icon, px);
     paint_under(p, &d, rect, color, active);
     for t in [&d.solid, &d.line].into_iter().flatten() {
+        p.image(t.id(), rect, UV, color);
+    }
+}
+
+/// Paint `icon` as a status bar's symbol (a panel's battery, Wi-Fi, bell) as big as fits in `r`,
+/// all in `color`: in Modern and Glass with [`STATUS`] or [`STATUS_LOW`], one color and as heavy
+/// as text; in Retro
+/// as [`paint`] draws it, its screen already in the line's color.
+pub fn paint_status(p: &egui::Painter, r: Rect, icon: Icon, color: Color32) {
+    if crate::theme::retro() {
+        return paint(p, r, icon, color, false);
+    }
+    let (rect, px) = on_pixels(p.ctx(), r);
+    let look = if p.ctx().pixels_per_point() >= 2.0 { Look::Status } else { Look::StatusLow };
+    if let Some(t) = drawn_as(p.ctx(), icon, px, look).both {
         p.image(t.id(), rect, UV, color);
     }
 }
@@ -809,6 +849,27 @@ mod tests {
     }
 
     #[test]
+    fn status_symbols_keep_their_parts_at_panel_sizes() {
+        // The shell's status symbols, at 18 points (the battery at 22) on screens of one and two
+        // pixels a point.
+        let status = [Icon::BatteryEmpty, Icon::BatteryLow, Icon::BatteryMedium, Icon::BatteryHigh, Icon::BatteryFull, Icon::BatteryCharging, Icon::Wifi, Icon::Wifi1, Icon::Wifi2, Icon::Wifi3, Icon::WifiOff, Icon::Wired, Icon::Bell, Icon::DoNotDisturb, Icon::Bluetooth, Icon::BluetoothOff, Icon::VolumeHigh, Icon::VolumeMedium, Icon::VolumeLow, Icon::VolumeMuted, Icon::Brightness, Icon::Microphone, Icon::MicrophoneMuted, Icon::Vpn, Icon::VpnOff, Icon::QuickSettings, Icon::Power, Icon::PowerSaver, Icon::Balanced, Icon::Performance];
+        for icon in status {
+            let want = shape(&ink(&masks(icon, 48, 1.0, &MODERN)), 48);
+            for (px, scale, t) in [(18, 1.0, &STATUS_LOW), (22, 1.0, &STATUS_LOW), (36, 2.0, &STATUS), (44, 2.0, &STATUS)] {
+                let got = shape(&ink(&masks(icon, px, scale, t)), px as usize);
+                assert!(got.0 >= want.0 && got.1 >= want.1, "{} at {px}: {got:?}, not {want:?}", icon.name());
+            }
+        }
+    }
+
+    #[test]
+    fn a_battery_fills_left_to_right() {
+        let fill = |i| covered(&masks(i, 24, 1.0, &MODERN).solid);
+        let steps = [Icon::BatteryEmpty, Icon::BatteryLow, Icon::BatteryMedium, Icon::BatteryHigh, Icon::BatteryFull].map(fill);
+        assert!(steps.windows(2).all(|w| w[0] < w[1]), "{steps:?}");
+    }
+
+    #[test]
     fn no_icon_merges_or_closes_up() {
         for t in [&MODERN, &RETRO] {
             let bad = merged(t);
@@ -890,3 +951,4 @@ mod tests {
         assert_eq!(Icon::for_key("edit-copy"), Some(Icon::Copy));
     }
 }
+

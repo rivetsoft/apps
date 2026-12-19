@@ -35,6 +35,7 @@ const ICON_GAP: f32 = 6.0;
 const ICON: f32 = 16.0;
 /// The status symbols (volume, brightness, battery), from Rivet's icons.
 const LEVEL_ICON: f32 = glyph::SIZE;
+const BATT_ICON: f32 = glyph::BATTERY;
 /// The launcher's icon, when it's a picture (the system's logo, or a custom one).
 const LAUNCHER_ICON: f32 = 20.0;
 /// The Rivet menu's icon, likewise.
@@ -200,7 +201,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
             if s.batt_hide_full && charging && pct >= 99 {
                 return None;
             }
-            (level_w(b, s.batt_show, LEVEL_ICON, &format!("{pct}%")), false)
+            (level_w(b, s.batt_show, BATT_ICON, &format!("{pct}%")), false)
         }
         _ => return None,
     })
@@ -250,7 +251,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
             if s.batt_hide_full && charging && pct >= 99 {
                 return None;
             }
-            (level_w(b, s.batt_show, LEVEL_ICON, &format!("{pct}%")), false)
+            (level_w(b, s.batt_show, BATT_ICON, &format!("{pct}%")), false)
         }
         _ => return None,
     })
@@ -1778,7 +1779,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let show = b.m.s.batt_show;
             // With no icon, the percent takes the accent while charging.
             let tcol = if show == Show::Text && charging { accent } else { col };
-            level(&p, r, b.vert, show, LEVEL_ICON, &format!("{pct}%"), tcol, |c| glyph::battery(&p, c, LEVEL_ICON, pct, charging, col));
+            level(&p, r, b.vert, show, BATT_ICON, &format!("{pct}%"), tcol, |c| glyph::battery(&p, c, BATT_ICON, pct, charging, col));
             let mut tip = match &st.power {
                 Some(pw) => format!("Battery {pct}%, {}", crate::battery_pop::state(pw.charge).to_lowercase()),
                 None if charging => format!("Battery {pct}%, charging"),
@@ -1786,7 +1787,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             };
             tip = tip.trim_end_matches(", ").to_string();
             if let Some(pr) = &st.profile {
-                tip.push_str(&format!(" · {}", pr.replace('-', " ")));
+                tip.push_str(&format!(" · {}", crate::battery_pop::mode_name(pr)));
             }
             if resp.on_hover_text(format!("{tip} · click for battery and power mode")).clicked() {
                 let a = b.popup(PopupKind::Battery, b.at(r));

@@ -136,7 +136,7 @@ pub fn gear(ui: &mut egui::Ui, c: Pos2, salt: (usize, usize), id: &str, s: &mut 
             }
             "battery" => {
                 section(ui, "Shows");
-                show_tiles(ui, &mut s.batt_show, accent, move |p, c, col| glyph::battery(p, c, glyph::SIZE, 72, false, col), "72%");
+                show_tiles(ui, &mut s.batt_show, accent, move |p, c, col| glyph::battery(p, c, glyph::BATTERY, 72, false, col), "72%");
                 section(ui, "Behavior");
                 toggle(ui, "Hide while charged", Some("Hidden when plugged in and full"), &mut s.batt_hide_full);
                 note(ui, "Turns red at 15% when not charging.");

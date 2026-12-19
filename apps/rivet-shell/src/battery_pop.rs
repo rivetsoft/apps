@@ -57,12 +57,16 @@ pub fn state(c: Charge) -> &'static str {
 fn time_left(b: &Battery) -> Option<String> {
     match b.charge {
         Charge::Charging if b.to_full > 0 => Some(format!("Full in {}", crate::upower::span(b.to_full))),
-        Charge::Discharging if b.to_empty > 0 => Some(format!("{} left", crate::upower::span(b.to_empty))),
+        Charge::Discharging if b.to_empty > 0 => {
+            let t = format!("{} left", crate::upower::span(b.to_empty));
+            Some(t[..1].to_uppercase() + &t[1..])
+        }
         _ => None,
     }
 }
 
-fn mode_name(mode: &str) -> &'static str {
+/// A power mode's name, as its tile shows it.
+pub fn mode_name(mode: &str) -> &'static str {
     match mode {
         "power-saver" => "Power Saver",
         "performance" => "Performance",
@@ -95,7 +99,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HERO), Sense::hover());
     let p = ui.painter().clone();
     let col = if low { danger } else { v.text_color() };
-    icon::paint(&p, Rect::from_center_size(Pos2::new(r.left() + 20.0, r.center().y), Vec2::splat(32.0)), glyph::battery_icon(b.pct, b.charging()), col, false);
+    glyph::battery(&p, Pos2::new(r.left() + 20.0, r.center().y), 36.0, b.pct, b.charging(), col);
     let pct = format!("{}%", b.pct);
     let g = p.layout_no_wrap(pct, ui_font(24.0), v.strong_text_color());
     let x = r.left() + 48.0;
@@ -157,8 +161,8 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             let sub = if d.charging { format!("{}%, charging", d.pct) } else { format!("{}%", d.pct) };
             let (r, _) = row(ui, false, &d.name, &sub, None, 30.0);
             let c = Pos2::new(r.left() + 17.0, r.center().y);
-            icon::paint(ui.painter(), Rect::from_center_size(c, Vec2::splat(glyph::SIZE)), gadget_icon(d.kind), v.text_color(), false);
-            glyph::battery(ui.painter(), Pos2::new(r.right() - 16.0, r.center().y), glyph::SIZE, d.pct, d.charging, if d.pct <= 15 && !d.charging { danger } else { v.weak_text_color() });
+            icon::paint_status(ui.painter(), Rect::from_center_size(c, Vec2::splat(glyph::SIZE)), gadget_icon(d.kind), v.text_color());
+            glyph::battery(ui.painter(), Pos2::new(r.right() - 16.0, r.center().y), glyph::BATTERY, d.pct, d.charging, if d.pct <= 15 && !d.charging { danger } else { v.weak_text_color() });
         }
         ui.add_space(GAP);
     }
