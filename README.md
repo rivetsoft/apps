@@ -86,7 +86,7 @@ Released, each with its own version and changelog:
 
 | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | What it is | Status | |
 | --- | --- | --- | --- | --- |
-| <img src="apps/rivet-shell/data/rivet-shell.svg" width="64" alt=""> | Rivet&nbsp;Shell | **Pick a wallpaper. The whole desktop changes outfits.** A panel, dock, launcher, widgets and wallpaper for Wayland desktops. | Alpha | [README](apps/rivet-shell/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/shell/) |
+| <img src="apps/rivet-shell/data/rivet-shell.svg" width="64" alt=""> | Rivet&nbsp;Shell | **Pick a wallpaper and your entire desktop adapts.** A panel, dock, launcher, widgets and wallpaper for Wayland desktops. | Alpha | [README](apps/rivet-shell/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/shell/) |
 | <img src="apps/softcore/data/softcore.svg" width="64" alt=""> | Softcore | **Open way too many windows. Keep scrolling.** A scrolling compositor: windows in columns on a strip you scroll through. | Alpha | [README](apps/softcore/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/softcore/) |
 | <img src="apps/rivet-greeter/data/rivet-greeter.svg" width="64" alt=""> | Rivet&nbsp;Greeter | **Look good before you log in.** A login screen in the wallpaper and colors you chose last. | Stable | [README](apps/rivet-greeter/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/greeter/) |
 | <img src="apps/rivet-files/data/rivet-files.svg" width="64" alt=""> | Rivet&nbsp;Files | **The file manager your friends will want.** | Stable | [README](apps/rivet-files/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/files/) |

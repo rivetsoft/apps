@@ -63,7 +63,7 @@ screenshots = "shell-screenshots"
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
-headline = "Pick a wallpaper. The whole desktop changes outfits."
+headline = "Pick a wallpaper and your entire desktop adapts."
 line = "A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway."
 short = "A panel, dock, launcher, widgets and wallpaper for Wayland desktops"
 promo = "Grab yourself a wallpaper"

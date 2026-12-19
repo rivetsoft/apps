@@ -1,7 +1,7 @@
 # <img src="data/rivet-shell.svg" width="40" alt=""> Rivet Shell
 
 <!-- copy:lead -->
-**Pick a wallpaper. The whole desktop changes outfits.** A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.
+**Pick a wallpaper and your entire desktop adapts.** A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.
 <!-- /copy:lead -->
 
 It needs a compositor with layer-shell, such as niri, Hyprland, Sway or Softcore. **Alpha**: its releases are pre-releases. Install it with

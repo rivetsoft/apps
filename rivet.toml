@@ -70,7 +70,7 @@ except = ["softcore", "greeter"]
 [copy]
 # What the site vendors (scripts/copy-sync.mjs in rivetsoft/rivetsoft.github.io).
 export = "copy.json"
-# A headline fits one line of a card: the longest pick (Shell's and Vice's) is 52.
+# A headline fits one line of a card: the longest pick (Vice's) is 52.
 headline-max = 56
 # AUR shows pkgdesc in one line of a list; Arch asks for under 80.
 short-max = 80

@@ -126,7 +126,7 @@
     },
     "shell": {
       "name": "Rivet Shell",
-      "headline": "Pick a wallpaper. The whole desktop changes outfits.",
+      "headline": "Pick a wallpaper and your entire desktop adapts.",
       "line": "A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.",
       "short": "A panel, dock, launcher, widgets and wallpaper for Wayland desktops",
       "promo": "Grab yourself a wallpaper"
