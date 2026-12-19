@@ -453,7 +453,6 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
         ui.label(egui::RichText::new(format!("Version {version}")).color(weak));
         ui.add_space(14.0);
         ui.label(line);
-        ui.label(egui::RichText::new("No GTK or Qt.").color(weak));
         ui.add_space(14.0);
         ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
     });
