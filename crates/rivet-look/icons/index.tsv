@@ -356,6 +356,7 @@ memory-ai	ai	Memory	s:memory	fine
 routines	ai	Routines	s:routines	dense,fine
 task-board	ai	Task Board
 spark	ai	Spark		fine
+ai-off	ai	Hidden from AI		fine
 tool	ai	Tool	applications-utilities
 integration	ai	Integration
 rivet-computer	ai	Rivet's Computer		fine
