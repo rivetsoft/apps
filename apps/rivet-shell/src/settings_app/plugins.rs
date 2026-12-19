@@ -9,15 +9,20 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use super::{SettingsApp, hint, section};
 use crate::config::Settings;
-use crate::plugin_store::{self, Listing};
+use crate::plugin_store::{self, Listing, Revocation};
 use crate::plugins::{EVENTS, SettingKind, forget_found, found_cached, user_dir};
+
+/// The list (or why it didn't come), and the releases taken back as last read.
+type Fetched = (Result<Vec<Listing>, String>, Vec<Revocation>);
 
 /// The list of plugins other people have shared, and the one install or removal under way.
 #[derive(Default)]
 pub(super) struct Store {
     /// The list, once it has come (or why it didn't).
     list: Option<Result<Vec<Listing>, String>>,
-    coming: Option<Receiver<Result<Vec<Listing>, String>>>,
+    /// The releases taken back, as last read (with the list).
+    revoked: Vec<Revocation>,
+    coming: Option<Receiver<Fetched>>,
     /// The plugin being installed, updated or removed, and how it went (what to say).
     job: Option<(String, Receiver<Result<String, String>>)>,
     /// How the last one went, and whether that's an error.
@@ -60,14 +65,7 @@ impl Store {
 
 /// Turn a plugin off: out of the list of those on, and its item off every panel.
 fn turn_off(s: &mut Settings, id: &str) {
-    let item = format!("plugin:{id}");
-    s.plugins.retain(|p| p != id);
-    for p in &mut s.panels {
-        for z in &mut p.zones {
-            z.retain(|i| i != &item);
-        }
-        p.tidy_groups();
-    }
+    s.turn_off_plugin(id);
 }
 
 impl SettingsApp {
@@ -78,15 +76,19 @@ impl SettingsApp {
             if self.shot.is_some() {
                 // Checks: sample listings, or the file in RIVET_SHELL_REGISTRY.
                 st.list = Some(if std::env::var_os("RIVET_SHELL_REGISTRY").is_some() { plugin_store::fetch() } else { Ok(plugin_store::sample()) });
+                st.revoked = plugin_store::revoked();
             } else {
                 let (tx, rx) = channel();
-                std::thread::spawn(move || tx.send(plugin_store::fetch()));
+                std::thread::spawn(move || {
+                    let list = plugin_store::fetch();
+                    tx.send((list, plugin_store::revoked()))
+                });
                 st.coming = Some(rx);
             }
         }
         let wait = || ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
         match st.coming.as_ref().map(|rx| rx.try_recv()) {
-            Some(Ok(list)) => (st.list, st.coming) = (Some(list), None),
+            Some(Ok((list, revoked))) => (st.list, st.revoked, st.coming) = (Some(list), revoked, None),
             Some(Err(TryRecvError::Empty)) => wait(),
             Some(Err(_)) => (st.list, st.coming) = (Some(Err("Couldn't get the plugin list.".into())), None),
             None => {}
@@ -191,6 +193,8 @@ impl SettingsApp {
                                 if super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &format!("Update to {}", l.version)).clicked() {
                                     install = Some((*l).clone());
                                 }
+                            } else if plugin_store::revoked_why(m, &st.revoked).is_some() {
+                                state(ui, "Revoked");
                             } else if s.plugins.contains(&m.id) {
                                 state(ui, "On");
                             } else if super::controls::button(ui, super::controls::Icon::Check, "Turn On").clicked() {
@@ -270,12 +274,14 @@ impl SettingsApp {
                 hint(ui, "No plugins yet. Put one in your plugins folder and it shows here.");
             }
             for m in &found {
-                let mut on = s.plugins.contains(&m.id);
+                // A release taken back stays off; only Remove (or an update) is left.
+                let why = plugin_store::revoked_why(m, &self.store.revoked);
+                let mut on = s.plugins.contains(&m.id) && why.is_none();
                 let item = format!("plugin:{}", m.id);
                 egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if super::controls::switch(ui, &mut on, "").accessible_name(m.id.as_str()).changed() {
+                        if rivet_look::widgets::switch(ui, &mut on, why.is_none(), &m.id).changed() {
                             // Off: its item comes off the panels too.
                             turn_off(s, &m.id);
                             if on {
@@ -305,6 +311,9 @@ impl SettingsApp {
                                 by.push(format!("version {}", m.version));
                             }
                             hint(ui, &by.join(" · "));
+                            if let Some(why) = why {
+                                ui.label(egui::RichText::new(format!("Revoked: {why}")).color(danger).size(12.0));
+                            }
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             // One the person installed: it can be removed, and updated when the list has a newer one.

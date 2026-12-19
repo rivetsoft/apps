@@ -193,30 +193,24 @@ rivet-shell plugin remove weather
 
 Removing a plugin deletes its folder and keeps your settings for it.
 
+The shell installs the newest release in the list that runs on your version of the shell. If a
+release turns out to be harmful, Rivetsoft revokes it: the shell turns it off and keeps it off,
+Settings, Plugins says why on its row, and `rivet-shell plugin list` says revoked. You can still
+remove it, or update to a release that isn't revoked. The shell checks for revoked plugins
+shortly after it starts and every 6 hours, while you have a plugin installed from outside the
+shell.
+
 ## Sharing a plugin
 
 The list is [`shell/registry.json`](https://github.com/rivetsoft/plugins/blob/main/shell/registry.json)
 in [rivetsoft/plugins](https://github.com/rivetsoft/plugins), where plugins for the Rivet apps are
-submitted. A plugin is added to it once, by a pull request; after that you publish updates
-yourself.
+submitted. Every release is pinned in the list, and listings and every update are reviewed and
+approved by Rivetsoft before people get them. A plugin needs its source public under an
+open-source license.
 
-**1. A release file.** Keep a small JSON file at an `https` address that doesn't change, such as
-`release.json` on your repository's main branch. It names the current version:
-
-```json
-{
-  "version": "1.0",
-  "download": "https://github.com/you/rivet-weather/releases/download/v1.0/weather-1.0.tar.gz",
-  "sha256": "the archive's SHA-256, as sha256sum prints it"
-}
-```
-
-- `download` is an `https` address of a `.tar.gz` holding the plugin's folder (or its files at
-  the top), with `plugin.conf` in it. Links inside it may only point inside the plugin's own
-  folder.
-- `version` is the same text as `version=` in the plugin's `plugin.conf`. The shell offers an
-  update when the two differ.
-- The shell refuses a download that doesn't match `sha256`.
+**1. An archive.** A `.tar.gz` at an `https` address that doesn't change, such as a file on your
+repository's release, holding the plugin's folder (or its files at the top) with `plugin.conf`
+in it. At most 32 MB. Links inside it may only point inside the plugin's own folder.
 
 **2. A listing.** Open a pull request on rivetsoft/plugins that adds the plugin to
 `shell/registry.json`:
@@ -228,25 +222,49 @@ yourself.
   "description": "Today's forecast on the panel, and the week in its menu.",
   "author": "Your Name",
   "homepage": "https://github.com/you/rivet-weather",
-  "release": "https://raw.githubusercontent.com/you/rivet-weather/main/release.json"
+  "license": "MIT",
+  "releases": [
+    {
+      "version": "1.0",
+      "download": "https://github.com/you/rivet-weather/releases/download/v1.0/weather-1.0.tar.gz",
+      "sha256": "the archive's SHA-256, as sha256sum prints it"
+    }
+  ]
 }
 ```
 
 - `id` is the folder the plugin is installed as: small letters, digits, `-` and `_`. It can't be
   the id of a plugin that comes with the shell.
-- `homepage` is where the source can be read.
-- The pull request's check reads your listing, release file and download with the shell's rules.
+- `homepage` is where the source can be read, and `license` its SPDX license (`MIT`,
+  `GPL-3.0-or-later`, `MIT OR Apache-2.0`).
+- `releases` is newest first. A release's `version` is the same text as `version=` in its
+  `plugin.conf`, and the shell refuses a download that doesn't match its `sha256`.
+- `min_version` (optional) is the oldest Rivet Shell a release runs on, such as `"0.7.0"`. A
+  shell older than that installs the newest release it can run instead.
+- The pull request's check reads your listing and downloads with the shell's rules.
   [Its README](https://github.com/rivetsoft/plugins/blob/main/shell/README.md) has the details,
   and [CONTRIBUTING](https://github.com/rivetsoft/plugins/blob/main/CONTRIBUTING.md) what a review
   looks for.
 
-**Updating.** Publish the new archive and change your release file. People who have the plugin
-see Update in Settings; the list doesn't change. That also means nobody at Rivet
-reads an update before it reaches people, which is why third-party plugins carry a warning and
-stay off until they're turned on.
+**Updating.** Publish the new archive, then open a pull request that adds its release at the top
+of your listing's `releases`. Once it's merged, people who have the plugin see Update in
+Settings. Keep the older releases in the list: shells that can't run the new one still use them.
+
+**Revoked releases.** `shell/revoked.json`, beside the list, names releases that were taken back
+and why:
+
+```json
+{
+  "revoked": [
+    { "id": "weather", "versions": ["1.0"], "reason": "It sent your location to an address it didn't name." }
+  ]
+}
+```
+
+Leaving out `versions` revokes every version.
 
 To try a listing before proposing it, point the shell at a list of your own; a list read from a
-file may name files on your computer with `file://`:
+file may name files on your computer with `file://`, and a `revoked.json` beside it is read too:
 
 ```sh
 RIVET_SHELL_REGISTRY=./my-registry.json rivet-shell plugin install weather

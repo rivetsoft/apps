@@ -627,7 +627,9 @@ impl Plugins {
     /// or gone).
     pub fn sync(&mut self, enabled: &[String], values: &Values) {
         let found = if enabled.is_empty() { Vec::new() } else { found() };
-        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id)).collect();
+        // A release taken back never runs, whatever the settings say.
+        let revoked = if found.iter().any(crate::plugin_store::removable) { crate::plugin_store::revoked() } else { Vec::new() };
+        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_none()).collect();
         let mut changed = false;
         self.running.retain(|r| {
             let keep = want.iter().any(|m| **m == r.manifest && env_of(values, &m.id) == r.set);

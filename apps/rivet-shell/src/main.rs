@@ -208,9 +208,13 @@ fn plugin_command(args: &[String]) -> ExitCode {
     let on = config::Settings::load().plugins;
     match (args.first().map(String::as_str), args.get(1)) {
         (Some("list"), _) => {
+            let revoked = plugin_store::revoked();
             for m in plugins::found() {
                 let from = if m.official { "official" } else { "third-party" };
-                println!("{:<14} {:<20} {:<12} {}", m.id, m.name, from, if on.contains(&m.id) { "on" } else { "off" });
+                match plugin_store::revoked_why(&m, &revoked) {
+                    Some(why) => println!("{:<14} {:<20} {:<12} revoked: {why}", m.id, m.name, from),
+                    None => println!("{:<14} {:<20} {:<12} {}", m.id, m.name, from, if on.contains(&m.id) { "on" } else { "off" }),
+                }
             }
             ExitCode::SUCCESS
         }

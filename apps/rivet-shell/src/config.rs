@@ -1746,6 +1746,18 @@ impl Settings {
         self.wallpaper_on(&self.matugen_screen)
     }
 
+    /// Turn a plugin off: out of the list of those on, and its item off every panel.
+    pub fn turn_off_plugin(&mut self, id: &str) {
+        let item = format!("plugin:{id}");
+        self.plugins.retain(|p| p != id);
+        for p in &mut self.panels {
+            for z in &mut p.zones {
+                z.retain(|i| i != &item);
+            }
+            p.tidy_groups();
+        }
+    }
+
     /// A plugin's setting ("" when it was never set).
     pub fn plugin_value(&self, id: &str, key: &str) -> &str {
         self.plugin_set.iter().find(|(p, k, _)| p == id && k == key).map(|(_, _, v)| v.as_str()).unwrap_or("")
