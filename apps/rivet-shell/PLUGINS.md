@@ -181,7 +181,7 @@ In the environment (poll plugins, hooks) each comes as `RIVET_` and its name in 
 
 ## Installing one
 
-In Settings, Plugins, Get Plugins lists every plugin: the official ones (Disk Space, which comes
+In Settings, Plugins, Get Plugins lists every plugin you can install: the official ones (Disk Space, which comes
 with the shell, and Rivetsoft's in the list) and the ones other people have shared, with a switch
 between the two. An app's plugin is offered once its app is installed; one you already have says
 which app it needs (Needs Rivet Notes) until that app is back. Install puts a shared one in your
