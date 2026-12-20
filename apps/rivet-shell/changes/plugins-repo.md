@@ -1,1 +1,0 @@
-- **Get Plugins reads its list from [rivetsoft/plugins](https://github.com/rivetsoft/plugins)**, where plugins for the Rivet apps are now listed. To share a plugin, open a pull request there; its check reads your listing and downloads the way the shell does.

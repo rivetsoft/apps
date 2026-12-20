@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+- **Starts on Rivet's wallpaper.** With Rivet's wallpapers installed (the rivet-wallpapers package), a new desktop starts on Dusk instead of a plain background.
+- **Secondary text is easier to read.** In Settings and Rivet Shell's other windows, hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- **Get Plugins reads its list from [rivetsoft/plugins](https://github.com/rivetsoft/plugins)**, where plugins for the Rivet apps are now listed. To share a plugin, open a pull request there; its check reads your listing and downloads the way the shell does.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- **Click the battery for the whole story.** A popup shows the charge, whether it's charging, the time until full or empty, the battery's health, your mouse's and headphones' batteries, and the power mode (Power Saver, Balanced, Performance) to switch with one click. It reads UPower and power-profiles-daemon (or tuned-ppd), and a desktop with no battery shows no battery item.
+- **The panel, quick settings and power menu draw Rivet's own icons.** Wi-Fi, Ethernet, Bluetooth, the battery, notifications, Do Not Disturb, VPN, brightness, the microphone, quick settings and lock, suspend, restart and shut down now come from the same icon family as the apps, in Modern, Retro and Glass. The battery shows five levels and a bolt while it charges, and Wi-Fi in the network list shows its signal in three steps.
+- **Every shared plugin release is pinned in the plugin list.** Get Plugins installs the newest release reviewed for your version of the shell, and updates arrive once Rivetsoft approves them.
+- **A plugin release that turns out to be harmful can be revoked.** The shell turns it off and keeps it off, even offline, and Settings, Plugins says why on its row. You can still remove it, or update to a release that isn't revoked. `rivet-shell plugin list` says revoked too.
+- **Settings, Plugins: a plugin's description wraps before its buttons** instead of running under Remove or Update.
+- **The official plugins moved into the plugin list.** 1Password and the plugins for Bookmarks, Calendar, Color, Contacts, Edit, FTP, Mail, Notes and Recap are in Get Plugins now, marked Official. Disk Space still comes with the shell. If you had one turned on, it keeps working: the shell keeps the copy the last version left, even offline, and swaps in the list's release once it can reach the list.
+- **An app's plugin waits for its app.** Get Plugins offers an app's plugin once that app is installed. A plugin you already have says Needs Rivet Notes (or whichever app it is) in Settings, Plugins until its app is back, and doesn't run without it. Before, it could be turned on without its app and then showed nothing.
+
 ## 0.6.0
 
 Glass comes to the desktop, and Settings tidies up its names.

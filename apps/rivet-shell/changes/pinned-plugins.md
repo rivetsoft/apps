@@ -1,2 +1,0 @@
-- **Every shared plugin release is pinned in the plugin list.** Get Plugins installs the newest release reviewed for your version of the shell, and updates arrive once Rivetsoft approves them.
-- **A plugin release that turns out to be harmful can be revoked.** The shell turns it off and keeps it off, even offline, and Settings, Plugins says why on its row. You can still remove it, or update to a release that isn't revoked. `rivet-shell plugin list` says revoked too.
