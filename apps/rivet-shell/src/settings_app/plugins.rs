@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use super::{SettingsApp, hint, section};
 use crate::config::Settings;
 use crate::plugin_store::{self, Listing, Revocation};
-use crate::plugins::{EVENTS, SettingKind, forget_found, found_cached, user_dir};
+use crate::plugins::{EVENTS, MOVED, Manifest, SettingKind, forget_found, found_cached, user_dir};
 
 /// The list (or why it didn't come), and the releases taken back as last read.
 type Fetched = (Result<Vec<Listing>, String>, Vec<Revocation>);
@@ -40,7 +40,7 @@ pub(super) struct Store {
 enum Show {
     #[default]
     All,
-    /// The ones that come with the shell.
+    /// Rivetsoft's: the one that comes with the shell, and the official ones in the list.
     Official,
     /// The ones other people have shared.
     ThirdParty,
@@ -61,6 +61,16 @@ impl Store {
             ..Default::default()
         }
     }
+}
+
+/// Is this installed plugin one of Rivetsoft's: one that comes with the shell, or installed from
+/// an official listing (before the list has come, one of the official plugins that moved to it).
+fn is_official(m: &Manifest, list: Option<&[Listing]>) -> bool {
+    m.official
+        || match list {
+            Some(list) => list.iter().any(|l| l.id == m.id && l.official),
+            None => plugin_store::removable(m) && MOVED.contains(&m.id.as_str()),
+        }
 }
 
 /// Turn a plugin off: out of the list of those on, and its item off every panel.
@@ -139,7 +149,8 @@ impl SettingsApp {
             // The shell's own first, then the shared ones by name.
             let own: Vec<_> = found.iter().filter(|m| m.official && st.show != Show::ThirdParty).collect();
             let shared: Vec<&Listing> = match &st.list {
-                Some(Ok(list)) if st.show != Show::Official => list.iter().filter(|l| !own.iter().any(|m| m.id == l.id)).collect(),
+                // An app's plugin is offered only where its app is installed (or it already is).
+                Some(Ok(list)) => list.iter().filter(|l| !own.iter().any(|m| m.id == l.id) && st.show != if l.official { Show::ThirdParty } else { Show::Official }).filter(|l| l.requires.as_ref().is_none_or(|r| r.here()) || found.iter().any(|m| m.id == l.id)).collect(),
                 _ => Vec::new(),
             };
             egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 26.0).show(ui, |ui| {
@@ -147,7 +158,10 @@ impl SettingsApp {
                     egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            let text_w = (ui.available_width() - 190.0).max(160.0);
+                            // The buttons keep the width they took last frame, so the text wraps before them.
+                            let buttons_id = egui::Id::unique(("shell-store-buttons", name));
+                            let buttons_w: f32 = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(190.0);
+                            let text_w = (ui.available_width() - buttons_w - 12.0).max(160.0);
                             ui.vertical(|ui| {
                                 ui.set_width(text_w);
                                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -165,7 +179,16 @@ impl SettingsApp {
                                 let by: Vec<String> = [("by", author), ("version", version)].iter().filter(|(_, t)| !t.is_empty()).map(|(w, t)| format!("{w} {t}")).collect();
                                 hint(ui, &by.join(" · "));
                             });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| buttons(ui));
+                            let used = ui
+                                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    buttons(ui);
+                                    ui.min_rect().width()
+                                })
+                                .inner;
+                            if used.is_finite() && (used - buttons_w).abs() > 0.5 {
+                                ui.data_mut(|d| d.insert_temp(buttons_id, used.max(0.0)));
+                                ui.ctx().request_repaint();
+                            }
                         });
                     });
                     ui.add_space(4.0);
@@ -185,7 +208,7 @@ impl SettingsApp {
                 }
                 for l in &shared {
                     let have = found.iter().find(|m| m.id == l.id);
-                    card(ui, &l.name, false, &l.description, &l.author, &l.version, &mut |ui| {
+                    card(ui, &l.name, l.official, &l.description, &l.author, &l.version, &mut |ui| {
                         if busy.as_deref() == Some(l.id.as_str()) {
                             super::controls::button_if(ui, false, super::controls::Icon::Download, "Installing…");
                         } else if let Some(m) = have {
@@ -195,6 +218,8 @@ impl SettingsApp {
                                 }
                             } else if plugin_store::revoked_why(m, &st.revoked).is_some() {
                                 state(ui, "Revoked");
+                            } else if let Some(app) = m.needs() {
+                                state(ui, &format!("Needs {app}"));
                             } else if s.plugins.contains(&m.id) {
                                 state(ui, "On");
                             } else if super::controls::button(ui, super::controls::Icon::Check, "Turn On").clicked() {
@@ -273,15 +298,20 @@ impl SettingsApp {
             if found.is_empty() {
                 hint(ui, "No plugins yet. Put one in your plugins folder and it shows here.");
             }
+            let list = self.store.list.as_ref().and_then(|l| l.as_ref().ok()).map(Vec::as_slice);
             for m in &found {
                 // A release taken back stays off; only Remove (or an update) is left.
                 let why = plugin_store::revoked_why(m, &self.store.revoked);
                 let mut on = s.plugins.contains(&m.id) && why.is_none();
+                // An app's plugin without its app can't be turned on (one that's on starts with the app).
+                let needs = m.needs();
+                let official = is_official(m, list);
                 let item = format!("plugin:{}", m.id);
                 egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if rivet_look::widgets::switch(ui, &mut on, why.is_none(), &m.id).changed() {
+                        let can = why.is_none() && (on || needs.is_none());
+                        if rivet_look::widgets::switch(ui, &mut on, can, &m.id).changed() {
                             // Off: its item comes off the panels too.
                             turn_off(s, &m.id);
                             if on {
@@ -297,8 +327,8 @@ impl SettingsApp {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(&m.name).strong());
-                                // Where it's from: the shell's own, or the person's folder.
-                                let (text, col) = if m.official { ("Official", accent) } else { ("Third-party", v.weak_text_color()) };
+                                // Where it's from: Rivetsoft's, or someone else's.
+                                let (text, col) = if official { ("Official", accent) } else { ("Third-party", v.weak_text_color()) };
                                 let g = ui.painter().layout_no_wrap(text.to_string(), rivet_look::fonts::ui_font(11.0), col);
                                 let (r, _) = ui.allocate_exact_size(g.size() + Vec2::new(14.0, 6.0), Sense::hover());
                                 ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, mix(v.panel_fill, col, 0.6)), egui::StrokeKind::Inside);
@@ -315,6 +345,9 @@ impl SettingsApp {
                                 by.push(format!("version {}", m.version));
                             }
                             hint(ui, &by.join(" · "));
+                            if let Some(app) = needs {
+                                hint(ui, &format!("Needs {app}"));
+                            }
                             if let Some(why) = why {
                                 ui.label(egui::RichText::new(format!("Revoked: {why}")).color(danger).size(12.0));
                             }

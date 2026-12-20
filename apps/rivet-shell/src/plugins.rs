@@ -7,8 +7,11 @@
 //! Folders looked in: the shell's own (`share/rivet-shell/plugins` beside the program, when
 //! that isn't the person's own plugins folder, and in the system's data folders), the copy a
 //! user install keeps (`~/.local/share/rivet-shell/included`), then the person's
-//! (`~/.local/share/rivet-shell/plugins`: third-party). A plugin runs only once it's turned
-//! on in Settings.
+//! (`~/.local/share/rivet-shell/plugins`: installed from the list, or put there by hand). A
+//! plugin runs only once it's turned on in Settings.
+//!
+//! Only Disk Space comes with the shell. The other official plugins are in rivetsoft/plugins and
+//! installed from the list (`MOVED`); an older shell's copy of one that's turned on is kept.
 //!
 //! `plugin.conf` (key=value lines):
 //!   name=Disk Space          what people see
@@ -20,6 +23,9 @@
 //!   interval=30              seconds between runs (poll)
 //!   events=lock,unlock       the shell's events it's told of (besides its own clicks)
 //!   keyword=ftp              `@ftp` in the launcher shows only its entries
+//!   requires=rivet-ftp|Rivet FTP
+//!                            the program it needs, and its name: without it the plugin
+//!                            doesn't run, and Settings says what it needs
 //!   setting.vault=folder|Vault|The folder to show
 //!                            a setting of its own, shown under it in Settings: its kind
 //!                            (folder, text or toggle), label and hint. The program finds
@@ -116,6 +122,41 @@ pub struct Manifest {
     pub settings: Vec<Setting>,
     /// Its word in the launcher: `@word` there shows only its entries.
     pub keyword: String,
+    /// The program it needs (an app's), and that app's name.
+    pub requires: Option<Requires>,
+}
+
+/// A program a plugin needs, usually the app whose plugin it is.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Requires {
+    pub program: String,
+    pub name: String,
+}
+
+impl Requires {
+    /// `program|Name` (the name is the program's when left out).
+    pub fn parse(v: &str) -> Option<Requires> {
+        let (program, name) = v.split_once('|').unwrap_or((v, ""));
+        let program = program.trim();
+        if program.is_empty() || program.contains(['/', ' ']) {
+            return None;
+        }
+        let name = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or(program);
+        Some(Requires { program: program.to_string(), name: name.to_string() })
+    }
+
+    /// Is its program here: beside the shell's own, or on the PATH?
+    pub fn here(&self) -> bool {
+        program_here(&self.program)
+    }
+}
+
+/// A program beside the shell's own (another Rivet app's), or on the PATH.
+pub fn program_here(prog: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let runs = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(prog)));
+    beside.is_some_and(|b| runs(&b)) || std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|d| runs(&d.join(prog))))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -167,6 +208,7 @@ impl Manifest {
                 "interval" => m.interval = v.parse::<u32>().unwrap_or(30).clamp(1, 86_400),
                 "keyword" => m.keyword = v.trim_start_matches('@').to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == '-').collect(),
                 "events" => m.events = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+                "requires" => m.requires = Requires::parse(v),
                 k => {
                     if let Some(key) = k.strip_prefix("setting.").filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) {
                         let mut parts = v.splitn(3, '|').map(str::trim);
@@ -182,6 +224,11 @@ impl Manifest {
             }
         }
         (!m.exec.is_empty()).then_some(m)
+    }
+
+    /// The app it needs, when that isn't here: its name.
+    pub fn needs(&self) -> Option<&str> {
+        self.requires.as_ref().filter(|r| !r.here()).map(|r| r.name.as_str())
     }
 
     /// The program to run: a path from the plugin's folder, else a program beside the shell's
@@ -233,7 +280,7 @@ fn push_own(d: &mut Vec<(PathBuf, bool)>, path: PathBuf) {
     }
 }
 
-/// A file that ships beside a plugin's `plugin.conf` (Disk Space's script, 1Password's program).
+/// A file that ships beside a plugin's `plugin.conf` (Disk Space's script).
 struct ShipFile {
     name: &'static str,
     body: &'static str,
@@ -246,19 +293,59 @@ struct Ship {
     files: &'static [ShipFile],
 }
 
-const BUNDLED: &[Ship] = &[
-    Ship { id: "1password", conf: include_str!("../data/plugins/1password/plugin.conf"), files: &[ShipFile { name: "1password.py", body: include_str!("../data/plugins/1password/1password.py") }] },
-    Ship { id: "bookmarks", conf: include_str!("../data/plugins/bookmarks/plugin.conf"), files: &[] },
-    Ship { id: "calendar", conf: include_str!("../data/plugins/calendar/plugin.conf"), files: &[] },
-    Ship { id: "color", conf: include_str!("../data/plugins/color/plugin.conf"), files: &[] },
-    Ship { id: "contacts", conf: include_str!("../data/plugins/contacts/plugin.conf"), files: &[] },
-    Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] },
-    Ship { id: "edit", conf: include_str!("../data/plugins/edit/plugin.conf"), files: &[] },
-    Ship { id: "ftp", conf: include_str!("../data/plugins/ftp/plugin.conf"), files: &[] },
-    Ship { id: "mail", conf: include_str!("../data/plugins/mail/plugin.conf"), files: &[] },
-    Ship { id: "notes", conf: include_str!("../data/plugins/notes/plugin.conf"), files: &[] },
-    Ship { id: "recap", conf: include_str!("../data/plugins/recap/plugin.conf"), files: &[] },
+const BUNDLED: &[Ship] = &[Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] }];
+
+/// The official plugins that came with Rivet Shell 0.6 and earlier, and are now in
+/// rivetsoft/plugins, installed from the list.
+pub const MOVED: &[&str] = &["1password", "bookmarks", "calendar", "color", "contacts", "edit", "ftp", "mail", "notes", "recap"];
+
+/// The apps the moved app plugins need, as their releases in the list name them: an older
+/// shell's copy doesn't, so the kept copy is told.
+const MOVED_REQUIRES: &[(&str, &str)] = &[
+    ("bookmarks", "rivet-bookmarks|Rivet Bookmarks"),
+    ("calendar", "rivet-calendar|Rivet Calendar"),
+    ("color", "rivet-color|Rivet Color"),
+    ("contacts", "rivet-contacts|Rivet Contacts"),
+    ("edit", "rivet-edit|Rivet Edit"),
+    ("ftp", "rivet-ftp|Rivet FTP"),
+    ("mail", "rivet-mail|Rivet Mail"),
+    ("notes", "rivet-notes|Rivet Notes"),
+    ("recap", "rivet-recap|Rivet Recap"),
 ];
+
+/// An older shell's copies of the plugins that moved, in `included`: one that's turned on (`on`)
+/// moves to the person's folder `user` (unless one is there already), so it keeps working,
+/// offline too, until the list's release takes its place; the rest go. The ids moved.
+pub fn keep_moved(included: &Path, user: &Path, on: &[String]) -> Vec<String> {
+    let mut kept = Vec::new();
+    for id in MOVED {
+        let old = included.join(id);
+        if !old.join("plugin.conf").is_file() {
+            continue;
+        }
+        let to = user.join(id);
+        if on.iter().any(|p| p == id) && to.symlink_metadata().is_err() {
+            let moved = std::fs::create_dir_all(user).and_then(|_| std::fs::rename(&old, &to));
+            if moved.is_ok() {
+                if let Some((_, req)) = MOVED_REQUIRES.iter().find(|(m, _)| m == id) {
+                    let conf = to.join("plugin.conf");
+                    let text = std::fs::read_to_string(&conf).unwrap_or_default();
+                    if !text.lines().any(|l| l.trim_start().starts_with("requires=")) {
+                        let nl = if text.ends_with('\n') || text.is_empty() { "" } else { "\n" };
+                        let _ = std::fs::write(&conf, format!("{text}{nl}requires={req}\n"));
+                    }
+                }
+                kept.push(id.to_string());
+                continue;
+            }
+            // Never lose it: left where it is, and the shell still finds it there.
+            eprintln!("rivet-shell: couldn't move {} to {}", old.display(), to.display());
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(&old);
+    }
+    kept
+}
 
 fn write_if_changed(path: &Path, body: &str, exec: bool) -> std::io::Result<()> {
     if std::fs::read_to_string(path).ok().as_deref() != Some(body) {
@@ -290,14 +377,20 @@ pub fn install_bundled(into: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Write the shell's plugins into the user install's folder, once per process. Tests don't:
-/// they would touch the person's real folder.
+/// Write the shell's plugins into the user install's folder, and keep the turned-on ones that
+/// moved to the list (`keep_moved`), once per process. Tests don't: they would touch the
+/// person's real folders.
 fn seed_bundled() {
     if cfg!(test) {
         return;
     }
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        let on = std::fs::read_to_string(crate::config::path()).map(|t| crate::config::Settings::from_text(&t).plugins).unwrap_or_default();
+        let kept = keep_moved(&included_dir(), &user_dir(), &on);
+        if !kept.is_empty() {
+            eprintln!("rivet-shell: kept {} in {} until the plugin list's release replaces it", kept.join(", "), user_dir().display());
+        }
         let _ = install_bundled(&included_dir());
     });
 }
@@ -627,9 +720,10 @@ impl Plugins {
     /// or gone).
     pub fn sync(&mut self, enabled: &[String], values: &Values) {
         let found = if enabled.is_empty() { Vec::new() } else { found() };
-        // A release taken back never runs, whatever the settings say.
+        // A release taken back never runs, whatever the settings say; nor does an app's plugin
+        // without its app (it starts once the app is installed).
         let revoked = if found.iter().any(crate::plugin_store::removable) { crate::plugin_store::revoked() } else { Vec::new() };
-        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_none()).collect();
+        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_none() && m.needs().is_none()).collect();
         let mut changed = false;
         self.running.retain(|r| {
             let keep = want.iter().any(|m| **m == r.manifest && env_of(values, &m.id) == r.set);
@@ -1004,5 +1098,78 @@ mod tests {
         assert!(listed.iter().any(|(p, official)| p == &included_dir() && *official));
         assert!(listed.iter().any(|(p, official)| p == &user_dir() && !*official));
         let _ = std::fs::remove_dir_all(&into);
+    }
+
+    /// Upgrading from a shell that came with them: the ones turned on move to the person's
+    /// folder and keep working; the rest go, and one already in the person's folder stays as it is.
+    #[test]
+    fn moved_plugins_that_are_on_are_kept() {
+        let root = std::env::temp_dir().join(format!("rivet-shell-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (included, user) = (root.join("included"), root.join("plugins"));
+        for id in ["notes", "calendar", "1password", "ftp", "disk"] {
+            std::fs::create_dir_all(included.join(id)).unwrap();
+            std::fs::write(
+                included.join(id).join("plugin.conf"),
+                format!(
+                    "name={id}
+version=1
+exec=rivet-{id} shell-plugin
+"
+                ),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            included.join("1password/1password.py"),
+            "#!/usr/bin/env python3
+",
+        )
+        .unwrap();
+        std::fs::create_dir_all(user.join("ftp")).unwrap();
+        std::fs::write(
+            user.join("ftp/plugin.conf"),
+            "name=FTP
+version=1.1
+exec=rivet-ftp shell-plugin
+",
+        )
+        .unwrap();
+        let on: Vec<String> = ["notes", "1password", "ftp", "disk"].map(String::from).to_vec();
+        assert_eq!(keep_moved(&included, &user, &on), ["1password", "notes"]);
+        assert!(user.join("notes/plugin.conf").is_file() && user.join("1password/1password.py").is_file());
+        // An app's plugin kept from an older shell names its app, as its release in the list does.
+        let notes = std::fs::read_to_string(user.join("notes/plugin.conf")).unwrap();
+        assert_eq!(Manifest::parse("notes", &user.join("notes"), false, &notes).unwrap().requires.map(|r| r.name), Some("Rivet Notes".into()));
+        assert!(!included.join("notes").exists() && !included.join("1password").exists());
+        // Off: it goes, and the list has it.
+        assert!(!included.join("calendar").exists() && !user.join("calendar").exists());
+        // Already installed from the list: that one stays, the old copy goes.
+        assert!(std::fs::read_to_string(user.join("ftp/plugin.conf")).unwrap().contains("version=1.1") && !included.join("ftp").exists());
+        // Disk Space still comes with the shell.
+        assert!(included.join("disk/plugin.conf").is_file() && !user.join("disk").exists());
+        // A second start has nothing left to do.
+        assert!(keep_moved(&included, &user, &on).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_app_plugin_names_its_app() {
+        let m = Manifest::parse(
+            "ftp",
+            Path::new("/p/ftp"),
+            false,
+            "exec=rivet-ftp shell-plugin
+requires=rivet-ftp|Rivet FTP
+",
+        )
+        .unwrap();
+        assert_eq!(m.requires, Some(Requires { program: "rivet-ftp".into(), name: "Rivet FTP".into() }));
+        assert_eq!(Requires::parse("rivet-ftp").map(|r| r.name), Some("rivet-ftp".into()));
+        assert!(Requires::parse("").is_none() && Requires::parse("/usr/bin/x|X").is_none());
+        let gone = Manifest { requires: Requires::parse("rivet-no-such-app-here|Rivet Nothing"), ..m.clone() };
+        assert_eq!(gone.needs(), Some("Rivet Nothing"));
+        let sh = Manifest { requires: Requires::parse("sh|A shell"), ..m };
+        assert_eq!(sh.needs(), None);
     }
 }

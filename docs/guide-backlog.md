@@ -78,8 +78,8 @@ is the full reference.
 A plugin is a folder with a `plugin.conf` (name, exec, mode, interval, events) and a program in
 any language. The program prints what its panel item shows (plain text, or JSON with text, an
 icon, a menu and launcher entries), and it hears about clicks and the hook events. It can also add
-settings and a launcher command (`@name`). Disk Space, Notes and FTP come with the shell as
-examples to copy.
+settings and a launcher command (`@name`). Disk Space comes with the shell as an example to copy,
+and the official ones (Notes, FTP and the rest) are in Get Plugins.
 
 ### Plugins: getting more
 

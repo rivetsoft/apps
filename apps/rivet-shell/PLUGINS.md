@@ -13,9 +13,9 @@ happens (Settings, Plugins, Hooks).
 
 | Folder | What |
 | --- | --- |
-| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | Official: they come with the shell |
-| `~/.local/share/rivet-shell/included/NAME/` | Official, for an install into `~/.local/bin`: the install puts them here, and the shell writes them on startup if they aren't there yet |
-| `~/.local/share/rivet-shell/plugins/NAME/` | Third-party: yours, or ones you installed (see Installing one) |
+| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | The one that comes with the shell: Disk Space |
+| `~/.local/share/rivet-shell/included/NAME/` | The same, for an install into `~/.local/bin`: the install puts it here, and the shell writes it on startup if it isn't there yet |
+| `~/.local/share/rivet-shell/plugins/NAME/` | The ones you installed (official or third-party, see Installing one), and your own |
 | `$RIVET_SHELL_PLUGINS/NAME/` | While you write one |
 
 The folder's name is the plugin's id. A plugin does nothing until it's turned on in Settings,
@@ -40,6 +40,9 @@ interval=30
 events=unlock,wallpaper
 # @disk in the launcher shows only its entries
 keyword=disk
+# an app's plugin: the program it needs and the app's name; without that program
+# the plugin doesn't run, and Settings says what it needs
+# requires=rivet-notes|Rivet Notes
 ```
 
 A line is a comment only when it starts with `#`: a `#` after a value is part of the value.
@@ -178,8 +181,10 @@ In the environment (poll plugins, hooks) each comes as `RIVET_` and its name in 
 
 ## Installing one
 
-In Settings, Plugins, Get Plugins lists every plugin: the ones that come with the shell and the
-ones other people have shared, with a switch between the two. Install puts a shared one in your
+In Settings, Plugins, Get Plugins lists every plugin you can install: the official ones (Disk Space, which comes
+with the shell, and Rivetsoft's in the list) and the ones other people have shared, with a switch
+between the two. An app's plugin is offered once its app is installed; one you already have says
+which app it needs (Needs Rivet Notes) until that app is back. Install puts a shared one in your
 plugins folder, and it stays off until you turn it on. One you installed has Remove
 and, when the list has a newer version, Update. From a terminal:
 
@@ -199,6 +204,12 @@ Settings, Plugins says why on its row, and `rivet-shell plugin list` says revoke
 remove it, or update to a release that isn't revoked. The shell checks for revoked plugins
 shortly after it starts and every six hours, while you have a plugin that didn't come with the
 shell.
+
+Up to 0.6, the shell came with 1Password and the app plugins for Bookmarks, Calendar, Color,
+Contacts, Edit, FTP, Mail, Notes and Recap. From 0.7 they're in the list, in
+[rivetsoft/plugins](https://github.com/rivetsoft/plugins/tree/main/shell/plugins). If one was
+turned on when you upgrade, the shell keeps the copy the older shell left, so it keeps working
+offline too, and installs the list's release in its place once it can reach the list.
 
 ## Sharing a plugin
 
@@ -283,53 +294,57 @@ Each is a shell line, run when its event happens.
 
 ## Examples
 
-`data/plugins/1password` (1Password) is a stream plugin in Python: items under `@1p`, and choosing one copies its password. It comes with the shell. A copy already in your plugins folder under that name doesn't show a second time, because the shell's own folder is looked in first.
+[1Password](https://github.com/rivetsoft/plugins/tree/main/shell/plugins/1password) is a stream plugin in Python: items under `@1p`, and choosing one copies its password. It's in the list.
 
-`data/plugins/disk` (Disk Space) is a stream plugin in bash, about fifty lines: free space on
+`data/plugins/disk` (Disk Space), the one that comes with the shell, is a stream plugin in bash, about fifty lines: free space on
 the panel, turning orange and red as the disk fills; a menu of every disk, which opens the one
 clicked; one notification when it's nearly full; and a refresh when the screen is unlocked.
 Copy its folder into `~/.local/share/rivet-shell/plugins/` under another name to start your own.
 
-`data/plugins/notes` (Notes) is only a `plugin.conf`: its program is another app, Rivet Notes
+The official app plugins are in the list, in
+[rivetsoft/plugins](https://github.com/rivetsoft/plugins/tree/main/shell/plugins), and each one
+runs only where its app is installed (`requires=`).
+
+Notes is only a `plugin.conf`: its program is another app, Rivet Notes
 (`exec=rivet-notes shell-plugin`; a program beside the shell's own is found before the ones on
 `PATH`). It uses the rest of what's here: a setting for the vault, a menu with headings and
 tasks' boxes, a badge and a notification when something is due today, and a New Note entry in
 the launcher (and under `@notes`, every note by name). Its source is
 `apps/rivet-notes/src/shell.rs`.
 
-`data/plugins/ftp` (FTP) is Rivet FTP's (`exec=rivet-ftp shell-plugin`,
+FTP is Rivet FTP's (`exec=rivet-ftp shell-plugin`,
 `apps/rivet-ftp/src/shell.rs`), about a hundred lines: the saved connections in the item's menu
 under their groups and in the launcher (`@ftp`), each opening a new Rivet FTP window connected
 to it.
 
-`data/plugins/edit` (Edit) is Rivet Edit's (`exec=rivet-edit shell-plugin`,
+Edit is Rivet Edit's (`exec=rivet-edit shell-plugin`,
 `apps/rivet-edit/src/shell.rs`): the five folders opened most recently in the item's menu and
 in the launcher (`@edit`), each opening in a new Rivet Edit window.
 
-`data/plugins/bookmarks` (Bookmarks) is Rivet Bookmarks' (`exec=rivet-bookmarks shell-plugin`,
+Bookmarks is Rivet Bookmarks' (`exec=rivet-bookmarks shell-plugin`,
 `apps/rivet-bookmarks/src/shell.rs`): a row for each group in the item's menu, each opening to its
 links with `menu`, and every link under `@bookmarks` with `scoped` entries, each opening in the
 default browser.
 
-`data/plugins/mail` (Mail) is Rivet Mail's (`exec=rivet-mail shell-plugin`,
+Mail is Rivet Mail's (`exec=rivet-mail shell-plugin`,
 `apps/rivet-mail/src/shell.rs`): the inboxes' unread count as the item's text, the newest unread
 messages in its menu, and in the launcher Write a Message and, under `@mail` with `scoped`
 entries, every recent message by subject and sender, each opening its conversation in Rivet Mail.
 
-`data/plugins/calendar` (Calendar) is Rivet Calendar's (`exec=rivet-calendar shell-plugin`,
+Calendar is Rivet Calendar's (`exec=rivet-calendar shell-plugin`,
 `apps/rivet-calendar/src/shell.rs`): no item on the panel. It's told which month the panel's
 calendar shows (`events=month`) and answers with `events`, so the days with events get a dot in
 their calendar's color and a day's events are listed under the calendar.
 
-`data/plugins/color` (Color) is Rivet Color's (`exec=rivet-color shell-plugin`,
+Color is Rivet Color's (`exec=rivet-color shell-plugin`,
 `apps/rivet-color/src/shell.rs`): the color picked last as the item's icon, a picture it draws
 itself, with a setting that shows its code beside it; a menu that picks a new one and copies
 recent ones; and `@color`, a `query` entry that copies any color typed in.
 
-`data/plugins/contacts` (Contacts) is Rivet Contacts' (`exec=rivet-contacts shell-plugin`,
+Contacts is Rivet Contacts' (`exec=rivet-contacts shell-plugin`,
 `apps/rivet-contacts/src/shell.rs`): everyone in the address books under `@contacts`, each
 opening in Rivet Contacts.
 
-`data/plugins/recap` (Recap) is Rivet Recap's (`exec=rivet-recap shell-plugin`,
+Recap is Rivet Recap's (`exec=rivet-recap shell-plugin`,
 `apps/rivet-recap/src/shell.rs`): a recording light on the panel while a meeting records, with
 Stop Recording in its menu, and Record under `@recap` in the launcher.
