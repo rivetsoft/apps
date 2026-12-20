@@ -376,6 +376,8 @@ pub enum Act {
     CalendarSpan(NaiveDate, NaiveDate),
     /// Open the Trash in the file manager.
     OpenTrash,
+    /// Open a web address in the browser (an event's meeting).
+    OpenUrl(String),
     /// Delete what's in the Trash for good.
     EmptyTrash,
     /// Open a file (of this type) with its app.
@@ -1040,6 +1042,28 @@ fn joined(p: &egui::Painter, full: Rect, rect: Rect, edge: Edge, v: &egui::Visua
     if outline(p.ctx(), on, look.border) {
         p.with_clip_rect(line).rect_stroke(rect, cr, stroke, egui::StrokeKind::Inside);
     }
+}
+
+/// A calendar row's Join button, at its right end, when its event has a meeting; true when
+/// clicked. Drawn over the row, so a click on it doesn't open the event.
+pub fn join_button(ui: &mut egui::Ui, row: Rect, e: &crate::plugins::DayEvent) -> bool {
+    if e.join.is_empty() {
+        return false;
+    }
+    let v = ui.visuals().clone();
+    let g = ui.painter().layout_no_wrap("Join".to_string(), ui_font(12.0), v.selection.stroke.color);
+    let r = Rect::from_min_size(Pos2::new(row.right() - g.size().x - 22.0, row.center().y - 11.0), Vec2::new(g.size().x + 18.0, 22.0));
+    let what = if e.service.is_empty() { "Join Meeting".to_string() } else { format!("Join {}", e.service) };
+    let resp = ui.interact(r, egui::Id::unique(("calendar-join", &e.id)), Sense::click()).role(Role::Button, what.as_str());
+    let fill = if resp.hovered() { mix(v.selection.bg_fill, Color32::WHITE, 0.12) } else { v.selection.bg_fill };
+    ui.painter().rect_filled(r, rivet_look::theme::r_button().min(11), fill);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, v.selection.stroke.color);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(what).clicked()
+}
+
+/// What a calendar row leaves for its title when it has a Join button.
+pub fn join_room(e: &crate::plugins::DayEvent) -> f32 {
+    if e.join.is_empty() { 0.0 } else { 50.0 }
 }
 
 pub fn hover_fill(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
@@ -1841,8 +1865,12 @@ pub(crate) fn calendar(ui: &mut egui::Ui, month: &mut i32, picked: &mut Option<N
         return;
     }
     let mut open: Option<(String, String)> = None;
+    let mut join: Option<String> = None;
     for (pid, e) in list.iter().take(DAY_ROWS) {
         let (row, resp) = ui.allocate_exact_size(Vec2::new(r.width(), 30.0), Sense::click());
+        if join_button(ui, row, e) {
+            join = Some(e.join.clone());
+        }
         let resp = resp.role(Role::Button, e.title.as_str());
         if resp.hovered() {
             hover_fill(ui.painter(), row, &v);
@@ -1852,11 +1880,16 @@ pub(crate) fn calendar(ui: &mut egui::Ui, month: &mut i32, picked: &mut Option<N
         let time = if e.time.is_empty() { "All day" } else { e.time.as_str() };
         let tg = ui.painter().layout_no_wrap(time.to_string(), ui_font(11.5), v.weak_text_color());
         ui.painter().galley(Pos2::new(row.left() + 14.0, row.center().y - tg.size().y / 2.0), tg, v.weak_text_color());
-        let g = one_line(ui.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0);
+        let g = one_line(ui.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0 - join_room(e));
         ui.painter().galley(Pos2::new(row.left() + 72.0, row.center().y - g.size().y / 2.0), g, v.text_color());
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && join.is_none() {
             open = Some((pid.to_string(), e.id.clone()));
         }
+    }
+    if let Some(url) = join {
+        m.acts.push(Act::Close);
+        m.acts.push(Act::OpenUrl(url));
+        return;
     }
     if list.len() > DAY_ROWS {
         let (mr, _) = ui.allocate_exact_size(Vec2::new(r.width(), 30.0), Sense::hover());

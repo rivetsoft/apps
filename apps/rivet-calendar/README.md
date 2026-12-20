@@ -13,8 +13,14 @@ Your events show on Rivet Shell's panel calendar too.
   layout vdirsyncer and khal use, so they share the same calendars.
 - **Nothing lost.** An event made elsewhere keeps its alarms, attendees and anything else Rivet
   doesn't show when you change it here.
+- **Details first.** Clicking an event shows when it is in words, how it repeats, its place,
+  who's coming and their answers, and its notes with links that open. Edit changes it.
+- **Join.** An event on Google Meet, Zoom, Microsoft Teams, Webex, Jitsi Meet, Whereby, GoTo
+  Meeting or Amazon Chime has a Join button, Copy Link and its dial-in numbers. The service's
+  joining instructions are folded away in the notes.
 - **Repeating events.** Every day, weekday, week, month or year from the editor; a rule made in
-  another program is kept as it is. Change or delete one occurrence, or all of them.
+  another program is kept as it is and said in words ("Monthly on the third Thursday"). Change
+  or delete one occurrence, or all of them.
 - **Subscriptions.** Subscribe to a feed (holidays, a shared calendar, any `webcal://` link)
   from + beside Calendars, or by opening the link with Rivet Calendar. It's kept as a calendar
   folder like the others, read-only, and read again every 6 hours. Opening an `.ics` file adds
@@ -65,7 +71,8 @@ calendar whose server keeps it from AI is left out, and subscriptions can't be c
 
 Checks: `rivet-calendar --screenshot out.png` draws sample calendars around today, never your
 own. `RIVET_CALENDAR_VIEW=day|week|month|agenda` picks the view, `RIVET_CALENDAR_EDIT=1` opens
-the editor on today's first event, `RIVET_CALENDAR_SUBSCRIBE=1` the subscribe dialog, `RIVET_CALENDAR_ACCOUNT=1` the add-account dialog (`=google`, `=microsoft`, `=google-own`
+the editor on today's first event, `RIVET_CALENDAR_DETAILS=meet|meet-html|teams|zoom|plain` puts
+a sample meeting in Work today and opens its details (with `RIVET_CALENDAR_EDIT=1`, its editor), `RIVET_CALENDAR_SUBSCRIBE=1` the subscribe dialog, `RIVET_CALENDAR_ACCOUNT=1` the add-account dialog (`=google`, `=microsoft`, `=google-own`
 for the others).
 
 Release builds are given Rivet's client IDs as `RIVET_GOOGLE_CLIENT_ID`,

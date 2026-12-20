@@ -18,7 +18,8 @@ pub mod cache;
 pub mod codec;
 pub mod compose;
 pub mod filter;
-pub mod html;
+/// Mail's HTML as formatted text: its own crate, so Calendar reads event notes with it too.
+pub use rivet_html as html;
 pub mod imap;
 pub mod markup;
 pub mod mime;

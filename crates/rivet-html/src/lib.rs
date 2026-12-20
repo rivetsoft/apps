@@ -12,6 +12,7 @@
 //! other. `original` makes the HTML safe to open in a browser under the same rules.
 //!
 //! Plain text goes through the same form (`from_text`), so a window draws every message one way.
+//! Mail reads messages with it (`rivet_mailbox::html`), and Calendar an event's notes.
 
 /// A run of text with one look.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1008,7 +1009,7 @@ pub fn original(html: &str, inline: &[(String, String, Vec<u8>)], pictures: bool
                 }
                 let src = match src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")) {
                     Some(_) => match inline.iter().find(|(cid, _, _)| cid.eq_ignore_ascii_case(&src[4..])) {
-                        Some((_, mime, data)) => format!("data:{mime};base64,{}", crate::codec::b64(data)),
+                        Some((_, mime, data)) => format!("data:{mime};base64,{}", b64(data)),
                         None => String::new(),
                     },
                     None => src.to_string(),
@@ -1206,6 +1207,19 @@ fn plain(doc: &Doc, quoting: bool) -> String {
     out.trim_end().to_string() + "\n"
 }
 
+/// Base64 (RFC 4648), padded: a picture put in the HTML `original` makes.
+fn b64(data: &[u8]) -> String {
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | (*b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { B64[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1281,20 +1295,20 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
 
     fn corpus(name: &str) -> Doc {
         let text = match name {
-            "newsletter" => include_str!("../tests/corpus/newsletter.html"),
-            "receipt" => include_str!("../tests/corpus/receipt.html"),
-            "github" => include_str!("../tests/corpus/github.html"),
-            "invite" => include_str!("../tests/corpus/invite.html"),
-            "forward" => include_str!("../tests/corpus/forward.html"),
-            "pictures" => include_str!("../tests/corpus/pictures.html"),
-            "long-urls" => include_str!("../tests/corpus/long-urls.html"),
-            "code" => include_str!("../tests/corpus/code.html"),
-            "rtl" => include_str!("../tests/corpus/rtl.html"),
-            "promo" => include_str!("../tests/corpus/promo.html"),
-            "dark-hostile" => include_str!("../tests/corpus/dark-hostile.html"),
-            "reply-html" => include_str!("../tests/corpus/reply-html.html"),
-            "outlook-reply" => include_str!("../tests/corpus/outlook-reply.html"),
-            "reply-chain" => return from_text(include_str!("../tests/corpus/reply-chain.txt")),
+            "newsletter" => include_str!("../../rivet-mailbox/tests/corpus/newsletter.html"),
+            "receipt" => include_str!("../../rivet-mailbox/tests/corpus/receipt.html"),
+            "github" => include_str!("../../rivet-mailbox/tests/corpus/github.html"),
+            "invite" => include_str!("../../rivet-mailbox/tests/corpus/invite.html"),
+            "forward" => include_str!("../../rivet-mailbox/tests/corpus/forward.html"),
+            "pictures" => include_str!("../../rivet-mailbox/tests/corpus/pictures.html"),
+            "long-urls" => include_str!("../../rivet-mailbox/tests/corpus/long-urls.html"),
+            "code" => include_str!("../../rivet-mailbox/tests/corpus/code.html"),
+            "rtl" => include_str!("../../rivet-mailbox/tests/corpus/rtl.html"),
+            "promo" => include_str!("../../rivet-mailbox/tests/corpus/promo.html"),
+            "dark-hostile" => include_str!("../../rivet-mailbox/tests/corpus/dark-hostile.html"),
+            "reply-html" => include_str!("../../rivet-mailbox/tests/corpus/reply-html.html"),
+            "outlook-reply" => include_str!("../../rivet-mailbox/tests/corpus/outlook-reply.html"),
+            "reply-chain" => return from_text(include_str!("../../rivet-mailbox/tests/corpus/reply-chain.txt")),
             _ => unreachable!(),
         };
         convert(text)
@@ -1320,7 +1334,7 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
         assert_eq!(find(&d, "Shipping to").1.text(), "Shipping to\nRivet\n12 Lighthouse Lane\nPort Ellis, ME 04011");
         assert_eq!(find(&d, "Paid with").1.text(), "Paid with\nVisa ending in 4242\nDecember 1, 2026");
         assert!(find(&d, "Track your order").1.spans.iter().all(|s| s.button));
-        assert!(to_plain(include_str!("../tests/corpus/receipt.html")).contains("Harbor Blend, whole bean, 340 g  2  $32.00"));
+        assert!(to_plain(include_str!("../../rivet-mailbox/tests/corpus/receipt.html")).contains("Harbor Blend, whole bean, 340 g  2  $32.00"));
     }
 
     #[test]
@@ -1455,7 +1469,7 @@ this-week">https://news.example/arrivals/this-week</a></td></tr></table>
 
     #[test]
     fn the_original_keeps_the_privacy_rules() {
-        let html = include_str!("../tests/corpus/newsletter.html");
+        let html = include_str!("../../rivet-mailbox/tests/corpus/newsletter.html");
         let page = original(html, &[], false);
         assert!(page.starts_with("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:;"));
         assert!(!page.contains("wf/open"), "the tracking pixel is taken out");

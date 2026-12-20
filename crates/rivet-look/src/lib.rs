@@ -29,6 +29,7 @@ pub mod icons;
 pub mod mdi;
 pub mod nerd;
 pub mod palette;
+pub mod people;
 pub mod panes;
 pub mod prefs;
 pub mod qt;

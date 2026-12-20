@@ -2539,6 +2539,9 @@ impl Shell {
                 let apps = self.apps.clone();
                 self.change_settings(|s| ui::place_pin(&mut s.dock_apps, &apps, &id, to));
             }
+            Act::OpenUrl(url) => {
+                let _ = rivet_xdg::launch::open_url(&url);
+            }
             Act::OpenTrash => {
                 // In the desktop's file manager, at the address they all take for it.
                 let trash = [PathBuf::from("trash:///")];

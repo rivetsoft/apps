@@ -568,12 +568,16 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
 /// Text fields as egui draws them, plus an outline when the look gives them none (Modern).
 /// Without it a field is a fill a few shades off the surface under it, which disappears on
 /// white pop-ups in light schemes and on the content surface in dark ones.
+///
+/// A field's corners are at most a card's (`r_md`): a one-line field in Glass is still a
+/// capsule, while a box of several lines is a rounded rectangle, not an ellipse.
 struct Fields;
 
 impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
     fn style(&mut self, args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::TextEditStyle {
         let mut s = egui::theme::StyleProvider::<egui::widget_style::TextEditStyle>::style(&mut egui::theme::DefaultStyle, args);
         let frame = &mut s.atom_layout.frame;
+        frame.corner_radius = field_corners(frame.corner_radius);
         if frame.stroke.width > 0.0 || frame.fill == Color32::TRANSPARENT {
             return s;
         }
@@ -586,10 +590,23 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
     }
 }
 
+/// A text field's corners: the widgets' own, held to a card's radius.
+fn field_corners(c: CornerRadius) -> CornerRadius {
+    let most = r_md();
+    CornerRadius { nw: c.nw.min(most), ne: c.ne.min(most), sw: c.sw.min(most), se: c.se.min(most) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::style::{Strength, Style};
+
+    #[test]
+    fn a_tall_field_is_never_an_ellipse() {
+        // Glass's controls are capsules (a radius of 255); a field keeps at most a card's corners.
+        assert_eq!(field_corners(CornerRadius::same(u8::MAX)), CornerRadius::same(r_md()));
+        assert_eq!(field_corners(CornerRadius::same(4)), CornerRadius::same(4));
+    }
 
     fn visuals(dark: bool, accent: Color32, pal: Option<&Palette>, style: Style, strength: Strength) -> egui::Visuals {
         let ctx = egui::Context::default();

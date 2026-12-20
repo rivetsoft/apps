@@ -1,0 +1,1 @@
+- An event on Google Meet, Zoom, Microsoft Teams or another meeting service has a Join button in the calendar's list of a day and in Coming Up, which opens the meeting. It needs the Rivet Calendar release that adds Join.
