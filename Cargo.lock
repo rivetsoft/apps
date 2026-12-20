@@ -3969,6 +3969,7 @@ dependencies = [
  "rivet-accounts",
  "rivet-cal",
  "rivet-card",
+ "rivet-html",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4209,6 +4210,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-html"
+version = "0.1.0"
+
+[[package]]
 name = "rivet-install"
 version = "0.1.0"
 dependencies = [
@@ -4325,6 +4330,7 @@ dependencies = [
  "chrono",
  "encoding_rs",
  "rivet-accounts",
+ "rivet-html",
  "rivet-xdg",
  "rustls",
  "rustls-native-certs",

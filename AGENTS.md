@@ -54,7 +54,8 @@ app, or `--workspace` for everything.
 | `rivet-card` | Address books with no interface: contacts in plain vCard files (the vdir layout), read and written without losing unused fields, search, merging duplicates and photos. Mail and Calendar suggest addresses through it. Sync both ways with CardDAV, Google (People API) and Microsoft (Graph) (`sync`, `.rivet-carddav` and `.rivet-synced` in each folder, a change on both sides merged field by field with a conflict copy when the same field changed, as Calendar does); Google and Microsoft accounts use the shared sign-in, grown to reach contacts (`signins::grow`). |
 | `rivet-archive` | Archives with no interface, by running the system's archive tools: listing, extracting all or some, compressing. Used by Files, Vice and rivet-doc. |
 | `rivet-accounts` | Online accounts with no interface, shared by Calendar, Mail, Contacts and Riveting: the Google and Microsoft browser sign-in (`oauth`, with Rivet's client IDs compiled in from `keys.env`), sign-ins one app makes and the other uses (`signins`, `~/.config/rivet-accounts/sign-ins`, tokens in the keyring), HTTP through `curl` (`http`), and the XML WebDAV answers need (`xml`, for CalDAV and CardDAV). Contacts adds its scopes to a sign-in already kept (`Service::incremental`), never a second sign-in. |
-| `rivet-mailbox` | Mail with no interface: IMAP, SMTP and TLS (rustls), MIME read and written, HTML made into formatted text, conversations, the accounts and finding a provider's servers, and the plain-file cache with its sync. |
+| `rivet-html` | HTML made into formatted text, with no interface and no dependencies: blocks, spans with links, tables, pictures held back and trackers dropped. Mail reads messages with it (as `rivet_mailbox::html`), Calendar an event's notes. |
+| `rivet-mailbox` | Mail with no interface: IMAP, SMTP and TLS (rustls), MIME read and written, HTML made into formatted text (`html`, which is `rivet-html`), conversations, the accounts and finding a provider's servers, and the plain-file cache with its sync. |
 | `rivet-lockscreen` | What Rivet Shell's lock screen and Rivet Greeter share: the screen's face and look, the Wayland program that shows it (session lock, layer or one full-screen window), and the `/var/lib/rivet-greeter` folder each session leaves its wallpaper and look in, with its trust rules. Checking the password is left to the program (PAM, greetd). |
 | `rivet-install` | Installing, updating and removing the apps from their GitHub releases, with no interface: the catalog, channels (Stable, Alpha, Edge, and an app's own), the releases list, downloads checked against their sums, the install and its rollback, and the lock that keeps two programs off one app. Rivet Manager's engine; its files are `~/.config/rivet-manager`, `~/.cache/rivet-manager` and `~/.local/share/rivet-manager`, moved from Welcome's `rivet-welcome` folders, which stay as links. |
 | `rivet-team` | Riveting with no window: the Rivets, their chats, rooms and side conversations, the lead's routing and hand-offs, the board, each Rivet's and each room's memory, one engine thread per Rivet, and where all of it is kept. The Riveting window runs it, and Burrow Bubble's server will run the same code. The drawn Rivets from the website, as SVG in `bots/` with their tint (`bots`), so Riveting and Burrow Bubble's web app show the same faces. |
@@ -97,6 +98,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-card` | Contacts; Mail and Calendar call `suggest` for addresses |
 | `rivet-accounts` | Calendar (through `rivet-cal`), Mail, Contacts (through `rivet-card`), Riveting (Google Calendar for Rivets, also through `rivet-integrations`) |
 | `rivet-mailbox` | Mail |
+| `rivet-html` | Mail (through `rivet-mailbox`), Calendar (event notes) |
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
 | `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
 | `rivet-install` | Manager, rivetctl |
@@ -139,6 +141,7 @@ What "the same in every app" means in practice is a module of `rivet-look`:
   key's place, digits by place. The standard keymap and each app's exceptions are in
   docs/keyboard.md, and `rivet check` fails an app that drifts from them.
 - `reading`: text an app lays out itself (Mail's messages) drawn so it can be selected across blocks, a word or line with a double- or triple-click, all of it with Ctrl+A, and copied in reading order; links in it still open on a click.
+- `people`: a field of people as chips, with suggestions while typing: Mail's To, Cc and Bcc and Calendar's Invite. The app says how typed text becomes people and where suggestions come from.
 - `panes`: split panes: how a tab's panes are arranged, moving between them, and the focused one's edge. Terminal's panes and Mail's splits.
 - `schemes`: color schemes for code and terminals. Edit, Terminal and the Shell's palette
   picker all read the one list, which is how Terminal has Edit's themes.
