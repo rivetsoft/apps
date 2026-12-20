@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0
+
+- A calendar file or CalDAV answer nested far deeper than any real one is cut short instead of crashing Calendar.
+- An event that repeats every few seconds or minutes from long ago no longer slows the calendar down.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the toolbar's tips and Quick Actions show the keys you chose.
+- **J goes later and K earlier**, as in Rivet Mail and Contacts. They ran the other way before: J went earlier and K later. Left and Right still go earlier and later, and the Keyboard page can swap J and K back.
+- **Ctrl+Q quits, F9 shows or hides the sidebar**, and Ctrl+Shift+P opens Quick Actions, which runs any action by its name. F1 or Ctrl+? opens the Keyboard page.
+- The File menu shows Ctrl+N for New Event, beside N. Earlier and Later are in the View menu.
+- Ctrl+, and Ctrl+M work while a field has the keyboard too, and keys with Ctrl no longer fire when Shift is held too.
+- Add an account once and every Rivet app can use it. Add Account offers the accounts already on this computer first, then Google, Microsoft, iCloud, Yahoo, Fastmail and any CalDAV server.
+- Sign in to Google with Quick Sign-In or your own app, and to Microsoft with your own app (its client ID, set up once for every Rivet app). iCloud, Yahoo and Fastmail take an app password.
+- An account removed in another Rivet app, or on the Accounts page, is removed here too.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- **Details first.** Clicking an event opens its details instead of the editor: when it is in words ("Thu, Dec 18 · 8:45–9:00 AM"), how it repeats ("Weekly on Thursday"), its calendar and place, the people on it with who accepted, declined, said maybe or hasn't replied, and its notes with working links. Edit (or E) opens the editor, and Cancel comes back to the details.
+- **Join.** An event on Google Meet, Zoom, Microsoft Teams, Webex, Jitsi Meet, Whereby, GoTo Meeting or Amazon Chime has a Join button, with Copy Link and its dial-in numbers ready to call. The service's block of joining instructions is folded away under Show Joining Details; the notes themselves are left as they are.
+- Notes Google writes as HTML show as formatted text, not tags.
+- Microsoft calendars now bring down who's invited, their answers and the Teams meeting.
+- The editor's Invite field shows people as chips, with addresses from Contacts suggested as you type, and keeps the answers of people still invited when you save. A repeat the editor doesn't offer is said in words instead of "Custom", This One and Every One sit beside Save, and long notes scroll in their box so Save stays in view.
+- In Glass, the Notes box has rounded corners instead of being drawn as an oval.
+
 ## 0.3.0
 
 Rivet Calendar now looks like Rivet Files, so at least something about your meetings looks good.

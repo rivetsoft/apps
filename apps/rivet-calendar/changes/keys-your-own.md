@@ -1,5 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the toolbar's tips and Quick Actions show the keys you chose.
-- **J goes later and K earlier**, as in Rivet Mail and Contacts. They ran the other way before: J went earlier and K later. Left and Right still go earlier and later, and the Keyboard page can swap J and K back.
-- **Ctrl+Q quits, F9 shows or hides the sidebar**, and Ctrl+Shift+P opens Quick Actions, which runs any action by its name. F1 or Ctrl+? opens the Keyboard page.
-- The File menu shows Ctrl+N for New Event, beside N. Earlier and Later are in the View menu.
-- Ctrl+, and Ctrl+M work while a field has the keyboard too, and keys with Ctrl no longer fire when Shift is held too.

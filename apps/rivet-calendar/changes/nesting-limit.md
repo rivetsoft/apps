@@ -1,1 +1,0 @@
-- A calendar file or CalDAV answer nested far deeper than any real one is cut short instead of crashing Calendar.
