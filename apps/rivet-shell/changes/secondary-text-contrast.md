@@ -1,1 +1,0 @@
-- **Secondary text is easier to read.** In Settings and Rivet Shell's other windows, hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark.

@@ -1,1 +1,0 @@
-- **Settings, Plugins: a plugin's description wraps before its buttons** instead of running under Remove or Update.
