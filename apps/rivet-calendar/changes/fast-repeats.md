@@ -1,1 +1,0 @@
-- An event that repeats every few seconds or minutes from long ago no longer slows the calendar down.
