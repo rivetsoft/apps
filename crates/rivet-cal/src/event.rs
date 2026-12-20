@@ -211,11 +211,11 @@ impl Event {
         names
     }
 
-    /// People invited, as `(name, email)`. The organizer is not one of them. The name is empty
-    /// when the card has none.
+    /// People invited, as `(name, email)`. The organizer is not one of them, nor are rooms and
+    /// other resources. The name is empty when the card has none.
     pub fn invitees(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
-        for p in self.comp.all("ATTENDEE") {
+        for p in self.comp.all("ATTENDEE").filter(|p| !is_resource(p)) {
             let email = p.value.strip_prefix("mailto:").unwrap_or(p.value.as_str()).trim();
             if email.is_empty() {
                 continue;
@@ -228,15 +228,63 @@ impl Event {
         out
     }
 
-    /// Replace the invited people. The organizer, and every other field, stays.
+    /// The people on the event, each with their answer: the organizer first, then those invited.
+    /// Rooms and other resources invited are left out (they're places, not people).
+    pub fn people(&self) -> Vec<Person> {
+        let mut out: Vec<Person> = Vec::new();
+        let read = |p: &Prop, organizer: bool| -> Option<Person> {
+            let email = p.value.strip_prefix("mailto:").or_else(|| p.value.strip_prefix("MAILTO:")).unwrap_or(p.value.as_str()).trim().to_string();
+            let name = p.param("CN").map(|s| s.trim_matches('"').trim().to_string()).unwrap_or_default();
+            if email.is_empty() && name.is_empty() {
+                return None;
+            }
+            let kind = p.param("CUTYPE").unwrap_or("").to_ascii_uppercase();
+            if kind == "ROOM" || kind == "RESOURCE" {
+                return None;
+            }
+            let answer = match p.param("PARTSTAT").unwrap_or("").to_ascii_uppercase().as_str() {
+                "ACCEPTED" => Answer::Yes,
+                "DECLINED" => Answer::No,
+                "TENTATIVE" => Answer::Maybe,
+                _ if organizer => Answer::Yes,
+                _ => Answer::Waiting,
+            };
+            let optional = p.param("ROLE").is_some_and(|r| r.eq_ignore_ascii_case("OPT-PARTICIPANT"));
+            Some(Person { name: if name.eq_ignore_ascii_case(&email) { String::new() } else { name }, email, answer, organizer, optional })
+        };
+        if let Some(o) = self.comp.prop("ORGANIZER").and_then(|p| read(p, true)) {
+            out.push(o);
+        }
+        for p in self.comp.all("ATTENDEE") {
+            let Some(person) = read(p, false) else { continue };
+            match out.iter_mut().find(|o| !o.email.is_empty() && o.email.eq_ignore_ascii_case(&person.email)) {
+                // The organizer is often invited too: their answer is the one there.
+                Some(o) => {
+                    if p.param("PARTSTAT").is_some() {
+                        o.answer = person.answer;
+                    }
+                    if o.name.is_empty() {
+                        o.name = person.name;
+                    }
+                }
+                None => out.push(person),
+            }
+        }
+        out
+    }
+
+    /// Replace the invited people. The organizer, rooms and every other field stay, and so does
+    /// what's known of someone still invited (their answer, their role).
     pub fn set_invitees(&mut self, people: &[(String, String)]) {
-        self.comp.props.retain(|p| p.name != "ATTENDEE");
+        let was: Vec<Prop> = self.comp.all("ATTENDEE").cloned().collect();
+        let mail = |p: &Prop| p.value.strip_prefix("mailto:").or_else(|| p.value.strip_prefix("MAILTO:")).unwrap_or(p.value.as_str()).trim().to_ascii_lowercase();
+        self.comp.props.retain(|p| p.name != "ATTENDEE" || is_resource(p));
         for (name, email) in people {
             let email = email.trim();
             if email.is_empty() {
                 continue;
             }
-            let mut prop = Prop::new("ATTENDEE", format!("mailto:{email}"));
+            let mut prop = was.iter().find(|p| !is_resource(p) && mail(p) == email.to_ascii_lowercase()).cloned().unwrap_or_else(|| Prop::new("ATTENDEE", format!("mailto:{email}")));
             if !name.trim().is_empty() {
                 prop = prop.with_param("CN", name.trim());
             }
@@ -287,6 +335,39 @@ impl Event {
     }
 }
 
+/// How someone answered an invitation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Yes,
+    No,
+    Maybe,
+    /// No answer yet (`NEEDS-ACTION`, or none given).
+    Waiting,
+}
+
+/// Someone on an event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Person {
+    /// Empty when the event names only their address.
+    pub name: String,
+    pub email: String,
+    pub answer: Answer,
+    pub organizer: bool,
+    pub optional: bool,
+}
+
+impl Person {
+    /// Their name, else their address.
+    pub fn shown(&self) -> &str {
+        if self.name.is_empty() { &self.email } else { &self.name }
+    }
+}
+
+/// An attendee that's a room or another resource, not a person.
+fn is_resource(p: &Prop) -> bool {
+    p.param("CUTYPE").is_some_and(|k| k.eq_ignore_ascii_case("ROOM") || k.eq_ignore_ascii_case("RESOURCE"))
+}
+
 /// A moment moved on by a length, kept in the same form.
 pub fn add(w: &When, d: Duration) -> When {
     match w {
@@ -335,6 +416,23 @@ mod tests {
         ev.set_invitees(&[("Ada".into(), "ada@example.com".into())]);
         assert_eq!(ev.invitees(), vec![("Ada".into(), "ada@example.com".into())]);
         assert!(ev.comp.prop("ORGANIZER").is_some(), "the organizer stays");
+    }
+
+    #[test]
+    fn people_with_their_answers_and_no_rooms() {
+        let text = "BEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261207T140000Z\r\nORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Jo Park;PARTSTAT=ACCEPTED:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;PARTSTAT=DECLINED:mailto:sam@example.com\r\nATTENDEE;PARTSTAT=TENTATIVE;ROLE=OPT-PARTICIPANT:mailto:kit@example.com\r\nATTENDEE;CN=ada@example.com;PARTSTAT=NEEDS-ACTION:mailto:ada@example.com\r\nATTENDEE;CUTYPE=RESOURCE;CN=Room 4:mailto:room4@resource.example.com\r\nEND:VEVENT\r\n";
+        let ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        let p = ev.people();
+        let got: Vec<(&str, Answer, bool)> = p.iter().map(|p| (p.shown(), p.answer, p.organizer)).collect();
+        assert_eq!(got, vec![("Jo Park", Answer::Yes, true), ("Sam Ortiz", Answer::No, false), ("kit@example.com", Answer::Maybe, false), ("ada@example.com", Answer::Waiting, false)]);
+        assert!(p[2].optional);
+        // Changing who's invited keeps the answers of those still invited, and the room.
+        let mut ev = ev;
+        assert_eq!(ev.invitees().len(), 4);
+        ev.set_invitees(&[("Sam Ortiz".into(), "sam@example.com".into()), ("".into(), "new@example.com".into())]);
+        let back = ev.to_component();
+        let attendees: Vec<String> = back.all("ATTENDEE").map(|p| format!("{}|{}", p.value, p.param("PARTSTAT").unwrap_or(""))).collect();
+        assert_eq!(attendees, vec!["mailto:room4@resource.example.com|", "mailto:sam@example.com|DECLINED", "mailto:new@example.com|"]);
     }
 
     #[test]

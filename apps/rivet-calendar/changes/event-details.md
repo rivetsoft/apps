@@ -1,0 +1,6 @@
+- Clicking an event opens its details instead of the editor: when it is in words ("Thu, Dec 18 · 8:45–9:00 AM"), how it repeats ("Weekly on Thursday"), its calendar and place, the people on it with who accepted, declined, said maybe or hasn't replied, and its notes with working links. Edit (or E) opens the editor, and Cancel comes back to the details.
+- **Join.** An event on Google Meet, Zoom, Microsoft Teams, Webex, Jitsi Meet, Whereby, GoTo Meeting or Amazon Chime has a Join button, with Copy Link and its dial-in numbers ready to call. The service's block of joining instructions is folded away under Show Joining Details; the notes themselves are left as they are.
+- Notes Google writes as HTML show as formatted text, not tags.
+- Microsoft calendars now bring down who's invited, their answers and the Teams meeting.
+- The editor's Invite field shows people as chips, with addresses from Contacts suggested as you type, and keeps the answers of people still invited when you save. A repeat the editor doesn't offer is said in words instead of "Custom", This One and Every One sit beside Save, and long notes scroll in their box so Save stays in view.
+- In Glass, the Notes box has rounded corners instead of being drawn as an oval.

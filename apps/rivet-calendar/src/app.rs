@@ -1,6 +1,6 @@
 //! Rivet Calendar's window: a toolbar (today, back and on, the view), a sidebar (a small month
-//! and the calendars), the days as a month, a week, a day or a list, and an editor for an event
-//! in a window of its own inside the app.
+//! and the calendars), the days as a month, a week, a day or a list, an event's details
+//! (`details`) and an editor for it, each in a window of its own inside the app.
 
 use std::path::PathBuf;
 
@@ -28,6 +28,7 @@ use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
 
 mod accounts;
+mod details;
 mod prefs;
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-calendar", retro: include_str!("../data/rivet-calendar.svg"), modern: include_str!("../data/rivet-calendar-modern.svg") };
@@ -71,6 +72,31 @@ fn parse_time(s: &str) -> Option<NaiveTime> {
 fn parse_date(s: &str) -> Option<NaiveDate> {
     let s = s.trim().replace('/', "-");
     NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()
+}
+
+/// People typed in the Invite box: `Ada <ada@example.com>, sam@example.com`. With `all`, all of
+/// it; otherwise only what comes before the last comma, semicolon or new line, and the rest is
+/// still being typed. An entry without an address is kept as typed, so its chip shows it's wrong.
+fn parse_people(typed: &str, all: bool) -> (Vec<rivet_look::people::Person>, String) {
+    let (done, rest) = if all {
+        (typed, "")
+    } else {
+        match typed.rfind([',', ';', '\n']) {
+            Some(i) => (&typed[..i], &typed[i + 1..]),
+            None => ("", typed),
+        }
+    };
+    let mut out: Vec<rivet_look::people::Person> = Vec::new();
+    for part in done.split([',', ';', '\n']).map(str::trim).filter(|p| !p.is_empty()) {
+        let (name, email) = match part.rsplit_once('<') {
+            Some((n, e)) => (n.trim().trim_matches('"'), e.trim().trim_end_matches('>').trim()),
+            None => ("", part),
+        };
+        if !out.iter().any(|p| p.email.eq_ignore_ascii_case(email)) {
+            out.push(rivet_look::people::Person::new(name, email));
+        }
+    }
+    (out, rest.trim_start().to_string())
 }
 
 fn rgb(c: [u8; 3]) -> Color32 {
@@ -169,7 +195,11 @@ impl Repeat {
         }
     }
 
-    fn label(&self) -> &'static str {
+    /// Its name in the editor: an offered one's, or the rule in words for one it doesn't make.
+    fn label(&self, start: Option<NaiveDate>) -> String {
+        if let (Repeat::Other(r), Some(d)) = (self, start) {
+            return rivet_cal::face::repeat_words(r, d);
+        }
         let id = match self {
             Repeat::Never => "never",
             Repeat::Daily => "daily",
@@ -179,7 +209,7 @@ impl Repeat {
             Repeat::Yearly => "yearly",
             Repeat::Other(_) => "custom",
         };
-        rivet_cal::face::REPEATS.iter().find(|r| r.id == id).map(|r| r.label).unwrap_or("Custom")
+        rivet_cal::face::REPEATS.iter().find(|r| r.id == id).map(|r| r.label).unwrap_or("Custom").to_string()
     }
 }
 
@@ -205,8 +235,11 @@ struct Editor {
     confirm: bool,
     problem: String,
     focus: bool,
-    /// People invited, as typed: `Ada <ada@example.com>, sam@example.com`.
-    invitees: String,
+    /// People invited, and what's typed for the next one.
+    invitees: Vec<rivet_look::people::Person>,
+    typing: rivet_look::people::Typing,
+    /// The details it was opened from, shown again when it's left without saving.
+    back: Option<details::Details>,
 }
 
 /// A calendar being made, or renamed and recoloured.
@@ -376,6 +409,9 @@ pub struct CalendarApp {
     mini: NaiveDate,
     editor: Option<Editor>,
     editor_win: WinState,
+    /// An event's details, shown when it's clicked.
+    details: Option<details::Details>,
+    details_win: WinState,
     cal_edit: Option<CalEdit>,
     cal_win: WinState,
     /// Asking before a calendar goes to the trash: its folder and name.
@@ -523,6 +559,58 @@ fn sample_root() -> PathBuf {
     root
 }
 
+/// Checks: RIVET_CALENDAR_DETAILS=meet, meet-html, teams, zoom or plain puts sample meetings in
+/// Work today (as Google, Microsoft and Zoom write them) and gives the one to open.
+fn sample_meetings(root: &std::path::Path, which: &str) -> Option<String> {
+    let store = Store::open(root);
+    let work = store.calendars.iter().find(|c| c.name == "Work")?.dir.clone();
+    let today = Local::now().date_naive();
+    let t = |h: u32, m: u32| today.and_hms_opt(h, m, 0).map(|t| t.format("%Y%m%dT%H%M%S").to_string()).unwrap_or_default();
+    let day = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][today.weekday().num_days_from_monday() as usize];
+    let people = "ORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Jo Park;PARTSTAT=ACCEPTED:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;PARTSTAT=ACCEPTED:mailto:sam@example.com\r\nATTENDEE;CN=Kit Moreno;PARTSTAT=TENTATIVE:mailto:kit@example.com\r\nATTENDEE;CN=Ada Lin;PARTSTAT=DECLINED:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:riley@example.org\r\nATTENDEE;CN=Mo Rahman;PARTSTAT=ACCEPTED;ROLE=OPT-PARTICIPANT:mailto:mo@example.com\r\nATTENDEE;CUTYPE=RESOURCE;CN=Studio B;PARTSTAT=ACCEPTED:mailto:studio-b@resource.example.com\r\n";
+    let meet = "\\n\\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\\nJoin with Google Meet: https://meet.google.com/abc-defg-hij\\nOr dial: (US) +1 234-567-8901 PIN: 123456789#\\nMore phone numbers: https://tel.meet/abc-defg-hij?pin=123456789\\n\\nLearn more about Meet at: https://support.google.com/a/users/answer/9282720\\n\\nPlease do not edit this section.\\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-";
+    let events = [
+        (
+            "meet",
+            format!(
+                "UID:production@example.com\r\nSUMMARY:Production Meeting\r\nDTSTART:{}\r\nDTEND:{}\r\nRRULE:FREQ=WEEKLY;BYDAY={day}\r\nX-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij\r\n{people}DESCRIPTION:Run sheet: https://docs.example.org/run-sheet\\nBring the cue list for Friday.{meet}\r\n",
+                t(8, 45),
+                t(9, 0)
+            ),
+        ),
+        (
+            "meet-html",
+            format!(
+                "UID:production-html@example.com\r\nSUMMARY:Production Meeting\r\nDTSTART:{}\r\nDTEND:{}\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY={day}\r\n{people}DESCRIPTION:<b>Agenda</b><br><ul><li>Cue list for Friday</li><li>Who's on <i>lights</i></li></ul>Run sheet: <a href=\"https://docs.example.org/run-sheet\">run sheet</a>{meet}\r\n",
+                t(8, 45),
+                t(9, 0)
+            ),
+        ),
+        (
+            "teams",
+            format!(
+                "UID:review@example.com\r\nSUMMARY:Quarterly review\r\nDTSTART:{}\r\nDTEND:{}\r\nLOCATION:Microsoft Teams Meeting\r\nORGANIZER;CN=Sam Ortiz:mailto:sam@example.com\r\nATTENDEE;CN=Jo Park;PARTSTAT=ACCEPTED:mailto:jo@example.com\r\nATTENDEE;CN=Kit Moreno;PARTSTAT=NEEDS-ACTION:mailto:kit@example.com\r\nCONFERENCE;VALUE=URI;FEATURE=AUDIO,VIDEO;LABEL=Microsoft Teams:https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample%40thread.v2/0\r\nCONFERENCE;VALUE=URI;FEATURE=PHONE:tel:+13235550100,,123456789#\r\nDESCRIPTION:Numbers for Q4 are in the shared folder.\r\n",
+                t(15, 0),
+                t(16, 0)
+            ),
+        ),
+        (
+            "zoom",
+            format!(
+                "UID:crit@example.com\r\nSUMMARY:Design crit\r\nDTSTART:{}\r\nDTEND:{}\r\nLOCATION:https://us02web.zoom.us/j/81234567890?pwd=sample\r\nDESCRIPTION:Bring two directions for the poster.\\n\\n──────────\\nSam Ortiz is inviting you to a scheduled Zoom meeting.\\n\\nJoin Zoom Meeting\\nhttps://us02web.zoom.us/j/81234567890?pwd=sample\\n\\nMeeting ID: 812 3456 7890\\nPasscode: 123456\\n\\n---\\n\\nOne tap mobile\\n+16465550123\\,\\,81234567890#\\,\\,\\,\\,*123456# US (New York)\\n──────────\r\n",
+                t(17, 0),
+                t(17, 30)
+            ),
+        ),
+        ("plain", format!("UID:plain@example.com\r\nSUMMARY:Lunch with Sam\r\nDTSTART:{}\r\nDTEND:{}\r\nLOCATION:Café Lumen\r\nDESCRIPTION:Try the soup.\r\n", t(12, 0), t(13, 0))),
+    ];
+    let (_, body) = events.iter().find(|(id, _)| *id == which)?;
+    let uid = body.lines().next()?.trim_start_matches("UID:").trim().to_string();
+    let text = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Rivet//Calendar sample//EN\r\nBEGIN:VEVENT\r\n{body}END:VEVENT\r\nEND:VCALENDAR\r\n");
+    std::fs::write(work.join(format!("{which}.ics")), text).ok()?;
+    Some(uid)
+}
+
 impl CalendarApp {
     /// `launch.open`: a feed's address to subscribe to, or an `.ics` file to put in a calendar.
     pub fn new(_cc: &eframe::CreationContext, launch: Launch, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> CalendarApp {
@@ -546,12 +634,13 @@ impl CalendarApp {
         // Checks: RIVET_CALENDAR_MENUBAR=1 shows the menu bar in place of the menu button.
         s.show_menubar |= checking && std::env::var_os("RIVET_CALENDAR_MENUBAR").is_some();
         let root = if checking { sample_root() } else { s.root() };
+        let sample_event = std::env::var("RIVET_CALENDAR_DETAILS").ok().filter(|_| checking).and_then(|w| sample_meetings(&root, &w));
         // Checks read their sample now; a window reads the calendars on a thread.
         let (store, loader) = if checking { (Store::open(&root), None) } else { (Store { root: root.clone(), calendars: Vec::new() }, Some(Loader::start(root.clone(), _cc.egui_ctx.clone()))) };
         let ai = if checking { burrow_bubble_client::ai::Shared::sample(burrow_bubble_client::ai::Access::sample("calendar", false, &[("personal", true, false), ("work", false, false)])) } else { ai_live(&root, &_cc.egui_ctx) };
         let day = date.unwrap_or_else(|| Local::now().date_naive());
         // Checks: RIVET_CALENDAR_EDIT=1 opens the editor on the first event today.
-        let open_uid = event.or_else(|| std::env::var_os("RIVET_CALENDAR_EDIT").filter(|_| checking).map(|_| String::new()));
+        let open_uid = event.or(sample_event).or_else(|| std::env::var_os("RIVET_CALENDAR_EDIT").filter(|_| checking).map(|_| String::new()));
         let mut app = CalendarApp {
             loaded: loader.is_none(),
             loader,
@@ -566,7 +655,9 @@ impl CalendarApp {
             grid_keys: false,
             mini: day.with_day(1).unwrap_or(day),
             editor: None,
-            editor_win: WinState::new(41, Vec2::new(460.0, 520.0)),
+            editor_win: WinState::new(41, Vec2::new(480.0, 540.0)),
+            details: None,
+            details_win: details::new_win(),
             cal_edit: open.as_deref().filter(|o| is_feed_address(o)).map(|u| CalEdit { dir: None, name: String::new(), color: COLORS[1], feed: Some(u.to_string()) }),
             cal_win: WinState::new(42, Vec2::new(380.0, 250.0)),
             trash_ask: None,
@@ -1090,7 +1181,9 @@ impl CalendarApp {
             confirm: false,
             problem: String::new(),
             focus: true,
-            invitees: String::new(),
+            invitees: Vec::new(),
+            typing: Default::default(),
+            back: None,
         });
     }
 
@@ -1119,7 +1212,9 @@ impl CalendarApp {
             confirm: false,
             problem: String::new(),
             focus: false,
-            invitees: rivet_card::format_list(&ev.invitees()),
+            invitees: ev.invitees().iter().map(|(n, e)| rivet_look::people::Person::new(n, e)).collect(),
+            typing: Default::default(),
+            back: None,
             was: Some((ev, cal.dir.clone(), o.original.clone())),
         });
         if let Some(name) = read_only {
@@ -1147,7 +1242,12 @@ impl CalendarApp {
             (When::from_local(s), When::from_local(e))
         };
         let title = ed.title.trim().to_string();
-        let invitees = rivet_card::parse_list(&ed.invitees);
+        let mut people = ed.invitees.clone();
+        people.extend(parse_people(&ed.typing.text, true).0);
+        if let Some(bad) = people.iter().find(|p| !rivet_look::people::is_address(&p.email)) {
+            return Err(format!("“{}” isn't an email address.", bad.email));
+        }
+        let invitees: Vec<(String, String)> = people.iter().map(|p| (p.name.clone(), p.email.clone())).collect();
         let fill = |ev: &mut Event| {
             ev.summary = title.clone();
             ev.location = ed.location.trim().to_string();
@@ -1204,16 +1304,39 @@ impl CalendarApp {
 
     fn delete_editor(&mut self, every: bool) -> Result<(), String> {
         let Some(Editor { was: Some((ev, dir, original)), .. }) = &self.editor else { return Ok(()) };
+        let (ev, dir, original) = (ev.clone(), dir.clone(), original.clone());
+        self.delete_event(&ev, &dir, &original, every)
+    }
+
+    /// Delete an event, or only the occurrence of it at `original` when it repeats and not `every`.
+    fn delete_event(&mut self, ev: &Event, dir: &std::path::Path, original: &When, every: bool) -> Result<(), String> {
         let repeating = ev.rrule.is_some() || ev.recurrence_id.is_some();
         let r = if repeating && !every { self.store.delete_occurrence(dir, &ev.uid, ev.recurrence_id.as_ref().unwrap_or(original)) } else { self.store.delete(dir, &ev.uid) };
         r.map_err(|e| format!("Couldn't delete the event: {e}"))
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        // The details: E edits the event, Esc closes them (a question over them takes it itself).
+        if self.editor.is_none() && self.details.as_ref().is_some_and(|d| !d.confirm) && !ctx.text_edit_focused() {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::E)) && !self.details_read_only() {
+                self.edit_from_details();
+                return;
+            }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+                self.details = None;
+                return;
+            }
+        }
+        if self.details.is_some() && self.editor.is_none() {
+            return;
+        }
         if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_setup.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
             // A question over the editor takes Esc itself, and keeps the editor.
             if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(Key::Escape)) && !self.editor.as_ref().is_some_and(|e| e.confirm) {
-                self.editor = None;
+                // An editor opened from the details goes back to them.
+                if let Some(ed) = self.editor.take() {
+                    self.details = ed.back;
+                }
                 self.cal_edit = None;
                 self.trash_ask = None;
                 self.import = None;
@@ -1384,7 +1507,12 @@ impl eframe::App for CalendarApp {
         {
             let found = self.occurrences(self.day, self.day + Duration::days(1)).into_iter().find(|o| uid.is_empty() || self.store.event(o).is_some_and(|e| e.uid == uid));
             if let Some(o) = found {
-                self.edit(&o);
+                // Checks: RIVET_CALENDAR_EDIT=1 opens the editor; otherwise an event opens on its details.
+                if self.shot.is_some() && std::env::var_os("RIVET_CALENDAR_EDIT").is_some() {
+                    self.edit(&o);
+                } else {
+                    self.show_details(&o);
+                }
                 // Checks: RIVET_CALENDAR_DELETE=1 asks before deleting the event opened.
                 if let Some(ed) = self.editor.as_mut().filter(|_| self.shot.is_some() && std::env::var_os("RIVET_CALENDAR_DELETE").is_some()) {
                     ed.confirm = true;
@@ -1431,6 +1559,7 @@ impl eframe::App for CalendarApp {
             });
         });
         self.prefs_window(&ctx);
+        self.details_window(&ctx);
         self.editor_window(&ctx);
         self.calendar_window(&ctx);
         self.trash_window(&ctx);
@@ -2059,7 +2188,7 @@ impl CalendarApp {
             }
         }
         if let Some(o) = open {
-            self.edit(&o);
+            self.show_details(&o);
         }
         if let Some(d) = new_on {
             self.day = d;
@@ -2200,7 +2329,7 @@ impl CalendarApp {
             }
         });
         if let Some(o) = open {
-            self.edit(&o);
+            self.show_details(&o);
         }
         if let Some(t) = new_at {
             self.day = t.date();
@@ -2280,7 +2409,7 @@ impl CalendarApp {
             }
         });
         if let Some(o) = open {
-            self.edit(&o);
+            self.show_details(&o);
         }
     }
 
@@ -2306,7 +2435,9 @@ impl CalendarApp {
                 title_field.request_focus();
             }
             ui.add_space(2.0);
-            egui::Grid::new("event-fields").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+            // The labels' column, as wide as its widest, so Invite under the grid lines up with it.
+            let label_w = ["All day", "Starts", "Ends", "Calendar", "Repeats", "Place", "Invite"].iter().map(|t| ui.painter().layout_no_wrap(t.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x).fold(0.0, f32::max).ceil();
+            egui::Grid::new("event-fields").num_columns(2).min_col_width(label_w).spacing([12.0, 8.0]).show(ui, |ui| {
                 let l = ui.label("All day");
                 ui.checkbox(&mut ed.all_day, "").labelled_by(l.id);
                 ui.end_row();
@@ -2340,8 +2471,9 @@ impl CalendarApp {
                     .accessible_name("Calendar");
                 ui.end_row();
                 ui.label("Repeats");
+                let first = parse_date(&ed.start_date);
                 egui::ComboBox::from_id_salt("event-repeat")
-                    .selected_text(ed.repeat.label())
+                    .selected_text(ed.repeat.label(first))
                     .width(200.0)
                     .show_ui(ui, |ui| {
                         let mut options = vec![Repeat::Never, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly, Repeat::Yearly];
@@ -2349,7 +2481,7 @@ impl CalendarApp {
                             options.push(Repeat::Other(r.clone()));
                         }
                         for r in options {
-                            let label = r.label();
+                            let label = r.label(first);
                             ui.selectable_value(&mut ed.repeat, r, label);
                         }
                     })
@@ -2359,34 +2491,37 @@ impl CalendarApp {
                 ui.label("Place");
                 ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text("Optional")).accessible_name("Place");
                 ui.end_row();
-                ui.label("Invite");
-                let invite = ui.add(egui::TextEdit::singleline(&mut ed.invitees).desired_width(f32::INFINITY).hint_text("name@example.com")).accessible_name("Invite");
-                ui.end_row();
-                let token = rivet_card::token(&ed.invitees);
-                let hits = if invite.has_focus() && !token.is_empty() { rivet_card::Store::open(&rivet_card::default_root()).suggest(token, 6) } else { Vec::new() };
-                let mut picked = None;
-                egui::Popup::from_response(&invite).open(!hits.is_empty()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    for hit in &hits {
-                        let label = if hit.name.is_empty() || hit.name.eq_ignore_ascii_case(&hit.email) { hit.email.clone() } else { format!("{}  ·  {}", hit.name, hit.email) };
-                        if ui.button(label).clicked() {
-                            picked = Some(rivet_card::insert(&ed.invitees, &hit.name, &hit.email));
-                        }
-                    }
-                });
-                if let Some(next) = picked {
-                    ed.invitees = next;
-                }
             });
-            ui.add(egui::TextEdit::multiline(&mut ed.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Notes")).accessible_name("Notes");
-            // A repeating event: is this change for all of them or this one?
-            let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
-            if repeating {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Change").color(v.weak_text_color()));
-                    ui.selectable_value(&mut ed.every, false, "This One");
-                    ui.selectable_value(&mut ed.every, true, "Every One");
+            // The people as chips, with addresses from Contacts suggested while typing.
+            let find = |typed: &str, taken: &[rivet_look::people::Person]| -> Vec<rivet_look::people::Person> {
+                if typed.trim().is_empty() {
+                    return Vec::new();
+                }
+                let book = rivet_card::Store::open(&rivet_card::default_root());
+                book.suggest(typed.trim(), 8).into_iter().filter(|h| !taken.iter().any(|t| t.email.eq_ignore_ascii_case(&h.email))).take(6).map(|h| rivet_look::people::Person::new(&h.name, &h.email)).collect()
+            };
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                ui.allocate_ui_with_layout(Vec2::new(label_w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_size(Vec2::new(label_w, 30.0));
+                    ui.label("Invite");
                 });
-            }
+                let radius = rivet_look::theme::r_button().min(rivet_look::theme::r_md());
+                let w = ui.available_width();
+                ui.allocate_ui_with_layout(Vec2::new(w, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    egui::Frame::NONE.fill(v.text_edit_bg_color()).stroke(v.widgets.inactive.bg_stroke).corner_radius(radius).inner_margin(egui::Margin::symmetric(5, 2)).show(ui, |ui| {
+                        ui.set_width(w - 12.0);
+                        rivet_look::people::field(ui, egui::Id::unique("event-invite"), "Invite", &mut ed.invitees, &mut ed.typing, &find, &parse_people, false, "name@example.com", 0.0, |_| {});
+                    });
+                });
+            });
+            // Long notes (a service's joining instructions) scroll in their box, so Save stays in view.
+            let room = (ui.available_height() - 64.0 - if ed.problem.is_empty() { 0.0 } else { 24.0 }).max(72.0);
+            egui::ScrollArea::vertical().id_salt("event-notes").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
+                ui.add(egui::TextEdit::multiline(&mut ed.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Notes")).accessible_name("Notes");
+            });
+            // A repeating event: is this change for all of them or this one? Said beside Save.
+            let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
             if !ed.problem.is_empty() {
                 ui.label(egui::RichText::new(&ed.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
             }
@@ -2402,12 +2537,16 @@ impl CalendarApp {
                     if ui.button("Cancel").clicked() {
                         act = Some("cancel");
                     }
+                    if repeating && !read_only {
+                        ui.add_space(4.0);
+                        widgets::segmented(ui, &mut ed.every, &[(false, "This One"), (true, "Every One")]).on_hover_text("Change this occurrence, or every one");
+                    }
                 });
             });
         });
         self.editor_win = win;
         if !shown.open {
-            self.editor = None;
+            self.details = self.editor.take().and_then(|e| e.back);
             return;
         }
         if let Some(ed) = self.editor.as_mut().filter(|e| e.confirm) {
@@ -2449,9 +2588,14 @@ impl CalendarApp {
                     }
                 }
             }
-            Some("cancel") => self.editor = None,
+            Some("cancel") => self.details = self.editor.take().and_then(|e| e.back),
             _ => {}
         }
+    }
+
+    /// Whether the details' event is in a calendar that can only be read.
+    fn details_read_only(&self) -> bool {
+        self.details.as_ref().is_some_and(|d| self.store.calendars.iter().any(|c| c.dir == d.dir && c.read_only))
     }
 
     fn calendar_window(&mut self, ctx: &egui::Context) {

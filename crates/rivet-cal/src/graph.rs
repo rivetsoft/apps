@@ -4,8 +4,9 @@
 //! down, what changed here goes up, and when both changed, Microsoft's version is kept.
 //!
 //! Graph's events aren't iCalendar: Rivet keeps what it shows (title, times, place, notes,
-//! whether it repeats and how) and leaves the rest (attendees, reminders, categories) as it is in
-//! Microsoft. A repeating event's changed and deleted occurrences are read from the event's
+//! whether it repeats and how, the organizer and attendees with their answers, and the online
+//! meeting as `CONFERENCE`) and leaves the rest (reminders, categories) as it is in Microsoft.
+//! Only what it edits goes back up. A repeating event's changed and deleted occurrences are read from the event's
 //! occurrences over the months around today.
 
 use std::collections::{HashMap, HashSet};
@@ -16,12 +17,13 @@ use serde_json::{Value, json};
 
 use crate::caldav::{Link, Login, Remote, Synced, base, copy_named, drop_base, hash, keep_base, request};
 use crate::event::{Event, When};
+use crate::ics::Prop;
 use crate::oauth::encode;
 
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// An event's occurrences as read to find its changed and deleted ones.
-const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs";
-const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs";
+const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider";
+const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider";
 
 /// The zone times are asked for and sent in: this computer's.
 fn zone() -> String {
@@ -154,7 +156,72 @@ fn event_of(v: &Value, original: Option<When>) -> Option<Event> {
         String::new()
     };
     ev.recurrence_id = original;
+    people_of(v, &mut ev);
+    meeting_of(v, &mut ev);
     Some(ev)
+}
+
+/// Graph's organizer and attendees as `ORGANIZER` and `ATTENDEE`, with their answers.
+fn people_of(v: &Value, ev: &mut Event) {
+    let person = |name: &str, p: &Value| -> Option<Prop> {
+        let email = p["emailAddress"]["address"].as_str().unwrap_or("").trim();
+        if email.is_empty() {
+            return None;
+        }
+        let mut prop = Prop::new(name, format!("mailto:{email}"));
+        if let Some(n) = p["emailAddress"]["name"].as_str().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case(email)) {
+            prop = prop.with_param("CN", n);
+        }
+        Some(prop)
+    };
+    if let Some(o) = person("ORGANIZER", &v["organizer"]) {
+        ev.comp.set(o);
+    }
+    let Some(list) = v["attendees"].as_array() else { return };
+    ev.comp.props.retain(|p| p.name != "ATTENDEE");
+    for a in list {
+        let Some(mut prop) = person("ATTENDEE", a) else { continue };
+        let answer = match a["status"]["response"].as_str().unwrap_or("") {
+            "accepted" | "organizer" => "ACCEPTED",
+            "declined" => "DECLINED",
+            "tentativelyAccepted" => "TENTATIVE",
+            _ => "NEEDS-ACTION",
+        };
+        prop = prop.with_param("PARTSTAT", answer);
+        match a["type"].as_str() {
+            Some("optional") => prop = prop.with_param("ROLE", "OPT-PARTICIPANT"),
+            Some("resource") => prop = prop.with_param("CUTYPE", "RESOURCE"),
+            _ => prop = prop.with_param("ROLE", "REQ-PARTICIPANT"),
+        }
+        ev.comp.props.push(prop);
+    }
+}
+
+/// Graph's online meeting as `CONFERENCE`: its link, and its phone numbers with the conference
+/// ID to dial after them.
+fn meeting_of(v: &Value, ev: &mut Event) {
+    let m = &v["onlineMeeting"];
+    let Some(url) = m["joinUrl"].as_str().filter(|u| u.starts_with("https://")) else { return };
+    let label = match v["onlineMeetingProvider"].as_str() {
+        Some("teamsForBusiness") => "Microsoft Teams",
+        Some("skypeForBusiness") => "Skype for Business",
+        Some("skypeForConsumer") => "Skype",
+        _ => "Online meeting",
+    };
+    ev.comp.props.retain(|p| p.name != "CONFERENCE");
+    ev.comp.props.push(Prop::new("CONFERENCE", url).with_param("VALUE", "URI").with_param("FEATURE", "AUDIO,VIDEO").with_param("LABEL", label));
+    let id: String = m["conferenceId"].as_str().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+    let numbers = m["phones"].as_array().into_iter().flatten().filter_map(|p| p["number"].as_str()).chain(m["tollNumber"].as_str());
+    let mut seen: Vec<String> = Vec::new();
+    for n in numbers {
+        let digits: String = n.chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
+        if digits.len() < 8 || seen.contains(&digits) || seen.len() >= 3 {
+            continue;
+        }
+        let uri = if id.is_empty() { format!("tel:{digits}") } else { format!("tel:{digits},,{id}#") };
+        ev.comp.props.push(Prop::new("CONFERENCE", uri).with_param("VALUE", "URI").with_param("FEATURE", "PHONE"));
+        seen.push(digits);
+    }
 }
 
 const DAYS: [(&str, &str); 7] = [("MO", "monday"), ("TU", "tuesday"), ("WE", "wednesday"), ("TH", "thursday"), ("FR", "friday"), ("SA", "saturday"), ("SU", "sunday")];
@@ -586,6 +653,32 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn teams_meetings_and_attendees_come_down() {
+        let m = json!({
+            "id": "AAMk1", "iCalUId": "040000", "subject": "Quarterly review", "type": "singleInstance",
+            "start": { "dateTime": "2026-12-18T15:00:00.0000000", "timeZone": "UTC" },
+            "end": { "dateTime": "2026-12-18T16:00:00.0000000", "timeZone": "UTC" },
+            "isOnlineMeeting": true, "onlineMeetingProvider": "teamsForBusiness",
+            "onlineMeeting": { "joinUrl": "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0", "conferenceId": "123 456 789", "tollNumber": "+1 323-555-0100" },
+            "organizer": { "emailAddress": { "name": "Jo Park", "address": "jo@example.com" } },
+            "attendees": [
+                { "type": "required", "status": { "response": "accepted" }, "emailAddress": { "name": "Sam Ortiz", "address": "sam@example.com" } },
+                { "type": "optional", "status": { "response": "none" }, "emailAddress": { "name": "kit@example.com", "address": "kit@example.com" } },
+                { "type": "resource", "status": { "response": "accepted" }, "emailAddress": { "name": "Room 4", "address": "room4@example.com" } }
+            ]
+        });
+        let text = to_ics(&m, &[]).unwrap();
+        let ev = crate::ics::parse(&text)[0].subs("VEVENT").find_map(Event::from_component).unwrap();
+        let meeting = crate::meeting::of(&ev).unwrap();
+        assert_eq!(meeting.service, crate::meeting::Service::Teams);
+        assert_eq!(meeting.dial[0].uri, "tel:+13235550100,,123456789%23");
+        let people: Vec<(String, crate::Answer)> = ev.people().into_iter().map(|p| (p.shown().to_string(), p.answer)).collect();
+        assert_eq!(people, vec![("Jo Park".into(), crate::Answer::Yes), ("Sam Ortiz".into(), crate::Answer::Yes), ("kit@example.com".into(), crate::Answer::Waiting)]);
+        // What goes back up is only what Rivet edits.
+        assert!(body_of(&ev).get("attendees").is_none());
+    }
 
     #[test]
     fn repeat_rules_go_both_ways() {

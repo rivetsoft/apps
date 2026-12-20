@@ -41,6 +41,9 @@ fn events(store: &Store, hidden: &[String], from: NaiveDate, to: NaiveDate, cloc
         let Some(ev) = store.event(&o) else { continue };
         let cal = &store.calendars[o.cal];
         let color = cal.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")).unwrap_or_default();
+        // Its online meeting, for the shell's Join button (only links on the web).
+        let meeting = rivet_cal::meeting::of(ev).filter(|m| m.url.starts_with("https://"));
+        let (join, service) = meeting.map(|m| (m.url, m.service.name())).unwrap_or_default();
         for day in o.days().filter(|d| *d >= from && *d < to) {
             // The time on the day it starts; whole days, and the days after the first, have none.
             let time = if o.all_day || day != o.start.date() { String::new() } else { crate::app::clock(o.start.time(), clock_24) };
@@ -51,6 +54,8 @@ fn events(store: &Store, hidden: &[String], from: NaiveDate, to: NaiveDate, cloc
                 "time": time,
                 "all_day": o.all_day,
                 "color": color,
+                "join": join,
+                "service": service,
             }));
             if out.len() >= MOST {
                 return Value::Array(out);
