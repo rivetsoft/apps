@@ -85,6 +85,8 @@ pub enum Msg {
     Paste(String),
     /// The list of revoked plugins was read again: turn off any of them that's on.
     Revoked,
+    /// A plugin that moved to the list was installed from it: start it again.
+    PluginsMoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -501,6 +503,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     shell.turn_off_revoked();
     shell.plugins.sync(&shell.s.plugins.clone(), &shell.s.plugin_set.clone());
     shell.watch_revoked();
+    shell.watch_moved();
     shell.event("start", &[]);
     WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| e.to_string())?;
     handle.insert_source(ipc, |ev, _, shell: &mut Shell| {
@@ -919,6 +922,31 @@ impl Shell {
         });
     }
 
+    /// The official plugins that moved to the list and are turned on: their release from the list
+    /// is installed in place of the copy kept from an older shell, on a thread, soon after the
+    /// start and then every half hour until it's done (the copy works meanwhile, offline too).
+    fn watch_moved(&self) {
+        let on = self.s.plugins.clone();
+        if crate::plugin_store::moved_pending(&on).is_empty() {
+            return;
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(5));
+            loop {
+                match crate::plugin_store::settle_moved(&on) {
+                    Ok(true) if tx.send(Msg::PluginsMoved).is_err() => return,
+                    Err(e) => eprintln!("rivet-shell: plugins from the list: {e}"),
+                    _ => {}
+                }
+                if crate::plugin_store::moved_pending(&on).is_empty() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_secs(30 * 60));
+            }
+        });
+    }
+
     /// The app list, read again on a thread.
     fn reload_apps(&self) {
         let tx = self.tx.clone();
@@ -1169,11 +1197,18 @@ impl Shell {
                 }
             }
             Msg::Revoked => self.turn_off_revoked(),
+            Msg::PluginsMoved => {
+                crate::plugins::forget_found();
+                self.plugins.sync(&self.s.plugins.clone(), &self.s.plugin_set.clone());
+                self.redraw_kinds(&[Kind::Panel]);
+            }
             Msg::Apps(apps) => {
                 self.editor = rivet_xdg::edit::find(&apps, &self.s.picture_editor);
                 let key = |l: &[rivet_xdg::launch::DesktopApp]| l.iter().map(|a| format!("{}\t{}\t{}", a.id, a.name, a.icon)).collect::<Vec<_>>();
                 if key(&apps) != key(&self.apps) {
                     self.apps = apps;
+                    // An app's plugin that's on starts once its app is installed.
+                    self.plugins.sync(&self.s.plugins.clone(), &self.s.plugin_set.clone());
                     self.reshape_dock(true);
                     self.redraw_kinds(&[Kind::Popup, Kind::Dock]);
                 }

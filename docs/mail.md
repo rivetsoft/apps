@@ -513,7 +513,7 @@ sign-in). Screenshots of the window use sample mail (`apps/rivet-mail/README.md`
 - Attachments are attached and saved through the Open and Save window (Rivet Files' portal when
   it's there), and opened with the default app for their type.
 - New mail is a freedesktop notification.
-- **Rivet Shell's Mail plugin** (`apps/rivet-shell/data/plugins/mail`, run as
+- **Rivet Shell's Mail plugin** (`shell/plugins/mail` in rivetsoft/plugins, run as
   `rivet-mail shell-plugin`, `apps/rivet-mail/src/shell.rs`) reads the kept mail every 15
   seconds. The panel item shows the inboxes' unread count, and its menu lists the newest unread
   messages by sender and subject, plus Write a Message and Open Rivet Mail. In the launcher,

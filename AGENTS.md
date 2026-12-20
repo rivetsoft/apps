@@ -351,6 +351,7 @@ of the two you checked.
   in `text()`. The round-trip test there should cover a new field.
 - `src/settings_app/` is the Settings window, one file per page. A new page also goes in
   `nav.rs` and `search.rs`.
-- `src/plugins.rs` runs plugins and hooks; official plugins live in `data/plugins/`.
+- `src/plugins.rs` runs plugins and hooks. Only Disk Space comes with the shell (`data/plugins/disk`);
+  the other official plugins are in rivetsoft/plugins (`shell/plugins/`), installed from the list.
 - The shell must keep working without optional programs (matugen, playerctl, a compositor it
   doesn't know): detect what is there and leave the rest out, without errors on screen.

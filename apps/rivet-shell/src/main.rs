@@ -210,7 +210,11 @@ fn plugin_command(args: &[String]) -> ExitCode {
         (Some("list"), _) => {
             let revoked = plugin_store::revoked();
             for m in plugins::found() {
-                let from = if m.official { "official" } else { "third-party" };
+                let from = if m.official || (plugin_store::removable(&m) && plugins::MOVED.contains(&m.id.as_str())) { "official" } else { "third-party" };
+                let from = match m.needs() {
+                    Some(app) => format!("{from}, needs {app}"),
+                    None => from.to_string(),
+                };
                 match plugin_store::revoked_why(&m, &revoked) {
                     Some(why) => println!("{:<14} {:<20} {:<12} revoked: {why}", m.id, m.name, from),
                     None => println!("{:<14} {:<20} {:<12} {}", m.id, m.name, from, if on.contains(&m.id) { "on" } else { "off" }),
@@ -222,7 +226,8 @@ fn plugin_command(args: &[String]) -> ExitCode {
             Ok(list) => {
                 let have = plugins::found();
                 for l in &list {
-                    let mark = if have.iter().any(|m| m.id == l.id) { "  (installed)" } else { "" };
+                    let needs = l.requires.as_ref().filter(|r| !r.here()).map(|r| format!("  (needs {})", r.name));
+                    let mark = if have.iter().any(|m| m.id == l.id) { "  (installed)".to_string() } else { needs.unwrap_or_default() };
                     println!("{:<14} {:<20} {:<8} {}{mark}", l.id, l.name, l.version, l.description);
                 }
                 if list.is_empty() {

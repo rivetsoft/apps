@@ -8,15 +8,21 @@
 //! it's added, and an update is a new release at the top. Beside the list, `revoked.json` names
 //! releases that turned out to be harmful: an installed one is turned off and stays off, and none
 //! is offered again. Installing never turns a plugin on: that stays the person's choice in Settings.
+//!
+//! The official plugins are in the list too (their source in rivetsoft/plugins' `shell/plugins`),
+//! all but Disk Space, which comes with the shell. A listing can name the app it needs.
 
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::plugins::{Manifest, found, user_dir};
+use crate::plugins::{MOVED, Manifest, Requires, found, user_dir};
 
 /// The list, as published. `RIVET_SHELL_REGISTRY=FILE-or-URL` reads another (checks, and trying
 /// a listing before proposing it); its revocations are `revoked.json` beside it.
 const REGISTRY: &str = "https://raw.githubusercontent.com/rivetsoft/plugins/main/shell/registry.json";
+
+/// Where an official plugin's source is: a listing whose homepage is its folder here is Rivetsoft's.
+const OFFICIAL_HOME: &str = "https://github.com/rivetsoft/plugins/tree/main/shell/plugins/";
 
 /// The biggest download taken: a plugin is a script or a small program.
 const MAX_BYTES: &str = "33554432";
@@ -45,6 +51,10 @@ pub struct Listing {
     pub homepage: String,
     /// Its releases, newest first.
     pub releases: Vec<Release>,
+    /// The app it needs (`"requires": {"program": "rivet-ftp", "name": "Rivet FTP"}`).
+    pub requires: Option<Requires>,
+    /// One of Rivetsoft's: its homepage is its folder in rivetsoft/plugins.
+    pub official: bool,
     /// The release this shell would install (see `choose`): its version, archive and checksum.
     pub version: String,
     pub download: String,
@@ -120,7 +130,12 @@ pub fn parse(text: &str, local: bool) -> Result<Vec<Listing>, String> {
             }
         }
         let homepage = Some(f("homepage")).filter(|h| h.starts_with("https://")).unwrap_or_default();
-        let l = Listing { id: f("id"), name: f("name"), description: f("description"), author: f("author"), homepage, releases, ..Default::default() };
+        let requires = r.get("requires").and_then(|q| {
+            let g = |k: &str| q.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            Requires::parse(&format!("{}|{}", g("program"), g("name")))
+        });
+        let official = homepage.strip_prefix(OFFICIAL_HOME).is_some_and(|rest| rest == f("id"));
+        let l = Listing { id: f("id"), name: f("name"), description: f("description"), author: f("author"), homepage, releases, requires, official, ..Default::default() };
         if valid_id(&l.id) && !l.name.is_empty() && !l.releases.is_empty() && !out.iter().any(|o| o.id == l.id) {
             out.push(l);
         }
@@ -234,6 +249,62 @@ pub fn fetch() -> Result<Vec<Listing>, String> {
     let list = parse(&text, local)?;
     let revoked = check_revoked().unwrap_or_else(revoked);
     Ok(chosen(list, env!("CARGO_PKG_VERSION"), &revoked))
+}
+
+/// Where the moved plugins already installed from the list are noted (one id a line), so the
+/// list is read for them only until each is.
+fn moved_path() -> PathBuf {
+    rivet_xdg::places::state_home().join("rivet-shell/moved-plugins")
+}
+
+fn moved_done() -> Vec<String> {
+    std::fs::read_to_string(moved_path()).unwrap_or_default().lines().map(str::trim).filter(|l| valid_id(l)).map(String::from).collect()
+}
+
+/// The official plugins that moved to the list, turned on, whose release from the list isn't
+/// installed yet.
+pub fn moved_pending(on: &[String]) -> Vec<String> {
+    let done = moved_done();
+    MOVED.iter().filter(|id| on.iter().any(|p| p == *id) && !done.iter().any(|d| d == *id)).map(|id| id.to_string()).collect()
+}
+
+/// Install the list's release of each moved plugin that's turned on, once, in place of the copy an
+/// older shell left (or where there's none). True when one was installed;
+/// an error when the list can't be read or an install failed, to try again later. A plugin the
+/// list doesn't have yet waits too.
+pub fn settle_moved(on: &[String]) -> Result<bool, String> {
+    let pending = moved_pending(on);
+    if pending.is_empty() {
+        return Ok(false);
+    }
+    let list = fetch()?;
+    let have = found();
+    let mut done = moved_done();
+    let (mut changed, mut failed) = (false, None);
+    for id in &pending {
+        let Some(l) = list.iter().find(|l| &l.id == id && l.official) else { continue };
+        match have.iter().find(|m| &m.id == id) {
+            // One the system put there (a package): left as it is. A copy in the person's folder is
+            // replaced even at the same version: an older shell's copy isn't the pinned release.
+            Some(m) if !removable(m) => done.push(id.clone()),
+            _ => match install(l) {
+                Ok(_) => {
+                    done.push(id.clone());
+                    changed = true;
+                }
+                Err(e) => failed = Some(format!("{}: {e}", l.name)),
+            },
+        }
+    }
+    let path = moved_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&path, done.iter().map(|d| format!("{d}\n")).collect::<String>());
+    match failed {
+        Some(e) => Err(e),
+        None => Ok(changed),
+    }
 }
 
 /// Is any plugin the person installed here? Only then is there anything to take back.
@@ -451,7 +522,7 @@ pub fn update<'a>(m: &Manifest, list: &'a [Listing]) -> Option<&'a Listing> {
 pub fn sample() -> Vec<Listing> {
     let l = |id: &str, name: &str, description: &str, author: &str, version: &str| {
         let r = Release { version: version.into(), download: format!("https://example.org/{id}-{version}.tar.gz"), sha256: "0".repeat(64), min_version: String::new() };
-        Listing { id: id.into(), name: name.into(), description: description.into(), author: author.into(), homepage: format!("https://example.org/{id}"), version: r.version.clone(), download: r.download.clone(), sha256: r.sha256.clone(), releases: vec![r] }
+        Listing { id: id.into(), name: name.into(), description: description.into(), author: author.into(), homepage: format!("https://example.org/{id}"), version: r.version.clone(), download: r.download.clone(), sha256: r.sha256.clone(), releases: vec![r], ..Default::default() }
     };
     vec![l("weather", "Weather", "Today's forecast on the panel, and the week in its menu.", "Sam Rivera", "1.2"), l("pomodoro", "Pomodoro", "A work timer on the panel that tells you when to take a break.", "Kit Okafor", "0.4")]
 }
@@ -485,6 +556,25 @@ mod tests {
         assert_eq!(parse(&text, true).unwrap().len(), 2);
         assert!(parse("<html>", false).is_err());
         assert!(valid_id("disk-space_2") && !valid_id("Disk") && !valid_id(".hidden") && !valid_id("a/b") && !valid_id(""));
+    }
+
+    #[test]
+    fn official_listings_and_the_app_they_need() {
+        let text = format!(
+            r#"{{"plugins":[
+            {{"id":"ftp","name":"FTP","homepage":"https://github.com/rivetsoft/plugins/tree/main/shell/plugins/ftp","requires":{{"program":"rivet-ftp","name":"Rivet FTP"}},"releases":[{{"version":"1.1","download":"https://x.org/f.tar.gz","sha256":"{a}","min_version":"0.7.0"}}]}},
+            {{"id":"notes","name":"Not Ours","homepage":"https://github.com/rivetsoft/plugins/tree/main/shell/plugins/ftp","releases":[{{"version":"1","download":"https://x.org/n.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"odd","name":"Odd","requires":{{"program":"/bin/sh"}},"releases":[{{"version":"1","download":"https://x.org/o.tar.gz","sha256":"{a}"}}]}}
+            ]}}"#,
+            a = sum('a')
+        );
+        let list = parse(&text, false).unwrap();
+        let ftp = list.iter().find(|l| l.id == "ftp").unwrap();
+        assert!(ftp.official);
+        assert_eq!(ftp.requires.as_ref().map(|r| (r.program.as_str(), r.name.as_str())), Some(("rivet-ftp", "Rivet FTP")));
+        // Only its own folder makes a listing official.
+        assert!(!list.iter().find(|l| l.id == "notes").unwrap().official);
+        assert!(list.iter().find(|l| l.id == "odd").unwrap().requires.is_none());
     }
 
     #[test]
