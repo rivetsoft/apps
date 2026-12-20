@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-For the meetings you can't skip: click one to see who's coming, then join it with one click. Plus keys you can change, and Glass.
+For the meetings you can't skip: click one to see who's coming, and join it right from there. Plus keys you can change, and Glass.
 
 - **Details first.** Clicking an event opens its details instead of the editor: when it is in words ("Thu, Dec 18 · 8:45–9:00 AM"), how it repeats ("Weekly on Thursday"), its calendar and place, the people on it with who accepted, declined, said maybe or hasn't replied, and its notes with working links. Edit (or E) opens the editor, and Cancel comes back to the details.
 - **Join.** An event on Google Meet, Zoom, Microsoft Teams, Webex, Jitsi Meet, Whereby, GoTo Meeting or Amazon Chime has a Join button, with Copy Link and its dial-in numbers ready to call. The service's block of joining instructions is folded away under Show Joining Details; the notes themselves are left as they are.
