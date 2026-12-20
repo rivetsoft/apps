@@ -103,6 +103,8 @@ it opens or moves to another month: `{"event":"month","from":"2026-10-26","to":"
 {"hidden":true,"events":[{"id":"…","day":"2026-11-24","title":"Lunch","time":"12:00","color":"#e0573f"}]}
 ```
 
+An event with an online meeting may add `join`, the meeting's `https://` link, and `service`, its
+name (`"Google Meet"`): the row then has a Join button that opens the link.
 An event over several days comes once for each day. `time` is empty for a whole day (and for the
 days after the first of one that runs over midnight). The calendar puts a dot under each day
 with events, one for each color, and lists the chosen day's under the month; clicking one tells

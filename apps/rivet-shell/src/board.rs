@@ -193,6 +193,7 @@ fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
         return;
     }
     let mut open: Option<(String, String)> = None;
+    let mut join: Option<String> = None;
     let mut day = None;
     for (pid, e) in &list {
         // No part of a row past the card's foot.
@@ -211,6 +212,9 @@ fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
             c.painter().text(Pos2::new(dr.left() + 2.0, dr.center().y + 2.0), Align2::LEFT_CENTER, name, ui_font(11.5), v.weak_text_color());
         }
         let (row, resp) = c.allocate_exact_size(Vec2::new(w, 30.0), Sense::click());
+        if crate::ui::join_button(&mut c, row, e) {
+            join = Some(e.join.clone());
+        }
         let resp = resp.role(Role::Button, e.title.as_str()).described(e.time.as_str());
         if resp.hovered() {
             hover_fill(c.painter(), row, &v);
@@ -220,11 +224,16 @@ fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
         let time = if e.time.is_empty() { "All day" } else { e.time.as_str() };
         let tg = c.painter().layout_no_wrap(time.to_string(), ui_font(11.5), v.weak_text_color());
         c.painter().galley(Pos2::new(row.left() + 14.0, row.center().y - tg.size().y / 2.0), tg, v.weak_text_color());
-        let g = one_line(c.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0);
+        let g = one_line(c.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0 - crate::ui::join_room(e));
         c.painter().galley(Pos2::new(row.left() + 72.0, row.center().y - g.size().y / 2.0), g, v.text_color());
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && join.is_none() {
             open = Some((pid.clone(), e.id.clone()));
         }
+    }
+    if let Some(url) = join {
+        m.acts.push(Act::Close);
+        m.acts.push(Act::OpenUrl(url));
+        return;
     }
     if let Some((pid, id)) = open {
         m.acts.push(Act::Close);

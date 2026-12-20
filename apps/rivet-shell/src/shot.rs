@@ -651,9 +651,11 @@ impl ShotApp {
                 // RIVET_SHELL_PLUGIN=calendar: a calendar plugin's events around today (with
                 // RIVET_SHELL_POPUP=calendar, the days marked and today's listed).
                 let today = Local::now().date_naive();
-                let ev = |d: i64, title: &str, time: &str, color: [u8; 3]| crate::plugins::DayEvent { id: title.into(), day: Some(today + chrono::Duration::days(d)), title: title.into(), time: time.into(), color: Some(color) };
+                let ev = |d: i64, title: &str, time: &str, color: [u8; 3]| crate::plugins::DayEvent { id: title.into(), day: Some(today + chrono::Duration::days(d)), title: title.into(), time: time.into(), color: Some(color), ..Default::default() };
                 let (work, home, fam) = ([0x72, 0x87, 0xfd], [0xe0, 0x57, 0x3f], [0x40, 0xa0, 0x2b]);
-                let events = vec![ev(0, "Standup", "09:30", work), ev(0, "Lunch with Sam", "12:00", home), ev(0, "Design review", "13:00", work), ev(1, "Gym", "18:00", home), ev(2, "Release planning", "10:00", work), ev(3, "Bins out", "", fam), ev(5, "Dentist", "08:30", home), ev(8, "Trip to the coast", "", fam), ev(9, "Trip to the coast", "", fam), ev(-3, "Mum's birthday", "", fam), ev(-1, "Standup", "09:30", work)];
+                // Today's standup is on Google Meet, so its row has a Join button.
+                let standup = crate::plugins::DayEvent { join: "https://meet.google.com/abc-defg-hij".into(), service: "Google Meet".into(), ..ev(0, "Standup", "09:30", work) };
+                let events = vec![standup, ev(0, "Lunch with Sam", "12:00", home), ev(0, "Design review", "13:00", work), ev(1, "Gym", "18:00", home), ev(2, "Release planning", "10:00", work), ev(3, "Bins out", "", fam), ev(5, "Dentist", "08:30", home), ev(8, "Trip to the coast", "", fam), ev(9, "Trip to the coast", "", fam), ev(-3, "Mum's birthday", "", fam), ev(-1, "Standup", "09:30", work)];
                 vec![("calendar".to_string(), crate::plugins::Item { name: "Calendar".into(), hidden: true, calendar: true, events, ..Default::default() })]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") {
                 // RIVET_SHELL_PLUGIN=bookmarks: a menu whose rows open rows of their own (with

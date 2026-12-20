@@ -546,6 +546,10 @@ pub struct DayEvent {
     pub title: String,
     pub time: String,
     pub color: Option<[u8; 3]>,
+    /// Its online meeting's link, for a Join button (empty: none).
+    pub join: String,
+    /// The meeting's service, for the button's tooltip ("Google Meet").
+    pub service: String,
 }
 
 /// What a plugin shows on the panel, and in its menu.
@@ -637,7 +641,12 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
     if let Some(rows) = v.get("events").and_then(|x| x.as_array()) {
         let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         item.calendar = true;
-        item.events = rows.iter().take(3000).map(|r| DayEvent { id: f(r, "id"), day: chrono::NaiveDate::parse_from_str(&f(r, "day"), "%Y-%m-%d").ok(), title: f(r, "title"), time: f(r, "time"), color: hex(&f(r, "color")) }).filter(|e| e.day.is_some() && !e.title.is_empty()).collect();
+        item.events = rows
+            .iter()
+            .take(3000)
+            .map(|r| DayEvent { id: f(r, "id"), day: chrono::NaiveDate::parse_from_str(&f(r, "day"), "%Y-%m-%d").ok(), title: f(r, "title"), time: f(r, "time"), color: hex(&f(r, "color")), join: Some(f(r, "join")).filter(|u| u.starts_with("https://")).unwrap_or_default(), service: f(r, "service") })
+            .filter(|e| e.day.is_some() && !e.title.is_empty())
+            .collect();
     }
     if let Some(n) = v.get("notify") {
         let f = |k: &str| n.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
