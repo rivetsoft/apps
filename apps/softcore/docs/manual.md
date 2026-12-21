@@ -913,10 +913,10 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
 - **Tearing.** A game's tearing-control hint is read, but frames always wait for the display
-  to refresh: Smithay, which Softcore draws with, can't flip a display's frame at once yet.
+  to refresh: Smithay, which Softcore draws with, can't yet show a frame without waiting for the refresh.
 - **Straight to the screen with Mesa's drivers** (AMD, Intel). Mesa reads which formats suit
-  the display only through linux-dmabuf version 5, and Softcore offers version 6, so games
-  there are drawn once more.
+  the display only through linux-dmabuf version 5, and Softcore offers version 6, so a game's
+  frames there are drawn once more.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
   surface asks for.
 - Animations for floating windows, which jump, as a floating window going to full screen does.
