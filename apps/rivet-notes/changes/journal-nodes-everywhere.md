@@ -1,0 +1,1 @@
+- Journal blocks: every bullet now has its own menu and can be selected and zoomed into, not only the ones with bullets under them. On the line you're typing on, click its list mark to select it, or right-click it for the menu. Tasks and signifiers do the same from their box: right-click for the menu, Ctrl+click to zoom in. A plain click on a task's box still ticks it.
