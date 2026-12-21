@@ -21,12 +21,22 @@ and names the crate behind each part of an app's window.
 - [Keyboard shortcuts](keyboard.md): the standard keymap, each app's exceptions, and how an app declares its keys
 - [Icons](icons.md): every icon by name, with the call that draws it
 - [Glass](glass.md): the third style, its look-file keys, and how text stays readable on it
+- [Accessibility](accessibility.md): the rule every hand-drawn control follows so screen readers and the keyboard alone can use it
+- [App tools](app-tools.md): how every app offers tools to AI assistants, and the Preferences page where a person decides what they may use
+- [App actions](app-actions.md): the earlier design for letting AI work inside a running app, superseded in part by app tools
+- [Copy](copy.md): one source for every app's public words, and the command that writes the rest from it
+- [Memory](memory.md): what every app does about memory, from returning freed memory to the thumbnail cache
+- [Launch tests on stock distros](testing.md): installing and opening Rivet on clean distributions, outside pull-request CI
+- [User guide backlog](guide-backlog.md): the full explanations cut from the apps, waiting to become user docs
 
 ## Rivet Shell (alpha)
 
 - [README](../apps/rivet-shell/README.md): running it, starting it with your session, what it needs
 - [Plugins](../apps/rivet-shell/PLUGINS.md): the plugin API
 - [Qt apps](qt-apps.md): how Qt apps get the desktop's colors through qt6ct, and what Ladybird follows
+- [The app menu](app-menu.md): the focused window's menus on the panel, and how apps hide their own menu bars while it is there
+- [Panel lines](shell-panels.md): reading or writing a panel's line in the shell settings file by hand
+- [Profiles](shell-profiles.md): a named snapshot of the shell setup, to back up or use on another computer
 
 ## Rivet Files (stable)
 
@@ -81,3 +91,7 @@ and names the crate behind each part of an app's window.
 ## Rivet Bookmarks (not released yet)
 
 - [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing a browser's bookmarks, and the shell plugin
+
+## Rivet Contacts (early alpha)
+
+- [Rivet Contacts](contacts.md): the address book design, people kept as vCard files that Mail and Calendar read
