@@ -23,6 +23,7 @@ use rivet_look::toolbar;
 use rivet_look::windows::{self, WinState};
 use rivet_xdg::portal::{Ask, Filter};
 
+use crate::group_icons;
 use crate::icons::{self, Fetcher};
 use crate::import;
 use crate::keys;
@@ -61,6 +62,17 @@ struct GroupEditor {
     name: String,
     icon: String,
     focus: bool,
+    /// The icon set is open under the name, with what's typed in its search field.
+    picking: bool,
+    query: String,
+    /// Put the keyboard in the icons' search field (the frame they open).
+    find: bool,
+}
+
+impl GroupEditor {
+    fn new(at: Option<usize>, name: &str, icon: &str) -> GroupEditor {
+        GroupEditor { at, name: name.into(), icon: icon.into(), focus: true, picking: false, query: String::new(), find: false }
+    }
 }
 
 /// What's being dragged.
@@ -144,7 +156,6 @@ pub struct BookmarksApp {
     editor: Option<Editor>,
     editor_win: WinState,
     group_editor: Option<GroupEditor>,
-    group_win: WinState,
     /// A group asked about before it's removed.
     confirm_group: Option<usize>,
     pub(crate) prefs_open: bool,
@@ -219,7 +230,6 @@ impl BookmarksApp {
             editor: None,
             editor_win: WinState::new(71, Vec2::new(460.0, 470.0)),
             group_editor: None,
-            group_win: WinState::new(72, Vec2::new(380.0, 230.0)),
             confirm_group: None,
             prefs_open: false,
             prefs_win: WinState::new(73, Vec2::new(720.0, 540.0)),
@@ -270,12 +280,17 @@ impl BookmarksApp {
     /// link's editor), `quick` (the quick panel), `search` (the page narrowed), `prefs`
     /// (Preferences), `sync` (Preferences' Burrow Bubble page with sync on), `drag` (a card on its way to another place)
     /// or `shared` (groups other people share, one to read and one to edit), or `ai` (groups synced,
-    /// some hidden from AI).
+    /// some hidden from AI), or `group` (Work's Edit Group with its icons open).
     fn scene(&mut self) {
         let one = Link { icon: String::new(), ..self.book.groups[1].links[0].clone() };
         match std::env::var("RIVET_BOOKMARKS_SCENE").unwrap_or_default().as_str() {
             "empty" => self.book = Book::default(),
             "edit" => self.editor = Some(Editor { at: Some((1, 0)), group: 1, share: None, tags: one.tags.join(", "), link: one, focus: false, problem: String::new() }),
+            "group" => {
+                let mut ge = GroupEditor::new(Some(1), &self.book.groups[1].name, &self.book.groups[1].icon);
+                (ge.picking, ge.focus) = (true, false);
+                self.group_editor = Some(ge);
+            }
             "quick" => self.quick = Some(QuickPanel { query: "do".into(), sel: 0, focus: false }),
             "search" => self.filter = "staging".into(),
             "prefs" => self.prefs_open = true,
@@ -619,7 +634,7 @@ impl BookmarksApp {
                     self.new_link(self.sel.map(|s| s.0).unwrap_or(0));
                 }
                 if toolbar::icon_button(ui, add_group.as_ref(), "Add Group", "Add Group", true, false, true, toolbar::BUTTON).clicked() {
-                    self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true });
+                    self.group_editor = Some(GroupEditor::new(None, "", ""));
                 }
                 if self.placement() == rivet_menu::Placement::Hamburger {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -673,7 +688,7 @@ impl BookmarksApp {
     fn run(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::AddLink => self.new_link(self.sel.map(|s| s.0).unwrap_or(0)),
-            Cmd::AddGroup => self.group_editor = Some(GroupEditor { at: None, name: String::new(), icon: String::new(), focus: true }),
+            Cmd::AddGroup => self.group_editor = Some(GroupEditor::new(None, "", "")),
             Cmd::EditLink => {
                 if let Some(at) = self.sel {
                     self.edit_link(at);
@@ -798,6 +813,7 @@ impl BookmarksApp {
         let v = ui.visuals().clone();
         let retro = rivet_look::style::retro(ctx);
         let mut mark = None;
+        let mut plus = None;
         let resp = ui
             .horizontal(|ui| {
                 if retro {
@@ -810,12 +826,19 @@ impl BookmarksApp {
                 if hidden {
                     mark = Some(ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover()).0);
                 }
-                if ui.small_button("+").on_hover_text("Add a link to this group").clicked() {
-                    self.new_link(gi);
-                }
+                plus = Some(ui.small_button("+").role(Role::Button, format!("Add a link to {}", self.book.groups[gi].name)).on_hover_text("Add a link to this group"));
             })
             .response;
-        let resp = ui.interact(resp.rect, ui.scope_id().with(("group", gi)), Sense::click_and_drag()).role(Role::Heading, self.book.groups[gi].name.as_str());
+        // The heading's own area (drag it, right-click it) stops short of the + button: added
+        // after it, an area over the whole row would take its clicks.
+        let mut head = resp.rect;
+        if let Some(p) = &plus {
+            head.max.x = p.rect.left() - ui.spacing().item_spacing.x / 2.0;
+        }
+        let resp = ui.interact(head, ui.scope_id().with(("group", gi)), Sense::click_and_drag()).role(Role::Heading, self.book.groups[gi].name.as_str());
+        if plus.is_some_and(|p| p.clicked()) {
+            self.new_link(gi);
+        }
         if let Some(r) = mark {
             burrow_bubble_client::ui::ai::hidden_icon(ui, r, ui.scope_id().with(("ai-off", gi)));
         }
@@ -823,9 +846,9 @@ impl BookmarksApp {
             if m.item("Add Link", "", true) {
                 self.new_link(gi);
             }
-            if m.item("Rename…", "", true) {
+            if m.item("Edit Group…", "", true) {
                 let g = &self.book.groups[gi];
-                self.group_editor = Some(GroupEditor { at: Some(gi), name: g.name.clone(), icon: g.icon.clone(), focus: true });
+                self.group_editor = Some(GroupEditor::new(Some(gi), &g.name, &g.icon));
             }
             if m.item("Move Up", "", gi > 0) {
                 self.book.move_group(gi, gi - 1);
@@ -1226,45 +1249,50 @@ impl BookmarksApp {
 
     fn group_window(&mut self, ctx: &egui::Context) {
         let Some(mut ge) = self.group_editor.take() else { return };
-        let chrome = windows::Chrome { title: if ge.at.is_some() { "Rename Group".into() } else { "Add Group".into() }, icon: None, close: None, flush: false };
-        let mut act = None;
-        let mut win = std::mem::replace(&mut self.group_win, WinState::new(72, Vec2::ZERO));
-        let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(320.0, 200.0), |ui| {
+        // Esc while the icons are open closes them, not the dialog (in their search field, it
+        // clears what's typed first).
+        if ge.picking && !ctx.memory(|m| m.has_focus(group_icons::search_id())) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+            ge.picking = false;
+            ge.focus = true;
+        }
+        let ready = !ge.name.trim().is_empty();
+        let q = if ge.at.is_some() { rivet_look::dialog::Question::new("Edit Group", "Save") } else { rivet_look::dialog::Question::new("Add Group", "Add Group") };
+        let answer = rivet_look::dialog::form(ctx, "bookmarks-group", &q, ready, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            let mut enter = false;
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut ge.icon).hint_text("🔖").desired_width(44.0)).accessible_name("Icon").on_hover_text("A character or emoji before the name");
+                if group_icons::button(ui, &ge.icon, ge.picking).clicked() {
+                    ge.picking = !ge.picking;
+                    ge.query.clear();
+                    (ge.focus, ge.find) = (!ge.picking, ge.picking);
+                }
                 let name = ui.add(egui::TextEdit::singleline(&mut ge.name).hint_text("Name").desired_width(f32::INFINITY)).accessible_name("Name");
                 if ge.focus {
                     ge.focus = false;
                     name.request_focus();
                 }
+                enter = name.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && ready;
             });
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                if ui.add_enabled(!ge.name.trim().is_empty(), egui::Button::new("Save")).clicked() || (ui.input(|i| i.key_pressed(Key::Enter)) && !ge.name.trim().is_empty()) {
-                    act = Some(true);
-                }
-                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                    act = Some(false);
-                }
-            });
+            if ge.picking && group_icons::grid(ui, &mut ge.query, &mut ge.icon, std::mem::take(&mut ge.find)) != group_icons::Out::Nothing {
+                ge.picking = false;
+                ge.focus = true;
+            }
+            enter
         });
-        self.group_win = win;
-        match act {
-            _ if !shown.open => {}
-            Some(true) => {
+        match answer {
+            Some(rivet_look::dialog::Answer::Yes) if ready => {
                 let (name, icon) = (ge.name.trim().to_string(), ge.icon.trim().to_string());
                 match ge.at {
-                    Some(i) => {
+                    Some(i) if i < self.book.groups.len() => {
                         self.book.groups[i].name = name;
                         self.book.groups[i].icon = icon;
                     }
-                    None => self.book.groups.push(Group { name, icon, ..Default::default() }),
+                    _ => self.book.groups.push(Group { name, icon, ..Default::default() }),
                 }
                 self.save();
             }
-            Some(false) => {}
-            None => self.group_editor = Some(ge),
+            Some(rivet_look::dialog::Answer::No) => {}
+            _ => self.group_editor = Some(ge),
         }
     }
 
@@ -1547,6 +1575,77 @@ mod tests {
         let remove = rig.find(AkRole::Button, "Remove Group…");
         rig.click(remove, egui::PointerButton::Primary);
         assert_eq!(rig.app.book.groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Daily", "Work", "Projects", "Watch and listen"]);
+    }
+
+    fn key(key: Key) -> egui::Event {
+        egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
+    }
+
+    #[test]
+    fn the_plus_by_a_group_adds_a_link_to_it() {
+        let mut rig = Rig::new();
+        let plus = rig.find(AkRole::Button, "Add a link to Projects");
+        rig.click(plus, egui::PointerButton::Primary);
+        let ed = rig.app.editor.as_ref().expect("Add Link is open");
+        assert_eq!((ed.at, ed.group), (None, 2));
+    }
+
+    #[test]
+    fn adding_a_group_with_an_icon_from_the_set() {
+        let mut rig = Rig::new();
+        rig.app.group_editor = Some(GroupEditor::new(None, "", ""));
+        rig.run(Vec::new());
+        rig.run(Vec::new());
+        let icon = rig.find(AkRole::Button, "Group Icon");
+        rig.click(icon, egui::PointerButton::Primary);
+        assert!(rig.app.group_editor.as_ref().is_some_and(|g| g.picking), "the icons open");
+        // The dialog grows with the icons, and is centered again the frame after.
+        rig.run(Vec::new());
+        let home = rig.find(AkRole::Button, "Home");
+        rig.click(home, egui::PointerButton::Primary);
+        let ge = rig.app.group_editor.as_ref().expect("still adding");
+        assert_eq!((ge.icon.as_str(), ge.picking), ("🏠", false));
+        rig.run(vec![egui::Event::Text("Breaks".into())]);
+        rig.run(vec![key(Key::Enter)]);
+        rig.run(Vec::new());
+        assert!(rig.app.group_editor.is_none());
+        let g = rig.app.book.groups.last().unwrap();
+        assert_eq!((g.name.as_str(), g.icon.as_str()), ("Breaks", "🏠"));
+    }
+
+    #[test]
+    fn changing_a_groups_icon_by_searching() {
+        let mut rig = Rig::new();
+        let heading = rig.find(AkRole::Heading, "Work");
+        rig.click(heading, egui::PointerButton::Secondary);
+        let edit = rig.find(AkRole::Button, "Edit Group…");
+        rig.click(edit, egui::PointerButton::Primary);
+        let icon = rig.find(AkRole::Button, "Group Icon");
+        rig.click(icon, egui::PointerButton::Primary);
+        rig.run(vec![egui::Event::Text("rock".into())]);
+        rig.run(vec![key(Key::Enter)]);
+        rig.run(Vec::new());
+        assert_eq!(rig.app.group_editor.as_ref().map(|g| g.icon.as_str()), Some("🚀"));
+        let save = rig.find(AkRole::Button, "Save");
+        rig.click(save, egui::PointerButton::Primary);
+        assert!(rig.app.group_editor.is_none());
+        assert_eq!((rig.app.book.groups[1].name.as_str(), rig.app.book.groups[1].icon.as_str()), ("Work", "🚀"));
+    }
+
+    #[test]
+    fn esc_closes_the_icons_before_the_dialog() {
+        let mut rig = Rig::new();
+        let mut ge = GroupEditor::new(Some(0), "Daily", "☀");
+        ge.picking = true;
+        rig.app.group_editor = Some(ge);
+        rig.run(Vec::new());
+        rig.run(vec![key(Key::Escape)]);
+        rig.run(Vec::new());
+        assert!(rig.app.group_editor.as_ref().is_some_and(|g| !g.picking));
+        rig.run(vec![key(Key::Escape)]);
+        rig.run(Vec::new());
+        assert!(rig.app.group_editor.is_none());
+        assert_eq!(rig.app.book.groups[0].icon, "☀");
     }
 
     #[test]

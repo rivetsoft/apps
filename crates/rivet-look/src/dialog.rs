@@ -104,6 +104,12 @@ pub fn confirm_with(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Qu
     })
 }
 
+/// A short form under the title (a name and its icon): `confirm_with` whose action waits for
+/// `ready`, and whose `body` gives true to answer it (Return in its field), as `ask` does.
+pub fn form(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question, ready: bool, body: impl FnOnce(&mut egui::Ui) -> bool) -> Option<Answer> {
+    show(ctx, egui::Id::unique(id), q, ready, body)
+}
+
 /// Ask for a line of text: a field named `label` (also its hint), with the keyboard in it from
 /// the start. The action waits until something is typed, and Return in the field answers with
 /// it, except on a destructive question.

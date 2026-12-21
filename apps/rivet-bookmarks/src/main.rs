@@ -6,6 +6,7 @@
 
 mod browsers;
 mod cloud;
+mod group_icons;
 mod gui;
 mod icons;
 mod import;

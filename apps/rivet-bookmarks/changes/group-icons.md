@@ -1,0 +1,2 @@
+- Add Group and Edit Group have an icon button that opens a grid of icons you can search, plus No Icon. The dialog is sized to fit what's in it, like the app's other dialogs, and a group's right-click menu now says Edit Group.
+- The + by a group's name now opens Add Link with that group already picked. Before, the click never reached it.
