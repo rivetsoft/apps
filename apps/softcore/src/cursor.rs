@@ -30,7 +30,9 @@ impl Cursors {
         let images = xcursor::parser::parse_xcursor(&bytes)?;
         // The size nearest the one asked for; the first frame of an animated cursor.
         let img = images.iter().min_by_key(|i| (i.size as i64 - self.size as i64).abs())?;
-        let buffer = MemoryRenderBuffer::from_slice(&img.pixels_rgba, Fourcc::Abgr8888, (img.width as i32, img.height as i32), 1, Transform::Normal, None);
+        // The file's pixels are 32-bit ARGB, little-endian: B, G, R, A in memory, which is
+        // Argb8888, the format the display's cursor plane takes them in.
+        let buffer = MemoryRenderBuffer::from_slice(&img.pixels_rgba, Fourcc::Argb8888, (img.width as i32, img.height as i32), 1, Transform::Normal, None);
         Some((buffer, (img.xhot as i32, img.yhot as i32)))
     }
 
@@ -67,5 +69,5 @@ fn arrow() -> MemoryRenderBuffer {
             }
         }
     }
-    MemoryRenderBuffer::from_slice(&px, Fourcc::Abgr8888, (N as i32, N as i32), 1, Transform::Normal, None)
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (N as i32, N as i32), 1, Transform::Normal, None)
 }

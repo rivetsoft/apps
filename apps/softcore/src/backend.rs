@@ -189,7 +189,19 @@ pub fn schedule_frame(state: &mut State) {
         Some(Backend::Udev(u)) if u.waiting() => return,
         _ => {}
     }
-    let wait = frame_gap(state).saturating_sub(state.last_draw.elapsed());
+    let gap = frame_gap(state).saturating_sub(state.last_draw.elapsed());
+    let wait = match &state.backend {
+        // On displays of its own, a display that has shown its last frame takes the next at
+        // once, as soon as something changed, so nothing waits a refresh for its turn; or a
+        // little before it refreshes, when it shows a game's own frames. What a frame asked
+        // for in turn, and a display with nothing new, wait a refresh as everywhere else.
+        Some(Backend::Udev(u)) => match u.next_draw() {
+            Some(at) => at.saturating_duration_since(Instant::now()),
+            None if state.last_draw.elapsed() < Duration::from_millis(1) => gap,
+            None => Duration::ZERO,
+        },
+        _ => gap,
+    };
     if wait.is_zero() {
         draw_frame(state);
         // What drawing asked for in turn (a picker's pictures, a slide's next step) is a

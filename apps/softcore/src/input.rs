@@ -58,7 +58,7 @@ impl State {
         }
         let locked = self.lock.locked;
         // A window given every key gets Softcore's bindings too, all but the way back.
-        let all = !locked && self.all_keys.is_some() && self.all_keys == self.layout.active_window() && self.layer_focus.is_none();
+        let all = !locked && self.layer_focus.is_none() && ((self.all_keys.is_some() && self.all_keys == self.layout.active_window()) || self.shortcuts_inhibitor().is_some_and(|i| i.is_active()));
         if locked || all {
             self.end_chord();
         } else if let crate::chord::Outcome::Taken(action) = self.chord_key([mods.ctrl, mods.shift, mods.alt, mods.logo], sym) {

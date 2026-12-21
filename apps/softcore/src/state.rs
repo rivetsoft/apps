@@ -215,6 +215,9 @@ pub struct State {
     pub idle_holds: crate::idle_hold::IdleHolds,
     pub app_shortcuts: crate::app_shortcuts::AppShortcuts,
     pub xdg_activation_state: XdgActivationState,
+    pub keyboard_shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
+    /// Explicit sync (linux-drm-syncobj), when the display's GPU can wait on its timelines.
+    pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
 }
 
 impl State {
@@ -258,7 +261,12 @@ impl State {
         SinglePixelBufferState::new::<State>(&dh);
         CursorShapeManagerState::new::<State>(&dh);
         IdleInhibitManagerState::new::<State>(&dh);
+        // When each frame reached the screen, for players and games that pace themselves; and
+        // what a surface shows (a game, a video), which the window list reports.
+        smithay::wayland::presentation::PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
+        smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         crate::workspaces::init(&dh);
+        crate::tearing::init(&dh);
         // Surfaces may say which part of themselves wants blur behind it.
         smithay::wayland::background_effect::BackgroundEffectState::new::<State>(&dh);
         // Typing and pointing by programs: on-screen keyboards, remote control, checks.
@@ -367,7 +375,21 @@ impl State {
             idle_holds: Default::default(),
             app_shortcuts: Default::default(),
             xdg_activation_state,
+            keyboard_shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<State>(&dh2),
+            syncobj_state: None,
         }
+    }
+
+    /// The window with the whole of a display, shown on it now.
+    pub fn fullscreen_window(&self, output: &Output) -> Option<crate::layout::WinId> {
+        self.tiles(output).into_iter().find(|t| t.fullscreen && !t.hidden).map(|t| t.id)
+    }
+
+    /// What the window with the keyboard asked for through keyboard-shortcuts-inhibit, if it did.
+    pub fn shortcuts_inhibitor(&self) -> Option<smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitor> {
+        use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat;
+        let focus = self.seat.get_keyboard()?.current_focus()?;
+        self.seat.keyboard_shortcuts_inhibitor_for_surface(&focus)
     }
 
     pub fn queue_redraw(&mut self) {
@@ -557,6 +579,7 @@ impl State {
         let id = self.next_win;
         self.next_win += 1;
         let (title, app_id) = Self::title_and_app_id(&window);
+        let asked_fullscreen = window.toplevel().is_some_and(|t| crate::handlers::asked_fullscreen(t.wl_surface()));
         let foreign = self.foreign_toplevel_state.new_toplevel::<State>(&title, &app_id);
         let rule = self.config.window_rule(&app_id, &title);
         // A dialog or a window of one size floats wherever it is; the rest go as their rule,
@@ -593,7 +616,7 @@ impl State {
             self.layout.set_bar_rule(id, rule.title_bar);
             let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus: rule.focus != Some(false) };
             self.layout.open_window(id, open);
-            if rule.fullscreen == Some(true) {
+            if rule.fullscreen == Some(true) || asked_fullscreen {
                 self.layout.set_fullscreen(id, Some(true));
             }
         }
@@ -662,6 +685,13 @@ impl State {
                         s.states.unset(xdg_toplevel::State::Activated);
                     }
                 });
+                // Which formats to draw in, ahead of the size that goes with them.
+                if let Some(crate::backend::Backend::Udev(u)) = &self.backend
+                    && let Some(feedback) = u.feedback(&name)
+                {
+                    let wanted = if t.fullscreen { &feedback.scanout } else { &feedback.render };
+                    smithay::desktop::utils::send_dmabuf_feedback_surface_tree(top.wl_surface(), &output, |_, _| Some(output.clone()), |_, _| wanted);
+                }
                 if top.is_initial_configure_sent() {
                     top.send_pending_configure();
                 }
@@ -1015,7 +1045,12 @@ impl State {
                 }
             }
             Action::AppShortcut(app, id) => crate::app_shortcuts::fire(self, &app, &id),
-            Action::ToggleShortcutsInhibit => self.all_keys = if self.all_keys.is_some() && self.all_keys == active { None } else { active },
+            Action::ToggleShortcutsInhibit => match self.shortcuts_inhibitor() {
+                // A window that asked for every key: taken back, and given again.
+                Some(i) if i.is_active() => i.inactivate(),
+                Some(i) => i.activate(),
+                None => self.all_keys = if self.all_keys.is_some() && self.all_keys == active { None } else { active },
+            },
             Action::SwitchFloatingFocus => self.layout.switch_floating_focus(),
             Action::FocusWorkspace(w) => {
                 let was = self.layout.active_mon;

@@ -368,6 +368,59 @@ Mod+Ctrl+Shift+F (`toggle-windowed-fullscreen`, niri's name) tells the program i
 whole screen while the window stays in its place: a video or a game drops its own bars and
 buttons, in a column beside the others.
 
+## Games
+
+What a game gets, without anything to set up:
+
+- **Frames on time.** While a window has the whole display, Softcore draws each frame as close
+  to the display's refresh as it safely can, so the game's newest frame makes that refresh
+  instead of the next one. It starts with a few milliseconds spare and keeps more after a frame
+  that came out late. Everywhere else a frame is drawn as soon as something changes, and the
+  display shows it at its next refresh.
+- **Straight to the screen.** A window with the whole display goes to the display as it is,
+  with nothing drawn over it, when its buffer suits the display. It is told which formats do
+  (linux-dmabuf feedback), and the pointer goes on the display's cursor plane. Mesa reads that
+  feedback only from compositors offering an older version of linux-dmabuf than Softcore's, so
+  with Mesa's drivers (AMD, Intel) a game's frame is still drawn once more for now; see *What
+  isn't built yet*.
+- **Explicit sync** (linux-drm-syncobj) where the GPU's driver can wait on sync timelines,
+  which NVIDIA's driver needs. A buffer is used only once the GPU has finished drawing it,
+  whichever way it says so.
+- **Presentation time** (wp-presentation-time): when each frame reached the screen, from the
+  display itself, for games and video players that pace themselves.
+- **Every key.** A game, a remote desktop or a virtual machine can ask for the keys Softcore
+  would take (keyboard-shortcuts-inhibit). It gets them all while it has the keyboard, except
+  Ctrl+Alt+F1 to F12 and the binding for `toggle-keyboard-shortcuts-inhibit`, which takes them
+  back and gives them again.
+- **No dimming mid-match.** A window that asks the screen to stay on (idle-inhibit, which SDL
+  games do) keeps it on, as does an app through the portal.
+- **The pointer held** in place or inside the window (pointer-constraints, relative-pointer),
+  for mouse look.
+- A window can say what it shows (content-type: a game, a video, a photo) and that it would
+  rather tear than wait (tearing-control). `softcore msg windows` lists both, with
+  `is_fullscreen`; Softcore doesn't tear yet.
+
+### Variable refresh rate
+
+A display that can follow the game's frame rate (VRR, FreeSync, Adaptive-Sync) does when its
+line says so:
+
+```
+output.DP-1=vrr=on            # always
+output.DP-1=vrr=fullscreen    # only while a window has the whole display
+output.DP-1=vrr=off           # never; the default
+```
+
+`softcore msg outputs` says whether a display can (`vrr_supported`) and whether it is now
+(`vrr_enabled`), with the setting (`vrr_setting`). On HDMI some drivers make the screen flicker
+as it turns on or off, so `vrr=on` suits HDMI better than `vrr=fullscreen`. With it on and a
+window with the whole display, the pointer moving alone doesn't make the display refresh, and
+frames are drawn as soon as they come, since the display waits for them.
+
+`softcore msg outputs` also says whether a display shows a window's own buffer now
+(`direct_scanout`), whether its frames are drawn late (`drawn_late`), and how many of those
+missed their refresh since Softcore started (`missed_frames`).
+
 ## Tabs
 
 Mod+W (`toggle-column-tabbed-display`, niri's name for it) makes tabs of the focused
@@ -432,14 +485,15 @@ which window is selected.
 One line a display, by the name `softcore msg outputs` gives it:
 
 ```
-output.DP-5=mode=2560x1440@59.951 scale=1.5 position=0,0 transform=normal
+output.DP-5=mode=2560x1440@59.951 scale=1.5 position=0,0 transform=normal vrr=fullscreen
 output.HDMI-A-1=transform=90
 output.eDP-1=off
 ```
 
 `mode` is a resolution and, after `@`, a refresh rate (the nearest the display has is used);
 `transform` is `normal`, `90`, `180`, `270`, or `flipped` with or without a turn
-(`flipped-90`). Anything left out stays the display's own choice. A change applies as the
+(`flipped-90`); `vrr` is `on`, `off` or `fullscreen` (see *Variable refresh rate*). Anything
+left out stays the display's own choice. A change applies as the
 file is saved: a display whose resolution changes, or that is turned off or on, is taken
 down and set up again, and its workspaces come straight back to it. A display turned off
 is still listed by `softcore msg outputs`, so it can be turned on again.
@@ -843,7 +897,9 @@ selection and data-control, drag and drop, idle notify and idle inhibit, xdg-act
 foreign-toplevel-list, ext-workspace (see below), screen capture (ext-image-copy-capture, of displays and of windows),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
-cursor-shape, single-pixel buffers, and buffers straight from the GPU (linux-dmabuf).
+cursor-shape, single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
+sync (linux-drm-syncobj), presentation-time, content-type, tearing-control and
+keyboard-shortcuts-inhibit.
 
 A bar or dock that isn't Rivet's can list and switch workspaces through ext-workspace-v1.
 Each display is a group, and its workspaces are named by their place in the stack (1, 2, …),
@@ -855,7 +911,12 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 - **Not yet checked on hardware.** Touchscreens, pens and tablets; three- and four-finger
   gestures; input methods; machines with more than one GPU. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
-- Sharing more than one thing in one request, and remembering a choice. Presentation timing.
+- Sharing more than one thing in one request, and remembering a choice.
+- **Tearing.** A game's tearing-control hint is read, but frames always wait for the display
+  to refresh: Smithay, which Softcore draws with, can't yet show a frame without waiting for the refresh.
+- **Straight to the screen with Mesa's drivers** (AMD, Intel). Mesa reads which formats suit
+  the display only through linux-dmabuf version 5, and Softcore offers version 6, so a game's
+  frames there are drawn once more.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
   surface asks for.
 - Animations for floating windows, which jump, as a floating window going to full screen does.
