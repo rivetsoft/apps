@@ -372,8 +372,8 @@ buttons, in a column beside the others.
 
 What a game gets, without anything to set up:
 
-- **Frames on time.** While a window has the whole display, Softcore draws each frame as late
-  before the display refreshes as it safely can, so the game's newest frame makes that refresh
+- **Frames on time.** While a window has the whole display, Softcore draws each frame as close
+  to the display's refresh as it safely can, so the game's newest frame makes that refresh
   instead of the next one. It starts with a few milliseconds spare and keeps more after a frame
   that came out late. Everywhere else a frame is drawn as soon as something changes, and the
   display shows it at its next refresh.
@@ -381,7 +381,8 @@ What a game gets, without anything to set up:
   with nothing drawn over it, when its buffer suits the display. It is told which formats do
   (linux-dmabuf feedback), and the pointer goes on the display's cursor plane. Mesa reads that
   feedback only from compositors offering an older version of linux-dmabuf than Softcore's, so
-  on AMD a game's frame is still drawn once more for now; see *What isn't built yet*.
+  with Mesa's drivers (AMD, Intel) a game's frame is still drawn once more for now; see *What
+  isn't built yet*.
 - **Explicit sync** (linux-drm-syncobj) where the GPU's driver can wait on sync timelines,
   which NVIDIA's driver needs. A buffer is used only once the GPU has finished drawing it,
   whichever way it says so.
@@ -913,8 +914,9 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 - Sharing more than one thing in one request, and remembering a choice.
 - **Tearing.** A game's tearing-control hint is read, but frames always wait for the display
   to refresh: Smithay, which Softcore draws with, can't flip a display's frame at once yet.
-- **Straight to the screen on AMD.** Mesa reads which formats suit the display only through
-  linux-dmabuf version 5, and Softcore offers version 6, so games there are drawn once more.
+- **Straight to the screen with Mesa's drivers** (AMD, Intel). Mesa reads which formats suit
+  the display only through linux-dmabuf version 5, and Softcore offers version 6, so games
+  there are drawn once more.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
   surface asks for.
 - Animations for floating windows, which jump, as a floating window going to full screen does.
