@@ -71,7 +71,7 @@ isn't there yet draws nothing. A note's dot grows a little with its links. Esc, 
 or Ctrl+G again goes back to the note.
 
 - **Moving around**: drag the background to pan, the wheel or a pinch to zoom, and drag a dot to
-  move it: it stays where you drop it while the graph is open, and only its neighbors ease after
+  move it: it stays where you drop it until you quit Rivet Notes, and only its neighbors ease after
   it. Until you pan, zoom or move a dot, the graph keeps itself framed as it settles; a
   double-click on the background frames it again.
 - **Pointing** at a dot lights it, its lines and its neighbors, fades the rest, and names it.
