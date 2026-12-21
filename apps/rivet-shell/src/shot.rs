@@ -430,6 +430,14 @@ impl ShotApp {
             s.panels[0].length = crate::panels::parse_length(n);
             s.panels[0].along = crate::config::Along::from(along);
         }
+        // RIVET_SHELL_PANEL="edge=top;center=plugin:notes,clock;anchor=clock": the first panel,
+        // as a line of the settings file.
+        if let Ok(line) = std::env::var("RIVET_SHELL_PANEL") {
+            s.panels[0] = crate::panels::PanelCfg::parse(&line);
+            if s.panels[0].vertical() {
+                s.dock = false;
+            }
+        }
         if std::env::var("RIVET_SHELL_PANELS").as_deref() == Ok("2") {
             // A second panel along the bottom, edge to edge, with other items in its zones.
             let list = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();

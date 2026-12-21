@@ -635,8 +635,15 @@ fn ws_w(b: &Bar, label: &str, active: bool) -> f32 {
 /// Where the center zone starts along `room`: in the middle, or, when a side zone wouldn't fit
 /// beside it there, moved toward the other side as far as both sides need. With no room for all
 /// of it, the sides are short in proportion to their lengths.
+#[cfg(test)]
 fn center_at(room: f32, lw: f32, cw: f32, rw: f32) -> f32 {
-    let mid = (room - cw) / 2.0;
+    center_on(room, lw, cw, rw, cw / 2.0)
+}
+
+/// Where the center zone starts along `room` when the point `lead` into it (its anchor's
+/// middle) is to sit in the middle of `room`, moved over for the sides as `center_at` does.
+fn center_on(room: f32, lw: f32, cw: f32, rw: f32, lead: f32) -> f32 {
+    let mid = room / 2.0 - lead;
     let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
     let (lo, hi) = (side(lw), room - cw - side(rw));
     if lo <= hi {
@@ -799,11 +806,13 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
     let need = {
         let [lw, cw, rw] = [width(&zones[0]), width(&zones[1]), width(&zones[2])];
         let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
-        let inner = if zones[1].is_empty() { lw + rw + if lw > 0.0 && rw > 0.0 { ZONE_GAP } else { 0.0 } } else { cw + 2.0 * side(lw.max(rw)) };
+        // Twice the longer half: the center's lead or the rest of it, with its side beside it.
+        let lead = anchor_lead(&zones[1], &cfg.anchor, gap).unwrap_or(cw / 2.0);
+        let inner = if zones[1].is_empty() { lw + rw + if lw > 0.0 && rw > 0.0 { ZONE_GAP } else { 0.0 } } else { 2.0 * (side(lw) + lead).max(side(rw) + cw - lead) };
         // (And the room at its ends, as `inner` above leaves.)
         inner + 2.0 * end_room
     };
-    let froms = arrange(&mut zones, start, room, gap);
+    let froms = arrange(&mut zones, &cfg.anchor, start, room, gap);
     let line = if vert { cx } else { cy };
     let mut isles = Vec::new();
     for (zone, from) in zones.iter().zip(froms) {
@@ -948,20 +957,31 @@ fn draw_in_group(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
     }
 }
 
+/// How far into a zone its anchor's middle is (None: no anchor in it, or not shown).
+fn anchor_lead(zone: &[(String, f32, bool)], anchor: &str, gap: f32) -> Option<f32> {
+    if anchor.is_empty() {
+        return None;
+    }
+    let k = zone.iter().position(|i| i.0 == anchor)?;
+    Some(zone[..k].iter().map(|i| i.1 + gap).sum::<f32>() + zone[k].1 / 2.0)
+}
+
 /// Fit the zones' measured items into `room` from `start`, and give where each zone starts:
-/// the center zone where `center_at` puts it, in the middle whenever the sides fit beside it.
-fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], start: f32, room: f32, gap: f32) -> [f32; 3] {
+/// the center zone where `center_on` puts it, in the middle (its anchor's middle there, when
+/// it has one) whenever the sides fit beside it.
+fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], anchor: &str, start: f32, room: f32, gap: f32) -> [f32; 3] {
     let width = |it: &[(String, f32, bool)]| it.iter().map(|i| i.1).sum::<f32>() + gap * it.len().saturating_sub(1) as f32;
     let [left, center, right] = zones;
     fit(center, room, true, gap);
     let cw = width(center);
+    let lead = |c: &[(String, f32, bool)]| anchor_lead(c, anchor, gap).unwrap_or(width(c) / 2.0);
     let (lw, rw) = (width(left), width(right));
     let (left_room, right_room) = if center.is_empty() {
         // The two sides share the bar; the right keeps what it needs first.
         let r = rw.min(room);
         ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
     } else {
-        let at = center_at(room, lw, cw, rw);
+        let at = center_on(room, lw, cw, rw, lead(center));
         ((at - ZONE_GAP).max(0.0), (room - at - cw - ZONE_GAP).max(0.0))
     };
     fit(left, left_room, true, gap);
@@ -971,7 +991,7 @@ fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], start: f32, room: f32, gap
         it.1 = it.1.floor();
     }
     let cw = width(center);
-    [start, (start + center_at(room, width(left), cw, width(right))).round(), (start + room - width(right)).round()]
+    [start, (start + center_on(room, width(left), cw, width(right), lead(center))).round(), (start + room - width(right)).round()]
 }
 
 /// The pill around some cells: along, past their ends by `reach`; across, the group's pill
@@ -2106,16 +2126,104 @@ mod tests {
         for (l, r) in [(300.0, 20.0), (20.0, 300.0), (0.0, 400.0), (380.0, 0.0)] {
             let mut zones = [items(&[("l", l)]), items(&[("c1", 60.0), ("c2", 38.0)]), items(&[("r", r)])];
             zones.iter_mut().for_each(|z| z.retain(|i| i.1 > 0.0));
-            let from = arrange(&mut zones, 100.0, 1000.0, GAP);
+            let from = arrange(&mut zones, "", 100.0, 1000.0, GAP);
             let cw = width(&zones[1]);
             assert!((from[1] + cw / 2.0 - 600.0).abs() <= 0.5, "{l} {r}: {from:?}");
             assert_eq!(from[2] + width(&zones[2]), 1100.0);
         }
         // A side too long to fit beside the middle: the center moves over for it, and nothing is left out.
         let mut zones = [items(&[("a", 200.0), ("b", 200.0), ("c", 200.0)]), items(&[("c1", 100.0)]), items(&[("r", 30.0)])];
-        let from = arrange(&mut zones, 0.0, 1000.0, GAP);
+        let from = arrange(&mut zones, "", 0.0, 1000.0, GAP);
         assert_eq!(zones[0].len(), 3);
         assert!(from[1] > 450.0 && from[0] + width(&zones[0]) + ZONE_GAP <= from[1] && from[1] + 100.0 + ZONE_GAP <= from[2]);
+    }
+
+    /// Where an item's middle is, along the panel, in a zone that starts at `from`.
+    fn middle_of(zone: &[(String, f32, bool)], from: f32, id: &str) -> f32 {
+        from + anchor_lead(zone, id, GAP).unwrap()
+    }
+
+    #[test]
+    fn an_anchor_stays_in_the_middle_with_uneven_sides() {
+        // Two items before the clock and none after it: the clock is in the middle, not the zone.
+        for (l, r) in [(0.0, 0.0), (300.0, 20.0), (20.0, 300.0), (0.0, 400.0)] {
+            let mut zones = [items(&[("l", l)]), items(&[("weather", 70.0), ("notes", 44.0), ("clock", 81.0)]), items(&[("r", r)])];
+            zones.iter_mut().for_each(|z| z.retain(|i| i.1 > 0.0));
+            let from = arrange(&mut zones, "clock", 100.0, 1000.0, GAP);
+            assert!((middle_of(&zones[1], from[1], "clock") - 600.0).abs() <= 0.5, "{l} {r}: {from:?}");
+        }
+        // A neighbour added or grown moves the others, never the clock.
+        let mut at = Vec::new();
+        for center in [&[("clock", 81.0)][..], &[("notes", 44.0), ("clock", 81.0)], &[("notes", 120.0), ("clock", 81.0)], &[("notes", 120.0), ("clock", 81.0), ("weather", 70.0)]] {
+            let mut zones = [items(&[("l", 200.0)]), items(center), items(&[("r", 200.0)])];
+            let from = arrange(&mut zones, "clock", 0.0, 1000.0, GAP);
+            at.push(middle_of(&zones[1], from[1], "clock"));
+        }
+        assert!(at.iter().all(|x| (x - 500.0).abs() <= 0.5), "{at:?}");
+        // No anchor, or one that isn't shown: the zone as a whole in the middle, as before.
+        for anchor in ["", "battery"] {
+            let mut zones = [Vec::new(), items(&[("weather", 70.0), ("notes", 44.0), ("clock", 81.0)]), Vec::new()];
+            let from = arrange(&mut zones, anchor, 0.0, 1000.0, GAP);
+            assert_eq!(from[1], center_at(1000.0, 0.0, 70.0 + 44.0 + 81.0 + 2.0 * GAP, 0.0).round());
+        }
+        // A side that would run into the long half: the center moves over as it always did, and
+        // nothing overlaps.
+        let mut zones = [items(&[("a", 300.0)]), items(&[("weather", 150.0), ("notes", 100.0), ("clock", 80.0)]), items(&[("r", 30.0)])];
+        let from = arrange(&mut zones, "clock", 0.0, 1000.0, GAP);
+        assert_eq!(zones.iter().map(Vec::len).sum::<usize>(), 5);
+        assert!(from[0] + 300.0 + ZONE_GAP <= from[1] + 0.5, "{from:?}");
+        assert!(middle_of(&zones[1], from[1], "clock") > 500.0);
+        let end = from[1] + 150.0 + 100.0 + 80.0 + 2.0 * GAP;
+        assert!(end + ZONE_GAP <= from[2] + 0.5, "{from:?}");
+        // The point the center is put at, before rounding: the anchor's middle in the middle.
+        assert_eq!(center_on(1000.0, 0.0, 200.0, 0.0, 150.0), 350.0);
+        assert_eq!(center_on(1000.0, 0.0, 200.0, 0.0, 100.0), center_at(1000.0, 0.0, 200.0, 0.0));
+    }
+
+    /// As islands, across or down the panel: the clock's island is laid out around the clock,
+    /// long on the side with its neighbours, and the clock stays in the panel's middle.
+    #[test]
+    fn an_anchored_island_is_uneven_around_its_anchor() {
+        let ctx = egui::Context::default();
+        for line in ["edge=top;islands=true", "edge=left;islands=true", "edge=top;islands=true;group=weather+notes+clock/bg:primary", "edge=left;islands=true;group=weather+notes+clock/bg:primary"] {
+            let vert = line.starts_with("edge=left");
+            let cfg = PanelCfg::parse(&format!("{line};center=weather,notes,clock;anchor=clock"));
+            assert_eq!(cfg.anchor, "clock");
+            let gap = cfg.spacing();
+            let center = grouped(&ctx, 0, &cfg, items(&[("weather", 70.0), ("notes", 44.0), ("clock", 81.0)]), gap);
+            let mut zones = [Vec::new(), center, Vec::new()];
+            let from = arrange(&mut zones, &cfg.anchor, 0.0, 1200.0, gap);
+            let th = (cfg.bar() - 8.0).max(12.0);
+            let cell = move |at: f32, len: f32| if vert { Rect::from_min_size(Pos2::new(20.0 - th / 2.0, at), Vec2::new(th, len)) } else { Rect::from_min_size(Pos2::new(at, 20.0 - th / 2.0), Vec2::new(len, th)) };
+            let cells = place(&cfg, &zones[1], from[1], gap, th, vert, &cell);
+            let along = |r: Rect| if vert { (r.top(), r.bottom()) } else { (r.left(), r.right()) };
+            let (lo, hi) = along(cells.iter().find(|c| c.0 == "clock").unwrap().1);
+            assert!(((lo + hi) / 2.0 - 600.0).abs() <= 0.5, "{line}: the clock at {lo}..{hi}");
+            let isles = islands(&cfg, &cells, 20.0, vert, gap + ISLAND_IN);
+            assert_eq!(isles.len(), 1, "{line}: {isles:?}");
+            let (a, b) = along(isles[0]);
+            // Its end just past the clock; its start out past the two items before it.
+            assert!(a < lo && hi < b && (b - 600.0) < (600.0 - a) - 100.0, "{line}: island {a}..{b}, clock {lo}..{hi}");
+        }
+    }
+
+    /// A whole panel, drawn: the anchored clock is in the bar's middle, on a full-width bar and
+    /// a Fit one, as islands and not.
+    #[test]
+    fn an_anchored_panel_draws_its_anchor_in_the_middle() {
+        use crate::panels::PanelCfg;
+        for line in ["edge=top;floating=true", "edge=top;islands=true", "edge=top;floating=true;length=fit;along=center", "edge=top;islands=true;length=fit;along=start"] {
+            let cfg = PanelCfg::parse(&format!("{line};left=launcher;center=plugin:notes,plugin:mail,clock;right=power;anchor=clock"));
+            let mut s = crate::config::Settings { panels: vec![cfg], ..Default::default() };
+            let f = drawn(&mut s, 0, &[crate::sys::Status::default()], &["launcher", "plugin:notes", "plugin:mail", "clock", "power"]);
+            let bar = crate::panels::bar_rect(&s.panels, 0, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0)));
+            assert!(f[0].iter().all(Option::is_some), "{line}: left out: {f:?}");
+            let clock = f[0][3].unwrap();
+            assert!((clock.center().x - bar.center().x).abs() <= 1.0, "{line}: clock {clock:?}, bar {bar:?}");
+            // In order, clear of each other.
+            let r: Vec<_> = f[0].iter().flatten().collect();
+            assert!(r.windows(2).all(|w| w[0].right() <= w[1].left()), "{line}: {r:?}");
+        }
     }
 
     /// A top panel's cells for these zones' items, as `layout` places them, with the bar's middle at y 20.

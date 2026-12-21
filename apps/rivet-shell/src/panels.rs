@@ -461,6 +461,9 @@ pub struct PanelCfg {
     /// Item ids in the left, center and right zones, each in order left to right (top to
     /// bottom on a side panel).
     pub zones: [Vec<String>; 3],
+    /// The center item kept in the panel's middle (`anchor=ID`), the others growing out from it
+    /// on either side; empty: the center zone as a whole is in the middle.
+    pub anchor: String,
     /// How much of its edge it takes, in percent, and where along the edge a shorter one sits.
     pub length: u32,
     pub along: Along,
@@ -505,6 +508,7 @@ impl Default for PanelCfg {
             islands: false,
             screen: String::new(),
             zones: [list(&["launcher", "workspaces", "window-title"]), list(&["clock"]), list(&["media", "tray", "volume", "brightness", "network", "bluetooth", "battery", "notifications", "quick-settings", "power"])],
+            anchor: String::new(),
             length: 100,
             along: Along::Center,
             hide: DockHide::Never,
@@ -727,8 +731,12 @@ impl PanelCfg {
         self.tidy_groups();
     }
 
-    /// Drop items no longer on the panel from their groups, and groups left with none.
+    /// Drop items no longer on the panel from their groups, groups left with none, and the
+    /// anchor once it's out of the center zone.
     pub fn tidy_groups(&mut self) {
+        if !self.zones[1].contains(&self.anchor) {
+            self.anchor.clear();
+        }
         let zones = &self.zones;
         for g in &mut self.groups {
             g.items.retain(|i| zones.iter().any(|z| z.contains(i)));
@@ -746,6 +754,9 @@ impl PanelCfg {
             self.zones[1].join(","),
             self.zones[2].join(",")
         );
+        if !self.anchor.is_empty() && self.zones[1].contains(&self.anchor) {
+            t.push_str(&format!(";anchor={}", self.anchor));
+        }
         if self.fits() {
             t.push_str(&format!(";length=fit;along={}", self.along.name()));
         } else if self.length < 100 {
@@ -808,6 +819,7 @@ impl PanelCfg {
                 "left" => p.zones[0] = items(val),
                 "center" => p.zones[1] = items(val),
                 "right" => p.zones[2] = items(val),
+                "anchor" => p.anchor = val.to_string(),
                 "look" => p.look = crate::style::Style::parse(val, ':', ','),
                 "group" => p.groups.push(Group::parse(val)),
                 "fuse" => p.fuse = val == "true",
@@ -1250,6 +1262,21 @@ pub fn find_sub(panels: &[PanelCfg], name: &str) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::style::Role;
+
+    #[test]
+    fn anchor_is_kept_and_older_lines_have_none() {
+        let p = PanelCfg::parse("edge=top;floating=true;screen=;left=launcher;center=weather,clock;right=power;anchor=clock");
+        assert_eq!(p.anchor, "clock");
+        assert_eq!(PanelCfg::parse(&p.text()).anchor, "clock");
+        // Lines from before anchors: the center zone as a whole in the middle, written as before.
+        let old = "edge=top;floating=true;screen=;left=launcher;center=weather,clock;right=power";
+        let p = PanelCfg::parse(old);
+        assert!(p.anchor.is_empty());
+        assert_eq!(p.text(), old);
+        // An anchor that isn't in the center zone isn't written.
+        let p = PanelCfg::parse("edge=top;floating=true;screen=;left=launcher;center=clock;right=power;anchor=power");
+        assert!(!p.text().contains("anchor"));
+    }
 
     #[test]
     fn sub_panels() {
