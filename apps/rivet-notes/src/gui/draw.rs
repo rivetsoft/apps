@@ -1082,6 +1082,8 @@ impl NotesApp {
             job.wrap.max_width = wrap;
             ui.fonts_mut(|f| f.layout_job(job))
         };
+        // Spelling: the checker follows Preferences (on or off, and its language).
+        self.spelling.follow_settings(&ctx, self.s.spell_check, &self.s.spell_lang);
         // Formatting: keys while the text has the keyboard, or a menu's choice.
         let body_id = egui::Id::unique("note-body");
         // Checks: a selection made by RIVET_NOTES_SELECT keeps the keyboard in the text.
@@ -1570,6 +1572,20 @@ impl NotesApp {
                         let bottom = out.galley.pos_from_cursor(hi).translate(out.galley_pos.to_vec2());
                         sel_rect = Some((top, bottom, out.text_clip_rect));
                     }
+                    // Spelling: the note's text goes to the checker, and the misspelled words on
+                    // screen are underlined. A right-click on one gives the menu its suggestions.
+                    self.spelling.follow(&d.path, &d.body);
+                    let spell_caret = out.cursor_range.filter(|_| ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary.index.0);
+                    self.spelling.draw(ui, &d.body, &out, spell_caret, editor_size * fonts::scale());
+                    if out.response.response.secondary_clicked()
+                        && let Some(p) = out.response.response.interact_pointer_pos()
+                    {
+                        let cc = out.galley.cursor_from_pos(p - out.galley_pos);
+                        let byte = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
+                        self.spelling.right_click(&d.body, byte);
+                    }
+                    let spell_word = self.spelling.menu_word(&d.body);
+                    let mut spell_act = None;
                     let r = out.response.response;
                     if r.changed() {
                         changed = true;
@@ -1663,12 +1679,16 @@ impl NotesApp {
                             });
                     }
                     if right_dot.is_none() && !egui::Popup::is_id_open(&ctx, node_menu_id) {
-                        rivet_menu::context(&r, |m| {
+                        let open = rivet_menu::context(&r, |m| {
                             if let Some(ui) = m.ui() {
                                 let kept = if ui.memory(|m| m.has_focus(r.id)) { egui::TextEdit::load_state(ui.ctx(), r.id) } else { opened_on.clone() };
                                 if let Some(s) = kept {
                                     ui.ctx().data_mut(|m| m.insert_temp(menu_sel, s));
                                 }
+                            }
+                            // On a misspelled word: what may be meant, Add to Dictionary and Ignore.
+                            if let Some(w) = &spell_word {
+                                spell_act = super::spelling::Spelling::menu_rows(m, w);
                             }
                             for (label, sc, c, on) in [("Undo", "Ctrl+Z", EditCmd::Undo, true), ("Redo", "Ctrl+Shift+Z", EditCmd::Redo, true)] {
                                 if m.item(label, sc, on) {
@@ -1736,6 +1756,16 @@ impl NotesApp {
                                 }
                             }
                         });
+                        if !open {
+                            self.spelling.menu_closed();
+                        }
+                    } else {
+                        self.spelling.menu_closed();
+                    }
+                    if let Some(a) = spell_act
+                        && self.spelling.apply(a, &mut d.body)
+                    {
+                        changed = true;
                     }
                 });
             });

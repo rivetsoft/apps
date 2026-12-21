@@ -42,7 +42,7 @@ impl Page {
     fn about(self) -> &'static str {
         match self {
             Page::Appearance => "Light or dark, the accent, icons and the note's width",
-            Page::Editor => "Live or source editing, fonts and attachments",
+            Page::Editor => "Live or source editing, fonts, spelling and attachments",
             Page::Sidebar => "How folders and tags share the sidebar",
             Page::Vaults => "Your vaults, and vaults shared with you",
             Page::Modules => "Super todos, journal blocks, daily notes and templates",
@@ -56,7 +56,7 @@ impl Page {
     fn keywords(self) -> &'static str {
         match self {
             Page::Appearance => "theme dark light colors menu bar headings",
-            Page::Editor => "markdown font spacing properties frontmatter save zen focus dim",
+            Page::Editor => "markdown font spacing properties frontmatter save zen focus dim spelling spell check dictionary language",
             Page::Sidebar => "folders tags panels",
             Page::Vaults => "folders open add shared",
             Page::Modules => "todo daily journal templates",
@@ -121,6 +121,8 @@ impl NotesApp {
         let mut cloud_did = None;
         let vault_folders = self.folders.clone();
         let template_names: Vec<String> = if page_now == Page::Modules { self.template_list().into_iter().map(|(n, _)| n).collect() } else { Vec::new() };
+        // The installed dictionaries, for the Spelling card.
+        let spell_dicts: Vec<rivet_spell::Dict> = if page_now == Page::Editor { self.spelling.installed(ctx.input(|i| i.time)).to_vec() } else { Vec::new() };
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
         // Test hook: RIVET_NOTES_PREFS_SEARCH=WORDS types them in the sidebar's search field.
         if let Some(q) = std::env::var("RIVET_NOTES_PREFS_SEARCH").ok().filter(|_| self.shot.is_some()) {
@@ -238,6 +240,41 @@ impl NotesApp {
                     section(ui, "Notes", &mut |ui| {
                         ui.checkbox(&mut self.s.show_properties, "Show properties (the frontmatter) above the text");
                         hint(ui, "Notes save a second after you stop typing.");
+                    });
+                    section(ui, "Spelling", &mut |ui| {
+                        if spell_dicts.is_empty() {
+                            ui.add_enabled(false, egui::Checkbox::new(&mut false, "Underline misspelled words"));
+                            hint(ui, "Install your language's Hunspell dictionary, such as hunspell-en_us, to check spelling.");
+                            return;
+                        }
+                        ui.checkbox(&mut self.s.spell_check, "Underline misspelled words");
+                        ui.add_space(6.0);
+                        let system = rivet_spell::dicts::pick(&spell_dicts, None);
+                        let system_label = match &system {
+                            Some(d) => format!("Like the system: {}", d.name()),
+                            None => "Like the system".to_string(),
+                        };
+                        grid(ui, "notes-spelling", &mut |ui| {
+                            ui.label("Language");
+                            let shown = if self.s.spell_lang.is_empty() { system_label.clone() } else { rivet_spell::dicts::name(&self.s.spell_lang) };
+                            ui.add_enabled_ui(self.s.spell_check, |ui| {
+                                egui::ComboBox::from_id_salt("notes-spell-lang").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.s.spell_lang, String::new(), &system_label);
+                                    ui.separator();
+                                    for d in &spell_dicts {
+                                        ui.selectable_value(&mut self.s.spell_lang, d.lang.clone(), d.name());
+                                    }
+                                });
+                            });
+                            ui.end_row();
+                        });
+                        if system.is_none() && self.s.spell_lang.is_empty() {
+                            ui.add_space(4.0);
+                            hint(ui, "There's no dictionary for the system's language. Pick one to check spelling.");
+                        } else {
+                            ui.add_space(4.0);
+                            hint(ui, "Right-click an underlined word for suggestions.");
+                        }
                     });
                     section(ui, "Zen mode", &mut |ui| {
                         ui.checkbox(&mut self.s.zen_dim, "Dim all but the paragraph you're writing");

@@ -145,6 +145,24 @@ Manager. Snip, Vice, Color, Long Shot, Reader and Contacts have no Preferences w
 one is added, it uses `prefs::show`. Rivet Shell's own Settings is a window of its own and stays
 the reference: a change to its sidebar or headings belongs in `prefs` too.
 
+## Spell checking: rivet-spell (December 2026)
+
+egui's text fields don't reach the system's spell checker, so `rivet-spell` does it for every
+app: it reads the Hunspell dictionaries the system already has (the ones Firefox and
+LibreOffice use), follows the system language, checks words and suggests others through
+spellbook, and keeps the person's own words in Enchant's list (`~/.config/enchant/LANG.dic`),
+which GTK apps read too. Its `Checker` runs on a thread, so a window sends its text when it
+changes and draws the answer when it comes.
+
+Rivet Notes was the first to use it: misspelled words underlined in the editor, suggestions,
+Add to Dictionary and Ignore on the right-click menu, and a Spelling card in Preferences. What
+Notes leaves out of the check (code, links' addresses, wiki links, tags, frontmatter) is in its
+own `spell.rs`, since each app knows its own text. The wavy underline is
+`rivet_look::widgets::squiggle`.
+
+Next: Rivet Mail's compose window, and Rivet Edit, for comments and Markdown files. Each passes
+the ranges that aren't prose and reuses the squiggle and the menu rows.
+
 ## Softcore's copies of shared code (follow-up)
 
 Softcore moved into this repository in December 2026 with its code as it was. It already uses

@@ -627,3 +627,22 @@ mod return_tests {
         frame(&ctx, Some(Key::Tab), Some(&mut text));
     }
 }
+
+/// A wavy line under text from `x0` to `x1`, its middle at `y`: how a misspelled word is
+/// marked. `size` is the text's size, which the wave's height and length follow.
+pub fn squiggle(p: &egui::Painter, x0: f32, x1: f32, y: f32, size: f32, color: Color32) {
+    let amp = (size * 0.085).clamp(1.0, 2.2);
+    let step = amp * 2.0;
+    let mut points = Vec::with_capacity(((x1 - x0) / step) as usize + 2);
+    let mut x = x0;
+    let mut up = true;
+    while x < x1 {
+        points.push(Pos2::new(x, y + if up { -amp } else { amp } * 0.5));
+        x += step;
+        up = !up;
+    }
+    points.push(Pos2::new(x1, y + if up { -amp } else { amp } * 0.5));
+    if points.len() >= 2 {
+        p.add(egui::Shape::line(points, Stroke::new((size * 0.07).clamp(1.0, 1.6), color)));
+    }
+}

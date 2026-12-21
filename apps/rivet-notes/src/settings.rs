@@ -99,6 +99,10 @@ pub struct Settings {
     pub colored_headings: bool,
     /// Zen mode dims every paragraph but the one being written.
     pub zen_dim: bool,
+    /// Misspelled words underlined in the editor (when a dictionary is installed).
+    pub spell_check: bool,
+    /// The dictionary's language ("en_US"); empty for the system's.
+    pub spell_lang: String,
 }
 
 impl Default for Settings {
@@ -142,6 +146,8 @@ pub fn portable() -> burrow_bubble_client::settings::Portable {
             "show_breadcrumbs",
             "colored_headings",
             "zen_dim",
+            "spell_check",
+            "spell_lang",
             "daily_notes",
             "super_todos",
             "journal_blocks",
@@ -242,6 +248,8 @@ impl Settings {
             graph_depth: f.value("graph_depth", 1usize).clamp(1, 2),
             colored_headings: f.flag("colored_headings", false),
             zen_dim: f.flag("zen_dim", false),
+            spell_check: f.flag("spell_check", true),
+            spell_lang: f.text_or("spell_lang", ""),
         }
     }
 
@@ -273,6 +281,8 @@ impl Settings {
         f.set("show_breadcrumbs", self.show_breadcrumbs);
         f.set("colored_headings", self.colored_headings);
         f.set("zen_dim", self.zen_dim);
+        f.set("spell_check", self.spell_check);
+        f.set("spell_lang", &self.spell_lang);
         f.set("daily_notes", self.daily_notes);
         f.set("super_todos", self.super_todos);
         f.set("journal_blocks", self.journal_blocks);
