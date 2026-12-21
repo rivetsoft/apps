@@ -34,6 +34,8 @@ enum Op {
     /// Panel, item: into this group (None: out of its group), or a new one.
     Group(usize, String, Option<usize>),
     NewGroup(usize, String),
+    /// Panel, item: the center item kept in the middle (empty: none).
+    Anchor(usize, String),
 }
 
 /// What's held while an item is dragged: its zone and place.
@@ -582,7 +584,7 @@ impl SettingsApp {
                                     p.circle_filled(Pos2::new(r.left() + 10.0 + dx, r.center().y + dy), 1.2, v.weak_text_color());
                                 }
                                 glyph::item(p, id, Pos2::new(r.left() + 34.0, r.center().y), v.text_color(), accent, settings.quick_icon);
-                                let g = crate::ui::one_line(p, &label(id), ui_font(13.0), v.text_color(), r.width() - 132.0);
+                                let g = crate::ui::one_line(p, &label(id), ui_font(13.0), v.text_color(), r.width() - if z == 1 { 158.0 } else { 132.0 });
                                 p.galley(Pos2::new(r.left() + 52.0, r.center().y - g.size().y / 2.0), g, v.text_color());
                             };
                             if me {
@@ -652,6 +654,29 @@ impl SettingsApp {
                                 None => "Put in a group".to_string(),
                             };
                             let g_resp = g_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(group_tip);
+                            // In the center: the anchor, a pin that keeps this item in the middle.
+                            if z == 1 {
+                                let ar = Rect::from_center_size(gr.center() - Vec2::new(26.0, 0.0), Vec2::splat(24.0));
+                                let on = panel.anchor == *id;
+                                let a_resp = ui.interact(ar, ui.scope_id().with(("item-anchor", z, k)), Sense::click()).role(Role::CheckBox, format!("Anchor {}", label(id))).selected(on);
+                                if on || resp.hovered() || x_hot || g_resp.hovered() || a_resp.hovered() {
+                                    if a_resp.hovered() {
+                                        ui.painter().circle_filled(ar.center(), 11.0, mix(v.panel_fill, v.text_color(), 0.12));
+                                    }
+                                    let col = if on {
+                                        accent
+                                    } else if a_resp.hovered() {
+                                        v.text_color()
+                                    } else {
+                                        v.weak_text_color()
+                                    };
+                                    glyph::pin(ui.painter(), ar.center(), col, on);
+                                }
+                                let tip = if on { "Anchored in the middle" } else { "Anchor in the middle" };
+                                if a_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
+                                    ops.push(Op::Anchor(sel, if on { String::new() } else { id.clone() }));
+                                }
+                            }
                             egui::Popup::menu(&g_resp).show(|ui| {
                                 ui.set_min_width(150.0);
                                 for (g, group) in panel.groups.iter().enumerate() {
@@ -1128,6 +1153,7 @@ fn apply(panels: &mut Vec<PanelCfg>, op: Op) {
             }
             let zone = &mut panels[p].zones[tz];
             zone.insert(tk.min(zone.len()), id);
+            panels[p].tidy_groups();
         }
         Op::SetItem(p, z, k, id) => {
             if let Some(it) = panels[p].zones[z].get_mut(k) {
@@ -1145,6 +1171,7 @@ fn apply(panels: &mut Vec<PanelCfg>, op: Op) {
             panels[p].set_group(&id, Some(g));
         }
         Op::AddItem(p, z, id) => panels[p].zones[z].push(id),
+        Op::Anchor(p, id) => panels[p].anchor = id,
     }
 }
 
@@ -1183,5 +1210,24 @@ mod tests {
         let k = ps[0].zones[2].iter().position(|i| i == "network").unwrap();
         apply(&mut ps, Op::RemoveItem(0, 2, k));
         assert!(ps[0].groups.is_empty());
+    }
+
+    #[test]
+    fn one_anchor_per_panel() {
+        let mut ps = vec![PanelCfg::default()];
+        ps[0].zones[1] = vec!["weather".into(), "clock".into()];
+        apply(&mut ps, Op::Anchor(0, "clock".into()));
+        assert_eq!(ps[0].anchor, "clock");
+        // Picking another moves it.
+        apply(&mut ps, Op::Anchor(0, "weather".into()));
+        assert_eq!(ps[0].anchor, "weather");
+        assert!(ps[0].text().contains(";anchor=weather"));
+        // Out of the center, it's no anchor.
+        apply(&mut ps, Op::MoveItem(0, (1, 0), (2, 0)));
+        assert!(ps[0].anchor.is_empty());
+        apply(&mut ps, Op::Anchor(0, "clock".into()));
+        apply(&mut ps, Op::RemoveItem(0, 1, 0));
+        assert!(ps[0].anchor.is_empty());
+        assert!(!ps[0].text().contains("anchor"));
     }
 }
