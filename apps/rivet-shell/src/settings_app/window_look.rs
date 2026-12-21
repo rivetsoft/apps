@@ -34,6 +34,7 @@ impl SettingsApp {
                 }
             }
         });
+        let simple = self.s.settings_simple;
         let msg_key = egui::Id::unique("window-look-msg");
         let mut msg: Option<Result<String, String>> = ctx.data(|d| d.get_temp(msg_key));
 
@@ -67,6 +68,19 @@ impl SettingsApp {
                     None => {}
                 }
                 ui.add_space(10.0);
+                if simple {
+                    rivet_look::prefs::grid(ui, "window-look-simple", |ui| {
+                        ui.label("Windows");
+                        if let Some(i) = super::presets::row(ui, &super::presets::WINDOWS, super::presets::windows(s)) {
+                            super::presets::set_windows(s, i);
+                        }
+                        ui.end_row();
+                    });
+                    if comp != Compositor::Softcore {
+                        super::controls::switch(ui, &mut s.comp_accent_borders, "Focused window's border in the accent color");
+                    }
+                    return;
+                }
                 rivet_look::prefs::grid(ui, "window-look", |ui| {
                     ui.label("Gaps between windows");
                     ui.add(egui::Slider::new(&mut s.comp_gaps_in, 0..=32).suffix(" px")).accessible_name("Gaps between windows");

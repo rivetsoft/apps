@@ -156,34 +156,43 @@ impl SettingsApp {
             ui.label("Light or dark");
             segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, "Dark"), (Mode::Light, "Light")]);
             ui.end_row();
-            ui.label("Scheme");
-            let shown = scheme_name(self.s.scheme_type.trim_start_matches("scheme-"));
-            egui::ComboBox::from_id_salt("shell-scheme-type").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                for t in ["tonal-spot", "content", "expressive", "fidelity", "fruit-salad", "monochrome", "neutral", "rainbow", "vibrant"] {
-                    ui.selectable_value(&mut self.s.scheme_type, format!("scheme-{t}"), scheme_name(t));
+            if self.s.settings_simple {
+                ui.label("Color style");
+                if let Some(i) = super::presets::row(ui, &super::presets::COLOR_STYLES, super::presets::color_style(&self.s)) {
+                    super::presets::set_color_style(&mut self.s, i);
                 }
-            }).response.accessible_name("Scheme");
-            ui.end_row();
-            ui.label("Contrast");
-            ui.horizontal(|ui| {
-                ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name("Contrast").on_hover_text("Lower for softer colors, higher for stronger ones");
-                if self.s.matugen_contrast != 0.0 && super::controls::reset(ui).clicked() {
-                    self.s.matugen_contrast = 0.0;
-                }
-            });
-            ui.end_row();
-            // With pictures per screen: whose picture the colors come from.
-            if !self.s.wallpaper_screens.is_empty() || self.screens.len() > 1 {
-                ui.label("Made from");
-                let shown = if self.s.matugen_screen.is_empty() { "The Shared Picture".to_string() } else { format!("{}'s Picture", self.s.matugen_screen) };
-                egui::ComboBox::from_id_salt("shell-matugen-screen").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.s.matugen_screen, String::new(), "The Shared Picture");
-                    for name in self.wall_screens() {
-                        let own = self.s.has_own_wallpaper(&name);
-                        ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { format!("{name}'s Picture") } else { format!("{name} (Shows the Shared Picture)") });
-                    }
-                }).response.accessible_name("Made from");
                 ui.end_row();
+            }
+            if !self.s.settings_simple {
+                ui.label("Scheme");
+                let shown = scheme_name(self.s.scheme_type.trim_start_matches("scheme-"));
+                egui::ComboBox::from_id_salt("shell-scheme-type").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                    for t in ["tonal-spot", "content", "expressive", "fidelity", "fruit-salad", "monochrome", "neutral", "rainbow", "vibrant"] {
+                        ui.selectable_value(&mut self.s.scheme_type, format!("scheme-{t}"), scheme_name(t));
+                    }
+                }).response.accessible_name("Scheme");
+                ui.end_row();
+                ui.label("Contrast");
+                ui.horizontal(|ui| {
+                    ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name("Contrast").on_hover_text("Lower for softer colors, higher for stronger ones");
+                    if self.s.matugen_contrast != 0.0 && super::controls::reset(ui).clicked() {
+                        self.s.matugen_contrast = 0.0;
+                    }
+                });
+                ui.end_row();
+                // With pictures per screen: whose picture the colors come from.
+                if !self.s.wallpaper_screens.is_empty() || self.screens.len() > 1 {
+                    ui.label("Made from");
+                    let shown = if self.s.matugen_screen.is_empty() { "The Shared Picture".to_string() } else { format!("{}'s Picture", self.s.matugen_screen) };
+                    egui::ComboBox::from_id_salt("shell-matugen-screen").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.s.matugen_screen, String::new(), "The Shared Picture");
+                        for name in self.wall_screens() {
+                            let own = self.s.has_own_wallpaper(&name);
+                            ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { format!("{name}'s Picture") } else { format!("{name} (Shows the Shared Picture)") });
+                        }
+                    }).response.accessible_name("Made from");
+                    ui.end_row();
+                }
             }
             ui.label("Rivet apps");
             if super::controls::button(ui, super::controls::Icon::Plus, "Add Rivet's Colors to matugen").on_hover_text("Rivet apps then change color with the wallpaper, like the rest of the desktop").clicked() {
@@ -222,6 +231,14 @@ impl SettingsApp {
                 }
             });
             ui.end_row();
+            if self.s.settings_simple {
+                ui.label("Surface");
+                if let Some(i) = super::presets::row(ui, &super::presets::SURFACES, super::presets::surface(&self.s)) {
+                    super::presets::set_surface(&mut self.s, i);
+                }
+                ui.end_row();
+                return;
+            }
             // What the shell would make from the accent, for the "From the Accent" swatch.
             let made = Roles::new(&self.look, &Settings { secondary: None, tertiary: None, ..self.s.clone() });
             ui.label("Secondary");

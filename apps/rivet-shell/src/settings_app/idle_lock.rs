@@ -33,9 +33,24 @@ fn time_combo(ui: &mut egui::Ui, id: &str, v: &mut u32) {
     }).response.accessible_name(match id { "idle-dim" => "Dim the screen", "idle-lock" => "Lock", "idle-off" => "Turn the screens off", _ => "Suspend" });
 }
 
+/// What the idle times come to, in one line: "Dims at 4 min, locks at 5 min and turns the
+/// screen off at 10 min."
+fn timing_words(s: &crate::config::Settings) -> String {
+    let at = |secs: u32| if secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") };
+    let parts: Vec<String> = [(s.idle_dim, "dims"), (s.idle_lock, "locks"), (s.idle_screen_off, "turns the screen off"), (s.idle_suspend, "suspends")].into_iter().filter(|(secs, _)| *secs > 0).map(|(secs, what)| format!("{what} at {}", at(secs))).collect();
+    let mut t = match parts.as_slice() {
+        [] => return "Nothing happens when idle.".into(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    t.replace_range(..1, &t[..1].to_uppercase());
+    t + "."
+}
+
 impl SettingsApp {
     pub(super) fn idle_page(&mut self, ui: &mut egui::Ui) {
         let other = crate::idle::other_daemon();
+        let simple = self.s.settings_simple;
         section(ui, "When idle", &mut |ui| {
             let s = &mut self.s;
             super::controls::master(ui, &mut s.idle_on, "Let Rivet Shell handle idle");
@@ -49,20 +64,31 @@ impl SettingsApp {
                 return;
             }
             super::controls::rule(ui);
-            rivet_look::prefs::grid(ui, "idle-times", |ui| {
-                ui.label("Dim the screen");
-                time_combo(ui, "idle-dim", &mut s.idle_dim);
-                ui.end_row();
-                ui.label("Lock");
-                time_combo(ui, "idle-lock", &mut s.idle_lock);
-                ui.end_row();
-                ui.label("Turn the screens off");
-                time_combo(ui, "idle-off", &mut s.idle_screen_off);
-                ui.end_row();
-                ui.label("Suspend");
-                time_combo(ui, "idle-suspend", &mut s.idle_suspend);
-                ui.end_row();
-            });
+            if simple {
+                rivet_look::prefs::grid(ui, "idle-simple", |ui| {
+                    ui.label("Timing");
+                    if let Some(i) = super::presets::row(ui, &super::presets::TIMINGS, super::presets::timing(s)) {
+                        super::presets::set_timing(s, i);
+                    }
+                    ui.end_row();
+                });
+                hint(ui, &timing_words(s));
+            } else {
+                rivet_look::prefs::grid(ui, "idle-times", |ui| {
+                    ui.label("Dim the screen");
+                    time_combo(ui, "idle-dim", &mut s.idle_dim);
+                    ui.end_row();
+                    ui.label("Lock");
+                    time_combo(ui, "idle-lock", &mut s.idle_lock);
+                    ui.end_row();
+                    ui.label("Turn the screens off");
+                    time_combo(ui, "idle-off", &mut s.idle_screen_off);
+                    ui.end_row();
+                    ui.label("Suspend");
+                    time_combo(ui, "idle-suspend", &mut s.idle_suspend);
+                    ui.end_row();
+                });
+            }
             super::controls::rule(ui);
             super::controls::switch(ui, &mut s.idle_media, "Not while music or a video plays");
             hint(ui, "Any player that shows in Now Playing counts.");
@@ -83,7 +109,34 @@ impl SettingsApp {
                 s.lock_cmd = ["hyprlock", "swaylock"].into_iter().find(|p| crate::sys::has(p)).unwrap_or("swaylock").to_string();
             }
             ui.add_space(6.0);
-            if own {
+            if own && simple {
+                let style = rivet_look::style::desktop();
+                rivet_look::prefs::grid(ui, "lock-simple", |ui| {
+                    ui.label("Layout");
+                    let layout = match style {
+                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
+                        rivet_lockscreen::Style::Retro => &mut s.lock_retro,
+                    };
+                    let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();
+                    super::panel_editor::segmented(ui, layout, &choices);
+                    ui.end_row();
+                    ui.label("Shows");
+                    if let Some(i) = super::presets::row(ui, &super::presets::LOCK_SHOWS, super::presets::lock_shows(s)) {
+                        super::presets::set_lock_shows(s, i);
+                    }
+                    ui.end_row();
+                    ui.label("Wallpaper");
+                    if let Some(i) = super::presets::row(ui, &super::presets::LOCK_WALLS, super::presets::lock_wall(s)) {
+                        super::presets::set_lock_wall(s, i);
+                    }
+                    ui.end_row();
+                    ui.label("Message");
+                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text("Back at 2")).accessible_name("Message").changed() {
+                        s.lock_note = s.lock_note.replace(['\n', '\t'], " ");
+                    }
+                    ui.end_row();
+                });
+            } else if own {
                 let style = rivet_look::style::desktop();
                 rivet_look::prefs::grid(ui, "lock-layout", |ui| {
                     ui.label("Layout");
@@ -146,5 +199,22 @@ impl SettingsApp {
             super::controls::command(ui, "Lock the screen", "rivet-shell msg lock");
             hint(ui, "loginctl lock-session does the same, while the shell runs.");
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timing_reads() {
+        let s = crate::config::Settings::default();
+        assert_eq!(timing_words(&s), "Dims at 4 min, locks at 5 min and turns the screen off at 10 min.");
+        let s = crate::config::Settings { idle_dim: 0, ..s };
+        assert_eq!(timing_words(&s), "Locks at 5 min and turns the screen off at 10 min.");
+        let s = crate::config::Settings { idle_screen_off: 0, ..s };
+        assert_eq!(timing_words(&s), "Locks at 5 min.");
+        let s = crate::config::Settings { idle_lock: 0, ..s };
+        assert_eq!(timing_words(&s), "Nothing happens when idle.");
     }
 }

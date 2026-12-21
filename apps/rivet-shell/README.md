@@ -63,6 +63,8 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   Rivet app's, which follow matugen live) come from the picture.
 - **Settings** (`rivet-shell settings`): wallpaper, colors, panels, dock, widgets and notifications, like the
   other apps' Preferences. Changes apply to the running shell at once.
+  Simple, at its top right, folds groups of fine controls into a few named choices; Advanced
+  shows every control.
   Under Softcore it has a page for the compositor's own settings and key bindings, which
   changes Softcore's settings file a line at a time and leaves what you wrote there alone.
 - **Import / Export**: your panels, dock, widgets, launcher, look, wallpaper and plugins as one file to

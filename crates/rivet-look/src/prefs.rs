@@ -122,6 +122,10 @@ pub struct Side<'a> {
     pub results: Option<&'a mut dyn FnMut(&mut egui::Ui, &str, Option<SearchKey>, bool)>,
     /// The page scrolled this far down, for checks.
     pub scroll: Option<f32>,
+    /// Drawn at the top right of the page's title, its width kept clear of the title: a
+    /// control for the whole window, such as Shell Settings' Simple and Advanced switch.
+    #[allow(clippy::type_complexity)]
+    pub corner: Option<(f32, &'a mut dyn FnMut(&mut egui::Ui))>,
 }
 
 /// The sidebar and the page, filling `ui`: what [`show`] draws inside its window, for an app
@@ -133,11 +137,12 @@ pub fn layout(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, hea
 
 /// [`layout`], with what `side` adds to the sidebar.
 #[allow(clippy::too_many_arguments)]
-pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, heading: bool, corner: CornerRadius, side: Side, page: impl FnOnce(&mut egui::Ui)) -> Option<usize> {
+pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, heading: bool, corner: CornerRadius, mut side: Side, page: impl FnOnce(&mut egui::Ui)) -> Option<usize> {
     let v = ui.visuals().clone();
     let full_h = ui.available_height();
     let fill = windows::sidebar_fill(&v);
     let scroll = side.scroll;
+    let top_right = side.corner.take();
     let mut picked = None;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -154,7 +159,24 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
             if heading && let Some(tab) = tabs.get(current) {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 52, top: 18, bottom: 0 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    title(ui, tab, current);
+                    let Some((w, draw)) = top_right else {
+                        title(ui, tab, current);
+                        return;
+                    };
+                    // Retro's title is a sticker the width of the page, with the control on it;
+                    // Modern's words stop short of the control.
+                    let retro = crate::theme::retro();
+                    let (left, right) = (ui.max_rect().left(), ui.max_rect().right());
+                    let top = ui.cursor().top();
+                    ui.scope(|ui| {
+                        if !retro {
+                            ui.set_max_width(right - left - w - 16.0);
+                        }
+                        title(ui, tab, current);
+                    });
+                    let bottom = if retro { top + 76.0 } else { ui.min_rect().bottom() };
+                    let at = Rect::from_min_max(Pos2::new(right - w - if retro { 24.0 } else { 0.0 }, top), Pos2::new(right - if retro { 24.0 } else { 0.0 }, bottom));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| draw(ui));
                 });
             }
             let mut area = egui::ScrollArea::vertical().id_salt(id.with(("page", current))).auto_shrink([false, false]);

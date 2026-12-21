@@ -128,9 +128,10 @@ pub const AREAS: &[(&str, &[&str])] = &[
 /// The settings a profile never holds: folders and screens of one computer (the wallpaper
 /// folders, a picture per screen, the screens themselves), its network (VPNs), its idle and
 /// power times, and commands to run (event hooks, the lock command, the picture editor), which a
-/// profile from elsewhere must never bring in.
+/// profile from elsewhere must never bring in; and how Settings is shown (Simple or Advanced).
 #[cfg(test)]
-pub const LEFT_OUT: &[&str] = &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook."];
+pub const LEFT_OUT: &[&str] =
+    &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook.", "settings_view"];
 
 /// Settings that may name a picture on this computer: the picture goes along in the profile.
 pub const PICTURES: &[&str] = &["wallpaper", "launcher_custom", "appmenu_custom"];

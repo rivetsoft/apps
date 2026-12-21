@@ -20,14 +20,21 @@ pub struct Entry {
     pub words: &'static str,
     /// A panel item whose options hold it.
     pub item: Option<&'static str>,
+    /// Only in the Advanced view: Simple shows no control for it.
+    pub advanced: bool,
 }
 
 const fn e(page: Page, section: &'static str, title: &'static str, words: &'static str) -> Entry {
-    Entry { page, section, title, words, item: None }
+    Entry { page, section, title, words, item: None, advanced: false }
+}
+
+/// A setting only the Advanced view shows.
+const fn adv(page: Page, section: &'static str, title: &'static str, words: &'static str) -> Entry {
+    Entry { page, section, title, words, item: None, advanced: true }
 }
 
 const fn item(id: &'static str, title: &'static str, words: &'static str) -> Entry {
-    Entry { page: Page::Panel, section: "", title, words, item: Some(id) }
+    Entry { page: Page::Panel, section: "", title, words, item: Some(id), advanced: false }
 }
 
 pub const INDEX: &[Entry] = &[
@@ -40,7 +47,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Vpn, "Connections", "VPN connections", "wireguard openvpn networkmanager connect disconnect private tunnel"),
     e(Page::Vpn, "Tailscale", "Tailscale", "vpn tailnet exit node connect"),
     e(Page::Vpn, "ZeroTier", "ZeroTier networks", "vpn join leave network id"),
-    e(Page::Vpn, "Quick settings", "The VPN in quick settings", "block toggle tile switch which"),
+    adv(Page::Vpn, "Quick settings", "The VPN in quick settings", "block toggle tile switch which"),
     e(Page::Sound, "Output", "Sound output and volume", "speaker headphones audio loud mute device hdmi"),
     e(Page::Sound, "Input", "Microphone", "sound input record audio mute level"),
     e(Page::Sound, "Apps", "Volume of each app", "sound mixer audio per application move output"),
@@ -57,7 +64,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Wallpaper, "Wallpaper", "Wallpaper per screen", "monitor output display each different own picture multi"),
     e(Page::Wallpaper, "Transition", "Wallpaper transition", "animation fade wipe slide grow duration change effect"),
     e(Page::Appearance, "Colors", "Color contrast", "matugen colours stronger softer"),
-    e(Page::Appearance, "Colors", "Screen the colors are made from", "matugen colours primary monitor output extract source"),
+    adv(Page::Appearance, "Colors", "Screen the colors are made from", "matugen colours primary monitor output extract source"),
     e(Page::Appearance, "Colors", "Add Rivet's colors to matugen", "template config install"),
     // Appearance
     e(Page::Appearance, "Colors", "Where the colors come from", "wallpaper palette accent follow desktop colours matugen system source theme"),
@@ -78,7 +85,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Panel, "", "Panels", "bar top bottom taskbar status"),
     // Softcore (only found under Softcore)
     e(Page::Softcore, "", "Softcore", "compositor window manager windows tiling scrolling columns settings"),
-    e(Page::Softcore, "", "Key bindings", "softcore keyboard shortcuts hotkeys keys bind spawn mod super"),
+    adv(Page::Softcore, "", "Key bindings", "softcore keyboard shortcuts hotkeys keys bind spawn mod super"),
     e(Page::Softcore, "", "Keyboard layout and key repeat", "softcore xkb language variant options repeat delay rate"),
     e(Page::Softcore, "", "Touchpad: tap to click and natural scrolling", "softcore pointer mouse trackpad cursor size theme"),
     e(Page::Softcore, "", "Columns and the overview", "softcore column widths scroll vertical horizontal tabs scratchpad"),
@@ -95,7 +102,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Panel, "", "Panel shape: floating, edge to edge or islands", "panel shape style rounded margin full width islands pills"),
     e(Page::Panel, "", "Panel screen", "monitor output display every screen"),
     e(Page::Panel, "", "Add or remove a panel", "new duplicate second panel"),
-    e(Page::Panel, "", "Sub panels", "sub panel drawer shelf extra hidden panel roll out reveal stay open attach key binding"),
+    adv(Page::Panel, "", "Sub panels", "sub panel drawer shelf extra hidden panel roll out reveal stay open attach key binding"),
     e(Page::Panel, "", "Panel items", "zones left center centre right drag reorder widgets add launcher network bluetooth media notifications power"),
     item("launcher", "Launcher icon", "apps menu start button symbol logo distro distributor grid custom picture image"),
     item("clock", "Clock format", "time date 24 hour 12 hour am pm strftime custom seconds"),
@@ -121,14 +128,14 @@ pub const INDEX: &[Entry] = &[
     e(Page::Launcher, "Layout", "Launcher as a grid or a list", "apps menu view rows icons tiles"),
     e(Page::Launcher, "Layout", "Launcher in the middle or from the panel", "center centre attach affix panel position place where opens"),
     item("quick-settings", "Quick settings symbol", "icon sliders switches toggles tiles gear control center"),
-    e(Page::Launcher, "Text", "Launcher font", "typeface family text lettering own"),
+    adv(Page::Launcher, "Text", "Launcher font", "typeface family text lettering own"),
     e(Page::Launcher, "Layout", "Launcher size", "small medium large width height bigger"),
     e(Page::Launcher, "Layout", "Launcher icon size", "apps icons bigger smaller"),
     e(Page::Launcher, "As you type", "Answer sums in the launcher", "calculator calc math"),
     e(Page::Launcher, "Behind the launcher", "Dim the screen behind the launcher", "darken overlay background"),
     e(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),
     e(Page::Plugins, "Installed", "Plugins", "extensions addons add-ons third-party official panel item install enable"),
-    e(Page::Plugins, "Hooks", "Hooks", "run a command script event on lock unlock idle wallpaper notification workspace media"),
+    adv(Page::Plugins, "Hooks", "Hooks", "run a command script event on lock unlock idle wallpaper notification workspace media"),
     e(Page::Widgets, "On the desktop", "Edit the desktop's widgets", "widget clock date move resize place add remove display monitor"),
     e(Page::Widgets, "HUD", "HUD", "overview dashboard hub hot corner key apps grid calendar events music"),
     e(Page::Widgets, "HUD", "Open the HUD from a corner", "hot corner top left right bottom"),
@@ -164,6 +171,11 @@ pub const INDEX: &[Entry] = &[
     e(Page::DefaultApps, "Default apps", "Default calendar", "ics calendar events webcal"),
     e(Page::Clipboard, "Clipboard history", "Clipboard history", "copy paste copies clipboard manager history pin remember keep restart save passwords"),
     e(Page::Notifications, "Keys", "Keyboard shortcuts", "keys bind hotkeys commands msg launcher"),
+    // Presets in the Simple view (the Advanced controls they set are found above too)
+    e(Page::Appearance, "Window Look", "Window gaps, borders and corners", "gaps border corners rounded shadows unfocused opacity snug comfy roomy windows compositor niri hyprland sway mango"),
+    e(Page::Panel, "Look", "Panel size: compact, regular or roomy", "height thickness width spacing between items compact roomy small big"),
+    e(Page::Softcore, "", "Animations: off, smooth or snappy", "softcore motion speed fast slow snappy smooth off"),
+    e(Page::Idle, "When idle", "When the screen dims, locks and sleeps", "idle timing dim lock suspend screens off battery saver balanced relaxed minutes"),
     // About
     e(Page::About, "", "About Rivet Shell", "version license"),
 ];
@@ -275,7 +287,8 @@ pub fn field(ui: &mut egui::Ui, query: &mut String) -> egui::Response {
 
 /// The results under the box; returns the one picked (clicked, or Enter for the one marked).
 /// `sel` is the marked one, moved with the arrow keys the box hands on.
-pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key: Option<SearchKey>, chosen: Option<&'static str>) -> Option<&'static Entry> {
+/// In the Simple view, a setting only Advanced shows says so on its right.
+pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key: Option<SearchKey>, chosen: Option<&'static str>, simple: bool) -> Option<&'static Entry> {
     let v = ui.visuals().clone();
     let side = rivet_look::windows::sidebar_fill(&v);
     let mut picked = None;
@@ -297,10 +310,19 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key:
     for (k, en) in hits.iter().enumerate() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
         let on = chosen == Some(en.title);
-        let resp = resp.role(Role::ListBoxOption, en.title).selected(on).described(place(en));
+        let about = if simple && en.advanced { format!("{}, in Advanced", place(en)) } else { place(en) };
+        let resp = resp.role(Role::ListBoxOption, en.title).selected(on).described(about);
         let ink = rivet_look::list::paint(ui.painter(), r, &v, side, on, resp.hovered() || (keys && k == *sel), None);
         let p = ui.painter();
-        let g = rivet_look::widgets::one_line(p, en.title, rivet_look::fonts::ui_font(13.0), ink.text, r.width() - 20.0);
+        let mut room = r.width() - 20.0;
+        if simple && en.advanced {
+            let tag = p.layout_no_wrap("Advanced".into(), rivet_look::fonts::ui_font(10.5), ink.weak);
+            let tr = Rect::from_min_size(Pos2::new(r.right() - tag.size().x - 18.0, r.top() + 6.0), tag.size() + Vec2::new(8.0, 2.0));
+            p.rect_stroke(tr, r_md(), Stroke::new(1.0, ink.weak.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+            p.galley(tr.min + Vec2::new(4.0, 1.0), tag, ink.weak);
+            room -= tr.width() + 6.0;
+        }
+        let g = rivet_look::widgets::one_line(p, en.title, rivet_look::fonts::ui_font(13.0), ink.text, room);
         p.galley(Pos2::new(r.left() + 10.0, r.top() + 6.0), g, ink.text);
         let g = rivet_look::widgets::one_line(p, &place(en), rivet_look::fonts::ui_font(11.5), ink.weak, r.width() - 20.0);
         p.galley(Pos2::new(r.left() + 10.0, r.top() + 24.0), g, ink.weak);
@@ -350,7 +372,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

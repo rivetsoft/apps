@@ -203,10 +203,14 @@ impl SettingsApp {
             ui.add_space(20.0);
             self.zones(ui, sel, &mut ops);
             ui.add_space(20.0);
-            self.groups_card(ui, sel);
-            ui.add_space(20.0);
+            if !self.s.settings_simple {
+                self.groups_card(ui, sel);
+                ui.add_space(20.0);
+            }
             self.panel_look_section(ui, sel);
-            self.handle_section(ui, sel);
+            if !self.s.settings_simple {
+                self.handle_section(ui, sel);
+            }
         }
         for op in ops {
             match op {
@@ -329,6 +333,7 @@ impl SettingsApp {
         let hosts: Vec<(usize, String)> = self.s.panels.iter().enumerate().filter(|(_, p)| p.sub.is_none()).map(|(i, p)| (i, format!("Panel {} ({})", i + 1, p.edge.label()))).collect();
         let is_sub = self.s.panels[sel].sub.is_some();
         let row_note = row_hint(&self.s.panels, sel);
+        let simple = self.s.settings_simple;
         egui::Frame::NONE.fill(fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             super::on_card(ui.visuals_mut(), fill);
@@ -389,20 +394,28 @@ impl SettingsApp {
                     }).response.accessible_name("Screen");
                     ui.end_row();
                 }
-                ui.label("Length");
-                ui.horizontal(|ui| {
-                    let mut fit = p.fits();
-                    let mut len = p.length.clamp(MIN_LENGTH, 100);
-                    let of = if p.vertical() { "the screen's height" } else { "the screen's width" };
-                    if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name("Length").on_hover_text(format!("How much of {of} the panel takes")).changed() {
-                        p.length = len;
+                if simple {
+                    ui.label("Length");
+                    if let Some(i) = super::presets::row(ui, &super::presets::LENGTHS, super::presets::length(p)) {
+                        super::presets::set_length(p, i);
                     }
-                    if super::controls::switch(ui, &mut fit, "Fit").on_hover_text("As long as its items need").changed() {
-                        p.length = if fit { crate::panels::FIT } else { 30 };
-                    }
-                });
-                ui.end_row();
-                if p.length < 100 {
+                    ui.end_row();
+                } else {
+                    ui.label("Length");
+                    ui.horizontal(|ui| {
+                        let mut fit = p.fits();
+                        let mut len = p.length.clamp(MIN_LENGTH, 100);
+                        let of = if p.vertical() { "the screen's height" } else { "the screen's width" };
+                        if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name("Length").on_hover_text(format!("How much of {of} the panel takes")).changed() {
+                            p.length = len;
+                        }
+                        if super::controls::switch(ui, &mut fit, "Fit").on_hover_text("As long as its items need").changed() {
+                            p.length = if fit { crate::panels::FIT } else { 30 };
+                        }
+                    });
+                    ui.end_row();
+                }
+                if p.length < 100 && !simple {
                     ui.label("Placed");
                     let names = if p.vertical() { ["Top", "Middle", "Bottom"] } else { ["Left", "Center", "Right"] };
                     segmented(ui, &mut p.along, &[(Along::Start, names[0]), (Along::Center, names[1]), (Along::End, names[2])]);
@@ -481,7 +494,7 @@ impl SettingsApp {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 use super::controls::{Icon, button};
-                if !is_sub && button(ui, Icon::Layers, "Add Sub Panel").on_hover_text("A panel that rolls out from under this one when you ask for it").clicked() {
+                if !is_sub && !simple && button(ui, Icon::Layers, "Add Sub Panel").on_hover_text("A panel that rolls out from under this one when you ask for it").clicked() {
                     ops.push(Op::AddSub(sel));
                 }
                 if button(ui, Icon::Copy, "Duplicate").clicked() {

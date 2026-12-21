@@ -1024,6 +1024,10 @@ pub struct Settings {
     pub dock_places: bool,
     /// What is behind see-through panels, the dock and popups blurred, where the compositor can.
     pub blur: bool,
+    /// Settings shows Simple (presets for groups of fine controls) rather than Advanced (every
+    /// control). How this person likes the window, so not in profiles. A new setup starts in
+    /// Simple; a settings file from before there was a choice opens in Advanced.
+    pub settings_simple: bool,
     /// Outlines, per surface: panels and the dock, popups and menus (with notifications and
     /// the on-screen display), and Softcore's Retro outline round windows.
     pub border_panels: bool,
@@ -1192,6 +1196,7 @@ impl Default for Settings {
             dock_hide: DockHide::Never,
             dock_places: true,
             blur: true,
+            settings_simple: true,
             border_panels: false,
             border_popups: true,
             border_windows: true,
@@ -1295,7 +1300,7 @@ impl Settings {
 
     /// Settings read from a settings file's lines, as `load` reads the file.
     pub fn from_text(text: &str) -> Settings {
-        let mut s = Settings::default();
+        let mut s = Settings { settings_simple: false, ..Settings::default() };
         s.parse(text);
         s
     }
@@ -1530,6 +1535,7 @@ impl Settings {
                 "dock_open_apps" => self.dock_open_apps = b,
                 "dock_places" => self.dock_places = b,
                 "blur" => self.blur = b,
+                "settings_view" => self.settings_simple = v == "simple",
                 "border_panels" => self.border_panels = b,
                 "border_popups" => self.border_popups = b,
                 "border_windows" => self.border_windows = b,
@@ -1703,6 +1709,7 @@ impl Settings {
             self.media_text.name(), self.media_width, self.media_art, self.media_controls, self.media_viz, self.media_click_plays, self.media_wheel.name(), self.media_hide_paused, self.media_progress
         ));
         t.push_str(&format!("dock_places={}\nblur={}\n", self.dock_places, self.blur));
+        t.push_str(&format!("settings_view={}\n", if self.settings_simple { "simple" } else { "advanced" }));
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
         t.push_str(&format!("launch_rows={}\nlaunch_cols={}\n", self.launch_rows, self.launch_cols));
         t.push_str(&format!("launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_source={}\n", self.launch_view.name(), self.launch_place.name(), self.launch_size.name(), self.launch_icon, self.launch_calc, self.launch_dim, self.launch_favorites, self.launch_favorite_apps.join(","), self.launch_source));
@@ -1994,6 +2001,18 @@ mod tests {
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);
+    }
+
+    #[test]
+    fn settings_view() {
+        // A new setup opens Settings in Simple; a file from before the choice, in Advanced.
+        assert!(Settings::default().settings_simple);
+        assert!(!Settings::from_text("blur=true\n").settings_simple);
+        for simple in [true, false] {
+            let s = Settings { settings_simple: simple, ..Settings::default() };
+            assert_eq!(Settings::from_text(&s.text()).settings_simple, simple);
+        }
+        assert!(!crate::profile::portable("settings_view"));
     }
 
     #[test]

@@ -239,7 +239,7 @@ impl SettingsApp {
                 choices.push((key, if name.is_empty() { id.clone() } else { name.clone() }));
             }
         }
-        if choices.len() > 1 {
+        if choices.len() > 1 && !self.s.settings_simple {
             section(ui, "Quick settings", &mut |ui| {
                 rivet_look::prefs::grid(ui, "shell-vpn-quick", |ui| {
                     ui.label("The VPN block switches");
