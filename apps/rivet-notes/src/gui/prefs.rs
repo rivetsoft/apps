@@ -244,7 +244,7 @@ impl NotesApp {
                     section(ui, "Spelling", &mut |ui| {
                         if spell_dicts.is_empty() {
                             ui.add_enabled(false, egui::Checkbox::new(&mut false, "Underline misspelled words"));
-                            hint(ui, "Install your language's Hunspell dictionary, such as hunspell-en_us, to check spelling.");
+                            hint(ui, "Install a Hunspell dictionary for your language to check spelling.");
                             return;
                         }
                         ui.checkbox(&mut self.s.spell_check, "Underline misspelled words");
