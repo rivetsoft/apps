@@ -33,7 +33,7 @@ pub const SET: &[(&str, &str)] = &[
     ("🚀", "rocket launch deploy"),
     ("📡", "antenna signal feeds"),
     ("🎯", "target goals focus"),
-    ("⚗", "lab science chemistry"),
+    ("⚗", "lab flask science chemistry"),
     ("🔬", "microscope research science"),
     ("📦", "package box shipping crates"),
     ("🔒", "lock security private"),
@@ -63,7 +63,7 @@ pub const SET: &[(&str, &str)] = &[
     ("🎧", "headphones music podcasts listen"),
     ("🎮", "games gaming"),
     ("🎲", "dice games fun"),
-    ("🃏", "cards games"),
+    ("🃏", "cards playing games"),
     ("⚽", "sports football soccer"),
     ("🏃", "running fitness sports"),
     ("🍳", "cooking recipes food"),
@@ -169,7 +169,7 @@ pub fn grid(ui: &mut egui::Ui, query: &mut String, icon: &mut String, focus: boo
                     } else {
                         ui.painter().text(r.center(), Align2::CENTER_CENTER, *glyph, ui_font(18.0), v.strong_text_color());
                     }
-                    let label = if glyph.is_empty() { "No Icon".to_string() } else { capitalized(name) };
+                    let label = if glyph.is_empty() { "No Icon".to_string() } else { title(name) };
                     let resp = resp.role(Role::Button, label.as_str()).selected(chosen).on_hover_text(label);
                     if resp.clicked() {
                         *icon = glyph.to_string();
@@ -180,6 +180,21 @@ pub fn grid(ui: &mut egui::Ui, query: &mut String, icon: &mut String, focus: boo
         }
     });
     out
+}
+
+/// An icon's name, for its tooltip and a screen reader: what it shows, from its first word.
+fn title(word: &str) -> String {
+    match word {
+        "idea" => "Light Bulb".into(),
+        "work" => "Briefcase".into(),
+        "web" => "Globe".into(),
+        "lab" => "Flask".into(),
+        "tv" => "TV".into(),
+        "news" => "Newspaper".into(),
+        "cards" => "Playing Cards".into(),
+        "pets" => "Paw Print".into(),
+        _ => capitalized(word),
+    }
 }
 
 fn capitalized(word: &str) -> String {
@@ -198,6 +213,15 @@ mod tests {
         assert_eq!(matching("🎨").len(), 1);
         assert!(matching("zzz").is_empty());
         assert!(matching("art").iter().all(|(i, _)| *i == "🎨"));
+    }
+
+    #[test]
+    fn icons_are_named_for_what_they_show() {
+        assert_eq!(title("work"), "Briefcase");
+        assert_eq!(title("tv"), "TV");
+        assert_eq!(title("coffee"), "Coffee");
+        assert_eq!(matching("work").first().map(|(i, _)| *i), Some("💼"));
+        assert_eq!(matching("flask").first().map(|(i, _)| *i), Some("⚗"));
     }
 
     #[test]
