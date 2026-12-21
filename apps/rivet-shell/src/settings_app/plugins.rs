@@ -267,9 +267,7 @@ impl SettingsApp {
     fn store_install(&mut self, l: &Listing) {
         let (tx, rx) = channel();
         let (l2, was) = (l.clone(), found_cached().iter().any(|m| m.id == l.id));
-        std::thread::spawn(move || {
-            tx.send(plugin_store::install(&l2).map(|m| if was { format!("{} is updated to version {}.", m.name, m.version) } else { format!("{} is installed. Turn it on to use it.", m.name) }))
-        });
+        std::thread::spawn(move || tx.send(plugin_store::install(&l2).map(|m| if was { format!("{} is updated to version {}.", m.name, m.version) } else { format!("{} is installed. Turn it on to use it.", m.name) })));
         self.store.said = None;
         self.store.job = Some((l.id.clone(), rx));
     }
@@ -470,6 +468,9 @@ impl SettingsApp {
         if let Some((id, key, title)) = ask {
             let start = Some(self.s.plugin_value(&id, &key)).filter(|v| !v.is_empty()).map(crate::wall::expand).or_else(|| Some(rivet_xdg::places::home()));
             self.file_picker.ask(super::Want::PluginFolder(id, key), rivet_look::chooser::Ask::folder(&title).in_folder(start.as_deref()));
+        }
+        if self.s.settings_simple {
+            return;
         }
         section(ui, "Hooks", &mut |ui| {
             hint(ui, "Run a command of your own when one of these happens.");

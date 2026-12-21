@@ -95,6 +95,22 @@ impl SettingsApp {
                 ui.label("Color");
                 panel_editor::segmented(ui, &mut self.s.browser_accent, &[(false, "Windows"), (true, "Accent")]);
                 ui.end_row();
+                if self.s.settings_simple {
+                    if self.s.browser_accent {
+                        ui.label("Shade");
+                        if let Some(i) = super::presets::row(ui, &super::presets::ACCENT_SHADES, super::presets::accent_shade(&self.s)) {
+                            super::presets::set_accent_shade(&mut self.s, i);
+                        }
+                        ui.end_row();
+                    } else if !darker_unused {
+                        ui.label("Shade");
+                        if let Some(i) = super::presets::row(ui, &super::presets::WINDOW_SHADES, super::presets::window_shade(&self.s)) {
+                            super::presets::set_window_shade(&mut self.s, i);
+                        }
+                        ui.end_row();
+                    }
+                    return;
+                }
                 if self.s.browser_accent {
                     ui.label("Shade");
                     let words = |v: f64, _: std::ops::RangeInclusive<usize>| match v as i32 {

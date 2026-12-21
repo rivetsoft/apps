@@ -39,6 +39,7 @@ mod palette_pick;
 mod notes_preview;
 mod panel_editor;
 mod plugins;
+mod presets;
 mod profiles_page;
 mod search;
 mod softcore_page;
@@ -220,6 +221,8 @@ impl SettingsApp {
             crate::config::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
             rivet_media::thumbs::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
             s = Settings::default();
+            // Checks: RIVET_SHELL_VIEW=simple shows the Simple view; without it, Advanced.
+            s.settings_simple = std::env::var("RIVET_SHELL_VIEW").as_deref() == Ok("simple");
             // RIVET_SHELL_WEATHER=1: the weather widget on, with a place chosen (none: with no
             // place yet). RIVET_SHELL_WEATHER_FIND: see weather_opts.
             if let Ok(w) = std::env::var("RIVET_SHELL_WEATHER") {
@@ -496,6 +499,14 @@ pub(super) fn knows_windows() -> bool {
     matches!(Compositor::detect(), Compositor::Niri | Compositor::Softcore | Compositor::Hyprland | Compositor::Mango) || std::env::args().any(|a| a == "--screenshot")
 }
 
+/// The room the Simple and Advanced switch takes at the window's top right.
+const VIEW_W: f32 = 160.0;
+
+/// Simple or Advanced, at the window's top right.
+fn view_switch(ui: &mut egui::Ui, simple: &mut bool) {
+    panel_editor::segmented(ui, simple, &[(true, "Simple"), (false, "Advanced")]).on_hover_text("Simple folds fine controls into presets. Advanced shows every control.");
+}
+
 fn hint(ui: &mut egui::Ui, text: &str) {
     // A choice whose label says it all passes "", and nothing is drawn.
     if text.is_empty() {
@@ -581,6 +592,10 @@ impl eframe::App for SettingsApp {
         if overview {
             self.search_chosen = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
+                let r = ui.max_rect();
+                let at = Rect::from_min_size(Pos2::new(r.right() - VIEW_W - 24.0, r.top() + 26.0), Vec2::new(VIEW_W, 32.0));
+                let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)));
+                view_switch(&mut corner, &mut self.s.settings_simple);
                 if let Some(p) = nav::overview(ui, &mut self.search, accent, &mut self.icons) {
                     self.page = p;
                     self.home = false;
@@ -616,18 +631,20 @@ impl eframe::App for SettingsApp {
                 })
                 .collect();
             let mut query = std::mem::take(&mut self.search);
-            let (mut sel, chosen) = (self.search_sel, self.search_chosen);
+            let (mut sel, chosen, simple_now) = (self.search_sel, self.search_chosen, self.s.settings_simple);
             let mut go: Option<&'static search::Entry> = None;
             let mut results = |ui: &mut egui::Ui, q: &str, key: Option<rivet_look::search::SearchKey>, changed: bool| {
                 if changed {
                     sel = 0;
                 }
                 let hits = search::find(q);
-                go = search::results(ui, &hits, &mut sel, key, chosen);
+                go = search::results(ui, &hits, &mut sel, key, chosen, simple_now);
             };
             // Checks: RIVET_SHELL_SCROLL=600 shows the page scrolled that far down.
             let scroll = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_SCROLL").ok()).and_then(|y| y.parse::<f32>().ok());
-            let side = prefs::Side { top: Some(prefs::Tab::new("All Settings", back.as_ref())), query: Some(&mut query), hint: Some("Search settings"), search_id: Some(search::FIELD), results: Some(&mut results), scroll };
+            let mut simple = self.s.settings_simple;
+            let mut view = |ui: &mut egui::Ui| view_switch(ui, &mut simple);
+            let side = prefs::Side { top: Some(prefs::Tab::new("All Settings", back.as_ref())), query: Some(&mut query), hint: Some("Search settings"), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)) };
             let mut picked = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
                 picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| match self.page {
@@ -660,6 +677,7 @@ impl eframe::App for SettingsApp {
                     Page::About => self.about_page(ui),
                 });
             });
+            self.s.settings_simple = simple;
             self.search = query;
             self.search_sel = sel;
             if self.search.trim().is_empty() {
@@ -791,6 +809,10 @@ impl SettingsApp {
         self.page = en.page;
         self.home = false;
         self.search_chosen = Some(en.title);
+        // Simple has no control for it: Advanced does.
+        if en.advanced {
+            self.s.settings_simple = false;
+        }
         self.note_panel = None;
         if let Some(id) = en.item {
             if let Some(i) = self.s.panels.iter().position(|p| p.has(id)) {
@@ -812,6 +834,16 @@ impl SettingsApp {
                 let choices: Vec<(Transition, &str)> = Transition::ALL.iter().map(|t| (*t, t.label())).collect();
                 panel_editor::segmented(ui, &mut self.s.wall_transition, &choices);
                 ui.end_row();
+                if self.s.settings_simple {
+                    if self.s.wall_transition != Transition::None {
+                        ui.label("Speed");
+                        if let Some(i) = presets::row(ui, &presets::WALL_SPEEDS, presets::wall_speed(&self.s)) {
+                            presets::set_wall_speed(&mut self.s, i);
+                        }
+                        ui.end_row();
+                    }
+                    return;
+                }
                 ui.label("Takes");
                 ui.add_enabled_ui(self.s.wall_transition != Transition::None, |ui| {
                     let mut secs = self.s.wall_transition_ms as f32 / 1000.0;
@@ -865,7 +897,29 @@ impl SettingsApp {
                     hint(ui, l);
                 }
                 ui.add_space(10.0);
-                rivet_look::glass::adjustments(ui, live, true);
+                if self.s.settings_simple {
+                    let mut g = rivet_look::glass::desktop();
+                    let was = g;
+                    rivet_look::prefs::grid(ui, "shell-glass-simple", |ui| {
+                        ui.label("Glass");
+                        if let Some(i) = presets::row(ui, &presets::GLASSES, presets::glass(&g)) {
+                            presets::set_glass(&mut g, i);
+                        }
+                        ui.end_row();
+                        ui.label("Tint");
+                        panel_editor::segmented(ui, &mut g.tint, &rivet_look::glass::Tint::ALL.map(|t| (t, t.label())));
+                        ui.end_row();
+                    });
+                    controls::switch(ui, &mut g.reduce, "Reduce transparency");
+                    if g != was
+                        && live
+                        && let Err(e) = rivet_look::glass::set_desktop(g)
+                    {
+                        self.note = Some(format!("Couldn't save the style: {e}"));
+                    }
+                } else {
+                    rivet_look::glass::adjustments(ui, live, true);
+                }
             } else {
                 hint(ui, match rivet_look::style::strength() {
                     rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
@@ -880,6 +934,9 @@ impl SettingsApp {
                 panel_editor::segmented(ui, &mut self.s.color_use, &[(0, "Accent Only"), (1, "Some"), (2, "A Lot")]);
                 ui.end_row();
             });
+            if self.s.settings_simple {
+                return;
+            }
             ui.add_space(14.0);
             // What each colour is on at this setting, beside the colour itself.
             let colors = crate::style::Roles::new(&self.look, &self.s);
@@ -1045,6 +1102,14 @@ impl SettingsApp {
                     ui.label("Width");
                     panel_editor::segmented(ui, &mut s.note_width, &[(LaunchSize::Small, "Narrow"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Wide")]);
                     ui.end_row();
+                    if s.settings_simple {
+                        ui.label("Stays");
+                        if let Some(i) = presets::row(ui, &presets::NOTE_STAYS, presets::note_stay(s)) {
+                            presets::set_note_stay(s, i);
+                        }
+                        ui.end_row();
+                        return;
+                    }
                     ui.label("Stays for");
                     ui.add(egui::Slider::new(&mut s.note_secs, 2..=60).suffix(" s")).accessible_name("Stays for");
                     ui.end_row();
@@ -1075,6 +1140,9 @@ impl SettingsApp {
                     ui.label("Size");
                     panel_editor::segmented(ui, &mut s.osd_size, &[(LaunchSize::Small, "Small"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Large")]);
                     ui.end_row();
+                    if s.settings_simple {
+                        return;
+                    }
                     ui.label("Bar color");
                     panel_editor::segmented(ui, &mut s.osd_color, &[(None, "Like Sliders"), (Some(Role::Primary), "Primary"), (Some(Role::Secondary), "Secondary"), (Some(Role::Tertiary), "Tertiary")]);
                     ui.end_row();
@@ -1124,8 +1192,15 @@ impl SettingsApp {
             controls::rule(ui);
             ui.add_enabled_ui(self.s.dock, |ui| {
                 rivet_look::prefs::grid(ui, "shell-dock", |ui| {
-                    ui.label("Icon size");
-                    ui.add(egui::Slider::new(&mut self.s.dock_icon, 28.0..=80.0).step_by(2.0).suffix(" pt")).accessible_name("Icon size");
+                    if self.s.settings_simple {
+                        ui.label("Size");
+                        if let Some(i) = presets::row(ui, &presets::DOCK_SIZES, presets::dock_size(&self.s)) {
+                            presets::set_dock_size(&mut self.s, i);
+                        }
+                    } else {
+                        ui.label("Icon size");
+                        ui.add(egui::Slider::new(&mut self.s.dock_icon, 28.0..=80.0).step_by(2.0).suffix(" pt")).accessible_name("Icon size");
+                    }
                     ui.end_row();
                     ui.label("Hide");
                     panel_editor::segmented(ui, &mut self.s.dock_hide, &[(DockHide::Never, "Never"), (DockHide::Auto, "Auto-Hide"), (DockHide::Smart, "Smart Hide")]);
@@ -1136,7 +1211,13 @@ impl SettingsApp {
                     match self.s.dock_hide {
                         DockHide::Never => "",
                         DockHide::Auto => "The dock slides away until you move the pointer to the bottom edge.",
-                        DockHide::Smart => if knows_windows { "The dock shows on an empty workspace and slides away when a window opens." } else { "Smart Hide needs niri, Hyprland or mango; here it works like Auto-Hide." },
+                        DockHide::Smart => {
+                            if knows_windows {
+                                "The dock shows on an empty workspace and slides away when a window opens."
+                            } else {
+                                "Smart Hide needs niri, Hyprland or mango; here it works like Auto-Hide."
+                            }
+                        }
                     },
                 );
                 controls::rule(ui);

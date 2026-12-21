@@ -235,12 +235,39 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
     }
 }
 
+/// Simple's look of its own for one surface: Appearance's, or one of the looks.
+fn own_look_simple(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, clear: bool) {
+    rivet_look::prefs::grid(ui, id, |ui| {
+        ui.label("Look");
+        if let Some(i) = super::presets::row(ui, super::presets::own_looks(clear), super::presets::own_look(own, parent, clear)) {
+            super::presets::set_own_look(own, i);
+        }
+        ui.end_row();
+    });
+}
+
 impl SettingsApp {
     pub(super) fn look_section(&mut self, ui: &mut egui::Ui) {
         let colors = Roles::new(&self.look, &self.s);
+        let simple = self.s.settings_simple;
         section(ui, "Panels and dock", &mut |ui| {
             hint(ui, "Every panel and the dock use this look unless you give one its own on its page.");
             ui.add_space(10.0);
+            if simple {
+                rivet_look::prefs::grid(ui, "shell-look-simple", |ui| {
+                    ui.label("Look");
+                    if let Some(i) = super::presets::row(ui, &super::presets::PANEL_LOOKS, super::presets::panel_look(&self.s)) {
+                        super::presets::set_panel_look(&mut self.s, i);
+                    }
+                    ui.end_row();
+                    ui.label("Colors");
+                    if let Some(i) = super::presets::row(ui, &super::presets::PANEL_COLORS, super::presets::panel_colors(&self.s)) {
+                        super::presets::set_panel_colors(&mut self.s, i);
+                    }
+                    ui.end_row();
+                });
+                return;
+            }
             editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true, self.s.border_panels, false);
             super::controls::rule(ui);
             super::controls::switch(ui, &mut self.s.blur, "Blur what's behind them");
@@ -254,7 +281,19 @@ impl SettingsApp {
         // Checks: RIVET_SHELL_SOFTCORE=1 shows the Windows switch as under Softcore.
         let softcore = crate::sys::Compositor::detect() == crate::sys::Compositor::Softcore || std::env::var("RIVET_SHELL_SOFTCORE").is_ok();
         let was = self.s.border_windows;
+        let simple = self.s.settings_simple;
         section(ui, "Borders", &mut |ui| {
+            if simple {
+                rivet_look::prefs::grid(ui, "shell-borders-simple", |ui| {
+                    ui.label("Outlines");
+                    if let Some(i) = super::presets::row(ui, &super::presets::OUTLINES, super::presets::outlines(&self.s, softcore)) {
+                        super::presets::set_outlines(&mut self.s, i);
+                    }
+                    ui.end_row();
+                });
+                hint(ui, "Panels and the dock, popups and menus, and windows under Softcore.");
+                return;
+            }
             super::controls::switch(ui, &mut self.s.border_panels, "Panels");
             hint(ui, "Panels and the dock.");
             ui.add_space(6.0);
@@ -279,6 +318,10 @@ impl SettingsApp {
     pub(super) fn dock_look_section(&mut self, ui: &mut egui::Ui) {
         let colors = Roles::new(&self.look, &self.s);
         let parent = self.s.base_look();
+        if self.s.settings_simple {
+            section(ui, "Look", &mut |ui| own_look_simple(ui, "shell-dock-look-simple", &mut self.s.dock_look, parent, false));
+            return;
+        }
         section(ui, "Look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to the dock only.");
             ui.add_space(10.0);
@@ -289,6 +332,10 @@ impl SettingsApp {
     pub(super) fn note_look_section(&mut self, ui: &mut egui::Ui) {
         let colors = Roles::new(&self.look, &self.s);
         let parent = self.s.base_look();
+        if self.s.settings_simple {
+            section(ui, "Notification look", &mut |ui| own_look_simple(ui, "shell-note-look-simple", &mut self.s.note_look, parent, false));
+            return;
+        }
         section(ui, "Notification look", &mut |ui| {
             hint(ui, "Starts from Appearance. What you change here applies to notifications only.");
             ui.add_space(10.0);
@@ -301,6 +348,24 @@ impl SettingsApp {
         let parent = self.s.base_look();
         let floating = self.s.panels[sel].floating;
         let base_font = super::font_pick::like_appearance(&self.s.font);
+        if self.s.settings_simple {
+            section(ui, "Look", &mut |ui| {
+                let p = &mut self.s.panels[sel];
+                rivet_look::prefs::grid(ui, &format!("shell-panel-simple-{sel}"), |ui| {
+                    ui.label("Size");
+                    if let Some(i) = super::presets::row(ui, &super::presets::PANEL_SIZES, super::presets::panel_size(p)) {
+                        super::presets::set_panel_size(p, i);
+                    }
+                    ui.end_row();
+                    ui.label("Look");
+                    if let Some(i) = super::presets::row(ui, super::presets::own_looks(true), super::presets::own_look(&p.look, parent, true)) {
+                        super::presets::set_own_look(&mut p.look, i);
+                    }
+                    ui.end_row();
+                });
+            });
+            return;
+        }
         section(ui, "Look", &mut |ui| {
             if !floating {
                 hint(ui, "Edge-to-edge panels have square corners.");

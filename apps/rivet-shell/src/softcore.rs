@@ -236,11 +236,15 @@ const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
 *border_active_to=#e5bd9b                 # Focused window's border runs to
 *border_inactive=#45454a                  # Other windows' border
  border_inactive_to=                      # Other windows' border runs to
+ shadow_size=28                           # Shadow size
+ shadow_offset=7                          # Shadow offset
  shadow_opacity=0.4                       # Shadow strength
 *shadow_color=#1a1030                     # Shadow colour
  blur=true                                # Blur behind see-through windows
  blur_strength=5                          # Blur strength
 *blur_layers=rivet-shell-panel,waybar     # Shell surfaces to blur behind
+ title_bars=off                           # Title bars
+ snap=true                                # Floating windows snap
 
 # Columns
 *scroll=auto                              # Windows scroll
@@ -256,6 +260,7 @@ const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
  default_binds=true                       # Softcore's own key bindings
 *xkb_layout=us,de                         # Layout
  repeat_delay=600                         # Delay before a held key repeats
+ repeat_rate=25                           # Repeats a second
 
 # Pointer
  tap_to_click=true                        # Tap to click

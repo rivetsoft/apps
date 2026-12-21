@@ -73,6 +73,14 @@ impl SettingsApp {
                 ui.label("Opens");
                 segmented(ui, &mut s.launch_place, &[(LaunchPlace::Center, "In the Middle"), (LaunchPlace::Panel, "From the Panel")]);
                 ui.end_row();
+                if s.settings_simple {
+                    ui.label("Size");
+                    if let Some(i) = super::presets::row(ui, &super::presets::LAUNCH_SIZES, super::presets::launch_size(s)) {
+                        super::presets::set_launch_size(s, i);
+                    }
+                    ui.end_row();
+                    return;
+                }
                 ui.label("Size");
                 segmented(ui, &mut s.launch_size, &[(LaunchSize::Small, "Small"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Large")]);
                 ui.end_row();
@@ -90,26 +98,30 @@ impl SettingsApp {
                     ui.end_row();
                 }
             });
-            super::controls::switch(ui, &mut s.launch_source, "Mark Flatpak, Snap and AppImage apps");
+            if !s.settings_simple {
+                super::controls::switch(ui, &mut s.launch_source, "Mark Flatpak, Snap and AppImage apps");
+            }
             if s.launch_place == LaunchPlace::Panel {
                 hint(ui, "Opens from the panel you clicked. Opened with a key, it comes from the first panel.");
             }
         });
-        section(ui, "Text", &mut |ui| {
-            let follow = super::font_pick::like_appearance(&self.s.font);
-            let s = &mut self.s;
-            rivet_look::prefs::grid(ui, "shell-launcher-text", |ui| {
-                ui.label("Font");
-                ui.horizontal(|ui| {
-                    super::font_pick::font_pick(ui, "shell-launcher-font", &mut s.launcher_font, &follow);
-                    if !s.launcher_font.is_empty() && super::controls::reset(ui).clicked() {
-                        s.launcher_font.clear();
-                    }
+        if !self.s.settings_simple {
+            section(ui, "Text", &mut |ui| {
+                let follow = super::font_pick::like_appearance(&self.s.font);
+                let s = &mut self.s;
+                rivet_look::prefs::grid(ui, "shell-launcher-text", |ui| {
+                    ui.label("Font");
+                    ui.horizontal(|ui| {
+                        super::font_pick::font_pick(ui, "shell-launcher-font", &mut s.launcher_font, &follow);
+                        if !s.launcher_font.is_empty() && super::controls::reset(ui).clicked() {
+                            s.launcher_font.clear();
+                        }
+                    });
+                    ui.end_row();
                 });
-                ui.end_row();
+                hint(ui, "The rest of the shell uses the font set in Appearance.");
             });
-            hint(ui, "The rest of the shell uses the font set in Appearance.");
-        });
+        }
         section(ui, "Favorites", &mut |ui| {
             super::controls::switch(ui, &mut self.s.launch_favorites, "Show favorites above the apps");
             hint(ui, "In the launcher, press Ctrl+D on an app, right-click it or click its star to add it.");

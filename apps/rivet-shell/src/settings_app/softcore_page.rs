@@ -144,8 +144,8 @@ impl Page {
         if self.state.is_none() && !self.waiting {
             if checking() {
                 self.state = Some(Ok(softcore::sample()));
-                // Checks: RIVET_SHELL_SOFTCORE=Keyboard (or another card's name) shows it open.
-                self.open.extend(std::env::var("RIVET_SHELL_SOFTCORE").ok().filter(|v| v != "1"));
+                // Checks: RIVET_SHELL_SOFTCORE=Keyboard (or other cards' names, with commas between) shows them open.
+                self.open.extend(std::env::var("RIVET_SHELL_SOFTCORE").ok().filter(|v| v != "1").iter().flat_map(|v| v.split(',').map(str::to_string)));
             } else {
                 self.ask(ctx, None);
             }
@@ -511,11 +511,18 @@ impl SettingsApp {
             }
         }
         let mut changes: Vec<(String, Option<String>)> = Vec::new();
+        let simple = self.s.settings_simple;
+        // Simple shows some settings as they are, and folds others into presets.
+        let shown = |key: &str| !simple || super::presets::SOFTCORE_KEPT.contains(&key);
+        let has = |key: &str| state.settings.iter().any(|s| s.key == key);
+        let presets_of = |group: &str| -> Vec<&'static super::presets::Softcore> { if simple { super::presets::SOFTCORE.iter().filter(|p| p.group == group && p.keys.iter().all(|k| has(k))).collect() } else { Vec::new() } };
 
         // What is on the page: each name opens its card and goes to it.
         let mut names = state.groups();
-        names.retain(|g| state.settings.iter().any(|s| s.group == *g));
-        names.push("Key Bindings".to_string());
+        names.retain(|g| state.settings.iter().any(|s| s.group == *g && shown(&s.key)) || !presets_of(g).is_empty());
+        if !simple {
+            names.push("Key Bindings".to_string());
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(6.0, 6.0);
             for name in &names {
@@ -540,14 +547,16 @@ impl SettingsApp {
             // A border's colour and the one it runs to are one row: one colour or two.
             let runs_to = |key: &str| state.settings.iter().find(|x| key.starts_with("border_") && x.kind == Kind::Color && x.key == format!("{key}_to"));
             let second = |key: &str| key.strip_suffix("_to").is_some_and(|first| runs_to(first).is_some());
-            let list: Vec<&Setting> = state.settings.iter().filter(|s| s.group == group && !second(&s.key) && !theirs(&s.key)).collect();
-            let hidden = state.settings.iter().any(|s| s.group == group && theirs(&s.key));
-            if list.is_empty() && !hidden {
+            let list: Vec<&Setting> = state.settings.iter().filter(|s| s.group == group && !second(&s.key) && !theirs(&s.key) && shown(&s.key)).collect();
+            let hidden = !simple && state.settings.iter().any(|s| s.group == group && theirs(&s.key));
+            let presets = presets_of(&group);
+            if list.is_empty() && !hidden && presets.is_empty() {
                 continue;
             }
             let open = page.open.contains(&group);
             let changed = list.iter().filter(|s| state.values.get(&s.key).is_some_and(|n| n.in_file)).count();
-            let holds = if changed == 0 { count(list.len(), "setting", "settings") } else { format!("{} · {changed} changed", count(list.len(), "setting", "settings")) };
+            let total = list.len() + presets.len();
+            let holds = if changed == 0 || simple { count(total, "setting", "settings") } else { format!("{} · {changed} changed", count(total, "setting", "settings")) };
             let clicked = fold(ui, &group, &holds, open, &mut |ui| {
                 if hidden {
                     hint(ui, "Gaps, border width, corners and shadows are set under Window Look on the Appearance page.");
@@ -646,6 +655,22 @@ impl SettingsApp {
                         });
                         ui.end_row();
                     }
+                    for p in &presets {
+                        let value = |k: &str| state.values.get(k).map(|n| n.text.clone()).unwrap_or_default();
+                        let matched = p.choices.iter().position(|(_, vals)| p.keys.iter().zip(vals.iter()).all(|(k, v)| v.is_none_or(|v| super::presets::same_value(&value(k), v))));
+                        ui.label(p.label);
+                        ui.vertical(|ui| {
+                            let names: Vec<&str> = p.choices.iter().map(|(n, _)| *n).collect();
+                            if let Some(i) = super::presets::row(ui, &names, matched) {
+                                for (k, v) in p.keys.iter().zip(p.choices[i].1.iter()) {
+                                    let Some(v) = v else { continue };
+                                    let default = state.settings.iter().find(|s| s.key == *k).map(|s| s.default.as_str()).unwrap_or_default();
+                                    changes.push((k.to_string(), if super::presets::same_value(default, v) { None } else { Some(v.to_string()) }));
+                                }
+                            }
+                        });
+                        ui.end_row();
+                    }
                 });
             });
             if clicked {
@@ -653,8 +678,8 @@ impl SettingsApp {
             }
         }
 
-        let open = page.open.contains("Key Bindings");
-        let clicked = fold(ui, "Key Bindings", &count(state.binds.len(), "of your own", "of your own"), open, &mut |ui| {
+        let open = page.open.contains("Key Bindings") && !simple;
+        let clicked = !simple && fold(ui, "Key Bindings", &count(state.binds.len(), "of your own", "of your own"), open, &mut |ui| {
             hint(ui, "Softcore's own bindings stay too, unless turned off under Keyboard.");
             ui.add_space(6.0);
             for b in &state.binds {
