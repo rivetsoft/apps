@@ -489,6 +489,8 @@ pub struct OutputRule {
     pub layout: Option<WindowLayout>,
     /// Variable refresh rate. None: off.
     pub vrr: Option<Vrr>,
+    /// Whether a game that asks to tear (tearing-control) may, while it has the whole display.
+    pub tearing: bool,
 }
 
 /// When a display's refresh rate follows what is drawn (VRR, FreeSync, Adaptive-Sync).
@@ -560,6 +562,8 @@ pub fn parse_output(name: &str, value: &str) -> Result<OutputRule, String> {
             Some(("scroll", v)) => r.scroll = Some(Scroll::parse(v).ok_or_else(bad)?),
             Some(("layout", v)) => r.layout = Some(WindowLayout::parse(v).ok_or_else(bad)?),
             Some(("vrr", v)) => r.vrr = Some(Vrr::parse(v).ok_or_else(bad)?),
+            Some(("tearing", "on" | "true")) => r.tearing = true,
+            Some(("tearing", "off" | "false")) => r.tearing = false,
             _ => return Err(bad()),
         }
     }
@@ -748,6 +752,14 @@ mod tests {
         let vrr = |n: &str| c.outputs.iter().find(|o| o.name == n).and_then(|o| o.vrr);
         assert_eq!((vrr("DP-1"), vrr("DP-2"), vrr("HDMI-A-1")), (Some(Vrr::On), Some(Vrr::Fullscreen), Some(Vrr::Off)));
         assert!(vrr("DP-3").is_none() && c.errors.len() == 1);
+    }
+
+    #[test]
+    fn a_display_lets_games_tear_only_when_its_line_says_so() {
+        let c = Config::from_text("output.DP-1=tearing=on vrr=fullscreen\noutput.DP-2=tearing=off\noutput.DP-3=scale=2\noutput.DP-4=tearing=maybe\n");
+        let tearing = |n: &str| c.outputs.iter().find(|o| o.name == n).map(|o| o.tearing);
+        assert_eq!((tearing("DP-1"), tearing("DP-2"), tearing("DP-3"), tearing("DP-4")), (Some(true), Some(false), Some(false), None));
+        assert_eq!(c.errors.len(), 1);
     }
 
     #[test]
