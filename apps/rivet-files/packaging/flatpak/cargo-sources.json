@@ -8802,14 +8802,14 @@
     },
     {
         "type": "git",
-        "url": "https://github.com/Smithay/smithay.git",
-        "commit": "a38bb709a0400759b6a4fab6129e0f1dd72808c3",
-        "dest": "flatpak-cargo/git/smithay-a38bb70"
+        "url": "https://github.com/rivetsoft/smithay.git",
+        "commit": "05a90d164b873790d0ec6a3663e56e6e17a5bba4",
+        "dest": "flatpak-cargo/git/smithay-05a90d1"
     },
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-a38bb70/.\" \"cargo/vendor/smithay-0.7.0\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-05a90d1/.\" \"cargo/vendor/smithay-0.7.0\""
         ]
     },
     {
@@ -8821,7 +8821,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-a38bb70/smithay-drm-extras/.\" \"cargo/vendor/smithay-drm-extras-0.1.0\"",
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-05a90d1/smithay-drm-extras/.\" \"cargo/vendor/smithay-drm-extras-0.1.0\"",
             "sed -i '/^\\[dev-dependencies.smithay\\]/,/^path/d' cargo/vendor/smithay-drm-extras-0.1.0/Cargo.toml"
         ]
     },
@@ -8833,7 +8833,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"git+https://github.com/Smithay/smithay.git?rev=a38bb709a0400759b6a4fab6129e0f1dd72808c3\"]\ngit = \"https://github.com/Smithay/smithay.git\"\nrev = \"a38bb709a0400759b6a4fab6129e0f1dd72808c3\"\nreplace-with = \"vendored-sources\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"git+https://github.com/rivetsoft/smithay.git?rev=05a90d164b873790d0ec6a3663e56e6e17a5bba4\"]\ngit = \"https://github.com/rivetsoft/smithay.git\"\nrev = \"05a90d164b873790d0ec6a3663e56e6e17a5bba4\"\nreplace-with = \"vendored-sources\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

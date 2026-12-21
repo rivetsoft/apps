@@ -379,10 +379,7 @@ What a game gets, without anything to set up:
   display shows it at its next refresh.
 - **Straight to the screen.** A window with the whole display goes to the display as it is,
   with nothing drawn over it, when its buffer suits the display. It is told which formats do
-  (linux-dmabuf feedback), and the pointer goes on the display's cursor plane. Mesa reads that
-  feedback only from compositors offering an older version of linux-dmabuf than Softcore's, so
-  with Mesa's drivers (AMD, Intel) a game's frame is still drawn once more for now; see *What
-  isn't built yet*.
+  (linux-dmabuf feedback), and the pointer goes on the display's cursor plane.
 - **Explicit sync** (linux-drm-syncobj) where the GPU's driver can wait on sync timelines,
   which NVIDIA's driver needs. A buffer is used only once the GPU has finished drawing it,
   whichever way it says so.
@@ -398,7 +395,7 @@ What a game gets, without anything to set up:
   for mouse look.
 - A window can say what it shows (content-type: a game, a video, a photo) and that it would
   rather tear than wait (tearing-control). `softcore msg windows` lists both, with
-  `is_fullscreen`; Softcore doesn't tear yet.
+  `is_fullscreen`. See *Tearing* for letting it.
 
 ### Variable refresh rate
 
@@ -420,6 +417,25 @@ frames are drawn as soon as they come, since the display waits for them.
 `softcore msg outputs` also says whether a display shows a window's own buffer now
 (`direct_scanout`), whether its frames are drawn late (`drawn_late`), and how many of those
 missed their refresh since Softcore started (`missed_frames`).
+
+### Tearing
+
+A game that would rather show each frame at once than wait for the display's refresh says so
+(tearing-control; Vulkan games ask for it with vsync off). A display lets it when its line
+says so:
+
+```
+output.DP-1=tearing=on     # a game with the whole display may tear
+output.DP-1=tearing=off    # every frame waits for the refresh; the default
+```
+
+Only the window with the whole display tears, and only while it asks to. A frame shows as
+soon as it's ready, partway down the screen, so the newest frame reaches your eyes sooner
+and a line may show where the old and new frames meet. Where a frame can't be shown at once, it
+waits for the refresh as usual: on Intel, a frame Softcore has drawn over (the
+pointer showing on the game, say) waits. `softcore msg outputs` says whether the display is
+letting a game tear (`tearing`, with the setting as `tearing_allowed`) and how many frames
+were shown torn (`torn_frames`).
 
 ## Tabs
 
@@ -492,7 +508,8 @@ output.eDP-1=off
 
 `mode` is a resolution and, after `@`, a refresh rate (the nearest the display has is used);
 `transform` is `normal`, `90`, `180`, `270`, or `flipped` with or without a turn
-(`flipped-90`); `vrr` is `on`, `off` or `fullscreen` (see *Variable refresh rate*). Anything
+(`flipped-90`); `vrr` is `on`, `off` or `fullscreen` (see *Variable refresh rate*);
+`tearing` is `on` or `off` (see *Tearing*). Anything
 left out stays the display's own choice. A change applies as the
 file is saved: a display whose resolution changes, or that is turned off or on, is taken
 down and set up again, and its workspaces come straight back to it. A display turned off
@@ -912,11 +929,6 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
   gestures; input methods; machines with more than one GPU. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
-- **Tearing.** A game's tearing-control hint is read, but frames always wait for the display
-  to refresh: Smithay, which Softcore draws with, can't yet show a frame without waiting for the refresh.
-- **Straight to the screen with Mesa's drivers** (AMD, Intel). Mesa reads which formats suit
-  the display only through linux-dmabuf version 5, and Softcore offers version 6, so a game's
-  frames there are drawn once more.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
   surface asks for.
 - Animations for floating windows, which jump, as a floating window going to full screen does.

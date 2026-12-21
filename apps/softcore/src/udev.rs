@@ -13,8 +13,8 @@ use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, 
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::input::{InputEvent, Switch, SwitchState, SwitchToggleEvent};
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
-use smithay::backend::renderer::ImportDma;
 use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::renderer::{ImportDma, PresentationMode};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, primary_gpu};
@@ -51,6 +51,12 @@ struct Screen {
     direct: bool,
     /// Whether a window has the whole display.
     fullscreen: bool,
+    /// Whether its frames are shown at once, torn: the window with the whole display asked to
+    /// (tearing-control), and the display's line allows it.
+    tearing: bool,
+    /// Frames shown torn, since Softcore started: a frame asked to tear may still wait for the
+    /// refresh, when the display can't flip it at once.
+    torn: u64,
     pace: Pace,
 }
 
@@ -270,15 +276,22 @@ impl Udev {
             }
             _ => (now, None),
         };
-        s.pace.shown(at);
+        // A torn frame is shown as soon as it's flipped, not at a refresh: no guide to the next.
+        let torn = s.surface.with_pending_frame(|f| f.is_some_and(|f| f.presentation_mode == PresentationMode::Async));
+        if torn {
+            s.torn += 1;
+        } else {
+            s.pace.shown(at);
+        }
         let feedback = s.surface.frame_submitted().ok().flatten().flatten();
         if let Some(mut feedback) = feedback {
             let vrr = s.surface.with_compositor(|c| c.vrr_enabled());
             let refresh = if vrr { Refresh::variable(s.pace.refresh) } else { Refresh::fixed(s.pace.refresh) };
             let seq = metadata.as_ref().map_or(0, |m| m.sequence as u64);
+            let vsync = if torn { wp_presentation_feedback::Kind::empty() } else { wp_presentation_feedback::Kind::Vsync };
             let (time, flags) = match when {
-                Some(t) => (t, wp_presentation_feedback::Kind::Vsync | wp_presentation_feedback::Kind::HwClock | wp_presentation_feedback::Kind::HwCompletion),
-                None => (monotonic_now(), wp_presentation_feedback::Kind::Vsync),
+                Some(t) => (t, vsync | wp_presentation_feedback::Kind::HwClock | wp_presentation_feedback::Kind::HwCompletion),
+                None => (monotonic_now(), vsync),
             };
             feedback.presented::<_, smithay::utils::Monotonic>(time, refresh, seq, flags);
         }
@@ -307,11 +320,11 @@ impl Udev {
         self.screens.values().find(|s| s.output.name() == name)?.feedback.as_ref()
     }
 
-    /// Whether the display shows a window's own buffer, whether its frames are drawn late, and how
-    /// many of those missed their refresh.
-    pub fn scanout(&self, name: &str) -> Option<(bool, bool, u64)> {
+    /// Whether the display shows a window's own buffer, whether its frames are drawn late, how
+    /// many of those missed their refresh, whether its frames are asked to tear and how many were.
+    pub fn scanout(&self, name: &str) -> Option<(bool, bool, u64, bool, u64)> {
         let s = self.screens.values().find(|s| s.output.name() == name)?;
-        Some((s.direct, s.late(s.surface.with_compositor(|c| c.vrr_enabled())), s.pace.missed))
+        Some((s.direct, s.late(s.surface.with_compositor(|c| c.vrr_enabled())), s.pace.missed, s.tearing, s.torn))
     }
 
     /// Whether the next frame waits: for the TTY to be Softcore's again, or for every
@@ -471,7 +484,7 @@ impl Udev {
                 VrrSupport::NotSupported => "not supported",
             }
         );
-        self.screens.insert(crtc, Screen { output, global, surface, pending: false, vrr, feedback, direct: false, fullscreen: false, pace: Pace::new(mode.refresh) });
+        self.screens.insert(crtc, Screen { output, global, surface, pending: false, vrr, feedback, direct: false, fullscreen: false, tearing: false, torn: 0, pace: Pace::new(mode.refresh) });
     }
 
     pub fn draw(&mut self, state: &mut State) {
@@ -490,9 +503,15 @@ impl Udev {
                 state.redraw = true;
                 continue;
             }
-            let fullscreen = state.fullscreen_window(&screen.output).is_some();
-            screen.fullscreen = fullscreen;
-            screen.use_vrr(state, fullscreen);
+            let fullscreen = state.fullscreen_window(&screen.output);
+            screen.fullscreen = fullscreen.is_some();
+            screen.use_vrr(state, screen.fullscreen);
+            let tearing = fullscreen.is_some_and(|id| screen.tearing_allowed(state) && state.wins.get(&id).and_then(|w| w.window.toplevel()).is_some_and(|t| crate::tearing::wants_tearing(t.wl_surface())));
+            if tearing != screen.tearing {
+                screen.tearing = tearing;
+                tracing::info!("{}: {}", screen.output.name(), if tearing { "the window with the whole display tears: its frames are shown at once" } else { "frames wait for the display's refresh" });
+            }
+            let fullscreen = screen.fullscreen;
             let vrr = screen.surface.with_compositor(|c| c.vrr_enabled());
             // A window with the whole display may go to it as it is, in whatever format it drew
             // in. With the refresh rate following a game, the pointer moving alone doesn't
@@ -503,7 +522,8 @@ impl Udev {
             }
             let started = Instant::now();
             let (elements, clear) = render::elements(state, &mut self.renderer, &screen.output, true, true);
-            let (is_empty, states, direct) = match screen.surface.render_frame(&mut self.renderer, &elements, clear, flags) {
+            let mode = if tearing { PresentationMode::Async } else { PresentationMode::VSync };
+            let (is_empty, states, direct) = match screen.surface.render_frame(&mut self.renderer, &elements, clear, flags, mode) {
                 Ok(frame) => {
                     // A display that can't wait for the drawing itself (no fences: llvmpipe, and
                     // virtual GPUs such as QEMU's) would show the frame half drawn, and keep the
@@ -549,7 +569,13 @@ impl Screen {
     /// fixed refresh rate, when there is little to put together. With the refresh rate following
     /// the game, the display waits for the frame instead, so it is drawn as soon as it comes.
     fn late(&self, vrr: bool) -> bool {
-        self.fullscreen && !vrr
+        self.fullscreen && !vrr && !self.tearing
+    }
+
+    /// Whether the display's line lets a game tear on it.
+    fn tearing_allowed(&self, state: &State) -> bool {
+        let name = self.output.name();
+        state.config.outputs.iter().find(|r| r.name == name).is_some_and(|r| r.tearing)
     }
 
     /// When its next frame should be drawn, if that's later than `now`.

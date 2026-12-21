@@ -106,6 +106,9 @@ pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
     let node = render_node(renderer);
     let global = match node.map(|n| dmabuf_feedback(n.dev_id(), formats.clone())) {
         Some(Ok(feedback)) => {
+            // Version 6 drops main_device, without which Mesa ignores a window's feedback, so a
+            // game's buffers never suit the display.
+            state.dmabuf_state.set_feedback_version(5);
             tracing::info!("programs draw on {}", node.and_then(|n| n.dev_path()).map_or_else(|| "the GPU".to_string(), |p| p.display().to_string()));
             state.dmabuf_state.create_global_with_default_feedback::<State>(&state.dh, &feedback)
         }

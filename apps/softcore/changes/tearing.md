@@ -1,0 +1,1 @@
+- **Tearing, if you let it.** `output.NAME=tearing=on` lets a game with the whole display that asks to tear (tearing-control, which Vulkan games send with vsync off) show each frame at once instead of waiting for the refresh. `softcore msg outputs` says whether a display is letting a game tear and how many frames were shown torn.

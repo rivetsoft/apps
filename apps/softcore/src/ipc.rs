@@ -396,6 +396,9 @@ pub fn outputs(state: &State) -> Value {
                 "direct_scanout": scanout.is_some_and(|s| s.0),
                 "drawn_late": scanout.is_some_and(|s| s.1),
                 "missed_frames": scanout.map_or(0, |s| s.2),
+                "tearing": scanout.is_some_and(|s| s.3),
+                "torn_frames": scanout.map_or(0, |s| s.4),
+                "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
                 "logical": {"x": geo.loc.x, "y": geo.loc.y, "width": geo.size.w, "height": geo.size.h, "scale": o.current_scale().fractional_scale(), "transform": transform},
             }),
         );
