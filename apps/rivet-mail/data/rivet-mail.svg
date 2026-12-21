@@ -3,19 +3,23 @@
   <defs>
     <!-- a halftone screen, like old print, laid over the pieces at the back -->
     <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <circle cx="3" cy="3" r="1.3" fill="#24121b" fill-opacity="0.35"/>
+      <circle cx="3" cy="3" r="1.3" fill="#24121b" fill-opacity="0.3"/>
     </pattern>
+    <!-- the envelope's inside, so the folds and the dots stay within its outline -->
+    <clipPath id="body"><rect x="12" y="26" width="96" height="72" rx="8"/></clipPath>
+    <clipPath id="screen"><rect x="16" y="30" width="88" height="64" rx="5"/></clipPath>
   </defs>
   <!-- the hard shadow, offset down and right like the website's cards -->
   <g transform="translate(5 5)" fill="#24121b" stroke="#24121b" stroke-width="4" stroke-linejoin="round">
-    <rect x="10" y="28" width="104" height="74" rx="8"/>
+    <rect x="12" y="26" width="96" height="72" rx="8"/>
   </g>
   <g stroke="#24121b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="10" y="28" width="104" height="74" rx="8" fill="#9ad7ef"/>
-    <rect x="10" y="28" width="104" height="74" rx="8" fill="url(#dots)" stroke="none"/>
-    <path d="M12 98l38-34M116 98L78 64" fill="none" stroke="#4f8fb6"/>
-    <path d="M10 36a8 8 0 0 1 8-8h88a8 8 0 0 1 8 8L68 74a6.5 6.5 0 0 1-8 0z" fill="#f7eef3"/>
-    <circle cx="64" cy="64" r="10" fill="#d53f8c"/>
-    <circle cx="61" cy="61" r="3" fill="#f2a3c8" stroke="none"/>
+    <rect x="12" y="26" width="96" height="72" rx="8" fill="#9ad7ef" stroke="none"/>
+    <rect x="12" y="26" width="96" height="72" fill="url(#dots)" stroke="none" clip-path="url(#screen)"/>
+    <path d="M12 98L60 60L108 98" fill="none" stroke="#4f8fb6" clip-path="url(#body)"/>
+    <rect x="12" y="26" width="96" height="72" rx="8" fill="none"/>
+    <path d="M12 34a8 8 0 0 1 8-8h80a8 8 0 0 1 8 8L64.6 66.6a7.5 7.5 0 0 1-9.2 0z" fill="#f7eef3"/>
+    <circle cx="60" cy="62" r="10" fill="#d53f8c"/>
+    <circle cx="57" cy="59" r="3" fill="#f2a3c8" stroke="none"/>
   </g>
 </svg>
