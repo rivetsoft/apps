@@ -9,7 +9,9 @@ use smithay::input::pointer::{CursorImageStatus, Focus};
 use smithay::input::tablet::TabletSeatHandler;
 use smithay::input::{Seat, SeatHandler, SeatState};
 use smithay::output::Output;
+use smithay::reexports::calloop::Interest;
 use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
+use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_seat::WlSeat;
@@ -17,12 +19,15 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::utils::{Rectangle, Serial};
 use smithay::wayland::buffer::BufferHandler;
-use smithay::wayland::compositor::{CompositorClientState, CompositorHandler, CompositorState, is_sync_subsurface, with_states};
+use smithay::wayland::compositor::{BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes, add_blocker, add_pre_commit_hook, is_sync_subsurface, with_states};
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
+use smithay::wayland::drm_syncobj::{DrmSyncobjCachedState, DrmSyncobjHandler, DrmSyncobjState};
 use smithay::wayland::foreign_toplevel_list::{ForeignToplevelListHandler, ForeignToplevelListState};
 use smithay::wayland::fractional_scale::FractionalScaleHandler;
 use smithay::wayland::idle_inhibit::IdleInhibitHandler;
 use smithay::wayland::idle_notify::{IdleNotifierHandler, IdleNotifierState};
+use smithay::wayland::keyboard_shortcuts_inhibit::{KeyboardShortcutsInhibitHandler, KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor};
 use smithay::wayland::output::OutputHandler;
 use smithay::wayland::pointer_constraints::PointerConstraintsHandler;
 use smithay::wayland::selection::SelectionHandler;
@@ -45,6 +50,39 @@ impl CompositorHandler for State {
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         &client.get_data::<ClientState>().unwrap().compositor_state
+    }
+
+    fn new_surface(&mut self, surface: &WlSurface) {
+        // A buffer from the GPU is taken once the GPU has finished drawing it, never before:
+        // drawn or shown early, a game's frame would come out half done, or hold up the frame
+        // of every other window while Softcore waits for it.
+        add_pre_commit_hook::<State, _>(surface, |state, _, surface| {
+            let (dmabuf, acquire) = with_states(surface, |s| {
+                let acquire = s.cached_state.get::<DrmSyncobjCachedState>().pending().acquire_point.clone();
+                let dmabuf = match &s.cached_state.get::<SurfaceAttributes>().pending().buffer {
+                    Some(BufferAssignment::NewBuffer(b)) => get_dmabuf(b).cloned().ok(),
+                    _ => None,
+                };
+                (dmabuf, acquire)
+            });
+            let Some(dmabuf) = dmabuf else { return };
+            let Some(client) = surface.client() else { return };
+            // With explicit sync the client says which point on its timeline means done;
+            // otherwise the buffer's own fences say.
+            if let Some(point) = acquire
+                && let Ok((blocker, source)) = point.generate_blocker()
+            {
+                if state.handle.insert_source(source, move |_, _, state| unblock(state, &client)).is_ok() {
+                    add_blocker(surface, blocker);
+                }
+                return;
+            }
+            if let Ok((blocker, source)) = dmabuf.generate_blocker(Interest::READ)
+                && state.handle.insert_source(source, move |_, _, state| unblock(state, &client)).is_ok()
+            {
+                add_blocker(surface, blocker);
+            }
+        });
     }
 
     fn commit(&mut self, surface: &WlSurface) {
@@ -75,7 +113,13 @@ impl CompositorHandler for State {
                     let floating = rule.floating.unwrap_or_else(|| State::wants_floating(window) || self.layout.floats_new(rule.output.as_deref(), rule.workspace.as_ref())) || rule.scratchpad.is_some();
                     let bar = self.layout.bar_height(rule.title_bar, floating);
                     let size = (!floating).then(|| self.layout.new_window_size(rule.output.as_deref(), bar)).flatten();
-                    top.with_pending_state(|s| s.size = size.map(Into::into));
+                    let full = (rule.fullscreen == Some(true) || asked_fullscreen(&root)).then(|| self.active_output().map(State::output_size)).flatten();
+                    top.with_pending_state(|s| {
+                        s.size = full.or(size.map(Into::into));
+                        if full.is_some() {
+                            s.states.set(xdg_toplevel::State::Fullscreen);
+                        }
+                    });
                     top.send_configure();
                 }
             }
@@ -120,6 +164,28 @@ impl CompositorHandler for State {
             return;
         }
     }
+}
+
+/// A window that asked for the whole display before it had shown anything.
+struct WantsFullscreen(std::sync::atomic::AtomicBool);
+
+fn wants_fullscreen(surface: &WlSurface, wanted: bool) {
+    with_states(surface, |s| {
+        s.data_map.insert_if_missing_threadsafe(|| WantsFullscreen(false.into()));
+        s.data_map.get::<WantsFullscreen>().unwrap().0.store(wanted, std::sync::atomic::Ordering::Relaxed);
+    });
+}
+
+/// Whether the window asked for the whole display before it was shown.
+pub fn asked_fullscreen(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<WantsFullscreen>().is_some_and(|w| w.0.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
+/// A buffer a client was waiting on is ready: its commit goes through.
+fn unblock(state: &mut State, client: &Client) -> std::io::Result<()> {
+    let dh = state.dh.clone();
+    state.client_compositor_state(client).blocker_cleared(state, &dh);
+    Ok(())
 }
 
 /// Marks a layer surface that has been given the keyboard once on appearing.
@@ -212,10 +278,23 @@ impl XdgShellHandler for State {
             }
             self.layout.set_fullscreen(id, Some(true));
             self.queue_redraw();
+        } else if self.unmapped.iter().any(|w| w.toplevel().is_some_and(|t| t == &surface)) {
+            // Asked before it has shown anything, as games and launchers do: it opens with the
+            // whole display, and is told so from its first configure.
+            wants_fullscreen(surface.wl_surface(), true);
+            if surface.is_initial_configure_sent() {
+                let size = self.active_output().map(State::output_size);
+                surface.with_pending_state(|s| {
+                    s.states.set(xdg_toplevel::State::Fullscreen);
+                    s.size = size;
+                });
+                surface.send_configure();
+            }
         }
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        wants_fullscreen(surface.wl_surface(), false);
         if let Some(id) = self.win_for_surface(surface.wl_surface()) {
             if let Some(w) = self.wins.get_mut(&id) {
                 w.windowed = false;
@@ -617,6 +696,25 @@ impl FractionalScaleHandler for State {
         if let Some(output) = output {
             send_scale(&surface, &output);
         }
+    }
+}
+
+impl DrmSyncobjHandler for State {
+    fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
+        self.syncobj_state.as_mut()
+    }
+}
+
+impl KeyboardShortcutsInhibitHandler for State {
+    fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
+        &mut self.keyboard_shortcuts_inhibit_state
+    }
+
+    // A game, a remote desktop or a virtual machine asks for every key while it has the
+    // keyboard. It gets them, all but the binding that takes them back
+    // (toggle-keyboard-shortcuts-inhibit) and switching TTYs.
+    fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
+        inhibitor.activate();
     }
 }
 

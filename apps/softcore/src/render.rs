@@ -174,8 +174,14 @@ fn logical(r: Rect) -> Rectangle<i32, Logical> {
 }
 
 pub fn surface_elements(renderer: &mut GlesRenderer, surface: &WlSurface, at: Point<i32, Logical>, scale: Scale<f64>, alpha: f32, out: &mut Vec<Elem>) {
+    surface_elements_as(renderer, surface, at, scale, alpha, Kind::Unspecified, out);
+}
+
+/// As `surface_elements`, saying which of the display's own planes may show it without drawing
+/// it: a cursor's, or (for a window with the whole display) the main one or an overlay.
+pub fn surface_elements_as(renderer: &mut GlesRenderer, surface: &WlSurface, at: Point<i32, Logical>, scale: Scale<f64>, alpha: f32, kind: Kind, out: &mut Vec<Elem>) {
     let loc: Point<i32, Physical> = at.to_physical_precise_round(scale);
-    out.extend(render_elements_from_surface_tree::<_, Elem>(renderer, surface, loc, scale, alpha, Kind::Unspecified));
+    out.extend(render_elements_from_surface_tree::<_, Elem>(renderer, surface, loc, scale, alpha, kind));
 }
 
 /// A surface's menus and tooltips, which go above everything else of its window.
@@ -252,7 +258,7 @@ fn cursor_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outp
         CursorImageStatus::Hidden => {}
         CursorImageStatus::Surface(surface) => {
             let hotspot = with_states(&surface, |s| s.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default());
-            surface_elements(renderer, &surface, at.to_i32_round() - hotspot, scale, 1.0, out);
+            surface_elements_as(renderer, &surface, at.to_i32_round() - hotspot, scale, 1.0, Kind::Cursor, out);
         }
         CursorImageStatus::Named(icon) => {
             let Some((buffer, hot)) = state.cursors.get(icon) else { return };
@@ -572,7 +578,9 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
                     }
                 }
             }
-            None => surface_elements(renderer, &surface, at - geo.loc, scale, alpha, out),
+            // A window with the whole display can go to it as it is, with nothing drawn: the
+            // game's own frame on the screen, a frame sooner and with nothing spent on it.
+            None => surface_elements_as(renderer, &surface, at - geo.loc, scale, alpha, if t.fullscreen { Kind::ScanoutCandidate } else { Kind::Unspecified }, out),
         }
         // What shows through it, blurred: the wallpaper, since tiled windows have nothing else
         // behind them (a floating one shows the wallpaper too, not the windows under it). Where

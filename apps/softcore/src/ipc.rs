@@ -317,6 +317,17 @@ pub fn windows(state: &State) -> Value {
         let pid = win.window.toplevel().and_then(|t| state.dh.get_client(t.wl_surface().id()).ok()).and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| c.pid);
         let ws = state.layout.find(id).map(|(mi, wi)| state.layout.mons[mi].wss[wi].id);
         let size = win.window.geometry().size;
+        let surface = win.window.toplevel().map(|t| t.wl_surface().clone());
+        let content = surface.as_ref().map(|s| {
+            use smithay::reexports::wayland_protocols::wp::content_type::v1::server::wp_content_type_v1::Type as ContentType;
+            use smithay::wayland::content_type::ContentTypeSurfaceCachedState;
+            match smithay::wayland::compositor::with_states(s, |d| *d.cached_state.get::<ContentTypeSurfaceCachedState>().current().content_type()) {
+                ContentType::Photo => "photo",
+                ContentType::Video => "video",
+                ContentType::Game => "game",
+                _ => "none",
+            }
+        });
         out.push(json!({
             "id": id,
             "title": title,
@@ -332,6 +343,9 @@ pub fn windows(state: &State) -> Value {
             },
             "on_screen": on_screen.remove(&id),
             "focus_timestamp": {"secs": win.focused_at.as_secs(), "nanos": win.focused_at.subsec_nanos()},
+            "is_fullscreen": state.outputs.iter().any(|o| state.fullscreen_window(o) == Some(id)),
+            "content_type": content,
+            "wants_tearing": surface.as_ref().is_some_and(crate::tearing::wants_tearing),
         }));
     }
     Value::Array(out)
@@ -362,6 +376,10 @@ pub fn outputs(state: &State) -> Value {
         let transform = if o.name() == "winit" { "Normal" } else { transform };
         let modes = o.modes();
         let geo = State::output_geometry(o);
+        let (vrr, scanout) = match &state.backend {
+            Some(crate::backend::Backend::Udev(u)) => (u.vrr(&o.name()), u.scanout(&o.name())),
+            _ => (None, None),
+        };
         out.insert(
             o.name(),
             json!({
@@ -372,8 +390,12 @@ pub fn outputs(state: &State) -> Value {
                 "physical_size": [props.size.w, props.size.h],
                 "modes": modes.iter().map(|m| json!({"width": m.size.w, "height": m.size.h, "refresh_rate": m.refresh, "is_preferred": Some(*m) == o.preferred_mode()})).collect::<Vec<_>>(),
                 "current_mode": o.current_mode().and_then(|c| modes.iter().position(|m| *m == c)),
-                "vrr_supported": false,
-                "vrr_enabled": false,
+                "vrr_supported": vrr.is_some_and(|v| v.0),
+                "vrr_enabled": vrr.is_some_and(|v| v.1),
+                "vrr_setting": state.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.vrr).unwrap_or_default().name(),
+                "direct_scanout": scanout.is_some_and(|s| s.0),
+                "drawn_late": scanout.is_some_and(|s| s.1),
+                "missed_frames": scanout.map_or(0, |s| s.2),
                 "logical": {"x": geo.loc.x, "y": geo.loc.y, "width": geo.size.w, "height": geo.size.h, "scale": o.current_scale().fractional_scale(), "transform": transform},
             }),
         );

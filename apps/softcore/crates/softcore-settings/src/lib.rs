@@ -471,7 +471,7 @@ pub enum ModKey {
     Alt,
 }
 
-/// A display's settings: `output.NAME=mode=2560x1440@59.951 scale=1 position=0,0`, or
+/// A display's settings: `output.NAME=mode=2560x1440@59.951 scale=1 position=0,0 vrr=on`, or
 /// `output.NAME=off`.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct OutputRule {
@@ -487,6 +487,37 @@ pub struct OutputRule {
     pub scroll: Option<Scroll>,
     /// How this display's workspaces place their windows. None: as the `layout` setting says.
     pub layout: Option<WindowLayout>,
+    /// Variable refresh rate. None: off.
+    pub vrr: Option<Vrr>,
+}
+
+/// When a display's refresh rate follows what is drawn (VRR, FreeSync, Adaptive-Sync).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vrr {
+    #[default]
+    Off,
+    On,
+    /// Only while a window has the whole display.
+    Fullscreen,
+}
+
+impl Vrr {
+    pub fn parse(v: &str) -> Option<Vrr> {
+        match v {
+            "off" | "false" => Some(Vrr::Off),
+            "on" | "true" => Some(Vrr::On),
+            "fullscreen" => Some(Vrr::Fullscreen),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Vrr::Off => "off",
+            Vrr::On => "on",
+            Vrr::Fullscreen => "fullscreen",
+        }
+    }
 }
 
 /// A display's line: its name, and what follows it.
@@ -528,6 +559,7 @@ pub fn parse_output(name: &str, value: &str) -> Result<OutputRule, String> {
             }
             Some(("scroll", v)) => r.scroll = Some(Scroll::parse(v).ok_or_else(bad)?),
             Some(("layout", v)) => r.layout = Some(WindowLayout::parse(v).ok_or_else(bad)?),
+            Some(("vrr", v)) => r.vrr = Some(Vrr::parse(v).ok_or_else(bad)?),
             _ => return Err(bad()),
         }
     }
@@ -708,6 +740,14 @@ mod tests {
         let bad = Config::from_text("gaps=many\nborder=4\nbind.Mod+T=fly\nnonsense\ntheme=purple\n");
         assert_eq!((bad.layout.border, bad.layout.gaps, bad.errors.len()), (4, 12, 4));
         assert!(bad.errors[0].contains("a whole number from 0 to 200"));
+    }
+
+    #[test]
+    fn a_display_says_when_its_refresh_rate_follows_the_picture() {
+        let c = Config::from_text("output.DP-1=vrr=on\noutput.DP-2=mode=2560x1440@165 vrr=fullscreen\noutput.HDMI-A-1=vrr=off\noutput.DP-3=vrr=sometimes\n");
+        let vrr = |n: &str| c.outputs.iter().find(|o| o.name == n).and_then(|o| o.vrr);
+        assert_eq!((vrr("DP-1"), vrr("DP-2"), vrr("HDMI-A-1")), (Some(Vrr::On), Some(Vrr::Fullscreen), Some(Vrr::Off)));
+        assert!(vrr("DP-3").is_none() && c.errors.len() == 1);
     }
 
     #[test]
