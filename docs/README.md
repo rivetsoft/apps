@@ -92,6 +92,6 @@ and names the crate behind each part of an app's window.
 
 - [Rivet Bookmarks](../apps/rivet-bookmarks/README.md): the bookmarks file, the start page and its port, browsers' home pages, importing a browser's bookmarks, and the shell plugin
 
-## Rivet Contacts (early alpha)
+## Rivet Contacts (not released yet)
 
 - [Rivet Contacts](contacts.md): the address book design, people kept as vCard files that Mail and Calendar read
