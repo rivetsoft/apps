@@ -2152,7 +2152,7 @@ mod tests {
             let from = arrange(&mut zones, "clock", 100.0, 1000.0, GAP);
             assert!((middle_of(&zones[1], from[1], "clock") - 600.0).abs() <= 0.5, "{l} {r}: {from:?}");
         }
-        // A neighbour added or grown moves the others, never the clock.
+        // A neighbor added or grown moves the others, never the clock.
         let mut at = Vec::new();
         for center in [&[("clock", 81.0)][..], &[("notes", 44.0), ("clock", 81.0)], &[("notes", 120.0), ("clock", 81.0)], &[("notes", 120.0), ("clock", 81.0), ("weather", 70.0)]] {
             let mut zones = [items(&[("l", 200.0)]), items(center), items(&[("r", 200.0)])];
@@ -2181,7 +2181,7 @@ mod tests {
     }
 
     /// As islands, across or down the panel: the clock's island is laid out around the clock,
-    /// long on the side with its neighbours, and the clock stays in the panel's middle.
+    /// long on the side with its neighbors, and the clock stays in the panel's middle.
     #[test]
     fn an_anchored_island_is_uneven_around_its_anchor() {
         let ctx = egui::Context::default();
