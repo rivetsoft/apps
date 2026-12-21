@@ -103,8 +103,8 @@ pub(super) fn set_panel_colors(s: &mut Settings, i: usize) {
     (s.look.fill, s.look.tint, s.look.highlight) = PANEL_COLOR[i];
 }
 
-/// Which surfaces get an outline: panels and the dock, popups and menus, windows.
-pub(super) const OUTLINES: [&str; 3] = ["On", "Popups Only", "Off"];
+/// Which surfaces get an outline: panels and the dock, pop-ups and menus, windows.
+pub(super) const OUTLINES: [&str; 3] = ["On", "Pop-ups Only", "Off"];
 const OUTLINE: [(bool, bool, bool); 3] = [(true, true, true), (false, true, true), (false, false, false)];
 
 pub(super) fn outlines(s: &Settings, softcore: bool) -> Option<usize> {
@@ -243,7 +243,7 @@ pub(super) fn set_lock_shows(s: &mut Settings, i: usize) {
 }
 
 /// The lock screen's wallpaper: blurred, and how much darker.
-pub(super) const LOCK_WALLS: [&str; 3] = ["Clear", "Blurred", "Dark"];
+pub(super) const LOCK_WALLS: [&str; 3] = ["Sharp", "Blurred", "Dark"];
 const LOCK_WALL: [(bool, u8); 3] = [(false, 0), (true, 25), (true, 60)];
 
 pub(super) fn lock_wall(s: &Settings) -> Option<usize> {
@@ -255,8 +255,8 @@ pub(super) fn set_lock_wall(s: &mut Settings, i: usize) {
 }
 
 /// How long the wallpaper's transition takes, in milliseconds.
-pub(super) const WALL_SPEEDS: [&str; 3] = ["Snappy", "Smooth", "Slow"];
-const WALL_SPEED: [u32; 3] = [300, 600, 1500];
+pub(super) const WALL_SPEEDS: [&str; 3] = ["Slow", "Smooth", "Snappy"];
+const WALL_SPEED: [u32; 3] = [1500, 600, 300];
 
 pub(super) fn wall_speed(s: &Settings) -> Option<usize> {
     find(&WALL_SPEED, |ms| s.wall_transition_ms == *ms)

@@ -291,7 +291,7 @@ impl SettingsApp {
                     }
                     ui.end_row();
                 });
-                hint(ui, "Panels and the dock, popups and menus, and windows under Softcore.");
+                hint(ui, "Panels and the dock, pop-ups and menus, and windows under Softcore.");
                 return;
             }
             super::controls::switch(ui, &mut self.s.border_panels, "Panels");

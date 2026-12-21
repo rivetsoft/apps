@@ -33,19 +33,16 @@ fn time_combo(ui: &mut egui::Ui, id: &str, v: &mut u32) {
     }).response.accessible_name(match id { "idle-dim" => "Dim the screen", "idle-lock" => "Lock", "idle-off" => "Turn the screens off", _ => "Suspend" });
 }
 
-/// What the idle times come to, in one line: "Dims at 4 min, locks at 5 min…".
+/// What the idle times come to, in one line: "Dims at 4 min, locks at 5 min and turns the
+/// screen off at 10 min."
 fn timing_words(s: &crate::config::Settings) -> String {
     let at = |secs: u32| if secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") };
-    let mut parts = Vec::new();
-    for (secs, what) in [(s.idle_dim, "dims"), (s.idle_lock, "locks"), (s.idle_screen_off, "screens off"), (s.idle_suspend, "suspends")] {
-        if secs > 0 {
-            parts.push(format!("{what} at {}", at(secs)));
-        }
-    }
-    if parts.is_empty() {
-        return "Nothing happens when idle.".into();
-    }
-    let mut t = parts.join(", ");
+    let parts: Vec<String> = [(s.idle_dim, "dims"), (s.idle_lock, "locks"), (s.idle_screen_off, "turns the screen off"), (s.idle_suspend, "suspends")].into_iter().filter(|(secs, _)| *secs > 0).map(|(secs, what)| format!("{what} at {}", at(secs))).collect();
+    let mut t = match parts.as_slice() {
+        [] => return "Nothing happens when idle.".into(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
     t.replace_range(..1, &t[..1].to_uppercase());
     t + "."
 }
@@ -202,5 +199,22 @@ impl SettingsApp {
             super::controls::command(ui, "Lock the screen", "rivet-shell msg lock");
             hint(ui, "loginctl lock-session does the same, while the shell runs.");
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timing_reads() {
+        let s = crate::config::Settings::default();
+        assert_eq!(timing_words(&s), "Dims at 4 min, locks at 5 min and turns the screen off at 10 min.");
+        let s = crate::config::Settings { idle_dim: 0, ..s };
+        assert_eq!(timing_words(&s), "Locks at 5 min and turns the screen off at 10 min.");
+        let s = crate::config::Settings { idle_screen_off: 0, ..s };
+        assert_eq!(timing_words(&s), "Locks at 5 min.");
+        let s = crate::config::Settings { idle_lock: 0, ..s };
+        assert_eq!(timing_words(&s), "Nothing happens when idle.");
     }
 }
