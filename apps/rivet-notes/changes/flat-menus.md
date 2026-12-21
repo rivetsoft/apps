@@ -1,0 +1,2 @@
+- **A block's right-click menu is a menu again.** Right-clicking a bullet's list mark (or Shift+F10 on it) shows flat rows like the text's own menu, instead of a stack of outlined buttons.
+- **Menu rows stay on one line.** A long row such as Copy Bullet Link widens the menu instead of wrapping under its shortcut.

@@ -104,10 +104,11 @@ pub const ROW_PADDING: egui::Vec2 = egui::Vec2::new(10.0, 5.0);
 pub const ROW_GAP: f32 = 3.0;
 
 /// The look of every in-window menu: the bar's menus, the hamburger and right-click menus. Wide
-/// enough for shortcuts, with room around each row. An app never sets a menu's width or padding
-/// of its own.
+/// enough for shortcuts, with room around each row, and wider still rather than wrap a row. An
+/// app never sets a menu's width or padding of its own.
 pub fn menu_style(ui: &mut egui::Ui) {
     ui.set_min_width(MENU_WIDTH);
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
     ui.spacing_mut().button_padding = ROW_PADDING;
     ui.spacing_mut().item_spacing.y = ROW_GAP;
 }
@@ -124,6 +125,21 @@ pub fn menu_style(ui: &mut egui::Ui) {
 /// ```
 pub fn context(resp: &egui::Response, rows: impl FnOnce(&mut Menus)) -> bool {
     resp.context_menu(|ui| rows(&mut Menus::popup(ui))).is_some()
+}
+
+/// [context] opened at `at` instead of the pointer: a menu for something small (a dot, a row)
+/// or opened from the keyboard (Shift+F10). The same flat rows as [context]; it opens below
+/// `at`, or above when there's no room. `open` opens it this frame. True while open.
+pub fn context_at(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, layer: egui::LayerId, open: bool, rows: impl FnOnce(&mut Menus)) -> bool {
+    egui::Popup::new(id, ctx.clone(), egui::PopupAnchor::Position(at), layer)
+        .kind(egui::PopupKind::Menu)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .style(egui::containers::menu::menu_style)
+        .align(egui::RectAlign::BOTTOM_START)
+        .align_alternatives(&[egui::RectAlign::TOP_START])
+        .open_memory(open.then_some(egui::SetOpenCommand::Bool(true)))
+        .show(|ui| rows(&mut Menus::popup(ui)))
+        .is_some()
 }
 
 /// The three-bar menu button of an app without a menu bar, opening the app's menus (the same

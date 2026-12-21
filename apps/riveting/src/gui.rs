@@ -2144,8 +2144,7 @@ impl App {
         };
         egui::Area::new(egui::Id::unique("riveting-shot-menu")).order(egui::Order::Foreground).fixed_pos(rect.center()).show(ctx, |ui| {
             egui::Frame::menu(ui.style()).show(ui, |ui| {
-                ui.set_min_width(150.0);
-                ui.style_mut().visuals.button_frame = false;
+                egui::containers::menu::menu_style(ui.style_mut());
                 self.rivet_menu(&mut rivet_menu::Menus::popup(ui), &id);
             });
         });
@@ -2811,26 +2810,26 @@ impl App {
         }
         if self.more.as_ref() == Some(&key) {
             let mut close = false;
-            egui::Area::new(more_id).order(egui::Order::Foreground).fixed_pos(Pos2::new(more_rect.right() - 170.0, more_rect.bottom() + 4.0)).show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(160.0);
-                    if ui.button(if copied { "Copied" } else { "Copy" }).clicked() {
-                        ui.ctx().copy_text(markdown::plain_text(&line.text));
-                        self.copied = Some((key.clone(), now));
-                        close = true;
-                    }
-                    if ui.button("Copy as Markdown").clicked() {
-                        ui.ctx().copy_text(line.text.clone());
-                        self.copied = Some((key.clone(), now));
-                        close = true;
-                    }
-                    if !side && ui.button("Reply").clicked() {
-                        self.replying.insert(conv.key(), i);
-                        self.focus_composer = true;
-                        close = true;
-                    }
-                });
+            let ctx = ui.ctx().clone();
+            let at = Pos2::new(more_rect.right() - rivet_menu::MENU_WIDTH, more_rect.bottom() + 4.0);
+            let open = rivet_menu::context_at(&ctx, more_id, at, ui.layer_id(), clicked == Some("more"), |m| {
+                if m.item(if copied { "Copied" } else { "Copy" }, "", true) {
+                    ctx.copy_text(markdown::plain_text(&line.text));
+                    self.copied = Some((key.clone(), now));
+                    close = true;
+                }
+                if m.item("Copy as Markdown", "", true) {
+                    ctx.copy_text(line.text.clone());
+                    self.copied = Some((key.clone(), now));
+                    close = true;
+                }
+                if !side && m.item("Reply", "", true) {
+                    self.replying.insert(conv.key(), i);
+                    self.focus_composer = true;
+                    close = true;
+                }
             });
+            close |= !open;
             if close || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.more = None;
             }
