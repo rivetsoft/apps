@@ -116,6 +116,14 @@ pub enum Deco {
         at: usize,
         sign: rivet_md::Sign,
     },
+    /// A journal bullet's node, over `len` characters from `at`: its dot, its box, or its list
+    /// mark on the line being edited. `check` when it's a check box (a click there ticks it).
+    Node {
+        at: usize,
+        len: usize,
+        line: usize,
+        check: bool,
+    },
     /// A journal bullet with bullets under it (its mark at this character, on line `line`).
     Fold {
         at: usize,
@@ -390,6 +398,10 @@ pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usi
             for s in &mut st[r.clone()] {
                 s.heading = level;
             }
+            // A bullet keeps its node on its list mark, where its dot was.
+            if bullet.is_some() {
+                decos.push(Deco::Node { at: char_at(r.start + indent), len: 1, line: i, check: false });
+            }
             i += 1;
             continue;
         }
@@ -509,6 +521,12 @@ pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usi
                     decos.push(Deco::Bullet(char_at(at)));
                 }
                 rest = at + 2;
+            }
+            // Every journal bullet has a node, with or without bullets under it: on its dot or
+            // on its box.
+            if bullet.is_some() {
+                let boxed = sign.is_some() || task;
+                decos.push(Deco::Node { at: char_at(if boxed { at + 2 } else { at }), len: if boxed { 3 } else { 1 }, line: i, check: boxed && sign.is_none() });
             }
         }
         // A bullet's words can be a heading, a quote or a picture, drawn as they are anywhere

@@ -1,0 +1,1 @@
+- Journal blocks: every bullet works like a node, whether or not it has bullets under it. On the line you're typing on, click or right-click its list mark to select it or open its menu. Tasks and signifiers have a node too, on their box: right-click for the menu, Ctrl+click to zoom in. A plain click on a check box still ticks it.

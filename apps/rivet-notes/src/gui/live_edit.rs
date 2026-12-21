@@ -583,29 +583,35 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 if l.decos.iter().any(|d| matches!(d, Deco::Fold { at, folded: true, .. } if *at == c)) {
                     p.circle_filled(centre, (look.size * 0.45).max(6.5), look.weak.gamma_multiply(0.45));
                 }
-                if !look.journal {
-                    p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
-                    continue;
-                }
-                // A click on the dot selects the bullet, Ctrl+click zooms into it.
-                let hit = Rect::from_center_size(centre, Vec2::splat((look.size * 0.9).max(14.0))).intersect(out.text_clip_rect);
-                let line = starts.partition_point(|s| *s <= c) - 1;
+                p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
+            }
+            Deco::Node { .. } if !look.journal => {}
+            Deco::Node { at: c, len, line, check } => {
+                // A click on the node selects the bullet, a right-click opens its menu, Ctrl+click
+                // zooms into it. On a check box a plain click still ticks it.
+                let (a, b) = (at(c), at(c + len));
+                let y = if a.height() > look.size * 4.0 { a.top() + 6.0 + look.size * 0.65 } else { a.center().y };
+                let centre = Pos2::new((a.left() + b.left()) / 2.0, y);
+                let side = (look.size * 0.9).max(14.0).max(b.left() - a.left());
+                let hit = Rect::from_center_size(centre, Vec2::splat(side)).intersect(out.text_clip_rect);
+                let over = pointer.is_some_and(|q| hit.contains(q));
                 if look.active == Some(line) {
                     // Selected: its first paragraph lit up behind the words, and a solid ring.
                     let last = crate::outline::at_line(&all, line).map(|b| b.lead_end).unwrap_or(line);
                     let bottom = at(line_end(last)).bottom();
-                    let row = Rect::from_min_max(Pos2::new(centre.x - (look.size * 0.45).max(6.5) - 5.0, a.top() - 1.0), Pos2::new(out.text_clip_rect.right(), bottom + 1.0));
+                    let row = Rect::from_min_max(Pos2::new(centre.x - (side / 2.0).max((look.size * 0.45).max(6.5)) - 5.0, a.top() - 1.0), Pos2::new(out.text_clip_rect.right(), bottom + 1.0));
                     glows.push(egui::Shape::rect_filled(row, rivet_look::theme::r_sm(), look.accent.gamma_multiply(0.10)));
                     node_ring(&p, centre, look.size, look, true);
-                } else if pointer.is_some_and(|q| hit.contains(q)) {
+                } else if over && !check {
                     node_ring(&p, centre, look.size, look, false);
                 }
-                if pointer.is_some_and(|q| hit.contains(q)) {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                if over {
+                    if !check {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
                     nodes.hover = Some(line);
                 }
                 boxes.push((hit, Hit::Node(line)));
-                p.circle_filled(centre, (look.size * 0.17).max(2.2), look.accent);
             }
             Deco::Fold { .. } if !look.journal => {}
             Deco::Fold { at: c, line, folded, under, end } => {

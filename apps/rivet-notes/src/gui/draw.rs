@@ -1120,7 +1120,20 @@ impl NotesApp {
                     // A right-click on a node's dot selects it too (and opens its menu).
                     // Not through a window over the note.
                     let press = ctx.input(|i| if i.pointer.primary_pressed() || i.pointer.secondary_pressed() { i.pointer.interact_pos().map(|p| (p, i.pointer.secondary_pressed())) } else { None }).filter(|(p, _)| super::live_edit::on_note(&ctx, ui.layer_id(), *p));
-                    let tick = press.and_then(|(p, right)| d.live_boxes.iter().find(|(r, h)| r.contains(p) && (!right || matches!(h, super::live_edit::Hit::Node(_)))).map(|(_, b)| b.clone()));
+                    // A node under a check box: a plain click ticks the box, a right-click or
+                    // Ctrl+click is the node's.
+                    let tick = press.and_then(|(p, right)| {
+                        let node = d.live_boxes.iter().find(|(r, h)| r.contains(p) && matches!(h, super::live_edit::Hit::Node(_)));
+                        let any = || d.live_boxes.iter().find(|(r, _)| r.contains(p));
+                        if right {
+                            node
+                        } else if ctx.input(|i| i.modifiers.command) {
+                            node.or_else(any)
+                        } else {
+                            any()
+                        }
+                        .map(|(_, b)| b.clone())
+                    });
                     // A press anywhere else in the note (not on an open menu) lets go of the node.
                     if let Some((p, _)) = press
                         && !matches!(tick, Some(super::live_edit::Hit::Node(_)))
@@ -3314,6 +3327,68 @@ mod tests {
         // A right-click in the words is the text's menu, not the node's.
         e.choose(0);
         assert!(!egui::Popup::is_id_open(&e.ctx, menu));
+    }
+
+    #[test]
+    fn lone_blocks_click_like_parent_blocks() {
+        // Parents and lone blocks, plain, deeper, tasks and signifiers.
+        let text = "Day\n\n- Standup\n\t- Ship it\n- Lunch\n- [ ] Call the bank\n\t- find the number\n- [ ] Pay rent\n- [o] Dentist\n";
+        let mut e = Editor::new("lone-blocks", text);
+        e.app.s.journal_blocks = true;
+        e.app.s.live_mode = true;
+        e.settle();
+        let body = egui::Id::unique("note-body");
+        let menu = egui::Id::unique("node-menu");
+        let start = |n: usize| text.split_inclusive('\n').take(n).map(str::len).sum::<usize>();
+        let line_of = |c: usize| text[..c].matches('\n').count();
+        for (line, parent, check) in [(2, true, false), (3, false, false), (4, false, false), (5, true, true), (7, false, true), (8, false, false)] {
+            for edited in [false, true] {
+                let what = format!("line {line} ({}{})", if parent { "parent" } else { "lone" }, if edited { ", being edited" } else { "" });
+                let words = start(line) + text[start(line)..].find(|c: char| c.is_alphabetic()).unwrap() + 1;
+                let ready = |e: &mut Editor| {
+                    e.ctx.memory_mut(|m| m.surrender_focus(body));
+                    e.app.doc.as_mut().unwrap().node = None;
+                    if edited {
+                        e.select(words, words);
+                    } else {
+                        e.settle();
+                    }
+                };
+                // A right-click on its node: selected, with its menu.
+                ready(&mut e);
+                let dot = bullet_dot(&e, line);
+                e.click(dot.center(), egui::PointerButton::Secondary);
+                assert_eq!(node(&e), Some(line), "{what}: a right-click didn't select it");
+                assert!(egui::Popup::is_id_open(&e.ctx, menu), "{what}: no block menu");
+                assert_eq!(e.menu_rows().len(), 10, "{what}: the block menu isn't whole");
+                key(&mut e, egui::Key::Escape, egui::Modifiers::NONE);
+                // A click: selects it (a check box ticks instead, and again unticks).
+                ready(&mut e);
+                let dot = bullet_dot(&e, line);
+                e.click(dot.center(), egui::PointerButton::Primary);
+                if check && !edited {
+                    assert_ne!(e.text(), text, "{what}: the box didn't tick");
+                    e.click(dot.center(), egui::PointerButton::Primary);
+                    assert_eq!(e.text(), text, "{what}: the box didn't untick");
+                } else {
+                    assert_eq!(node(&e), Some(line), "{what}: a click didn't select it");
+                }
+                // Ctrl+click: zoomed into it.
+                ready(&mut e);
+                e.ctrl_click(bullet_dot(&e, line).center());
+                assert_eq!(zoomed(&e), Some(line), "{what}: Ctrl+click didn't zoom in");
+                e.app.zoom_to(&e.ctx.clone(), None);
+                e.settle();
+                // A click in its words: the caret goes there, with the keyboard.
+                ready(&mut e);
+                let dot = bullet_dot(&e, line);
+                e.click(dot.center() + egui::vec2(60.0, 0.0), egui::PointerButton::Primary);
+                assert!(e.ctx.memory(|m| m.has_focus(body)), "{what}: the text didn't take the keyboard");
+                assert_eq!(line_of(caret(&e)), line, "{what}: the caret went elsewhere");
+                assert_eq!(node(&e), None);
+                assert_eq!(e.text(), text, "{what}: the text changed");
+            }
+        }
     }
 
     #[test]
