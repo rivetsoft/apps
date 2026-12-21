@@ -1,0 +1,12 @@
+[package]
+name = "rivet-spell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Spell checking with no interface: the system's Hunspell dictionaries, the system language, words in text, suggestions and the personal word list other apps share"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# Reads Hunspell's .aff and .dic files and checks and suggests words, in Rust (MPL-2.0).
+spellbook = "0.4.2"

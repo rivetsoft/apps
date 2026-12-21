@@ -18,6 +18,7 @@ mod render;
 mod settings;
 mod shell;
 mod slash;
+mod spell;
 mod targets;
 mod tasks;
 mod templates;

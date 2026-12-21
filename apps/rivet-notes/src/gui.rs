@@ -16,6 +16,7 @@ mod quick;
 mod read;
 mod resolve;
 mod share;
+mod spelling;
 mod templates;
 mod todos;
 mod zen;
@@ -159,6 +160,8 @@ pub struct NotesApp {
     /// Share by link, for a note in a vault that syncs with Burrow Bubble.
     share: Option<share::SharePanel>,
     shot: Option<rivet_kit::Shot>,
+    /// Spell checking in the editor.
+    spelling: spelling::Spelling,
     /// The menus on a panel (Rivet Shell's app menu), when one shows them.
     pub(super) appmenu: rivet_menu::AppMenu,
     /// The desktop's folder picker, open on a thread to choose a vault.
@@ -359,6 +362,7 @@ impl NotesApp {
                 None => rivet_menu::AppMenu::start(),
             },
             shot: screenshot.map(rivet_kit::Shot::new),
+            spelling: spelling::Spelling::new(checking),
             chooser: Default::default(),
             edit_cmd: None,
             title: String::new(),

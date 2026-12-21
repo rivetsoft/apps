@@ -4411,6 +4411,7 @@ dependencies = [
  "rivet-md",
  "rivet-menu",
  "rivet-merge",
+ "rivet-spell",
  "rivet-team",
  "rivet-tools",
  "rivet-xdg",
@@ -4485,6 +4486,13 @@ dependencies = [
  "rivet-look",
  "rivet-menu",
  "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-spell"
+version = "0.1.0"
+dependencies = [
+ "spellbook",
 ]
 
 [[package]]
@@ -5252,6 +5260,16 @@ dependencies = [
 [[package]]
 name = "softcore-settings"
 version = "0.1.0"
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
+]
 
 [[package]]
 name = "stable_deref_trait"

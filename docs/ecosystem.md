@@ -102,6 +102,7 @@ flowchart LR
     integ[rivet-integrations]
     cloudc[burrow-bubble-client]
     marks[rivet-marks]
+    spell[rivet-spell]
     usage[rivet-usage]
   end
   lock[rivet-lockscreen]
@@ -127,6 +128,7 @@ flowchart LR
   integ --> Riveting & Cloud
   cloudc --> Notes & Edit & Terminal & Bookmarks & Calendar & Riveting & Manager
   marks --> Bookmarks & Cloud
+  spell --> Notes
   usage --> Shell & Riveting
   lock --> Shell & Greeter
   install --> Manager & rivetctl
