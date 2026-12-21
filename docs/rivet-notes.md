@@ -71,8 +71,9 @@ isn't there yet draws nothing. A note's dot grows a little with its links. Esc, 
 or Ctrl+G again goes back to the note.
 
 - **Moving around**: drag the background to pan, the wheel or a pinch to zoom, and drag a dot to
-  move it (the others make room). Until you pan or zoom, the graph keeps itself framed as it
-  settles; a double-click on the background frames it again.
+  move it: it stays where you drop it while the graph is open, and only its neighbors ease after
+  it. Until you pan, zoom or move a dot, the graph keeps itself framed as it settles; a
+  double-click on the background frames it again.
 - **Pointing** at a dot lights it, its lines and its neighbors, fades the rest, and names it.
   Zoomed in far enough, every dot is named.
 - **Clicking** a dot opens its note. Ctrl+click opens it behind the graph: it becomes the open
