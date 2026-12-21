@@ -431,8 +431,8 @@ output.DP-1=tearing=off    # every frame waits for the refresh; the default
 
 Only the window with the whole display tears, and only while it asks to. A frame shows as
 soon as it's ready, partway down the screen, so the newest frame reaches your eyes sooner
-and a line may show where the old and new frames meet. Where the display can't flip a frame
-at once, it waits for the refresh as usual: on Intel, a frame Softcore has drawn over (the
+and a line may show where the old and new frames meet. Where a frame can't be shown at once, it
+waits for the refresh as usual: on Intel, a frame Softcore has drawn over (the
 pointer showing on the game, say) waits. `softcore msg outputs` says whether the display is
 letting a game tear (`tearing`, with the setting as `tearing_allowed`) and how many frames
 were shown torn (`torn_frames`).
