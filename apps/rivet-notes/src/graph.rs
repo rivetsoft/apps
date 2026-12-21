@@ -276,6 +276,9 @@ pub struct Layout {
     held: Option<usize>,
     /// Nodes put somewhere by hand: they stay there, and the rest move around them.
     pinned: Vec<bool>,
+    /// Where each node put by hand was put, kept while it's out of the graph (another filter,
+    /// the open note's graph), so it comes back to the same place.
+    pins: HashMap<Key, [f32; 2]>,
     /// While a drag warms a layout that had settled: the nodes free to move (the dragged ones'
     /// neighbors), so the rest of the graph stays still. Empty: all of them.
     moving: Vec<bool>,
@@ -304,6 +307,7 @@ impl Layout {
             alpha: 1.0,
             held: None,
             pinned: vec![false; g.nodes.len()],
+            pins: HashMap::new(),
             moving: Vec::new(),
             owed: 0.0,
             steps: 0,
@@ -323,11 +327,10 @@ impl Layout {
         let n = g.nodes.len();
         let mut pos = vec![[0.0f32; 2]; n];
         let mut vel = vec![[0.0f32; 2]; n];
-        let mut pinned = vec![false; n];
         let mut placed = vec![false; n];
         for (i, k) in keys.iter().enumerate() {
             if let Some(&o) = old.get(k) {
-                (pos[i], vel[i], pinned[i], placed[i]) = (self.pos[o], self.vel[o], self.pinned[o], true);
+                (pos[i], vel[i], placed[i]) = (self.pos[o], self.vel[o], true);
             }
         }
         let kept = placed.iter().filter(|p| **p).count();
@@ -345,7 +348,17 @@ impl Layout {
             let same = same.or_else(|| (fresh.len() == 1 && gone.len() == 1).then_some(0));
             if let Some(j) = same {
                 let o = gone.remove(j);
-                (pos[i], vel[i], pinned[i], placed[i]) = (self.pos[o], self.vel[o], self.pinned[o], true);
+                (pos[i], vel[i], placed[i]) = (self.pos[o], self.vel[o], true);
+                if let Some(p) = self.pins.remove(&self.keys[o]) {
+                    self.pins.insert(keys[i].clone(), p);
+                }
+            }
+        }
+        // Nodes put somewhere by hand go back there, however long they were away.
+        let mut pinned = vec![false; n];
+        for (i, k) in keys.iter().enumerate() {
+            if let Some(&p) = self.pins.get(k) {
+                (pos[i], vel[i], pinned[i], placed[i]) = (p, [0.0; 2], true, true);
             }
         }
         // The rest start among the neighbors already placed, a little out from them.
@@ -406,6 +419,7 @@ impl Layout {
         }
         self.held = Some(i);
         self.pinned[i] = true;
+        self.pins.insert(self.keys[i].clone(), at);
         self.pos[i] = at;
         self.vel[i] = [0.0; 2];
     }
@@ -943,6 +957,46 @@ mod tests {
         // A frame after a long pause doesn't make it jump.
         let mut m = l.clone();
         assert!(m.advance(5.0, Duration::from_secs(1)) <= (RATE * MAX_DT) as usize);
+    }
+
+    #[test]
+    fn a_pinned_node_comes_back_to_its_place() {
+        let mut notes = vault();
+        let all = build(&notes, &Filter::default());
+        let mut l = Layout::new(&all);
+        l.settle();
+        let key = Key::Note("/v/Lonely.md".into());
+        let spot = [140.0, -90.0];
+        l.hold(all.find(&key).unwrap(), spot);
+        l.release();
+        l.settle();
+        // Out of the graph: the open note's graph, then a filter that hides notes without links.
+        let d = all.find(&Key::Note("/v/D.md".into())).unwrap();
+        let local = all.local(d, 1);
+        assert!(local.find(&key).is_none());
+        l.adopt(&local);
+        l.settle();
+        let linked = build(&notes, &Filter { orphans: false, ..Filter::default() });
+        assert!(linked.find(&key).is_none());
+        l.adopt(&linked);
+        l.settle();
+        // Back in the whole graph, it's where it was put, and still pinned there.
+        l.adopt(&all);
+        let i = all.find(&key).unwrap();
+        assert_eq!(l.pos[i], spot);
+        assert!(l.pinned(i));
+        l.settle();
+        assert_eq!(l.pos[i], spot);
+        // Renamed, it keeps its place and its pin, away and back again.
+        let at = notes.iter().position(|n| n.rel == "Lonely.md").unwrap();
+        notes[at] = note("Alone.md", "Lonely", &["Not made yet"], &["ideas"]);
+        let renamed = build(&notes, &Filter::default());
+        l.adopt(&renamed);
+        l.adopt(&local);
+        l.adopt(&renamed);
+        let j = renamed.find(&Key::Note("/v/Alone.md".into())).unwrap();
+        assert_eq!(l.pos[j], spot);
+        assert!(l.pinned(j));
     }
 
     /// The Graph view spends at most this much of a frame on the layout.
