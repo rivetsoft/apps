@@ -1,0 +1,1 @@
+- **A line's More menu matches the rest.** Copy, Copy as Markdown and Reply are flat menu rows, as on a right-click, instead of outlined buttons.

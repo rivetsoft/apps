@@ -1638,58 +1638,50 @@ impl NotesApp {
                             let keys = crate::outline::keys(&d.body, &all);
                             all.iter().position(|x| x.line == b.line).is_some_and(|i| self.folds.folded(&d.path, &keys[i], b.collapsed))
                         };
-                        let open = open_at.map(|_| egui::SetOpenCommand::Bool(true));
-                        egui::Popup::new(node_menu_id, ctx.clone(), egui::PopupAnchor::Position(at + Vec2::new(4.0, 6.0)), r.layer_id)
-                            .kind(egui::PopupKind::Menu)
-                            .align(egui::RectAlign::BOTTOM_START)
-                            .align_alternatives(&[egui::RectAlign::TOP_START])
-                            .layout(egui::Layout::top_down_justified(egui::Align::Min))
-                            .open_memory(open)
-                            .show(|ui| {
-                                let m = &mut rivet_menu::Menus::popup(ui);
-                                if m.item("Zoom In", "Ctrl+Click", Some(b.line) != zoom) {
-                                    zoom_act = Some(ZoomAct::To(Some(b.line)));
-                                }
-                                if m.item(if folded { "Unfold" } else { "Fold" }, "", b.children) {
-                                    node_act = Some(NodeAct::Fold(b.line));
-                                }
-                                m.separator();
-                                if m.item("Copy Bullet Link", "", true) {
-                                    bullet_act = Some(BulletAct::Link(b.line, false));
-                                }
-                                if m.item("Copy File Link", "", true) {
-                                    bullet_act = Some(BulletAct::Link(b.line, true));
-                                }
-                                m.separator();
-                                if m.item("Move Up", "", true) {
-                                    node_act = Some(NodeAct::Move(b.line, true));
-                                }
-                                if m.item("Move Down", "", true) {
-                                    node_act = Some(NodeAct::Move(b.line, false));
-                                }
-                                if m.item("Indent", "", true) {
-                                    node_act = Some(NodeAct::Indent(b.line, true));
-                                }
-                                if m.item("Outdent", "", b.depth > 0) {
-                                    node_act = Some(NodeAct::Indent(b.line, false));
-                                }
-                                m.separator();
-                                m.menu("Signifier", |m| {
-                                    for (label, mark) in SIGNIFIERS {
-                                        let on = b.mark == mark || (mark.is_none() && b.mark == Some('n')) || (mark == Some('x') && b.mark == Some('X'));
-                                        if m.radio(label, "", on) && !on {
-                                            bullet_act = Some(BulletAct::Mark(b.line, mark));
-                                        }
+                        rivet_menu::context_at(&ctx, node_menu_id, at + Vec2::new(4.0, 6.0), r.layer_id, open_at.is_some(), |m| {
+                            if m.item("Zoom In", "Ctrl+Click", Some(b.line) != zoom) {
+                                zoom_act = Some(ZoomAct::To(Some(b.line)));
+                            }
+                            if m.item(if folded { "Unfold" } else { "Fold" }, "", b.children) {
+                                node_act = Some(NodeAct::Fold(b.line));
+                            }
+                            m.separator();
+                            if m.item("Copy Bullet Link", "", true) {
+                                bullet_act = Some(BulletAct::Link(b.line, false));
+                            }
+                            if m.item("Copy File Link", "", true) {
+                                bullet_act = Some(BulletAct::Link(b.line, true));
+                            }
+                            m.separator();
+                            if m.item("Move Up", "", true) {
+                                node_act = Some(NodeAct::Move(b.line, true));
+                            }
+                            if m.item("Move Down", "", true) {
+                                node_act = Some(NodeAct::Move(b.line, false));
+                            }
+                            if m.item("Indent", "", true) {
+                                node_act = Some(NodeAct::Indent(b.line, true));
+                            }
+                            if m.item("Outdent", "", b.depth > 0) {
+                                node_act = Some(NodeAct::Indent(b.line, false));
+                            }
+                            m.separator();
+                            m.menu("Signifier", |m| {
+                                for (label, mark) in SIGNIFIERS {
+                                    let on = b.mark == mark || (mark.is_none() && b.mark == Some('n')) || (mark == Some('x') && b.mark == Some('X'));
+                                    if m.radio(label, "", on) && !on {
+                                        bullet_act = Some(BulletAct::Mark(b.line, mark));
                                     }
-                                });
-                                if daily_on && matches!(b.mark, Some(' ' | '/')) && m.item("Migrate to Today", "", true) {
-                                    bullet_act = Some(BulletAct::Migrate(b.line));
-                                }
-                                m.separator();
-                                if m.item("Delete", "", Some(b.line) != zoom) {
-                                    node_act = Some(NodeAct::Delete(b.line));
                                 }
                             });
+                            if daily_on && matches!(b.mark, Some(' ' | '/')) && m.item("Migrate to Today", "", true) {
+                                bullet_act = Some(BulletAct::Migrate(b.line));
+                            }
+                            m.separator();
+                            if m.item("Delete", "", Some(b.line) != zoom) {
+                                node_act = Some(NodeAct::Delete(b.line));
+                            }
+                        });
                     }
                     if right_dot.is_none() && !egui::Popup::is_id_open(&ctx, node_menu_id) {
                         let open = rivet_menu::context(&r, |m| {
