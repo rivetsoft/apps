@@ -102,9 +102,10 @@ impl GraphView {
         } else {
             self.layout.adopt(&g);
         }
-        let hovered = self.hover.and_then(|h| self.graph.nodes.get(h)).map(|n| n.key.clone());
+        let key = |i: Option<usize>| i.and_then(|h| self.graph.nodes.get(h)).map(|n| n.key.clone());
+        let (hovered, dragged) = (key(self.hover), key(self.dragging));
         self.hover = hovered.and_then(|k| g.find(&k));
-        self.dragging = None;
+        self.dragging = dragged.and_then(|k| g.find(&k));
         self.graph = g;
         self.built = Some((generation, f, local));
         if settle {
@@ -169,8 +170,10 @@ impl GraphView {
     fn show(&mut self, ui: &mut egui::Ui, rect: Rect, id: egui::Id, p: &Paint) -> Option<GraphHit> {
         let ctx = ui.ctx().clone();
         if !self.layout.settled() {
-            self.layout.run(FRAME_SHARE);
-            ctx.request_repaint();
+            self.layout.advance(ctx.input(|i| i.stable_dt), FRAME_SHARE);
+            if !self.layout.settled() {
+                ctx.request_repaint();
+            }
         }
         if !self.moved && self.frame(rect) {
             ctx.request_repaint();
@@ -186,6 +189,9 @@ impl GraphView {
         if p.roam {
             if resp.drag_started() {
                 self.dragging = resp.interact_pointer_pos().and_then(|at| self.node_at(rect, at));
+                // Nodes placed by hand stay where they were put on the screen too: the view
+                // stops framing the graph, as it does once panned.
+                self.moved |= self.dragging.is_some();
             }
             if resp.dragged() {
                 match (self.dragging, resp.interact_pointer_pos()) {
@@ -631,6 +637,38 @@ mod tests {
         w.click(at, Modifiers::NONE);
         assert!(!w.app.graph_open);
         assert_eq!(w.app.doc.as_ref().map(|d| d.path.clone()), Some(dir.join("Plan.md")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dragged_node_stays_where_it_was_dropped_and_the_view_goes_quiet() {
+        let (mut w, dir) = Window::new("drag");
+        w.app.shot = None;
+        w.key(Key::G, Modifiers::COMMAND);
+        let (from, ideas) = (w.node("Ideas"), w.app.graph.view.graph.nodes.iter().position(|n| n.label == "Ideas").unwrap());
+        let press = |pressed, pos| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        w.pass(vec![Event::PointerMoved(from)]);
+        w.pass(vec![press(true, from)]);
+        let mut at = from;
+        for _ in 0..12 {
+            at += egui::vec2(12.0, -6.0);
+            w.pass(vec![Event::PointerMoved(at)]);
+            // The node follows the pointer, and the view holds still around it.
+            assert!(w.node("Ideas").distance(at) < 1.0, "{:?} under {at:?}", w.node("Ideas"));
+        }
+        w.pass(vec![press(false, at)]);
+        let dropped = w.app.graph.view.layout.pos[ideas];
+        for _ in 0..10 {
+            w.pass(vec![]);
+        }
+        let v = &w.app.graph.view;
+        assert!(v.layout.settled(), "at rest a second after the drop");
+        assert_eq!(v.layout.pos[ideas], dropped);
+        assert!(w.node("Ideas").distance(at) < 1.0);
+        // Once at rest, it asks for no more frames.
+        w.pass(vec![]);
+        w.pass(vec![]);
+        assert!(!w.ctx.has_requested_repaint(), "frames asked for at rest: {:?}", w.ctx.repaint_causes());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

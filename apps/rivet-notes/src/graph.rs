@@ -248,9 +248,16 @@ const CHARGE: f32 = -70.0;
 const GRAVITY: f32 = 0.045;
 /// Barnes-Hut's opening angle, squared: a group of nodes this far away pushes as one.
 const THETA2: f32 = 0.81;
-/// How warm a settled layout gets again when the graph changes or a node is dragged: enough for
-/// the neighbors to make room, not enough to move the rest.
+/// How warm a settled layout gets again when the graph changes: enough for the neighbors to make
+/// room, not enough to move the rest.
 pub const REHEAT: f32 = 0.25;
+/// How warm a node being dragged keeps the layout: its neighbors ease after it, and once it stops
+/// moving the layout is at rest again in about half a second.
+pub const DRAG_HEAT: f32 = 0.1;
+/// Steps a second of the view's time, whatever the frame rate.
+pub const RATE: f32 = 240.0;
+/// The longest a frame counts for: a frame after a pause doesn't catch up all at once.
+const MAX_DT: f32 = 1.0 / 20.0;
 
 /// Where each node is, worked out by a force-directed simulation: links pull like springs,
 /// nodes push each other apart (Barnes-Hut, so a step is about n log n) and a weak pull keeps
@@ -266,8 +273,14 @@ pub struct Layout {
     links: Vec<usize>,
     /// How much the layout still moves: 1 when started, settled below ALPHA_MIN.
     pub alpha: f32,
-    target: f32,
     held: Option<usize>,
+    /// Nodes put somewhere by hand: they stay there, and the rest move around them.
+    pinned: Vec<bool>,
+    /// While a drag warms a layout that had settled: the nodes free to move (the dragged ones'
+    /// neighbors), so the rest of the graph stays still. Empty: all of them.
+    moving: Vec<bool>,
+    /// Steps owed to the time gone by, not yet taken.
+    owed: f32,
     /// Steps taken since it was last started or warmed again.
     pub steps: usize,
 }
@@ -289,8 +302,10 @@ impl Layout {
             edges: g.edges.clone(),
             links: g.nodes.iter().map(|n| n.links).collect(),
             alpha: 1.0,
-            target: 0.0,
             held: None,
+            pinned: vec![false; g.nodes.len()],
+            moving: Vec::new(),
+            owed: 0.0,
             steps: 0,
         }
     }
@@ -308,10 +323,11 @@ impl Layout {
         let n = g.nodes.len();
         let mut pos = vec![[0.0f32; 2]; n];
         let mut vel = vec![[0.0f32; 2]; n];
+        let mut pinned = vec![false; n];
         let mut placed = vec![false; n];
         for (i, k) in keys.iter().enumerate() {
             if let Some(&o) = old.get(k) {
-                (pos[i], vel[i], placed[i]) = (self.pos[o], self.vel[o], true);
+                (pos[i], vel[i], pinned[i], placed[i]) = (self.pos[o], self.vel[o], self.pinned[o], true);
             }
         }
         let kept = placed.iter().filter(|p| **p).count();
@@ -329,7 +345,7 @@ impl Layout {
             let same = same.or_else(|| (fresh.len() == 1 && gone.len() == 1).then_some(0));
             if let Some(j) = same {
                 let o = gone.remove(j);
-                (pos[i], vel[i], placed[i]) = (self.pos[o], self.vel[o], true);
+                (pos[i], vel[i], pinned[i], placed[i]) = (self.pos[o], self.vel[o], self.pinned[o], true);
             }
         }
         // The rest start among the neighbors already placed, a little out from them.
@@ -353,6 +369,8 @@ impl Layout {
         self.held = self.held.and_then(|h| keys.iter().position(|k| *k == self.keys[h]));
         self.pos = pos;
         self.vel = vel;
+        self.pinned = pinned;
+        self.moving.clear();
         self.keys = keys;
         self.labels = g.nodes.iter().map(|n| n.label.clone()).collect();
         self.edges = g.edges.clone();
@@ -362,25 +380,54 @@ impl Layout {
     }
 
     pub fn settled(&self) -> bool {
-        self.alpha < ALPHA_MIN && self.target == 0.0
+        self.alpha < ALPHA_MIN
     }
 
-    /// A node held under the pointer, at this place; the rest keep moving around it.
+    /// A node held under the pointer, at this place; the rest move around it. Moving it warms
+    /// the layout a little, so its neighbors ease after it; holding it still lets it cool.
     pub fn hold(&mut self, i: usize, at: [f32; 2]) {
         if i >= self.pos.len() {
             return;
         }
+        if self.pos[i] != at {
+            // A layout cooler than a drag warms only around the node; a hotter one is still
+            // finding its shape, and all of it moves.
+            if self.alpha < DRAG_HEAT || !self.moving.is_empty() {
+                if self.moving.is_empty() {
+                    self.moving = vec![false; self.pos.len()];
+                }
+                for &(a, b) in &self.edges {
+                    if a == i || b == i {
+                        (self.moving[a], self.moving[b]) = (true, true);
+                    }
+                }
+            }
+            self.alpha = self.alpha.max(DRAG_HEAT);
+        }
         self.held = Some(i);
+        self.pinned[i] = true;
         self.pos[i] = at;
         self.vel[i] = [0.0; 2];
-        self.target = REHEAT;
-        self.alpha = self.alpha.max(REHEAT);
     }
 
-    /// Lets go of the held node: it stays where it was put, and the layout settles again.
+    /// Lets go of the held node: it stays pinned where it was put, and the layout settles.
     pub fn release(&mut self) {
         self.held = None;
-        self.target = 0.0;
+    }
+
+    /// Whether a node stays where it was put by hand.
+    #[cfg(test)]
+    pub fn pinned(&self, i: usize) -> bool {
+        self.pinned.get(i).copied().unwrap_or(false)
+    }
+
+    /// How much the nodes moved in the last step: the mean of each one's distance squared.
+    #[cfg(test)]
+    pub fn energy(&self) -> f32 {
+        if self.vel.is_empty() {
+            return 0.0;
+        }
+        self.vel.iter().map(|v| v[0] * v[0] + v[1] * v[1]).sum::<f32>() / self.vel.len() as f32
     }
 
     /// One step of the simulation.
@@ -390,7 +437,7 @@ impl Layout {
             self.alpha = 0.0;
             return;
         }
-        self.alpha += (self.target - self.alpha) * DECAY;
+        self.alpha *= 1.0 - DECAY;
         let alpha = self.alpha;
         // Links pull their ends toward LINK apart; the end with fewer links moves more.
         for &(s, t) in &self.edges {
@@ -417,7 +464,7 @@ impl Layout {
             self.vel[i][1] += vy - self.pos[i][1] * GRAVITY * alpha;
         }
         for i in 0..n {
-            if self.held == Some(i) {
+            if self.pinned[i] || self.moving.get(i) == Some(&false) {
                 self.vel[i] = [0.0; 2];
                 continue;
             }
@@ -427,9 +474,13 @@ impl Layout {
             self.pos[i][1] += self.vel[i][1];
         }
         self.steps += 1;
+        if self.settled() {
+            self.moving.clear();
+        }
     }
 
     /// Steps until settled or the time is up (a frame's share). Returns how many it took.
+    #[cfg(test)]
     pub fn run(&mut self, budget: Duration) -> usize {
         let start = Instant::now();
         let mut k = 0;
@@ -437,6 +488,26 @@ impl Layout {
             self.step();
             k += 1;
         }
+        k
+    }
+
+    /// Steps for `dt` seconds of the view's time (at RATE steps a second, whatever the frame
+    /// rate), until settled or the time is up (a frame's share). Steps the frame had no time for
+    /// are dropped rather than caught up later. Returns how many it took.
+    pub fn advance(&mut self, dt: f32, budget: Duration) -> usize {
+        if self.settled() {
+            self.owed = 0.0;
+            return 0;
+        }
+        self.owed += dt.clamp(0.0, MAX_DT) * RATE;
+        let start = Instant::now();
+        let mut k = 0;
+        while self.owed >= 1.0 && !self.settled() && (k == 0 || start.elapsed() < budget) {
+            self.step();
+            self.owed -= 1.0;
+            k += 1;
+        }
+        self.owed = self.owed.min(1.0);
         k
     }
 
@@ -773,6 +844,105 @@ mod tests {
                 note(&format!("{folder}/Note {i}.md"), &format!("Note {i}"), &refs, &[["work", "ideas", "people", "reading"][i % 4]])
             })
             .collect()
+    }
+
+    /// Drags node `i` from where it is by `by` over `frames` frames of `dt` seconds, then lets go.
+    fn drag(l: &mut Layout, i: usize, by: [f32; 2], frames: usize, dt: f32) -> [f32; 2] {
+        let from = l.pos[i];
+        for f in 1..=frames {
+            let t = f as f32 / frames as f32;
+            l.hold(i, [from[0] + by[0] * t, from[1] + by[1] * t]);
+            l.advance(dt, Duration::from_secs(1));
+        }
+        l.release();
+        l.pos[i]
+    }
+
+    /// Frames of `dt` until the layout is at rest (at most 10 seconds' worth).
+    fn frames_to_rest(l: &mut Layout, dt: f32) -> usize {
+        let mut frames = 0;
+        while !l.settled() && (frames as f32) * dt < 10.0 {
+            l.advance(dt, Duration::from_secs(1));
+            frames += 1;
+        }
+        frames
+    }
+
+    #[test]
+    fn a_dropped_node_stays_put_and_the_rest_come_to_rest_within_a_second() {
+        for (name, notes) in [("small", vault()), ("2,000 notes", big_vault())] {
+            let g = build(&notes, &Filter::default());
+            let mut l = Layout::new(&g);
+            l.settle();
+            let i = (0..g.nodes.len()).max_by_key(|&i| g.nodes[i].links).unwrap();
+            let start = l.pos.clone();
+            let dropped = drag(&mut l, i, [60.0, -40.0], 30, 1.0 / 60.0);
+            let before = l.pos.clone();
+            let frames = frames_to_rest(&mut l, 1.0 / 60.0);
+            eprintln!("{name}: at rest {frames} frames after the drop");
+            assert!(frames <= 60, "{name}: at rest after {frames} frames");
+            assert!(l.energy() < 0.01, "{name}: still moving {} a step", l.energy());
+            // Nothing is flung once it's let go: the rest only ease into place.
+            let eased = before.iter().zip(&l.pos).map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()).fold(0.0, f32::max);
+            eprintln!("{name}: the most a node moved after the drop: {eased}");
+            assert!(eased < LINK / 2.0, "{name}: a node moved {eased} after the drop");
+            assert_eq!(l.pos[i], dropped, "{name}: the dropped node stays where it was put");
+            assert!(l.pinned(i));
+            // Only its neighbors moved: the rest of the graph stayed where it was.
+            for j in (0..g.nodes.len()).filter(|&j| j != i && !g.near[i].contains(&j)) {
+                assert_eq!(l.pos[j], start[j], "{name}: {} moved", g.nodes[j].label);
+            }
+            // At rest, nothing moves however long the view stays open.
+            let rest = l.pos.clone();
+            for _ in 0..300 {
+                assert_eq!(l.advance(1.0 / 60.0, Duration::from_secs(1)), 0);
+            }
+            assert_eq!(l.pos, rest, "{name}: moved at rest");
+            // Moving it again later only warms the layout a little, and it settles as quickly.
+            l.hold(i, [dropped[0] + 5.0, dropped[1]]);
+            assert!(l.alpha <= DRAG_HEAT + 1e-6);
+            l.release();
+            assert!(frames_to_rest(&mut l, 1.0 / 60.0) <= 60);
+        }
+    }
+
+    #[test]
+    fn a_node_held_still_lets_the_layout_cool() {
+        let g = build(&vault(), &Filter::default());
+        let mut l = Layout::new(&g);
+        l.settle();
+        let at = [l.pos[0][0] + 30.0, l.pos[0][1]];
+        let mut frames = 0;
+        while frames == 0 || (!l.settled() && frames < 600) {
+            l.hold(0, at);
+            l.advance(1.0 / 60.0, Duration::from_secs(1));
+            frames += 1;
+        }
+        assert!(frames <= 60, "at rest after {frames} frames with the node held still");
+        assert_eq!(l.pos[0], at);
+    }
+
+    #[test]
+    fn settles_the_same_at_any_frame_rate() {
+        let g = build(&big_vault(), &Filter::default());
+        let mut l = Layout::new(&g);
+        l.settle();
+        drag(&mut l, 5, [50.0, 50.0], 20, 1.0 / 60.0);
+        let mut rates = Vec::new();
+        for fps in [30.0f32, 60.0, 144.0, 240.0] {
+            let mut m = l.clone();
+            let frames = frames_to_rest(&mut m, 1.0 / fps);
+            rates.push((fps, frames as f32 / fps, m.steps, m.pos));
+        }
+        let (_, _, steps, pos) = &rates[0];
+        for (fps, secs, s, p) in &rates {
+            assert!(*secs <= 1.0, "{secs} seconds to rest at {fps} frames a second");
+            assert_eq!(s, steps, "steps at {fps} frames a second");
+            assert_eq!(p, pos, "where it came to rest at {fps} frames a second");
+        }
+        // A frame after a long pause doesn't make it jump.
+        let mut m = l.clone();
+        assert!(m.advance(5.0, Duration::from_secs(1)) <= (RATE * MAX_DT) as usize);
     }
 
     /// The Graph view spends at most this much of a frame on the layout.

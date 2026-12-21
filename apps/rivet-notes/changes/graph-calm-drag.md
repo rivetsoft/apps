@@ -1,0 +1,1 @@
+- Dragging a dot in the Graph view is calm now: the dot follows the pointer, stays where you drop it, and only its neighbors ease after it before everything comes to rest in about half a second. The rest of the graph no longer shuffles around or keeps moving for seconds, the view no longer zooms out from under the pointer while you drag, and a graph at rest stops redrawing.
