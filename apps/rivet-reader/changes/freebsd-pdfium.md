@@ -1,1 +1,1 @@
-- On FreeBSD, Rivet Reader opens PDFs with the system's own PDFium (the `pdfium` package), instead of saying it can't load it.
+- On FreeBSD, Rivet Reader opens PDFs with the system's own PDFium (the `pdfium` package), instead of saying PDFium isn't installed.
