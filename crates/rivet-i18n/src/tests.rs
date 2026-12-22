@@ -77,15 +77,18 @@ fn dates_and_sizes_read_in_each_language() {
         format(&I18N.build(l), id, Some(&a)).unwrap()
     };
     let s = |v: &str| FluentValue::from(v.to_string());
-    assert_eq!(with("en", "date", &[("day", s("5")), ("month", s("Mar")), ("year", s("2026"))]), "Mar 5, 2026");
+    assert_eq!(with("en", "date", &[("day", s("5")), ("month", s("Mar")), ("year", s("2026")), ("us", arg(1))]), "Mar 5, 2026");
+    assert_eq!(with("en", "date", &[("day", s("5")), ("month", s("Mar")), ("year", s("2026")), ("us", arg(0))]), "5 Mar 2026");
+    assert_eq!(with("de", "date", &[("day", s("5")), ("month", s("März")), ("year", s("2026")), ("us", arg(1))]), "5. März 2026");
     assert_eq!(with("de", "date", &[("day", s("5")), ("month", s("März")), ("year", s("2026"))]), "5. März 2026");
     assert_eq!(with("de", "month-long", &[("month", arg(3))]), "März");
     assert_eq!(with("fr", "month-short", &[("month", arg(12))]), "déc.");
     assert_eq!(with("en", "size-bytes", &[("count", arg(1))]), "1 byte");
     assert_eq!(with("fr", "size-mb", &[("n", s("1,5"))]), "1,5 Mo");
-    let clock = [("hour", s("14")), ("hour12", s("2")), ("minute", s("05")), ("pm", arg(1))];
-    assert_eq!(with("en", "time", &clock), "2:05 PM");
-    assert_eq!(with("de", "time", &clock), "14:05");
+    let clock = |us: u32| [("hour", s("14")), ("hour12", s("2")), ("minute", s("05")), ("pm", arg(1)), ("us", arg(us))];
+    assert_eq!(with("en", "time", &clock(1)), "2:05 PM");
+    assert_eq!(with("en", "time", &clock(0)), "14:05");
+    assert_eq!(with("de", "time", &clock(1)), "14:05");
 }
 
 #[test]
