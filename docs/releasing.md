@@ -33,7 +33,8 @@ changelog, licenses and an `install.sh`. **Rivet Manager installs from it**, so 
 
 - releases in `rivetsoft/apps`, read from GitHub's releases list, where drafts don't show;
 - the tag is the app's prefix and a version (`rivet-notes-v` + `0.4.1`);
-- an asset named `<dist>-<version>-<arch>-linux.tar.gz` and the same name with `.sha256`;
+- an asset named `<dist>-<version>-<arch>-linux.tar.gz` and the same name with `.sha256`
+  (`-x86_64-freebsd.tar.gz` on FreeBSD: [FreeBSD (alpha)](#freebsd-alpha));
 - an `install.sh` inside that puts the program in `~/.local/bin`;
 - the program answers `--version` with the release's version.
 
@@ -72,8 +73,10 @@ to the draft and puts how to install it in the notes (`freebsd-attach.sh`). A re
 the job adds it to the release, published or not. Until then, Rivet Manager on FreeBSD keeps
 offering the last version that had one.
 
-An app with `NO_FREEBSD=1` in `utilities/lib/apps.sh` has none: Rivet Shell (its lock screen
-can't check a password on FreeBSD), Softcore and Rivet Recap (they don't build there) and Rivet
+An app with `freebsd = false` in its Cargo.toml's release table (`NO_FREEBSD=1` in
+`utilities/lib/apps.sh`, which a test holds to it) has none, and so does one whose `runs-on`
+leaves out FreeBSD: Rivet Shell (its lock screen doesn't check passwords on FreeBSD yet),
+Softcore and Rivet Recap (they don't build there) and Rivet
 Greeter (its setup doesn't find FreeBSD's greetd). Edge builds are Linux only, and so is a
 release made on your own computer (`release --publish`).
 
@@ -154,7 +157,8 @@ the per-person install and the AppImage check. Editing greetd's settings stays w
    Manager will do: checks the sums, unpacks the portable build, runs its `install.sh` into a
    throwaway home and asks the program its version, and runs the AppImage. Then it makes a
    **draft** release with the files and the notes. `gh run list --workflow release.yml` follows it.
-6. **Look at the draft** on the releases page: the notes, the four files. Nothing outside sees it
+6. **Look at the draft** on the releases page: the notes, the four files, and the FreeBSD
+   archive and its sum once the workflow's `freebsd` job adds them. Nothing outside sees it
    yet.
 7. **Go live.** `rivet release live notes` (or `all`) publishes each draft for the version
    on `main`. Wait for the [FreeBSD download](#freebsd-alpha) first: a draft with it has six files. Rivet Files becomes the latest release, and the others are pre-releases or full

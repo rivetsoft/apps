@@ -43,8 +43,9 @@ app_select() {
     # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
     OLD_NAME=
     # NO_FREEBSD=1: its release gets no FreeBSD download (utilities/lib/freebsd-release.sh makes
-    # one for every other app). Shell's lock screen can't check a password there, Softcore and
-    # Recap don't build there, and Greeter's setup doesn't find FreeBSD's greetd.
+    # one for every other app; `freebsd = false` in its Cargo.toml's release table, or no FreeBSD
+    # in its runs-on). Shell's lock screen doesn't check passwords there yet, Softcore and Recap
+    # don't build there, and Greeter's setup doesn't find FreeBSD's greetd.
     NO_FREEBSD=
     case "${1:-files}" in
         files | rivet-files)

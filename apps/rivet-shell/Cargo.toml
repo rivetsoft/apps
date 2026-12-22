@@ -74,4 +74,6 @@ promo = "Grab yourself a wallpaper"
 channel = "alpha"
 tag = "rivet-shell-v"
 dist = "rivet-shell"
+# No FreeBSD download: its lock screen doesn't check passwords there yet.
+freebsd = false
 glibc = "2.33"

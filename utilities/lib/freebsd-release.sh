@@ -47,4 +47,12 @@ if ldd "$try/bin/$BIN" | tee /dev/stderr | grep -q 'not found'; then
     echo "$BIN links a library this system doesn't have." >&2
     exit 1
 fi
+# Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
+case "$APP_ID" in
+    calendar | mail)
+        if [ -n "${RIVET_GOOGLE_CLIENT_ID:-}" ] && ! grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$try/bin/$BIN"; then
+            echo "The build has no Google client ID." >&2
+            exit 1
+        fi ;;
+esac
 echo "Built dist/$NAME.tar.gz."
