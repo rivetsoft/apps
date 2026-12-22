@@ -16,7 +16,9 @@
 //! the engine doesn't start (on a server, where other people's data is on the disk), or starts as
 //! before (on a person's own computer).
 
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+#[cfg(target_os = "linux")]
+use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 /// What an engine's process may reach on disk. See the module notes.
@@ -85,10 +87,13 @@ mod sys {
     }
 }
 
-/// A ruleset made in this process, to be put on the child between fork and exec.
+/// A ruleset made in this process, to be put on the child between fork and exec. Only Linux
+/// makes one.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) struct Ruleset(OwnedFd);
 
 impl Ruleset {
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) fn fd(&self) -> i32 {
         self.0.as_raw_fd()
     }
@@ -168,6 +173,7 @@ impl Confine {
 
 /// Every path to give full access to so that all but the hidden ones stays reachable: the other
 /// entries of each folder on the way down to a hidden one. Symbolic links are left out.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn carve(hidden: &[PathBuf]) -> Vec<PathBuf> {
     let mut on_the_way: Vec<&Path> = hidden.iter().flat_map(|h| h.ancestors().skip(1)).collect();
     on_the_way.sort();

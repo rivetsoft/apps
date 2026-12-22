@@ -594,6 +594,7 @@ mod tempfile_guard {
 }
 
 /// Whether a process is still running: there, and not a zombie waiting to be reaped.
+#[cfg(target_os = "linux")]
 fn running(pid: &str) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| s.rsplit(')').next().and_then(|r| r.split_whitespace().next()) != Some("Z"))
 }
