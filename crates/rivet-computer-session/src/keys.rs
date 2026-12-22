@@ -105,8 +105,63 @@ pub fn typed(text: &str) -> Result<Vec<Press>, String> {
     text.chars().map(|c| character(c).map(|key| Press { mods: Vec::new(), key })).collect()
 }
 
+/// Where a US keyboard has the keysym without Shift, as an evdev key number: digits, the
+/// unshifted letters and symbols, and the keys that edit, move and modify. Apps match Ctrl and a
+/// digit, and symbols such as Ctrl+comma, by the key's place, so those keys are put there.
+fn place(sym: u32) -> Option<u32> {
+    const ROWS: [(&str, u32); 4] = [("1234567890-=", 2), ("qwertyuiop[]", 16), ("asdfghjkl;'`", 30), ("zxcvbnm,./", 44)];
+    if let Some(c) = char::from_u32(sym).filter(|c| c.is_ascii_graphic()) {
+        if c == '\\' {
+            return Some(43);
+        }
+        return ROWS.iter().find_map(|(row, first)| row.find(c).map(|i| first + i as u32));
+    }
+    Some(match sym {
+        0x20 => 57,
+        0xff1b => 1,
+        0xff08 => 14,
+        TAB => 15,
+        RETURN => 28,
+        CONTROL => 29,
+        SHIFT => 42,
+        ALT => 56,
+        SUPER => 125,
+        0xffbe..=0xffc7 => 59 + (sym - 0xffbe),
+        0xffc8 => 87,
+        0xffc9 => 88,
+        0xff50 => 102,
+        0xff52 => 103,
+        0xff55 => 104,
+        0xff51 => 105,
+        0xff53 => 106,
+        0xff57 => 107,
+        0xff54 => 108,
+        0xff56 => 109,
+        0xff63 => 110,
+        0xffff => 111,
+        _ => return None,
+    })
+}
+
+/// The key numbers left for keysyms with no place: past the keyboard's main block and keypad,
+/// clear of every place, and below 248 (key numbers stop at 255, 8 above the keymap's own).
+fn spare() -> impl Iterator<Item = u32> {
+    (122..248).filter(|n| *n != 125)
+}
+
+/// How many keysyms without a place a keymap can hold.
+pub fn spare_keys() -> usize {
+    spare().count()
+}
+
+/// Whether a keymap can hold all of `syms`.
+pub fn fits(syms: &[u32]) -> bool {
+    syms.iter().filter(|s| place(**s).is_none()).count() <= spare_keys()
+}
+
 /// A keymap with one key for each keysym the presses need, and each keysym's key number as the
-/// virtual keyboard sends it (the evdev number, 8 below the keymap's).
+/// virtual keyboard sends it (the evdev number, 8 below the keymap's). A keysym with a place on a
+/// US keyboard (`place`) has that key, and the rest have spare ones.
 pub fn keymap(presses: &[Press]) -> (String, Vec<(u32, u32)>) {
     let mut syms: Vec<u32> = Vec::new();
     for p in presses {
@@ -119,8 +174,9 @@ pub fn keymap(presses: &[Press]) -> (String, Vec<(u32, u32)>) {
     let mut codes = String::new();
     let mut symbols = String::new();
     let mut map = Vec::new();
-    for (i, s) in syms.iter().enumerate() {
-        let n = i as u32 + 1;
+    let mut spare = spare();
+    for s in &syms {
+        let Some(n) = place(*s).or_else(|| spare.next()) else { break };
         codes.push_str(&format!("    <K{n}> = {};\n", n + 8));
         symbols.push_str(&format!("    key <K{n}> {{ [ {} ] }};\n", xkb::keysym_get_name(xkb::Keysym::new(*s))));
         let group = match *s {
@@ -135,7 +191,8 @@ pub fn keymap(presses: &[Press]) -> (String, Vec<(u32, u32)>) {
         }
         map.push((*s, n));
     }
-    let text = format!("xkb_keymap {{\nxkb_keycodes \"rivet\" {{\n    minimum = 8;\n    maximum = {};\n{codes}}};\nxkb_types \"rivet\" {{ include \"complete\" }};\nxkb_compatibility \"rivet\" {{ include \"complete\" }};\nxkb_symbols \"rivet\" {{\n{symbols}}};\n}};\n", syms.len().max(1) + 8);
+    let most = map.iter().map(|(_, n)| *n).max().unwrap_or(1);
+    let text = format!("xkb_keymap {{\nxkb_keycodes \"rivet\" {{\n    minimum = 8;\n    maximum = {};\n{codes}}};\nxkb_types \"rivet\" {{ include \"complete\" }};\nxkb_compatibility \"rivet\" {{ include \"complete\" }};\nxkb_symbols \"rivet\" {{\n{symbols}}};\n}};\n", most + 8);
     (text, map)
 }
 
@@ -166,11 +223,34 @@ mod tests {
     fn the_keymap_has_one_key_for_each_keysym() {
         let presses = [typed("aba🙂").unwrap(), combos("ctrl+a").unwrap()].concat();
         let (text, map) = keymap(&presses);
-        assert_eq!(map, [(0x61, 1), (0x62, 2), (0x101f642, 3), (CONTROL, 4)]);
-        assert!(text.contains("<K1> = 9;") && text.contains("maximum = 12;"), "{text}");
-        assert!(text.contains("key <K1> { [ a ] };") && text.contains("key <K3> { [ U1F642 ] };") && text.contains("key <K4> { [ Control_L ] };"), "{text}");
-        assert!(text.contains("modifier_map Control { <K4> };"), "{text}");
+        assert_eq!(map, [(0x61, 30), (0x62, 48), (0x101f642, 122), (CONTROL, 29)]);
+        assert!(text.contains("<K30> = 38;") && text.contains("maximum = 130;"), "{text}");
+        assert!(text.contains("key <K30> { [ a ] };") && text.contains("key <K122> { [ U1F642 ] };") && text.contains("key <K29> { [ Control_L ] };"), "{text}");
+        assert!(text.contains("modifier_map Control { <K29> };"), "{text}");
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         assert!(xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).is_some(), "the compositor can read it");
+    }
+
+    #[test]
+    fn digits_and_symbols_are_where_a_keyboard_has_them() {
+        // Apps match Ctrl and a digit by the key's place: Ctrl+2 has to come from the 2 key.
+        let (_, map) = keymap(&combos("ctrl+2 ctrl+comma ctrl+0 ctrl+minus ctrl+slash shift+Tab alt+F4 F12 Escape Left").unwrap());
+        let at = |sym: u32| map.iter().find(|(s, _)| *s == sym).map(|(_, n)| *n);
+        assert_eq!([at(0x32), at(0x2c), at(0x30), at(0x2d), at(0x2f), at(TAB), at(0xffc1), at(0xffc9), at(0xff1b), at(0xff51)], [Some(3), Some(51), Some(11), Some(12), Some(53), Some(15), Some(62), Some(88), Some(1), Some(105)]);
+        // Characters with no place of their own (shifted, or not on a US keyboard) take spare keys, never a place.
+        let (_, map) = keymap(&typed("!A€").unwrap());
+        assert!(map.iter().all(|(_, n)| (122..248).contains(n) && *n != 125), "{map:?}");
+    }
+
+    #[test]
+    fn every_place_is_one_key() {
+        let syms: Vec<u32> = (0x20..=0x7e).chain([0xff0d, 0xff09, 0xff08, 0xff1b, 0xffff, 0xff63, 0xff50, 0xff57, 0xff55, 0xff56, 0xff51, 0xff52, 0xff53, 0xff54, 0xffe1, 0xffe3, 0xffe9, 0xffeb]).chain(0xffbe..=0xffc9).collect();
+        let mut places: Vec<u32> = syms.iter().filter_map(|s| place(*s)).collect();
+        let count = places.len();
+        places.sort_unstable();
+        places.dedup();
+        assert_eq!(places.len(), count, "two keysyms on one key");
+        assert!(places.iter().all(|n| !spare().any(|s| s == *n)), "a place among the spare keys");
+        assert!(fits(&syms));
     }
 }
