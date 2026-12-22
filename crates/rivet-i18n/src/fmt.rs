@@ -37,7 +37,7 @@ fn integer_in(l: &str, n: i64) -> String {
         return out;
     }
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(sep);
         }
         out.push(c);
@@ -85,27 +85,28 @@ pub fn size(n: u64) -> String {
     }
 }
 
-/// The time of day: "14:05".
+/// The time of day: "2:05 PM" in English, "14:05" in the others.
 pub fn time(t: &DateTime<Local>) -> String {
-    crate::t!("time", hour = format!("{:02}", t.hour()), minute = format!("{:02}", t.minute()))
+    let (pm, hour12) = t.hour12();
+    crate::t!("time", hour = format!("{:02}", t.hour()), hour12 = hour12.to_string(), minute = format!("{:02}", t.minute()), pm = u32::from(pm))
 }
 
-/// A day this week and its time: "Mon 14:05".
+/// A day this week and its time: "Mon 2:05 PM".
 pub fn weekday_time(t: &DateTime<Local>) -> String {
     crate::t!("weekday-time", weekday = weekday_short(t), time = time(t))
 }
 
-/// A date: "5 Mar 2026"; "5. März 2026" in German.
+/// A date: "Mar 5, 2026"; "5. März 2026" in German.
 pub fn date(t: &DateTime<Local>) -> String {
     crate::t!("date", day = t.day().to_string(), month = month_short(t), year = t.year().to_string())
 }
 
-/// A date in full: "Thursday, 5 March 2026".
+/// A date in full: "Thursday, March 5, 2026".
 pub fn date_long(t: &DateTime<Local>) -> String {
     crate::t!("date-long", weekday = weekday_long(t), day = t.day().to_string(), month = month_long(t), year = t.year().to_string())
 }
 
-/// A date in full and its time: "Thursday, 5 March 2026, 14:05".
+/// A date in full and its time: "Thursday, March 5, 2026, 2:05 PM".
 pub fn date_time_long(t: &DateTime<Local>) -> String {
     crate::t!("date-time", date = date_long(t), time = time(t))
 }

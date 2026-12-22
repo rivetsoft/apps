@@ -32,6 +32,7 @@ pub use lang::{LANGS, lang, pick};
 /// A catalog's messages in every language Rivet has, embedded from \`locales/LANG/NAME.ftl\`
 /// beside the crate's Cargo.toml. A crate holds one, as \`I18N\` at its root.
 #[macro_export]
+#[allow(clippy::crate_in_macro_def)]
 macro_rules! catalog {
     ($name:literal) => {
         /// This crate's words in every language Rivet has (rivet_i18n, docs/i18n.md).
@@ -52,6 +53,7 @@ macro_rules! catalog {
 /// it's a \`&'static str\`; with arguments (\`t!("id", count = n, name = s)\`) a \`String\`. A number
 /// passed picks the plural and is written the language's way.
 #[macro_export]
+#[allow(clippy::crate_in_macro_def)]
 macro_rules! t {
     ($id:literal) => {
         crate::I18N.text($id)

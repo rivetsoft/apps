@@ -394,6 +394,16 @@ impl Project {
         if m.tools && !self.deps.iter().any(|d| d == "rivet-tools") {
             say("tools = true needs rivet-tools, which serves PROGRAM mcp (docs/app-tools.md)".into());
         }
+        if m.i18n {
+            if !self.deps.iter().any(|d| d == "rivet-i18n") {
+                say("i18n = true needs rivet-i18n, which holds its words (docs/i18n.md)".into());
+            }
+            for l in ["en", "es", "de", "fr", "pt-BR"] {
+                if !self.dir.join(format!("locales/{l}/{}.ftl", m.program)).is_file() {
+                    say(format!("i18n = true but there's no locales/{l}/{}.ftl", m.program));
+                }
+            }
+        }
         if m.platforms.is_empty() {
             say("platforms is empty".into());
         }

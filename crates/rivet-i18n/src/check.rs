@@ -22,9 +22,13 @@ pub(crate) fn problems(name: &str, sources: &[(&str, &str)]) -> Vec<String> {
         let mut msgs = Messages::new();
         for e in &res.body {
             if let Entry::Message(m) = e {
-                let mut vars = BTreeSet::new();
+                // Variables the note names count as passed, for one a translation uses and
+                // English doesn't (a 24-hour clock's hour beside English's 12-hour one).
+                let mut vars: BTreeSet<String> = m.comment.iter().flat_map(|c| c.content.iter()).flat_map(|l| l.split('$').skip(1).map(|v| v.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect::<String>())).filter(|v| !v.is_empty()).collect();
+                let mut used = BTreeSet::new();
                 if let Some(p) = &m.value {
-                    pattern_vars(p, &mut vars);
+                    pattern_vars(p, &mut used);
+                    vars.extend(used);
                 } else {
                     out.push(format!("{file}: {} has no value", m.id.name));
                 }
