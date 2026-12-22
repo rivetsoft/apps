@@ -663,8 +663,10 @@ When the desktop asks for less motion (`gtk-enable-animations=false` in its GTK 
 Rivet Shell's panels also read it), nothing slides, grows or zooms: windows only fade in and
 out.
 
-When the wallpaper or the theme changes Softcore's colors, the borders, tab strips and the
-color behind everything fade to the new ones over a moment instead of changing at once.
+When the wallpaper or the theme changes Softcore's colors, the borders, tab strips, title
+bars, Softcore's own panels and the color behind everything fade to the new ones over 0.4
+seconds instead of changing at once. Rivet Shell fades the wallpaper itself
+(`wall_transition`, `wall_transition_ms` in its settings).
 
 A window changing size on its way is never stretched: it is drawn as it is and cut off at
 where it has got to. Growing shows more of it; shrinking wipes across how it looked before
