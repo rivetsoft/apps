@@ -327,6 +327,19 @@ pub fn known() -> Vec<Entry> {
                 icons!("rivet-recap", "rivet-recap"),
             )
         },
+        Entry {
+            held: true,
+            ..entry(
+                "calc",
+                "Rivet Calc",
+                "rivet-calc",
+                "rivet-calc",
+                "rivet-calc-v",
+                "A calculator with scientific and programmer modes and a history",
+                Kind::App,
+                icons!("rivet-calc", "rivet-calc"),
+            )
+        },
         entry(
             "fetch",
             "Rivet Fetch",
