@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use crate::catalog::{self, Entry, Kind};
 use crate::releases::{Asset, Release, Version};
 use crate::{local, session};
+use rivet_i18n::t;
 use std::io::{Read, Seek, Write};
 
 /// Where a job is.
@@ -74,29 +75,23 @@ impl Stage {
     pub fn label(&self) -> String {
         match self {
             Stage::Downloading { got, total } if *total > 0 => {
-                format!("Downloading… {} of {}", size(*got), size(*total))
+                t!("stage-downloading-of", got = size(*got), total = size(*total))
             }
-            Stage::Downloading { .. } => "Downloading…".into(),
-            Stage::Retrying { attempt, of, .. } => {
-                format!("The connection dropped. Trying again ({attempt} of {of})…")
-            }
-            Stage::Checking => "Checking the download…".into(),
-            Stage::Installing => "Installing…".into(),
-            Stage::RollingBack => "That didn't work. Putting the previous version back…".into(),
-            Stage::Listing => "Adding it to the login screen, which needs your password…".into(),
-            Stage::Done(v) => format!("Installed {v}"),
+            Stage::Downloading { .. } => t!("stage-downloading").into(),
+            Stage::Retrying { attempt, of, .. } => t!("stage-retrying", attempt = *attempt, of = *of),
+            Stage::Checking => t!("stage-checking").into(),
+            Stage::Installing => t!("stage-installing").into(),
+            Stage::RollingBack => t!("stage-rolling-back").into(),
+            Stage::Listing => t!("stage-listing").into(),
+            Stage::Done(v) => t!("stage-installed", version = v.to_string()),
             Stage::Unlisted(_, e) | Stage::Failed(e) => e.clone(),
         }
     }
 }
 
-/// "4.2 MB".
+/// "4.2 MB", written the person's language's way.
 pub fn size(b: u64) -> String {
-    match b {
-        0..1_000 => format!("{b} B"),
-        1_000..1_000_000 => format!("{:.0} kB", b as f64 / 1e3),
-        _ => format!("{:.1} MB", b as f64 / 1e6),
-    }
+    rivet_i18n::fmt::size(b)
 }
 
 pub type Progress = Arc<Mutex<Stage>>;
@@ -137,14 +132,14 @@ pub struct Lock(#[allow(dead_code)] std::fs::File);
 pub fn lock(id: &str) -> Result<Lock, String> {
     let dir = crate::paths::cache().join("locks");
     std::fs::create_dir_all(&dir)
-        .map_err(|err| format!("couldn't make {}: {err}", dir.display()))?;
+        .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
     let mut f = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
         .open(dir.join(format!("{id}.lock")))
-        .map_err(|err| format!("couldn't make its lock file: {err}"))?;
+        .map_err(|err| t!("error-lock-file", error = err.to_string()))?;
     // SAFETY: flock on a file descriptor this File owns.
     if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         let mut holder = String::new();
@@ -154,14 +149,11 @@ pub fn lock(id: &str) -> Result<Lock, String> {
             "" => "Rivet Welcome",
             h => h,
         };
-        let who = if holder == crate::host().title {
-            format!("another {holder}")
+        return Err(if holder == crate::host().title {
+            t!("lock-busy-same", program = holder)
         } else {
-            holder.to_string()
-        };
-        return Err(format!(
-            "{who} is installing or removing it right now; try again when that's done"
-        ));
+            t!("lock-busy", program = holder)
+        });
     }
     let _ = f
         .set_len(0)
@@ -210,13 +202,13 @@ fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Opti
     if now.is_some()
         && let Some(p) = crate::pin::all().get(&e.id).filter(|p| *p != want)
     {
-        return Err(format!("it's kept at {p}, so nothing was installed"));
+        return Err(t!("error-kept-at", version = p.to_string()));
     }
     let now = now.and_then(|i| i.version);
     match now {
         n if n.as_ref() == saw => Ok(None),
         Some(n) if n == *want => Ok(Some(n)),
-        Some(n) if n > *want => Err(format!("{n} was installed in the meantime, which is newer, so nothing was installed")),
+        Some(n) if n > *want => Err(t!("error-newer-installed", version = n.to_string())),
         _ => Ok(None),
     }
 }
@@ -224,23 +216,11 @@ fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Opti
 fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage)) -> Result<Version, String> {
     if let Some(v) = &e.needs_client {
         let h = crate::host();
-        return Err(format!("{} needs {} {v} or newer to install it: update {} first, then try again", e.title, h.title, h.title));
+        return Err(t!("error-needs-client", app = e.title.as_str(), program = h.title, version = v.to_string()));
     }
-    let want = catalog::release_version(e, r).ok_or("that release isn't one of this app's")?;
-    let (asset, sum) = catalog::archive(e, r).ok_or_else(|| {
-        format!(
-            "{} has no download for this computer ({} {}), so nothing was installed",
-            r.name,
-            catalog::os(),
-            catalog::arch()
-        )
-    })?;
-    let sum = sum.ok_or_else(|| {
-        format!(
-            "{} has no checksum to check the download against, so nothing was installed",
-            r.name
-        )
-    })?;
+    let want = catalog::release_version(e, r).ok_or(t!("error-not-this-apps-release"))?;
+    let (asset, sum) = catalog::archive(e, r).ok_or_else(|| t!("error-no-download", release = r.name.as_str(), os = catalog::os(), arch = catalog::arch()))?;
+    let sum = sum.ok_or_else(|| t!("error-no-checksum", release = r.name.as_str()))?;
     let _lock = lock(&e.id)?;
     if let Some(saw) = saw
         && let Some(v) = still_wanted(e, &want, saw)?
@@ -250,7 +230,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
     local::name_taken(e)?;
     let dir = work_dir(e);
     std::fs::create_dir_all(&dir)
-        .map_err(|err| format!("couldn't make {}: {err}", dir.display()))?;
+        .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
     // Whatever is there from another release goes; a half download of this one stays, to carry on.
     if let Ok(list) = std::fs::read_dir(&dir) {
         for f in list.flatten() {
@@ -292,13 +272,13 @@ fn install_from(
             .arg(file)
             .arg("-C")
             .arg(&unpacked),
-        "unpack the download",
+        Doing::Unpack,
     )?;
     if e.kind == Kind::Compositor {
         return install_compositor(e, &unpacked, want, set);
     }
     let installer =
-        find_installer(&unpacked).ok_or("the download has no installer (install.sh) in it")?;
+        find_installer(&unpacked).ok_or(t!("error-no-installer"))?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
     let backup = Backup::take(e)?;
     let bin = local::bin_home().join(&e.bin);
@@ -310,10 +290,8 @@ fn install_from(
                 let _ = local::remove_old_program(e);
                 Ok(v)
             }
-            Some(v) => Err(format!(
-                "it installed, but the program says it's {v} rather than {want}"
-            )),
-            None => Err(format!("it installed, but {} doesn't start", bin.display())),
+            Some(v) => Err(t!("error-wrong-version", got = v.to_string(), want = want.to_string())),
+            None => Err(t!("error-doesnt-start", path = bin.display().to_string())),
         }
     });
     match outcome {
@@ -336,13 +314,7 @@ pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
         return Ok(());
     }
     set(Stage::Listing);
-    session::add(session::Ask::here()).map_err(|r| {
-        format!(
-            "{} is installed, but it won't show at login yet: {}",
-            e.title,
-            r.reason()
-        )
-    })
+    session::add(session::Ask::here()).map_err(|r| t!("error-unlisted", app = e.title.as_str(), reason = r.reason()))
 }
 
 /// A compositor's download has its program and no installer to run (Softcore's own asks for
@@ -365,35 +337,23 @@ fn install_compositor(
                 .map(|d| d.path().join(&e.bin)),
         )
         .find(|p| p.is_file())
-        .ok_or_else(|| format!("the download has no {} program in it", e.bin))?;
+        .ok_or_else(|| t!("error-no-program-in-download", program = e.bin.as_str()))?;
     let missing = missing_libraries(&program);
     if !missing.is_empty() {
-        return Err(format!(
-            "{} needs {}, which {} installed here, so nothing was installed. Install {} with your system's packages, then try again",
-            e.title,
-            and_list(&missing),
-            if missing.len() == 1 {
-                "isn't"
-            } else {
-                "aren't"
-            },
-            if missing.len() == 1 { "it" } else { "them" },
-        ));
+        return Err(t!("error-missing-libraries", app = e.title.as_str(), libraries = and_list(&missing), count = missing.len()));
     }
     let backup = Backup::take(e)?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = put_program(&program, &bin)
         .and_then(|()| match local::version_of(&bin) {
             Some(v) if v == *want => Ok(v),
-            Some(v) => Err(format!(
-                "it installed, but the program says it's {v} rather than {want}"
-            )),
-            None => Err(format!("it installed, but {} doesn't start", bin.display())),
+            Some(v) => Err(t!("error-wrong-version", got = v.to_string(), want = want.to_string())),
+            None => Err(t!("error-doesnt-start", path = bin.display().to_string())),
         })
         .and_then(|v| {
             quiet(
                 Command::new(&bin).arg("install"),
-                "put the session's files in place",
+                Doing::SessionFiles,
             )
             .map(|()| v)
         });
@@ -421,7 +381,7 @@ fn put_program(from: &Path, to: &Path) -> Result<(), String> {
         .and_then(|()| std::fs::rename(&beside, to))
         .map_err(|err| {
             let _ = std::fs::remove_file(&beside);
-            format!("couldn't put the program in {}: {err}", to.display())
+            t!("error-put-program", path = to.display().to_string(), error = err.to_string())
         })
 }
 
@@ -460,14 +420,7 @@ fn library_name(soname: &str) -> String {
     soname.split(".so").next().unwrap_or(soname).to_string()
 }
 
-/// "a, b and c".
-fn and_list(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
+use crate::and_list;
 
 /// Free bytes for this user on the disk that holds `p`.
 fn free_bytes(p: &Path) -> Option<u64> {
@@ -487,13 +440,7 @@ fn device(p: &Path) -> Option<u64> {
 /// Space and permission, checked before anything is downloaded: the download and what's in it
 /// in the cache (about four times the archive), and the program where it goes (three times).
 fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
-    let not_yours = || {
-        format!(
-            "{} isn't yours to change, so nothing was installed. {} installs apps for you alone, in a folder you own",
-            bin_dir.display(),
-            crate::host().title
-        )
-    };
+    let not_yours = || t!("error-not-yours", path = bin_dir.display().to_string(), program = crate::host().title);
     std::fs::create_dir_all(bin_dir).map_err(|_| not_yours())?;
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(bin_dir.as_os_str().as_bytes()).map_err(|_| not_yours())?;
@@ -503,14 +450,7 @@ fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
     }
     const SLACK: u64 = 8_000_000;
     let (need_cache, need_bin) = (archive * 4 + SLACK, archive * 3 + SLACK);
-    let short = |dir: &Path, need: u64, free: u64| {
-        format!(
-            "there isn't enough free space in {}, so nothing was installed: it needs about {} and {} is free",
-            dir.display(),
-            size(need),
-            size(free)
-        )
-    };
+    let short = |dir: &Path, need: u64, free: u64| t!("error-no-space", path = dir.display().to_string(), need = size(need), free = size(free));
     if device(cache).is_some() && device(cache) == device(bin_dir) {
         if let Some(free) = free_bytes(cache)
             && free < need_cache + need_bin
@@ -546,13 +486,11 @@ fn fetch(asset: &Asset, to: &Path, set: &dyn Fn(Stage)) -> Result<(), String> {
         match fetch_once(&asset.url, &part, total, set) {
             Ok(()) => {
                 return std::fs::rename(&part, to)
-                    .map_err(|err| format!("couldn't keep the download: {err}"));
+                    .map_err(|err| t!("error-keep-download", error = err.to_string()));
             }
             Err(Fail::Stop(e)) => return Err(e),
             Err(Fail::Again(e)) if attempt == TRIES => {
-                return Err(format!(
-                    "the download kept stopping ({e}); try again later, and it carries on from where it stopped"
-                ));
+                return Err(t!("error-download-kept-stopping", reason = e));
             }
             Err(Fail::Again(_)) => {
                 let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
@@ -634,34 +572,19 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
             // Written nothing more: the disk is full.
             (Some(23), _) => {
                 let _ = std::fs::remove_file(part);
-                Fail::Stop(format!(
-                    "the disk filled up while downloading, so nothing was installed: free some space in {} and try again",
-                    part.parent()
-                        .map(|d| d.display().to_string())
-                        .unwrap_or_default()
-                ))
+                Fail::Stop(t!("error-disk-filled", path = part.parent().map(|d| d.display().to_string()).unwrap_or_default()))
             }
             // The server can't carry on from the middle, or the half download doesn't fit:
             // start again from nothing.
             (Some(33), _) | (_, 416) => {
                 let _ = std::fs::remove_file(part);
-                Fail::Again("starting again from the beginning".into())
+                Fail::Again(t!("retry-from-start").into())
             }
-            (_, 404 | 410) => Fail::Stop(
-                "the download is missing from the release, so nothing was installed".into(),
-            ),
-            (_, 408 | 429 | 500..=599) => Fail::Again(format!("the server answered {code}")),
-            (_, 400..=499) => Fail::Stop(format!(
-                "the server refused the download ({code}), so nothing was installed"
-            )),
-            (Some(6 | 7 | 18 | 28 | 35 | 52 | 55 | 56 | 92), _) => Fail::Again(
-                crate::releases::curl_failure(status.code(), &err, "the download server"),
-            ),
-            (c, _) => Fail::Stop(crate::releases::curl_failure(
-                c,
-                &err,
-                "the download server",
-            )),
+            (_, 404 | 410) => Fail::Stop(t!("error-download-missing").into()),
+            (_, 408 | 429 | 500..=599) => Fail::Again(t!("retry-server-answered", code = code.to_string())),
+            (_, 400..=499) => Fail::Stop(t!("error-server-refused", code = code.to_string())),
+            (Some(6 | 7 | 18 | 28 | 35 | 52 | 55 | 56 | 92), _) => Fail::Again(crate::releases::curl_failure(status.code(), &err, crate::releases::DOWNLOAD_SERVER)),
+            (c, _) => Fail::Stop(crate::releases::curl_failure(c, &err, crate::releases::DOWNLOAD_SERVER)),
         });
     }
     let got = len();
@@ -669,11 +592,7 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
         if got > total {
             let _ = std::fs::remove_file(part);
         }
-        return Err(Fail::Again(format!(
-            "it came to {} rather than {}",
-            size(got),
-            size(total)
-        )));
+        return Err(Fail::Again(t!("retry-wrong-size", got = size(got), total = size(total))));
     }
     Ok(())
 }
@@ -685,22 +604,19 @@ fn verify(file: &Path, sum_file: &Path) -> Result<(), String> {
         .ok()
         .and_then(|t| t.split_whitespace().next().map(str::to_lowercase))
         .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or("the checksum published with it isn't one, so nothing was installed")?;
+        .ok_or(t!("error-bad-checksum-file"))?;
     let out = Command::new("sha256sum")
         .arg(file)
         .stdin(Stdio::null())
         .output()
-        .map_err(|err| format!("couldn't run sha256sum: {err}"))?;
+        .map_err(|err| t!("error-run-sha256sum", error = err.to_string()))?;
     let got = String::from_utf8_lossy(&out.stdout)
         .split_whitespace()
         .next()
         .unwrap_or("")
         .to_lowercase();
     if got.is_empty() || got != want {
-        return Err(
-            "the download doesn't match its checksum, so nothing was installed. It may have been damaged on the way: try again"
-                .into(),
-        );
+        return Err(t!("error-checksum-mismatch").into());
     }
     Ok(())
 }
@@ -721,10 +637,10 @@ fn find_installer(dir: &Path) -> Option<PathBuf> {
 /// Run the archive's installer, into the same folder Rivet Manager looks in, given a few
 /// minutes. Its output goes to `log`; when it fails, the last line says why.
 fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), String> {
-    let out = std::fs::File::create(log).map_err(|err| format!("couldn't install it: {err}"))?;
+    let out = std::fs::File::create(log).map_err(|err| t!("error-install", error = err.to_string()))?;
     let err = out
         .try_clone()
-        .map_err(|err| format!("couldn't install it: {err}"))?;
+        .map_err(|err| t!("error-install", error = err.to_string()))?;
     let mut child = Command::new("sh")
         .arg(installer)
         .current_dir(folder)
@@ -733,7 +649,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .stdout(out)
         .stderr(err)
         .spawn()
-        .map_err(|err| format!("couldn't start its installer: {err}"))?;
+        .map_err(|err| t!("error-start-installer", error = err.to_string()))?;
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -744,7 +660,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("its installer didn't finish in 5 minutes".into());
+                return Err(t!("error-installer-timeout").into());
             }
         }
     };
@@ -760,11 +676,11 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .trim()
         .to_string();
     Err(if line.contains("No space left") {
-        "the disk is full, so it couldn't be installed".into()
+        t!("error-disk-full").into()
     } else if line.is_empty() {
-        "its installer stopped with an error".into()
+        t!("error-installer-failed").into()
     } else {
-        format!("its installer stopped with an error ({line})")
+        t!("error-installer-failed-said", line = line)
     })
 }
 
@@ -813,8 +729,8 @@ impl Backup {
         let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
         let existed = program.is_some();
         let files = if existed { local::installed_files(e) } else { Vec::new() };
-        let keep = |err: std::io::Error, f: &Path| format!("couldn't keep a copy of {} to go back to, so nothing was changed: {err}", f.display());
-        std::fs::create_dir_all(&into).map_err(|err| format!("couldn't keep a copy: {err}"))?;
+        let keep = |err: std::io::Error, f: &Path| t!("error-backup-file", path = f.display().to_string(), error = err.to_string());
+        std::fs::create_dir_all(&into).map_err(|err| t!("error-backup", error = err.to_string()))?;
         let mut saved = Vec::new();
         for (i, f) in files.into_iter().enumerate() {
             let s = if f.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
@@ -827,7 +743,7 @@ impl Backup {
             saved.push((f, s));
         }
         let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, into };
-        b.write().map_err(|err| format!("couldn't keep a copy: {err}"))?;
+        b.write().map_err(|err| t!("error-backup", error = err.to_string()))?;
         Ok(b)
     }
 
@@ -916,14 +832,14 @@ impl Backup {
         let ok = failed.is_none();
         let said = if !self.existed {
             match failed {
-                None => format!("{err}. Nothing was left installed"),
-                Some(c) => format!("{err}. Some of it is still there ({c})"),
+                None => t!("restore-nothing-left", error = err),
+                Some(c) => t!("restore-some-left", error = err, detail = c),
             }
         } else {
             let had = self.had.as_ref().map(|v| format!("{} {v}", e.title)).unwrap_or_else(|| e.title.clone());
             match failed {
-                None => format!("{err}. {had} is back as it was"),
-                Some(x) => format!("{err}. Putting {had} back didn't work either ({x}): install it again"),
+                None => t!("restore-back", error = err, app = had),
+                Some(x) => t!("restore-failed", error = err, app = had, detail = x),
             }
         };
         if ok {
@@ -933,12 +849,33 @@ impl Backup {
     }
 }
 
+/// What a command run with [quiet] does, which its errors name.
+#[derive(Clone, Copy)]
+enum Doing {
+    Unpack,
+    SessionFiles,
+}
+
+impl Doing {
+    /// It failed: `line` is why, when something says, and `full` when the disk is.
+    fn failed(self, line: Option<String>, full: bool) -> String {
+        match (self, line, full) {
+            (Doing::Unpack, _, true) => t!("error-unpack-full").into(),
+            (Doing::Unpack, Some(l), _) => t!("error-unpack-said", line = l),
+            (Doing::Unpack, None, _) => t!("error-unpack").into(),
+            (Doing::SessionFiles, _, true) => t!("error-session-files-full").into(),
+            (Doing::SessionFiles, Some(l), _) => t!("error-session-files-said", line = l),
+            (Doing::SessionFiles, None, _) => t!("error-session-files").into(),
+        }
+    }
+}
+
 /// Run a command; on failure, its last line of output says why.
-fn quiet(cmd: &mut Command, what: &str) -> Result<(), String> {
+fn quiet(cmd: &mut Command, what: Doing) -> Result<(), String> {
     let out = cmd
         .stdin(Stdio::null())
         .output()
-        .map_err(|err| format!("couldn't {what}: {err}"))?;
+        .map_err(|err| what.failed(Some(err.to_string()), false))?;
     if out.status.success() {
         return Ok(());
     }
@@ -951,13 +888,7 @@ fn quiet(cmd: &mut Command, what: &str) -> Result<(), String> {
         .unwrap_or("")
         .trim()
         .to_string();
-    Err(if line.contains("No space left") {
-        format!("couldn't {what}: the disk is full")
-    } else if line.is_empty() {
-        format!("couldn't {what}")
-    } else {
-        format!("couldn't {what}: {line}")
-    })
+    Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), line.contains("No space left")))
 }
 
 #[cfg(test)]

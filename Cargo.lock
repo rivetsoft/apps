@@ -4333,6 +4333,7 @@ dependencies = [
  "base64",
  "libc",
  "ring",
+ "rivet-i18n",
  "rivet-tools",
  "rivet-xdg",
  "serde_json",

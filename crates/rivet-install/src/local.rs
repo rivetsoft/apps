@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::catalog::{Entry, Kind};
 use crate::releases::Version;
+use rivet_i18n::t;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Installed {
@@ -81,31 +82,18 @@ impl Installed {
     /// For someone deciding where to update it: "from Flatpak" and so on.
     pub fn origin(&self) -> String {
         match self.source() {
-            Source::Flatpak => "from Flatpak".into(),
-            Source::Package => "from your system's packages".into(),
-            Source::Elsewhere => format!(
-                "in {}",
-                self.path
-                    .parent()
-                    .map(|d| d.display().to_string())
-                    .unwrap_or_default()
-            ),
+            Source::Flatpak => t!("origin-flatpak").into(),
+            Source::Package => t!("origin-packages").into(),
+            Source::Elsewhere => t!("origin-folder", folder = self.path.parent().map(|d| d.display().to_string()).unwrap_or_default()),
         }
     }
 
     /// Why Rivet Manager won't touch it, and where to update it instead.
     pub fn left_alone(&self) -> String {
         match self.source() {
-            Source::Flatpak => "it came from Flatpak, so update it there".into(),
-            Source::Package => "it came from your system's packages, so update it there".into(),
-            Source::Elsewhere => format!(
-                "it was installed in {} some other way, so {} leaves it as it is",
-                self.path
-                    .parent()
-                    .map(|d| d.display().to_string())
-                    .unwrap_or_default(),
-                crate::host().title
-            ),
+            Source::Flatpak => t!("left-alone-flatpak").into(),
+            Source::Package => t!("left-alone-packages").into(),
+            Source::Elsewhere => t!("left-alone-folder", folder = self.path.parent().map(|d| d.display().to_string()).unwrap_or_default(), program = crate::host().title),
         }
     }
 }
@@ -164,7 +152,7 @@ fn anothers_old_program(path: &Path, e: &Entry) -> Option<Entry> {
 pub fn name_taken(e: &Entry) -> Result<(), String> {
     let Some(bin) = find(&e.bin) else { return Ok(()) };
     match anothers_old_program(&bin, e) {
-        Some(o) => Err(format!("{} is {} from before its program was renamed, so nothing was installed. Update {} first, then try again", bin.display(), o.title, o.title)),
+        Some(o) => Err(t!("error-name-taken", path = bin.display().to_string(), app = o.title)),
         None => Ok(()),
     }
 }
@@ -320,7 +308,7 @@ pub fn open(e: &Entry, path: &Path) -> Result<(), String> {
             Ok(())
         });
     }
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't start it: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| t!("error-start", error = e.to_string()))?;
     // Collected when it ends, so it doesn't linger as a zombie while this program runs.
     std::thread::spawn(move || child.wait());
     Ok(())
@@ -441,7 +429,7 @@ pub fn clear(e: &Entry) -> Result<(), String> {
     for f in installed_files(e) {
         match std::fs::remove_file(&f) {
             Err(err) if is_program(&f) && err.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("couldn't remove {}: {err}", f.display()));
+                return Err(t!("error-remove", path = f.display().to_string(), error = err.to_string()));
             }
             _ => {}
         }
@@ -495,7 +483,7 @@ pub fn remove_old_program(e: &Entry) -> Result<(), String> {
     let entries = launchers(&old);
     repoint_services(&old, &new);
     std::fs::remove_file(&old)
-        .map_err(|err| format!("couldn't remove {}: {err}", old.display()))?;
+        .map_err(|err| t!("error-remove", path = old.display().to_string(), error = err.to_string()))?;
     for f in entries {
         let _ = std::fs::remove_file(f);
     }
@@ -561,7 +549,7 @@ pub fn remove_before(e: &Entry) -> Result<(), String> {
     if e.kind == Kind::Manager {
         files.push(crate::paths::old_tray_autostart());
     }
-    std::fs::remove_file(&old).map_err(|err| format!("couldn't remove {}: {err}", old.display()))?;
+    std::fs::remove_file(&old).map_err(|err| t!("error-remove", path = old.display().to_string(), error = err.to_string()))?;
     for f in files {
         let _ = std::fs::remove_file(f);
     }
@@ -594,20 +582,14 @@ pub fn remove(e: &Entry) -> Result<(), String> {
     // Installed again later, it comes at the newest version rather than the one it was kept at.
     crate::pin::forget(&e.id)?;
     if e.kind == Kind::Compositor {
-        crate::session::remove(crate::session::Ask::here()).map_err(|r| {
-            format!(
-                "{} is removed, but the login screen still lists it: {}",
-                e.title,
-                r.reason()
-            )
-        })?;
+        crate::session::remove(crate::session::Ask::here()).map_err(|r| t!("error-still-listed", app = e.title.as_str(), reason = r.reason()))?;
     }
     // Rivet Manager itself: the tray no longer starts at sign-in.
     if e.kind == Kind::Manager {
         for p in [crate::paths::tray_autostart(), crate::paths::old_tray_autostart()] {
             match std::fs::remove_file(&p) {
                 Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("couldn't remove {}: {err}", p.display()));
+                    return Err(t!("error-remove", path = p.display().to_string(), error = err.to_string()));
                 }
                 _ => {}
             }
