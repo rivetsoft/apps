@@ -221,22 +221,22 @@ fn upcoming_height(m: &Model) -> f32 {
     26.0 + days as f32 * 24.0 + list.len() as f32 * 30.0
 }
 
-/// "Coming up", then the events from today on under each day's name, as many as fit.
+/// "Coming Up", then the events from today on under each day's name, as many as fit.
 fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
     let v = c.visuals().clone();
     c.spacing_mut().item_spacing.y = 0.0;
     let w = c.available_width();
     let (hr, _) = c.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
-    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, "Coming up", ui_font(12.5), v.weak_text_color());
+    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, "Coming Up", ui_font(12.5), v.weak_text_color());
     let today = Local::now().date_naive();
     let list = coming(m);
     if list.is_empty() {
         if crate::ui::has_calendar(m) {
-            let g = crate::ui::wrapped(c.painter(), "Nothing coming up.", ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
+            let g = crate::ui::wrapped(c.painter(), "Nothing coming up", ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
             c.painter().galley(Pos2::new(hr.left() + 2.0, hr.bottom() + 6.0), g, v.weak_text_color());
         } else {
             let (lr, _) = c.allocate_exact_size(Vec2::new(w, HINT), Sense::hover());
-            if hint(c, lr, "Turn on a calendar plugin to see events here.", "hud-plugins") {
+            if hint(c, lr, "Turn on a calendar plugin to see events here", "hud-plugins") {
                 m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
             }
         }
@@ -508,7 +508,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         let line = r.shrink2(Vec2::new(6.0, 6.0));
         match kind {
             WidgetKind::Weather if m.extra.weather.state == crate::weather::State::NoPlace => {
-                if hint(ui, line, "Choose a place in Settings.", "hud-weather") {
+                if hint(ui, line, "Choose a place in Settings", "hud-weather") {
                     m.acts.extend([Act::Close, Act::SettingsPage("Widgets")]);
                 }
             }
@@ -564,7 +564,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
                 } else {
                     c.add_space(16.0);
                     let (lr, _) = c.allocate_exact_size(Vec2::new(c.available_width(), HINT), Sense::hover());
-                    if hint(&mut c, lr, "Turn on a calendar plugin to see events here.", "hud-plugins") {
+                    if hint(&mut c, lr, "Turn on a calendar plugin to see events here", "hud-plugins") {
                         m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
                     }
                 }
