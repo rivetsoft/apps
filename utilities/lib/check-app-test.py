@@ -261,7 +261,7 @@ class Translated(unittest.TestCase):
         self.assertEqual(self.findings('ui.label("…");'), [])
         self.assertEqual(self.findings('ui.label("{n}");'), [])
         self.assertEqual(self.findings('ui.label("PDF"); // check-app: allow'), [])
-        self.assertEqual(self.findings('const A: Action = Action::new("hello", "Hello", "File", "");'), [])
+        self.assertEqual(self.findings('const A: Action = Action::new("hello", "Hello", "File", "");', ftl="action-hello = Hello\n"), [])
         self.assertTrue(self.findings('const B: Action = Action::new("other", "Other", "File", "");'))
 
     def test_a_missing_message_and_english_ways_are_found(self):
