@@ -1,0 +1,1 @@
+- When the theme or the wallpaper's colors change, the panels, the dock and the rest of the shell fade their main colors and accent instead of changing at once.
