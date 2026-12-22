@@ -131,12 +131,80 @@ pub fn usable(key: &Key, base: Option<Base>) -> bool {
     }
 }
 
+/// How a key looks: digits raised, the rest of the keys quieter, the operators tinted with the
+/// accent and = filled with it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Face {
+    Digit,
+    Function,
+    Operator,
+    Equals,
+}
+
+fn face(k: &Key) -> Face {
+    match k.label {
+        "=" => Face::Equals,
+        "÷" | "×" | "−" | "+" => Face::Operator,
+        "." => Face::Digit,
+        d if d.len() == 1 && d.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)) => Face::Digit,
+        _ => Face::Function,
+    }
+}
+
+fn paint(ui: &egui::Ui, rect: Rect, k: &Key, response: &egui::Response, enabled: bool, size: f32) {
+    let v = ui.visuals();
+    let (accent, text) = (v.selection.bg_fill, v.strong_text_color());
+    let face = face(k);
+    let raised = if v.dark_mode { v.panel_fill.lerp_to_gamma(text, 0.13) } else { v.extreme_bg_color };
+    let mut fill = match face {
+        Face::Digit => raised,
+        Face::Function => v.panel_fill.lerp_to_gamma(text, 0.06),
+        Face::Operator => v.panel_fill.lerp_to_gamma(accent, 0.28),
+        Face::Equals => accent,
+    };
+    let down = enabled && response.is_pointer_button_down_on();
+    if enabled && (down || response.hovered()) {
+        let toward = if face == Face::Equals { v.selection.stroke.color } else { text };
+        fill = fill.lerp_to_gamma(toward, if down { 0.18 } else { 0.08 });
+    }
+    let mut color = match face {
+        Face::Equals => v.selection.stroke.color,
+        Face::Function => v.text_color(),
+        Face::Digit | Face::Operator => text,
+    };
+    if !enabled {
+        fill = fill.lerp_to_gamma(v.panel_fill, 0.6);
+        color = v.weak_text_color().lerp_to_gamma(v.panel_fill, 0.45);
+    }
+    let radius = f32::from(rivet_look::theme::r_button());
+    let mut rect = rect;
+    if rivet_look::theme::retro() {
+        const LIFT: f32 = 3.0;
+        // A pressed key drops into its shadow.
+        let lift = if down || !enabled { 0.0 } else { LIFT };
+        if down {
+            rect = rect.translate(Vec2::splat(LIFT));
+        }
+        let sticker = rivet_look::ink::Sticker { fill, ink: rivet_look::theme::retro_frame(v), shadow: rivet_look::theme::retro_ink(v), radius, tilt: 0.0, lift, line: rivet_look::ink::RETRO_LINE };
+        rivet_look::ink::sticker(ui.painter(), rect, &sticker);
+    } else {
+        let edge = if face == Face::Digit && !v.dark_mode { v.widgets.noninteractive.bg_stroke } else { egui::Stroke::NONE };
+        ui.painter().rect(rect, radius, fill, edge, egui::StrokeKind::Inside);
+    }
+    if response.has_focus() {
+        ui.painter().rect_stroke(rect, radius, egui::Stroke::new(2.0, accent), egui::StrokeKind::Outside);
+    }
+    let wide = ui.painter().layout_no_wrap(k.label.to_string(), ui_font(size), color).size().x;
+    let size = if wide > rect.width() - 4.0 { size * (rect.width() - 4.0) / wide } else { size };
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, k.label, ui_font(size), color);
+}
+
 /// Draws `pad` filling `area`, and returns the button clicked.
 pub fn show(ui: &mut egui::Ui, id: &str, area: Rect, pad: Pad, base: Option<Base>) -> Option<Press> {
-    const GAP: f32 = 7.0;
+    const GAP: f32 = 6.0;
     let columns = pad.first().map_or(1, |row| row.iter().map(|k| usize::from(k.span)).sum::<usize>()) as f32;
     let cell = Vec2::new((area.width() - GAP * (columns - 1.0)) / columns, (area.height() - GAP * (pad.len() as f32 - 1.0)) / pad.len() as f32);
-    let size = (cell.y * 0.38).clamp(12.0, 19.0);
+    let size = (cell.y * 0.4).clamp(12.0, 21.0);
     let mut pressed = None;
     for (r, row) in pad.iter().enumerate() {
         let mut column = 0.0;
@@ -145,17 +213,17 @@ pub fn show(ui: &mut egui::Ui, id: &str, area: Rect, pad: Pad, base: Option<Base
             let min = area.min + Vec2::new(column * (cell.x + GAP), r as f32 * (cell.y + GAP));
             let rect = Rect::from_min_size(min, Vec2::new(cell.x * span + GAP * (span - 1.0), cell.y));
             column += span;
-            let button = egui::Button::new(egui::RichText::new(k.label).font(ui_font(size))).wrap_mode(egui::TextWrapMode::Extend);
-            let button = if k.press == Press::Equals { rivet_look::widgets::primary(ui, button) } else { button };
+            let enabled = usable(k, base);
             let inner = ui.scope_builder(egui::UiBuilder::new().id_salt((id, r, c)).max_rect(rect), |ui| {
-                ui.spacing_mut().button_padding = Vec2::ZERO;
-                if !usable(k, base) {
+                if !enabled {
                     ui.disable();
                 }
-                let response = ui.add_sized(rect.size(), button);
+                let response = ui.allocate_rect(rect, egui::Sense::click());
+                let named = response.clone().role(Role::Button, tip(k.label).unwrap_or(k.label));
+                paint(ui, rect, k, &named, enabled, if matches!(face(k), Face::Function) { size * 0.82 } else { size });
                 match tip(k.label) {
-                    Some(tip) => response.role(Role::Button, tip).on_hover_text(tip),
-                    None => response,
+                    Some(tip) => named.on_hover_text(tip),
+                    None => named,
                 }
             });
             if inner.inner.clicked() {

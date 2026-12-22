@@ -21,6 +21,11 @@ pub const CANCEL: &str = "Cancel";
 /// A dialog's width inside its margin, in points.
 pub const WIDTH: f32 = 420.0;
 
+/// `WIDTH`, or less where the window is too narrow for it.
+fn width(ui: &egui::Ui) -> f32 {
+    WIDTH.min(ui.ctx().content_rect().width() - 72.0)
+}
+
 /// The button a question was answered with: the action, or the other one (also Esc, a click
 /// outside, and Return on a destructive question).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +134,7 @@ pub fn choose(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question
     let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
     let mut choice = ret.then_some(Choice::Yes);
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
-        ui.set_width(WIDTH);
+        ui.set_width(width(ui));
         heading(ui, q.title, q.line);
         ui.add_space(18.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -157,7 +162,7 @@ pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, b
     let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
     let mut closed = ret;
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
-        ui.set_width(WIDTH);
+        ui.set_width(width(ui));
         heading(ui, title, "");
         ui.add_space(14.0);
         body(ui);
@@ -229,7 +234,7 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
         _ => None,
     };
     let shown = egui::Modal::new(id).frame(frame(ctx)).show(ctx, |ui| {
-        ui.set_width(WIDTH);
+        ui.set_width(width(ui));
         heading(ui, q.title, q.line);
         ui.add_space(14.0);
         if body(ui) {

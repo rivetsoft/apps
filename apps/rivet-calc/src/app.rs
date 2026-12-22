@@ -1,9 +1,10 @@
-//! Rivet Calc's window: the toolbar, the sidebar with the modes and the history, and the page set
-//! into the chrome as in Rivet Files and Calendar: the calculation and its answer above the keypad.
+//! Rivet Calc's window, small enough to float: the modes and the history button in the toolbar,
+//! then the calculation and its answer above the keypad. The history is hidden until asked for;
+//! the window widens to hold it, or where it can't (a tiled window) it slides over the keys.
 //!
 //! Screenshot runs (`--screenshot FILE.png`) draw sample history and never save. Their scene is set
 //! with RIVET_CALC_THEME (light or dark), RIVET_CALC_MODE (standard, scientific, programmer),
-//! RIVET_CALC_LINE (what's typed), RIVET_CALC_PREFS (a Preferences page: general, appearance,
+//! RIVET_CALC_LINE (what's typed), RIVET_CALC_HISTORY=1 (history shown), RIVET_CALC_PREFS (a Preferences page: general, appearance,
 //! keyboard, about), RIVET_CALC_CONFIRM=1 (the Clear History question), and RIVET_CALC_CLICK=X,Y.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
@@ -13,7 +14,7 @@ use rivet_look::icons::IconTheme;
 use rivet_look::keys::{Action, Scope};
 use rivet_look::live::LiveLook;
 use rivet_look::sidebar;
-use rivet_look::toolbar::{self, BUTTON, SPACING};
+use rivet_look::toolbar::{self, SMALL_BUTTON, SPACING};
 use rivet_menu::{AppMenu, Menus};
 
 use crate::calc::Error;
@@ -23,7 +24,7 @@ use crate::history::{Entry, History};
 use crate::keypad::{self, Press};
 use crate::keys;
 use crate::prefs::{Page, Prefs};
-use crate::settings::{Mode, Settings};
+use crate::settings::{self, HISTORY_WIDTH, Mode, Settings};
 use crate::sum::{self, Answer, Memory};
 
 /// What an action does.
@@ -37,7 +38,7 @@ enum Cmd {
     Preferences,
     Mode(Mode),
     Radians,
-    Sidebar,
+    History,
     QuickActions,
     KeyboardShortcuts,
     About,
@@ -55,7 +56,7 @@ const BINDINGS: &[(Action, Cmd)] = &[
     (keys::SCIENTIFIC_MODE, Cmd::Mode(Mode::Scientific)),
     (keys::PROGRAMMER_MODE, Cmd::Mode(Mode::Programmer)),
     (keys::RADIANS, Cmd::Radians),
-    (keys::SIDEBAR, Cmd::Sidebar),
+    (keys::SIDEBAR, Cmd::History),
     (keys::QUICK_ACTIONS, Cmd::QuickActions),
     (keys::KEYBOARD_SHORTCUTS, Cmd::KeyboardShortcuts),
     (keys::ABOUT, Cmd::About),
@@ -115,21 +116,38 @@ pub struct App {
     /// Where to put the cursor on the next frame.
     move_cursor: Option<usize>,
     confirm_clear: bool,
+    /// The mode, history and Preferences the window was last sized for.
+    sized_for: Option<(Mode, bool, bool)>,
 }
 
 fn line_id() -> egui::Id {
     egui::Id::unique("calc-line")
 }
 
+/// What a screenshot run is asked to show.
+fn scene(live: bool, key: &str) -> Option<String> {
+    if live { None } else { std::env::var(format!("RIVET_CALC_{key}")).ok() }
+}
+
+/// The window's size, smallest and biggest when it opens.
+pub fn first_window(live: bool) -> [[f32; 2]; 3] {
+    let s = if live { Settings::load() } else { Settings::default() };
+    let mode = scene(live, "MODE").and_then(|m| Mode::parse(&m)).unwrap_or(s.mode);
+    settings::window(mode, s.show_history || scene(live, "HISTORY").is_some(), scene(live, "PREFS").is_some())
+}
+
 impl App {
     fn with(s: Settings, history: History, shot: Option<rivet_kit::Shot>, appmenu: AppMenu) -> App {
-        App { look: LiveLook::new(), icons: IconTheme::new("hicolor"), prefs: Prefs::new(), appmenu, quick: None, shot, history, memory: Memory::default(), line: String::new(), fresh: None, refused: None, selection: (0, 0), move_cursor: None, confirm_clear: false, s }
+        App { look: LiveLook::new(), icons: IconTheme::new("hicolor"), prefs: Prefs::new(), appmenu, quick: None, shot, history, memory: Memory::default(), line: String::new(), fresh: None, refused: None, selection: (0, 0), move_cursor: None, confirm_clear: false, sized_for: None, s }
     }
 
     pub fn new(shot: Option<rivet_kit::Shot>) -> App {
         let live = shot.is_none();
         let mut s = if live { Settings::load() } else { Settings::default() };
-        let env = |k: &str| if live { None } else { std::env::var(format!("RIVET_CALC_{k}")).ok() };
+        let env = |k: &str| scene(live, k);
+        if env("HISTORY").is_some() {
+            s.show_history = true;
+        }
         if let Some(t) = env("THEME") {
             s.look.for_shot(&t);
         }
@@ -313,8 +331,28 @@ impl App {
         }
     }
 
-    fn toggle_sidebar(&mut self) {
-        self.s.show_sidebar = !self.s.show_sidebar;
+    /// Asks for a window that fits what's shown. A tiled window stays as the compositor put it.
+    fn fit_window(&mut self, ctx: &egui::Context) {
+        let now = (self.s.mode, self.s.show_history, self.prefs.open);
+        if self.sized_for == Some(now) {
+            return;
+        }
+        let [size, min, max] = settings::window(now.0, now.1, now.2);
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min.into()));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(max.into()));
+        // The window opened at its size already.
+        if self.sized_for.replace(now).is_some() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size.into()));
+        }
+    }
+
+    /// Whether the window is too narrow to hold the history beside the keys.
+    fn history_over_keys(&self, ctx: &egui::Context) -> bool {
+        self.s.show_history && ctx.content_rect().width() < self.s.mode.sizes()[1][0] + HISTORY_WIDTH
+    }
+
+    fn toggle_history(&mut self) {
+        self.s.show_history = !self.s.show_history;
         self.s.save();
     }
 
@@ -334,7 +372,7 @@ impl App {
             Cmd::Preferences => self.open_prefs(Page::General),
             Cmd::Mode(m) => self.set_mode(m, self.s.base),
             Cmd::Radians => self.set_angle(if self.s.angle == Angle::Radians { Angle::Degrees } else { Angle::Radians }),
-            Cmd::Sidebar => self.toggle_sidebar(),
+            Cmd::History => self.toggle_history(),
             Cmd::QuickActions => self.quick = Some(rivet_look::quick::QuickPanel::new()),
             Cmd::KeyboardShortcuts => self.open_prefs(Page::Keyboard),
             Cmd::About => self.open_prefs(Page::About),
@@ -385,8 +423,8 @@ impl App {
                 ran = Some(Cmd::Radians);
             }
             m.separator();
-            if m.action_check(&k, &keys::SIDEBAR, self.s.show_sidebar) {
-                ran = Some(Cmd::Sidebar);
+            if m.action_check(&k, &keys::SIDEBAR, self.s.show_history) {
+                ran = Some(Cmd::History);
             }
         });
         m.menu("Help", |m| {
@@ -425,9 +463,9 @@ impl App {
     /// Quick Actions, while it's open: every action, run by its name.
     fn quick_actions(&mut self, ctx: &egui::Context) {
         let Some(mut panel) = self.quick.take() else { return };
-        let (side, radians, mode) = (self.s.show_sidebar, self.s.angle == Angle::Radians, self.s.mode);
+        let (history, radians, mode) = (self.s.show_history, self.s.angle == Angle::Radians, self.s.mode);
         let state = |a: &Action| match cmd_of(a.id) {
-            Some(Cmd::Sidebar) => Some(side),
+            Some(Cmd::History) => Some(history),
             Some(Cmd::Radians) => Some(radians),
             Some(Cmd::Mode(m)) => Some(m == mode),
             _ => None,
@@ -465,7 +503,12 @@ impl App {
             self.equals();
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            self.clear();
+            // Esc puts away a history lying over the keys before it clears the line.
+            if self.history_over_keys(ctx) {
+                self.toggle_history();
+            } else {
+                self.clear();
+            }
         }
         if self.selection.0 == self.selection.1 || self.fresh.is_some() {
             let copied = ctx.input_mut(|i| {
@@ -494,24 +537,14 @@ impl App {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let side = self.icons.symbol(ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
-        let copy = self.icons.symbol(ctx, &["edit-copy-symbolic", "edit-paste-symbolic"], 16.0);
+        let history = self.icons.symbol(ctx, &["document-open-recent-symbolic", "view-history-symbolic", "appointment-soon-symbolic"], 16.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
-            let on = self.s.show_sidebar;
-            let tip = |words: &str, a: &Action| {
-                let k = self.s.keys.shown(a);
-                if k.is_empty() { words.to_string() } else { format!("{words} ({k})") }
-            };
-            let (side_tip, copy_tip) = (tip(if on { "Hide the sidebar" } else { "Show the sidebar" }, &keys::SIDEBAR), tip("Copy the answer", &keys::COPY_RESULT));
-            if toolbar::icon_button(ui, side.as_ref(), "◧", &side_tip, true, false, true, BUTTON).clicked() {
-                self.toggle_sidebar();
+            let mut mode = self.s.mode;
+            rivet_look::widgets::segmented_tight(ui, &mut mode, &Mode::ALL.map(|m| (m, m.label())));
+            if mode != self.s.mode {
+                self.set_mode(mode, self.s.base);
             }
-            if toolbar::icon_button(ui, copy.as_ref(), "⧉", &copy_tip, self.live_answer().is_ok(), false, true, BUTTON).clicked() {
-                self.copy_answer(ctx);
-            }
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(self.s.mode.label()).font(ui_font(20.0)).color(ui.visuals().strong_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // With the menus on Rivet Shell's panel, the window leaves its menu button out.
                 if !self.appmenu.shown() {
@@ -520,20 +553,18 @@ impl App {
                         self.menus(&mut Menus::draw(ui), ctx);
                     });
                 }
+                let on = self.s.show_history;
+                let words = if on { "Hide history" } else { "Show history" };
+                let k = self.s.keys.shown(&keys::SIDEBAR);
+                let tip = if k.is_empty() { words.to_string() } else { format!("{words} ({k})") };
+                if toolbar::icon_button(ui, history.as_ref(), "↺", &tip, true, on, true, SMALL_BUTTON).clicked() {
+                    self.toggle_history();
+                }
             });
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        sidebar::heading(ui, "Mode");
-        let icons: [&[&str]; 3] = [&["accessories-calculator-symbolic", "view-grid-symbolic"], &["applications-science-symbolic", "rivet-graph-symbolic"], &["applications-development-symbolic", "rivet-source-symbolic"]];
-        for (mode, names) in Mode::ALL.into_iter().zip(icons) {
-            let icon = self.icons.symbol(ctx, names, 16.0);
-            if sidebar::row(ui, icon.as_ref(), mode.label(), "", self.s.mode == mode).clicked() {
-                self.set_mode(mode, self.s.base);
-            }
-        }
-        ui.add_space(10.0);
+    fn history_list(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         sidebar::heading(ui, "History");
         if self.history.entries.is_empty() {
             let words = if self.s.history == 0 { "History is off." } else { "Press Enter to keep a calculation here." };
@@ -554,6 +585,34 @@ impl App {
         }
     }
 
+    /// The history slid over the right of `area`, for a window that couldn't widen. A click
+    /// beside it puts it away.
+    fn history_drawer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, area: Rect) {
+        let time = ui.style().animation_time * 2.0;
+        let open = ctx.animate_bool_with_time(egui::Id::unique("calc-drawer"), self.history_over_keys(ctx), time);
+        if !self.history_over_keys(ctx) {
+            return;
+        }
+        let v = ui.visuals().clone();
+        let width = HISTORY_WIDTH.min(area.width() - 48.0);
+        let drawer = Rect::from_min_size(Pos2::new(area.right() - width * open, area.top()), Vec2::new(width, area.height()));
+        let beside = area.with_max_x(drawer.left());
+        ui.painter().rect_filled(beside, egui::CornerRadius::ZERO, Color32::from_black_alpha((90.0 * open) as u8));
+        let away = ui.interact(beside, egui::Id::unique("calc-drawer-away"), Sense::click()).role(Role::Button, "Hide history");
+        // Clicks on the history stay on it, not the keys beneath.
+        ui.interact(drawer, egui::Id::unique("calc-drawer-back"), Sense::CLICK);
+        ui.painter().rect_filled(drawer, egui::CornerRadius::ZERO, v.panel_fill);
+        ui.painter().vline(drawer.left(), drawer.y_range(), v.widgets.noninteractive.bg_stroke);
+        let inner = drawer.shrink2(Vec2::new(8.0, 6.0));
+        ui.scope_builder(egui::UiBuilder::new().id_salt("calc-drawer-list").max_rect(inner), |ui| {
+            ui.set_clip_rect(drawer);
+            self.history_list(ui, ctx);
+        });
+        if away.clicked() {
+            self.toggle_history();
+        }
+    }
+
     /// The line being typed, its answer, and in programmer mode the answer in every base.
     fn display(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
@@ -564,7 +623,7 @@ impl App {
             self.selection = (cursor, cursor);
         }
         let hint = if self.s.mode == Mode::Programmer { "Type a calculation" } else { "Type a calculation, like 2+3×4" };
-        let edit = egui::TextEdit::singleline(&mut self.line).id(line_id()).font(ui_font(24.0)).frame(egui::Frame::NONE).align(egui::Align2::RIGHT_CENTER).desired_width(f32::INFINITY).hint_text(hint).char_limit(crate::calc::MAX_LEN);
+        let edit = egui::TextEdit::singleline(&mut self.line).id(line_id()).font(ui_font(17.0)).frame(egui::Frame::NONE).align(egui::Align2::RIGHT_CENTER).desired_width(f32::INFINITY).hint_text(hint).char_limit(crate::calc::MAX_LEN);
         let out = edit.show(ui);
         if out.response.changed() {
             self.fresh = None;
@@ -577,13 +636,13 @@ impl App {
 
         let answer = self.live_answer();
         let (text, size, color) = match (&self.refused, &answer) {
-            (Some(e), _) => (e.words(), 18.0, rivet_look::theme::status(ui.ctx()).danger),
-            (None, Ok(a)) => (a.shown.clone(), 40.0, v.strong_text_color()),
+            (Some(e), _) => (e.words(), 15.0, rivet_look::theme::status(ui.ctx()).danger),
+            (None, Ok(a)) => (a.shown.clone(), 34.0, v.strong_text_color()),
             // Half-typed isn't wrong yet.
-            (None, Err(Error::Incomplete | Error::Misplaced | Error::Unknown(_))) => (String::new(), 40.0, v.weak_text_color()),
-            (None, Err(e)) => (e.words(), 18.0, v.weak_text_color()),
+            (None, Err(Error::Incomplete | Error::Misplaced | Error::Unknown(_))) => (String::new(), 34.0, v.weak_text_color()),
+            (None, Err(e)) => (e.words(), 15.0, v.weak_text_color()),
         };
-        let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::CLICK);
+        let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::CLICK);
         let response = response.role(Role::Label, if text.is_empty() { "No answer yet" } else { text.as_str() });
         fitted(ui, row, &text, size, color);
         if answer.is_ok() {
@@ -603,7 +662,7 @@ impl App {
         let v = ui.visuals().clone();
         let mut chosen = None;
         for base in Base::ALL {
-            let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+            let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
             let radius = rivet_look::theme::r_sm();
             let on = base == self.s.base;
             let color = if on {
@@ -661,15 +720,15 @@ impl App {
 
     fn page(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let card = egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(rivet_look::theme::r_lg()).inner_margin(egui::Margin::symmetric(14, 10));
+        let card = egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(rivet_look::theme::r_lg()).inner_margin(egui::Margin::symmetric(10, 6));
         rivet_look::ink::framed(card, &v).show(ui, |ui| {
             ui.set_width(ui.available_width());
             self.display(ui);
         });
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         if self.s.mode != Mode::Standard || self.memory.mem != Value::zero() {
             self.options(ui);
-            ui.add_space(8.0);
+            ui.add_space(6.0);
         }
         // Room for Retro's hard shadow under the last row and right of the last column.
         let mut area = ui.available_rect_before_wrap();
@@ -680,7 +739,7 @@ impl App {
         let base = (self.s.mode == Mode::Programmer).then_some(self.s.base);
         let split = |share: f32| {
             let x = area.left() + area.width() * share;
-            (area.with_max_x(x - 8.0), area.with_min_x(x + 8.0))
+            (area.with_max_x(x - 5.0), area.with_min_x(x + 5.0))
         };
         let pressed = match self.s.mode {
             Mode::Standard => keypad::show(ui, "standard", area, keypad::STANDARD, base),
@@ -792,17 +851,26 @@ impl App {
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.keys(&ctx);
         self.line_keys(&ctx);
+        self.fit_window(&ctx);
         let v = ctx.global_style().visuals.clone();
         toolbar::panel("calc-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, &ctx));
-        if self.s.show_sidebar {
-            egui::Panel::left("calc-sidebar").show_separator_line(false).resizable(false).exact_size(sidebar::TREE_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, &ctx));
+        if self.s.show_history && !self.history_over_keys(&ctx) {
+            egui::Panel::right("calc-history").resizable(false).exact_size(HISTORY_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.history_list(ui, &ctx));
         }
-        let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: self.s.show_sidebar, right: false, bottom: false });
-        egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
-            inner.inner_margin(egui::Margin { left: 24, right: 24, top: 18, bottom: 16 }).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
+        let page = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 10 });
+        egui::CentralPanel::no_frame().frame(page).show(ui, |ui| {
+            let room = ui.available_rect_before_wrap();
+            // A window stretched past its size keeps a calculator's shape in the middle.
+            let most = self.s.mode.sizes()[2];
+            let size = room.size().min(Vec2::new(most[0], most[1]));
+            let body = Rect::from_min_size(Pos2::new(room.center().x - size.x / 2.0, room.top()), size);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                ui.set_min_size(body.size());
                 self.page(ui);
             });
+            // To the window's edges, so nothing under it shows past them.
+            let whole = ctx.content_rect();
+            self.history_drawer(ui, &ctx, Rect::from_min_max(Pos2::new(whole.left(), room.top() - 4.0), whole.max));
         });
         // The line keeps the keyboard unless something over it wants it.
         if self.prefs.open || self.quick.is_some() || self.confirm_clear {
@@ -915,7 +983,7 @@ mod tests {
     #[test]
     fn every_control_has_a_name_a_screen_reader_can_say() {
         for mode in Mode::ALL {
-            let mut app = test_app(Settings { mode, ..Settings::default() });
+            let mut app = test_app(Settings { mode, show_history: true, ..Settings::default() });
             app.set_line("12+30".into());
             let ctx = egui::Context::default();
             let tree = rivet_kit::access::tree(&ctx, Vec2::new(1100.0, 760.0), |ui| app.window(ui));
@@ -924,6 +992,45 @@ mod tests {
             let said = rivet_kit::access::describe(&tree);
             for name in ["Delete", "Clear Memory", "42", "12+30"] {
                 assert!(said.contains(name), "{mode:?} doesn't say {name}:\n{said}");
+            }
+        }
+    }
+
+    #[test]
+    fn history_is_hidden_until_asked_for_and_stays_as_left() {
+        let mut app = test_app(Settings::default());
+        assert!(!app.s.show_history);
+        let ctx = egui::Context::default();
+        let f9 = pressed(egui::Key::F9);
+        frame(&mut app, &ctx, vec![]);
+        frame(&mut app, &ctx, f9.clone());
+        assert!(app.s.show_history);
+        frame(&mut app, &ctx, f9);
+        assert!(!app.s.show_history);
+    }
+
+    #[test]
+    fn escape_puts_away_a_history_over_the_keys_before_clearing() {
+        let mut app = test_app(Settings { show_history: true, ..Settings::default() });
+        let ctx = egui::Context::default();
+        let narrow = |app: &mut App, events| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 480.0))), events, focused: true, ..Default::default() };
+            ctx.run_ui(input, |ui| app.window(ui)).textures_delta.clear();
+        };
+        app.set_line("2+2".into());
+        narrow(&mut app, vec![]);
+        narrow(&mut app, pressed(egui::Key::Escape));
+        assert_eq!((app.s.show_history, app.line.as_str()), (false, "2+2"));
+        narrow(&mut app, pressed(egui::Key::Escape));
+        assert_eq!(app.line, "");
+    }
+
+    #[test]
+    fn every_mode_fits_between_its_smallest_and_biggest() {
+        for mode in Mode::ALL {
+            for (history, prefs) in [(false, false), (true, false), (false, true), (true, true)] {
+                let [size, min, max] = settings::window(mode, history, prefs);
+                assert!((0..2).all(|i| min[i] <= size[i] && size[i] <= max[i]), "{mode:?} {size:?} {min:?} {max:?}");
             }
         }
     }

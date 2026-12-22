@@ -363,7 +363,8 @@ impl Config {
 
     /// What the lines that fit a window give it between them, later lines over earlier.
     pub fn window_rule(&self, app_id: &str, title: &str) -> WindowRule {
-        let mut out = WindowRule::default();
+        // Rivet Calc is a small window that floats; a rule with `tiled` puts it in the columns.
+        let mut out = WindowRule { floating: (app_id == "rivet-calc").then_some(true), ..Default::default() };
         for r in self.rules.iter().filter(|r| r.matches.fits(app_id, title)) {
             out.take(r);
         }

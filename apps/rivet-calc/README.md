@@ -7,7 +7,7 @@
 **Early alpha**, held back from release: build it from source. Not there yet: a decimal comma
 for locales that use one, unit conversion, and graphs.
 
-![Rivet Calc in standard mode, with its history](../../docs/screenshots/rivet-calc-wide.png)
+![Rivet Calc in standard mode](../../docs/screenshots/rivet-calc-wide.png)
 
 - **Type or click.** Type `2+3*4` and 14 is there before you press Enter. Brackets and the usual
   order of operations work, and so do the buttons, with a mouse or a finger.
@@ -18,8 +18,8 @@ for locales that use one, unit conversion, and graphs.
   roots, factorials, π and e, a memory and `ans`.
 - **Programmer.** Hex, decimal, octal and binary side by side, AND, OR, XOR, NOT, NAND, NOR and
   shifts, in 8, 16, 32 or 64 bit two's complement. Here `^` is XOR.
-- **History.** Click a calculation to put it back on the line; its right-click menu copies or
-  removes it.
+- **History.** Out of the way until you press its button or F9. Click a calculation to put it back
+  on the line; its right-click menu copies or removes it.
 - **For AI assistants.** `rivet-calc mcp` serves a `calculate` tool, with no window.
 
 | Key | What it does |
@@ -28,9 +28,26 @@ for locales that use one, unit conversion, and graphs.
 | Ctrl+C, Ctrl+Shift+C | Copy the answer |
 | Ctrl+V | Paste a calculation |
 | Ctrl+1, 2, 3 | Standard, Scientific, Programmer |
-| F9 | The sidebar |
+| F9 | Show or hide the history |
 
 Rivet Shell's launcher answers quick calculations on its own, so there's no Calc plugin for it.
+
+## A small window that floats
+
+Softcore floats Rivet Calc on its own. On niri:
+
+```kdl
+window-rule {
+    match app-id="^rivet-calc$"
+    open-floating true
+}
+```
+
+On Hyprland:
+
+```ini
+windowrule = float on, match:class ^(rivet-calc)$
+```
 
 ## Build and run
 

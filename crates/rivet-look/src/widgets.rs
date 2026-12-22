@@ -226,9 +226,18 @@ pub fn paint_spinner(ui: &egui::Ui, c: Pos2, page: bool) {
 /// editor: the one on sits on the selected tile. Gives a response that is `changed` when a
 /// click picks another.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
+    segments(ui, value, choices, 24.0)
+}
+
+/// [`segmented`] with less room round each word, for a narrow window's toolbar.
+pub fn segmented_tight<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
+    segments(ui, value, choices, 12.0)
+}
+
+fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], pad: f32) -> egui::Response {
     let v = ui.visuals().clone();
     let h = 28.0;
-    let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + 24.0).collect();
+    let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + pad).collect();
     let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + 4.0, h), egui::Sense::hover());
     let radius = crate::theme::r_md();
     ui.painter().rect_filled(r, radius, v.widgets.inactive.weak_bg_fill);

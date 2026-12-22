@@ -698,6 +698,12 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn rivet_calc_floats_unless_a_rule_tiles_it() {
+        assert_eq!(Config::from_text("").window_rule("rivet-calc", "").floating, Some(true));
+        assert_eq!(Config::from_text("rule.calc=app-id=rivet-calc tiled\n").window_rule("rivet-calc", "").floating, Some(false));
+    }
+
+    #[test]
     fn scroll_and_layout_names_read_back() {
         for s in [Scroll::Horizontal, Scroll::Vertical, Scroll::Auto] {
             assert_eq!(Scroll::parse(s.name()), Some(s));
