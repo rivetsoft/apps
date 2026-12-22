@@ -281,6 +281,12 @@ impl App {
         self.s.save();
     }
 
+    /// A mode chosen somewhere other than `set_mode`, such as Preferences, gets the same handling.
+    pub fn mode_changed(&mut self, from: Mode) {
+        let to = std::mem::replace(&mut self.s.mode, from);
+        self.set_mode(to, self.s.base);
+    }
+
     fn copy(&self, ctx: &egui::Context, text: &str) {
         ctx.copy_text(text.to_string());
     }
@@ -457,6 +463,17 @@ impl App {
         let focused = ctx.memory(|m| m.focused());
         let on_line = focused.is_none() || focused == Some(line_id());
         if on_line && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+            self.equals();
+        }
+        // Typing = asks for the answer, as it does on a desk calculator.
+        let asked = on_line
+            && !self.line.trim().is_empty()
+            && ctx.input_mut(|i| {
+                let before = i.events.len();
+                i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == "="));
+                i.events.len() != before
+            });
+        if asked {
             self.equals();
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
@@ -870,6 +887,19 @@ mod tests {
         go(&mut app, vec![]);
         go(&mut app, vec![egui::Event::Paste("1,200 + 15%".into())]);
         assert_eq!(app.live_answer().map(|a| a.shown), Ok("1,380".into()));
+        go(&mut app, pressed(egui::Key::Escape));
+        go(&mut app, vec![]);
+        go(&mut app, typed("6*7"));
+        go(&mut app, typed("="));
+        assert_eq!(app.line, "42");
+        // Choosing programmer mode in Preferences writes the line's numbers in its base.
+        app.s.base = Base::Hex;
+        app.s.mode = Mode::Programmer;
+        app.mode_changed(Mode::Standard);
+        assert_eq!(app.line, "2A");
+        app.s.mode = Mode::Standard;
+        app.mode_changed(Mode::Programmer);
+        assert_eq!(app.line, "42");
         go(&mut app, pressed(egui::Key::Escape));
         go(&mut app, vec![]);
         go(&mut app, typed("1/0"));

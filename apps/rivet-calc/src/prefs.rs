@@ -152,6 +152,9 @@ impl App {
             self.prefs.open = false;
         }
         if self.s != before {
+            if self.s.mode != before.mode {
+                self.mode_changed(before.mode);
+            }
             if self.s.history != before.history {
                 self.keep_history();
             }
