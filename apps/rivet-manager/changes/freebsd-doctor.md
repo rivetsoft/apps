@@ -1,1 +1,1 @@
-- On FreeBSD, Rivet Manager no longer lists Softcore, which doesn't build there yet, and its Doctor gives FreeBSD's install command (`sudo pkg install …`) for what an app does without, Rivet Reader's PDFium included.
+- On FreeBSD, Rivet Manager no longer lists Softcore, which doesn't build there yet, and its Doctor gives FreeBSD's install command (`sudo pkg install …`) for what an app is missing, Rivet Reader's PDFium included.
