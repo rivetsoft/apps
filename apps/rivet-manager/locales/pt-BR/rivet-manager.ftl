@@ -193,12 +193,8 @@ doctor-copy-tip = Cole em um terminal: ele pede sua senha lá
 ## Settings: the pages down the sidebar, and the line under each page's title.
 
 page-updates = Atualizações
-page-appearance = Aparência
 page-apps = Onde os apps ficam
 page-accounts = Contas online
-page-tools = Ferramentas de IA
-page-keyboard = Teclado
-page-about = Sobre
 page-updates-about = Quais versões você recebe e quando o Manager procura por elas
 page-appearance-about = A aparência do Rivet Manager
 page-apps-about = Onde ficam os apps que você instala
@@ -355,3 +351,24 @@ error-no-program = não foi possível encontrar este programa
 error-write = não foi possível gravar { $path }: { $error }
 error-remove = não foi possível remover { $path }: { $error }
 error-make = não foi possível criar { $path }: { $error }
+
+## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+
+tool-list_apps = Listar os apps do Rivet
+tool-list_apps-about = Cada app do Rivet, com o que está instalado, a versão que cada canal (stable, alpha, edge) oferece e quais têm atualizações.
+tool-app_status = O status de um app
+tool-app_status-about = Um app do Rivet: o que está instalado e onde, o canal dele, o que cada canal oferece e se há uma atualização.
+tool-install_app = Instalar um app
+tool-install_app-about = Instalar um app do Rivet a partir da versão publicada, ou atualizá-lo se já estiver instalado.
+tool-update_apps = Instalar atualizações
+tool-update_apps-about = Instalar as atualizações de um app do Rivet, ou de todos os apps quando nenhum é indicado.
+tool-pin_app = Manter um app em uma versão
+tool-pin_app-about = Manter um app do Rivet na versão que ele tem, ou em uma versão indicada (instalada antes se não for a daqui), para as atualizações não mexerem nele; com unpin: true, deixá-lo atualizar de novo.
+tool-remove_app = Remover um app
+tool-remove_app-about = Remover um app do Rivet que o usuário deste computador instalou: o programa, a entrada no lançador e os ícones.
+tool-doctor = Verificar este computador
+tool-doctor-about = Para cada app do Rivet instalado, os programas e bibliotecas que faltam aqui (como libmpv para o Rivet Cinema) e o que cada um adiciona, além do PATH, da tela de login, do seletor de arquivos e da bandeja, cada um com o comando de instalação para este sistema ou o que fazer.
+
+## Keyboard page groups of Rivet Manager's own.
+
+group-help = Ajuda

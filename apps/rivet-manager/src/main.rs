@@ -488,3 +488,11 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

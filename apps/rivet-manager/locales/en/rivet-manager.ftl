@@ -249,13 +249,9 @@ doctor-copy-tip = Paste it into a terminal: it asks for your password there
 ## Settings: the pages down the sidebar, and the line under each page's title.
 
 page-updates = Updates
-page-appearance = Appearance
 # The page about the folder programs are installed in.
 page-apps = Where apps go
 page-accounts = Online Accounts
-page-tools = AI Tools
-page-keyboard = Keyboard
-page-about = About
 page-updates-about = Which versions you get, and when Manager looks for them
 page-appearance-about = How Rivet Manager looks
 page-apps-about = Where the apps you install are kept
@@ -443,3 +439,24 @@ error-no-program = couldn't find this program
 error-write = couldn't write { $path }: { $error }
 error-remove = couldn't remove { $path }: { $error }
 error-make = couldn't make { $path }: { $error }
+
+## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+
+tool-list_apps = List the Rivet apps
+tool-list_apps-about = Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.
+tool-app_status = One app's status
+tool-app_status-about = One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.
+tool-install_app = Install an app
+tool-install_app-about = Install a Rivet app from its release, or update it if it is installed.
+tool-update_apps = Install updates
+tool-update_apps-about = Install the updates of one Rivet app, or of every app when app is left out.
+tool-pin_app = Keep an app at a version
+tool-pin_app-about = Keep a Rivet app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again.
+tool-remove_app = Remove an app
+tool-remove_app-about = Remove a Rivet app this computer's user installed: its program, launcher entry and icons.
+tool-doctor = Check this computer
+tool-doctor-about = For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.
+
+## Keyboard page groups of Rivet Manager's own.
+
+group-help = Help

@@ -203,12 +203,9 @@ impl SettingsPage {
     fn label(self) -> &'static str {
         match self {
             SettingsPage::Updates => t!("page-updates"),
-            SettingsPage::Appearance => t!("page-appearance"),
             SettingsPage::Apps => t!("page-apps"),
             SettingsPage::Accounts => t!("page-accounts"),
-            SettingsPage::Tools => t!("page-tools"),
-            SettingsPage::Keyboard => t!("page-keyboard"),
-            SettingsPage::About => t!("page-about"),
+            p => prefs::standard_page(p.name()),
         }
     }
 
