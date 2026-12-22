@@ -5,5 +5,6 @@ Comment=A calculator with scientific and programmer modes and a history
 Exec=rivet-calc
 Icon=rivet-calc
 Terminal=false
-Categories=Utility;
+Categories=Utility;Calculator;
+Keywords=calculator;math;scientific;programmer;hex;binary;
 StartupWMClass=rivet-calc

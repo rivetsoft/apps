@@ -193,7 +193,8 @@ fn number(c: &[char], mut i: usize) -> Result<(BigRational, usize), Error> {
         }
     }
     let scale = exponent - decimals;
-    if scale.unsigned_abs() > 5000 {
+    // Wide enough for every answer this shows (MAX_BITS is about 6000 digits) to be read back.
+    if scale.unsigned_abs() > 10_000 {
         return Err(Error::TooBig);
     }
     let n: BigInt = digits.parse().map_err(|_| Error::Misplaced)?;
@@ -734,6 +735,39 @@ mod tests {
     }
 
     #[test]
+    fn unary_minus_and_implicit_products() {
+        is("--2", "2");
+        is("-(-2)", "2");
+        is("3--2", "5");
+        is("2*-3", "-6");
+        is("-2(3)", "-6");
+        is("2π^2/π", "6.28318530718");
+        is("2sin(30)", "1");
+        is("3!!", "720");
+        is("-3!", "-6");
+    }
+
+    #[test]
+    fn very_large_and_very_small() {
+        is("2^1000/2^999", "2");
+        is("1000!/999!", "1000");
+        is("10^39", "1000000000000000000000000000000000000000");
+        is("10^40", "1e40");
+        is("-10^40+1", "-9999999999999999999999999999999999999999");
+        is("-10^40-1", "-1e40");
+        // The biggest answers still read back as typed, for the history's Use Answer.
+        is("1.61915507072e5135/1e5135", "1.61915507072");
+        is("1e-6000*1e6000", "1");
+        is("1/10^13", "1e-13");
+        is("1/10^12", "0.000000000001");
+        is("1/3/10^13", "3.33333333333e-14");
+        is("0.1^300*10^300", "1");
+        is("sqrt(10^-30)", "1e-15");
+        fails("10^7000", Error::TooBig);
+        fails("2^20001", Error::TooBig);
+    }
+
+    #[test]
     fn percent() {
         is("50%", "0.5");
         is("200+10%", "220");
@@ -772,7 +806,16 @@ mod tests {
         is("5²+3³", "52");
         is("ans*2", "14");
         is("mem*3", "1");
+        is("sin(180)", "0");
+        is("cos(180)", "-1");
+        is("sin(-30)", "-0.5");
+        is("sin(390)", "0.5");
+        is("tan(225)", "1");
+        is("tan(-45)", "-1");
+        is("cos(-360)", "1");
+        fails("tan(270)", Error::NoAnswer);
         assert_eq!(run("sin(pi)", Angle::Radians).as_deref(), Ok("0"));
+        assert_eq!(run("cos(2pi)", Angle::Radians).as_deref(), Ok("1"));
         assert_eq!(run("cos(pi)", Angle::Radians).as_deref(), Ok("-1"));
         assert_eq!(run("sin(pi/2)", Angle::Radians).as_deref(), Ok("1"));
     }

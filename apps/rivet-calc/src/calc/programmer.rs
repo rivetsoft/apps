@@ -401,6 +401,30 @@ mod tests {
     }
 
     #[test]
+    fn overflow_and_negatives_at_every_word_size() {
+        for (word, max, min) in [(Word::W8, "7F", "80"), (Word::W16, "7FFF", "8000"), (Word::W32, "7FFFFFFF", "80000000"), (Word::W64, "7FFFFFFFFFFFFFFF", "8000000000000000")] {
+            is(&format!("{max}+1"), Base::Hex, word, min);
+            is(&format!("{min}-1"), Base::Hex, word, max);
+            is(&format!("{min}/-1"), Base::Hex, word, min);
+            is(&format!("{min} mod -1"), Base::Hex, word, "0");
+            is("-1", Base::Hex, word, &"F".repeat(word.bits() as usize / 4));
+            is("-1", Base::Bin, word, &"1".repeat(word.bits() as usize));
+            is("-1", Base::Oct, word, &format(word.mask(), Base::Oct, word, false));
+            is("0-1", Base::Dec, word, "-1");
+            // Shifts are counted in the base being typed in, hex here.
+            is(&format!("1 << {:X}", word.bits() - 1), Base::Hex, word, min);
+            is(&format!("1 << {:X}", word.bits()), Base::Hex, word, "0");
+            is(&format!("{min} >> {:X}", word.bits() + 5), Base::Hex, word, &"F".repeat(word.bits() as usize / 4));
+            is(&format!("{min} >>> {:X}", word.bits() - 1), Base::Hex, word, "1");
+        }
+        is("-5", Base::Hex, Word::W16, "FFFB");
+        is("-101", Base::Bin, Word::W8, "11111011");
+        is("-128", Base::Dec, Word::W8, "-128");
+        assert_eq!(format(0xFB, Base::Dec, Word::W8, true), "-5");
+        assert_eq!(run("FFFFFFFFFFFFFFFF0", Base::Hex, Word::W64), Err(Error::TooBig));
+    }
+
+    #[test]
     fn errors() {
         let e = |t: &str, b: Base| run(t, b, Word::W8).unwrap_err();
         assert_eq!(e("1/0", Base::Dec), Error::DivideByZero);

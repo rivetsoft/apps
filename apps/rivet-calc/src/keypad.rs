@@ -1,6 +1,7 @@
 //! The buttons: what's on them in each mode, and the grid they're drawn in.
 
 use eframe::egui::{self, Rect, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 
 use crate::calc::programmer::Base;
@@ -82,6 +83,45 @@ pub const PROGRAMMER_DIGITS: Pad = &[
     &[plain("0"), wide("=", Press::Equals), plain("+")],
 ];
 
+/// What a button whose face is a symbol does, as its tooltip and the name a screen reader says.
+/// None for a face that reads as itself (7, sin, AND).
+pub fn tip(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "⌫" => "Delete",
+        "AC" => "Clear",
+        "MC" => "Clear Memory",
+        "MR" => "Use the number in memory",
+        "M+" => "Add the answer to memory",
+        "M−" => "Subtract the answer from memory",
+        "Ans" => "Use the last answer",
+        "x²" => "Square",
+        "x³" => "Cube",
+        "xʸ" => "Power",
+        "√" => "Square root",
+        "∛" => "Cube root",
+        "1/x" => "One divided by the line",
+        "|x|" => "Absolute value",
+        "n!" => "Factorial",
+        "eˣ" => "e to the power",
+        "10ˣ" => "10 to the power",
+        "EXP" => "Times 10 to the power",
+        "ln" => "Natural logarithm",
+        "log" => "Logarithm, base 10",
+        "log₂" => "Logarithm, base 2",
+        "mod" => "Remainder",
+        "<<" => "Shift left",
+        ">>" => "Shift right, keeping the sign",
+        ">>>" => "Shift right, filling with zeros",
+        "÷" => "Divide",
+        "×" => "Multiply",
+        "−" => "Subtract",
+        "+" => "Add",
+        "%" => "Percent",
+        "=" => "Get the answer",
+        _ => return None,
+    })
+}
+
 /// Whether a button can be pressed while numbers are written in `base`.
 pub fn usable(key: &Key, base: Option<Base>) -> bool {
     let Some(base) = base else { return true };
@@ -112,7 +152,11 @@ pub fn show(ui: &mut egui::Ui, id: &str, area: Rect, pad: Pad, base: Option<Base
                 if !usable(k, base) {
                     ui.disable();
                 }
-                ui.add_sized(rect.size(), button)
+                let response = ui.add_sized(rect.size(), button);
+                match tip(k.label) {
+                    Some(tip) => response.role(Role::Button, tip).on_hover_text(tip),
+                    None => response,
+                }
             });
             if inner.inner.clicked() {
                 pressed = Some(k.press);

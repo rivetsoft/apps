@@ -7,6 +7,7 @@
 //! keyboard, about), RIVET_CALC_CONFIRM=1 (the Clear History question), and RIVET_CALC_CLICK=X,Y.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::icons::IconTheme;
 use rivet_look::keys::{Action, Scope};
@@ -121,6 +122,10 @@ fn line_id() -> egui::Id {
 }
 
 impl App {
+    fn with(s: Settings, history: History, shot: Option<rivet_kit::Shot>, appmenu: AppMenu) -> App {
+        App { look: LiveLook::new(), icons: IconTheme::new("hicolor"), prefs: Prefs::new(), appmenu, quick: None, shot, history, memory: Memory::default(), line: String::new(), fresh: None, refused: None, selection: (0, 0), move_cursor: None, confirm_clear: false, s }
+    }
+
     pub fn new(shot: Option<rivet_kit::Shot>) -> App {
         let live = shot.is_none();
         let mut s = if live { Settings::load() } else { Settings::default() };
@@ -135,23 +140,7 @@ impl App {
             (s.base, s.word) = (Base::Hex, Word::W32);
         }
         let history = if live { History::load(History::path(), s.history as usize) } else { History::sample(sample_history(&s)) };
-        let mut app = App {
-            look: LiveLook::new(),
-            icons: IconTheme::new("hicolor"),
-            prefs: Prefs::new(),
-            appmenu: if live { AppMenu::start() } else { AppMenu::inert() },
-            quick: None,
-            shot,
-            history,
-            memory: Memory::default(),
-            line: String::new(),
-            fresh: None,
-            refused: None,
-            selection: (0, 0),
-            move_cursor: None,
-            confirm_clear: false,
-            s,
-        };
+        let mut app = App::with(s, history, shot, if live { AppMenu::start() } else { AppMenu::inert() });
         if !live {
             let line = env("LINE").unwrap_or_else(|| {
                 match app.s.mode {
@@ -199,10 +188,9 @@ impl App {
         self.selection = (0, 0);
     }
 
+    /// Deletes before the cursor, as the keyboard's Backspace does, an answer on the line included.
     fn backspace(&mut self) {
-        if self.fresh.is_some() {
-            return self.clear();
-        }
+        self.fresh = None;
         let (a, b) = self.selection;
         let from = if a == b { sum::back_from(&self.line, a) } else { a };
         let cursor = sum::replace(&mut self.line, from, b, "");
@@ -595,7 +583,8 @@ impl App {
             (None, Err(Error::Incomplete | Error::Misplaced | Error::Unknown(_))) => (String::new(), 40.0, v.weak_text_color()),
             (None, Err(e)) => (e.words(), 18.0, v.weak_text_color()),
         };
-        let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::click());
+        let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::CLICK);
+        let response = response.role(Role::Label, if text.is_empty() { "No answer yet" } else { text.as_str() });
         fitted(ui, row, &text, size, color);
         if answer.is_ok() {
             rivet_menu::context(&response, |m| {
@@ -628,6 +617,7 @@ impl App {
             ui.painter().text(Pos2::new(row.left() + 10.0, row.center().y), egui::Align2::LEFT_CENTER, base.label(), ui_font(12.0), color);
             let text = word.map(|w| programmer::format(w, base, self.s.word, true)).unwrap_or_default();
             fitted_mono(ui, row.with_min_x(row.left() + 56.0).shrink2(Vec2::new(10.0, 0.0)), &text, color);
+            let response = response.role(Role::RadioButton, format!("{} {text}", base.label())).selected(on);
             if response.on_hover_text(format!("Type in {}", base.label())).clicked() {
                 chosen = Some(base);
             }
@@ -736,7 +726,7 @@ fn fitted(ui: &egui::Ui, row: Rect, text: &str, size: f32, color: Color32) {
 }
 
 fn fitted_mono(ui: &egui::Ui, row: Rect, text: &str, color: Color32) {
-    let font = |size| egui::FontId::new(size, egui::FontFamily::Monospace); // check-app: allow (fitted to the row)
+    let font = rivet_look::ink::mono;
     let wide = ui.painter().layout_no_wrap(text.to_string(), font(15.0), color).size().x;
     let size = if wide > row.width() { (15.0 * row.width() / wide).max(8.0) } else { 15.0 };
     ui.painter().with_clip_rect(row).text(row.right_center(), egui::Align2::RIGHT_CENTER, text, font(size), color);
@@ -747,11 +737,10 @@ fn fitted_mono(ui: &egui::Ui, row: Rect, text: &str, color: Color32) {
 fn tape_row(ui: &mut egui::Ui, entry: &Entry) -> Option<Reuse> {
     let v = ui.visuals().clone();
     let (r, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
-    if !ui.is_rect_visible(r) {
-        return None;
-    }
+    let response = response.role(Role::Button, format!("{} = {}", entry.sum, entry.answer));
     if response.hovered() {
-        ui.painter().rect_filled(r, rivet_look::theme::r_md(), rivet_look::list::hover_fill(&v, v.panel_fill));
+        let radius = if rivet_look::theme::retro() { rivet_look::theme::r_button() } else { rivet_look::theme::r_md() };
+        ui.painter().rect_filled(r, radius, rivet_look::list::hover_fill(&v, v.panel_fill));
     }
     let width = r.width() - 20.0;
     let line = |text: &str, font: egui::FontId, color: Color32| rivet_look::widgets::one_line(ui.painter(), text, font, color, width);
@@ -810,7 +799,7 @@ impl App {
         }
         let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: self.s.show_sidebar, right: false, bottom: false });
         egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
-            inner.inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 16 }).show(ui, |ui| {
+            inner.inner_margin(egui::Margin { left: 24, right: 24, top: 18, bottom: 16 }).show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.page(ui);
             });
@@ -856,11 +845,7 @@ mod tests {
 
     #[test]
     fn the_keyboard_alone_works_a_calculation() {
-        rivet_xdg::settings::hold();
-        // A sample run never touches the disk; taking its shot away afterwards makes it a real one.
-        let mut app = App::new(None);
-        app.s = Settings::default();
-        app.history = History::sample(Vec::new());
+        let mut app = test_app(Settings::default());
         let ctx = egui::Context::default();
         let go = |app: &mut App, e| frame(app, &ctx, e);
         go(&mut app, vec![]);
@@ -905,6 +890,42 @@ mod tests {
         go(&mut app, typed("1/0"));
         go(&mut app, pressed(egui::Key::Enter));
         assert_eq!(app.refused, Some(Error::DivideByZero));
+    }
+
+    /// A window that never writes a file and never joins the session bus.
+    fn test_app(s: Settings) -> App {
+        rivet_xdg::settings::hold();
+        App::with(s, History::sample(sample_history(&Settings::default())), None, AppMenu::inert())
+    }
+
+    #[test]
+    fn the_keypad_edits_an_answer_as_the_keyboard_does() {
+        let mut app = test_app(Settings::default());
+        app.set_line("12+30".into());
+        app.selection = (5, 5);
+        app.equals();
+        app.press(Press::Back);
+        assert_eq!((app.line.as_str(), app.fresh.is_none()), ("4", true));
+        app.press(Press::Type("+1"));
+        assert_eq!(app.line, "4+1");
+        app.press(Press::Clear);
+        assert_eq!(app.line, "");
+    }
+
+    #[test]
+    fn every_control_has_a_name_a_screen_reader_can_say() {
+        for mode in Mode::ALL {
+            let mut app = test_app(Settings { mode, ..Settings::default() });
+            app.set_line("12+30".into());
+            let ctx = egui::Context::default();
+            let tree = rivet_kit::access::tree(&ctx, Vec2::new(1100.0, 760.0), |ui| app.window(ui));
+            let unnamed: Vec<String> = rivet_kit::access::unlabeled(&tree).into_iter().filter(|u| !u.contains("ScrollBar")).collect();
+            assert!(unnamed.is_empty(), "{mode:?}: {unnamed:?}");
+            let said = rivet_kit::access::describe(&tree);
+            for name in ["Delete", "Clear Memory", "42", "12+30"] {
+                assert!(said.contains(name), "{mode:?} doesn't say {name}:\n{said}");
+            }
+        }
     }
 
     #[test]

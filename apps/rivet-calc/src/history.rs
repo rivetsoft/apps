@@ -130,6 +130,32 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_file_keeps_what_still_reads() {
+        let dir = std::env::temp_dir().join(format!("rivet-calc-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("history");
+        let good = entry("6*7").line();
+        let mut bytes = b"garbage\n\xff\xfe\x00 not a line\nstandard\tDEC\t64\tdeg\n".to_vec();
+        bytes.extend(format!("{good}\nprogrammer\tQUAD\t64\tdeg\t1\t1\n{good}\textra\n").as_bytes());
+        std::fs::write(&path, bytes).unwrap();
+        let mut h = History::load(path.clone(), 10);
+        assert_eq!(h.entries.iter().map(|e| e.sum.as_str()).collect::<Vec<_>>(), ["6*7", "6*7"]);
+        // The next calculation writes the file again, clean.
+        h.add(entry("1+1"), 10);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 3);
+        assert!(!dir.read_dir().unwrap().any(|f| f.unwrap().file_name().to_string_lossy().contains("new-")), "no half-written file is left");
+        // Kept at the length chosen, oldest first out, also when the length is cut later.
+        for i in 0..20 {
+            h.add(entry(&format!("{i}+1")), 5);
+        }
+        assert_eq!(History::load(path.clone(), 100).entries.len(), 5);
+        h.keep(2);
+        assert_eq!(History::load(path, 100).entries.iter().map(|e| e.sum.as_str()).collect::<Vec<_>>(), ["18+1", "19+1"]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn kept_between_runs_and_cut_to_length() {
         let dir = std::env::temp_dir().join(format!("rivet-calc-history-{}", std::process::id()));
         let path = dir.join("history");
