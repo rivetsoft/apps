@@ -1383,7 +1383,7 @@ impl TermApp {
             }
         }
         self.shortcuts(&ctx);
-        // Tab labels and the window title, now and then (they read /proc).
+        // Tab labels and the window title, now and then (they ask the system about each shell).
         if now - self.w.labels_at > 1.0 {
             self.w.labels_at = now;
             let labels: Vec<String> = self.w.tabs.iter().map(|t| self.tab_label(t)).collect();
