@@ -115,6 +115,7 @@ it.
 | <img src="apps/rivet-mail/data/rivet-mail.svg" width="64" alt=""> | Rivet&nbsp;Mail | **Your unread mail, now available offline.** Read and send mail from your accounts, as conversations. | [README](apps/rivet-mail/README.md) |
 | <img src="apps/rivet-bookmarks/data/rivet-bookmarks.svg" width="64" alt=""> | Rivet&nbsp;Bookmarks | **Finally use the bookmarks you saved.** Keep your bookmarks in groups, with a start page for your browser. | [README](apps/rivet-bookmarks/README.md) |
 | <img src="apps/rivet-recap/data/rivet-recap.svg" width="64" alt=""> | Rivet&nbsp;Recap | **Record the meeting. Pretend you were listening.** Record meetings on this computer and keep notes as they happen. | [Design](docs/recap.md) |
+| <img src="apps/rivet-calc/data/rivet-calc.svg" width="64" alt=""> | Rivet&nbsp;Calc | **Do the math. Keep the receipts.** A calculator with scientific and programmer modes and a history. | [README](apps/rivet-calc/README.md) |
 | <img src="apps/riveting/data/riveting.svg" width="64" alt=""> | Riveting | **Hire a team. Skip the interviews.** Chat with your Rivets, alone or in rooms, and see the tasks they are doing. | [README](apps/riveting/README.md) |
 
 ## How they fit together

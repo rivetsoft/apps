@@ -23,6 +23,13 @@
       "line": "Your bookmarks in groups, and a start page made from them for your browser's home page, in your desktop's colors, with a search box over your links. Imports the bookmarks file any browser exports.",
       "short": "Keep your bookmarks in groups, with a start page for your browser"
     },
+    "calc": {
+      "name": "Rivet Calc",
+      "headline": "Do the math. Keep the receipts.",
+      "line": "The answer shows as you type, with exact decimals, scientific and programmer modes, and a history of your calculations to use again.",
+      "short": "A calculator with scientific and programmer modes and a history",
+      "pending": true
+    },
     "calendar": {
       "name": "Rivet Calendar",
       "headline": "See the meetings you want to skip.",
