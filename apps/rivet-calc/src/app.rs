@@ -1,0 +1,884 @@
+//! Rivet Calc's window: the toolbar, the sidebar with the modes and the history, and the page set
+//! into the chrome as in Rivet Files and Calendar: the calculation and its answer above the keypad.
+//!
+//! Screenshot runs (`--screenshot FILE.png`) draw sample history and never save. Their scene is set
+//! with RIVET_CALC_THEME (light or dark), RIVET_CALC_MODE (standard, scientific, programmer),
+//! RIVET_CALC_LINE (what's typed), RIVET_CALC_PREFS (a Preferences page: general, appearance,
+//! keyboard, about), RIVET_CALC_CONFIRM=1 (the Clear History question), and RIVET_CALC_CLICK=X,Y.
+
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+use rivet_look::fonts::ui_font;
+use rivet_look::icons::IconTheme;
+use rivet_look::keys::{Action, Scope};
+use rivet_look::live::LiveLook;
+use rivet_look::sidebar;
+use rivet_look::toolbar::{self, BUTTON, SPACING};
+use rivet_menu::{AppMenu, Menus};
+
+use crate::calc::Error;
+use crate::calc::decimal::{Angle, Value};
+use crate::calc::programmer::{self, Base, Word};
+use crate::history::{Entry, History};
+use crate::keypad::{self, Press};
+use crate::keys;
+use crate::prefs::{Page, Prefs};
+use crate::settings::{Mode, Settings};
+use crate::sum::{self, Answer, Memory};
+
+/// What an action does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cmd {
+    Quit,
+    CopyAnswer,
+    Clear,
+    ClearMemory,
+    ClearHistory,
+    Preferences,
+    Mode(Mode),
+    Radians,
+    Sidebar,
+    QuickActions,
+    KeyboardShortcuts,
+    About,
+}
+
+/// Each action and the command it runs.
+const BINDINGS: &[(Action, Cmd)] = &[
+    (keys::QUIT, Cmd::Quit),
+    (keys::COPY_RESULT, Cmd::CopyAnswer),
+    (keys::CLEAR, Cmd::Clear),
+    (keys::CLEAR_MEMORY, Cmd::ClearMemory),
+    (keys::CLEAR_HISTORY, Cmd::ClearHistory),
+    (keys::PREFERENCES, Cmd::Preferences),
+    (keys::STANDARD_MODE, Cmd::Mode(Mode::Standard)),
+    (keys::SCIENTIFIC_MODE, Cmd::Mode(Mode::Scientific)),
+    (keys::PROGRAMMER_MODE, Cmd::Mode(Mode::Programmer)),
+    (keys::RADIANS, Cmd::Radians),
+    (keys::SIDEBAR, Cmd::Sidebar),
+    (keys::QUICK_ACTIONS, Cmd::QuickActions),
+    (keys::KEYBOARD_SHORTCUTS, Cmd::KeyboardShortcuts),
+    (keys::ABOUT, Cmd::About),
+];
+
+fn cmd_of(id: &str) -> Option<Cmd> {
+    BINDINGS.iter().find(|(a, _)| a.id == id).map(|(_, c)| *c)
+}
+
+/// What to do with a calculation in the history.
+#[derive(Clone, Copy)]
+enum Reuse {
+    Calculation,
+    Answer,
+    CopyAnswer,
+    CopyCalculation,
+    Remove,
+}
+
+/// Made-up history for screenshots: everyday sums, worked out as they'd really be.
+fn sample_history(s: &Settings) -> Vec<Entry> {
+    let sums = [
+        (Mode::Programmer, Base::Dec, "1 << 12"),
+        (Mode::Programmer, Base::Hex, "FF3C AND 0FF0"),
+        (Mode::Scientific, Base::Dec, "π×6²"),
+        (Mode::Scientific, Base::Dec, "sin(30)+√16"),
+        (Mode::Standard, Base::Dec, "86.40÷4"),
+        (Mode::Standard, Base::Dec, "249+8%"),
+        (Mode::Standard, Base::Dec, "1,250×3"),
+    ];
+    sums.iter()
+        .filter_map(|(mode, base, line)| {
+            let s = Settings { mode: *mode, base: *base, word: Word::W32, ..s.clone() };
+            let m = Memory::default();
+            sum::evaluate(line, &s, &m).ok().map(|a| sum::entry(line, &a, &s, &m))
+        })
+        .collect()
+}
+
+pub struct App {
+    pub look: LiveLook,
+    pub icons: IconTheme,
+    pub s: Settings,
+    pub prefs: Prefs,
+    shot: Option<rivet_kit::Shot>,
+    appmenu: AppMenu,
+    quick: Option<rivet_look::quick::QuickPanel>,
+    pub history: History,
+    memory: Memory,
+    line: String,
+    /// The answer Enter just left on the line: typing starts again, or carries on from it.
+    fresh: Option<Answer>,
+    /// Why the last Enter gave no answer, until the line changes.
+    refused: Option<Error>,
+    /// The selection on the line, in characters.
+    selection: (usize, usize),
+    /// Where to put the cursor on the next frame.
+    move_cursor: Option<usize>,
+    confirm_clear: bool,
+}
+
+fn line_id() -> egui::Id {
+    egui::Id::unique("calc-line")
+}
+
+impl App {
+    pub fn new(shot: Option<rivet_kit::Shot>) -> App {
+        let live = shot.is_none();
+        let mut s = if live { Settings::load() } else { Settings::default() };
+        let env = |k: &str| if live { None } else { std::env::var(format!("RIVET_CALC_{k}")).ok() };
+        if let Some(t) = env("THEME") {
+            s.look.for_shot(&t);
+        }
+        if let Some(m) = env("MODE").and_then(|m| Mode::parse(&m)) {
+            s.mode = m;
+        }
+        if !live && s.mode == Mode::Programmer {
+            (s.base, s.word) = (Base::Hex, Word::W32);
+        }
+        let history = if live { History::load(History::path(), s.history as usize) } else { History::sample(sample_history(&s)) };
+        let mut app = App {
+            look: LiveLook::new(),
+            icons: IconTheme::new("hicolor"),
+            prefs: Prefs::new(),
+            appmenu: if live { AppMenu::start() } else { AppMenu::inert() },
+            quick: None,
+            shot,
+            history,
+            memory: Memory::default(),
+            line: String::new(),
+            fresh: None,
+            refused: None,
+            selection: (0, 0),
+            move_cursor: None,
+            confirm_clear: false,
+            s,
+        };
+        if !live {
+            let line = env("LINE").unwrap_or_else(|| {
+                match app.s.mode {
+                    Mode::Standard => "(18.50+4.25)×3",
+                    Mode::Scientific => "√16+sin(30)×6",
+                    Mode::Programmer => "C0FFEE OR 1F000000",
+                }
+                .into()
+            });
+            app.set_line(line);
+            app.confirm_clear = env("CONFIRM").is_some();
+        }
+        if let Some(p) = env("PREFS") {
+            app.open_prefs(Page::from_name(&p));
+        }
+        app
+    }
+
+    fn live(&self) -> bool {
+        self.shot.is_none()
+    }
+
+    fn set_line(&mut self, line: String) {
+        self.move_cursor = Some(line.chars().count());
+        self.line = line;
+        self.fresh = None;
+        self.refused = None;
+    }
+
+    /// Puts `text` on the line at the cursor. After an answer, an operator carries on from it
+    /// and anything else starts again.
+    fn type_text(&mut self, text: &str) {
+        if let Some(last) = self.fresh.take() {
+            self.set_line(if sum::carries_on(text) { sum::carried(&last, text) } else { String::new() });
+            self.selection = (self.line.chars().count(), self.line.chars().count());
+        }
+        let cursor = sum::replace(&mut self.line, self.selection.0, self.selection.1, text);
+        self.selection = (cursor, cursor);
+        self.move_cursor = Some(cursor);
+        self.refused = None;
+    }
+
+    fn clear(&mut self) {
+        self.set_line(String::new());
+        self.selection = (0, 0);
+    }
+
+    fn backspace(&mut self) {
+        if self.fresh.is_some() {
+            return self.clear();
+        }
+        let (a, b) = self.selection;
+        let from = if a == b { sum::back_from(&self.line, a) } else { a };
+        let cursor = sum::replace(&mut self.line, from, b, "");
+        self.selection = (cursor, cursor);
+        self.move_cursor = Some(cursor);
+        self.refused = None;
+    }
+
+    /// What the line comes to now.
+    fn live_answer(&self) -> Result<Answer, Error> {
+        match &self.fresh {
+            Some(a) => Ok(sum::answer(a.value.clone(), &self.s)),
+            None => sum::evaluate(&self.line, &self.s, &self.memory),
+        }
+    }
+
+    /// Enter: the answer is kept in the history and as `ans`, and left on the line.
+    fn equals(&mut self) {
+        if self.fresh.is_some() || self.line.trim().is_empty() {
+            return;
+        }
+        match sum::evaluate(&self.line, &self.s, &self.memory) {
+            Ok(a) => {
+                let entry = sum::entry(&self.line, &a, &self.s, &self.memory);
+                if self.live() {
+                    self.history.add(entry, self.s.history as usize);
+                }
+                self.memory.ans = a.value.clone();
+                self.set_line(a.plain.clone());
+                self.fresh = Some(a);
+            }
+            Err(e) => self.refused = Some(e),
+        }
+    }
+
+    fn press(&mut self, press: Press) {
+        match press {
+            Press::Type(text) => self.type_text(text),
+            Press::Clear => self.clear(),
+            Press::Back => self.backspace(),
+            Press::Equals => self.equals(),
+            Press::Reciprocal => {
+                if !self.line.trim().is_empty() {
+                    let line = format!("1÷({})", self.line);
+                    self.set_line(line);
+                }
+            }
+            Press::MemoryClear => self.memory.mem = Value::zero(),
+            Press::MemoryRecall => self.type_text("mem"),
+            Press::MemoryAdd | Press::MemorySubtract => {
+                if let Ok(a) = self.live_answer() {
+                    let sign = if press == Press::MemoryAdd { "+" } else { "-" };
+                    let s = Settings { places: None, ..self.s.clone() };
+                    let m = Memory { ans: a.value, mem: self.memory.mem.clone() };
+                    match sum::evaluate(&format!("mem{sign}ans"), &s, &m) {
+                        Ok(total) => self.memory.mem = total.value,
+                        Err(e) => self.refused = Some(e),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Changes mode or input base, writing the numbers on the line in the new base.
+    fn set_mode(&mut self, mode: Mode, base: Base) {
+        let base_of = |mode: Mode, base: Base| if mode == Mode::Programmer { base } else { Base::Dec };
+        let (from, to) = (base_of(self.s.mode, self.s.base), base_of(mode, base));
+        if from != to
+            && let Some(line) = programmer::rebase(&self.line, from, to, self.s.word)
+        {
+            self.set_line(line);
+        }
+        self.fresh = None;
+        self.refused = None;
+        (self.s.mode, self.s.base) = (mode, base);
+        self.s.save();
+    }
+
+    fn copy(&self, ctx: &egui::Context, text: &str) {
+        ctx.copy_text(text.to_string());
+    }
+
+    fn copy_answer(&self, ctx: &egui::Context) {
+        if let Ok(a) = self.live_answer() {
+            self.copy(ctx, &a.plain);
+        }
+    }
+
+    fn reuse(&mut self, ctx: &egui::Context, entry: Entry, how: Reuse) {
+        let plain = |answer: &str| answer.replace([',', ' '], "");
+        match how {
+            Reuse::Calculation => {
+                (self.s.mode, self.s.base, self.s.word, self.s.angle) = (entry.mode, entry.base, entry.word, entry.angle);
+                self.s.save();
+                self.set_line(entry.sum);
+            }
+            Reuse::Answer => {
+                // An answer from another base is rewritten in this one.
+                let from = if entry.mode == Mode::Programmer { entry.base } else { Base::Dec };
+                let to = if self.s.mode == Mode::Programmer { self.s.base } else { Base::Dec };
+                let text = plain(&entry.answer);
+                let text = if from == to { text } else { programmer::rebase(&text, from, to, entry.word).unwrap_or(text) };
+                self.type_text(&text);
+            }
+            Reuse::CopyAnswer => self.copy(ctx, &plain(&entry.answer)),
+            Reuse::CopyCalculation => self.copy(ctx, &entry.sum),
+            Reuse::Remove => self.history.remove(&entry),
+        }
+    }
+
+    pub fn keep_history(&mut self) {
+        if self.live() {
+            self.history.keep(self.s.history as usize);
+        }
+    }
+
+    fn toggle_sidebar(&mut self) {
+        self.s.show_sidebar = !self.s.show_sidebar;
+        self.s.save();
+    }
+
+    fn set_angle(&mut self, angle: Angle) {
+        self.s.angle = angle;
+        self.fresh = None;
+        self.s.save();
+    }
+
+    fn run(&mut self, ctx: &egui::Context, cmd: Cmd) {
+        match cmd {
+            Cmd::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Cmd::CopyAnswer => self.copy_answer(ctx),
+            Cmd::Clear => self.clear(),
+            Cmd::ClearMemory => self.press(Press::MemoryClear),
+            Cmd::ClearHistory => self.confirm_clear = !self.history.entries.is_empty(),
+            Cmd::Preferences => self.open_prefs(Page::General),
+            Cmd::Mode(m) => self.set_mode(m, self.s.base),
+            Cmd::Radians => self.set_angle(if self.s.angle == Angle::Radians { Angle::Degrees } else { Angle::Radians }),
+            Cmd::Sidebar => self.toggle_sidebar(),
+            Cmd::QuickActions => self.quick = Some(rivet_look::quick::QuickPanel::new()),
+            Cmd::KeyboardShortcuts => self.open_prefs(Page::Keyboard),
+            Cmd::About => self.open_prefs(Page::About),
+        }
+    }
+
+    /// The app's menus, written once: drawn under the toolbar's menu button, or shown on Rivet
+    /// Shell's panel. Each row's words and keys come from its action in keys.rs.
+    fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
+        let mut ran = None;
+        let k = self.s.keys.clone();
+        m.menu("File", |m| {
+            if m.action(&k, &keys::QUIT, true) {
+                ran = Some(Cmd::Quit);
+            }
+        });
+        m.menu("Edit", |m| {
+            if m.action(&k, &keys::COPY_RESULT, self.live_answer().is_ok()) {
+                ran = Some(Cmd::CopyAnswer);
+            }
+            if m.item("Paste", "Ctrl+V", true) {
+                ctx.memory_mut(|mem| mem.request_focus(line_id()));
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            }
+            if m.action(&k, &keys::CLEAR, !self.line.is_empty()) {
+                ran = Some(Cmd::Clear);
+            }
+            m.separator();
+            if m.action(&k, &keys::CLEAR_MEMORY, self.memory.mem != Value::zero()) {
+                ran = Some(Cmd::ClearMemory);
+            }
+            if m.action(&k, &keys::CLEAR_HISTORY, !self.history.entries.is_empty()) {
+                ran = Some(Cmd::ClearHistory);
+            }
+            m.separator();
+            if m.action(&k, &keys::PREFERENCES, true) {
+                ran = Some(Cmd::Preferences);
+            }
+        });
+        m.menu("View", |m| {
+            for (a, mode) in [(&keys::STANDARD_MODE, Mode::Standard), (&keys::SCIENTIFIC_MODE, Mode::Scientific), (&keys::PROGRAMMER_MODE, Mode::Programmer)] {
+                if m.radio(a.label, &k.shown(a), self.s.mode == mode) {
+                    ran = Some(Cmd::Mode(mode));
+                }
+            }
+            m.separator();
+            if m.action_check(&k, &keys::RADIANS, self.s.angle == Angle::Radians) {
+                ran = Some(Cmd::Radians);
+            }
+            m.separator();
+            if m.action_check(&k, &keys::SIDEBAR, self.s.show_sidebar) {
+                ran = Some(Cmd::Sidebar);
+            }
+        });
+        m.menu("Help", |m| {
+            for (a, c) in [(&keys::QUICK_ACTIONS, Cmd::QuickActions), (&keys::KEYBOARD_SHORTCUTS, Cmd::KeyboardShortcuts)] {
+                if m.action(&k, a, true) {
+                    ran = Some(c);
+                }
+            }
+            m.separator();
+            if m.action(&k, &keys::ABOUT, true) {
+                ran = Some(Cmd::About);
+            }
+        });
+        if let Some(c) = ran {
+            self.run(ctx, c);
+        }
+    }
+
+    /// The keys, through the one keymap: Window keys work anywhere, Browse keys only while no
+    /// text field has the keyboard.
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.quick.is_some() || self.confirm_clear {
+            return;
+        }
+        let typing = ctx.memory(|m| m.focused().is_some());
+        let hits = self.s.keys.take(ctx, |s| match s {
+            Scope::Window => true,
+            Scope::Browse => !typing,
+            Scope::Text => false,
+        });
+        for cmd in hits.into_iter().filter_map(cmd_of) {
+            self.run(ctx, cmd);
+        }
+    }
+
+    /// Quick Actions, while it's open: every action, run by its name.
+    fn quick_actions(&mut self, ctx: &egui::Context) {
+        let Some(mut panel) = self.quick.take() else { return };
+        let (side, radians, mode) = (self.s.show_sidebar, self.s.angle == Angle::Radians, self.s.mode);
+        let state = |a: &Action| match cmd_of(a.id) {
+            Some(Cmd::Sidebar) => Some(side),
+            Some(Cmd::Radians) => Some(radians),
+            Some(Cmd::Mode(m)) => Some(m == mode),
+            _ => None,
+        };
+        match rivet_look::keys::quick_actions(ctx, &mut panel, &self.s.keys, &[keys::QUICK_ACTIONS.id], state) {
+            Some(rivet_look::keys::Quick::Run(id)) => {
+                if let Some(cmd) = cmd_of(id) {
+                    self.run(ctx, cmd);
+                }
+            }
+            Some(rivet_look::keys::Quick::Close) => {}
+            None => self.quick = Some(panel),
+        }
+    }
+
+    /// Enter, Esc, typing over an answer and Ctrl+C, taken before the line sees them.
+    fn line_keys(&mut self, ctx: &egui::Context) {
+        if self.prefs.open || self.quick.is_some() || self.confirm_clear || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let focused = ctx.memory(|m| m.focused());
+        let on_line = focused.is_none() || focused == Some(line_id());
+        if on_line && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+            self.equals();
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.clear();
+        }
+        if self.selection.0 == self.selection.1 || self.fresh.is_some() {
+            let copied = ctx.input_mut(|i| {
+                let before = i.events.len();
+                i.events.retain(|e| !matches!(e, egui::Event::Copy));
+                i.events.len() != before
+            });
+            if copied {
+                self.copy_answer(ctx);
+            }
+        }
+        if self.fresh.is_some() {
+            let typed = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Text(t) | egui::Event::Paste(t) => Some(t.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(text) = typed
+                && let Some(last) = self.fresh.take()
+            {
+                let start = if sum::carries_on(&text) { sum::carried(&last, &text) } else { String::new() };
+                self.set_line(start);
+            }
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let side = self.icons.symbol(ctx, &["sidebar-show-symbolic", "view-left-pane-symbolic"], 16.0);
+        let copy = self.icons.symbol(ctx, &["edit-copy-symbolic", "edit-paste-symbolic"], 16.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SPACING;
+            let on = self.s.show_sidebar;
+            let tip = |words: &str, a: &Action| {
+                let k = self.s.keys.shown(a);
+                if k.is_empty() { words.to_string() } else { format!("{words} ({k})") }
+            };
+            let (side_tip, copy_tip) = (tip(if on { "Hide the sidebar" } else { "Show the sidebar" }, &keys::SIDEBAR), tip("Copy the answer", &keys::COPY_RESULT));
+            if toolbar::icon_button(ui, side.as_ref(), "◧", &side_tip, true, false, true, BUTTON).clicked() {
+                self.toggle_sidebar();
+            }
+            if toolbar::icon_button(ui, copy.as_ref(), "⧉", &copy_tip, self.live_answer().is_ok(), false, true, BUTTON).clicked() {
+                self.copy_answer(ctx);
+            }
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(self.s.mode.label()).font(ui_font(20.0)).color(ui.visuals().strong_text_color()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // With the menus on Rivet Shell's panel, the window leaves its menu button out.
+                if !self.appmenu.shown() {
+                    toolbar::menu_button(ui, "Menu", |ui| {
+                        ui.set_min_width(220.0);
+                        self.menus(&mut Menus::draw(ui), ctx);
+                    });
+                }
+            });
+        });
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        sidebar::heading(ui, "Mode");
+        let icons: [&[&str]; 3] = [&["accessories-calculator-symbolic", "view-grid-symbolic"], &["applications-science-symbolic", "rivet-graph-symbolic"], &["applications-development-symbolic", "rivet-source-symbolic"]];
+        for (mode, names) in Mode::ALL.into_iter().zip(icons) {
+            let icon = self.icons.symbol(ctx, names, 16.0);
+            if sidebar::row(ui, icon.as_ref(), mode.label(), "", self.s.mode == mode).clicked() {
+                self.set_mode(mode, self.s.base);
+            }
+        }
+        ui.add_space(10.0);
+        sidebar::heading(ui, "History");
+        if self.history.entries.is_empty() {
+            let words = if self.s.history == 0 { "History is off." } else { "Press Enter to keep a calculation here." };
+            ui.label(egui::RichText::new(words).small().color(ui.visuals().weak_text_color()));
+            return;
+        }
+        let mut chosen = None;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for entry in self.history.entries.iter().rev() {
+                if let Some(how) = tape_row(ui, entry) {
+                    chosen = Some((entry.clone(), how));
+                }
+            }
+        });
+        if let Some((entry, how)) = chosen {
+            self.reuse(ctx, entry, how);
+        }
+    }
+
+    /// The line being typed, its answer, and in programmer mode the answer in every base.
+    fn display(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        if let Some(cursor) = self.move_cursor.take() {
+            let mut state = egui::TextEdit::load_state(ui.ctx(), line_id()).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(cursor))));
+            state.store(ui.ctx(), line_id());
+            self.selection = (cursor, cursor);
+        }
+        let hint = if self.s.mode == Mode::Programmer { "Type a calculation" } else { "Type a calculation, like 2+3×4" };
+        let edit = egui::TextEdit::singleline(&mut self.line).id(line_id()).font(ui_font(24.0)).frame(egui::Frame::NONE).align(egui::Align2::RIGHT_CENTER).desired_width(f32::INFINITY).hint_text(hint).char_limit(crate::calc::MAX_LEN);
+        let out = edit.show(ui);
+        if out.response.changed() {
+            self.fresh = None;
+            self.refused = None;
+        }
+        if let Some(range) = out.cursor_range {
+            let [a, b] = range.sorted_cursors();
+            self.selection = (a.index.0, b.index.0);
+        }
+
+        let answer = self.live_answer();
+        let (text, size, color) = match (&self.refused, &answer) {
+            (Some(e), _) => (e.words(), 18.0, rivet_look::theme::status(ui.ctx()).danger),
+            (None, Ok(a)) => (a.shown.clone(), 40.0, v.strong_text_color()),
+            // Half-typed isn't wrong yet.
+            (None, Err(Error::Incomplete | Error::Misplaced | Error::Unknown(_))) => (String::new(), 40.0, v.weak_text_color()),
+            (None, Err(e)) => (e.words(), 18.0, v.weak_text_color()),
+        };
+        let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::click());
+        fitted(ui, row, &text, size, color);
+        if answer.is_ok() {
+            rivet_menu::context(&response, |m| {
+                if m.item("Copy Answer", "", true) {
+                    self.copy_answer(&response.ctx);
+                }
+            });
+        }
+        if self.s.mode == Mode::Programmer {
+            self.bases(ui, answer.ok().map(|a| sum::word_of(&a.value, self.s.word)));
+        }
+    }
+
+    /// The answer in the four bases. The chosen one is the base numbers are typed in.
+    fn bases(&mut self, ui: &mut egui::Ui, word: Option<u64>) {
+        let v = ui.visuals().clone();
+        let mut chosen = None;
+        for base in Base::ALL {
+            let (row, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+            let radius = rivet_look::theme::r_sm();
+            let on = base == self.s.base;
+            let color = if on {
+                rivet_look::theme::paint_selected(ui.painter(), row, radius, &v, v.extreme_bg_color, true)
+            } else {
+                if response.hovered() {
+                    ui.painter().rect_filled(row, radius, rivet_look::list::hover_fill(&v, v.extreme_bg_color));
+                }
+                v.text_color()
+            };
+            ui.painter().text(Pos2::new(row.left() + 10.0, row.center().y), egui::Align2::LEFT_CENTER, base.label(), ui_font(12.0), color);
+            let text = word.map(|w| programmer::format(w, base, self.s.word, true)).unwrap_or_default();
+            fitted_mono(ui, row.with_min_x(row.left() + 56.0).shrink2(Vec2::new(10.0, 0.0)), &text, color);
+            if response.on_hover_text(format!("Type in {}", base.label())).clicked() {
+                chosen = Some(base);
+            }
+        }
+        if let Some(base) = chosen {
+            self.set_mode(Mode::Programmer, base);
+        }
+    }
+
+    /// Word size or angle unit, and what memory holds.
+    fn options(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            match self.s.mode {
+                Mode::Programmer => {
+                    let mut word = self.s.word;
+                    let choices: Vec<(Word, &str)> = vec![(Word::W8, "8-bit"), (Word::W16, "16-bit"), (Word::W32, "32-bit"), (Word::W64, "64-bit")];
+                    rivet_look::widgets::segmented(ui, &mut word, &choices);
+                    if word != self.s.word {
+                        self.s.word = word;
+                        self.fresh = None;
+                        self.s.save();
+                    }
+                }
+                Mode::Scientific => {
+                    let mut angle = self.s.angle;
+                    rivet_look::widgets::segmented(ui, &mut angle, &[(Angle::Degrees, "Degrees"), (Angle::Radians, "Radians")]);
+                    if angle != self.s.angle {
+                        self.set_angle(angle);
+                    }
+                }
+                Mode::Standard => {}
+            }
+            if self.memory.mem != Value::zero() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let text = format!("Memory {}", sum::answer(self.memory.mem.clone(), &self.s).shown);
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(ui.visuals().weak_text_color())).truncate());
+                });
+            }
+        });
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui) {
+        let v = ui.visuals().clone();
+        let card = egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(rivet_look::theme::r_lg()).inner_margin(egui::Margin::symmetric(14, 10));
+        rivet_look::ink::framed(card, &v).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            self.display(ui);
+        });
+        ui.add_space(8.0);
+        if self.s.mode != Mode::Standard || self.memory.mem != Value::zero() {
+            self.options(ui);
+            ui.add_space(8.0);
+        }
+        // Room for Retro's hard shadow under the last row and right of the last column.
+        let mut area = ui.available_rect_before_wrap();
+        area.max -= Vec2::splat(4.0);
+        if area.height() < 60.0 {
+            return;
+        }
+        let base = (self.s.mode == Mode::Programmer).then_some(self.s.base);
+        let split = |share: f32| {
+            let x = area.left() + area.width() * share;
+            (area.with_max_x(x - 8.0), area.with_min_x(x + 8.0))
+        };
+        let pressed = match self.s.mode {
+            Mode::Standard => keypad::show(ui, "standard", area, keypad::STANDARD, base),
+            Mode::Scientific => {
+                let (left, right) = split(0.44);
+                let a = keypad::show(ui, "scientific", left, keypad::SCIENTIFIC, base);
+                keypad::show(ui, "standard", right, keypad::STANDARD, base).or(a)
+            }
+            Mode::Programmer => {
+                let (left, right) = split(0.44);
+                let a = keypad::show(ui, "bits", left, keypad::PROGRAMMER_BITS, base);
+                keypad::show(ui, "digits", right, keypad::PROGRAMMER_DIGITS, base).or(a)
+            }
+        };
+        if let Some(press) = pressed {
+            self.press(press);
+        }
+    }
+
+    fn questions(&mut self, ctx: &egui::Context) {
+        if !self.confirm_clear {
+            return;
+        }
+        let q = rivet_look::dialog::Question::danger("Clear the history?", "Clear History").line("It can't be undone.").no("Keep It");
+        match rivet_look::dialog::confirm(ctx, "calc-clear", &q) {
+            Some(rivet_look::dialog::Answer::Yes) => {
+                if self.live() {
+                    self.history.clear();
+                }
+                self.confirm_clear = false;
+            }
+            Some(_) => self.confirm_clear = false,
+            None => {}
+        }
+    }
+}
+
+/// One line of text at the right of `row`, made smaller until it fits.
+fn fitted(ui: &egui::Ui, row: Rect, text: &str, size: f32, color: Color32) {
+    let wide = ui.painter().layout_no_wrap(text.to_string(), ui_font(size), color).size().x;
+    let size = if wide > row.width() { (size * row.width() / wide).max(12.0) } else { size };
+    ui.painter().with_clip_rect(row).text(row.right_center(), egui::Align2::RIGHT_CENTER, text, ui_font(size), color);
+}
+
+fn fitted_mono(ui: &egui::Ui, row: Rect, text: &str, color: Color32) {
+    let font = |size| egui::FontId::new(size, egui::FontFamily::Monospace); // check-app: allow (fitted to the row)
+    let wide = ui.painter().layout_no_wrap(text.to_string(), font(15.0), color).size().x;
+    let size = if wide > row.width() { (15.0 * row.width() / wide).max(8.0) } else { 15.0 };
+    ui.painter().with_clip_rect(row).text(row.right_center(), egui::Align2::RIGHT_CENTER, text, font(size), color);
+}
+
+/// One calculation on the tape: the sum above its answer. A click puts the sum back on the line;
+/// the right-click menu has the rest.
+fn tape_row(ui: &mut egui::Ui, entry: &Entry) -> Option<Reuse> {
+    let v = ui.visuals().clone();
+    let (r, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
+    if !ui.is_rect_visible(r) {
+        return None;
+    }
+    if response.hovered() {
+        ui.painter().rect_filled(r, rivet_look::theme::r_md(), rivet_look::list::hover_fill(&v, v.panel_fill));
+    }
+    let width = r.width() - 20.0;
+    let line = |text: &str, font: egui::FontId, color: Color32| rivet_look::widgets::one_line(ui.painter(), text, font, color, width);
+    let sum = line(&entry.sum, ui_font(12.0), v.weak_text_color());
+    let answer = line(&entry.answer, ui_font(15.0), v.text_color());
+    ui.painter().galley(Pos2::new(r.right() - 10.0 - sum.size().x, r.top() + 4.0), sum, v.weak_text_color());
+    ui.painter().galley(Pos2::new(r.right() - 10.0 - answer.size().x, r.top() + 21.0), answer, v.text_color());
+    let mut how = None;
+    rivet_menu::context(&response, |m| {
+        for (label, what) in [("Use Calculation", Reuse::Calculation), ("Use Answer", Reuse::Answer), ("Copy Answer", Reuse::CopyAnswer), ("Copy Calculation", Reuse::CopyCalculation)] {
+            if m.item(label, "", true) {
+                how = Some(what);
+            }
+        }
+        m.separator();
+        if m.item("Remove from History", "", true) {
+            how = Some(Reuse::Remove);
+        }
+    });
+    let response = response.on_hover_text(format!("{} = {}", entry.sum, entry.answer));
+    if response.clicked() {
+        how = Some(Reuse::Calculation);
+    }
+    how
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(shot) = &self.shot {
+            rivet_kit::scripted_click("RIVET_CALC", shot.frames(), raw);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.window(ui);
+    }
+}
+
+impl App {
+    /// The whole window, one frame of it.
+    fn window(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.look.set_fonts(&ctx, "", "", "");
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.live());
+        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        let appmenu = self.appmenu.clone();
+        appmenu.keys(&ctx);
+        appmenu.frame(&ctx, |m| self.menus(m, &ctx));
+        self.keys(&ctx);
+        self.line_keys(&ctx);
+        let v = ctx.global_style().visuals.clone();
+        toolbar::panel("calc-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, &ctx));
+        if self.s.show_sidebar {
+            egui::Panel::left("calc-sidebar").show_separator_line(false).resizable(false).exact_size(sidebar::TREE_WIDTH).frame(sidebar::frame(&v)).show(ui, |ui| self.sidebar(ui, &ctx));
+        }
+        let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: self.s.show_sidebar, right: false, bottom: false });
+        egui::CentralPanel::no_frame().frame(outer).show(ui, |ui| {
+            inner.inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 16 }).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                self.page(ui);
+            });
+        });
+        // The line keeps the keyboard unless something over it wants it.
+        if self.prefs.open || self.quick.is_some() || self.confirm_clear {
+            ctx.memory_mut(|m| m.surrender_focus(line_id()));
+        } else if ctx.memory(|m| m.focused().is_none()) && !egui::Popup::is_any_open(&ctx) {
+            ctx.memory_mut(|m| m.request_focus(line_id()));
+        }
+        self.prefs_window(&ctx);
+        self.quick_actions(&ctx);
+        self.questions(&ctx);
+        if let Some(shot) = self.shot.as_mut() {
+            shot.step(&ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One frame of the window with `events`, and what it put on the clipboard.
+    fn frame(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) -> Option<String> {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1100.0, 760.0))), events, focused: true, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| app.window(ui));
+        // Nothing is drawn here, so the textures made for the frame are let go.
+        out.textures_delta.clear();
+        out.platform_output.commands.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+    }
+
+    fn pressed(key: egui::Key) -> Vec<egui::Event> {
+        vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]
+    }
+
+    fn typed(text: &str) -> Vec<egui::Event> {
+        vec![egui::Event::Text(text.into())]
+    }
+
+    #[test]
+    fn the_keyboard_alone_works_a_calculation() {
+        rivet_xdg::settings::hold();
+        // A sample run never touches the disk; taking its shot away afterwards makes it a real one.
+        let mut app = App::new(None);
+        app.s = Settings::default();
+        app.history = History::sample(Vec::new());
+        let ctx = egui::Context::default();
+        let go = |app: &mut App, e| frame(app, &ctx, e);
+        go(&mut app, vec![]);
+        go(&mut app, vec![]);
+        for c in ["2", "+", "3", "*", "4"] {
+            go(&mut app, typed(c));
+        }
+        assert_eq!(app.live_answer().map(|a| a.plain), Ok("14".into()));
+        go(&mut app, pressed(egui::Key::Enter));
+        assert_eq!((app.line.as_str(), app.memory.ans.clone()), ("14", Value::whole(14)));
+        // An operator carries on from the answer, and a digit starts again.
+        go(&mut app, typed("+"));
+        go(&mut app, typed("1"));
+        assert_eq!(app.line, "14+1");
+        go(&mut app, pressed(egui::Key::Enter));
+        go(&mut app, typed("7"));
+        assert_eq!(app.line, "7");
+        go(&mut app, pressed(egui::Key::Backspace));
+        assert_eq!(app.line, "");
+        go(&mut app, typed("0.1+0.2"));
+        assert_eq!(go(&mut app, vec![egui::Event::Copy]).as_deref(), Some("0.3"));
+        go(&mut app, pressed(egui::Key::Escape));
+        assert_eq!(app.line, "");
+        go(&mut app, vec![]);
+        go(&mut app, vec![egui::Event::Paste("1,200 + 15%".into())]);
+        assert_eq!(app.live_answer().map(|a| a.shown), Ok("1,380".into()));
+        go(&mut app, pressed(egui::Key::Escape));
+        go(&mut app, vec![]);
+        go(&mut app, typed("1/0"));
+        go(&mut app, pressed(egui::Key::Enter));
+        assert_eq!(app.refused, Some(Error::DivideByZero));
+    }
+
+    #[test]
+    fn every_sample_calculation_has_an_answer() {
+        assert_eq!(sample_history(&Settings::default()).len(), 7);
+    }
+}

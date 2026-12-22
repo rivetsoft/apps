@@ -1,11 +1,11 @@
 #!/bin/sh
 # Regenerate the README pictures of Rivet Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail,
-# Bookmarks, Recap, Terminal, Contacts and Manager (docs/screenshots/rivet-APP-wide.png, and
+# Bookmarks, Recap, Calc, Terminal, Contacts and Manager (docs/screenshots/rivet-APP-wide.png, and
 # welcome-*.png for Manager) in the Rivet scheme, in a throwaway home with each app's sample data, so
 # they never show anyone's real files, events or desktop colors.
 set -e
 cd "$(dirname "$0")/../.."
-cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap -p rivet-contacts -p rivet-manager -p rivet-cli
+cargo build -q -p rivet-snip -p rivet-vice -p rivet-calendar -p rivet-color -p rivet-longshot -p rivet-fetch -p rivet-terminal -p rivet-reader -p rivet-mail -p rivet-bookmarks -p rivet-recap -p rivet-contacts -p rivet-calc -p rivet-manager -p rivet-cli
 # Rivet Reader draws PDFs with PDFium, kept beside the program in target/lib.
 [ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
 OUT="$(pwd)/docs/screenshots"
@@ -26,6 +26,7 @@ RIVET_CALENDAR_VIEW=month "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calenda
 "$BIN/rivet-color" --screenshot "$OUT/rivet-color-wide.png"
 "$BIN/rivet-mail" --screenshot "$OUT/rivet-mail-wide.png"
 "$BIN/rivet-bookmarks" --screenshot "$OUT/rivet-bookmarks-wide.png"
+"$BIN/rivet-calc" --screenshot "$OUT/rivet-calc-wide.png"
 RIVET_RECAP_SCENE=recording "$BIN/rivet-recap" --screenshot "$OUT/rivet-recap-wide.png"
 # Rivet Long Shot makes its own sample pictures (in the throwaway home's Pictures) when given none.
 RIVET_LONGSHOT_DETAILS=1 RIVET_LONGSHOT_PICK=0 "$BIN/rivet-longshot" --screenshot "$OUT/rivet-longshot-wide.png"
@@ -109,4 +110,4 @@ shot_palette "$T/config"
 RIVET_MANAGER_VIEW=doctor "$BIN/rivet-manager" --screenshot "$OUT/welcome-doctor-wide.png"
 RIVET_MANAGER_VIEW=settings RIVET_MANAGER_SETTINGS=updates "$BIN/rivet-manager" --screenshot "$OUT/welcome-settings-wide.png"
 rm -rf "$T"
-echo "Saved rivet-{snip,vice,calendar,color,longshot,longshot-zoom,longshot-turn,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"
+echo "Saved rivet-{snip,vice,calendar,color,longshot,longshot-zoom,longshot-turn,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,calc,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"
