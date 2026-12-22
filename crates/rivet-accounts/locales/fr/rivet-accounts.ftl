@@ -30,7 +30,7 @@ said-reconnected = { $user } est de nouveau connecté.
 error-no-email = { $provider } n’a pas indiqué à quel compte vous vous êtes connecté, il n’a donc pas été conservé.
 said-added = { $user } ajouté.
 
-## The page's second card: the person's own Google and Microsoft apps (OAuth clients they made)
+## The page’s second card: the person’s own Google and Microsoft apps (OAuth clients they made)
 
 section-own-apps = Vos propres apps
 button-forget = Oublier

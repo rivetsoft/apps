@@ -1,7 +1,7 @@
 # Machine-drafted (AI) from the English source and not yet reviewed by a native speaker.
 # Fix anything that reads wrong in Weblate; the notes on each message are in locales/en.
 
-## Preferences pages: the sidebar names, each page's title and the line under it.
+## Preferences pages: the sidebar names, each page’s title and the line under it.
 
 prefs-views = Vues
 prefs-behavior = Comportement
@@ -97,7 +97,7 @@ menu-rename-bookmark = Renommer…
 menu-remove-bookmark = Retirer
 menu-unmount = Démonter
 
-## Sorting, in the View menu and the column headers' menu.
+## Sorting, in the View menu and the column headers’ menu.
 
 sort-by-name = Par nom
 sort-by-size = Par taille
@@ -107,7 +107,7 @@ sort-reversed = Ordre inversé
 sort-folders-first = Dossiers en premier
 
 ## What an action undoes, after "Undo" or "Redo" in the Edit menu and the status bar.
-## $count is the number of items; $name is a file's name.
+## $count is the number of items; $name is a file’s name.
 
 undo-copy = { $count ->
     [one] copie
@@ -133,7 +133,7 @@ undo-rename-to = renommage en « { $name } »
 undo-create = création de « { $name } »
 
 ## What an action did, shown in the status bar with an Undo button.
-## $count is the number of items; $name is the file's name when there is one.
+## $count is the number of items; $name is the file’s name when there is one.
 
 done-copied = { $count ->
     [one] « { $name } » copié.
@@ -800,7 +800,7 @@ spot-footer = Up/Down choisir   ·   Enter ouvrir   ·   Tab compléter   ·   E
 spot-trash = Éléments supprimés
 spot-recent = Fichiers utilisés récemment
 
-## The Network page and Connect to Server. $server is a server's name.
+## The Network page and Connect to Server. $server is a server’s name.
 
 net-not-ready = Connecté, mais le dossier n’est pas encore disponible.
 net-shares-on = Partages sur { $server }
@@ -1126,7 +1126,7 @@ desktop-error-password = La demande de mot de passe a été annulée ou n’est 
 desktop-dev-launcher = d’entrée de lanceur
 desktop-dev-picker = le sélecteur de fichiers
 
-## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
+## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool’s name, then a line about it.
 
 tool-list = Lister un dossier
 tool-list-about = Le contenu d’un dossier, dossiers en premier : le nom de chaque entrée, sa nature (dossier, fichier ou lien), sa taille en octets, sa dernière modification et son type de fichier.
@@ -1202,7 +1202,7 @@ action-home = Dossier personnel
 action-location = Emplacement…
 action-find = Rechercher des fichiers…
 
-## Keyboard page: groups, and keys that can't be changed.
+## Keyboard page: groups, and keys that can’t be changed.
 
 group-vim-keys = Touches Vim
 key-step-through-the-preview = Parcourir l’aperçu

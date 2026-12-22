@@ -20,7 +20,7 @@ ago-days = { $count ->
    *[other] il y a { $count } jours
 }
 
-## How an app's sync is going: the popover's heading, the icon's tooltip and the lines under them
+## How an app’s sync is going: the popover’s heading, the icon’s tooltip and the lines under them
 
 unreachable = Burrow Bubble est injoignable.
 headline-synced = Synchronisé
@@ -53,7 +53,7 @@ line-conflicts = { $count ->
    *[other] { $count } conflits à résoudre.
 }
 
-## The status icon's popover
+## The status icon’s popover
 
 status-name = Burrow Bubble : { $status }
 button-resolve = Résoudre
@@ -78,7 +78,7 @@ paired-with-as = Associé à { $server } sous le nom { $name }.
 check-sync-settings = Synchroniser les paramètres
 settings-hint = { $what } L’activer reprend les paramètres déjà présents sur le serveur.
 
-## What an app syncs, in Rivet Manager's list of apps
+## What an app syncs, in Rivet Manager’s list of apps
 
 data-bookmarks-label = Synchroniser les signets
 data-bookmarks-what = Vos signets et groupes, et la page d’accueil sur le serveur.
@@ -97,7 +97,7 @@ button-pair = Associer
 error-not-paired = Cet ordinateur n’est associé à aucun serveur Burrow Bubble.
 error-unknown-here = Le serveur à cette adresse ne connaît pas cet ordinateur : c’est donc un autre serveur. Vérifiez l’adresse.
 
-## Changing the server's address and forgetting it
+## Changing the server’s address and forgetting it
 
 address-plain = Cette adresse n’est pas chiffrée. L’app mobile et les notifications ont besoin d’une adresse https.
 moved = Le serveur répond désormais à { $server }.

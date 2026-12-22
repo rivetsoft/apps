@@ -1,7 +1,7 @@
 # Machine-drafted (AI) from the English source and not yet reviewed by a native speaker.
 # Fix anything that reads wrong in Weblate; the notes on each message are in locales/en.
 
-## The window's views, in the toolbar and the View menu.
+## The window’s views, in the toolbar and the View menu.
 
 view-apps = Apps
 view-doctor = Docteur
@@ -25,14 +25,14 @@ action-introduction = Introduction
 action-releases_page = Page des versions
 action-about = À propos de Rivet Manager
 
-## The Keyboard page: keys that can't be changed, in the introduction tour.
+## The Keyboard page: keys that can’t be changed, in the introduction tour.
 
 group-introduction = Introduction
 key-next-step = Étape suivante
 key-step-back = Étape précédente
 key-skip-it = Passer
 
-## The toolbar and the status bar along the window's bottom.
+## The toolbar and the status bar along the window’s bottom.
 
 search-apps = Rechercher des apps
 doctor-check-again = Vérifier à nouveau
@@ -66,7 +66,7 @@ group-build = Compiler depuis les sources
 apps-no-match = Aucune app ne correspond à « { $query } »
 apps-none-installed = Rien d’installé pour l’instant. Choisissez une app dans Toutes.
 
-## An app's card: its "…" menu.
+## An app’s card: its "…" menu.
 
 card-remove-welcome = Supprimer Rivet Welcome
 card-whats-new = Nouveautés
@@ -77,13 +77,13 @@ card-remove = Supprimer…
 card-more = Plus pour { $app }
 card-icon = Icône de { $app }
 
-## An app's card: the tag after its name, when its version isn't from the channel the person picked.
+## An app’s card: the tag after its name, when its version isn’t from the channel the person picked.
 
 tag-edge = Edge
 tag-alpha = Alpha
 tag-stable = Stable
 
-## An app's card: the line under its description (left end), and the notes that replace it.
+## An app’s card: the line under its description (left end), and the notes that replace it.
 
 card-not-on-login = Pas encore sur l’écran de connexion
 card-login-other = L’écran de connexion lance un autre { $app }
@@ -102,7 +102,7 @@ card-released = Publiée le { $day } · { $size }
 card-no-download = Aucun téléchargement pour ce système
 card-not-released = Pas encore publiée
 
-## An app's card: the version at the line's right end.
+## An app’s card: the version at the line’s right end.
 
 card-installed = Installée
 card-available = Disponible
@@ -124,7 +124,7 @@ month-short = { $month ->
 short-day = { $day } { $month }
 short-day-year = { $day } { $month } { $year }
 
-## An app's card: the buttons and lines along its bottom. Buttons share a card's width, so keep them short.
+## An app’s card: the buttons and lines along its bottom. Buttons share a card’s width, so keep them short.
 
 card-working = En cours…
 card-cancel = Annuler
@@ -144,7 +144,7 @@ card-build-with = Compilez-la avec rivetctl build { $id }
 card-build-readme = À compiler depuis les sources pour l’instant (voir le README)
 card-using-it = Vous l’utilisez
 
-## Notes under a card after something happened. $app is the app's name; $error is why, as a clause in lower case.
+## Notes under a card after something happened. $app is the app’s name; $error is why, as a clause in lower case.
 
 note-installed = { $app } { $version } est installé
 note-installed-restart = { $app } { $version } est installé (rouvrez-le pour utiliser la nouvelle version)
@@ -190,7 +190,7 @@ doctor-use-installed = Utiliser celle installée
 doctor-set-up-again = Reconfigurer
 doctor-copy-tip = Collez-la dans un terminal : votre mot de passe y sera demandé
 
-## Settings: the pages down the sidebar, and the line under each page's title.
+## Settings: the pages down the sidebar, and the line under each page’s title.
 
 page-updates = Mises à jour
 page-apps = Emplacement des apps
@@ -311,7 +311,7 @@ help-where =
     Les apps sont installées pour vous seul (sans mot de passe) : les programmes dans ~/.local/bin, et les apps dans
     votre lanceur, depuis les archives sur { $url }.
 
-## The command line: what the commands print. $app is an app's name.
+## The command line: what the commands print. $app is an app’s name.
 
 cli-not-released = pas publiée
 cli-no-download = aucun téléchargement pour ce système
@@ -345,7 +345,7 @@ cli-tray-running = L’icône de notification de Rivet Manager est déjà lancé
 cli-tray-off = rivet-manager : l’icône de notification est désactivée (dans les Réglages de la fenêtre)
 cli-no-tray = rivet-manager : pas encore de zone de notification pour afficher l’icône (elle apparaît au démarrage du panneau)
 
-## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
+## Errors from setting up the launcher entry and the tray’s sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = impossible de trouver ce programme
 error-write = impossible d’écrire { $path } : { $error }
@@ -369,6 +369,6 @@ tool-remove_app-about = Supprimer une app Rivet installée par l’utilisateur d
 tool-doctor = Vérifier cet ordinateur
 tool-doctor-about = Pour chaque app Rivet installée, les programmes et bibliothèques qui lui manquent ici (comme libmpv pour Rivet Cinema) et ce que chacun ajoute, plus le PATH, l’écran de connexion, le sélecteur de fichiers et la zone de notification, chacun avec la commande d’installation pour ce système ou ce qu’il faut faire.
 
-## Keyboard page groups of Rivet Manager's own.
+## Keyboard page groups of Rivet Manager’s own.
 
 group-help = Aide
