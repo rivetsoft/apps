@@ -898,3 +898,309 @@ drag-move = { $count ->
     [one] Move { $name }
    *[other] Move { $count } items
 }
+
+## Zen Mode: the window shows only the files; the toolbar and sidebar slide in from an edge.
+
+# Shown for a few seconds after Zen Mode turns on. $toolbar is the edge the toolbar is at: left, right, top or bottom.
+zen-hint = Zen mode · move to the { $toolbar ->
+    [left] left
+    [right] right
+    [top] top
+   *[bottom] bottom
+} edge for the toolbar
+# The same with the sidebar too. $sidebar is its edge.
+zen-hint-both = Zen mode · move to the { $toolbar ->
+    [left] left
+    [right] right
+    [top] top
+   *[bottom] bottom
+} edge for the toolbar, the { $sidebar ->
+    [left] left
+    [right] right
+    [top] top
+   *[bottom] bottom
+} edge for the sidebar
+# Added after the hint. $key is a shortcut such as Ctrl+P.
+zen-hint-open = { $key } to open any folder
+zen-hint-leave = { $key } to leave
+
+## Quick Open (Ctrl+P): jump to a folder by typing part of its name.
+
+spot-hint = Go to a folder…  (or type a path: / or ~)
+spot-none = No matching folders
+# Keep the key names (Up/Down, Enter, Tab, Esc) in English.
+spot-footer = Up/Down choose   ·   Enter open   ·   Tab fill in   ·   Esc close
+# Under Trash in the list.
+spot-trash = Deleted items
+# Under Recent in the list.
+spot-recent = Recently used files
+
+## The Network page and Connect to Server. $server is a server's name.
+
+net-not-ready = Connected, but the folder isn't available yet.
+net-shares-on = Shares on { $server }
+# Goes back from one server's shares to the list of servers.
+net-all-servers = All Servers
+net-refresh = Refresh
+# A section heading: the shared folders on a server.
+net-shares = Shares
+net-no-shares = This server has no shared folders you can see.
+# Under a shared folder's name.
+net-shared-folder = Shared folder
+net-on-this-network = On this network
+net-looking = Looking for servers…
+net-none-found = No servers found. Use “Connect to Server…” to type an address.
+# Kinds of server, under a server's name. Keep SMB and SFTP.
+net-kind-smb = File sharing (SMB)
+net-kind-sftp = Remote login (SFTP)
+# A section heading, and the line under a connected share.
+net-connected = Connected
+net-disconnect = Disconnect
+net-nothing-connected = Nothing connected yet.
+net-disconnected = Disconnected
+net-disconnect-failed = Could not disconnect
+net-log-in-to = Log in to { $server }
+net-connect-title = Connect to Server
+net-needs-login = This server needs a user name and password.
+# The addresses are examples; keep them as they are.
+net-address-example = For example smb://nas.local/share, sftp://server, ftp://host or dav://host/path
+net-address = Server address
+net-guest = Connect as guest (no password)
+net-user = User name
+# A Windows network domain.
+net-domain = Domain (optional)
+net-password = Password
+net-connect = Connect
+net-bad-address = Start the address with smb://, sftp://, ftp:// or dav://
+net-looking-at = Looking at { $server }…
+net-connecting = Connecting to { $server }…
+tip-close-esc = Close (Esc)
+
+## Filters: show only some files in a folder, by type, name and date.
+
+filters-show = Show the filters
+# The strip above the files while a filter is on. $scope says which filter (from filters-global and the others); $rule what it shows.
+filters-strip = { $scope } — { $rule }
+# The same when this filter is used in place of others. $others lists their names.
+filters-strip-instead = { $scope } — { $rule } (instead of { $others })
+filters-turn-off = Turn Off
+filters-turn-off-tip = Switch this filter off (its settings are kept)
+filters-edit = Edit
+# How many files the filter hides.
+filters-hidden = { $count ->
+    [one] { $count } hidden
+   *[other] { $count } hidden
+}
+filters-no-folder = Open a folder to filter it.
+# Which filter to edit: one for every folder, one for this folder, one for it and its subfolders.
+filters-global = Global
+filters-this-folder = This folder
+filters-this-folder-below = This folder & below
+# A filter set on a folder above this one. $name is that folder's name.
+filters-folder-below = “{ $name }” & below
+filters-global-tip = Global: for every folder that has no filter of its own
+filters-this-folder-tip = This folder: only “{ $name }”
+filters-below-tip = This folder & below: “{ $name }” and every folder inside it
+filters-in-use-here = In use here
+# $name is from filters-folder-below.
+filters-in-use = In use: { $name }
+filters-parent-tip = A filter set on a folder above this one; click to edit it
+filters-use = Use these filters
+filters-on = On
+# Small headings, shown in capitals.
+filters-type = Type
+filters-name = Name
+filters-modified = Modified
+filters-types-note = Only the picked types show
+# Three narrow buttons in a row: how the name filter works.
+filters-contains = Contains
+filters-excludes = Excludes
+filters-includes = Includes
+filters-excludes-hint = Hide names with…
+filters-contains-hint = Show names with…
+filters-reset = Reset
+filters-reset-tip = Remove this filter
+filters-note = Only one filter is used at a time. A folder's own filter comes first, then one set on a folder above it, then Global.
+# Kinds of file to filter by, on narrow buttons in two columns.
+filter-type-folders = Folders
+filter-type-pictures = Pictures
+filter-type-videos = Videos
+filter-type-audio = Audio
+filter-type-documents = Documents
+filter-type-archives = Archives
+filter-type-text = Code & text
+filter-type-other = Other
+# When a file was last changed, in a drop-down list.
+filter-date-any = Any time
+filter-date-today = Today
+filter-date-week = Past week
+filter-date-month = Past month
+filter-date-year = Past year
+filter-date-older = Older than a year
+# Parts of a filter's one-line description, joined with " · ": "Pictures · name contains “IMG” · past week". $text is what was typed.
+filter-name-contains = name contains “{ $text }”
+filter-name-excludes = name without “{ $text }”
+# $text is a pattern such as *.jpg.
+filter-name-includes = names like { $text }
+# The date part of the description, in lowercase where the language allows. $range is which one.
+filter-date-summary = { $range ->
+    [today] today
+    [week] past week
+    [month] past month
+    [year] past year
+    [older] older than a year
+   *[any] any time
+}
+# A filter with nothing set.
+filter-everything = everything
+
+## Bulk Rename: renames several items at once, with a preview.
+
+# $count is how many items are selected.
+bulk-title = { $count ->
+    [one] Rename { $count } item
+   *[other] Rename { $count } items
+}
+# A small heading over the list of old and new names, shown in capitals.
+bulk-preview = Preview
+# Ways to rename, in a narrow list.
+bulk-mode-insert = Insert / Overwrite
+bulk-mode-date = Date / Time
+bulk-mode-number = Numbering
+bulk-mode-remove = Remove Characters
+bulk-mode-replace = Search & Replace
+bulk-mode-case = Uppercase / Lowercase
+# Row labels on the left of the options; keep them short.
+bulk-text = Text
+bulk-position = Position
+bulk-mode = Mode
+bulk-format = Format
+bulk-date-of = Date of
+bulk-start-at = Start at
+bulk-text-between = Text between
+bulk-number-goes = Number goes
+bulk-remove = Remove
+bulk-starting-at = Starting at
+bulk-find = Find
+bulk-replace-with = Replace with
+bulk-change-to = Change to
+bulk-apply-to = Apply to
+bulk-hint-text-to-insert = Text to insert
+bulk-hint-between = e.g. “ - ” or “_”
+bulk-hint-text-to-look-for = Text to look for
+bulk-hint-leave-empty-to-remove-it = Leave empty to remove it
+bulk-start = Start
+bulk-end = End
+bulk-insert = Insert
+bulk-overwrite = Overwrite
+bulk-last-modified = Last modified
+bulk-now = Now
+bulk-before-the-name = Before the name
+bulk-after-the-name = After the name
+bulk-lowercase = lowercase
+bulk-uppercase = UPPERCASE
+bulk-title-case = Title Case
+bulk-sentence-case = Sentence case
+bulk-name = Name
+bulk-extension = Extension
+bulk-name-and-extension = Name and extension
+# After a number box: "3 characters". Starts with a space.
+bulk-characters-suffix = {" "}characters
+bulk-from = from
+bulk-step = step
+bulk-digits = digits
+bulk-match-case = Match case
+# $count items have a problem; $problem is the first one's, from the bulk-problem-* messages.
+bulk-problems = { $count ->
+    [one] { $count } can't be renamed. { $problem }
+   *[other] { $count } can't be renamed. { $problem }
+}
+# $count of $total items get a new name.
+bulk-changes = { $count } of { $total } will be renamed
+bulk-done = { $count ->
+    [one] Renamed { $count } item
+   *[other] Renamed { $count } items
+}
+bulk-failed-title = Some items couldn't be renamed
+bulk-problem-empty = Empty name
+bulk-problem-slash = Names can't contain “/”
+bulk-problem-invalid = Not a valid name
+bulk-problem-same = Same name as another item
+bulk-problem-exists = A file with this name already exists
+# A file could not get its new name and stayed under a temporary one. $path is the file, $error the system's error, $temp the temporary name.
+bulk-kept-as = { $path }: { $error } (kept as { $temp })
+
+## Convert and Resize (with ffmpeg).
+
+# $count is how many files; $name the file's name when there is one.
+convert-title = { $count ->
+    [one] Convert “{ $name }”
+   *[other] Convert { $count } files
+}
+# Row labels; keep them short.
+convert-to = Convert to
+convert-quality = Quality
+media-originals = Originals
+# What happens to the original files.
+media-keep = Keep them
+convert-replace = Replace them
+convert-replace-note = Originals go to the Trash once each one is converted.
+# $ext is the new file extension, such as png.
+convert-note = Saved next to the originals as .{ $ext }
+convert-button = Convert
+resize-one = Resize “{ $name }”
+resize-many = { $count ->
+    [one] Resize { $count } picture
+   *[other] Resize { $count } pictures
+}
+resize-by = Resize by
+resize-percentage = Percentage
+resize-fit = Fit within
+resize-scale = Scale
+# The width and height a picture must fit in.
+resize-box = Box
+resize-overwrite = Overwrite them
+resize-note-replace = Pictures are overwritten in place
+resize-note-copies = New copies are named with their size
+resize-button = Resize
+
+## The file picker: the Open and Save window Rivet Files shows for other apps.
+
+# Beside the file name field when saving.
+picker-name = Name
+# The file-type list when the app offered no "all files" choice.
+picker-all-files = All files
+picker-open-folder = Open Folder
+# Right-click on a file while saving: take its name.
+picker-use-name = Use This Name
+picker-choose-files = Choose one or more files
+picker-choose-file = Choose a file
+picker-files-selected = { $count ->
+    [one] { $count } file selected
+   *[other] { $count } files selected
+}
+# Saving several files into one folder. $folder is the folder's name.
+picker-save-into = { $count ->
+    [one] Save { $count } file into “{ $folder }”
+   *[other] Save { $count } files into “{ $folder }”
+}
+# Choosing a folder. $folder is its name.
+picker-folder = Folder: { $folder }
+picker-replace-one = Replace “{ $name }”?
+picker-replace-one-body = A file with this name already exists here. Replacing it overwrites what's in it.
+picker-replace-many = Replace { $count } files?
+# $names lists the first few files' names.
+picker-replace-many-body = { $names } and others already exist here. Replacing them overwrites what's in them.
+picker-replace = Replace
+# The main button when the app didn't name one.
+picker-select = Select
+picker-save = Save
+# Window titles when the app didn't give one.
+picker-title-folder = Select a Folder
+picker-title-open-files = Open Files
+picker-title-open-file = Open File
+picker-title-save-file = Save File
+picker-title-save-files = Save Files
+# In column view, in place of a folder's list.
+column-no-permission = No permission
+column-unreadable = Can't be read

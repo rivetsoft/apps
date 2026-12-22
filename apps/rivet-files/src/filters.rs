@@ -11,6 +11,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use rivet_i18n::t;
+
 use crate::model::Entry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -31,14 +33,14 @@ impl TypeGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            TypeGroup::Folders => "Folders",
-            TypeGroup::Images => "Pictures",
-            TypeGroup::Videos => "Videos",
-            TypeGroup::Audio => "Audio",
-            TypeGroup::Documents => "Documents",
-            TypeGroup::Archives => "Archives",
-            TypeGroup::Text => "Code & text",
-            TypeGroup::Other => "Other",
+            TypeGroup::Folders => t!("filter-type-folders"),
+            TypeGroup::Images => t!("filter-type-pictures"),
+            TypeGroup::Videos => t!("filter-type-videos"),
+            TypeGroup::Audio => t!("filter-type-audio"),
+            TypeGroup::Documents => t!("filter-type-documents"),
+            TypeGroup::Archives => t!("filter-type-archives"),
+            TypeGroup::Text => t!("filter-type-text"),
+            TypeGroup::Other => t!("filter-type-other"),
         }
     }
 
@@ -126,12 +128,12 @@ impl DateRange {
 
     pub fn label(self) -> &'static str {
         match self {
-            DateRange::Any => "Any time",
-            DateRange::Today => "Today",
-            DateRange::Week => "Past week",
-            DateRange::Month => "Past month",
-            DateRange::Year => "Past year",
-            DateRange::OlderThanYear => "Older than a year",
+            DateRange::Any => t!("filter-date-any"),
+            DateRange::Today => t!("filter-date-today"),
+            DateRange::Week => t!("filter-date-week"),
+            DateRange::Month => t!("filter-date-month"),
+            DateRange::Year => t!("filter-date-year"),
+            DateRange::OlderThanYear => t!("filter-date-older"),
         }
     }
 
@@ -219,15 +221,15 @@ impl Filter {
         let text = self.name.trim();
         if !text.is_empty() {
             parts.push(match self.name_mode {
-                NameMode::Contains => format!("name contains “{text}”"),
-                NameMode::Excludes => format!("name without “{text}”"),
-                NameMode::Includes => format!("names like {text}"),
+                NameMode::Contains => t!("filter-name-contains", text = text),
+                NameMode::Excludes => t!("filter-name-excludes", text = text),
+                NameMode::Includes => t!("filter-name-includes", text = text),
             });
         }
         if self.date != DateRange::Any {
-            parts.push(self.date.label().to_lowercase());
+            parts.push(t!("filter-date-summary", range = self.date.id()));
         }
-        if parts.is_empty() { "everything".into() } else { parts.join(" · ") }
+        if parts.is_empty() { t!("filter-everything").into() } else { parts.join(" · ") }
     }
 }
 
@@ -243,11 +245,11 @@ pub enum Scope {
 impl Scope {
     pub fn label(&self) -> String {
         match self {
-            Scope::Global => "Global".into(),
-            Scope::Folder(_) => "This folder".into(),
+            Scope::Global => t!("filters-global").into(),
+            Scope::Folder(_) => t!("filters-this-folder").into(),
             Scope::Tree(p) => {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
-                format!("“{name}” & below")
+                t!("filters-folder-below", name = name)
             }
         }
     }

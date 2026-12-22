@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::{Action, DragFiles, RivetApp, accent_color, fmt_time, paint_tex, r_lg, r_sm, r_xs};
-use crate::fsops;
 use rivet_i18n::t;
 use crate::launch;
 use crate::model::{Entry, Location};
