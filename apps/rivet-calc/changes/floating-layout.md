@@ -1,0 +1,1 @@
+- A small window made to float: the modes are buttons in the toolbar, the history stays hidden until you ask for it, and the buttons are bigger and easier to tell apart.

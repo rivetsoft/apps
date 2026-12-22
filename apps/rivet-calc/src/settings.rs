@@ -39,15 +39,45 @@ impl Mode {
         }
     }
 
+    /// The window's size in this mode, and the smallest and biggest it goes, in logical pixels.
+    pub fn sizes(self) -> [[f32; 2]; 3] {
+        match self {
+            Mode::Standard => [[340.0, 480.0], [340.0, 440.0], [440.0, 640.0]],
+            Mode::Scientific => [[560.0, 480.0], [500.0, 440.0], [720.0, 640.0]],
+            Mode::Programmer => [[540.0, 600.0], [500.0, 560.0], [720.0, 760.0]],
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Mode> {
         Mode::ALL.into_iter().find(|m| m.name() == s)
     }
 }
 
+/// How wide the history is beside the keys.
+pub const HISTORY_WIDTH: f32 = 240.0;
+
+/// Room for Preferences, which is drawn inside the window.
+const PREFS_SIZE: [f32; 2] = [760.0, 580.0];
+
+/// The window's size, smallest and biggest for what it shows: history widens it, and it grows
+/// while Preferences is open.
+pub fn window(mode: Mode, history: bool, prefs: bool) -> [[f32; 2]; 3] {
+    let [mut size, min, mut max] = mode.sizes();
+    if history {
+        size[0] += HISTORY_WIDTH;
+        max[0] += HISTORY_WIDTH;
+    }
+    if prefs {
+        size = [size[0].max(PREFS_SIZE[0]), size[1].max(PREFS_SIZE[1])];
+        max = [max[0].max(PREFS_SIZE[0]), max[1].max(PREFS_SIZE[1])];
+    }
+    [size, min, max]
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub look: Appearance,
-    pub show_sidebar: bool,
+    pub show_history: bool,
     pub mode: Mode,
     pub angle: Angle,
     pub base: Base,
@@ -80,7 +110,7 @@ impl Settings {
         let text = |key: &str| file.text_or(key, "").to_string();
         Settings {
             look: Appearance::load(&file),
-            show_sidebar: file.flag("show_sidebar", true),
+            show_history: file.flag("show_history", false),
             mode: Mode::parse(&text("mode")).unwrap_or_default(),
             angle: Angle::parse(&text("angle")).unwrap_or_default(),
             base: Base::parse(&text("base")).unwrap_or_default(),
@@ -97,7 +127,7 @@ impl Settings {
     /// Writes the file; nothing is written in screenshot runs.
     pub fn save(&mut self) {
         self.look.store(&mut self.file);
-        self.file.set("show_sidebar", self.show_sidebar);
+        self.file.set("show_history", self.show_history);
         self.file.set("mode", self.mode.name());
         self.file.set("angle", self.angle.name());
         self.file.set("base", self.base.label());

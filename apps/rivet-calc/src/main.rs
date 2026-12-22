@@ -65,6 +65,7 @@ fn main() -> ExitCode {
         }
         None => {}
     }
-    let window = rivet_kit::app::Window { program: "rivet-calc", title: "Rivet Calc", icon: &ICON, size: [1100.0, 760.0], min_size: [760.0, 600.0] };
+    let [size, min_size, _] = app::first_window(screenshot.is_none());
+    let window = rivet_kit::app::Window { program: "rivet-calc", title: "Rivet Calc", icon: &ICON, size, min_size };
     rivet_kit::app::run(&window, screenshot, |_, shot| Box::new(app::App::new(shot)))
 }
