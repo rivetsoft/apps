@@ -242,9 +242,6 @@ pub struct Live {
     codes: Vec<(u32, u32)>,
 }
 
-/// The most keys a keymap holds: key numbers stop at 255, 8 above the keymap's own.
-const KEYS_MAX: usize = 240;
-
 /// The keys a live keyboard starts with: the printable ASCII characters, the keys that edit and
 /// move, and the modifiers.
 fn first_keys() -> Vec<u32> {
@@ -300,7 +297,7 @@ impl Live {
         let wanted: Vec<u32> = presses.iter().flat_map(|p| p.mods.iter().copied().chain([p.key])).collect();
         let new: Vec<u32> = wanted.iter().copied().filter(|s| !self.syms.contains(s)).collect();
         if self.keyboard.is_none() || !new.is_empty() {
-            if self.syms.len() + new.len() > KEYS_MAX {
+            if !keys::fits(&[self.syms.clone(), new.clone()].concat()) {
                 self.syms = first_keys();
             }
             for s in new {
@@ -355,8 +352,9 @@ mod tests {
     #[test]
     fn the_live_keyboards_first_keymap_compiles_and_fits() {
         let all: Vec<Press> = first_keys().into_iter().map(|key| Press { mods: Vec::new(), key }).collect();
-        assert!(all.len() < KEYS_MAX);
-        let (text, _) = crate::keys::keymap(&all);
+        assert!(crate::keys::fits(&first_keys()));
+        let (text, map) = crate::keys::keymap(&all);
+        assert_eq!(map.len(), all.len(), "every key has a number");
         let context = xkbcommon::xkb::Context::new(xkbcommon::xkb::CONTEXT_NO_FLAGS);
         assert!(xkbcommon::xkb::Keymap::new_from_string(&context, text, xkbcommon::xkb::KEYMAP_FORMAT_TEXT_V1, xkbcommon::xkb::KEYMAP_COMPILE_NO_FLAGS).is_some());
     }

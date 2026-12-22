@@ -1,0 +1,1 @@
+- On FreeBSD, a tab is named for the program running in it, a new tab or pane opens in the folder you were in, and closing one that's busy asks first, as on Linux.

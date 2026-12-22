@@ -394,6 +394,9 @@ impl MailApp {
                     };
                     let out = egui::TextEdit::multiline(&mut ed.own.text).id(body_id).frame(egui::Frame::NONE).desired_rows(4).desired_width(f32::INFINITY).lock_focus(true).hint_text(egui::RichText::new("Your name, and how to reach you").color(weak)).layouter(&mut layouter).show(ui);
                     editor::decorate(ui, &ed.own.text, false, raw, &out, &look);
+                    if out.response.has_focus() {
+                        rivet_look::a11y::takes_tab(ui.ctx(), out.response.id);
+                    }
                     if out.response.changed() {
                         changed = true;
                     }

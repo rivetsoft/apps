@@ -18,7 +18,7 @@ pub const STANDARD_MODE: Action = Action::new("standard_mode", "Standard Mode", 
 pub const SCIENTIFIC_MODE: Action = Action::new("scientific_mode", "Scientific Mode", "View", "Ctrl+2");
 pub const PROGRAMMER_MODE: Action = Action::new("programmer_mode", "Programmer Mode", "View", "Ctrl+3");
 pub const RADIANS: Action = Action::new("radians", "Use Radians", "View", "");
-pub const SIDEBAR: Action = standard::SIDEBAR.titled("Show Sidebar");
+pub const SIDEBAR: Action = standard::SIDEBAR.titled("Show History");
 
 pub const QUICK_ACTIONS: Action = standard::QUICK_ACTIONS.group("Help");
 pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS.group("Help");

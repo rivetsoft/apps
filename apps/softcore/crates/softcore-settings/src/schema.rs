@@ -336,6 +336,10 @@ fn mtime(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
+/// Apps made to be small floating windows, by app id exactly: they float unless a rule says
+/// `tiled`, as dialogs and windows of a fixed size do.
+pub const FLOATS: &[&str] = &["rivet-calc"];
+
 impl Config {
     /// The settings on disk (the defaults where there are none).
     pub fn load() -> Config {
@@ -363,7 +367,7 @@ impl Config {
 
     /// What the lines that fit a window give it between them, later lines over earlier.
     pub fn window_rule(&self, app_id: &str, title: &str) -> WindowRule {
-        let mut out = WindowRule::default();
+        let mut out = WindowRule { floating: FLOATS.contains(&app_id).then_some(true), ..Default::default() };
         for r in self.rules.iter().filter(|r| r.matches.fits(app_id, title)) {
             out.take(r);
         }

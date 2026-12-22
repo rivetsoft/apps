@@ -4569,6 +4569,7 @@ dependencies = [
  "png",
  "rivet-look",
  "rivet-mem",
+ "rivet-xdg",
 ]
 
 [[package]]

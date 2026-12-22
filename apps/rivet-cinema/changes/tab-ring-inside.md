@@ -1,0 +1,1 @@
+- When the keyboard moves to the video, its outline sits just inside it with a card's corners, instead of a huge rounded ring in Glass.

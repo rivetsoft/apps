@@ -74,9 +74,21 @@ impl Shot {
 /// For checks: `{PREFIX}_RIGHTCLICK=X,Y` (or `{PREFIX}_CLICK=X,Y` for the left button) clicks
 /// there once the window has settled (frame 30). Call from `raw_input_hook` in screenshot runs.
 ///
+/// `{PREFIX}_TAB=N` presses Tab N times from frame 60, one every five frames (`-N` for
+/// Shift+Tab), on top of any click, to show what the keyboard does there.
+///
 /// `{PREFIX}_DRAG=X1,Y1,X2,Y2` presses at the first point, moves to the second over ten frames,
 /// and keeps holding, so the picture shows the drag in progress.
 pub fn scripted_click(prefix: &str, frame: u32, raw: &mut egui::RawInput) {
+    if let Some(n) = std::env::var(format!("{prefix}_TAB")).ok().and_then(|v| v.trim().parse::<i32>().ok())
+        && frame >= 60
+        && (frame - 60).is_multiple_of(5)
+        && (frame - 60) / 5 < n.unsigned_abs()
+    {
+        let modifiers = if n < 0 { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+        raw.events.push(egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers });
+        raw.events.push(egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: false, repeat: false, modifiers });
+    }
     if let Some(v) = std::env::var(format!("{prefix}_DRAG")).ok().and_then(|v| v.split(',').map(|n| n.trim().parse::<f32>().ok()).collect::<Option<Vec<f32>>>()).filter(|v| v.len() == 4) {
         let (a, b) = (egui::Pos2::new(v[0], v[1]), egui::Pos2::new(v[2], v[3]));
         match frame {

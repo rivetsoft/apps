@@ -47,7 +47,7 @@ fn general(ui: &mut egui::Ui, s: &mut Settings) {
         });
     });
     card(ui, "Window", |ui| {
-        ui.checkbox(&mut s.show_sidebar, "Show the sidebar");
+        ui.checkbox(&mut s.show_history, "Show history");
     });
 }
 

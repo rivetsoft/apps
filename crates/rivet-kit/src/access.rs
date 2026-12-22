@@ -54,3 +54,39 @@ pub fn describe(update: &TreeUpdate) -> String {
     }
     out
 }
+
+/// The outlined rectangles in a frame's shapes that frame `area`: their edges within 6 points of
+/// its edges. The focus ring around a control is one; a check that Tab inside a terminal or an
+/// editor draws no frame around the whole of it asks for none.
+pub fn frames_around(shapes: &[egui::epaint::ClippedShape], area: egui::Rect) -> Vec<egui::Rect> {
+    fn walk(s: &egui::Shape, area: egui::Rect, out: &mut Vec<egui::Rect>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, area, out)),
+            egui::Shape::Rect(r) if r.stroke.width > 0.0 && r.stroke.color.a() > 0 => {
+                let near = |a: f32, b: f32| (a - b).abs() <= 6.0;
+                if near(r.rect.left(), area.left()) && near(r.rect.right(), area.right()) && near(r.rect.top(), area.top()) && near(r.rect.bottom(), area.bottom()) {
+                    out.push(r.rect);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for c in shapes {
+        walk(&c.shape, area, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ring_around_an_area_is_found_and_a_small_one_inside_is_not() {
+        let area = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(400.0, 300.0));
+        let ring = |r: egui::Rect| egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: egui::Shape::rect_stroke(r, 4.0, egui::Stroke::new(2.0, egui::Color32::LIGHT_BLUE), egui::StrokeKind::Outside), transform_after_tessellation: egui::emath::TSTransform::IDENTITY };
+        assert_eq!(frames_around(&[ring(area.expand(2.0))], area).len(), 1);
+        assert!(frames_around(&[ring(egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(8.0, 16.0)))], area).is_empty());
+    }
+}

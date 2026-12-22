@@ -1,0 +1,1 @@
+- On FreeBSD, `rivet doctor` finds PAM, PDFium and the file-type database where FreeBSD keeps them and gives `sudo pkg install …` for what's missing, and `rivet pdfium` says to install the system's PDFium instead of downloading Linux's.

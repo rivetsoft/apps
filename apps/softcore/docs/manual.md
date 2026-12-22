@@ -561,7 +561,7 @@ what Rivet Shell's Windows switch under Borders writes. `shadows=false` and a ru
 
 ## Floating windows
 
-Dialogs and windows of a fixed size float over the columns; Mod+V floats any window, or puts
+Dialogs, windows of a fixed size and Rivet Calc float over the columns (`rule.calc=app-id=rivet-calc tiled` puts Calc in a column); Mod+V floats any window, or puts
 it back. A floating window starts in the middle at the size it chose, and from there:
 
 - Mod and the left button moves it, Mod and the right button resizes it from the nearest
