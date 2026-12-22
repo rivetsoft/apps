@@ -715,16 +715,15 @@ impl Placed {
 }
 
 /// The widgets a new setup has: a clock and the system's readings on the desktop, and a HUD
-/// with the clock, the month and what's coming up on the left, apps in the middle, and what's
-/// playing, the weather and the system on the right.
+/// with the clock and the calendar (the month, and what's coming up) on the left, apps in the
+/// middle, and what's playing, the weather and the system on the right.
 pub fn default_widgets() -> Vec<Placed> {
     use WidgetKind::*;
     vec![
         Placed::new(Clock, Board::Desktop),
         Placed::new(System, Board::Desktop),
         Placed::hud(Clock, 0.0, 0.0, 0.25, 0.17),
-        Placed::hud(Calendar, 0.0, 0.2, 0.25, 0.4),
-        Placed::hud(Events, 0.0, 0.63, 0.25, 0.37),
+        Placed::hud(Calendar, 0.0, 0.2, 0.25, 0.8),
         Placed::hud(Apps, 0.27, 0.0, 0.46, 1.0),
         Placed::hud(Media, 0.75, 0.0, 0.25, 0.36),
         Placed::hud(Weather, 0.75, 0.38, 0.25, 0.32),

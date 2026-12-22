@@ -23,6 +23,16 @@ const GRID_COLS: f32 = 24.0;
 const GRID_GAP: f32 = 12.0;
 /// The room between the stacked desktop widgets that haven't been moved.
 const STACK_GAP: f32 = 14.0;
+/// On the HUD: the room between two cards, a card's padding, its header's row, and the height
+/// of a widget folded to one line because it has nothing to show.
+const HUD_GAP: f32 = 16.0;
+const HUD_PAD: f32 = 14.0;
+const HEAD: f32 = 26.0;
+const FOLDED: f32 = 46.0;
+/// A line saying what to do to fill a widget: room for it on two lines.
+const HINT: f32 = 44.0;
+/// How long the HUD takes to fade in, in seconds.
+const FADE: f32 = 0.16;
 
 /// The HUD's room below its widgets, for its Edit button.
 const HUD_FOOT: f32 = 30.0;
@@ -138,18 +148,23 @@ fn clock(p: &egui::Painter, r: Rect) {
     }
 }
 
-fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals) {
+/// The system's readings. `head`: under a header (on the HUD).
+fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, head: bool) {
     let st = m.status;
-    let accent = kit.accent(m.s);
-    card(p, r, v, CARD, r_lg());
+    // On a light card the palette's paler bars are darkened, so they still show.
+    let lift = |c: Color32| if v.dark_mode { c } else { mix(c, v.strong_text_color(), 0.3) };
+    let accent = lift(kit.accent(m.s));
     let p = p.with_clip_rect(r.intersect(p.clip_rect()));
     let pad = 16.0;
-    let first = pad + 8.0;
+    if head {
+        header(&p, r, "System", v);
+    }
+    let first = pad + 8.0 + if head { HEAD + 4.0 } else { 0.0 };
     // The rows stack from the top: a little more room between them in a taller card, never
     // spread over it, so any height left over is empty at the foot.
     let step = ((r.height() - first - pad - if st.battery.is_some() { 15.0 } else { 8.0 }) / 2.0).clamp(36.0, 42.0);
     let (txt, weak) = (v.text_color(), v.weak_text_color());
-    let (bar2, bar3) = (kit.tone(m.s, crate::style::Slot::Bar2), kit.tone(m.s, crate::style::Slot::Bar3));
+    let (bar2, bar3) = (lift(kit.tone(m.s, crate::style::Slot::Bar2)), lift(kit.tone(m.s, crate::style::Slot::Bar3)));
     let row = |label: &str, value: String, frac: f32, yy: f32, accent: Color32| {
         p.text(Pos2::new(r.left() + pad, yy), Align2::LEFT_CENTER, label, ui_font(12.5), weak);
         p.text(Pos2::new(r.right() - pad, yy), Align2::RIGHT_CENTER, value, ui_font(12.5), txt);
@@ -184,19 +199,47 @@ fn inside(ui: &mut egui::Ui, r: Rect, pad: f32) -> egui::Ui {
 /// The events coming up, soonest first, each day under its name: from the plugins that give
 /// the calendar its events. A click opens one in its app.
 fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
-    let v = ui.visuals().clone();
     let mut c = inside(ui, r, 14.0);
-    c.spacing_mut().item_spacing.y = 0.0;
-    let w = c.available_width();
-    let (hr, _) = c.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
-    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, "Coming up", ui_font(14.5), v.strong_text_color());
+    upcoming(&mut c, m, accent);
+}
+
+/// The events from today on, soonest first, with the plugin each came from.
+fn coming(m: &Model) -> Vec<(String, crate::plugins::DayEvent)> {
     let today = Local::now().date_naive();
     let mut list: Vec<(String, crate::plugins::DayEvent)> = m.extra.plugins.iter().flat_map(|(id, it)| it.events.iter().filter(|e| e.day.is_some_and(|d| d >= today)).map(move |e| (id.clone(), e.clone()))).collect();
     list.sort_by(|a, b| (a.1.day, !a.1.time.is_empty(), &a.1.time).cmp(&(b.1.day, !b.1.time.is_empty(), &b.1.time)));
+    list
+}
+
+/// How tall [`upcoming`] draws every event coming up: its header, each day's name and each event.
+fn upcoming_height(m: &Model) -> f32 {
+    let list = coming(m);
     if list.is_empty() {
-        let none = if crate::ui::has_calendar(m) { "Nothing coming up." } else { "Turn on a calendar plugin to see events here." };
-        let g = crate::ui::wrapped(c.painter(), none, ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
-        c.painter().galley(Pos2::new(hr.left() + 2.0, hr.bottom() + 8.0), g, v.weak_text_color());
+        return 26.0 + if crate::ui::has_calendar(m) { 34.0 } else { HINT };
+    }
+    let days = list.iter().map(|(_, e)| e.day).collect::<std::collections::BTreeSet<_>>().len();
+    26.0 + days as f32 * 24.0 + list.len() as f32 * 30.0
+}
+
+/// "Coming up", then the events from today on under each day's name, as many as fit.
+fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
+    let v = c.visuals().clone();
+    c.spacing_mut().item_spacing.y = 0.0;
+    let w = c.available_width();
+    let (hr, _) = c.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
+    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, "Coming up", ui_font(12.5), v.weak_text_color());
+    let today = Local::now().date_naive();
+    let list = coming(m);
+    if list.is_empty() {
+        if crate::ui::has_calendar(m) {
+            let g = crate::ui::wrapped(c.painter(), "Nothing coming up.", ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
+            c.painter().galley(Pos2::new(hr.left() + 2.0, hr.bottom() + 6.0), g, v.weak_text_color());
+        } else {
+            let (lr, _) = c.allocate_exact_size(Vec2::new(w, HINT), Sense::hover());
+            if hint(c, lr, "Turn on a calendar plugin to see events here.", "hud-plugins") {
+                m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
+            }
+        }
         return;
     }
     let mut open: Option<(String, String)> = None;
@@ -219,7 +262,7 @@ fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
             c.painter().text(Pos2::new(dr.left() + 2.0, dr.center().y + 2.0), Align2::LEFT_CENTER, name, ui_font(11.5), v.weak_text_color());
         }
         let (row, resp) = c.allocate_exact_size(Vec2::new(w, 30.0), Sense::click());
-        if crate::ui::join_button(&mut c, row, e) {
+        if crate::ui::join_button(c, row, e) {
             join = Some(e.join.clone());
         }
         let resp = resp.role(Role::Button, e.title.as_str()).described(e.time.as_str());
@@ -281,7 +324,8 @@ type Search<'a> = (&'a mut String, &'a mut Option<usize>);
 fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, search: Option<Search>, idx: usize) {
     let v = ui.visuals().clone();
     let mut c = inside(ui, r, 12.0);
-    let icon = 48.0;
+    // The launcher's size, so the icons it has made already serve here too.
+    let icon = m.s.launch_icon as f32;
     let (tile, gap) = (Vec2::new(icon + 52.0, icon + 50.0), 6.0);
     let (mut key, mut pick) = (None, None);
     let query = match search {
@@ -365,42 +409,277 @@ fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, s
     }
 }
 
-/// One widget, in its rectangle.
+/// A card's header: its name, small, at its top left (as Quick Settings names its groups).
+fn header(p: &egui::Painter, card: Rect, text: &str, v: &egui::Visuals) {
+    p.text(Pos2::new(card.left() + HUD_PAD + 2.0, card.top() + HUD_PAD + HEAD / 2.0 - 2.0), Align2::LEFT_CENTER, text, ui_font(12.5), v.weak_text_color());
+}
+
+/// A line that says what to do to fill a widget, which does it when clicked. Gives whether it was.
+fn hint(ui: &mut egui::Ui, r: Rect, text: &str, id: &str) -> bool {
+    let v = ui.visuals().clone();
+    let resp = ui.interact(r, ui.unique_id().with(id), Sense::click()).role(Role::Button, text);
+    if resp.hovered() {
+        hover_fill(ui.painter(), r, &v);
+    }
+    let g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), v.text_color(), r.width() - 28.0, 2);
+    ui.painter().galley(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, v.text_color());
+    crate::glyph::chevron(ui.painter(), Pos2::new(r.right() - 12.0, r.center().y), v.weak_text_color(), true);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// A card on the HUD: as anywhere, and in Retro with a hard shadow that shows on its dark
+/// backdrop (the ink one under every Retro card doesn't).
+fn hud_card(p: &egui::Painter, r: Rect, v: &egui::Visuals, accent: Color32) {
+    if rivet_look::style::retro(p.ctx()) {
+        crate::ui::hard_shadow(p, r, r_lg().into(), accent.gamma_multiply(0.55));
+    }
+    card(p, r, v, CARD, r_lg());
+}
+
+/// A HUD widget with nothing to show is folded to one line: no player, or no weather yet.
+fn folded(kind: WidgetKind, m: &Model) -> bool {
+    match kind {
+        WidgetKind::Media => m.status.media.is_none(),
+        WidgetKind::Weather => m.extra.weather.message().is_some(),
+        _ => false,
+    }
+}
+
+/// The month the HUD's calendar shows (from this one) and the day picked in it, while it's up.
+fn calendar_state(ctx: &egui::Context, idx: usize) -> (i32, Option<chrono::NaiveDate>) {
+    ctx.data(|d| d.get_temp::<(i32, Option<chrono::NaiveDate>)>(egui::Id::unique(("board-calendar", idx)))).unwrap_or((0, None))
+}
+
+/// A HUD card's height for what it shows at width `w`, the least it can be given, and whether
+/// it takes the room left in its column (the apps).
+fn hud_height(kind: WidgetKind, idx: usize, w: f32, p: &egui::Painter, m: &Model) -> (f32, f32, bool) {
+    if folded(kind, m) {
+        return (FOLDED, FOLDED, false);
+    }
+    match kind {
+        WidgetKind::Clock => {
+            let own = clock_lines(p, 1.0, Color32::WHITE).2;
+            let h = own.y * (w / own.x).min(1.0);
+            (h, h, false)
+        }
+        WidgetKind::System => {
+            let h = system_height(m) + HEAD + 4.0;
+            (h, h, false)
+        }
+        WidgetKind::Weather => {
+            let h = crate::weather_ui::card_height(&m.extra.weather);
+            (h, h, false)
+        }
+        WidgetKind::Media => {
+            let h = crate::media_pop::height(m) + HEAD;
+            (h, h, false)
+        }
+        WidgetKind::Calendar => {
+            let (month, day) = calendar_state(p.ctx(), idx);
+            let grid = 2.0 * HUD_PAD + crate::ui::grid_height(month);
+            let list = match day {
+                _ if !crate::ui::has_calendar(m) => 16.0 + HINT,
+                Some(d) => crate::ui::day_list_height(m, d),
+                None => 16.0 + upcoming_height(m),
+            };
+            // At the least, the month and one event (or what it says instead).
+            (grid + list, grid + (16.0 + 26.0 + 30.0f32).min(list), false)
+        }
+        WidgetKind::Events => (2.0 * HUD_PAD + upcoming_height(m), 2.0 * HUD_PAD + 26.0 + 34.0, false),
+        WidgetKind::Apps => {
+            let icon = m.s.launch_icon as f32;
+            // The search box and a row of apps, at the least; it takes what its column has left.
+            let h = 24.0 + 48.0 + icon + 50.0;
+            (h, h, true)
+        }
+    }
+}
+
+/// One widget, in its rectangle. `hud`: on the HUD, where cards have headers and a widget with
+/// nothing to show is one line.
 #[allow(clippy::too_many_arguments)]
-fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, search: Option<Search>, idx: usize) {
+fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, search: Option<Search>, idx: usize, hud: bool) {
     let v = ui.visuals().clone();
     let accent = kit.accent(m.s);
     let p = ui.painter().clone();
+    let bg = |p: &egui::Painter| if hud { hud_card(p, r, &v, accent) } else { card(p, r, &v, CARD, r_lg()) };
+    if hud && folded(kind, m) {
+        bg(&p);
+        let line = r.shrink2(Vec2::new(6.0, 6.0));
+        match kind {
+            WidgetKind::Weather if m.extra.weather.state == crate::weather::State::NoPlace => {
+                if hint(ui, line, "Choose a place in Settings.", "hud-weather") {
+                    m.acts.extend([Act::Close, Act::SettingsPage("Widgets")]);
+                }
+            }
+            _ => {
+                let text = if kind == WidgetKind::Media { "Nothing is playing" } else { m.extra.weather.message().unwrap_or_default() };
+                let g = one_line(&p, text, ui_font(12.5), v.weak_text_color(), line.width() - 16.0);
+                p.galley(Pos2::new(line.left() + 8.0, line.center().y - g.size().y / 2.0), g, v.weak_text_color());
+            }
+        }
+        return;
+    }
     match kind {
         WidgetKind::Clock => clock(&p, r),
-        WidgetKind::System => system(&p, r, m, kit, &v),
+        WidgetKind::System => {
+            bg(&p);
+            system(&p, r, m, kit, &v, hud);
+        }
         WidgetKind::Weather => {
-            card(&p, r, &v, CARD, r_lg());
+            bg(&p);
             crate::weather_ui::card(&p.with_clip_rect(r.intersect(p.clip_rect())), r, &m.extra.weather, m.s.weather_units, crate::weather_ui::Tones::of(&v, accent));
         }
         WidgetKind::Media => {
-            card(&p, r, &v, CARD, r_lg());
-            let mut c = inside(ui, r, crate::media_pop::PAD);
+            bg(&p);
+            let top = if hud {
+                header(&p, r, "Now Playing", &v);
+                HEAD
+            } else {
+                0.0
+            };
+            let mut c = inside(ui, Rect::from_min_max(r.min + Vec2::new(0.0, top), r.max), crate::media_pop::PAD);
             crate::media_pop::popup(&mut c, m, kit);
         }
         WidgetKind::Calendar => {
-            card(&p, r, &v, CARD, r_lg());
+            bg(&p);
             let mut c = inside(ui, r, 14.0);
             // The month it shows and the day picked are the widget's own, while it's up.
             let id = egui::Id::unique(("board-calendar", idx));
-            let (mut month, mut day) = ui.ctx().data(|d| d.get_temp::<(i32, Option<chrono::NaiveDate>)>(id)).unwrap_or((0, None));
-            crate::ui::calendar(&mut c, &mut month, &mut day, accent, m);
+            let (mut month, mut day) = calendar_state(ui.ctx(), idx);
+            if hud {
+                // The month, then the day picked or, with none, what's coming up: the calendar
+                // and Coming Up in one card.
+                if crate::ui::calendar_grid(&mut c, &mut month, &mut day, accent, m) {
+                    match day {
+                        Some(d) => crate::ui::day_list(&mut c, d, accent, m),
+                        None => {
+                            let (line, _) = c.allocate_exact_size(Vec2::new(c.available_width(), 16.0), Sense::hover());
+                            c.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08)));
+                            let mut list = c.new_child(egui::UiBuilder::new().max_rect(c.available_rect_before_wrap()).layout(egui::Layout::top_down(egui::Align::Min)));
+                            list.set_clip_rect(c.clip_rect());
+                            upcoming(&mut list, m, accent);
+                        }
+                    }
+                } else {
+                    c.add_space(16.0);
+                    let (lr, _) = c.allocate_exact_size(Vec2::new(c.available_width(), HINT), Sense::hover());
+                    if hint(&mut c, lr, "Turn on a calendar plugin to see events here.", "hud-plugins") {
+                        m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
+                    }
+                }
+            } else {
+                crate::ui::calendar(&mut c, &mut month, &mut day, accent, m);
+            }
             ui.ctx().data_mut(|d| d.insert_temp(id, (month, day)));
         }
         WidgetKind::Events => {
-            card(&p, r, &v, CARD, r_lg());
+            bg(&p);
             events(ui, r, m, accent);
         }
         WidgetKind::Apps => {
-            card(&p, r, &v, CARD, r_lg());
+            bg(&p);
             apps(ui, r, m, kit, typed, search, idx);
         }
     }
+}
+
+// ------------------------------------------------------------------ the HUD's columns
+
+/// A HUD card to lay out: which widget, the rectangle its place and size ask for, how tall what
+/// it shows is, the least it can be, and whether it takes the room its column has left.
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    idx: usize,
+    want: Rect,
+    h: f32,
+    min: f32,
+    grow: bool,
+}
+
+/// The HUD's cards in columns: those whose places are side by side are in one column, as wide
+/// as the widest, in the order they are from the top; each as tall as what it shows. A column
+/// that doesn't fit gives a card to the column with the most room, then takes its cards down
+/// toward the least they can be; the apps take what their column has left.
+fn columns(slots: &[Slot], area: Rect) -> Vec<(usize, Rect)> {
+    let mut sorted: Vec<Slot> = slots.to_vec();
+    sorted.sort_by(|a, b| a.want.center().x.total_cmp(&b.want.center().x));
+    let mut cols: Vec<(f32, f32, Vec<Slot>)> = Vec::new();
+    for s in sorted {
+        let joins = cols.last().is_some_and(|(l, r, _)| {
+            let overlap = r.min(s.want.right()) - l.max(s.want.left());
+            overlap >= 0.5 * (r - l).min(s.want.width())
+        });
+        match cols.last_mut() {
+            Some((l, r, list)) if joins => {
+                (*l, *r) = (l.min(s.want.left()), r.max(s.want.right()));
+                list.push(s);
+            }
+            _ => cols.push((s.want.left(), s.want.right(), vec![s])),
+        }
+    }
+    // Side by side, never over each other.
+    for i in 1..cols.len() {
+        let before = cols[i - 1].1;
+        if cols[i].0 < before + HUD_GAP {
+            cols[i].0 = (before + HUD_GAP).min(cols[i].1 - 120.0);
+        }
+    }
+    for c in &mut cols {
+        c.2.sort_by(|a, b| a.want.top().total_cmp(&b.want.top()));
+    }
+    let room = area.height();
+    // The least a column's cards can be given.
+    let need = |list: &[Slot]| list.iter().map(|s| s.min).sum::<f32>() + HUD_GAP * list.len().saturating_sub(1) as f32;
+    // Too much for a column even with its cards at their least: its last card that isn't the
+    // apps goes where it fits, to a column without the apps first.
+    for _ in 0..slots.len() {
+        let Some(from) = (0..cols.len()).find(|&i| need(&cols[i].2) > room && cols[i].2.len() > 1) else { break };
+        let Some(k) = cols[from].2.iter().rposition(|s| !s.grow) else { break };
+        let card = cols[from].2[k];
+        let to = (0..cols.len()).filter(|&i| i != from && need(&cols[i].2) + HUD_GAP + card.h <= room).min_by_key(|&i| (cols[i].2.iter().any(|s| s.grow), (need(&cols[i].2) * 10.0) as i64));
+        let Some(to) = to else { break };
+        cols[from].2.remove(k);
+        cols[to].2.push(card);
+    }
+    let mut out = Vec::new();
+    for (l, r, list) in &cols {
+        let mut hs: Vec<f32> = list.iter().map(|s| if s.grow { s.min } else { s.h }).collect();
+        let gaps = HUD_GAP * list.len().saturating_sub(1) as f32;
+        let over = hs.iter().sum::<f32>() + gaps - room;
+        if over > 0.0 {
+            // Each card that can be shorter gives its share, by how much it can give.
+            let slack: f32 = list.iter().zip(&hs).map(|(s, h)| h - s.min).sum();
+            let take = (over / slack.max(0.001)).min(1.0);
+            for (h, s) in hs.iter_mut().zip(list) {
+                *h -= (*h - s.min) * take;
+            }
+            // Still too tall: all of them, alike.
+            let left = hs.iter().sum::<f32>() + gaps - room;
+            if left > 0.0 {
+                let k = (room - gaps).max(0.0) / (room - gaps + left);
+                hs.iter_mut().for_each(|h| *h *= k);
+            }
+        } else {
+            let grow = list.iter().filter(|s| s.grow).count();
+            for (h, s) in hs.iter_mut().zip(list) {
+                if s.grow {
+                    *h += -over / grow as f32;
+                }
+            }
+        }
+        let mut y = area.top();
+        for (s, h) in list.iter().zip(hs) {
+            out.push((s.idx, Rect::from_min_size(Pos2::new(*l, y), Vec2::new(r - l, h))));
+            y += h + HUD_GAP;
+        }
+    }
+    out
+}
+
+/// The HUD's cards as last drawn, for the keys that move between them.
+fn hud_cards_id() -> egui::Id {
+    egui::Id::unique("hud-cards")
 }
 
 // ------------------------------------------------------------------ a board, and editing it
@@ -456,7 +735,7 @@ fn chip_width(ui: &egui::Ui, label: &str) -> f32 {
 /// The widgets of a board on this screen, each in its place. `search`: the HUD's search box,
 /// over its first Apps widget. In edit mode (`edit`) nothing in them answers the pointer: they
 /// are moved, resized, set to every display or this one, and taken away.
-fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Search>, m: &mut Model, kit: &mut Kit) {
+fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Search>, focus: Option<usize>, m: &mut Model, kit: &mut Kit) {
     let typed = search.as_ref().map(|(q, _)| q.to_string()).unwrap_or_default();
     let full = ui.max_rect();
     let area = area(m, full, board);
@@ -478,18 +757,48 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
         }
     }
     let mut stack = area.top();
+    let hud = board == Board::Hud;
     let mut list: Vec<(usize, Placed)> = m.s.widgets.iter().cloned().enumerate().filter(|(_, w)| w.board == board && w.on(m.output)).collect();
+    // On the HUD the calendar lists what's coming up itself: Coming Up beside it would say it twice.
+    if hud && list.iter().any(|(_, w)| w.kind == WidgetKind::Calendar) {
+        list.retain(|(_, w)| w.kind != WidgetKind::Events);
+    }
     // The one held is drawn last, over the rest.
     list.sort_by_key(|(i, _)| held.is_some_and(|h| h.idx == *i));
+    // The HUD's cards in columns, each as tall as what it shows.
+    let laid: Vec<(usize, Rect)> = if hud {
+        let slots: Vec<Slot> = list
+            .iter()
+            .map(|(idx, w)| {
+                let want = rect_of(w, natural(w.kind, &p, m), area, m.s.widget_side, &mut area.top());
+                let (h, min, grow) = hud_height(w.kind, *idx, want.width(), &p, m);
+                Slot { idx: *idx, want, h, min, grow }
+            })
+            .collect();
+        columns(&slots, area)
+    } else {
+        Vec::new()
+    };
+    if hud {
+        let kinds: Vec<(usize, WidgetKind, Rect)> = laid.iter().filter_map(|(i, r)| Some((*i, m.s.widgets.get(*i)?.kind, *r))).collect();
+        ui.ctx().data_mut(|d| d.insert_temp(hud_cards_id(), kinds));
+    }
     let mut bar: Option<(usize, Placed, Rect)> = None;
     for (idx, w) in &list {
         let (idx, small) = (*idx, smallest(w.kind));
-        let mut r = rect_of(w, natural(w.kind, &p, m), area, m.s.widget_side, &mut stack);
+        let mut r = match laid.iter().find(|(i, _)| *i == idx) {
+            Some((_, r)) => *r,
+            None => rect_of(w, natural(w.kind, &p, m), area, m.s.widget_side, &mut stack),
+        };
         // Held: where the pointer has taken it, or the size it has been dragged to.
         let mine = held.filter(|h| h.idx == idx);
         if let (Some(h), Some(now)) = (mine, pointer) {
             let by = now - h.origin;
-            r = if h.resize {
+            r = if h.resize && hud {
+                // On the HUD only its width: its height is what it shows.
+                let max = area.right() - h.from.left();
+                Rect::from_min_size(h.from.min, Vec2::new((h.from.width() + by.x).max(small.x).min(max.max(small.x)), h.from.height()))
+            } else if h.resize {
                 let max = area.max - h.from.min;
                 Rect::from_min_size(h.from.min, (h.from.size() + by).max(small).min(max.max(small)))
             } else {
@@ -502,7 +811,11 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
             }
         }
         let search = if w.kind == WidgetKind::Apps { search.take() } else { None };
-        draw(ui, w.kind, r, m, kit, &typed, search, idx);
+        draw(ui, w.kind, r, m, kit, &typed, search, idx, hud);
+        // The card the keyboard is on, ringed as the launcher rings what's chosen.
+        if focus == Some(idx) && !edit {
+            p.rect_stroke(r.expand(3.0), r_lg(), Stroke::new(2.0, accent), egui::StrokeKind::Outside);
+        }
         if !edit {
             continue;
         }
@@ -592,7 +905,8 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
     // The board's own bar, at the top: what is being edited, what can be added, and Done.
     let title = if board == Board::Hud { "Editing the HUD" } else { "Editing the desktop's widgets" };
     // One of a kind shows on a screen at a time.
-    let addable: Vec<WidgetKind> = WidgetKind::ALL.into_iter().filter(|k| !list.iter().any(|(_, w)| w.kind == *k)).collect();
+    let has_calendar = list.iter().any(|(_, w)| w.kind == WidgetKind::Calendar);
+    let addable: Vec<WidgetKind> = WidgetKind::ALL.into_iter().filter(|k| !list.iter().any(|(_, w)| w.kind == *k) && !(hud && has_calendar && *k == WidgetKind::Events)).collect();
     let tg = p.layout_no_wrap(title.to_string(), ui_font(14.0), v.strong_text_color());
     let adds: f32 = addable.iter().map(|k| chip_width(ui, &format!("Add {}", k.label())) + 6.0).sum();
     let done = chip_width(ui, "Done");
@@ -631,7 +945,7 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
 
 /// The desktop's widgets, on the wallpaper.
 pub fn desktop(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
-    widgets(ui, Board::Desktop, false, None, m, kit);
+    widgets(ui, Board::Desktop, false, None, None, m, kit);
 }
 
 /// The desktop's widgets being edited, over the windows: on the wallpaper again (the shell puts
@@ -646,36 +960,141 @@ pub fn desktop_edit(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         m.acts.push(Act::Close);
     }
-    widgets(ui, Board::Desktop, true, None, m, kit);
+    widgets(ui, Board::Desktop, true, None, None, m, kit);
 }
 
-/// The HUD: its widgets over everything, on a dark, blurred backdrop. Its search box, over its
-/// apps, has the keyboard: typing narrows them, the arrow keys choose one and Enter opens it (or
-/// the first). Esc clears the box, then closes the HUD, as a click on nothing does.
-pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Option<usize>, m: &mut Model, kit: &mut Kit) {
+/// What a key does on a HUD card: the next event, play or pause, or where to fill it in.
+fn card_act(kind: WidgetKind, m: &mut Model) {
+    match kind {
+        WidgetKind::Calendar | WidgetKind::Events if !crate::ui::has_calendar(m) => m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]),
+        WidgetKind::Calendar | WidgetKind::Events => {
+            if let Some((pid, e)) = coming(m).into_iter().next() {
+                m.acts.extend([Act::Close, Act::Plugin(pid, crate::plugins::Event::new("open", &[("id", &e.id)]))]);
+            }
+        }
+        WidgetKind::Media if m.status.media.is_some() => m.acts.push(Act::Media(crate::mpris::Cmd::PlayPause)),
+        WidgetKind::Weather if m.extra.weather.state == crate::weather::State::NoPlace => m.acts.extend([Act::Close, Act::SettingsPage("Widgets")]),
+        _ => {}
+    }
+}
+
+/// The card the keyboard goes to from `from` (None: the apps' search box) among `cards` as last
+/// drawn: Tab the next in reading order (down each column, then the next column), Shift+Tab the
+/// one before, an arrow the nearest that way. Lands on None for the apps.
+fn step_card(cards: &[(usize, WidgetKind, Rect)], from: Option<usize>, key: egui::Key, back: bool) -> Option<usize> {
+    let apps = cards.iter().find(|c| c.1 == WidgetKind::Apps).map(|c| c.0);
+    let at = from.or(apps);
+    let mut order: Vec<&(usize, WidgetKind, Rect)> = cards.iter().collect();
+    order.sort_by(|a, b| (a.2.left(), a.2.top()).partial_cmp(&(b.2.left(), b.2.top())).unwrap_or(std::cmp::Ordering::Equal));
+    let here = order.iter().position(|c| Some(c.0) == at);
+    let to = match key {
+        egui::Key::Tab => {
+            let n = order.len() as i64;
+            let i = here.map(|i| i as i64).unwrap_or(-1) + if back { -1 } else { 1 };
+            order.get(i.rem_euclid(n.max(1)) as usize).map(|c| c.0)
+        }
+        _ => {
+            let Some(c) = here.map(|i| order[i]) else { return from };
+            let d = match key {
+                egui::Key::ArrowUp => Vec2::new(0.0, -1.0),
+                egui::Key::ArrowDown => Vec2::new(0.0, 1.0),
+                egui::Key::ArrowLeft => Vec2::new(-1.0, 0.0),
+                _ => Vec2::new(1.0, 0.0),
+            };
+            // The nearest card whose middle is that way, one beside it (overlapping across the
+            // way it goes) before one off to the side.
+            let off = |o: Rect| {
+                let (a, b) = if d.x != 0.0 { (o.y_range(), c.2.y_range()) } else { (o.x_range(), c.2.x_range()) };
+                (a.min.max(b.min) - a.max.min(b.max)).max(0.0)
+            };
+            order
+                .iter()
+                .filter(|o| o.0 != c.0 && (o.2.center() - c.2.center()).dot(d) > 1.0)
+                .min_by(|a, b| {
+                    let cost = |o: &&&(usize, WidgetKind, Rect)| (o.2.center() - c.2.center()).dot(d) + off(o.2) * 10.0;
+                    cost(a).total_cmp(&cost(b))
+                })
+                .map(|o| o.0)
+                .or(Some(c.0))
+        }
+    };
+    to.filter(|i| Some(*i) != apps)
+}
+
+/// The HUD: its widgets over everything, on a dark, blurred backdrop, fading in as it opens
+/// (`opened`; None: shown at once). Its search box, over its apps, has the keyboard: typing
+/// narrows them, the arrow keys choose one and Enter opens it (or the first). Tab goes from card
+/// to card (`card`), where the arrow keys move between cards and Enter does the card's own thing;
+/// Esc goes back to the search box. Esc there clears it, then closes the HUD, as a click on nothing does.
+#[allow(clippy::too_many_arguments)]
+pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Option<usize>, card: &mut Option<usize>, opened: Option<std::time::Instant>, m: &mut Model, kit: &mut Kit) {
     let full = ui.max_rect();
+    // Fading in from its first frame (which takes longest, making what it shows), unless
+    // motion is turned down.
+    let t = match opened {
+        Some(at) if ui.style().animation_time > 0.0 => {
+            let id = egui::Id::unique("hud-fade");
+            let first = ui.ctx().data_mut(|d| match d.get_temp::<(std::time::Instant, std::time::Instant)>(id) {
+                Some((was, first)) if was == at => first,
+                _ => {
+                    d.insert_temp(id, (at, std::time::Instant::now()));
+                    std::time::Instant::now()
+                }
+            });
+            (first.elapsed().as_secs_f32() / FADE).min(1.0)
+        }
+        _ => 1.0,
+    };
+    if t < 1.0 {
+        ui.ctx().request_repaint();
+        ui.multiply_opacity(1.0 - (1.0 - t) * (1.0 - t));
+    }
     let mut v = ui.visuals().clone();
     // The backdrop: what's under it blurred where the compositor can, and darkened.
     v.panel_fill = Color32::BLACK;
     crate::ui::surface(ui.painter(), full, &v, 0.74, 0.0, crate::ui::outline(ui.ctx(), true, false));
     let back = ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop");
-    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
     if *edit {
+        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
         if back.clicked() {
             ui.ctx().data_mut(|d| d.remove::<usize>(picked_id()));
         }
         if esc {
             m.acts.push(Act::BoardDone);
         }
-        widgets(ui, Board::Hud, true, None, m, kit);
+        widgets(ui, Board::Hud, true, None, None, m, kit);
         return;
     }
+    // The keys for moving between cards, taken before the search box sees them.
+    let cards: Vec<(usize, WidgetKind, Rect)> = ui.ctx().data(|d| d.get_temp(hud_cards_id())).unwrap_or_default();
+    *card = card.filter(|i| cards.iter().any(|c| c.0 == *i));
+    let shift = ui.input(|i| i.modifiers.shift);
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab) || i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)) {
+        *card = step_card(&cards, *card, egui::Key::Tab, shift);
+        *pick = None;
+    }
+    if let Some(on) = *card {
+        for key in [egui::Key::ArrowUp, egui::Key::ArrowDown, egui::Key::ArrowLeft, egui::Key::ArrowRight] {
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+                *card = step_card(&cards, Some(on), key, false);
+            }
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::NONE, egui::Key::Space))
+            && let Some(kind) = cards.iter().find(|c| c.0 == on).map(|c| c.1)
+        {
+            card_act(kind, m);
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            *card = None;
+        }
+    }
+    let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
     // With apps, Esc is the search box's: it clears it first, then closes.
     let has_apps = m.s.widgets.iter().any(|w| w.board == Board::Hud && w.kind == WidgetKind::Apps && w.on(m.output));
     if (esc && !has_apps) || back.clicked() || back.secondary_clicked() {
         m.acts.push(Act::Close);
     }
-    widgets(ui, Board::Hud, false, Some((query, pick)), m, kit);
+    widgets(ui, Board::Hud, false, Some((query, pick)), *card, m, kit);
     // In the row kept for it under the widgets, at their right edge.
     let label = "Edit";
     let room = area(m, full, Board::Hud);
@@ -683,6 +1102,7 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
     if chip(ui, at, label, egui::Id::unique("board-edit"), None).1 {
         query.clear();
         *pick = None;
+        *card = None;
         *edit = true;
     }
 }
@@ -744,6 +1164,86 @@ mod tests {
         let r = rect_of(w, Vec2::new(280.0, system_height(&Model { s: &s, status: &status, extra: &extra, apps: &[], compositor: crate::sys::Compositor::Other, output: "", acts: &mut Vec::new() })), area_of(full), Side::Left, &mut stack);
         assert!((r.left() - 328.0).abs() < 1.0 && (r.top() - 224.0).abs() < 1.0, "{r:?}");
         assert_eq!(w.size, None);
+    }
+
+    /// The HUD a new setup has, laid out in columns at a size: (widget, rectangle) for each, and the room.
+    fn new_setup_hud(w: f32, h: f32, media: f32) -> (Vec<(WidgetKind, Rect)>, Rect) {
+        let area = Rect::from_min_max(Pos2::new(28.0, 64.0), Pos2::new(w - 28.0, h - 24.0 - HUD_FOOT));
+        let list: Vec<Placed> = crate::config::default_widgets().into_iter().filter(|w| w.board == Board::Hud).collect();
+        let slots: Vec<Slot> = list
+            .iter()
+            .enumerate()
+            .map(|(idx, p)| {
+                let want = rect_of(p, Vec2::new(300.0, 300.0), area, Side::Left, &mut 0.0);
+                let (h, min, grow) = match p.kind {
+                    WidgetKind::Clock => (95.0, 95.0, false),
+                    WidgetKind::Calendar => (620.0, 330.0, false),
+                    WidgetKind::Apps => (170.0, 170.0, true),
+                    WidgetKind::Media => (media, media, false),
+                    WidgetKind::Weather => (237.0, 237.0, false),
+                    _ => (160.0, 160.0, false),
+                };
+                Slot { idx, want, h, min, grow }
+            })
+            .collect();
+        (columns(&slots, area).into_iter().map(|(i, r)| (list[i].kind, r)).collect(), area)
+    }
+
+    /// The HUD's cards fit the screen, none over another, at a laptop's size and a desktop's,
+    /// playing (a tall card) or not (folded to a line); the apps take the rest of their column.
+    #[test]
+    fn the_huds_columns_fit_with_nothing_cut_off() {
+        for (w, h) in [(1920.0, 1080.0), (1280.0, 800.0), (1366.0, 768.0)] {
+            for media in [312.0, FOLDED] {
+                let (cards, area) = new_setup_hud(w, h, media);
+                assert_eq!(cards.len(), 6);
+                for (k, r) in &cards {
+                    assert!(area.expand(0.5).contains_rect(*r), "{k:?} {r:?} outside {area:?} at {w}x{h}");
+                }
+                for (i, a) in cards.iter().enumerate() {
+                    for b in &cards[i + 1..] {
+                        assert!(!a.1.shrink(0.5).intersects(b.1.shrink(0.5)), "{:?} over {:?} at {w}x{h}", a.0, b.0);
+                    }
+                }
+                let apps = cards.iter().find(|c| c.0 == WidgetKind::Apps).unwrap().1;
+                assert!((apps.bottom() - area.bottom()).abs() < 0.5 && (apps.top() - area.top()).abs() < 0.5, "the apps fill their column");
+                // Nothing squeezed below what it shows, but the calendar's list.
+                for (k, r) in &cards {
+                    let least = match k {
+                        WidgetKind::Calendar => 330.0,
+                        WidgetKind::Apps => 170.0,
+                        WidgetKind::Clock => 95.0,
+                        WidgetKind::Media => media,
+                        WidgetKind::Weather => 237.0,
+                        _ => 160.0,
+                    };
+                    assert!(r.height() >= least - 0.5, "{k:?} squeezed to {} at {w}x{h}", r.height());
+                }
+            }
+        }
+        // On a big screen each card is in the column its place asks for: the calendar under the clock.
+        let (cards, _) = new_setup_hud(1920.0, 1080.0, 312.0);
+        let at = |k: WidgetKind| cards.iter().find(|c| c.0 == k).unwrap().1;
+        assert!(at(WidgetKind::Calendar).left() == at(WidgetKind::Clock).left() && at(WidgetKind::Calendar).top() > at(WidgetKind::Clock).bottom());
+        assert!(at(WidgetKind::System).left() == at(WidgetKind::Media).left());
+    }
+
+    /// Tab goes down each column and on to the next, round to the start; an arrow goes to the
+    /// card that way; the apps are the search box (None).
+    #[test]
+    fn the_keyboard_goes_from_card_to_card() {
+        let r = |x: f32, y: f32| Rect::from_min_size(Pos2::new(x, y), Vec2::new(100.0, 100.0));
+        let cards = [(0, WidgetKind::Clock, r(0.0, 0.0)), (1, WidgetKind::Calendar, r(0.0, 120.0)), (2, WidgetKind::Apps, Rect::from_min_size(Pos2::new(120.0, 0.0), Vec2::new(100.0, 220.0))), (3, WidgetKind::Media, r(240.0, 0.0)), (4, WidgetKind::System, r(240.0, 120.0))];
+        let tab = |from| step_card(&cards, from, egui::Key::Tab, false);
+        assert_eq!(tab(None), Some(3), "from the search box, the card after the apps");
+        assert_eq!(tab(Some(3)), Some(4));
+        assert_eq!(tab(Some(4)), Some(0), "round to the start");
+        assert_eq!(tab(Some(1)), None, "the apps: back to the search box");
+        assert_eq!(step_card(&cards, None, egui::Key::Tab, true), Some(1));
+        assert_eq!(step_card(&cards, Some(3), egui::Key::ArrowDown, false), Some(4));
+        assert_eq!(step_card(&cards, Some(4), egui::Key::ArrowLeft, false), None, "left of the system card: the apps");
+        assert_eq!(step_card(&cards, Some(1), egui::Key::ArrowUp, false), Some(0));
+        assert_eq!(step_card(&cards, Some(0), egui::Key::ArrowUp, false), Some(0), "nothing above: stays");
     }
 
     /// The room with no panels.

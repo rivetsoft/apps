@@ -1,0 +1,8 @@
+- **The HUD in columns.** Its widgets now stand in columns, each card as tall as what it shows, with the apps filling the rest of their column. On a smaller screen, a card that doesn't fit moves to a column with room, so nothing gets cut off at 1280x800.
+- A HUD widget with nothing to show folds to one line: Nothing is playing, or the weather before it has a place. "Choose a place in Settings." and "Turn on a calendar plugin to see events here." open the right page of Settings.
+- The HUD's calendar and Coming Up are one card: the month, then what's coming up, or the events of the day you pick. A HUD set up with both shows them as one.
+- Every HUD card has the same small header: Now Playing, System, Coming up.
+- Tab moves from card to card on the HUD, and the arrow keys then go to the card in that direction. Enter plays or pauses, opens the next event, or opens Settings to fill an empty card. Esc goes back to the search box.
+- The HUD fades in as it opens, unless reduced motion is on.
+- In Retro, the HUD's cards have a hard shadow in your accent color that shows on its dark backdrop. In light themes, the System widget's bars are darker, so they show on a light card.
+- The HUD's apps are the launcher's size, so they share the icons the launcher already has, and the HUD opens faster the first time.
