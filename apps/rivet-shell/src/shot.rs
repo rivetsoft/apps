@@ -785,7 +785,10 @@ impl eframe::App for ShotApp {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
             f(&mut child, &mut m, &mut self.kit);
         };
-        at(full, &mut |ui, m, k| crate::board::desktop(ui, m, k));
+        // As the shell does: not under the HUD.
+        if !self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Hud { .. })) {
+            at(full, &mut |ui, m, k| crate::board::desktop(ui, m, k));
+        }
         // Each panel against its edge, after the ones before it on that edge.
         let rolled_out = std::env::var("RIVET_SHELL_SUB").as_deref() == Ok("open");
         // RIVET_SHELL_SUB_SLIDE=0.4: a sub panel that's rolled out, caught part of the way (0 out,
