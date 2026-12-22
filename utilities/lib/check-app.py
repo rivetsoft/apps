@@ -427,6 +427,10 @@ def check_i18n(app, srcs):
                 line = text.split("\n")[i - 1].strip()
                 if i in allowed or line.startswith("//") or not re.search(r"[A-Za-z]{2}", re.sub(r"\{[^}]*\}", "", s)):
                     continue
+                # An action's English label stays in the code: its words are the message action-ID.
+                act = re.search(r'Action::new\(\s*"(\w+)"', m.group(0))
+                if (act and f"action-{act.group(1)}" in ids) or ".titled(" in m.group(0):
+                    continue
                 app.add(p, i, "i18n", f'words in the code: "{s[:60]}"')
         for m in re.finditer(r'\bt!\(\s*"([^"]+)"', text):
             if ids and m.group(1) not in ids:

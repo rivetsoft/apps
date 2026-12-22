@@ -4,7 +4,7 @@
 ## Preferences, the window every app has
 
 prefs-title = Einstellungen
-prefs-search = Einstellungen durchsuchen
+prefs-search = Einstellungen suchen
 prefs-no-pages = Keine passende Seite
 prefs-page-keyboard = Tastatur
 prefs-page-about = Über
