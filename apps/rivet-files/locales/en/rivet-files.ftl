@@ -3,16 +3,12 @@
 
 ## Preferences pages: the sidebar names, each page's title and the line under it.
 
-prefs-appearance = Appearance
 prefs-views = Views
 prefs-behavior = Behavior
 # The page for the menu bar and the toolbar's buttons, in the sidebar.
 prefs-menu = Menu
 prefs-modules = Modules
 prefs-system = System
-prefs-ai-tools = AI Tools
-prefs-keyboard = Keyboard
-prefs-about = About
 # The Menu page's title, at the top of the page.
 prefs-menu-title = Menu and toolbar
 prefs-appearance-about = How Rivet Files looks: style, colors, icons and fonts
@@ -284,7 +280,6 @@ status-folders-and-items-selected = { $folders ->
 status-op = { $verb } “{ $name }”…
 # The same with several files. $at is the file's number, $total how many there are.
 status-op-count = { $verb } “{ $name }”… ({ $at } of { $total })
-button-cancel = Cancel
 
 ## The sidebar.
 
@@ -890,3 +885,16 @@ peek-kinds = Kinds
 peek-newest = Newest
 peek-oldest = Oldest
 peek-selection = Selection
+# In a file's tooltip in the Trash: where it was and when it was deleted. $folder is a path; $date a date and time.
+tip-trash-origin = From: { $folder }
+    Deleted: { $date }
+# Beside the pointer while dragging files with Ctrl held. $count is how many; $name the file's name when there is one.
+drag-copy = { $count ->
+    [one] + Copy { $name }
+   *[other] + Copy { $count } items
+}
+# Beside the pointer while dragging files.
+drag-move = { $count ->
+    [one] Move { $name }
+   *[other] Move { $count } items
+}

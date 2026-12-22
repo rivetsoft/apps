@@ -121,12 +121,6 @@ pub const ALL: &[Action] = &[
     KEYBOARD_SHORTCUTS,
 ];
 
-/// The action's words in the person's language: `action-ID` from a registered catalog (this
-/// app's own actions and the ones it retitles), else its English label.
-pub fn words(a: &Action) -> &'static str {
-    rivet_i18n::find(&format!("action-{}", a.id)).unwrap_or(a.label)
-}
-
 /// Keys the Keyboard page shows that can't change.
 pub const FIXED: &[Fixed] = &[
     Fixed { group: FILE, label: "Step through the preview", keys: "Left / Right" },

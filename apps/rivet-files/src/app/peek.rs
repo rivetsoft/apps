@@ -505,7 +505,7 @@ impl RivetApp {
         let in_trash = e.trash_origin.is_some();
         let app = if e.is_dir { None } else { crate::launch::default_app(&self.apps, &e.mime).map(|a| (a.name.clone(), a.icon.clone())) };
         let label = match (&app, e.is_dir, here) {
-            (_, true, true) => crate::keys::words(&crate::keys::OPEN_IN_TERMINAL).to_string(),
+            (_, true, true) => crate::keys::OPEN_IN_TERMINAL.words().to_string(),
             (_, true, false) => t!("peek-open-folder").to_string(),
             (Some((name, _)), _, _) => t!("peek-open-with", app = name.as_str()),
             (None, _, _) => t!("menu-open").to_string(),

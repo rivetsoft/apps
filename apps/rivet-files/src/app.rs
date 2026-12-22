@@ -106,15 +106,15 @@ impl PrefsTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            PrefsTab::Appearance => t!("prefs-appearance"),
+            PrefsTab::Appearance => rivet_look::prefs::standard_page("Appearance"),
             PrefsTab::Views => t!("prefs-views"),
             PrefsTab::Behavior => t!("prefs-behavior"),
             PrefsTab::Menu => t!("prefs-menu"),
             PrefsTab::Modules => t!("prefs-modules"),
             PrefsTab::System => t!("prefs-system"),
-            PrefsTab::Tools => t!("prefs-ai-tools"),
-            PrefsTab::Keyboard => t!("prefs-keyboard"),
-            PrefsTab::About => t!("prefs-about"),
+            PrefsTab::Tools => rivet_look::prefs::standard_page("AI Tools"),
+            PrefsTab::Keyboard => rivet_look::prefs::standard_page("Keyboard"),
+            PrefsTab::About => rivet_look::prefs::standard_page("About"),
         }
     }
 

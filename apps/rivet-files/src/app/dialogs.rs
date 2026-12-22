@@ -108,7 +108,7 @@ impl RivetApp {
                 if ui.add_enabled_ui(!name.trim().is_empty() && format.available(), |ui| rivet_look::widgets::primary_button(ui, t!("button-create"))).inner.clicked() {
                     ok = true;
                 }
-                if ui.button(t!("button-cancel")).clicked() {
+                if ui.button(rivet_look::dialog::cancel()).clicked() {
                     cancel = true;
                 }
             });
@@ -178,7 +178,7 @@ impl RivetApp {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
                         let ok = rivet_look::widgets::primary_button(ui, t!("button-rename")).clicked() || enter;
-                        let cancel = ui.button(t!("button-cancel")).clicked();
+                        let cancel = ui.button(rivet_look::dialog::cancel()).clicked();
                         (ok, cancel)
                     })
                     .inner
@@ -301,7 +301,7 @@ impl RivetApp {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
                         let ok = ui.add_enabled_ui(problem.is_none(), |ui| rivet_look::widgets::primary_button(ui, t!("button-create"))).inner.clicked() || (enter && problem.is_none());
-                        let cancel = ui.button(t!("button-cancel")).clicked();
+                        let cancel = ui.button(rivet_look::dialog::cancel()).clicked();
                         (ok, cancel)
                     })
                     .inner
@@ -685,7 +685,7 @@ impl RivetApp {
                     if ui.add_enabled_ui(chosen.is_some(), |ui| rivet_look::widgets::primary_button(ui, t!("button-open"))).inner.clicked() {
                         launch_now = true;
                     }
-                    if ui.button(t!("button-cancel")).clicked() {
+                    if ui.button(rivet_look::dialog::cancel()).clicked() {
                         cancel = true;
                     }
                 });
@@ -1088,7 +1088,7 @@ impl RivetApp {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             for (c, name) in ACCENTS {
                                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                let resp = resp.role(Role::RadioButton, name).toggled(self.s.accent == c);
+                                let resp = resp.role(Role::RadioButton, rivet_look::theme::accent_words(name)).toggled(self.s.accent == c);
                                 let col = Color32::from_rgb(c[0], c[1], c[2]);
                                 let col = if manual { col } else { col.gamma_multiply(0.4) };
                                 ui.painter().circle_filled(r.center(), 9.0, col);
@@ -1233,10 +1233,10 @@ impl RivetApp {
                 egui::Grid::new("prefs-views").num_columns(2).spacing([18.0, 10.0]).min_col_width(110.0).show(ui, |ui| {
                     ui.label(t!("prefs-default-view"));
                     ui.horizontal(|ui| {
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Icons, keys::words(&keys::ICONS)).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::List, keys::words(&keys::LIST)).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Compact, keys::words(&keys::COMPACT)).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Columns, keys::words(&keys::COLUMNS)).changed();
+                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Icons, keys::ICONS.words()).changed();
+                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::List, keys::LIST.words()).changed();
+                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Compact, keys::COMPACT.words()).changed();
+                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Columns, keys::COLUMNS.words()).changed();
                     });
                     ui.end_row();
                 });

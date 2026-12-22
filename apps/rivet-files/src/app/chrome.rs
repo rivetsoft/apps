@@ -230,8 +230,8 @@ impl RivetApp {
         m.menu(t!("menu-edit"), |m| {
             let sel = self.tab().selected_paths();
             let has = !sel.is_empty();
-            let undo_label = self.history.next_undo().map(|s| t!("menu-undo-what", what = s.describe())).unwrap_or_else(|| keys::words(&keys::UNDO).into());
-            let redo_label = self.history.next_redo().map(|s| t!("menu-redo-what", what = s.describe())).unwrap_or_else(|| keys::words(&keys::REDO).into());
+            let undo_label = self.history.next_undo().map(|s| t!("menu-undo-what", what = s.describe())).unwrap_or_else(|| keys::UNDO.words().into());
+            let redo_label = self.history.next_redo().map(|s| t!("menu-redo-what", what = s.describe())).unwrap_or_else(|| keys::REDO.words().into());
             if m.item(&undo_label, &self.s.keys.shown(&keys::UNDO), self.history.next_undo().is_some()) {
                 self.pending.push(Action::Undo);
             }
@@ -284,7 +284,7 @@ impl RivetApp {
             }
             m.separator();
             for (v, a) in [(ViewMode::Icons, keys::ICONS), (ViewMode::List, keys::LIST), (ViewMode::Compact, keys::COMPACT), (ViewMode::Columns, keys::COLUMNS)] {
-                if m.radio(keys::words(&a), &self.s.keys.shown(&a), self.s.view == v) {
+                if m.radio(a.words(), &self.s.keys.shown(&a), self.s.view == v) {
                     self.s.view = v;
                     self.dirty_settings = true;
                 }
@@ -297,7 +297,7 @@ impl RivetApp {
             // The on / off items, together.
             let mut c = false;
             let shown = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
-            let rows = [(t!("menu-thumbnails"), String::new()), (keys::words(&keys::SIDEBAR), shown(&keys::SIDEBAR)), (keys::words(&keys::PEEK), shown(&keys::PEEK)), (keys::words(&keys::STATUS_BAR), shown(&keys::STATUS_BAR))];
+            let rows = [(t!("menu-thumbnails"), String::new()), (keys::SIDEBAR.words(), shown(&keys::SIDEBAR)), (keys::PEEK.words(), shown(&keys::PEEK)), (keys::STATUS_BAR.words(), shown(&keys::STATUS_BAR))];
             for (on, (label, key)) in [&mut self.s.show_thumbnails, &mut self.s.show_sidebar, &mut self.s.show_peek, &mut self.s.show_statusbar].into_iter().zip(rows) {
                 if m.check(label, &key, *on) {
                     *on = !*on;
@@ -853,7 +853,7 @@ impl RivetApp {
         let here = self.current_dir();
         rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
             if let Some(d) = &here
-                && ui.button(keys::words(&keys::COPY_LOCATION)).clicked() {
+                && ui.button(keys::COPY_LOCATION.words()).clicked() {
                     ui.ctx().copy_text(d.display().to_string());
                     self.flash(t!("flash-location-copied"));
                 }
@@ -888,7 +888,7 @@ impl RivetApp {
                         };
                         if let Some(d) = crumb_dir {
                             rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
-                                if ui.button(keys::words(&keys::COPY_LOCATION)).clicked() {
+                                if ui.button(keys::COPY_LOCATION.words()).clicked() {
                                     ui.ctx().copy_text(d.display().to_string());
                                     self.flash(t!("flash-location-copied"));
                                 }
@@ -997,7 +997,7 @@ impl RivetApp {
                                 let at = (op.done_items.load(Ordering::Relaxed) as usize + 1).min(op.total_items);
                                 let name = op.current.lock().unwrap_or_else(|e| e.into_inner()).clone();
                                 ui.label(if op.total_items > 1 { t!("status-op-count", verb = op.kind.verb(), name = name, at = at, total = op.total_items) } else { t!("status-op", verb = op.kind.verb(), name = name) });
-                                if ui.small_button(t!("button-cancel")).clicked() {
+                                if ui.small_button(rivet_look::dialog::cancel()).clicked() {
                                     op.cancel.store(true, Ordering::Relaxed);
                                 }
                             } else if !self.lines.is_empty() {
@@ -1511,10 +1511,10 @@ impl RivetApp {
         if ui.button(t!("menu-open-in-new-tab")).clicked() {
             self.pending.push(Action::OpenInNewTab(p.to_path_buf()));
         }
-        if ui.button(keys::words(&keys::OPEN_IN_TERMINAL)).clicked() {
+        if ui.button(keys::OPEN_IN_TERMINAL.words()).clicked() {
             self.pending.push(Action::Terminal(p.to_path_buf()));
         }
-        if ui.button(keys::words(&keys::PROPERTIES)).clicked() {
+        if ui.button(keys::PROPERTIES.words()).clicked() {
             self.pending.push(Action::Properties(Some(p.to_path_buf())));
         }
     }
