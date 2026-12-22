@@ -1,1 +1,1 @@
-- On FreeBSD, Rivet Files lists USB sticks, other drives and network shares in its sidebar, and can eject them.
+- On FreeBSD, Rivet Files lists USB sticks, other drives and network shares in its sidebar.
