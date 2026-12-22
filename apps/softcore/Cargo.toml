@@ -9,14 +9,16 @@ publish = false
 
 [dependencies]
 softcore-settings = { path = "crates/softcore-settings" }
-# The compositor toolkit, from Rivetsoft's fork: upstream a38bb709 plus two commits. Pinned:
-# smithay's API moves between commits. The fork exists for gaming:
+# The compositor toolkit, from Rivetsoft's fork: upstream a38bb709 plus three commits. Pinned:
+# smithay's API moves between commits.
 # - wayland/dmabuf: DmabufState::set_feedback_version, so Softcore offers linux-dmabuf v5. Mesa
 #   ignores surface feedback without main_device, which v6 doesn't send, so on v6 games never pick
 #   up the display's formats and are never scanned out. Drop it once Mesa honors v6 surface
 #   feedback, or Smithay takes the same switch upstream.
 # - drm: async page flips (tearing), Smithay#1948 rebased. Drop it once #1948 is merged.
-smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "05a90d164b873790d0ec6a3663e56e6e17a5bba4", default-features = false, features = [
+# - drm-extras: libdisplay-info 0.4, which builds against the system library from 0.1 to 0.4 (Arch
+#   and FreeBSD ship 0.4). Drop it once Smithay moves to libdisplay-info 0.4.
+smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "8affd32f343504dae2b862b7165a14907e8d085c", default-features = false, features = [
     "backend_winit",
     "backend_udev",
     "backend_drm",
@@ -28,7 +30,7 @@ smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "05a90d164b8
     "wayland_frontend",
     "desktop",
 ] }
-smithay-drm-extras = { git = "https://github.com/rivetsoft/smithay.git", rev = "05a90d164b873790d0ec6a3663e56e6e17a5bba4" }
+smithay-drm-extras = { git = "https://github.com/rivetsoft/smithay.git", rev = "8affd32f343504dae2b862b7165a14907e8d085c" }
 
 # Rivet's shared crates. Anything Softcore draws itself goes through these: colors, radii and
 # fonts from rivet-look, egui painted in memory by rivet-kit.
