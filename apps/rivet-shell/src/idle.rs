@@ -132,7 +132,7 @@ impl Locker {
         let Some(c) = &mut self.child else { return };
         let Ok(Some(status)) = c.try_wait() else { return };
         self.child = None;
-        let crashed = !status.success() && status.code() != Some(crate::lock::EXIT_TAKEN as i32);
+        let crashed = !status.success() && !matches!(status.code(), Some(c) if c == crate::lock::EXIT_TAKEN as i32 || c == crate::lock::EXIT_UNTRUSTED as i32);
         if crashed && s.lock_cmd.trim().is_empty() && crate::lock::marker().exists() {
             let now = Instant::now();
             self.restarts.retain(|t| now.duration_since(*t) < Duration::from_secs(60));

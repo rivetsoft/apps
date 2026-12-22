@@ -7,6 +7,9 @@
 //! (it sees $XDG_RUNTIME_DIR/rivet-shell.locked still there). SIGUSR1 unlocks (what
 //! `loginctl unlock-session` asks of the shell). `rivet-shell lock --preview` shows it over the
 //! desktop without locking (Escape leaves), to try the look and the password safely.
+//!
+//! It never locks with a password check it can't trust (auth::trusted): it says why in a
+//! notification and exits with `EXIT_UNTRUSTED`, before anything is locked.
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -22,6 +25,8 @@ pub fn marker() -> PathBuf {
 
 /// Exit codes the shell tells apart.
 pub const EXIT_TAKEN: u8 = screen::EXIT_TAKEN;
+/// It wouldn't lock: the system's password check can't be trusted.
+pub const EXIT_UNTRUSTED: u8 = 3;
 
 /// The person's picture: ~/.face, else AccountsService's.
 pub(crate) fn avatar(login: &str) -> Option<eframe::egui::ColorImage> {
@@ -36,6 +41,11 @@ fn faces(login: &str) -> Vec<PathBuf> {
 /// Lock the session (or, with `preview`, only show the lock screen) until the password is given.
 pub fn run(preview: bool) -> std::process::ExitCode {
     crate::guard::log_panics();
+    if let Err(why) = crate::auth::trusted() {
+        eprintln!("rivet-shell lock: not locking: {}", why.detail(crate::auth::service()));
+        tell("Can't lock the screen", why.says());
+        return std::process::ExitCode::from(EXIT_UNTRUSTED);
+    }
     let s = Settings::load();
     let login = crate::auth::login_name();
     let me = rivet_lockscreen::Person { name: crate::sys::user_name(), look: s.lock_look(), wallpaper: (!s.wallpaper.is_empty()).then(|| PathBuf::from(&s.wallpaper)), faces: faces(&login), session: Vec::new(), login };
@@ -47,6 +57,14 @@ pub fn run(preview: bool) -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// A notification that stays until it's dismissed.
+fn tell(summary: &str, body: &str) {
+    let Ok(c) = zbus::blocking::Connection::session() else { return };
+    let mut hints = std::collections::HashMap::<&str, zbus::zvariant::Value>::new();
+    hints.insert("urgency", zbus::zvariant::Value::U8(2));
+    let _ = c.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("Rivet Shell", 0u32, "system-lock-screen", summary, body, Vec::<&str>::new(), hints, 0i32));
 }
 
 /// The screens locked or unlocked: the mark the shell looks for, and logind's hint for other
