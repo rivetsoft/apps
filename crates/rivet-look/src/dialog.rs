@@ -23,7 +23,13 @@ pub const WIDTH: f32 = 420.0;
 
 /// `WIDTH`, or less where the window is too narrow for it.
 fn width(ui: &egui::Ui) -> f32 {
-    WIDTH.min(ui.ctx().content_rect().width() - 72.0)
+    fitted(ui.ctx().content_rect().width())
+}
+
+/// A dialog's width in a window `window` wide: room either side for its margin and the edge,
+/// and never so narrow that its buttons can't sit in a row.
+fn fitted(window: f32) -> f32 {
+    WIDTH.min(window - 72.0).max(240.0)
 }
 
 /// The button a question was answered with: the action, or the other one (also Esc, a click
@@ -267,6 +273,11 @@ fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dialog_keeps_its_width_unless_the_window_is_too_narrow() {
+        assert_eq!([fitted(1280.0), fitted(492.0), fitted(340.0), fitted(100.0)], [WIDTH, WIDTH, 268.0, 240.0]);
+    }
     use eframe::egui::{Event, RawInput};
 
     fn key(key: Key) -> Event {

@@ -118,6 +118,8 @@ pub struct App {
     confirm_clear: bool,
     /// The mode, history and Preferences the window was last sized for.
     sized_for: Option<(Mode, bool, bool)>,
+    /// The size the window was last found too small at, and asked to grow from.
+    small_at: Option<Vec2>,
 }
 
 fn line_id() -> egui::Id {
@@ -138,7 +140,25 @@ pub fn first_window(live: bool) -> [[f32; 2]; 3] {
 
 impl App {
     fn with(s: Settings, history: History, shot: Option<rivet_kit::Shot>, appmenu: AppMenu) -> App {
-        App { look: LiveLook::new(), icons: IconTheme::new("hicolor"), prefs: Prefs::new(), appmenu, quick: None, shot, history, memory: Memory::default(), line: String::new(), fresh: None, refused: None, selection: (0, 0), move_cursor: None, confirm_clear: false, sized_for: None, s }
+        App {
+            look: LiveLook::new(),
+            icons: IconTheme::new("hicolor"),
+            prefs: Prefs::new(),
+            appmenu,
+            quick: None,
+            shot,
+            history,
+            memory: Memory::default(),
+            line: String::new(),
+            fresh: None,
+            refused: None,
+            selection: (0, 0),
+            move_cursor: None,
+            confirm_clear: false,
+            sized_for: None,
+            small_at: None,
+            s,
+        }
     }
 
     pub fn new(shot: Option<rivet_kit::Shot>) -> App {
@@ -334,14 +354,21 @@ impl App {
     /// Asks for a window that fits what's shown. A tiled window stays as the compositor put it.
     fn fit_window(&mut self, ctx: &egui::Context) {
         let now = (self.s.mode, self.s.show_history, self.prefs.open);
-        if self.sized_for == Some(now) {
+        let [size, min, max] = settings::window(now.0, now.1, now.2);
+        if self.sized_for != Some(now) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min.into()));
+            ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(max.into()));
+            // The window opened at its size already.
+            if self.sized_for.replace(now).is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size.into()));
+            }
             return;
         }
-        let [size, min, max] = settings::window(now.0, now.1, now.2);
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(min.into()));
-        ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(max.into()));
-        // The window opened at its size already.
-        if self.sized_for.replace(now).is_some() {
+        // A window let go from a column floats at the size it had before, which can be too
+        // small for this mode, so it asks again: once for each size it finds itself at.
+        let have = ctx.content_rect().size();
+        if (have.x + 1.0 < min[0] || have.y + 1.0 < min[1]) && self.small_at != Some(have) {
+            self.small_at = Some(have);
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size.into()));
         }
     }
@@ -730,9 +757,7 @@ impl App {
             self.options(ui);
             ui.add_space(6.0);
         }
-        // Room for Retro's hard shadow under the last row and right of the last column.
-        let mut area = ui.available_rect_before_wrap();
-        area.max -= Vec2::splat(4.0);
+        let area = ui.available_rect_before_wrap();
         if area.height() < 60.0 {
             return;
         }
@@ -1033,6 +1058,25 @@ mod tests {
                 assert!((0..2).all(|i| min[i] <= size[i] && size[i] <= max[i]), "{mode:?} {size:?} {min:?} {max:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_window_too_small_for_its_mode_asks_once_for_the_modes_size() {
+        let mut app = test_app(Settings { mode: Mode::Programmer, ..Settings::default() });
+        let ctx = egui::Context::default();
+        let asked = |app: &mut App, size: Vec2| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), focused: true, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| app.window(ui));
+            out.textures_delta.clear();
+            let commands = out.viewport_output.values().flat_map(|v| v.commands.clone()).collect::<Vec<_>>();
+            commands.into_iter().filter_map(|c| if let egui::ViewportCommand::InnerSize(s) = c { Some(s) } else { None }).collect::<Vec<_>>()
+        };
+        assert_eq!(asked(&mut app, Vec2::new(540.0, 600.0)), []);
+        // Let go from a column at Standard's size, it asks for Programmer's, and asks no more there.
+        assert_eq!(asked(&mut app, Vec2::new(340.0, 480.0)), [Vec2::new(540.0, 600.0)]);
+        assert_eq!(asked(&mut app, Vec2::new(340.0, 480.0)), []);
+        // A wide column is left as the compositor made it.
+        assert_eq!(asked(&mut app, Vec2::new(616.0, 770.0)), []);
     }
 
     #[test]

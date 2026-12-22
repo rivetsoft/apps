@@ -1,6 +1,6 @@
 //! The buttons: what's on them in each mode, and the grid they're drawn in.
 
-use eframe::egui::{self, Rect, Vec2};
+use eframe::egui::{self, Color32, Rect, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 
@@ -163,12 +163,27 @@ fn paint(ui: &egui::Ui, rect: Rect, k: &Key, response: &egui::Response, enabled:
         Face::Equals => accent,
     };
     let down = enabled && response.is_pointer_button_down_on();
-    if enabled && (down || response.hovered()) {
-        let toward = if face == Face::Equals { v.selection.stroke.color } else { text };
-        fill = fill.lerp_to_gamma(toward, if down { 0.18 } else { 0.08 });
+    let hovered = enabled && response.hovered();
+    let retro = rivet_look::theme::retro();
+    if hovered || down {
+        // Retro tints toward the accent as its other buttons do; Modern lightens or darkens.
+        let toward = if retro {
+            accent
+        } else if face == Face::Equals {
+            v.selection.stroke.color
+        } else {
+            text
+        };
+        let t = match (retro, down) {
+            (true, true) => 0.45,
+            (true, false) => 0.25,
+            (false, true) => 0.18,
+            (false, false) => 0.08,
+        };
+        fill = if face == Face::Equals && retro { fill.lerp_to_gamma(if down { Color32::BLACK } else { Color32::WHITE }, 0.12) } else { fill.lerp_to_gamma(toward, t) };
     }
     let mut color = match face {
-        Face::Equals => v.selection.stroke.color,
+        Face::Equals => rivet_look::theme::on(fill),
         Face::Function => v.text_color(),
         Face::Digit | Face::Operator => text,
     };
@@ -178,14 +193,20 @@ fn paint(ui: &egui::Ui, rect: Rect, k: &Key, response: &egui::Response, enabled:
     }
     let radius = f32::from(rivet_look::theme::r_button());
     let mut rect = rect;
-    if rivet_look::theme::retro() {
-        const LIFT: f32 = 3.0;
-        // A pressed key drops into its shadow.
-        let lift = if down || !enabled { 0.0 } else { LIFT };
-        if down {
-            rect = rect.translate(Vec2::splat(LIFT));
-        }
-        let sticker = rivet_look::ink::Sticker { fill, ink: rivet_look::theme::retro_frame(v), shadow: rivet_look::theme::retro_ink(v), radius, tilt: 0.0, lift, line: rivet_look::ink::RETRO_LINE };
+    if retro {
+        // As every Retro button: it stands off its hard shadow in its own room, sinks halfway
+        // under the pointer and all the way when pressed, so nothing beside it moves.
+        let lift = f32::from(rivet_look::theme::RETRO_BUTTON_LIFT);
+        let sunk = if down {
+            lift
+        } else if hovered {
+            lift / 2.0
+        } else {
+            0.0
+        };
+        rect = Rect::from_min_max(rect.min + Vec2::splat(sunk), rect.max - Vec2::splat(lift - sunk));
+        let lift = if enabled { lift - sunk } else { 0.0 };
+        let sticker = rivet_look::ink::Sticker { fill, ink: rivet_look::theme::retro_strong(v), shadow: v.window_shadow.color, radius, tilt: 0.0, lift, line: rivet_look::ink::RETRO_LINE };
         rivet_look::ink::sticker(ui.painter(), rect, &sticker);
     } else {
         let edge = if face == Face::Digit && !v.dark_mode { v.widgets.noninteractive.bg_stroke } else { egui::Stroke::NONE };
