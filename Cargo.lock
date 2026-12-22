@@ -4458,6 +4458,7 @@ dependencies = [
  "burrow-bubble-client",
  "eframe",
  "rivet-accounts",
+ "rivet-i18n",
  "rivet-install",
  "rivet-kit",
  "rivet-look",
