@@ -59,3 +59,5 @@ promo = "Peek at them files"
 channel = "stable"
 tag = "v"
 dist = "rivet-files"
+# Its program was `rivet` until 0.13.0; its tags and downloads kept their names.
+old-program = "rivet"

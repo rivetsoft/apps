@@ -33,6 +33,13 @@ pub struct Meta {
     /// Where it's built and released. Linux when not said.
     #[serde(default = "linux_only")]
     pub platforms: Vec<Platform>,
+    /// The systems it builds and runs on from source (`linux`, `freebsd`): Rivet Manager and
+    /// rivetctl list it only there. Linux and FreeBSD when not said.
+    #[serde(default = "linux_and_freebsd")]
+    pub runs_on: Vec<String>,
+    /// What Rivet Manager does with it beyond an app's Open: `shell` (Open is its settings) or
+    /// `manager` (it's Rivet Manager itself).
+    pub role: Option<Role>,
     /// Other names commands accept for it.
     #[serde(default)]
     pub aliases: Vec<String>,
@@ -89,6 +96,12 @@ pub struct Release {
     pub bundle: Vec<String>,
     /// The name it was released under before, whose tags each release also makes.
     pub old_name: Option<String>,
+    /// Its program's name before only the program was renamed (Rivet Files' was `rivet`).
+    pub old_program: Option<String>,
+    /// The oldest Rivet Manager and rivetctl that can install it (`{ manager = "0.13.0",
+    /// rivetctl = "0.6.0" }`): older ones list it as needing an update first (docs/catalog.md).
+    #[serde(default)]
+    pub min_client: BTreeMap<String, String>,
     /// The glibc the release program is linked for, when newer than the default 2.31.
     pub glibc: Option<String>,
 }
@@ -140,6 +153,14 @@ impl AppKind {
     }
 }
 
+/// What Rivet Manager does with an app beyond opening it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Role {
+    Shell,
+    Manager,
+}
+
 /// Where an app is built and released.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -169,6 +190,10 @@ fn linux() -> Platform {
 
 fn linux_only() -> Vec<Platform> {
     vec![Platform::Linux]
+}
+
+fn linux_and_freebsd() -> Vec<String> {
+    vec!["linux".into(), "freebsd".into()]
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -205,6 +230,8 @@ pub struct Project {
     /// The Cargo package.
     pub package: String,
     pub version: String,
+    /// The package's description.
+    pub description: String,
     /// The programs Cargo builds from it.
     pub bins: Vec<String>,
     /// Its dependencies' names.
@@ -225,6 +252,7 @@ struct CargoToml {
 struct Package {
     name: String,
     version: Option<toml::Value>,
+    description: Option<String>,
     metadata: Option<Metadata>,
 }
 
@@ -249,7 +277,7 @@ impl Project {
         let meta: Meta = raw.try_into().map_err(|e| format!("{}: [package.metadata.rivet]: {e}", path.display()))?;
         let version = package.version.as_ref().and_then(toml::Value::as_str).unwrap_or("").to_string();
         let bins = if cargo.bin.is_empty() { vec![package.name.clone()] } else { cargo.bin.into_iter().map(|b| b.name).collect() };
-        Ok(Some(Project { dir: dir.to_path_buf(), rel: ".".into(), package: package.name, version, bins, deps: cargo.dependencies.into_keys().collect(), meta }))
+        Ok(Some(Project { dir: dir.to_path_buf(), rel: ".".into(), package: package.name, version, description: package.description.unwrap_or_default(), bins, deps: cargo.dependencies.into_keys().collect(), meta }))
     }
 
     /// Does this name pick this app?
@@ -365,6 +393,20 @@ impl Project {
         if m.platforms.is_empty() {
             say("platforms is empty".into());
         }
+        if m.runs_on.is_empty() {
+            say("runs-on is empty".into());
+        }
+        for s in &m.runs_on {
+            if !crate::catalog::SYSTEMS.contains(&s.as_str()) {
+                say(format!("runs-on: \"{s}\" isn't a system ({})", crate::catalog::SYSTEMS.join(", ")));
+            }
+        }
+        for (client, v) in &r.min_client {
+            if !crate::catalog::CLIENTS.contains(&client.as_str()) || !crate::catalog::is_version(v) {
+                say(format!("min-client: {client} = \"{v}\" is one of {} with a version like 0.13.0", crate::catalog::CLIENTS.join(", ")));
+            }
+        }
+
         if r.tag != "v" && !r.tag.ends_with("-v") {
             say(format!("release tag \"{}\" ends in -v (or is v alone)", r.tag));
         }
@@ -426,6 +468,8 @@ impl Project {
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub workspace: WorkspaceSection,
+    /// What Rivet Manager and rivetctl fetch: the catalog of apps (docs/catalog.md).
+    pub catalog: Option<CatalogSection>,
     /// Internal release targets, in the order they happen.
     #[serde(default)]
     pub target: Vec<Target>,
@@ -445,6 +489,21 @@ pub struct WorkspaceSection {
     pub utilities: Option<String>,
     /// rivet-look's list of styles, which scenes with styles = "all" are drawn in.
     pub styles: Option<String>,
+}
+
+/// `[catalog]`: where the catalog is published, where its built-in copy is, and the apps' order.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct CatalogSection {
+    /// Where Rivet Manager and rivetctl fetch it; its icons are beside it.
+    pub url: String,
+    /// The copy compiled into rivet-install, for the first run and offline.
+    pub builtin: String,
+    /// The apps by id, in the order they're listed.
+    pub order: Vec<String>,
+    /// The oldest Rivet Manager and rivetctl that can read it at all.
+    #[serde(default)]
+    pub min_client: BTreeMap<String, String>,
 }
 
 /// Something that happens after an app's GitHub release.
@@ -593,6 +652,7 @@ impl Workspace {
     /// Every app's problems, and names two apps share.
     pub fn problems(&self) -> Vec<String> {
         let mut out: Vec<String> = self.projects.iter().flat_map(Project::problems).collect();
+        out.extend(crate::catalog::problems(self));
         let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
         for p in &self.projects {
             let mut names: Vec<&str> = vec![p.meta.id.as_str()];

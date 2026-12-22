@@ -13,6 +13,8 @@ set by files in the folder it's given, which the test changes between steps:
   per_page             when present, the most releases a page holds (to make several pages)
   flaky/NAME           when present, the next download of NAME stops halfway (then it's removed)
   log                  every request, written here: METHOD PATH STATUS RANGE
+  catalog/NAME         the catalog release (/catalog/catalog.json, its .sig and icons), with an
+                       ETag and Last-Modified, answering 304 to them as GitHub's downloads do
 
   server.py ROOT PORT_FILE     serve on a free port on 127.0.0.1, written to PORT_FILE
 """
@@ -93,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(releases(base)).encode(), [("Content-Type", "application/json")])
         if url.path.startswith("/dl/"):
             return self.download(url.path[4:])
+        if url.path.startswith("/catalog/"):
+            return self.catalog(url.path[9:])
         self.send(404, b'{"message":"Not Found"}')
 
     def releases(self, url, base):
@@ -116,6 +120,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("If-None-Match") == etag:
             return self.send(304, b"", [("ETag", etag)])
         self.send(200, body, headers)
+
+    def catalog(self, name):
+        f = path("catalog", os.path.basename(name))
+        if not os.path.isfile(f):
+            return self.send(404, b"Not Found")
+        data = open(f, "rb").read()
+        etag = '"%s"' % hashlib.sha256(data).hexdigest()[:20]
+        modified = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(os.path.getmtime(f)))
+        if self.headers.get("If-None-Match") == etag:
+            return self.send(304, b"", [("ETag", etag), ("Last-Modified", modified)])
+        self.send(200, data, [("ETag", etag), ("Last-Modified", modified)])
 
     def download(self, name):
         f = path("dl", os.path.basename(name))

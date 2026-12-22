@@ -24,7 +24,7 @@ by = "rivet release live (deploy.yml in rivetsoft/rivetsoft.github.io), and ever
 name = "manager"
 after = "publish"
 what = "Rivet Manager and rivetctl offer it on its channel at their next check"
-by = "the catalog in crates/rivet-install/src/catalog.rs, which a test holds to the apps"
+by = "the catalog ([catalog] below; docs/catalog.md), published from main by catalog.yml"
 # Rivet Greeter installs for everyone with its own install.sh, which they don't run.
 except = ["greeter"]
 
@@ -60,6 +60,23 @@ what = "builds main into the app's rolling edge pre-release, for the Edge channe
 by = "the Edge builds workflow (rivet edge APP on a computer)"
 workflow = "edge.yml"
 except = ["softcore", "greeter"]
+
+# The catalog of apps Rivet Manager and rivetctl fetch, so a new app, a new blurb or icon, or a
+# hold lifted reaches people without a release of either (docs/catalog.md). `rivet catalog`
+# writes the built-in copy from each app's metadata, and catalog.yml publishes it with the icons
+# to the rolling `catalog` release on every push to main.
+[catalog]
+url = "https://github.com/rivetsoft/apps/releases/download/catalog/catalog.json"
+builtin = "crates/rivet-install/catalog.json"
+# The order they're listed in.
+order = [
+  "files", "notes", "edit", "terminal", "ftp", "snip", "color", "vice", "cinema", "calendar",
+  "longshot", "reader", "greeter", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
+  "fetch", "rivetctl", "cli", "shell", "softcore", "manager",
+]
+# The oldest Rivet Manager and rivetctl that can read it at all. Raise it for a change older
+# ones would get wrong; they keep the catalog they have and ask to be updated.
+# min-client = { manager = "0.13.0", rivetctl = "0.6.0" }
 
 # Rivet's public words (docs/copy.md). Each app's headline, line and short summary are in
 # [package.metadata.rivet.copy] in its Cargo.toml; the site's and this README's are here.

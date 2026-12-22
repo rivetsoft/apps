@@ -4063,6 +4063,8 @@ name = "rivet-cli"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
+ "sha2",
  "toml",
 ]
 
@@ -4264,7 +4266,9 @@ version = "0.1.0"
 name = "rivet-install"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "libc",
+ "ring",
  "rivet-tools",
  "rivet-xdg",
  "serde_json",

@@ -204,7 +204,7 @@ def places(src, only=None):
             out.append(regex_place(pb, "pkgdesc", r"^pkgdesc=(.*)$", sh_quote(short)))
         for si in glob.glob(os.path.join(a.dir, "packaging", "aur", "*", ".SRCINFO")):
             out.append(regex_place(si, "pkgdesc", r"^\tpkgdesc = (.*)$", short))
-        out.append(regex_place(os.path.join(ROOT, "crates", "rivet-install", "src", "catalog.rs"), f"{a.id}'s catalog line", r'entry\(\s*"' + re.escape(a.id) + r'",\s*"[^"]*",\s*"[^"]*",\s*"[^"]*",\s*"[^"]*",\s*"((?:[^"\\]|\\.)*)",', rust_str(short), re.S))
+        out.append(regex_place(os.path.join(ROOT, "crates", "rivet-install", "catalog.json"), f"{a.id}'s catalog line", r'"id": "' + re.escape(a.id) + r'",\n\s*"title": "(?:[^"\\]|\\.)*",\n\s*"blurb": ("(?:[^"\\]|\\.)*")', json.dumps(short, ensure_ascii=False)))
         if a.kind == "compositor":
             # Rivet Manager writes the login screen's session entry itself, the same as data/'s.
             out.append(regex_place(os.path.join(ROOT, "crates", "rivet-install", "src", "session.rs"), "session entry's Comment", r"\\nComment=((?:[^\\\"]|\\[^n])*)\\n", rust_str(short.rstrip("."))))

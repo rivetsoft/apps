@@ -481,7 +481,11 @@ impl Ui {
             KeyCode::Char('R') | KeyCode::F(5) => {
                 self.checking = true;
                 self.note = "Looking for new releases…".into();
-                load(&self.tx, self.held, None);
+                let (tx, held) = (self.tx.clone(), self.held);
+                std::thread::spawn(move || {
+                    let _ = rivet_install::feed::refresh(true);
+                    load(&tx, held, None);
+                });
             }
             KeyCode::Enter | KeyCode::Char('i') | KeyCode::Char('u') => {
                 if let Some(r) = self.current().cloned() {
@@ -496,6 +500,8 @@ impl Ui {
                         && r.install_copy().is_none()
                     {
                         self.note = format!("{} is up to date.", r.entry.title);
+                    } else if let Some(needs) = r.needs_client() {
+                        self.note = format!("{}: {needs}. Update rivetctl first: rivetctl update rivetctl.", r.entry.title);
                     } else if r.latest.is_none() && !rivet_install::catalog::builds_here() {
                         self.note = format!("{} has no download for this system; press b to build it from source.", r.entry.title);
                     } else if r.latest.is_none() {
@@ -689,6 +695,10 @@ impl Ui {
                     && self.world.is_none()
                 {
                     self.note = format!("{e}. These are the releases from the last check.");
+                } else if self.world.is_none()
+                    && let Some(n) = rivet_install::feed::update_note()
+                {
+                    self.note = format!("{n}: press u on rivetctl.");
                 }
                 let first = w
                     .rows

@@ -12,6 +12,7 @@ and names the crate behind each part of an app's window.
 
 - [Development](development.md): building, checking, releasing, and the repository layout
 - [Releasing](releasing.md): from a changelog to a download in Rivet Manager and on the website
+- [The catalog of apps](catalog.md): what Rivet Manager and rivetctl fetch, how it's published and signed
 - [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move

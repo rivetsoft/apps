@@ -72,6 +72,12 @@ impl Row {
             .flatten()
     }
 
+    /// What this program needs before it can install or update the app: "Needs Rivet Manager
+    /// 0.13.0 or newer".
+    pub fn needs_client(&self) -> Option<String> {
+        self.entry.needs_client.as_ref().map(|v| format!("Needs {} {v} or newer", crate::host().title))
+    }
+
     pub fn is_manager(&self) -> bool {
         self.entry.kind == Kind::Manager
     }
@@ -109,7 +115,8 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
         .map(|(entry, installed)| {
             let mine = own.get(&entry.id).copied();
             let channel = mine.unwrap_or(channel);
-            let latest = catalog::latest(&entry, releases, channel).map(|(r, v)| (r.clone(), v));
+            // An app that needs a newer Rivet Manager or rivetctl is listed with nothing to install.
+            let latest = catalog::latest(&entry, releases, channel).filter(|_| entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
             let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
             Row {
                 session: (entry.kind == Kind::Compositor).then(crate::session::status),
@@ -126,13 +133,13 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
 
 /// Whether an app following `channel` is listed: a held one only when the held apps are asked
 /// for, or when it follows Edge and its edge builds go out; one installed for everyone, or one
-/// that only builds on Linux on another system, never.
+/// that doesn't build on this system (Softcore off Linux), never.
 fn listed(e: &Entry, channel: Channel, held: bool) -> bool {
     listed_on(e, channel, held, crate::catalog::os())
 }
 
 fn listed_on(e: &Entry, channel: Channel, held: bool, os: &str) -> bool {
-    !e.system && (!e.linux_only || os == "linux") && (held || !e.held || (e.edge_while_held && channel == Channel::Edge))
+    !e.system && e.runs_on(os) && (held || !e.held || (e.edge_while_held && channel == Channel::Edge))
 }
 
 /// The ones with updates.
@@ -313,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn linux_only_apps_are_listed_on_linux_only() {
+    fn apps_are_listed_on_the_systems_they_run_on() {
         let softcore = catalog::known().into_iter().find(|e| e.id == "softcore").unwrap();
         assert!(listed_on(&softcore, Channel::Stable, false, "linux"));
         assert!(!listed_on(&softcore, Channel::Stable, true, "freebsd"));

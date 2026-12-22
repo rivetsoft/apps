@@ -485,6 +485,11 @@ fn write_whole(p: &std::path::Path, text: &str) {
 /// asked for with the last answer's tag, so a check that finds nothing new is free and quick.
 /// `RIVET_WELCOME_RELEASES=FILE` reads the list from a file instead, for testing.
 pub fn check() -> Result<Vec<Release>, String> {
+    // The catalog is asked for with the releases, at most every few hours; the last good one,
+    // or the built-in copy, is used whatever it answers.
+    if !cfg!(test) {
+        let _ = crate::feed::refresh(false);
+    }
     if let Ok(f) = std::env::var("RIVET_WELCOME_RELEASES") {
         let json = std::fs::read_to_string(&f).map_err(|e| format!("couldn't read {f}: {e}"))?;
         let list = parse(&json)?;
