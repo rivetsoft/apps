@@ -155,6 +155,9 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
     {
         return Err(format!("not installed here: {}", i.left_alone()));
     }
+    if let Some(v) = &r.entry.needs_client {
+        return Err(format!("{} needs rivetctl {v} or newer to install it: update rivetctl first (rivetctl update rivetctl)", r.entry.title));
+    }
     let Some((rel, _)) = r.update().or(r.latest.as_ref()) else {
         if !catalog::builds_here() {
             return Err(format!("{} has no download for this system: build it from source with rivetctl build {}", r.entry.title, r.entry.id));
@@ -343,6 +346,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "own_channel": r.own_channel,
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },
         "update": r.update().map(|(_, v)| v.to_string()),
+        "needs": r.needs_client(),
         "pinned": r.pinned.as_ref().map(|v| v.to_string()),
         "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
         "login_screen": r.session.map(|s| match s {

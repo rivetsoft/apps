@@ -240,3 +240,39 @@ fn files_old_rivet_is_recognized() {
     assert!(!crate::doctor::is_files(&other, &other), "anything else");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The catalog rivet-install carries is what the apps' metadata says (rivet catalog writes it),
+/// and the published one is the same with its time and commit.
+#[test]
+fn the_built_in_catalog_matches_the_workspace() {
+    let ws = workspace();
+    let (json, icons) = crate::catalog::build(&ws, None).unwrap();
+    let builtin = std::fs::read_to_string(root().join("crates/rivet-install/catalog.json")).unwrap();
+    assert!(json == builtin, "crates/rivet-install/catalog.json is out of date: run rivet catalog");
+    assert!(crate::catalog::problems(&ws).is_empty(), "{:?}", crate::catalog::problems(&ws));
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let apps = v["apps"].as_array().unwrap();
+    assert_eq!(apps.len(), ws.projects.iter().filter(|p| p.meta.release.channel != Channel::Unreleased).count());
+    assert_eq!(icons.len(), apps.len() * 2);
+    let get = |id: &str| apps.iter().find(|a| a["id"] == id).unwrap().clone();
+    assert_eq!((get("shell")["kind"].as_str(), get("manager")["kind"].as_str(), get("softcore")["kind"].as_str(), get("fetch")["kind"].as_str(), get("greeter")["kind"].as_str()), (Some("shell"), Some("manager"), Some("compositor"), Some("command"), Some("command")));
+    assert_eq!(get("softcore")["os"], serde_json::json!(["linux"]));
+    assert_eq!(get("notes")["os"], serde_json::json!(["linux", "freebsd"]));
+    assert_eq!(get("files")["bin_was"], "rivet");
+    assert_eq!(get("manager")["was"], "rivet-welcome");
+    assert!(get("mail")["held"].as_bool().unwrap() && get("greeter")["system"].as_bool().unwrap());
+
+    let dir = std::env::temp_dir().join(format!("rivet-catalog-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = crate::catalog::run(&ws, &["--publish".into(), dir.to_string_lossy().into_owned()]).unwrap();
+    let published: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("catalog.json")).unwrap()).unwrap();
+    assert!(published["generated"].is_string() && published["commit"].is_string());
+    assert_eq!(published["apps"], v["apps"]);
+    for a in apps {
+        for style in ["retro", "modern"] {
+            let name = a["icons"][style]["url"].as_str().unwrap().rsplit('/').next().unwrap();
+            assert!(dir.join(name).is_file(), "{name}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -155,7 +155,10 @@ fn cli_list() -> ExitCode {
             .as_ref()
             .map(|(_, v)| v.to_string())
             .unwrap_or_else(|| if crate::catalog::builds_here() { "not released" } else { "no download for this system" }.into());
-        let mark = if r.update().is_some() {
+        let needs = r.needs_client().map(|n| format!("  {n}")).unwrap_or_default();
+        let mark = if !needs.is_empty() {
+            needs.as_str()
+        } else if r.update().is_some() {
             "  ← update"
         } else if r.pinned.is_some() && r.available().is_some() {
             "  ← update, kept at this version"
@@ -181,6 +184,9 @@ fn cli_check() -> ExitCode {
         }
     };
     let rows = state::rows(&list, settings::Settings::load().channel);
+    if let Some(note) = rivet_install::feed::update_note() {
+        println!("{note}.");
+    }
     let ups = state::updates(&rows);
     if ups.is_empty() {
         println!("The Rivet apps are up to date.");

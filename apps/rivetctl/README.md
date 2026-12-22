@@ -36,6 +36,7 @@ rivetctl channel                             # the channel every app follows, an
 rivetctl channel notes alpha                 # stable, alpha, edge, or default to follow Rivet Manager
 rivetctl build fetch@main                    # from source at a branch, tag or commit
 rivetctl doctor                              # what the installed apps do without, and how to install it
+rivetctl catalog refresh                     # fetch the list of apps now (rivetctl catalog: where it came from)
 ```
 
 `--json` prints JSON instead, for `list`, `install`, `update`, `remove`, `channel` and

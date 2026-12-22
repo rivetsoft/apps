@@ -222,6 +222,10 @@ fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Opti
 }
 
 fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    if let Some(v) = &e.needs_client {
+        let h = crate::host();
+        return Err(format!("{} needs {} {v} or newer to install it: update {} first, then try again", e.title, h.title, h.title));
+    }
     let want = catalog::release_version(e, r).ok_or("that release isn't one of this app's")?;
     let (asset, sum) = catalog::archive(e, r).ok_or_else(|| {
         format!(
@@ -805,7 +809,7 @@ impl Backup {
         // Installed under the program's old name (Rivet Files' `rivet`), which the update takes away.
         let old = local::old_program(e).filter(|_| !bin.is_file());
         // Installed under the app's name from before a rename (Rivet Welcome), which runs it too.
-        let was = e.was.map(|w| local::bin_home().join(w)).filter(|p| p.is_file());
+        let was = e.was.as_deref().map(|w| local::bin_home().join(w)).filter(|p| p.is_file());
         let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
         let existed = program.is_some();
         let files = if existed { local::installed_files(e) } else { Vec::new() };

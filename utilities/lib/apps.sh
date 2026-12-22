@@ -8,8 +8,9 @@
 # TAG_PREFIX (release tags are "$TAG_PREFIX$VERSION"), DIST_NAME (archive names, and the name of
 # its desktop file and icon in data/) and DESKTOP (the desktop file the archive and AppImage carry).
 # Rivet Files keeps plain vX.Y.Z tags so its downloads, Flatpak and AUR packages carry on.
-# Rivet Manager reads the same names from GitHub (crates/rivet-install/src/catalog.rs), and a test
-# there checks that it lists every app here: change both together.
+# Rivet Manager reads the same names from the catalog of apps (docs/catalog.md, made from each
+# app's Cargo.toml by `rivet catalog`), and a test checks that it lists every app here: change
+# both together.
 
 # Every app that is released, in the order the release commands go through them. An app with
 # HOLD=1 below is held back: `release-all`, `ship all` and `live all` pass over it and Rivet
@@ -23,8 +24,8 @@ app_select() {
     # pre-releases "Alpha"). Rivet Files is always "latest"; the others never are.
     # HOLD=1: not ready to go out; commands that go through every app pass over it.
     # EDGE_WHILE_HELD=1: held, but its nightly edge builds still go out, and Rivet Welcome offers
-    # them to people on the Edge channel (crates/rivet-install/src/catalog.rs, which a test there
-    # checks against this file).
+    # them to people on the Edge channel (the catalog's edge_while_held, which a test checks
+    # against this file).
     STABLE=
     HOLD=
     EDGE_WHILE_HELD=

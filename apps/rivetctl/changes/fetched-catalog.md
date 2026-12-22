@@ -1,0 +1,2 @@
+- rivetctl fetches its list of apps instead of carrying it, so a new app shows up with its real name, words and icon as soon as it's released, without a new rivetctl. `rivetctl catalog refresh` fetches it now, and `rivetctl catalog` and `rivetctl doctor` say where it came from.
+- When a newer list needs a newer rivetctl, rivetctl says to update itself (`rivetctl update rivetctl`), and an app that needs a newer rivetctl to install is marked as such in `rivetctl list`.

@@ -36,14 +36,16 @@ Usage:
   rivetctl build APP[@REF]          Build an app from source at a branch, tag or commit (main
                                     when there's none) and install it
   rivetctl doctor                   What the installed apps do without here, and how to
-                                    install it
+                                    install it, and where the catalog of apps came from
+  rivetctl catalog [refresh]        Where the catalog of apps came from, or fetch it now
   rivetctl mcp                      Serve the Model Context Protocol on standard input and
                                     output, for AI assistants
   rivetctl -h, --help               This help
   rivetctl -V, --version            The version
 
 Options:
-  --json     Print JSON instead (list, install, update, remove, pin, unpin, channel, doctor)
+  --json     Print JSON instead (list, install, update, remove, pin, unpin, channel, doctor,
+             catalog)
   --held     Include the apps held back from release
 
 Apps go in ~/.local/bin and your app launcher, for you alone, from
@@ -129,6 +131,9 @@ fn cli_list(o: &Opts) -> ExitCode {
     if let Some(e) = &w.offline {
         eprintln!("rivetctl: {e} (showing the releases from the last check)");
     }
+    if let Some(note) = rivet_install::feed::update_note() {
+        eprintln!("rivetctl: {note}: rivetctl update rivetctl");
+    }
     if o.json {
         print_json(&Value::Array(
             apps::ordered(&w.rows)
@@ -164,6 +169,7 @@ fn cli_list(o: &Opts) -> ExitCode {
         };
         let [s, a, e] = w.offered(&r.entry);
         let mut mark = match (r.update(), r.pinned.is_some()) {
+            _ if r.needs_client().is_some() => format!("  {}", r.needs_client().unwrap_or_default()),
             (Some((_, v)), _) => format!("  update: {}", v.short()),
             (None, true) => r
                 .available()
@@ -547,16 +553,78 @@ fn cli_build(o: &Opts) -> ExitCode {
 fn cli_doctor(o: &Opts) -> ExitCode {
     let w = World::cached(true);
     let report = doctor::run(&w.rows);
+    let origin = rivet_install::feed::origin();
     if o.json {
-        print_json(&doctor::json(&report));
+        let mut v = doctor::json(&report);
+        v["catalog"] = catalog_json(&origin);
+        print_json(&v);
     } else {
         print!("{}", doctor::text(&report));
+        print!("{}", catalog_text(&origin));
     }
     if doctor::failed(&report) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn catalog_json(o: &rivet_install::feed::Origin) -> Value {
+    json!({
+        "source": if o.fetched { "fetched" } else { "built-in" },
+        "url": o.url,
+        "generated": o.generated,
+        "commit": o.commit,
+        "fetched_at": o.fetched_at,
+        "checked_at": o.checked_at,
+        "signed": o.signed,
+        "apps": o.apps,
+        "error": o.error,
+        "update_needed": o.needs.is_some(),
+    })
+}
+
+/// Where the catalog came from, for the terminal.
+fn catalog_text(o: &rivet_install::feed::Origin) -> String {
+    let mut s = format!("Catalog: {}
+", o.summary());
+    if let Some(e) = &o.error {
+        s += &format!("  The last check didn't bring a new one: {e}
+");
+    }
+    if o.needs.is_some() {
+        s += "  Update rivetctl to see the latest apps: rivetctl update rivetctl\n";
+    }
+    s
+}
+
+/// `rivetctl catalog`: where the catalog came from; `refresh` fetches it now.
+fn cli_catalog(o: &Opts) -> ExitCode {
+    let outcome = match o.words.as_slice() {
+        [] => None,
+        [w] if w == "refresh" => Some(rivet_install::feed::refresh(true)),
+        _ => return fail("rivetctl catalog [refresh]"),
+    };
+    let origin = rivet_install::feed::origin();
+    let said = outcome.as_ref().map(|r| match r {
+        Ok(rivet_install::feed::Outcome::Updated) => "Fetched a new catalog.".to_string(),
+        Ok(rivet_install::feed::Outcome::Unchanged | rivet_install::feed::Outcome::Recent) => "The catalog hasn't changed.".to_string(),
+        Ok(rivet_install::feed::Outcome::NeedsClient(_)) => "A newer catalog is out. Update rivetctl to see the latest apps: rivetctl update rivetctl".to_string(),
+        Err(e) => format!("Couldn't fetch the catalog: {e}"),
+    });
+    if o.json {
+        let mut v = catalog_json(&origin);
+        if let Some(s) = &said {
+            v["result"] = json!(s);
+        }
+        print_json(&v);
+    } else {
+        if let Some(s) = &said {
+            println!("{s}");
+        }
+        print!("{}", catalog_text(&origin));
+    }
+    if matches!(outcome, Some(Err(_))) { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn main() -> ExitCode {
@@ -600,6 +668,7 @@ fn main() -> ExitCode {
         Some("unpin" | "unkeep") => return cli_unpin(&o),
         Some("build") => return cli_build(&o),
         Some("doctor") => return cli_doctor(&o),
+        Some("catalog") => return cli_catalog(&o),
         Some("mcp") => return mcp::serve(),
         Some(other) => return fail(format!("unknown command {other} (see rivetctl --help)")),
         None if std::env::args().any(|a| a == "--help") => println!("{HELP}"),

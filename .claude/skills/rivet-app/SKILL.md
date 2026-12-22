@@ -28,7 +28,7 @@ rivet new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps an
 - `--line` is one plain sentence on what the app does, at most 100 characters, no "!".
 - It writes the app and lists it everywhere apps are listed: `utilities/lib/apps.sh` (with
   `HOLD=1`, so it is never released by accident), Rivet Manager's catalog
-  (`crates/rivet-install/src/catalog.rs`), the map in `AGENTS.md` and the list at the top of
+  (`order` in rivet.toml's `[catalog]` and `crates/rivet-install/catalog.json`; docs/catalog.md), the map in `AGENTS.md` and the list at the top of
   `Cargo.toml`. Don't edit those by hand. `rivet new stopwatch --remove` takes it all out again.
 
 What you get, and what each file is for:

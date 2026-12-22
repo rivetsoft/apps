@@ -63,6 +63,8 @@ icon = "softcore"
 desktop = "softcore-session.desktop"
 launcher = false
 kind = "compositor"
+# Its session, DRM and input code are Linux's: Rivet Manager and rivetctl list it there only.
+runs-on = ["linux"]
 system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run

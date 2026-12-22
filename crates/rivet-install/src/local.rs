@@ -155,7 +155,7 @@ pub fn version_of(path: &Path) -> Option<Version> {
 /// (Rivet Files' `rivet`), so it's never taken for the app that has that name now (the rivet
 /// command).
 fn anothers_old_program(path: &Path, e: &Entry) -> Option<Entry> {
-    crate::catalog::known().into_iter().find(|o| o.id != e.id && o.bin_was == Some(e.bin.as_str()) && says_it_is(path, o))
+    crate::catalog::known().into_iter().find(|o| o.id != e.id && o.bin_was.as_deref() == Some(e.bin.as_str()) && says_it_is(path, o))
 }
 
 /// Refuses to install over another app's program from before a rename (Rivet Files' `rivet`
@@ -252,8 +252,8 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     // to update.
     let found = find(&e.bin)
         .filter(|p| anothers_old_program(p, e).is_none())
-        .or_else(|| e.was.and_then(find))
-        .or_else(|| e.bin_was.and_then(find).filter(|p| says_it_is(p, e)))
+        .or_else(|| e.was.as_deref().and_then(find))
+        .or_else(|| e.bin_was.as_deref().and_then(find).filter(|p| says_it_is(p, e)))
         .and_then(|path| {
         let version = version_of(&path);
         // A program by that name that isn't a Rivet app isn't this app.
@@ -376,7 +376,7 @@ pub fn installed_files(e: &Entry) -> Vec<PathBuf> {
     if anothers_old_program(&bin_home().join(&e.bin), e).is_some() {
         return Vec::new();
     }
-    let before = e.was.map(|w| Entry { bin: w.into(), dist: w.into(), ..e.clone() });
+    let before = e.was.as_ref().map(|w| Entry { bin: w.clone(), dist: w.clone(), ..e.clone() });
     let old = old_program(e);
     let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin))
         .chain(before.as_ref().map(|b| bin_home().join(&b.bin)))
@@ -474,7 +474,7 @@ fn unregister(e: &Entry) {
 /// it's still in ~/.local/bin and is this app: a program that says it's this app, or a link to the
 /// new one. Any other program by that name is never taken for it.
 pub fn old_program(e: &Entry) -> Option<PathBuf> {
-    let old = bin_home().join(e.bin_was?);
+    let old = bin_home().join(e.bin_was.as_deref()?);
     old.symlink_metadata().ok()?;
     let new = std::fs::canonicalize(bin_home().join(&e.bin)).ok();
     let links_to_new = new.is_some() && std::fs::canonicalize(&old).ok() == new;
@@ -540,7 +540,7 @@ fn repoint_services(old: &Path, new: &Path) {
 /// The program this app had under its name before a rename (Rivet Welcome's), when it's still
 /// in ~/.local/bin as a program of its own, beside this one and not as the link to it.
 pub fn leftover_before(e: &Entry) -> Option<PathBuf> {
-    let old = bin_home().join(e.was?);
+    let old = bin_home().join(e.was.as_deref()?);
     let own = old.symlink_metadata().is_ok_and(|m| m.is_file());
     (own && this_exe().as_deref() != Some(old.as_path())).then_some(old)
 }
@@ -553,8 +553,8 @@ pub fn remove_before(e: &Entry) -> Result<(), String> {
         return Ok(());
     };
     let before = Entry {
-        bin: e.was.unwrap_or_default().into(),
-        dist: e.was.unwrap_or_default().into(),
+        bin: e.was.clone().unwrap_or_default(),
+        dist: e.was.clone().unwrap_or_default(),
         ..e.clone()
     };
     let mut files = app_files(&before);

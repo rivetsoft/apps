@@ -50,11 +50,12 @@ no dependencies of its own; libmpv brings FFmpeg, libass, libplacebo and the sys
 drivers with it, and each system builds it with its own codecs and licenses, so it isn't
 bundled ([the app's README](../apps/rivet-cinema/README.md#license-and-libmpv)).
 
-Every name comes from the table in `utilities/lib/apps.sh`. Rivet Manager keeps the same names
-in [`catalog.rs`](../crates/rivet-install/src/catalog.rs), and its test
-`every_released_app_is_known` fails when an app is in one and not the other. Rivet Manager also
-finds apps it doesn't know from their tags, but only when the program is named like the tag
-(`rivet-clock`), so add every new app to both.
+Every name comes from the table in `utilities/lib/apps.sh`. Rivet Manager and rivetctl read the
+same names from the catalog of apps ([catalog.md](catalog.md)), which `rivet catalog` makes from
+each app's `[package.metadata.rivet]`, and the test `every_released_app_is_known` fails when an
+app is in one and not the other. Rivet Manager also finds apps the catalog doesn't name from
+their tags, but only when the program is named like the tag (`rivet-clock`), and with no words
+or icon, so add every new app to both.
 
 ## Rivet Manager under its old name
 
@@ -105,7 +106,7 @@ release table), which changes these:
 | Download | `rivet-greeter-0.2.0-x86_64-linux.tar.gz` and its `.sha256`: no AppImage, since greetd starts it and it needs root to set up |
 | Inside | the program, its own `install.sh` (`apps/rivet-greeter/install.sh`: the program in `/usr/local/bin` with sudo, then `rivet-greeter --setup`; `--uninstall` takes it away), README, changelog and licenses |
 | Edge builds | none (`edge_ok`, and `except` on the edge target in `rivet.toml`) |
-| Rivet Manager and rivetctl | know it (`system: true` in `catalog.rs`) but never list or install it; rivetctl says how to install it when it's named |
+| Rivet Manager and rivetctl | know it (`system: true` in the catalog) but never list or install it; rivetctl says how to install it when it's named |
 | Arch package | `rivet-greeter` in the rivet repository: the program in `/usr/bin`, and `/var/lib/rivet-greeter` made by systemd-tmpfiles as `--setup` makes it. greetd's settings stay the person's: pacman prints the lines ([arch.md](arch.md)) |
 
 The Release workflow runs its `install.sh` and `--uninstall` on the runner, as root, in place of
@@ -213,20 +214,21 @@ and Riveting are held this way.
   that removing `HOLD=1` from its line releases it. There's no flag around this: releasing a
   held app takes that one-line change.
 - `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
-- Rivet Manager knows it (`held: true` in `catalog.rs`) but never offers it, even when a
+- Rivet Manager knows it (`held: true` in the catalog, from `held = true` in its Cargo.toml) but never offers it, even when a
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
   there are the ones with `HOLD=1`.
 - CI still builds its portable release, so it keeps building the way a release would.
 - It gets no edge build: `edge-changed` leaves it out, `rivet release edge mail` refuses, and
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
-  it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge_while_held: true` in
-  `catalog.rs`; Rivet Manager and rivetctl then list it to people on the Edge channel only, and
+  it's held also has `EDGE_WHILE_HELD=1` on its line, and `edge-while-held = true` in its
+  Cargo.toml (the catalog's `edge_while_held`); Rivet Manager and rivetctl then list it to people on the Edge channel only, and
   it still gets no release, alpha or stable, and no place on the website. No app is on edge
   while held now; Rivet Long Shot, Rivet Reader and Rivet Cinema were, before their first
   releases.
 
-To let it go out, remove `HOLD=1` from `apps.sh` and `held: true` from `catalog.rs` in the
-same pull request, with a line in Rivet Manager's changelog.
+To let it go out, remove `HOLD=1` from `apps.sh` and `held = true` from its Cargo.toml in the
+same pull request, and run `rivet catalog`. Once it's merged, the catalog workflow publishes the
+change, and Rivet Manager and rivetctl offer it at their next check, with no release of their own.
 
 ## Adding a new app to the releases
 
@@ -235,5 +237,7 @@ same pull request, with a line in Rivet Manager's changelog.
    and `--version` and `--install-desktop-entry` options (as the other apps have).
 2. Add it to `ALL_APPS` and `app_select` in `utilities/lib/apps.sh`, with `HOLD=1` until it's
    ready to go out (see above), and to the CI's portable-release list.
-3. Add it to `known()` in Rivet Manager's `catalog.rs`, with a changelog line in Rivet Manager.
+3. Add it to `order` in rivet.toml's `[catalog]` and run `rivet catalog` ([catalog.md](catalog.md)).
+   Rivet Manager and rivetctl list it, with its name, words and icon, once the catalog workflow
+   has published it from main.
 4. Add it to the website's `src/data/apps.ts` in rivetsoft/rivetsoft.github.io.
