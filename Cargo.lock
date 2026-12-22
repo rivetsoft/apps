@@ -4009,6 +4009,9 @@ dependencies = [
 [[package]]
 name = "rivet-archive"
 version = "0.1.0"
+dependencies = [
+ "rivet-i18n",
+]
 
 [[package]]
 name = "rivet-bookmarks"
