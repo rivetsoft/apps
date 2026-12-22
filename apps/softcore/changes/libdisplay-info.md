@@ -1,0 +1,1 @@
+- Softcore builds again where libdisplay-info 0.4 has arrived (Arch, FreeBSD), and still builds with 0.3.
