@@ -99,7 +99,7 @@ pub fn tip(label: &str) -> Option<&'static str> {
         "xʸ" => "Power",
         "√" => "Square root",
         "∛" => "Cube root",
-        "1/x" => "One divided by the line",
+        "1/x" => "One divided by the number",
         "|x|" => "Absolute value",
         "n!" => "Factorial",
         "eˣ" => "e to the power",
