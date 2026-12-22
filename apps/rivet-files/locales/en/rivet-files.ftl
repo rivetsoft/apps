@@ -1313,6 +1313,10 @@ desktop-error-password-command = The password prompt was canceled or isn't avail
 
     { $command }
 desktop-error-password = The password prompt was canceled or isn't available.
+# What a development build won't add, put into rivet-xdg's dev-build-refuses: "This is a build, not an installed copy, so it doesn't add a launcher entry."
+desktop-dev-launcher = a launcher entry
+# The same, for making Rivet Files the file picker.
+desktop-dev-picker = the file picker
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
 

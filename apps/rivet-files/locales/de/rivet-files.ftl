@@ -1117,6 +1117,8 @@ desktop-error-password-command = Die Passwortabfrage wurde abgebrochen oder ist 
 
     { $command }
 desktop-error-password = Die Passwortabfrage wurde abgebrochen oder ist nicht verfügbar.
+desktop-dev-launcher = einen Starter-Eintrag
+desktop-dev-picker = die Dateiauswahl
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
 

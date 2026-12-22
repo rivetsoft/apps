@@ -1117,6 +1117,8 @@ desktop-error-password-command = A solicitação de senha foi cancelada ou não 
 
     { $command }
 desktop-error-password = A solicitação de senha foi cancelada ou não está disponível.
+desktop-dev-launcher = uma entrada no lançador
+desktop-dev-picker = o seletor de arquivos
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
 

@@ -208,7 +208,7 @@ pub fn repair() {
 
 /// Make Rivet the file picker.
 pub fn enable() -> Result<(), String> {
-    rivet_xdg::install::refuse_dev("the file picker")?;
+    rivet_xdg::install::refuse_dev(t!("desktop-dev-picker"))?;
     if let Status::Unavailable(why) = status() {
         return Err(why);
     }

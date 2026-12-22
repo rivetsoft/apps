@@ -48,35 +48,35 @@ impl Filter {
 
     /// Every file.
     pub fn all() -> Self {
-        Filter { name: "All files".into(), globs: vec!["*".into()], mimes: Vec::new() }
+        Filter { name: rivet_i18n::t!("filter-all").into(), globs: vec!["*".into()], mimes: Vec::new() }
     }
 
     pub fn pictures() -> Self {
-        Filter::new("Pictures").exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "jxl", "svg"]).mimes(&["image/*"])
+        Filter::new(rivet_i18n::t!("filter-pictures")).exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "avif", "heic", "heif", "jxl", "svg"]).mimes(&["image/*"])
     }
 
     /// An archive: a zip, a tar of any kind, a 7z and the like.
     pub fn archives() -> Self {
-        Filter::new("Archives").exts(&["zip", "jar", "7z", "rar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "tar.zst", "tzst", "gz", "xz", "bz2", "zst", "iso", "cab", "deb", "rpm", "lz"])
+        Filter::new(rivet_i18n::t!("filter-archives")).exts(&["zip", "jar", "7z", "rar", "tar", "tar.gz", "tgz", "tar.xz", "txz", "tar.bz2", "tbz2", "tar.zst", "tzst", "gz", "xz", "bz2", "zst", "iso", "cab", "deb", "rpm", "lz"])
     }
 
     /// Something to read: a PDF or a comic.
     pub fn documents() -> Self {
-        Filter::new("Documents and comics").exts(&["pdf", "cbz", "cbr", "cb7"]).mimes(&["application/pdf"])
+        Filter::new(rivet_i18n::t!("filter-documents")).exts(&["pdf", "cbz", "cbr", "cb7"]).mimes(&["application/pdf"])
     }
 
     /// A video or audio file, or a playlist.
     pub fn media() -> Self {
-        Filter::new("Videos and music").exts(&["mp4", "mkv", "webm", "mov", "avi", "m4v", "ogv", "mpg", "mpeg", "ts", "wmv", "flv", "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wma", "m3u", "m3u8", "pls"]).mimes(&["video/*", "audio/*", "application/vnd.apple.mpegurl"])
+        Filter::new(rivet_i18n::t!("filter-media")).exts(&["mp4", "mkv", "webm", "mov", "avi", "m4v", "ogv", "mpg", "mpeg", "ts", "wmv", "flv", "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wma", "m3u", "m3u8", "pls"]).mimes(&["video/*", "audio/*", "application/vnd.apple.mpegurl"])
     }
 
     pub fn subtitles() -> Self {
-        Filter::new("Subtitles").exts(&["srt", "ass", "ssa", "vtt", "sub", "sup"])
+        Filter::new(rivet_i18n::t!("filter-subtitles")).exts(&["srt", "ass", "ssa", "vtt", "sub", "sup"])
     }
 
     /// Calendar files (iCalendar).
     pub fn calendars() -> Self {
-        Filter::new("Calendars").exts(&["ics", "ical", "ifb"]).mimes(&["text/calendar"])
+        Filter::new(rivet_i18n::t!("filter-calendars")).exts(&["ics", "ical", "ifb"]).mimes(&["text/calendar"])
     }
 
     /// Whether a file of this name is one of these, by its name patterns. A filter with none
@@ -297,7 +297,7 @@ pub fn print_pdf(path: &Path, title: &str) -> Result<bool, String> {
     opts.insert("handle_token", Value::from(token.as_str()));
     opts.insert("modal", Value::from(true));
     let none: HashMap<&str, Value> = HashMap::new();
-    let _: OwnedObjectPath = printer.call("PreparePrint", &("", title, &none, &none, opts)).map_err(|_| "The desktop has no print dialog.".to_string())?;
+    let _: OwnedObjectPath = printer.call("PreparePrint", &("", title, &none, &none, opts)).map_err(|_| rivet_i18n::t!("no-print-dialog").to_string())?;
     let msg = answers.next().ok_or("the print dialog gave no answer")?;
     let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
     if code != 0 {

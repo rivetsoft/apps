@@ -28,7 +28,7 @@ pub fn is_dev_build() -> bool {
 
 /// For a command that installs something: an error to show when this is a build.
 pub fn refuse_dev(what: &str) -> Result<(), String> {
-    if is_dev_build() { Err(format!("This is a build, not an installed copy, so it doesn't add {what}. Install it first, or run it with RIVET_DEV=0.")) } else { Ok(()) }
+    if is_dev_build() { Err(rivet_i18n::t!("dev-build-refuses", what = what)) } else { Ok(()) }
 }
 
 fn in_build_folder(exe: &Path) -> bool {

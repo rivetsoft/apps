@@ -1123,6 +1123,8 @@ desktop-error-password-command = La demande de mot de passe a été annulée ou 
 
     { $command }
 desktop-error-password = La demande de mot de passe a été annulée ou n’est pas disponible.
+desktop-dev-launcher = d’entrée de lanceur
+desktop-dev-picker = le sélecteur de fichiers
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
 

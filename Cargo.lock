@@ -4697,6 +4697,7 @@ name = "rivet-xdg"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rivet-i18n",
  "zbus",
 ]
 
