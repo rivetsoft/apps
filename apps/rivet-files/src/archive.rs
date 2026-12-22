@@ -33,8 +33,8 @@ pub fn vice() -> Option<&'static Path> {
 
 /// Open an archive in Rivet Vice, to see what is in it before taking anything out.
 pub fn open_in_vice(archive: &Path) -> Result<(), String> {
-    let vice = vice().ok_or("Rivet Vice isn't installed")?;
-    let mut child = std::process::Command::new(vice).arg(archive).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| format!("Rivet Vice couldn't be started: {e}"))?;
+    let vice = vice().ok_or(rivet_i18n::t!("vice-not-installed"))?;
+    let mut child = std::process::Command::new(vice).arg(archive).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map_err(|e| rivet_i18n::t!("vice-error-start", error = e.to_string()))?;
     // Waited for on a thread of its own, so it doesn't linger as a finished process.
     std::thread::spawn(move || {
         let _ = child.wait();

@@ -78,7 +78,7 @@ impl Editor {
         let mut cmd = Command::new(&args[0]);
         cmd.args(&args[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
         cmd.envs(launch::ENV.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (k, v)));
-        let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {e}", self.name))?;
+        let mut child = cmd.spawn().map_err(|e| rivet_i18n::t!("cant-start", program = self.name.as_str(), error = e.to_string()))?;
         let stdin = child.stdin.take();
         // Written and waited for off to the side: the editor reads it all before it shows.
         let _ = std::thread::Builder::new().name("picture editor".into()).stack_size(64 * 1024).spawn(move || {

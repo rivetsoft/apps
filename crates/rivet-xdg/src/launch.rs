@@ -196,7 +196,7 @@ pub(crate) fn parse_defaults(text: &str) -> HashMap<String, String> {
 
 /// Make an app the default for a file type, in the person's own mimeapps.list.
 pub fn set_default_app(app_id: &str, mime: &str) -> Result<(), String> {
-    crate::defaults::set_defaults(app_id, &[mime.to_string()]).map_err(|_| "Could not change the default application.".to_string())
+    crate::defaults::set_defaults(app_id, &[mime.to_string()]).map_err(|_| rivet_i18n::t!("cant-set-default").to_string())
 }
 
 pub fn default_app<'a>(apps: &'a [DesktopApp], mime: &str) -> Option<&'a DesktopApp> {
@@ -258,7 +258,7 @@ pub(crate) fn split_exec(exec: &str) -> Vec<String> {
 pub fn launch_app(app: &DesktopApp, files: &[PathBuf]) -> Result<(), String> {
     let mut args = exec_args(app, files);
     if args.is_empty() {
-        return Err("Nothing to run".into());
+        return Err(rivet_i18n::t!("nothing-to-run").into());
     }
     if app.terminal {
         args = in_terminal(args);
@@ -320,7 +320,7 @@ fn spawn_detached(args: &[String], cwd: Option<&Path>) -> Result<(), String> {
         && d.is_dir() {
             cmd.current_dir(d);
         }
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {e}", args[0]))?;
+    let mut child = cmd.spawn().map_err(|e| rivet_i18n::t!("cant-start", program = args[0].as_str(), error = e.to_string()))?;
     // Waited for, off to the side: an app that's closed is then gone from the process list,
     // not kept as a leftover until the program that started it quits.
     let _ = std::thread::Builder::new().name("launched app".into()).stack_size(64 * 1024).spawn(move || {

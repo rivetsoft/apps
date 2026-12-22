@@ -4009,6 +4009,9 @@ dependencies = [
 [[package]]
 name = "rivet-archive"
 version = "0.1.0"
+dependencies = [
+ "rivet-i18n",
+]
 
 [[package]]
 name = "rivet-bookmarks"
@@ -4258,6 +4261,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "rivet-archive",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-media",
@@ -4489,6 +4493,7 @@ dependencies = [
  "libc",
  "png",
  "resvg",
+ "rivet-i18n",
  "rivet-look",
  "rivet-mem",
  "rivet-xdg",
@@ -4692,6 +4697,7 @@ name = "rivet-xdg"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rivet-i18n",
  "zbus",
 ]
 

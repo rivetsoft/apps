@@ -44,8 +44,8 @@ impl RivetApp {
             None => None,
         };
         let label = match &app {
-            Some((name, _)) => format!("Open with {name}"),
-            None => "Open".to_string(),
+            Some((name, _)) => rivet_i18n::t!("peek-open-with", app = name.as_str()),
+            None => rivet_i18n::t!("menu-open").to_string(),
         };
         // The same theme colours as Peek's code preview; recoloured when the theme or the
         // desktop palette changes while the light box is open.

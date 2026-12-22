@@ -10,6 +10,7 @@ use super::chrome::{folder_matches, fuzzy_score};
 use super::{paint_tex, Action, RivetApp, r_lg, r_md, r_sm};
 use crate::model::Location;
 use crate::places;
+use rivet_i18n::t;
 
 /// How close to an edge (in points) the pointer must come to slide a panel in.
 const EDGE: f32 = ZEN_GUTTER as f32 + 2.0;
@@ -240,12 +241,14 @@ impl RivetApp {
         };
         let sides = self.zen_sides();
         let (open, leave) = (self.s.keys.shown(&crate::keys::QUICK_OPEN), self.s.keys.shown(&crate::keys::ZEN));
-        let mut text = format!("Zen mode · move to the {} edge for the toolbar{}", side(sides[1]), if self.s.show_sidebar { format!(", the {} edge for the sidebar", side(sides[0])) } else { String::new() });
+        let mut text = if self.s.show_sidebar { t!("zen-hint-both", toolbar = side(sides[1]), sidebar = side(sides[0])) } else { t!("zen-hint", toolbar = side(sides[1])) };
         if !open.is_empty() {
-            text.push_str(&format!(" · {open} to open any folder"));
+            text.push_str(" · ");
+            text.push_str(&t!("zen-hint-open", key = open));
         }
         if !leave.is_empty() {
-            text.push_str(&format!(" · {leave} to leave"));
+            text.push_str(" · ");
+            text.push_str(&t!("zen-hint-leave", key = leave));
         }
         egui::Area::new(Id::unique("zen-hint"))
             .order(rivet_look::windows::OVER_CONTENT)
@@ -333,9 +336,9 @@ impl RivetApp {
             }
             let sub = match &loc {
                 Location::Dir(p) => rivet_xdg::text::tidy_path(p),
-                Location::Trash => "Deleted items".into(),
-                Location::Recent => "Recently used files".into(),
-                Location::Network => "Mounted network shares".into(),
+                Location::Trash => t!("spot-trash").into(),
+                Location::Recent => t!("spot-recent").into(),
+                Location::Network => t!("place-network-tip").into(),
                 Location::Search { .. } => String::new(),
             };
             out.push(Spot { loc, name, sub, icon, bonus });
@@ -348,11 +351,11 @@ impl RivetApp {
         };
         for (i, d) in self.recent_dirs.iter().enumerate() {
             if d.is_dir() {
-                push(&mut out, Location::Dir(d.clone()), if *d == places::home() { "Home".into() } else { name_of(d) }, folder_icon(d), 400 - i as i32 * 8);
+                push(&mut out, Location::Dir(d.clone()), if *d == places::home() { t!("place-home").into() } else { name_of(d) }, folder_icon(d), 400 - i as i32 * 8);
             }
         }
         let home = places::home();
-        push(&mut out, Location::Dir(home.clone()), "Home".into(), vec!["user-home", "folder"], 200);
+        push(&mut out, Location::Dir(home.clone()), t!("place-home").into(), vec!["user-home", "folder"], 200);
         let ud = &self.user_dirs;
         for p in [&ud.desktop, &ud.documents, &ud.download, &ud.music, &ud.pictures, &ud.videos].into_iter().flatten() {
             push(&mut out, Location::Dir(p.clone()), name_of(p), folder_icon(p), 180);
@@ -364,10 +367,10 @@ impl RivetApp {
             let icon = if m.network { vec!["folder-remote", "network-server"] } else { vec!["drive-harddisk"] };
             push(&mut out, Location::Dir(m.path.clone()), m.label.clone(), icon, 150);
         }
-        push(&mut out, Location::Recent, "Recent".into(), vec!["document-open-recent", "folder-recent"], 140);
-        push(&mut out, Location::Dir("/".into()), "File System".into(), vec!["drive-harddisk-system", "drive-harddisk"], 140);
-        push(&mut out, Location::Trash, "Trash".into(), vec!["user-trash"], 120);
-        push(&mut out, Location::Network, "Network".into(), vec!["network-workgroup", "network-server"], 100);
+        push(&mut out, Location::Recent, t!("place-recent").into(), vec!["document-open-recent", "folder-recent"], 140);
+        push(&mut out, Location::Dir("/".into()), t!("place-file-system").into(), vec!["drive-harddisk-system", "drive-harddisk"], 140);
+        push(&mut out, Location::Trash, t!("place-trash").into(), vec!["user-trash"], 120);
+        push(&mut out, Location::Network, t!("place-network").into(), vec!["network-workgroup", "network-server"], 100);
         // Folders inside the current one, then a shallow walk of Home.
         let subdirs = |d: &Path| -> Vec<PathBuf> {
             let mut v: Vec<PathBuf> = std::fs::read_dir(d)
@@ -425,7 +428,7 @@ impl RivetApp {
             let typed = rivet_xdg::text::expand_home(&q);
             if !word.is_empty() && typed.is_dir() || q == "~" || q.ends_with('/') && rivet_xdg::text::expand_home(&prefix).is_dir() {
                 let p = if q.ends_with('/') { rivet_xdg::text::expand_home(&prefix) } else { typed };
-                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| if q == "~" { "Home".into() } else { p.display().to_string() });
+                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| if q == "~" { t!("place-home").into() } else { p.display().to_string() });
                 shown.push(Spot { sub: rivet_xdg::text::tidy_path(&p), loc: Location::Dir(p), name, icon: vec!["folder-open", "folder"], bonus: 0 });
             }
             let base = rivet_xdg::text::expand_home(&prefix);
@@ -528,7 +531,7 @@ impl RivetApp {
         let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
-            self.palette_field(ui, ctx, &mut sp.query, &mut sp.focus, "Go to a folder…  (or type a path: / or ~)");
+            self.palette_field(ui, ctx, &mut sp.query, &mut sp.focus, t!("spot-hint"));
             if !sp.shown.is_empty() {
                 ui.add_space(4.0);
                 let (sep, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
@@ -576,7 +579,7 @@ impl RivetApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
-                    ui.label(egui::RichText::new("No matching folders").color(v.weak_text_color()));
+                    ui.label(egui::RichText::new(t!("spot-none")).color(v.weak_text_color()));
                 });
                 ui.add_space(4.0);
             }
@@ -584,7 +587,7 @@ impl RivetApp {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("Up/Down choose   ·   Enter open   ·   Tab fill in   ·   Esc close").size(11.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(t!("spot-footer")).size(11.5).color(v.weak_text_color()));
             });
         });
         if r.backdrop_response.clicked() {

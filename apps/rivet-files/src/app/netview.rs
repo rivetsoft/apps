@@ -9,6 +9,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use super::{paint_tex, Action, RivetApp, r_md, r_sm};
 use crate::model::Location;
+use rivet_i18n::t;
 use crate::network::{self, Login, MountError, NetPlace};
 
 /// What a finished background job hands back.
@@ -75,7 +76,7 @@ impl RivetApp {
         if place.lists_shares() {
             let p = place.clone();
             let login2 = login.clone();
-            self.net_job(ctx, format!("Looking at {}…", place.name), move || {
+            self.net_job(ctx, t!("net-looking-at", server = place.name.as_str()), move || {
                 // Browsing an SMB server needs it "mounted" (logged in) first.
                 match network::mount(&p.uri, login2.as_ref()) {
                     Err(MountError::NeedsLogin) => return NetResult::NeedsLogin(p, true),
@@ -85,7 +86,7 @@ impl RivetApp {
             });
         } else {
             let p = place.clone();
-            self.net_job(ctx, format!("Connecting to {}…", place.name), move || match network::mount(&p.uri, login.as_ref()) {
+            self.net_job(ctx, t!("net-connecting", server = place.name.as_str()), move || match network::mount(&p.uri, login.as_ref()) {
                 Err(MountError::NeedsLogin) => NetResult::NeedsLogin(p, false),
                 Err(MountError::Failed(e)) => NetResult::Mounted(p, Err(e)),
                 Ok(()) => {
@@ -98,7 +99,7 @@ impl RivetApp {
                         }
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
-                    NetResult::Mounted(p.clone(), folder.ok_or_else(|| "Connected, but the folder isn't available yet.".to_string()))
+                    NetResult::Mounted(p.clone(), folder.ok_or_else(|| t!("net-not-ready").to_string()))
                 }
             });
         }
@@ -169,20 +170,20 @@ impl RivetApp {
             ui.horizontal(|ui| {
                 ui.add_space(12.0);
                 let title = match &self.net.open_server {
-                    Some((s, _)) => format!("Shares on {}", s.name),
-                    None => "Network".to_string(),
+                    Some((s, _)) => t!("net-shares-on", server = s.name.as_str()),
+                    None => t!("place-network").to_string(),
                 };
                 ui.label(egui::RichText::new(title).heading());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(12.0);
-                    if ui.button("Connect to Server…").clicked() {
+                    if ui.button(t!("menu-connect-to-server")).clicked() {
                         self.open_connect_dialog();
                     }
                     if self.net.open_server.is_some() {
-                        if ui.button("All Servers").clicked() {
+                        if ui.button(t!("net-all-servers")).clicked() {
                             self.net.open_server = None;
                         }
-                    } else if ui.add_enabled(!self.net.scanning, egui::Button::new("Refresh")).clicked() {
+                    } else if ui.add_enabled(!self.net.scanning, egui::Button::new(t!("net-refresh"))).clicked() {
                         self.net.scanned = false;
                     }
                     if self.net.busy.is_some() || self.net.scanning {
@@ -236,30 +237,30 @@ impl RivetApp {
             };
 
             if let Some((_, shares)) = self.net.open_server.clone() {
-                section(ui, "Shares");
+                section(ui, t!("net-shares"));
                 ui.horizontal_wrapped(|ui| {
                     if shares.is_empty() {
                         ui.add_space(14.0);
-                    ui.label(egui::RichText::new("This server has no shared folders you can see.").color(weak));
+                    ui.label(egui::RichText::new(t!("net-no-shares")).color(weak));
                     }
                     for s in &shares {
-                        if tile(ui, &share_icon, &s.name, "Shared folder", Id::unique(&s.uri)).on_hover_text(&s.uri).clicked() {
+                        if tile(ui, &share_icon, &s.name, t!("net-shared-folder"), Id::unique(&s.uri)).on_hover_text(&s.uri).clicked() {
                             open = Some(s.clone());
                         }
                     }
                 });
             } else {
-                section(ui, "On this network");
+                section(ui, t!("net-on-this-network"));
                 ui.horizontal_wrapped(|ui| {
                     if self.net.servers.is_empty() {
-                        let msg = if self.net.scanning { "Looking for servers…" } else { "No servers found. Use “Connect to Server…” to type an address." };
+                        let msg = if self.net.scanning { t!("net-looking") } else { t!("net-none-found") };
                         ui.add_space(14.0);
                     ui.label(egui::RichText::new(msg).color(weak));
                     }
                     for s in self.net.servers.clone() {
                         let kind = match s.scheme() {
-                            "smb" => "File sharing (SMB)",
-                            "sftp" => "Remote login (SFTP)",
+                            "smb" => t!("net-kind-smb"),
+                            "sftp" => t!("net-kind-sftp"),
                             "ftp" => "FTP",
                             "dav" | "davs" => "WebDAV",
                             "nfs" => "NFS",
@@ -273,15 +274,15 @@ impl RivetApp {
                 });
             }
 
-            section(ui, "Connected");
+            section(ui, t!("net-connected"));
             ui.horizontal_wrapped(|ui| {
                 let mut any = false;
                 for (name, folder) in &connected {
                     any = true;
-                    let resp = tile(ui, &share_icon, name, "Connected", Id::unique(folder));
+                    let resp = tile(ui, &share_icon, name, t!("net-connected"), Id::unique(folder));
                     // An eject button on the tile.
                     let er = Rect::from_center_size(Pos2::new(resp.rect.right() - 18.0, resp.rect.center().y), Vec2::splat(24.0));
-                    let eresp = ui.interact(er, Id::unique(("net-eject", folder)), Sense::click()).role(Role::Button, "Disconnect").on_hover_text("Disconnect");
+                    let eresp = ui.interact(er, Id::unique(("net-eject", folder)), Sense::click()).role(Role::Button, t!("net-disconnect")).on_hover_text(t!("net-disconnect"));
                     if eresp.hovered() {
                         ui.painter().circle_filled(er.center(), 12.0, v.widgets.hovered.bg_fill);
                     }
@@ -302,7 +303,7 @@ impl RivetApp {
                 }
                 if !any {
                     ui.add_space(14.0);
-                    ui.label(egui::RichText::new("Nothing connected yet.").color(weak));
+                    ui.label(egui::RichText::new(t!("net-nothing-connected")).color(weak));
                 }
             });
             ui.add_space(12.0);
@@ -316,8 +317,8 @@ impl RivetApp {
         }
         if let Some(f) = eject {
             match network::unmount_folder(&f) {
-                Ok(()) => self.flash("Disconnected"),
-                Err(e) => self.message("Could not disconnect", &e),
+                Ok(()) => self.flash(t!("net-disconnected")),
+                Err(e) => self.message(t!("net-disconnect-failed"), &e),
             }
         }
     }
@@ -331,16 +332,16 @@ impl RivetApp {
             ui.set_width(420.0);
             let v = ui.visuals().clone();
             let title = match &ask.for_place {
-                Some((p, _)) => format!("Log in to {}", p.name),
-                None => "Connect to Server".to_string(),
+                Some((p, _)) => t!("net-log-in-to", server = p.name.as_str()),
+                None => t!("net-connect-title").to_string(),
             };
             ui.label(egui::RichText::new(title).heading());
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(if ask.for_place.is_some() {
-                    "This server needs a user name and password."
+                    t!("net-needs-login")
                 } else {
-                    "For example smb://nas.local/share, sftp://server, ftp://host or dav://host/path"
+                    t!("net-address-example")
                 })
                 .color(v.weak_text_color()),
             );
@@ -360,16 +361,16 @@ impl RivetApp {
             let focus_pw = ask.focus && ask.for_place.is_some();
             ask.focus = false;
             if ask.for_place.is_none() {
-                field(ui, "Server address", &mut ask.address, false, true, focus_addr);
+                field(ui, t!("net-address"), &mut ask.address, false, true, focus_addr);
             }
-            ui.checkbox(&mut ask.login.anonymous, "Connect as guest (no password)");
+            ui.checkbox(&mut ask.login.anonymous, t!("net-guest"));
             ui.add_space(6.0);
             let named = !ask.login.anonymous;
-            field(ui, "User name", &mut ask.login.user, false, named, false);
+            field(ui, t!("net-user"), &mut ask.login.user, false, named, false);
             if ask.address.starts_with("smb") || ask.for_place.as_ref().is_some_and(|(p, _)| p.scheme() == "smb") {
-                field(ui, "Domain (optional)", &mut ask.login.domain, false, named, false);
+                field(ui, t!("net-domain"), &mut ask.login.domain, false, named, false);
             }
-            field(ui, "Password", &mut ask.login.password, true, named, focus_pw);
+            field(ui, t!("net-password"), &mut ask.login.password, true, named, focus_pw);
             if let Some(e) = &ask.error {
                 ui.label(egui::RichText::new(e).color(super::status(ui.ctx()).danger));
                 ui.add_space(4.0);
@@ -379,10 +380,10 @@ impl RivetApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
                 let can = ask.for_place.is_some() || ask.address.contains("://");
-                if ui.add_enabled_ui(can, |ui| rivet_look::widgets::primary_button(ui, "Connect")).inner.clicked() {
+                if ui.add_enabled_ui(can, |ui| rivet_look::widgets::primary_button(ui, t!("net-connect"))).inner.clicked() {
                     submit = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(rivet_look::dialog::cancel()).clicked() {
                     cancel = true;
                 }
             });
@@ -401,7 +402,7 @@ impl RivetApp {
                 None => {
                     let uri = ask.address.trim().to_string();
                     if !uri.contains("://") {
-                        self.connect_ask = Some(ConnectAsk { error: Some("Start the address with smb://, sftp://, ftp:// or dav://".into()), ..ask });
+                        self.connect_ask = Some(ConnectAsk { error: Some(t!("net-bad-address").into()), ..ask });
                         return;
                     }
                     let host = network::host_of(&uri);
