@@ -155,7 +155,7 @@ impl PrefsTab {
     }
 
     fn from_id(s: &str) -> Option<PrefsTab> {
-        PrefsTab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s))
+        PrefsTab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s) || format!("{t:?}").eq_ignore_ascii_case(s))
     }
 }
 

@@ -34,7 +34,7 @@ fn check_label(ui: &mut egui::Ui, text: &str) {
     let col = ui.visuals().selection.bg_fill;
     ui.painter().line_segment([c + Vec2::new(-5.0, 0.0), c + Vec2::new(-1.5, 3.5)], Stroke::new(2.0, col));
     ui.painter().line_segment([c + Vec2::new(-1.5, 3.5), c + Vec2::new(5.5, -4.0)], Stroke::new(2.0, col));
-    ui.label(text);
+    ui.add(egui::Label::new(text).truncate());
 }
 
 
@@ -525,7 +525,7 @@ impl RivetApp {
                         choice = Some(true);
                     }
                 }
-                if ui.button(rivet_look::dialog::KEEP).clicked() {
+                if ui.button(rivet_look::dialog::keep()).clicked() {
                     clicked_cancel = true;
                 }
                 clicked_cancel
@@ -677,8 +677,16 @@ impl RivetApp {
             });
             ui.add_space(12.0);
             // ---- footer
-            ui.horizontal(|ui| {
+            // The checkbox goes on a line of its own when it and the buttons don't fit on one.
+            let width = |s: &str| ui.painter().layout_no_wrap(s.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x;
+            let fits = width(t!("open-with-remember")) + 40.0 + width(t!("button-open")) + width(rivet_look::dialog::cancel()) + 2.0 * 28.0 + 8.0 < ui.available_width();
+            if !fits {
                 ui.checkbox(remember, t!("open-with-remember"));
+            }
+            ui.horizontal(|ui| {
+                if fits {
+                    ui.checkbox(remember, t!("open-with-remember"));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
@@ -1376,18 +1384,21 @@ impl RivetApp {
                             ui.allocate_ui_with_layout(Vec2::new(190.0, 34.0), col, |ui| {
                                 ui.set_width(190.0);
                                 ui.spacing_mut().item_spacing.y = 1.0;
-                                ui.label(name);
+                                ui.add(egui::Label::new(name).wrap());
                                 if let Some(sub) = &sub {
                                     ui.label(egui::RichText::new(sub).small().monospace().color(weak));
                                 }
                             });
-                            match ok {
-                                Some(true) => check_label(ui, status),
-                                _ => {
-                                    ui.label(egui::RichText::new(status).color(weak));
-                                }
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui));
+                            // The buttons first, from the right, so a long status gives way to them.
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                actions(ui);
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match ok {
+                                    Some(true) => check_label(ui, status),
+                                    _ => {
+                                        ui.add(egui::Label::new(egui::RichText::new(status).color(weak)).truncate());
+                                    }
+                                });
+                            });
                         });
                     };
                     prefs::card(ui, t!("system-desktop"), |ui| {
