@@ -42,6 +42,8 @@ pub struct Options {
     pub default_width: f64,
     /// How fast things slide into place: 1 is usual, 2 twice as fast, 0 no sliding at all.
     pub animation_speed: f64,
+    /// Things sliding into place go a little past it and settle back; off, they ease in.
+    pub spring: bool,
     /// A column whose windows don't fill the screen's height sits in the middle of it
     /// (else at the top).
     pub center_short_columns: bool,
@@ -131,7 +133,7 @@ impl Scroll {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 30 }
+        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 30 }
     }
 }
 

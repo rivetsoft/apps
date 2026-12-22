@@ -187,7 +187,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `border_inactive`, `border_active_to`, `border_inactive_to`, `border_angle`,
 `inactive_opacity`, `shadows`, `shadow_size`, `shadow_offset`,
 `shadow_opacity`, `shadow_color`, `blur`, `blur_strength`, `blur_layers`, `animations`,
-`animation_speed`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
+`animation_speed`, `spring`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
@@ -651,9 +651,20 @@ rule.
 
 Windows fade in a little small and grow into place, and fade out the same way; a window
 that changes column, width or height slides and grows to its new place, and its neighbours
-slide to make room. The strip and the workspaces slide as before. `animation_speed` makes
-all of it faster or slower (2 is twice as fast), and `animations=false` puts everything
-where it belongs at once.
+slide to make room. The strip and the workspaces slide as before. All of it moves on a
+spring that goes a little past its place and settles back: the strip, a column changing
+width, the workspaces, and the overview as it opens (it closes without going past the usual
+size). `spring=false` has them ease in without going past. `animation_speed` makes all of it
+faster or slower (2 is twice as fast), and `animations=false` puts everything where it
+belongs at once. The spring is worked out for the time each frame really took, so it moves
+the same at 60 Hz, 144 Hz or past a dropped frame.
+
+When the desktop asks for less motion (`gtk-enable-animations=false` in its GTK settings, as
+Rivet Shell's panels also read it), nothing slides, grows or zooms: windows only fade in and
+out.
+
+When the wallpaper or the theme changes Softcore's colors, the borders, tab strips and the
+color behind everything fade to the new ones over a moment instead of changing at once.
 
 A window changing size on its way is never stretched: it is drawn as it is and cut off at
 where it has got to. Growing shows more of it; shrinking wipes across how it looked before

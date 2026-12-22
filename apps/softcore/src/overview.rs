@@ -18,6 +18,8 @@ pub struct Overview {
     pub on: bool,
     /// From 0, the usual view, to 1, when everything has drawn back.
     pub p: f64,
+    /// How fast `p` is changing, a second.
+    pub speed: f64,
     /// The click that picked something: the button's letting go is not for whatever is under
     /// the pointer by then.
     pub eat_release: bool,
@@ -48,17 +50,14 @@ impl Map {
     }
 }
 
-fn ease(p: f64) -> f64 {
-    1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
-}
-
 impl State {
     /// None with the overview shut, and everything where it usually is.
     pub fn overview_map(&self, m: &Monitor) -> Option<Map> {
         if self.overview.p <= 0.0 {
             return None;
         }
-        let e = ease(self.overview.p);
+        // A little past 1 as it springs open: a touch smaller, then back.
+        let e = self.overview.p;
         let (w, h) = (m.size.0 as f64, m.size.1 as f64);
         // Workspaces go the other way from the windows.
         let step = if m.vertical(&self.layout.opts) { (w * (1.0 + BETWEEN * e), 0.0) } else { (0.0, h * (1.0 + BETWEEN * e)) };
@@ -82,8 +81,8 @@ impl State {
     pub fn set_overview(&mut self, on: bool) {
         if self.overview.on != on {
             self.overview.on = on;
-            if !self.config.animations {
-                self.overview.p = if on { 1.0 } else { 0.0 };
+            if !self.moves() {
+                (self.overview.p, self.overview.speed) = (if on { 1.0 } else { 0.0 }, 0.0);
             }
             self.update_focus();
             self.queue_redraw();
@@ -124,7 +123,7 @@ pub fn backdrop(state: &mut State, output: &Output, scale: Scale<f64>, out: &mut
         state.overview.plates.retain(|k, _| k.0 != name);
         return;
     };
-    let e = ease(state.overview.p);
+    let e = state.overview.p.min(1.0);
     let whole = Rect::new(0, 0, m.size.0, m.size.1);
     let mut sheets: Vec<(u64, Rect, [u8; 4])> = m.wss.iter().enumerate().map(|(wi, ws)| (ws.id, map.place(wi, whole), [255, 255, 255, ((if wi == m.active { 30.0 } else { 16.0 }) * e) as u8])).filter(|s| s.1.intersects(&whole)).collect();
     // 0 is no workspace's number: the dimming over the whole display.

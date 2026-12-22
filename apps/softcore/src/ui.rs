@@ -61,6 +61,25 @@ impl Look {
     }
 }
 
+/// How long the colors take to fade to new ones, in seconds.
+const FADE: f64 = 0.4;
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
+    std::array::from_fn(|i| (a[i] as f64 + (b[i] as f64 - a[i] as f64) * t).round().clamp(0.0, 255.0) as u8)
+}
+
+impl Look {
+    /// `t` of the way from these colors to `to`'s. What can't be part of the way (a radius, Retro's
+    /// ink coming or going) is `to`'s at once.
+    fn towards(&self, to: &Look, t: f64) -> Look {
+        let ink = match (self.ink, to.ink) {
+            (Some(a), Some(b)) => Some(Ink { line: mix(a.line, b.line, t), shade: mix(a.shade, b.shade, t), radius: b.radius }),
+            _ => to.ink,
+        };
+        Look { active: mix(self.active, to.active, t), inactive: mix(self.inactive, to.inactive, t), background: mix(self.background, to.background, t), radius: to.radius, ink }
+    }
+}
+
 pub struct Ui {
     ctx: egui::Context,
     tex: soft::Textures,
@@ -69,6 +88,10 @@ pub struct Ui {
     buffer: Option<(MemoryRenderBuffer, (i32, i32))>,
     dirty: bool,
     look: Option<Look>,
+    /// The colors last drawn with, and the ones being faded from to the new look, with how far
+    /// along that is (0 to 1).
+    drawn: Option<Look>,
+    fade: Option<(Look, f64)>,
     /// Whether the desktop asked for dark when last looked.
     dark: bool,
     /// The desktop's style (Modern or Retro) when last looked, and how strong its Retro is.
@@ -103,7 +126,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -128,7 +151,8 @@ impl Ui {
         self.ctx.load_texture(name, image, egui::TextureOptions::LINEAR)
     }
 
-    pub fn settings_changed(&mut self, _c: &Config) {
+    pub fn settings_changed(&mut self, c: &Config) {
+        self.fade_from(c.animations);
         self.look_count += 1;
         self.chord = None;
         self.shot = None;
@@ -139,7 +163,7 @@ impl Ui {
 
     /// Whether the desktop's colours changed on disk (a new wallpaper, a palette chosen in
     /// Rivet Shell, light for dark, Modern for Retro). Called when one of the files changes.
-    pub fn check_look(&mut self) -> bool {
+    pub fn check_look(&mut self, fade: bool) -> bool {
         let new = LiveLook::new();
         let dark = rivet_look::palette::prefers_dark();
         let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
@@ -147,6 +171,7 @@ impl Ui {
         if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass {
             return false;
         }
+        self.fade_from(fade);
         self.glass = glass;
         self.strength = strength;
         self.live = new;
@@ -158,6 +183,21 @@ impl Ui {
         self.switcher = None;
         self.look = None;
         self.dirty = true;
+        true
+    }
+
+    /// The colors are about to change: fade over from the ones drawn now, or else change at once.
+    fn fade_from(&mut self, fade: bool) {
+        self.fade = self.drawn.filter(|_| fade).map(|l| (l, 0.0));
+    }
+
+    /// Move the fade from the old colors on by `dt` seconds; true while there was one.
+    pub fn fade_on(&mut self, dt: f64) -> bool {
+        let Some((_, t)) = &mut self.fade else { return false };
+        *t += dt / FADE;
+        if *t >= 1.0 {
+            self.fade = None;
+        }
         true
     }
 
@@ -177,6 +217,16 @@ impl Ui {
     /// The window colours now: the Rivet accent for the focused window, the theme's outline
     /// for the rest, unless the settings name colours of their own.
     pub fn look(&mut self, c: &Config) -> Look {
+        let to = self.target_look(c);
+        let look = match self.fade {
+            Some((from, t)) => from.towards(&to, 1.0 - (1.0 - t).powi(2)),
+            None => to,
+        };
+        self.drawn = Some(look);
+        look
+    }
+
+    fn target_look(&mut self, c: &Config) -> Look {
         if let Some(l) = self.look {
             return l;
         }
