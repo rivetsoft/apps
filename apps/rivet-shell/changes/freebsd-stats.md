@@ -1,0 +1,1 @@
+- On FreeBSD, the System widget and About This Computer show the processor's load, memory and uptime, and the computer's name, instead of 0 and blanks.

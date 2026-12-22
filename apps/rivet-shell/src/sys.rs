@@ -890,29 +890,17 @@ struct CpuMeter {
 
 impl CpuMeter {
     fn read(&mut self) -> f32 {
-        let Some(line) = std::fs::read_to_string("/proc/stat").ok().and_then(|s| s.lines().next().map(String::from)) else { return 0.0 };
-        let v: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
-        if v.len() < 4 {
-            return 0.0;
-        }
-        let idle = v[3] + v.get(4).copied().unwrap_or(0);
-        let total: u64 = v.iter().sum();
-        let pct = match self.last {
-            Some((t0, i0)) if total > t0 => 100.0 * (1.0 - (idle - i0) as f32 / (total - t0) as f32),
-            _ => 0.0,
-        };
-        self.last = Some((total, idle));
+        let Some(now) = rivet_xdg::system::cpu_ticks() else { return 0.0 };
+        let pct = self.last.and_then(|before| rivet_xdg::system::busy(before, now)).unwrap_or(0.0);
+        self.last = Some(now);
         (pct * 10.0).round() / 10.0
     }
 }
 
 fn memory() -> (u64, u64) {
-    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let get = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) * 1024;
-    let total = get("MemTotal:");
+    let Some(m) = rivet_xdg::system::memory() else { return (0, 0) };
     // Rounded to 64 MB, so the status (and the screen) doesn't change every second.
-    let used = total.saturating_sub(get("MemAvailable:")) / (64 << 20) * (64 << 20);
-    (used, total)
+    (m.used() / (64 << 20) * (64 << 20), m.total)
 }
 
 // ------------------------------------------------------------------ doing things
@@ -1243,7 +1231,7 @@ pub fn user_name() -> String {
 
 /// How long the computer has been up, in seconds.
 pub fn uptime() -> u64 {
-    std::fs::read_to_string("/proc/uptime").ok().and_then(|t| t.split_whitespace().next().and_then(|x| x.parse::<f64>().ok())).unwrap_or(0.0) as u64
+    rivet_xdg::system::uptime().unwrap_or(0)
 }
 
 pub fn power(c: Compositor, p: Power) {

@@ -1,4 +1,5 @@
-/// How much memory a process uses, in bytes, from `/proc/PID/smaps_rollup`.
+/// How much memory a process uses, in bytes, from `/proc/PID/smaps_rollup` on Linux. FreeBSD
+/// gives the resident size only, so there `pss` and `anon` are the resident size too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
     /// Resident: in memory now, counting shared pages in full.
@@ -15,18 +16,37 @@ pub struct Usage {
 impl Usage {
     /// This process.
     pub fn now() -> Option<Usage> {
-        Self::read("/proc/self/smaps_rollup")
+        Self::of(std::process::id())
     }
 
     /// Another process (one of the user's own; others' can't be read).
+    #[cfg(not(target_os = "freebsd"))]
     pub fn of(pid: u32) -> Option<Usage> {
         Self::read(&format!("/proc/{pid}/smaps_rollup"))
     }
 
+    #[cfg(target_os = "freebsd")]
+    pub fn of(pid: u32) -> Option<Usage> {
+        let mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid as libc::c_int];
+        // SAFETY: kinfo_proc is plain data that sysctl fills in.
+        let mut k: libc::kinfo_proc = unsafe { std::mem::zeroed() };
+        let mut len = std::mem::size_of::<libc::kinfo_proc>();
+        // SAFETY: k holds len bytes.
+        let r = unsafe { libc::sysctl(mib.as_ptr(), 4, (&raw mut k).cast(), &mut len, std::ptr::null(), 0) };
+        if r != 0 || len != std::mem::size_of::<libc::kinfo_proc>() || k.ki_structsize as usize != len {
+            return None;
+        }
+        // SAFETY: getpagesize can't fail.
+        let rss = k.ki_rssize as u64 * unsafe { libc::getpagesize() } as u64;
+        Some(Usage { rss, pss: rss, anon: rss, swap: 0 })
+    }
+
+    #[cfg(not(target_os = "freebsd"))]
     fn read(path: &str) -> Option<Usage> {
         Some(Self::parse(&std::fs::read_to_string(path).ok()?))
     }
 
+    #[cfg_attr(target_os = "freebsd", allow(dead_code))]
     fn parse(text: &str) -> Usage {
         let mut u = Usage::default();
         for line in text.lines() {
@@ -94,6 +114,7 @@ mod tests {
         let u = Usage::parse(text);
         assert_eq!((u.rss, u.pss, u.anon, u.swap), (120000 * 1024, 98000 * 1024, 80500 * 1024, 0));
         assert!(Usage::now().is_some_and(|u| u.rss > 0 && u.pss > 0));
-        assert!(heap().is_some_and(|h| h.used > 0));
+        // Only glibc says what its heap holds.
+        assert!(heap().is_some_and(|h| h.used > 0) || !cfg!(all(target_os = "linux", target_env = "gnu")));
     }
 }

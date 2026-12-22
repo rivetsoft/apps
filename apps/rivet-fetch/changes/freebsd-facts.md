@@ -1,0 +1,1 @@
+- On FreeBSD, Rivet Fetch shows the host, uptime, packages, processor, graphics card, memory, swap, disk, battery and terminal, not just the system and kernel.

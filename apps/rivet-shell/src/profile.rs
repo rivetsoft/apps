@@ -193,7 +193,7 @@ pub struct Profile {
 
 /// This computer's name, for a profile made here.
 pub fn this_computer() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| one_line(&h, MAX_NAME)).ok().filter(|h| !h.is_empty()).unwrap_or_else(|| "This computer".into())
+    rivet_xdg::system::host_name().map(|h| one_line(&h, MAX_NAME)).filter(|h| !h.is_empty()).unwrap_or_else(|| "This computer".into())
 }
 
 /// A name or a computer's name on one line, at most `most` characters.
