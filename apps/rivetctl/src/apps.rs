@@ -155,6 +155,9 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
     {
         return Err(format!("not installed here: {}", i.left_alone()));
     }
+    if let Some(v) = &r.entry.needs_client {
+        return Err(format!("{} needs rivetctl {v} or newer to install it: update rivetctl first (rivetctl update rivetctl)", r.entry.title));
+    }
     let Some((rel, _)) = r.update().or(r.latest.as_ref()) else {
         if !catalog::builds_here() {
             return Err(format!("{} has no download for this system: build it from source with rivetctl build {}", r.entry.title, r.entry.id));

@@ -1,0 +1,1 @@
+- **`rivet catalog` makes the list of apps Rivet Manager and rivetctl fetch.** It writes it from each app's metadata, checks the built-in copy against it (`--check`), and writes the published one with the apps' icons (`--publish DIR`).

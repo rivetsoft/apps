@@ -1,0 +1,116 @@
+name: Catalog
+
+# The catalog of apps Rivet Manager and rivetctl fetch (docs/catalog.md): made by `rivet catalog`
+# from each app's [package.metadata.rivet] and rivet.toml's [catalog], signed, and put with the
+# apps' icons on the rolling `catalog` pre-release, in place of the last one. So a new app, new
+# words or icons, or a hold lifted reach people at their next check, without a release of either.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/*/Cargo.toml"
+      - "apps/*/data/*.svg"
+      - "rivet.toml"
+      - "crates/rivet-install/catalog.json"
+      - "crates/rivet-install/src/feed.rs"
+      - "apps/rivet-cli/**"
+      - ".github/workflows/catalog.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the catalog
+    # A release of its own (the catalog's) or a fork never publishes it.
+    if: github.repository == 'rivetsoft/apps' && (github.event_name != 'release' || github.event.release.tag_name != 'catalog')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: catalog
+
+      - name: Install the rivet command
+        run: |
+          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
+          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+
+      # The copy compiled into rivet-install says the same, so a first run offline lists the same.
+      - name: The built-in copy matches the apps
+        run: rivet catalog --check
+
+      - name: Make the catalog and its icons
+        run: rivet catalog --publish dist/catalog
+
+      # An Ed25519 signature of catalog.json's bytes, as catalog.json.sig (base64). The key is the
+      # repository's RIVET_CATALOG_SIGNING_KEY (a PEM private key, docs/catalog.md). Once
+      # rivet-install carries a public key (feed::KEYS), an unsigned catalog is refused, so a
+      # missing key fails here; until then the catalog goes out unsigned with a warning.
+      - name: Sign it
+        env:
+          SIGNING_KEY: ${{ secrets.RIVET_CATALOG_SIGNING_KEY }}
+        run: |
+          set -eu
+          keys=$(python3 -c 'import re,sys; t=open("crates/rivet-install/src/feed.rs").read(); m=re.search(r"pub const KEYS: &\[&str\] = &\[(.*?)\];", t, re.S); print(" ".join(re.findall(r"\"([A-Za-z0-9+/=]+)\"", m.group(1))))')
+          if [ -z "${SIGNING_KEY:-}" ]; then
+            if [ -n "$keys" ]; then
+              echo "::error::rivet-install refuses an unsigned catalog (feed::KEYS), and RIVET_CATALOG_SIGNING_KEY isn't set."
+              exit 1
+            fi
+            echo "::warning::RIVET_CATALOG_SIGNING_KEY isn't set: the catalog goes out unsigned (docs/catalog.md)."
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/catalog.pem"
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -rawin -inkey "$key" -in dist/catalog/catalog.json | base64 -w0 > dist/catalog/catalog.json.sig
+          public=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 -w0)
+          openssl pkey -in "$key" -pubout > "$RUNNER_TEMP/catalog.pub"
+          base64 -d dist/catalog/catalog.json.sig > "$RUNNER_TEMP/catalog.sig"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/catalog.pub" -in dist/catalog/catalog.json -sigfile "$RUNNER_TEMP/catalog.sig"
+          rm -f "$key"
+          if [ -n "$keys" ]; then
+            case " $keys " in
+              *" $public "*) echo "Signed with a key rivet-install carries." ;;
+              *) echo "::error::RIVET_CATALOG_SIGNING_KEY's public key ($public) isn't one of feed::KEYS, so Rivet Manager and rivetctl would refuse the catalog."; exit 1 ;;
+            esac
+          else
+            echo "::notice::Signed, but rivet-install carries no key yet: add $public to feed::KEYS to require it."
+          fi
+
+      - name: Publish on the catalog release
+        working-directory: dist/catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if ! gh release view catalog >/dev/null 2>&1; then
+            gh release create catalog --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Rivet app catalog" \
+              --notes "The catalog of apps Rivet Manager and rivetctl read, made from main. It describes the apps; their downloads are in their own releases. How it works: https://github.com/rivetsoft/apps/blob/main/docs/catalog.md"
+          fi
+          # Icons first, then the catalog that names them and its signature, then what it no
+          # longer names.
+          gh release upload catalog --clobber ./*.svg
+          if [ -f catalog.json.sig ]; then
+            gh release upload catalog --clobber catalog.json catalog.json.sig
+          else
+            gh release upload catalog --clobber catalog.json
+          fi
+          gh release view catalog --json assets -q '.assets[].name' | while read -r name; do
+            [ -e "$name" ] || gh release delete-asset catalog "$name" -y
+          done

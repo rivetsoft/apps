@@ -33,7 +33,7 @@ the rules below are what a machine can check.
 
 | Field | Written to |
 | --- | --- |
-| short | Cargo `description`; the `.desktop` `Comment`; the AppStream `<summary>`; `pkgdesc` in `packaging/arch/*/PKGBUILD` and the AUR recipes (and `.SRCINFO`); the line in Rivet Manager's catalog (`crates/rivet-install/src/catalog.rs`); the `--help` banner after the program's name |
+| short | Cargo `description`; the `.desktop` `Comment`; the AppStream `<summary>`; `pkgdesc` in `packaging/arch/*/PKGBUILD` and the AUR recipes (and `.SRCINFO`); the blurb in Rivet Manager's catalog (`crates/rivet-install/catalog.json`); the `--help` banner after the program's name |
 | headline and line | the README's lead, between `<!-- copy:lead -->` and `<!-- /copy:lead -->` |
 | headline and short | the app's row in the main README's tables |
 | all of them | `copy.json`, which the website vendors |

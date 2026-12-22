@@ -221,13 +221,10 @@ fn now_utc() -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
+/// The commit it's made from: the checkout's, else CI's.
 fn commit(root: &Path) -> String {
-    if let Ok(sha) = std::env::var("GITHUB_SHA")
-        && !sha.trim().is_empty()
-    {
-        return sha.trim().to_string();
-    }
-    std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(root).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    let git = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(root).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    git.filter(|s| !s.is_empty()).or_else(|| std::env::var("GITHUB_SHA").ok()).unwrap_or_default()
 }
 
 pub fn run(ws: &Workspace, args: &[String]) -> Result<ExitCode> {

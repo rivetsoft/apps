@@ -48,6 +48,7 @@ run in. In a repository of one app, the name is left out.
 | `rivet release bump\|changelog\|ship\|live\|build\|all\|edge APP` | The release steps, as in [releasing.md](releasing.md). |
 | `rivet release targets` | What runs after a release in this workspace. |
 | `rivet doctor [APP]` | What this computer has and is missing: the tools (Rust, git, squashfs-tools, Zig, gh) and each app's system libraries (PDFium, mpv, the compositor's), with the install command for this distribution. |
+| `rivet catalog [--check \| --publish DIR]` | The catalog of apps Rivet Manager and rivetctl fetch ([catalog.md](catalog.md)), from every app's metadata and `[catalog]`: writes the built-in copy `crates/rivet-install/catalog.json`, checks it (`--check`), or writes the published catalog, stamped with the time and commit, and the apps' icons into `DIR`. |
 | `rivet manifest [APP] [--sh]` | What rivet knows about the apps; `--sh` prints one app's as the release scripts' variables. |
 | `rivet plugin pack [DIR] [--download URL] [--min-version VERSION]` | A Rivet Shell plugin's folder (`DIR`, or this one) as `ID-VERSION.tar.gz` in the current folder, holding the folder `ID/`: the id is the folder's name and the version is `version=` in its `plugin.conf`, which also needs `exec=`. Refuses links that reach outside the folder and anything that isn't a file, a folder or a link, as the shell does, and leaves out `.git`. Prints the archive's SHA-256 and the release to put at the top of the listing's `releases` in rivetsoft/plugins (apps/rivet-shell/PLUGINS.md). Needs no workspace. |
 | `rivet copy sync [APP…]` | Write every summary, README lead and listing from the apps' copy blocks, and the site's export ([copy.md](copy.md)). `rivet copy show` and `rivet copy get APP FIELD` read them. |
@@ -72,6 +73,8 @@ launcher = true                   # installed with an entry in the app launcher
 tools = true                      # serves tools to AI assistants, PROGRAM mcp (docs/app-tools.md)
 aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
+runs-on = ["linux", "freebsd"]    # where it builds and runs from source, so Manager lists it (the default)
+role = "shell"                    # shell (Open is its settings) or manager (Rivet Manager itself), for the catalog
 system-deps = ["xkbcommon"]       # what rivet doctor checks for it
 keys-exceptions = ["new_window"]  # standard actions on keys of its own (docs/keyboard.md)
 screenshots = "notes-screenshots" # the command that makes all its pictures, if one does
@@ -92,6 +95,8 @@ edge-while-held = false           # held, but its nightly edge builds still go o
 system = false                    # installed for everyone by its own install.sh (Rivet Greeter): no AppImage or edge builds
 bundle = []                       # libraries the release carries (pdfium)
 old-name = "rivet-welcome"        # the name it was released under before (Rivet Manager)
+old-program = "rivet"             # its program's name before only the program was renamed (Rivet Files)
+min-client = { manager = "0.13.0", rivetctl = "0.6.0" }  # the oldest Manager and rivetctl that can install it (docs/catalog.md)
 glibc = "2.33"                    # when the release program needs a newer glibc than 2.31
 
 [[package.metadata.rivet.scene]]
@@ -165,6 +170,12 @@ projects = ["apps/*"]                 # every folder in apps/ with a Cargo.toml
 repo = "rivetsoft/apps"               # where releases go
 utilities = "utilities/rivet-dev"     # where commands not written in Rust yet run
 styles = "crates/rivet-look/styles"   # rivet-look's styles
+
+[catalog]                             # what Rivet Manager and rivetctl fetch (docs/catalog.md)
+url = "https://github.com/rivetsoft/apps/releases/download/catalog/catalog.json"
+builtin = "crates/rivet-install/catalog.json"
+order = ["files", "notes", "…"]       # every released app, in the order they're listed
+# min-client = { manager = "0.13.0", rivetctl = "0.6.0" }
 
 [[target]]
 name = "arch"

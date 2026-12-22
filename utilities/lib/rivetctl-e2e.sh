@@ -368,6 +368,69 @@ ok "another program called rivet is left alone"
 rm "$BIN/rivet"
 
 # ---------------------------------------------------------------------------------------------
+step "A new app in the catalog shows up with its name, words and icon, signed and checked"
+# The catalog release, signed as catalog.yml signs it (openssl, Ed25519), with a new app in it
+# and Rivet Notes needing a newer rivetctl.
+mkdir -p "$SRV/catalog" "$WORK/key"
+openssl genpkey -algorithm ed25519 -out "$WORK/key/catalog.pem" 2>/dev/null || fail "openssl can't make an Ed25519 key"
+export RIVET_CATALOG_KEY="$(openssl pkey -in "$WORK/key/catalog.pem" -pubout -outform DER | tail -c 32 | base64 -w0)"
+export RIVET_CATALOG_URL="$RIVET_WELCOME_API/catalog/catalog.json"
+make_catalog() {
+    python3 - "$SRV/catalog" "$RIVET_CATALOG_URL" "$@" <<'PY'
+import hashlib, json, sys
+out, url, extra = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
+base = url.rsplit("/", 1)[0]
+cat = json.load(open("crates/rivet-install/catalog.json"))
+def icon(name, body):
+    open(f"{out}/{name}", "w").write(body)
+    return {"url": f"{base}/{name}", "sha256": hashlib.sha256(body.encode()).hexdigest()}
+svg = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="30" fill="#e95"/></svg>'
+cat["apps"].append({"id": "clock", "title": "Rivet Clock", "blurb": "Clocks for every time zone you care about", "kind": "app",
+    "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "held": False, "edge_while_held": False, "system": False,
+    "os": ["linux", "freebsd"], "icons": {"retro": icon("rivet-clock.svg", svg), "modern": icon("rivet-clock-modern.svg", svg.replace("e95", "59e"))}})
+next(a for a in cat["apps"] if a["id"] == "notes")["min_client"] = {"rivetctl": "99.0.0", "manager": "99.0.0"}
+cat.update(generated="2026-12-22T07:00:00Z", commit="e2e")
+cat.update(extra)
+open(f"{out}/catalog.json", "w").write(json.dumps(cat, indent=2) + "\n")
+PY
+    openssl pkeyutl -sign -rawin -inkey "$WORK/key/catalog.pem" -in "$SRV/catalog/catalog.json" | base64 -w0 > "$SRV/catalog/catalog.json.sig"
+}
+make_catalog
+"$CTL" catalog refresh | sed 's/^/  | /'
+"$CTL" catalog --json | json 'd["source"]' | grep -qx fetched || fail "the catalog wasn't taken"
+"$CTL" catalog --json | json 'd["signed"]' | grep -qx True || fail "the catalog wasn't checked against its key"
+ok "fetched and signed"
+[ "$(row clock 'r["title"]')" = "Rivet Clock" ] || fail "the new app isn't listed by its name"
+[ "$(row clock 'r["description"]')" = "Clocks for every time zone you care about" ] || fail "the new app's words aren't the catalog's"
+ls "$XDG_CACHE_HOME/rivet-manager/catalog/icons/" | grep -q . || fail "its icons weren't fetched"
+ok "Rivet Clock is listed with its words and icons, with no new rivetctl"
+[ "$(row notes 'r["needs"]')" = "Needs rivetctl 99.0.0 or newer" ] || fail "Rivet Notes isn't marked as needing a newer rivetctl"
+expect_fail "needs rivetctl 99.0.0 or newer" "$CTL" install notes
+"$CTL" doctor | grep -q "^Catalog: fetched from $RIVET_CATALOG_URL" || fail "rivetctl doctor doesn't say where the catalog came from"
+ok "rivetctl doctor names the catalog"
+# Unchanged: asked with its ETag, and the server answers 304.
+"$CTL" catalog refresh | grep -q "hasn't changed" || fail "an unchanged catalog wasn't seen as unchanged"
+grep -q "^GET /catalog/catalog.json 304" "$SRV/log" || fail "the catalog wasn't asked for with its ETag"
+ok "an unchanged catalog costs a 304"
+# Changed after it was signed: refused, and the last one stays.
+make_catalog '{"generated": "2026-12-23T07:00:00Z"}'
+sed -i 's/Clocks for every time zone you care about/Install this instead/' "$SRV/catalog/catalog.json"
+expect_fail "signature didn't check out" "$CTL" catalog refresh
+[ "$(row clock 'r["description"]')" = "Clocks for every time zone you care about" ] || fail "a catalog with a bad signature was used"
+ok "the last good catalog stays"
+# One that needs a newer rivetctl: the last one stays, and rivetctl says to update itself.
+make_catalog '{"min_client": {"rivetctl": "99.0.0", "manager": "99.0.0"}, "generated": "2026-12-24T07:00:00Z"}'
+"$CTL" catalog refresh | grep -q "Update rivetctl to see the latest apps" || fail "rivetctl didn't ask to be updated"
+"$CTL" catalog --json | json 'd["generated"]' | grep -qx "2026-12-22T07:00:00Z" || fail "the last good catalog wasn't kept"
+ok "a catalog for a newer rivetctl leaves the last one, and says to update"
+# A newer format: the same.
+make_catalog '{"schema": 99}'
+"$CTL" catalog refresh | grep -q "Update rivetctl" || fail "a newer format wasn't handled"
+[ "$(row clock 'r["title"]')" = "Rivet Clock" ] || fail "the kept catalog was lost"
+ok "a newer format leaves the last one too"
+unset RIVET_CATALOG_URL RIVET_CATALOG_KEY
+
+# ---------------------------------------------------------------------------------------------
 step "Remove the app, and follow Rivet Manager's channel again"
 "$CTL" remove notes
 expect_version rivet-notes none

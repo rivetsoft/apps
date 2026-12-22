@@ -115,9 +115,10 @@ def create(args):
     # Rivet Manager's catalog: listed before Rivet Fetch, and held like the app. The built-in copy
     # is what `rivet catalog` would write (docs/catalog.md).
     toml = read(RIVET_TOML)
-    if '"fetch", ' not in toml:
+    at = toml.find("\n[catalog]\n")
+    if at < 0 or '"fetch", ' not in toml[at:]:
         fail("couldn't find Rivet Fetch in rivet.toml's [catalog] order to put the app before")
-    write(RIVET_TOML, toml.replace('"fetch", ', f'"{name}", "fetch", ', 1))
+    write(RIVET_TOML, toml[:at] + toml[at:].replace('"fetch", ', f'"{name}", "fetch", ', 1))
     cat = json.loads(read(CATALOG))
     at = next((i for i, a in enumerate(cat["apps"]) if a["id"] == "fetch"), None)
     if at is None:
@@ -186,7 +187,9 @@ def remove(args):
     sh = re.sub(r'^(ALL_APPS="[^"]*)"', lambda m: re.sub(rf"\s{re.escape(name)}(?=\s|$)", "", m.group(1)) + '"', sh, count=1, flags=re.M)
     sh = re.sub(rf"        {re.escape(name)} \| {re.escape(program)}\)\n[^\n]*\n", "", sh, count=1)
     write(APPS_SH, sh)
-    write(RIVET_TOML, read(RIVET_TOML).replace(f'"{name}", ', "", 1))
+    toml = read(RIVET_TOML)
+    at = max(toml.find("\n[catalog]\n"), 0)
+    write(RIVET_TOML, toml[:at] + toml[at:].replace(f'"{name}", ', "", 1))
     cat = json.loads(read(CATALOG))
     cat["apps"] = [a for a in cat["apps"] if a["id"] != name]
     write(CATALOG, json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
