@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1
+
+- **Games' frames on time.** While a window has the whole display, Softcore draws each frame as close to the display's refresh as it safely can, so a game's newest frame makes that refresh instead of the next one. Everywhere else a frame is drawn as soon as something changes, instead of up to a refresh later.
+- **Variable refresh rate.** `output.NAME=vrr=on` lets a display that can (VRR, FreeSync, Adaptive-Sync) follow the game's frame rate, and `vrr=fullscreen` only while a window has the whole display. `softcore msg outputs` says whether each display can and is, where it said no to both before.
+- **Explicit sync** (linux-drm-syncobj) where the GPU's driver supports it, which NVIDIA's driver needs. A buffer from the GPU is used only once it's finished, so a game's frame never comes out half drawn or holds up the other windows.
+- **Presentation time** (wp-presentation-time): games and video players learn when each frame reached the screen.
+- **Every key for a game.** A game, remote desktop or virtual machine can ask for the keys Softcore would take (keyboard-shortcuts-inhibit), and gets them while it has the keyboard; Ctrl+Alt+F1 to F12 and `toggle-keyboard-shortcuts-inhibit` still work.
+- A window with the whole display can go to the screen as it is, and is told which buffer formats allow that. Mesa's drivers (AMD, Intel) use it too, so their games go straight to the screen. Softcore's pointer now goes on the display's cursor plane, so it no longer has the screen drawn again whenever the pointer moves.
+- Pointers from the cursor theme had red and blue swapped. They now have their own colors.
+- `softcore msg windows` says which window has the whole display, what it shows (content-type: game, video, photo) and whether it asked to tear (tearing-control); `softcore msg outputs` says whether a display shows a window's own buffer, whether its frames are drawn late, and how many of those missed their refresh.
+- **Tearing, if you let it.** `output.NAME=tearing=on` lets a game with the whole display that asks to tear (tearing-control, which Vulkan games send with vsync off) show each frame at once instead of waiting for the refresh. `softcore msg outputs` says whether a display is letting a game tear and how many frames were shown torn.
+- Softcore builds again where libdisplay-info 0.4 has arrived (Arch, FreeBSD), and still builds with 0.3.
+
 ## 0.4.0
 
 Glass arrives: what's behind your windows shows through, and the text on them still reads.
