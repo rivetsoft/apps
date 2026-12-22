@@ -197,16 +197,16 @@ impl CloudPage {
                     };
                     match switch {
                         Some(mut on) => {
-                            if ui.checkbox(&mut on, data.label).changed() && self.sample.is_none() {
+                            if ui.checkbox(&mut on, data.label_text()).changed() && self.sample.is_none() {
                                 self.error = apps::set(app.id, on).err();
                             }
                         }
                         None => {
-                            ui.add_enabled(false, egui::Checkbox::new(&mut apps::on(app), data.label));
+                            ui.add_enabled(false, egui::Checkbox::new(&mut apps::on(app), data.label_text()));
                             ui.label(weak(&t!("cloud-update-app", app = app.name)));
                         }
                     }
-                    ui.label(weak(data.what));
+                    ui.label(weak(data.what_text()));
                     data_on = switch.unwrap_or(false);
                     ui.add_space(6.0);
                 }
@@ -269,7 +269,7 @@ fn connection(ui: &mut egui::Ui, me: Option<&Result<Me, String>>, asking: bool) 
         }
         Some(Err(e)) => {
             ui.label(small("●".into()).color(colors(ui.ctx()).danger)); // check-app: allow
-            let text = if status::unreachable(e) { t!("cloud-unreachable", unreachable = status::UNREACHABLE) } else { e.clone() };
+            let text = if status::unreachable(e) { t!("cloud-unreachable", unreachable = status::unreachable_text()) } else { e.clone() };
             ui.add(egui::Label::new(small(text).color(colors(ui.ctx()).danger)).wrap());
         }
     });
