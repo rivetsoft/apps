@@ -387,3 +387,11 @@ fn main() -> eframe::Result {
     }
     result
 }
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

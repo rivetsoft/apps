@@ -10,6 +10,7 @@ use std::time::SystemTime;
 
 use super::{group_name, user_name, Action, RivetApp, r_md, r_sm};
 use crate::fsops;
+use rivet_i18n::{fmt, t};
 use crate::model::Entry;
 use crate::preview::{self, Kind, Player, Preview};
 
@@ -103,19 +104,6 @@ impl PeekState {
     }
 }
 
-/// 1234567 → "1,234,567"
-fn group_digits(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// "Today, 14:32", "Yesterday, 09:10" or "Wed 12 Nov 2026, 23:45".
 fn fmt_full(t: Option<SystemTime>) -> String {
     let Some(t) = t else { return "—".into() };
@@ -123,11 +111,14 @@ fn fmt_full(t: Option<SystemTime>) -> String {
     let today = chrono::Local::now().date_naive();
     let d = dt.date_naive();
     if d == today {
-        dt.format("Today, %H:%M").to_string()
+        t!("peek-today", time = fmt::time(&dt))
     } else if today.pred_opt() == Some(d) {
-        dt.format("Yesterday, %H:%M").to_string()
+        t!("peek-yesterday", time = fmt::time(&dt))
     } else {
-        dt.format("%a %-d %b %Y, %H:%M").to_string()
+        // weekday_time is "{weekday} {time}" in every language Rivet has.
+        let wt = fmt::weekday_time(&dt);
+        let weekday = wt.strip_suffix(fmt::time(&dt).as_str()).unwrap_or(&wt).trim_end().to_string();
+        t!("peek-date-time", weekday = weekday, date = fmt::date(&dt), time = fmt::time(&dt))
     }
 }
 
@@ -170,7 +161,7 @@ impl RivetApp {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.peek_contents(ui, ctx));
             });
         if term {
-            super::tui_panel(ui, resp.response.rect, outer, "Peek");
+            super::tui_panel(ui, resp.response.rect, outer, t!("peek-title"));
         }
         let w = resp.response.rect.width();
         if (w - self.s.peek_width).abs() > 1.0 && ctx.input(|i| !i.pointer.any_down()) {
@@ -260,7 +251,7 @@ impl RivetApp {
         let Some(e) = entry else {
             self.peek.stop();
             ui.add_space(30.0);
-            ui.vertical_centered(|ui| ui.label(egui::RichText::new("Select an item to see its details").color(weak)));
+            ui.vertical_centered(|ui| ui.label(egui::RichText::new(t!("peek-nothing")).color(weak)));
             return;
         };
         if here {
@@ -283,7 +274,7 @@ impl RivetApp {
             let aspect = tw as f32 / th.max(1) as f32;
             let h = (width / aspect).min(max_h).max(60.0);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, h), if kind == Kind::Video { Sense::click() } else { Sense::hover() });
-            let resp = if kind == Kind::Video { resp.role(Role::Button, "Play the video") } else { resp };
+            let resp = if kind == Kind::Video { resp.role(Role::Button, t!("peek-play-video")) } else { resp };
             ui.painter().rect_filled(rect, r_md(), card_fill);
             let img_w = (h * aspect).min(width);
             let img_rect = Rect::from_center_size(rect.center(), Vec2::new(img_w, img_w / aspect));
@@ -319,15 +310,15 @@ impl RivetApp {
         // ---- name and a one-line summary
         ui.add_space(4.0);
         ui.add(egui::Label::new(egui::RichText::new(&e.name).size(16.0).strong()).wrap());
-        let desc = if e.is_dir { "Folder".to_string() } else { self.mime.describe(&e.mime) };
+        let desc = if e.is_dir { t!("peek-folder").to_string() } else { self.mime.describe(&e.mime) };
         let summary = if e.is_dir {
             match (here, self.peek.folder) {
-                (true, _) => format!("{desc} · {} items", self.tab().visible.len()),
-                (false, Some((bytes, ..))) => format!("{desc} · {}", fsops::human_size(bytes)),
+                (true, _) => t!("peek-summary-items", kind = desc.as_str(), count = self.tab().visible.len()),
+                (false, Some((bytes, ..))) => t!("peek-summary-size", kind = desc.as_str(), size = fmt::size(bytes)),
                 _ => desc.clone(),
             }
         } else {
-            format!("{desc} · {}", fsops::human_size(e.size))
+            t!("peek-summary-size", kind = desc.as_str(), size = fmt::size(e.size))
         };
         ui.label(egui::RichText::new(summary).color(weak));
         ui.add_space(6.0);
@@ -364,105 +355,103 @@ impl RivetApp {
             None => (e.is_link.then(|| "…".to_string()), None, None, "…".to_string(), Some("…".to_string()), None),
         };
         let mut general: Vec<(String, String)> = Vec::new();
-        general.push(("Type".into(), if e.is_dir { "Folder".into() } else { format!("{desc}\n{}", e.mime) }));
+        general.push((t!("props-type").into(), if e.is_dir { t!("peek-folder").into() } else { format!("{desc}\n{}", e.mime) }));
         if e.is_dir {
             if here {
                 let n = self.tab().visible.len();
-                general.push(("Contents".into(), format!("{n} item{}", if n == 1 { "" } else { "s" })));
+                general.push((t!("props-contents-label").into(), t!("status-items", count = n)));
             } else {
-                general.push(("Contents".into(), match (self.peek.folder, &self.peek.counts) {
-                    (Some((bytes, items, done)), Some((dirs, files))) => format!(
-                        "{dirs} folder{}, {files} file{}\n{items} items inside, {}{}",
-                        if *dirs == 1 { "" } else { "s" },
-                        if *files == 1 { "" } else { "s" },
-                        fsops::human_size(bytes),
-                        if done { "" } else { " or more" }
-                    ),
+                general.push((t!("props-contents-label").into(), match (self.peek.folder, &self.peek.counts) {
+                    (Some((bytes, items, done)), Some((dirs, files))) => {
+                        let inside = if done { t!("peek-inside", count = items, size = fmt::size(bytes)) } else { t!("peek-inside-more", count = items, size = fmt::size(bytes)) };
+                        t!("peek-contents", folders = *dirs, files = *files, inside = inside)
+                    }
                     _ => match e.child_count {
-                        Some(c) => format!("{c} item{}, counting…", if c == 1 { "" } else { "s" }),
-                        None => "Counting…".into(),
+                        Some(c) => t!("peek-counting-items", count = c),
+                        None => t!("props-counting").into(),
                     },
                 }));
             }
         } else {
-            general.push(("Size".into(), if e.size >= 1000 { format!("{}\n{} bytes", fsops::human_size(e.size), group_digits(e.size)) } else { fsops::human_size(e.size) }));
+            general.push((t!("props-size").into(), if e.size >= 1000 { format!("{}\n{}", fmt::size(e.size), t!("props-bytes", count = e.size)) } else { fmt::size(e.size) }));
             if let Some(app) = crate::launch::default_app(&self.apps, &e.mime) {
-                general.push(("Opens with".into(), app.name.clone()));
+                general.push((t!("peek-opens-with").into(), app.name.clone()));
             }
         }
         if let Some(target) = link {
-            general.push(("Link to".into(), target));
+            general.push((t!("props-link-to").into(), target));
         }
         let loc = if here { e.path.clone() } else { e.path.parent().map(|p| p.to_path_buf()).unwrap_or_default() };
         let home = crate::places::home();
         let loc_text = match loc.strip_prefix(&home) {
-            Ok(r) if r.as_os_str().is_empty() => "Home".to_string(),
+            Ok(r) if r.as_os_str().is_empty() => t!("place-home").to_string(),
             Ok(r) => format!("~/{}", r.display()),
             Err(_) => loc.display().to_string(),
         };
-        general.push(("Location".into(), loc_text));
+        general.push((t!("props-location").into(), loc_text));
         if let Some((origin, when)) = &e.trash_origin {
-            general.push(("Deleted from".into(), origin.parent().map(|p| p.display().to_string()).unwrap_or_default()));
-            general.push(("Deleted".into(), when.replace('T', " ")));
+            general.push((t!("peek-deleted-from").into(), origin.parent().map(|p| p.display().to_string()).unwrap_or_default()));
+            general.push((t!("column-deleted").into(), when.replace('T', " ")));
         }
-        self.peek_section(ui, "General", general, card_fill, width);
+        self.peek_section(ui, t!("props-general"), general, card_fill, width);
 
         if let Some(p) = &self.peek.preview
             && !p.facts.is_empty() {
                 let title = match kind {
-                    Kind::Image => "Picture",
-                    Kind::Video => "Video",
-                    Kind::Audio => "Audio",
-                    Kind::Text => "Text",
-                    Kind::Other => "Details",
+                    Kind::Image => t!("peek-picture"),
+                    Kind::Video => t!("peek-video"),
+                    Kind::Audio => t!("peek-audio"),
+                    Kind::Text => t!("peek-text"),
+                    Kind::Other => t!("peek-details"),
                 };
                 let facts = p.facts.clone();
                 self.peek_section(ui, title, facts, card_fill, width);
             }
 
-        let mut dates = vec![("Modified".to_string(), fmt_full(e.modified))];
+        let mut dates = vec![(t!("props-modified").to_string(), fmt_full(e.modified))];
         if loading {
-            dates.push(("Created".into(), "…".into()));
-            dates.push(("Last opened".into(), "…".into()));
+            dates.push((t!("props-created").into(), "…".into()));
+            dates.push((t!("props-last-opened").into(), "…".into()));
         }
         if let Some(c) = created {
-            dates.push(("Created".into(), fmt_full(Some(c))));
+            dates.push((t!("props-created").into(), fmt_full(Some(c))));
         }
         if let Some(a) = accessed {
-            dates.push(("Last opened".into(), fmt_full(Some(a))));
+            dates.push((t!("props-last-opened").into(), fmt_full(Some(a))));
         }
-        self.peek_section(ui, "Dates", dates, card_fill, width);
+        self.peek_section(ui, t!("props-dates"), dates, card_fill, width);
 
-        let mut access = vec![("Owner".to_string(), owner)];
+        let mut access = vec![(t!("props-owner").to_string(), owner)];
         if let Some(g) = group {
-            access.push(("Group".into(), g));
+            access.push((t!("props-group").into(), g));
         }
         let can = |bits: u32| -> String {
             match (bits & 4 != 0, bits & 2 != 0) {
-                (true, true) => "Read and write",
-                (true, false) => "Read only",
-                (false, true) => "Write only",
-                (false, false) => "No access",
+                (true, true) => t!("peek-read-write"),
+                (true, false) => t!("peek-read-only"),
+                (false, true) => t!("peek-write-only"),
+                (false, false) => t!("peek-no-access"),
             }
             .to_string()
         };
-        access.push(("Owner can".into(), can(e.mode >> 6 & 7)));
-        access.push(("Others can".into(), can(e.mode & 7)));
-        let exec = if e.is_dir { "" } else if e.mode & 0o111 != 0 { ", runs as a program" } else { "" };
-        access.push(("Mode".into(), format!("{} ({:04o}){exec}", mode_string(e.mode), e.mode & 0o7777)));
-        self.peek_section(ui, "Access", access, card_fill, width);
+        access.push((t!("peek-owner-can").into(), can(e.mode >> 6 & 7)));
+        access.push((t!("peek-others-can").into(), can(e.mode & 7)));
+        let mode = format!("{} ({:04o})", mode_string(e.mode), e.mode & 0o7777);
+        let mode = if !e.is_dir && e.mode & 0o111 != 0 { t!("peek-mode-runs", mode = mode) } else { mode };
+        access.push((t!("peek-mode").into(), mode));
+        self.peek_section(ui, t!("props-access"), access, card_fill, width);
 
         if disk.is_some() || (loading && here) {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new("DISK").size(10.5).strong().color(weak));
+                ui.label(egui::RichText::new(t!("peek-disk").to_uppercase()).size(10.5).strong().color(weak));
                 egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 9)).show(ui, |ui| {
                     ui.set_width(width - 20.0);
                     let (total, free) = disk.unwrap_or((0, 0));
                     let used = total.saturating_sub(free);
                     let frac = if total > 0 { used as f32 / total as f32 } else { 0.0 };
-                    rivet_look::widgets::progress_bar(ui, frac, 6.0, "Space used");
+                    rivet_look::widgets::progress_bar(ui, frac, 6.0, t!("peek-space-used"));
                     ui.add_space(2.0);
-                    ui.label(if disk.is_some() { format!("{} free of {}", fsops::human_size(free), fsops::human_size(total)) } else { "…".to_string() });
+                    ui.label(if disk.is_some() { t!("peek-free-of", free = fmt::size(free), total = fmt::size(total)) } else { "…".to_string() });
                 });
             }
         ui.add_space(8.0);
@@ -492,8 +481,8 @@ impl RivetApp {
     /// (double-click resets it).
     fn peek_grip(&mut self, ui: &mut egui::Ui, width: f32) {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(width, 12.0), Sense::CLICK | Sense::DRAG);
-        let resp = resp.role(Role::Splitter, "Resize the preview");
-        let resp = resp.on_hover_cursor(egui::CursorIcon::ResizeVertical).on_hover_text("Drag to resize the preview · double-click to reset");
+        let resp = resp.role(Role::Splitter, t!("peek-resize"));
+        let resp = resp.on_hover_cursor(egui::CursorIcon::ResizeVertical).on_hover_text(t!("peek-resize-tip"));
         let v = ui.visuals();
         let col = if resp.hovered() || resp.dragged() { v.selection.bg_fill } else { v.weak_text_color().gamma_multiply(0.45) };
         ui.painter().rect_filled(Rect::from_center_size(r.center(), Vec2::new(36.0, 4.0)), 2.0, col);
@@ -516,10 +505,10 @@ impl RivetApp {
         let in_trash = e.trash_origin.is_some();
         let app = if e.is_dir { None } else { crate::launch::default_app(&self.apps, &e.mime).map(|a| (a.name.clone(), a.icon.clone())) };
         let label = match (&app, e.is_dir, here) {
-            (_, true, true) => "Open in Terminal".to_string(),
-            (_, true, false) => "Open folder".to_string(),
-            (Some((name, _)), _, _) => format!("Open with {name}"),
-            (None, _, _) => "Open".to_string(),
+            (_, true, true) => crate::keys::words(&crate::keys::OPEN_IN_TERMINAL).to_string(),
+            (_, true, false) => t!("peek-open-folder").to_string(),
+            (Some((name, _)), _, _) => t!("peek-open-with", app = name.as_str()),
+            (None, _, _) => t!("menu-open").to_string(),
         };
         let app_icon = match &app {
             Some((_, icon)) if icon.starts_with('/') => self.icons.texture_from_path(ctx, std::path::Path::new(icon), (18.0 * ctx.pixels_per_point()) as u32),
@@ -535,7 +524,7 @@ impl RivetApp {
             if !in_trash {
                 if self.tool_button(ui, ctx, &["edit-copy-symbolic", "edit-copy"], "⧉", "Copy location", true, false) {
                     ctx.copy_text(e.path.display().to_string());
-                    self.flash("Location copied");
+                    self.flash(t!("flash-location-copied"));
                 }
                 if !here {
                     if self.tool_button(ui, ctx, &["document-edit-symbolic", "edit-rename-symbolic", "text-editor-symbolic"], "✎", "Rename (F2)", true, false) {
@@ -580,7 +569,7 @@ impl RivetApp {
                 }
                 let fg = v.text_color();
                 if split {
-                    let cresp = ui.interact(chev_r, ui.scope_id().with("peek-open-with"), Sense::click()).role(Role::Button, "Open with another application");
+                    let cresp = ui.interact(chev_r, ui.scope_id().with("peek-open-with"), Sense::click()).role(Role::Button, t!("peek-other-app"));
                     if cresp.hovered() {
                         ui.painter().rect_filled(chev_r, egui::CornerRadius { nw: 0, sw: 0, ne: rad, se: rad }, hover);
                     }
@@ -595,7 +584,7 @@ impl RivetApp {
                         let sq = Rect::from_center_size(c + Vec2::new(dx * 3.4, dy * 3.4), Vec2::splat(5.0));
                         ui.painter().rect_filled(sq, rivet_look::theme::r_xs(), fg);
                     }
-                    if cresp.on_hover_text("Open with another application…").clicked() {
+                    if cresp.on_hover_text(t!("peek-other-app-tip")).clicked() {
                         self.pending.push(Action::OpenWithDialog(vec![e.path.clone()]));
                     }
                 }
@@ -608,7 +597,7 @@ impl RivetApp {
                 // "Open with Image Viewer" when it fits, otherwise just "Open" (the app shows on hover).
                 let font = crate::fonts::ui_font(13.5);
                 let fits = ui.painter().layout_no_wrap(label.clone(), font.clone(), fg).size().x <= r.right() - x - 10.0;
-                let shown = if fits || e.is_dir { label.clone() } else { "Open".to_string() };
+                let shown = if fits || e.is_dir { label.clone() } else { t!("menu-open").to_string() };
                 let mut job = egui::text::LayoutJob::simple_singleline(shown, font, fg);
                 job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - x - 8.0);
                 let g = ui.painter().layout_job(job);
@@ -622,7 +611,7 @@ impl RivetApp {
                     }
                 }
             } else {
-                let restore = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new("Restore").color(v.selection.stroke.color))).min_size(Vec2::new(main_w, 30.0));
+                let restore = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new(t!("menu-restore")).color(v.selection.stroke.color))).min_size(Vec2::new(main_w, 30.0));
                 if ui.add(restore).clicked() {
                     self.pending.push(Action::Restore);
                 }
@@ -692,7 +681,7 @@ impl RivetApp {
         let mut seek: Option<f64> = None;
         ui.horizontal(|ui| {
             let (br, bresp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-            let bresp = bresp.role(Role::Button, if playing { "Pause" } else { "Play" });
+            let bresp = bresp.role(Role::Button, if playing { t!("peek-pause") } else { t!("peek-play") });
             if bresp.hovered() {
                 ui.painter().rect_filled(br, r_sm(), v.widgets.hovered.weak_bg_fill);
             }
@@ -706,12 +695,12 @@ impl RivetApp {
                 let tri = vec![c + Vec2::new(-4.0, -6.0), c + Vec2::new(6.0, 0.0), c + Vec2::new(-4.0, 6.0)];
                 ui.painter().add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
             }
-            toggle |= bresp.on_hover_text(if playing { "Pause" } else { "Play (muted)" }).clicked();
+            toggle |= bresp.on_hover_text(if playing { t!("peek-pause") } else { t!("peek-play-muted") }).clicked();
             let time = format!("{} / {}", preview::duration_text(self.peek.video_pos), preview::duration_text(duration));
             let tw = ui.painter().layout_no_wrap(time.clone(), crate::fonts::ui_font(11.5), col).size().x;
             let bar_w = (ui.available_width() - tw - 12.0).max(30.0);
             let (bar, bar_resp) = ui.allocate_exact_size(Vec2::new(bar_w, 22.0), Sense::click_and_drag());
-            let bar_resp = bar_resp.role(Role::Slider, "Position");
+            let bar_resp = bar_resp.role(Role::Slider, t!("peek-position"));
             bar_resp.ctx.accesskit_node_builder(bar_resp.id, |n| {
                 n.set_numeric_value(self.peek.video_pos);
                 n.set_min_numeric_value(0.0);
@@ -800,7 +789,7 @@ impl RivetApp {
             }
         }
         if m.folders > 0 {
-            m.kinds.push(("Folder".into(), m.folders));
+            m.kinds.push((t!("peek-folder").into(), m.folders));
         }
         for (mime, n) in by_mime {
             let d = self.mime.describe(mime);
@@ -828,26 +817,25 @@ impl RivetApp {
             }
         }
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(format!("{} items selected", many.count)).size(16.0).strong());
+        ui.label(egui::RichText::new(t!("peek-many-title", count = many.count)).size(16.0).strong());
         let (folders, files) = (many.folders, many.files);
-        let mut summary = Vec::new();
-        if folders > 0 {
-            summary.push(format!("{folders} folder{}", if folders == 1 { "" } else { "s" }));
-        }
-        if files > 0 {
-            summary.push(format!("{files} file{}", if files == 1 { "" } else { "s" }));
-        }
-        ui.label(egui::RichText::new(summary.join(", ")).color(v.weak_text_color()));
+        let kind = match (folders > 0, files > 0) {
+            (true, true) => "both",
+            (true, false) => "folders",
+            (false, true) => "files",
+            (false, false) => "none",
+        };
+        ui.label(egui::RichText::new(t!("peek-many-summary", kind = kind, folders = folders, files = files)).color(v.weak_text_color()));
         let mut rows: Vec<(String, String)> = Vec::new();
         if files > 0 {
-            rows.push(("Size".into(), format!("{}{}", fsops::human_size(many.bytes), if folders > 0 { "\nfiles only" } else { "" })));
+            rows.push((t!("props-size").into(), if folders > 0 { t!("peek-size-files-only", size = fmt::size(many.bytes)) } else { fmt::size(many.bytes) }));
         }
         // The most common kinds, e.g. "3 PNG image, 1 Folder".
         let kind_text: Vec<String> = many.kinds.iter().take(4).map(|(k, n)| format!("{n} × {k}")).collect();
-        rows.push(("Kinds".into(), kind_text.join(", ")));
-        rows.push(("Newest".into(), fmt_full(many.newest)));
-        rows.push(("Oldest".into(), fmt_full(many.oldest)));
+        rows.push((t!("peek-kinds").into(), kind_text.join(", ")));
+        rows.push((t!("peek-newest").into(), fmt_full(many.newest)));
+        rows.push((t!("peek-oldest").into(), fmt_full(many.oldest)));
         let width = ui.available_width();
-        self.peek_section(ui, "Selection", rows, card_fill, width);
+        self.peek_section(ui, t!("peek-selection"), rows, card_fill, width);
     }
 }

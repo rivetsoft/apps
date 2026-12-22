@@ -640,3 +640,253 @@ system-open-folder = Open Folder
 about-line = Organize and open your files.
 # $name is the icon theme's name.
 about-icon-theme = Icon theme in use: { $name }
+
+## Quick Actions (Ctrl+Shift+P): a searchable list of commands and options, under small group headings.
+
+# The search field's placeholder.
+qa-hint = Type a command or option…
+qa-none = No matching commands
+# Key hints at the bottom of the list. Keep the key names (Up/Down, Enter, Esc) in English.
+qa-footer = Up/Down choose   ·   Enter run   ·   Esc close
+qa-group-view = View
+qa-group-sort = Sort
+qa-group-layout = Layout
+qa-group-theme = Theme
+qa-group-rivet = Rivet
+qa-group-go = Go
+qa-group-file = File
+qa-group-edit = Edit
+qa-group-help = Help
+qa-icon-view = Icon View
+qa-list-view = List View
+qa-compact-view = Compact View
+qa-column-view = Column View
+qa-show-hidden-files = Show Hidden Files
+qa-picture-thumbnails = Picture Thumbnails
+qa-sidebar = Sidebar
+qa-folder-tree-in-the-sidebar = Folder Tree in the Sidebar
+qa-peek = Peek
+qa-status-bar = Status Bar
+qa-menu-bar = Menu Bar
+qa-split-view = Split View
+qa-other-pane = Other Pane
+qa-zen-mode = Zen Mode
+qa-terminal-mode = Terminal Mode
+qa-filters = Filters
+qa-reload = Reload
+qa-zoom-in = Zoom In
+qa-zoom-out = Zoom Out
+qa-usual-size = Usual Size
+qa-reversed-order = Reversed Order
+qa-folders-first = Folders First
+qa-sidebar-on-the-right = Sidebar on the Right
+qa-peek-on-the-left = Peek on the Left
+qa-toolbar-at-the-bottom = Toolbar at the Bottom
+qa-status-bar-at-the-top = Status Bar at the Top
+qa-app-title-bar = App Title Bar
+qa-follow-system = Follow System
+qa-light = Light
+qa-dark = Dark
+qa-preferences = Preferences
+qa-quick-open = Quick Open
+qa-back = Back
+qa-forward = Forward
+qa-open-parent = Open Parent
+qa-home = Home
+qa-file-system = File System
+qa-recent = Recent
+qa-trash = Trash
+qa-network = Network
+qa-connect-to-server = Connect to Server
+qa-type-a-location = Type a Location
+qa-search-for-files = Search for Files
+qa-create-new-folder = Create New Folder
+qa-create-new-document = Create New Document
+qa-new-window = New Window
+qa-new-tab = New Tab
+qa-close-tab = Close Tab
+qa-open-in-terminal = Open in Terminal
+qa-properties = Properties
+qa-add-to-bookmarks = Add to Bookmarks
+qa-undo = Undo
+qa-redo = Redo
+qa-select-all = Select All
+qa-copy-location = Copy Location
+qa-move-to-trash = Move to Trash
+qa-empty-trash = Empty Trash
+qa-keyboard-shortcuts = Keyboard Shortcuts
+qa-about-rivet-files = About Rivet Files
+qa-close-window = Close Window
+qa-sort-by-name = Sort by Name
+qa-sort-by-size = Sort by Size
+qa-sort-by-type = Sort by Type
+qa-sort-by-modification-date = Sort by Modification Date
+qa-bulk-rename = Bulk Rename
+qa-rename = Rename
+
+## The file list.
+
+# For screen readers: said after a folder's name.
+a11y-folder = Folder
+# For screen readers: the list of files.
+a11y-files = Files
+# A button above the Trash's list.
+trash-restore-selected = Restore Selected Items
+empty-cant-open = Can't open this folder
+empty-trash = Trash is empty
+empty-network = No network locations are mounted
+empty-searching = Searching…
+empty-search = No matching files
+empty-filter = No items match the filter
+empty-folder = Folder is empty
+# Column headers in the list view. Size and Type are narrow columns; keep them short.
+column-name = Name
+column-size = Size
+column-type = Type
+# In the Trash: where an item was before it was deleted.
+column-original-location = Original Location
+# In the Trash: when it was deleted.
+column-deleted = Deleted
+# In search results: the folder a match is in.
+column-location = Location
+column-modified = Date Modified
+
+## The right-click menu on files and folders.
+
+menu-open-in-edit = Open in Rivet Edit
+# $app is the name of the app that opens this file type.
+menu-open-with-app = Open With { $app }
+menu-open-in-longshot = Open in Rivet Long Shot
+# Runs a program file.
+menu-run = Run
+# A submenu listing apps that can open the file.
+menu-open-with = Open With
+menu-other-app = Other Application…
+# Unpacks an archive into the folder it's in.
+menu-extract-here = Extract Here
+menu-open-in-vice = Open in Rivet Vice
+# Converts pictures, videos or audio to another format.
+menu-convert = Convert To…
+menu-resize = Resize…
+menu-compress = Compress…
+# In split view: copy the selected items into the folder shown in the other pane.
+menu-copy-to-pane = Copy to Other Pane
+menu-move-to-pane = Move to Other Pane
+menu-paste-into = Paste Into Folder
+# In search results and Recent: go to the folder the file is in.
+menu-open-containing = Open Containing Folder
+# In the Create New Document submenu: a blank file.
+menu-empty-document = Empty Document
+# A custom action failed. $name is the action's name.
+error-run-action-title = Could not run “{ $name }”
+
+## Peek: the panel beside the files with a preview and details of the selected item.
+## Row labels in its cards are narrow; keep them short.
+
+peek-title = Peek
+peek-nothing = Select an item to see its details
+peek-play-video = Play the video
+peek-folder = Folder
+# Under the name. $kind is the type's description ("PNG image"); $count the items in the folder.
+peek-summary-items = { $count ->
+    [one] { $kind } · { $count } item
+   *[other] { $kind } · { $count } items
+}
+# $size is a size such as "1.2 MB".
+peek-summary-size = { $kind } · { $size }
+# A folder's contents: the first line, then $inside from peek-inside on a second line.
+peek-contents = { $folders ->
+    [one] { $folders } folder
+   *[other] { $folders } folders
+}, { $files ->
+    [one] { $files } file
+   *[other] { $files } files
+}
+{ $inside }
+# $count is every item inside, all the way down; $size their total.
+peek-inside = { $count ->
+    [one] { $count } item inside, { $size }
+   *[other] { $count } items inside, { $size }
+}
+peek-inside-more = { $count ->
+    [one] { $count } item inside, { $size } or more
+   *[other] { $count } items inside, { $size } or more
+}
+peek-counting-items = { $count ->
+    [one] { $count } item, counting…
+   *[other] { $count } items, counting…
+}
+# The app that opens this file.
+peek-opens-with = Opens with
+# In the Trash: the folder the item was deleted from.
+peek-deleted-from = Deleted from
+# Card titles over what the preview found in the file.
+peek-picture = Picture
+peek-video = Video
+peek-audio = Audio
+peek-text = Text
+peek-details = Details
+peek-read-write = Read and write
+peek-read-only = Read only
+peek-write-only = Write only
+peek-no-access = No access
+peek-owner-can = Owner can
+peek-others-can = Others can
+# The file's permissions written as letters and digits, such as "rwxr-xr-x (0755)".
+peek-mode = Mode
+# $mode is the permissions, such as "rwxr-xr-x (0755)", for a file that can run as a program.
+peek-mode-runs = { $mode }, runs as a program
+# A card title, shown in capitals.
+peek-disk = Disk
+peek-space-used = Space used
+# $free and $total are sizes.
+peek-free-of = { $free } free of { $total }
+peek-resize = Resize the preview
+peek-resize-tip = Drag to resize the preview · double-click to reset
+peek-open-folder = Open folder
+# The main button. $app is the app's name; when it doesn't fit, the button says Open.
+peek-open-with = Open with { $app }
+peek-other-app = Open with another application
+peek-other-app-tip = Open with another application…
+peek-pause = Pause
+peek-play = Play
+# The video preview plays without sound.
+peek-play-muted = Play (muted)
+# For screen readers: the video's seek bar.
+peek-position = Position
+# Dates in Peek. $time is the time of day, such as 14:05.
+peek-today = Today, { $time }
+peek-yesterday = Yesterday, { $time }
+# An older date: "Wed 12 Nov 2026, 23:45". $weekday is a short day name; $date a date such as "12 Nov 2026".
+peek-date-time = { $weekday } { $date }, { $time }
+# Several items selected.
+peek-many-title = { $count ->
+    [one] { $count } item selected
+   *[other] { $count } items selected
+}
+# $kind is "folders", "files", "both" or "none"; $folders and $files are counts.
+peek-many-summary = { $kind ->
+    [folders] { $folders ->
+        [one] { $folders } folder
+       *[other] { $folders } folders
+    }
+    [files] { $files ->
+        [one] { $files } file
+       *[other] { $files } files
+    }
+    [both] { $folders ->
+        [one] { $folders } folder
+       *[other] { $folders } folders
+    }, { $files ->
+        [one] { $files } file
+       *[other] { $files } files
+    }
+   *[none] {""}
+}
+# The total size when folders are selected too: their sizes aren't counted.
+peek-size-files-only = { $size }
+    files only
+peek-kinds = Kinds
+peek-newest = Newest
+peek-oldest = Oldest
+peek-selection = Selection

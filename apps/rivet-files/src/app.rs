@@ -400,11 +400,11 @@ fn fmt_time(t: Option<std::time::SystemTime>) -> String {
             let dt: chrono::DateTime<chrono::Local> = t.into();
             let now = chrono::Local::now();
             if dt.date_naive() == now.date_naive() {
-                dt.format("%H:%M").to_string()
+                rivet_i18n::fmt::time(&dt)
             } else if (now - dt).num_days() < 7 && dt <= now {
-                dt.format("%a %H:%M").to_string()
+                rivet_i18n::fmt::weekday_time(&dt)
             } else {
-                dt.format("%-d %b %Y").to_string()
+                rivet_i18n::fmt::date(&dt)
             }
         }
         None => "—".into(),
