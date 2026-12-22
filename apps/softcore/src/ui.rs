@@ -80,6 +80,81 @@ impl Look {
     }
 }
 
+/// The colors Softcore's panels and title bars are painted in, faded from the old ones while
+/// the look changes.
+#[derive(Default)]
+struct Dress {
+    /// The look's own colors, as the theme last set them.
+    target: Option<egui::Visuals>,
+    /// The colors set part of the way there, last frame.
+    mixed: Option<egui::Visuals>,
+    /// The colors being faded from.
+    from: Option<egui::Visuals>,
+}
+
+impl Dress {
+    /// The colors last painted with.
+    fn drawn(&self) -> Option<egui::Visuals> {
+        self.mixed.clone().or_else(|| self.target.clone())
+    }
+
+    /// The look for a frame: the theme, then `t` of the way to it from the old colors.
+    fn frame(&mut self, live: &mut LiveLook, ctx: &egui::Context, ch: &Choice, t: Option<f64>) {
+        live.frame(ctx, ch, false);
+        let now = ctx.global_style().visuals.clone();
+        // The theme sets its colors again only when they change: what is there is either the
+        // part-way colors from last frame, or the theme's own.
+        if self.mixed.as_ref() != Some(&now) {
+            self.target = Some(now);
+        }
+        let Some(target) = self.target.clone() else { return };
+        match (self.from.as_ref(), t) {
+            (Some(from), Some(t)) => {
+                let v = mix_visuals(from, &target, t as f32);
+                ctx.set_visuals(v.clone());
+                self.mixed = Some(v);
+            }
+            _ => {
+                self.from = None;
+                if self.mixed.take().is_some() {
+                    ctx.set_visuals(target);
+                }
+            }
+        }
+    }
+}
+
+/// `t` of the way from one theme's colors to another's. What isn't a color is the new one's.
+fn mix_visuals(a: &egui::Visuals, b: &egui::Visuals, t: f32) -> egui::Visuals {
+    let c = |x: Color32, y: Color32| x.lerp_to_gamma(y, t);
+    let s = |x: egui::Stroke, y: egui::Stroke| egui::Stroke { color: c(x.color, y.color), ..y };
+    let o = |x: Option<Color32>, y: Option<Color32>| match (x, y) {
+        (Some(x), Some(y)) => Some(c(x, y)),
+        _ => y,
+    };
+    let w = |x: &egui::style::WidgetVisuals, y: &egui::style::WidgetVisuals| egui::style::WidgetVisuals { bg_fill: c(x.bg_fill, y.bg_fill), weak_bg_fill: c(x.weak_bg_fill, y.weak_bg_fill), bg_stroke: s(x.bg_stroke, y.bg_stroke), fg_stroke: s(x.fg_stroke, y.fg_stroke), ..*y };
+    let mut v = b.clone();
+    v.override_text_color = o(a.override_text_color, b.override_text_color);
+    v.weak_text_color = o(a.weak_text_color, b.weak_text_color);
+    v.text_edit_bg_color = o(a.text_edit_bg_color, b.text_edit_bg_color);
+    let (aw, bw) = (&a.widgets, &b.widgets);
+    v.widgets = egui::style::Widgets { noninteractive: w(&aw.noninteractive, &bw.noninteractive), inactive: w(&aw.inactive, &bw.inactive), hovered: w(&aw.hovered, &bw.hovered), active: w(&aw.active, &bw.active), open: w(&aw.open, &bw.open) };
+    v.selection.bg_fill = c(a.selection.bg_fill, b.selection.bg_fill);
+    v.selection.stroke = s(a.selection.stroke, b.selection.stroke);
+    v.hyperlink_color = c(a.hyperlink_color, b.hyperlink_color);
+    v.faint_bg_color = c(a.faint_bg_color, b.faint_bg_color);
+    v.extreme_bg_color = c(a.extreme_bg_color, b.extreme_bg_color);
+    v.code_bg_color = c(a.code_bg_color, b.code_bg_color);
+    v.warn_fg_color = c(a.warn_fg_color, b.warn_fg_color);
+    v.error_fg_color = c(a.error_fg_color, b.error_fg_color);
+    v.window_fill = c(a.window_fill, b.window_fill);
+    v.window_stroke = s(a.window_stroke, b.window_stroke);
+    v.window_shadow.color = c(a.window_shadow.color, b.window_shadow.color);
+    v.popup_shadow.color = c(a.popup_shadow.color, b.popup_shadow.color);
+    v.panel_fill = c(a.panel_fill, b.panel_fill);
+    v
+}
+
 pub struct Ui {
     ctx: egui::Context,
     tex: soft::Textures,
@@ -88,10 +163,13 @@ pub struct Ui {
     buffer: Option<(MemoryRenderBuffer, (i32, i32))>,
     dirty: bool,
     look: Option<Look>,
-    /// The colors last drawn with, and the ones being faded from to the new look, with how far
-    /// along that is (0 to 1).
+    /// The colors last drawn with, and the ones being faded from to the new look.
     drawn: Option<Look>,
-    fade: Option<(Look, f64)>,
+    fade_look: Option<Look>,
+    /// The panels' and title bars' colors, fading the same way.
+    dress: Dress,
+    /// How far the fade to the new colors is (0 to 1), while there is one.
+    fade: Option<f64>,
     /// Whether the desktop asked for dark when last looked.
     dark: bool,
     /// The desktop's style (Modern or Retro) when last looked, and how strong its Retro is.
@@ -100,11 +178,11 @@ pub struct Ui {
     /// Glass's adjustments when the desktop's style is Glass.
     pub glass: Option<rivet_look::glass::Glass>,
     /// The list of a chord's next keys, as last painted.
-    chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32))>,
+    chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32), u64)>,
     /// The note shown while a screenshot is chosen, as last painted.
-    shot: Option<(crate::shot::View, MemoryRenderBuffer, (i32, i32))>,
+    shot: Option<(crate::shot::View, MemoryRenderBuffer, (i32, i32), u64)>,
     /// The window switcher, as last painted, and the generation it was painted for.
-    switcher: Option<(u64, MemoryRenderBuffer, (i32, i32))>,
+    switcher: Option<(u64, MemoryRenderBuffer, (i32, i32), u64)>,
     /// Counts the times the look changed: a title bar painted in an older one is painted again.
     pub look_count: u64,
 }
@@ -126,7 +204,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -188,17 +266,26 @@ impl Ui {
 
     /// The colors are about to change: fade over from the ones drawn now, or else change at once.
     fn fade_from(&mut self, fade: bool) {
-        self.fade = self.drawn.filter(|_| fade).map(|l| (l, 0.0));
+        (self.fade_look, self.dress.from) = if fade { (self.drawn, self.dress.drawn()) } else { (None, None) };
+        self.fade = (self.fade_look.is_some() || self.dress.from.is_some()).then_some(0.0);
     }
 
-    /// Move the fade from the old colors on by `dt` seconds; true while there was one.
+    /// Move the fade from the old colors on by `dt` seconds; true while there was one. Every
+    /// panel and title bar is painted again in the colors of the moment.
     pub fn fade_on(&mut self, dt: f64) -> bool {
-        let Some((_, t)) = &mut self.fade else { return false };
+        let Some(t) = &mut self.fade else { return false };
         *t += dt / FADE;
         if *t >= 1.0 {
             self.fade = None;
         }
+        self.look_count += 1;
+        self.dirty = true;
         true
+    }
+
+    /// How far along the fade is, eased: quick at first, gentle at the end.
+    fn fade_at(&self) -> Option<f64> {
+        self.fade.map(|t| 1.0 - (1.0 - t.min(1.0)).powi(2))
     }
 
     /// Whether the desktop asked for dark when last looked.
@@ -218,9 +305,9 @@ impl Ui {
     /// for the rest, unless the settings name colours of their own.
     pub fn look(&mut self, c: &Config) -> Look {
         let to = self.target_look(c);
-        let look = match self.fade {
-            Some((from, t)) => from.towards(&to, 1.0 - (1.0 - t).powi(2)),
-            None => to,
+        let look = match (self.fade_look, self.fade_at()) {
+            (Some(from), Some(t)) => from.towards(&to, t),
+            _ => to,
         };
         self.drawn = Some(look);
         look
@@ -232,11 +319,14 @@ impl Ui {
         }
         let ch = choice(c);
         let ctx = self.ctx.clone();
-        let live = &mut self.live;
-        let mut out = ctx.run_ui(Self::raw((16, 16)), |ui| live.frame(ui.ctx(), &ch, false));
+        let t = self.fade_at();
+        let (live, dress) = (&mut self.live, &mut self.dress);
+        dress.frame(live, &ctx, &ch, t);
+        let mut out = ctx.run_ui(Self::raw((16, 16)), |_| {});
         self.tex.update(&out.textures_delta);
         out.textures_delta.clear();
-        let v = ctx.global_style().visuals.clone();
+        // The new look's own colors, not the part-way ones a fade has set.
+        let v = self.dress.target.clone().unwrap_or_else(|| ctx.global_style().visuals.clone());
         let accent = self.live.accent(&ch);
         // Retro's ink as the Retro apps have it: their outline (the text color made stronger in
         // the palette's hue), over a hard shadow with a little of the accent in it.
@@ -281,15 +371,16 @@ impl Ui {
     /// The list of what can follow a chord's keys, painted again only when it changed.
     pub fn chord_buffer(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), view: &crate::chord::View) -> (MemoryRenderBuffer, (i32, i32)) {
         let size = chord_size(screen, view);
-        if let Some((v, b, s)) = &self.chord
+        if let Some((v, b, s, n)) = &self.chord
             && v == view
             && *s == size
+            && *n == self.look_count
         {
             return (b.clone(), *s);
         }
         let pixels = self.paint_with(c, size, |ui| chord(ui, view, mod_is_alt));
         let buffer = MemoryRenderBuffer::from_slice(&pixels, Fourcc::Abgr8888, size, 1, Transform::Normal, None);
-        self.chord = Some((view.clone(), buffer.clone(), size));
+        self.chord = Some((view.clone(), buffer.clone(), size, self.look_count));
         (buffer, size)
     }
 
@@ -297,15 +388,16 @@ impl Ui {
     /// foot of the screen.
     pub fn shot_buffer(&mut self, c: &Config, screen: (i32, i32), view: &crate::shot::View) -> (MemoryRenderBuffer, (i32, i32)) {
         let size = shot_size(screen, view);
-        if let Some((v, b, s)) = &self.shot
+        if let Some((v, b, s, n)) = &self.shot
             && v == view
             && *s == size
+            && *n == self.look_count
         {
             return (b.clone(), *s);
         }
         let pixels = self.paint_with(c, size, |ui| shot(ui, view));
         let buffer = MemoryRenderBuffer::from_slice(&pixels, Fourcc::Abgr8888, size, 1, Transform::Normal, None);
-        self.shot = Some((view.clone(), buffer.clone(), size));
+        self.shot = Some((view.clone(), buffer.clone(), size, self.look_count));
         (buffer, size)
     }
 
@@ -315,12 +407,12 @@ impl Ui {
 
     /// The note shown while a screenshot is chosen: its size, once it has been painted.
     pub fn shot_size(&self) -> Option<(i32, i32)> {
-        self.shot.as_ref().map(|(_, _, s)| *s)
+        self.shot.as_ref().map(|(_, _, s, _)| *s)
     }
 
     /// The window switcher's size, once it has been painted.
     pub fn switcher_size(&self) -> Option<(i32, i32)> {
-        self.switcher.as_ref().map(|(_, _, s)| *s)
+        self.switcher.as_ref().map(|(_, _, s, _)| *s)
     }
 
     /// The window switcher as a picture, painted again only when what it shows changed.
@@ -331,15 +423,16 @@ impl Ui {
         let rows = (n + cols - 1) / cols;
         // Heading, the cards, and the line that says to release the key. Too short and that line is cut off.
         let size = ((48 + cols * 228).min(screen.0 - 16).max(200), (148 + rows * 188).min(screen.1 - 16).max(140));
-        if let Some((g, b, s)) = &self.switcher
+        if let Some((g, b, s, n)) = &self.switcher
             && *g == sw.stamp
             && *s == size
+            && *n == self.look_count
         {
             return Some((b.clone(), *s));
         }
         let pixels = self.paint_with(c, size, |ui| switcher_panel(ui, sw));
         let buffer = MemoryRenderBuffer::from_slice(&pixels, Fourcc::Abgr8888, size, 1, Transform::Normal, None);
-        self.switcher = Some((sw.stamp, buffer.clone(), size));
+        self.switcher = Some((sw.stamp, buffer.clone(), size, self.look_count));
         Some((buffer, size))
     }
 
@@ -392,14 +485,16 @@ impl Ui {
     pub fn title_buffer(&mut self, c: &Config, view: &crate::titlebar::View) -> MemoryRenderBuffer {
         let ch = choice(c);
         let ctx = self.ctx.clone();
-        let live = &mut self.live;
+        let t = self.fade_at();
+        let (live, dress) = (&mut self.live, &mut self.dress);
         let s = view.scale.max(1);
         let mut raw = Self::raw(view.size);
         if let Some(v) = raw.viewports.get_mut(&ViewportId::ROOT) {
             v.native_pixels_per_point = Some(s as f32);
         }
+        // Before the pass: a style set during one shows only in the next.
+        dress.frame(live, &ctx, &ch, t);
         let mut out = ctx.run_ui(raw, |ui| {
-            live.frame(ui.ctx(), &ch, false);
             title_bar(ui, c, view);
         });
         self.tex.update(&out.textures_delta);
@@ -415,10 +510,13 @@ impl Ui {
     fn paint_with(&mut self, c: &Config, size: (i32, i32), body: impl FnOnce(&mut egui::Ui)) -> Vec<u8> {
         let ch = choice(c);
         let ctx = self.ctx.clone();
-        let live = &mut self.live;
+        let t = self.fade_at();
+        let (live, dress) = (&mut self.live, &mut self.dress);
         let mut body = Some(body);
+        // Before the pass: a style set during one shows only in the next, which left a panel
+        // painted once in the colors before a change.
+        dress.frame(live, &ctx, &ch, t);
         let mut out = ctx.run_ui(Self::raw(size), |ui| {
-            live.frame(ui.ctx(), &ch, false);
             let v = ui.visuals().clone();
             // The outline takes a little of the accent, so the panel reads as the desktop's own.
             // Under Glass, the glass of the desktop's own surfaces, with Glass's edge and lit along its top.
@@ -893,4 +991,28 @@ fn share(ui: &mut egui::Ui, p: &mut crate::picker::Picker) {
         key_cap(ui, "Esc");
         ui.label("Cancel");
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_fade_from_one_theme_to_the_other() {
+        let (dark, light) = (egui::Visuals::dark(), egui::Visuals::light());
+        assert_eq!(mix_visuals(&dark, &light, 1.0), light);
+        let start = mix_visuals(&dark, &light, 0.0);
+        assert_eq!((start.window_fill, start.widgets.inactive.bg_fill, start.selection.bg_fill), (dark.window_fill, dark.widgets.inactive.bg_fill, dark.selection.bg_fill));
+        let half = mix_visuals(&dark, &light, 0.5);
+        assert!(half.window_fill.r() > dark.window_fill.r() && half.window_fill.r() < light.window_fill.r());
+    }
+
+    #[test]
+    fn border_colors_fade_and_the_radius_does_not() {
+        let a = Look { active: [0, 0, 0], inactive: [0, 0, 0], background: [0, 0, 0], radius: 4, ink: None };
+        let b = Look { active: [200, 100, 0], inactive: [10, 10, 10], background: [255, 255, 255], radius: 12, ink: None };
+        let m = a.towards(&b, 0.5);
+        assert_eq!((m.active, m.radius), ([100, 50, 0], 12));
+        assert_eq!(a.towards(&b, 1.0), b);
+    }
 }
