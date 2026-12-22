@@ -445,10 +445,13 @@ props-summary-folder = { $count ->
    *[other] { $kind } · { $count } items · { $size }
 }
 props-summary-file = { $kind } · { $size }
-# The two tabs at the top.
+# The two tabs at the top of Properties. Basic holds the name, kind, size, place and dates;
+# Permissions who may read and change it. Use a different word from props-general, a card on the
+# Basic tab.
 props-basic = Basic
 props-permissions = Permissions
 # Card titles and row labels. The rows are narrow labels beside values.
+# The card on the Basic tab with the name, kind and size, and the same in Peek. Use a different word from props-basic.
 props-general = General
 props-type = Type
 props-contents-label = Contents
@@ -1033,6 +1036,7 @@ filter-type-other = Other
 # When a file was last changed, in a drop-down list.
 filter-date-any = Any time
 filter-date-today = Today
+# The last 7 days, up to now (not the calendar week). Month and year are the last 31 and 366 days.
 filter-date-week = Past week
 filter-date-month = Past month
 filter-date-year = Past year
@@ -1425,6 +1429,7 @@ key-open = Open
 key-complete-the-suggested-folder = Complete the suggested folder
 key-search-subfolders-too-from-the-search-box = Search subfolders too, from the search box
 key-go-to-a-tab = Go to a tab
+# The panel is the desktop's top bar (Rivet Shell's App Menu shows the app's menus there).
 key-open-the-menus-on-the-panel = Open the menus on the panel
 key-move-down-up = Move down / up
 # Vim keys: h and l move left and right; in the list they go to the parent folder and open.

@@ -71,7 +71,7 @@ error-disk-filled = the disk filled up while downloading, so nothing was install
 error-download-missing = the download is missing from the release, so nothing was installed
 # $code is an HTTP status code, like 403.
 error-server-refused = the server refused the download ({ $code }), so nothing was installed
-error-bad-checksum-file = the checksum published with it isn't one, so nothing was installed
+error-bad-checksum-file = the checksum published with it isn't valid, so nothing was installed
 error-run-sha256sum = couldn't run sha256sum: { $error }
 error-checksum-mismatch = the download doesn't match its checksum, so nothing was installed. It may have been damaged on the way: try again
 error-install = couldn't install it: { $error }

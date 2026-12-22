@@ -376,7 +376,7 @@ props-summary-folder = { $count ->
    *[other] { $kind } · { $count } Elemente · { $size }
 }
 props-summary-file = { $kind } · { $size }
-props-basic = Allgemein
+props-basic = Übersicht
 props-permissions = Berechtigungen
 props-general = Allgemein
 props-type = Typ

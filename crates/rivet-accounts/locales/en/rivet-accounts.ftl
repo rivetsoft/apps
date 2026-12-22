@@ -78,9 +78,10 @@ remove-title = Remove { $user }?
 # The question's body when no app uses the account. $provider is where the account is (Google, iCloud…).
 remove-unused = No app uses it yet. Nothing changes at { $provider }.
 # The question's body. $apps are the apps using the account ("Mail and Calendar", from apps-list),
-# $count how many there are (English has one form; a language whose verb follows the number
-# can select on it), $provider where the account is (Google, iCloud…).
+# $count how many there are, which picks the branch, $provider where the account is (Google,
+# iCloud…).
 remove-used = { $count ->
+    [one] { $apps } stops using it and removes what it keeps of it on this computer.
    *[other] { $apps } stop using it and remove what they keep of it on this computer.
 } Nothing changes at { $provider }.
 # The question's button that removes the account.
@@ -135,6 +136,8 @@ hint-app-password = Use an app password from { $provider }, not your usual one.
 # A link to the provider's page where app passwords are made.
 link-make-app-password = Make an App Password
 # The hint for Quick Sign-In with Google: Rivet's Google app is unverified, so Google warns first.
+# "Rivet's own Google app" names the option; after the colon come its two limits. A full sentence
+# is fine if your language needs one.
 hint-quick-google = Rivet's own Google app: limited to 100 people, and Google shows a warning first.
 hint-quick-microsoft = Your browser opens to sign in with Microsoft.
 # A field's label: the OAuth client ID of the person's own app.

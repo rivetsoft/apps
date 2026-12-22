@@ -188,7 +188,8 @@ pair-again-hint = For a code, open { $server } on a device paired with it, then 
 button-pair-device = Pair a Device…
 # The button while the server makes the code.
 button-making-code = Making a Code…
-# A label before two buttons, Phone and Computer: "Pair a [Phone] [Computer]".
+# Read together with the buttons after it: "Pair a [Phone] [Computer]". If your language can't
+# split it, translate as "Pair:".
 pair-kind = Pair a
 kind-phone = Phone
 kind-computer = Computer
