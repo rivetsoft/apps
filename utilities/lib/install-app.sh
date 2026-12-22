@@ -48,7 +48,8 @@ if [ -d ./lib ] && [ "$SRC" = "./$BIN_NAME" ]; then
             exit 1
         fi
     done
-elif [ "$BIN_NAME" = rivet-reader ] && [ -f utilities/lib/pdfium.sh ]; then
+elif [ "$BIN_NAME" = rivet-reader ] && [ "$(uname -s)" = Linux ] && [ -f utilities/lib/pdfium.sh ]; then
+    # Only Linux builds are pinned; elsewhere Reader loads the system's (FreeBSD: pkg install pdfium).
     sh utilities/lib/pdfium.sh "$DEST/../lib/rivet-reader"
 fi
 # Plugins that come with the program (Rivet Shell). The person's own plugins live in
