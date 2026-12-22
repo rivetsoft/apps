@@ -849,10 +849,10 @@ peek-play = Play
 peek-play-muted = Play (muted)
 # For screen readers: the video's seek bar.
 peek-position = Position
-# Dates in Peek. $time is the time of day, such as 2:05 PM.
+# Dates in Peek. $time is the time of day, such as 2:05 PM or 14:05, as the time locale says.
 peek-today = Today, { $time }
 peek-yesterday = Yesterday, { $time }
-# An older date: "Wed Nov 12, 2026, 11:45 PM". $weekday is a short day name; $date a date such as "Nov 12, 2026".
+# An older date: "Wed Nov 12, 2026, 11:45 PM" (or "Wed 12 Nov 2026, 23:45" outside the US). $weekday is a short day name; $date a date such as "Nov 12, 2026".
 peek-date-time = { $weekday } { $date }, { $time }
 # Several items selected.
 peek-many-title = { $count ->

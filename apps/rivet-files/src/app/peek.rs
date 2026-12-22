@@ -104,7 +104,7 @@ impl PeekState {
     }
 }
 
-/// "Today, 2:32 PM", "Yesterday, 9:10 AM" or "Wed Nov 12, 2026, 11:45 PM".
+/// "Today, 2:32 PM", "Yesterday, 9:10 AM" or "Wed Nov 12, 2026, 11:45 PM" (24 hours and day first outside the US).
 fn fmt_full(t: Option<SystemTime>) -> String {
     let Some(t) = t else { return "—".into() };
     let dt: chrono::DateTime<chrono::Local> = t.into();
