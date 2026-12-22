@@ -341,7 +341,7 @@ fn follow(name: &str, told: Arc<Told>, part: fn(&Told) -> &Part, poke: Sender<bo
                     // It ends with the shell, even a shell that was killed.
                     unsafe {
                         c.pre_exec(|| {
-                            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                            crate::guard::end_with_parent();
                             Ok(())
                         });
                     }
