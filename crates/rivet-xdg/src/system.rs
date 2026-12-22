@@ -86,6 +86,17 @@ pub fn cpu_model() -> Option<String> {
     imp::cpu_model().map(|m| m.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|m| !m.is_empty())
 }
 
+/// A process's current folder.
+pub fn folder(pid: u32) -> Option<PathBuf> {
+    imp::folder(pid)
+}
+
+/// The process group in front on a process's terminal (the shell's own, or the program it
+/// started), when it has a terminal.
+pub fn front_group(pid: u32) -> Option<u32> {
+    imp::front_group(pid)
+}
+
 /// Whether a process with this short name is running.
 pub fn running(name: &str) -> bool {
     processes().iter().any(|p| p.name == name)
@@ -144,6 +155,16 @@ mod imp {
         let ppid = after.split_whitespace().nth(1)?.parse().ok()?;
         let name = read(&format!("/proc/{pid}/comm")).map(|n| n.trim_end().to_string()).unwrap_or_default();
         Some(Process { pid, ppid, name, exe: None })
+    }
+
+    pub fn folder(pid: u32) -> Option<std::path::PathBuf> {
+        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+    }
+
+    pub fn front_group(pid: u32) -> Option<u32> {
+        let stat = read(&format!("/proc/{pid}/stat"))?;
+        let tpgid: i32 = stat.get(stat.rfind(')')? + 2..)?.split_whitespace().nth(5)?.parse().ok()?;
+        (tpgid > 0).then_some(tpgid as u32)
     }
 
     pub fn processes() -> Vec<Process> {
@@ -279,6 +300,26 @@ mod imp {
     pub fn processes() -> Vec<Process> {
         kinfo(libc::KERN_PROC_PROC, 0).iter().map(from).collect()
     }
+
+    pub fn folder(pid: u32) -> Option<std::path::PathBuf> {
+        use std::os::unix::ffi::OsStrExt;
+        let mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_CWD, pid as libc::c_int];
+        // SAFETY: kinfo_file is plain data; the kernel fills it.
+        let mut f: libc::kinfo_file = unsafe { std::mem::zeroed() };
+        let mut len = std::mem::size_of::<libc::kinfo_file>();
+        // SAFETY: f holds len bytes.
+        if unsafe { libc::sysctl(mib.as_ptr(), 4, (&mut f as *mut libc::kinfo_file).cast(), &mut len, std::ptr::null(), 0) } != 0 {
+            return None;
+        }
+        // SAFETY: kf_path is NUL-terminated within its array.
+        let path = unsafe { CStr::from_ptr(f.kf_path.as_ptr()) };
+        (!path.is_empty()).then(|| std::ffi::OsStr::from_bytes(path.to_bytes()).into())
+    }
+
+    pub fn front_group(pid: u32) -> Option<u32> {
+        let k = *kinfo(libc::KERN_PROC_PID, pid as libc::c_int).first()?;
+        (k.ki_tpgid > 0).then_some(k.ki_tpgid as u32)
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
@@ -308,6 +349,14 @@ mod imp {
     pub fn processes() -> Vec<Process> {
         Vec::new()
     }
+
+    pub fn folder(_pid: u32) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    pub fn front_group(_pid: u32) -> Option<u32> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -334,6 +383,7 @@ mod tests {
             assert!(me.exe.is_some_and(|e| e.is_file()));
             assert!(processes().iter().any(|p| p.pid == std::process::id()));
             assert!(cpu_model().is_some() && host_name().is_some() && kernel_release().is_some());
+            assert_eq!(folder(std::process::id()), std::env::current_dir().ok());
         }
     }
 

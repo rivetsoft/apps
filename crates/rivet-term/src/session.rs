@@ -448,13 +448,12 @@ impl Session {
         (0..grid.screen_lines()).map(|l| (0..grid.columns()).map(|c| grid[alacritty_terminal::index::Line(l as i32)][alacritty_terminal::index::Column(c)].c).collect::<String>().trim_end().to_string()).collect()
     }
 
-    /// The program's current folder (Linux: from /proc). None when the program isn't on this
-    /// machine.
+    /// The program's current folder. None when the program isn't on this machine.
     pub fn cwd(&self) -> Option<PathBuf> {
         if self.pid == 0 {
             return None;
         }
-        std::fs::read_link(format!("/proc/{}/cwd", self.pid)).ok()
+        rivet_xdg::system::folder(self.pid)
     }
 
     /// Whether a program other than the shell is running in front (worth asking before closing).
@@ -462,10 +461,7 @@ impl Session {
         if self.exited || self.pid == 0 {
             return false;
         }
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", self.pid)) else { return false };
-        let Some(close) = stat.rfind(')') else { return false };
-        let tpgid: i32 = stat[close + 2..].split_whitespace().nth(5).and_then(|v| v.parse().ok()).unwrap_or(-1);
-        tpgid > 0 && tpgid as u32 != self.pid
+        rivet_xdg::system::front_group(self.pid).is_some_and(|g| g != self.pid)
     }
 
     /// The name of what's running in front (the shell, or the program it started).
@@ -473,13 +469,8 @@ impl Session {
         if self.pid == 0 {
             return None;
         }
-        // The terminal's foreground process group, read from the shell's stat line.
-        let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.pid)).ok()?;
-        let rest = &stat[stat.rfind(')')? + 2..];
-        let tpgid: i32 = rest.split_whitespace().nth(5)?.parse().ok()?;
-        let pid = if tpgid > 0 { tpgid as u32 } else { self.pid };
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-        Some(comm.trim().to_string())
+        let pid = rivet_xdg::system::front_group(self.pid).unwrap_or(self.pid);
+        Some(rivet_xdg::system::process(pid)?.name)
     }
 }
 
