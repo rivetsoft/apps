@@ -6,10 +6,13 @@ use std::sync::OnceLock;
 /// falls back to. [crate::catalog!] embeds one file for each.
 pub const LANGS: [&str; 5] = ["en", "es", "de", "fr", "pt-BR"];
 
-/// The language this process shows, one of [LANGS], picked once from the environment.
+/// The language this process shows, one of [LANGS], picked once from the environment. English
+/// until the app registers its catalog ([crate::register], first thing in main): an app not
+/// converted yet stays all English rather than showing the shared crates' words translated
+/// around its own.
 pub fn lang() -> &'static str {
     static LANG: OnceLock<&'static str> = OnceLock::new();
-    LANG.get_or_init(|| pick(&wanted(&|k| std::env::var(k).ok())))
+    LANG.get_or_init(|| if crate::registered() { pick(&wanted(&|k| std::env::var(k).ok())) } else { "en" })
 }
 
 /// The languages the person asked for, most wanted first: \`LANGUAGE\`'s list (GNU's, which wins
