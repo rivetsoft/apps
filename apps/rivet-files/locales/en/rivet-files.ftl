@@ -315,3 +315,328 @@ place-downloads = Downloads
 # Only in the Flatpak: the computer's own /usr, /etc and the rest.
 place-host-files = Host system files
 place-host-files-tip = The computer's own system folders, not the Flatpak's copies
+
+## Buttons used in several windows.
+
+button-create = Create
+button-rename = Rename
+button-open = Open
+button-remove = Remove
+button-delete-permanently = Delete Permanently
+button-move-to-trash = Move to Trash
+
+## The Compress window: makes an archive (zip, tar…) of the selected items.
+
+compress-title = Compress
+# $count is how many items; $name is the item's name when there is one.
+compress-what = { $count ->
+    [one] Make an archive of “{ $name }”
+   *[other] Make an archive of { $count } items
+}
+compress-name = Archive name
+compress-format = Format
+# Under an archive format whose program is missing.
+compress-not-installed = Not installed on this system
+
+## Rename and New Folder / New Document windows.
+
+rename-title = Rename
+new-folder-title = New Folder
+new-document-title = New Document
+# Under the title. $folder is the name of the folder the new item goes in.
+new-in-folder = in “{ $folder }”
+# Placeholder in the name field.
+new-folder-hint = Folder name
+new-file-hint = File name
+new-problem-slash = Names can't contain “/”.
+# For the names "." and "..".
+new-problem-dots = That name is taken by the system.
+new-problem-exists = “{ $name }” already exists here.
+# Names starting with a dot are hidden files on Linux.
+new-hidden-note = Starts with a dot, so it will be hidden.
+error-invalid-name-title = Invalid name
+error-name-slash = Names cannot contain “/”.
+error-name-empty-or-slash = Names cannot be empty or contain “/”.
+error-name-used-title = Name already used
+error-name-used-folder = “{ $name }” already exists in this folder.
+error-rename-title = Couldn’t rename
+error-could-not-rename-title = Could not rename
+# $error is the system's error, in English.
+error-rename = It wasn’t renamed to “{ $name }”: { $error }.
+error-create-title = Couldn’t create
+error-create = “{ $name }” wasn’t made: { $error }.
+error-permissions-title = Could not change permissions
+error-file-picker-title = Could not change the file picker
+# rivet-files is the command's name; keep it as is.
+error-command-title = Couldn't create the rivet-files command
+
+## Confirmations.
+
+empty-trash-title = Empty the Trash?
+# $count is how many items are in the Trash.
+empty-trash-line = { $count ->
+    [one] { $count } item is deleted for good. This can’t be undone.
+   *[other] { $count } items are deleted for good. This can’t be undone.
+}
+# Closing the window while files are still being copied or moved.
+close-title = Stop and Close?
+close-yes = Stop and Close
+close-no = Keep Going
+# $action is what's running, from the op-* messages ("Copying").
+close-line = { $action } isn’t finished, and closing stops it partway.
+bookmark-rename-title = Rename Bookmark
+# Placeholder in the bookmark's name field.
+bookmark-rename-hint = Name
+
+## The Delete window.
+
+# The title. $count is how many items; $name is the item's name when there is one.
+delete-title = { $count ->
+    [one] Delete “{ $name }”?
+   *[other] Delete { $count } items?
+}
+# Under the title: what's being deleted and its size. $kind is "folders", "files" or "both"; $folders and $files are counts; $size is from delete-size-at-least or a plain size.
+delete-summary = { $kind ->
+    [folders] { $folders ->
+        [one] { $folders } folder
+       *[other] { $folders } folders
+    }
+    [files] { $files ->
+        [one] { $files } file
+       *[other] { $files } files
+    }
+   *[both] { $folders ->
+        [one] { $folders } folder
+       *[other] { $folders } folders
+    }, { $files ->
+        [one] { $files } file
+       *[other] { $files } files
+    }
+} · { $size }
+# A size still being counted when the window opened.
+delete-size-at-least = at least { $size }
+# Under the list of the first few items. $count is how many more there are.
+delete-more = …and { $count } more
+delete-trash-line = Move to Trash keeps them recoverable. Deleting permanently can’t be undone.
+delete-permanent-line = These will be deleted permanently. This can’t be undone.
+
+## The Open With window.
+
+# $count is how many files; $name is the file's name when there is one.
+open-with-title = { $count ->
+    [one] Open “{ $name }”
+   *[other] Open { $count } files
+}
+open-with-search = Search applications
+open-with-none = No matching applications
+# A small heading over the apps that open this file type.
+open-with-recommended = Recommended
+open-with-other = Other applications
+# A tag beside the app that opens this file type now.
+open-with-default = Default
+open-with-remember = Always use for this file type
+# A link under the list.
+open-with-show-recommended = Show recommended only
+open-with-show-all = Show all applications
+# $app is an app's name; $kind is the file type's description, such as "PNG image".
+flash-default-app = { $app } is now the default for { $kind }
+
+## The Properties window.
+
+props-title = Properties
+# Under the name of a folder: its type, how many items, and their size. $kind is the type's description.
+props-summary-folder = { $count ->
+    [one] { $kind } · { $count } item · { $size }
+   *[other] { $kind } · { $count } items · { $size }
+}
+props-summary-file = { $kind } · { $size }
+# The two tabs at the top.
+props-basic = Basic
+props-permissions = Permissions
+# Card titles and row labels. The rows are narrow labels beside values.
+props-general = General
+props-type = Type
+props-contents-label = Contents
+props-contents = { $count ->
+    [one] { $count } item, { $size }
+   *[other] { $count } items, { $size }
+}
+# While still counting a large folder: there may be more.
+props-contents-more = { $count ->
+    [one] { $count } item, { $size } or more
+   *[other] { $count } items, { $size } or more
+}
+props-counting = Counting…
+props-size = Size
+# The exact size, in a tooltip.
+props-bytes = { $count ->
+    [one] { $count } byte
+   *[other] { $count } bytes
+}
+# For a link: the file it points to.
+props-link-to = Link to
+props-location = Location
+props-dates = Dates
+props-modified = Modified
+props-created = Created
+props-last-opened = Last opened
+props-ownership = Ownership
+props-owner = Owner
+props-group = Group
+props-others = Others
+props-access = Access
+# Column headers over check boxes; keep them short.
+props-read = Read
+props-write = Write
+# For a folder: permission to go into it.
+props-open = Open
+# For a file: permission to run it as a program.
+props-run = Run
+
+## Preferences: Appearance.
+
+prefs-style = Style
+prefs-desktop-colors = Desktop colors
+prefs-follow-desktop-colors = Follow desktop colors
+prefs-no-color-file = No desktop color file found
+# matugen is a program that makes colors from the wallpaper; keep its name.
+prefs-add-matugen = Add Template to matugen
+prefs-add-matugen-tip = Rivet apps then change color with the wallpaper.
+prefs-matugen-failed = Could not update matugen's config: { $error }
+prefs-copy-template = Copy Template
+prefs-copy-template-tip = Copy the matugen template text
+prefs-template-copied = Template copied.
+prefs-colors = Colors
+prefs-light-or-dark = Light or dark
+prefs-follow-system = Follow system
+prefs-light = Light
+prefs-dark = Dark
+prefs-mode = Mode
+prefs-mode-standard = Standard
+# Terminal Mode dresses the window like a program in a terminal.
+prefs-mode-terminal = Terminal
+prefs-nerd-font-hint = Install a Nerd Font, or pick one as the monospace font, for terminal-style icons.
+prefs-accent = Accent
+prefs-icons = Icons
+prefs-icon-theme = Icon theme
+# The system's choice. $name is the name of a theme or font, such as "Adwaita".
+prefs-system-named = System ({ $name })
+# Rivet's own icon set.
+prefs-rivet-icons = Rivet's own
+prefs-rivet-icons-tip = Rivet's icons, in your desktop's colors
+prefs-icon-color = Icon color
+prefs-typography = Typography
+prefs-font = Font
+prefs-mono-font = Monospace font
+prefs-text-size = Text size
+prefs-use-system-size = Use System Size
+prefs-window = Window
+prefs-title-bar = Title bar
+# Title bar drawn by the desktop.
+prefs-title-bar-system = System
+# Title bar drawn by Rivet Files itself.
+prefs-title-bar-app = App
+prefs-toolbar = Toolbar
+prefs-status-bar = Status bar
+prefs-sidebar = Sidebar
+prefs-peek-panel = Peek panel
+prefs-top = Top
+prefs-bottom = Bottom
+prefs-left = Left
+prefs-right = Right
+prefs-off = Off
+
+## Preferences: Views and Behavior.
+
+prefs-folders = Folders
+prefs-default-view = Default view
+prefs-show-hidden = Show hidden files
+prefs-folders-first = Sort folders before files
+prefs-show-thumbnails = Show picture thumbnails
+prefs-sidebar-icons = Sidebar icons
+prefs-small = Small
+prefs-medium = Medium
+prefs-large = Large
+prefs-opening-deleting = Opening and deleting
+prefs-single-click = Single click to open items
+prefs-confirm-trash = Ask before moving files to the Trash
+prefs-keyboard-card = Keyboard
+# Keys like the Vim text editor's (j, k, h, l to move).
+prefs-vim-keys = Vim keys
+prefs-show-keys = Show the Keys
+prefs-menu-bar = Menu bar
+prefs-show-menu-bar = Show the menu bar
+
+## Preferences: Modules, extra tools that can be turned on or off.
+
+module-bulk-rename = Bulk Rename
+module-bulk-rename-about = Rename many items at once. Press F2 with several selected.
+module-media = Convert & Resize
+module-media-about = Convert pictures, videos and audio, and resize pictures. Uses ffmpeg.
+module-media-missing = Needs ffmpeg, which isn't installed. Add it from your distribution's packages.
+# Custom Actions are commands the person adds to the right-click menu, each in a file of its own.
+module-actions = Custom Actions
+module-actions-about = Your own commands in the right-click menu. Each one is its own file.
+# $count is how many custom actions there are.
+module-actions-count = { $count ->
+    [one] { $count } action: your own commands in the right-click menu.
+   *[other] { $count } actions: your own commands in the right-click menu.
+}
+module-actions-folder = Open Actions Folder
+module-actions-example = Add an Example
+# "Make Executable" is the example action's name.
+module-actions-example-tip = A small action to copy and change: Make Executable
+
+## Preferences: System. Each row is a narrow name, a status and buttons.
+
+system-desktop = Desktop
+system-launcher = App launcher
+system-added = Added
+system-not-added = Not added
+system-launcher-removed = Removed from the app launcher.
+system-update = Update
+system-update-tip = Point the launcher at this copy of Rivet
+system-launcher-updated = Launcher entry updated.
+system-add = Add
+system-launcher-added = Rivet is now in your app launcher.
+system-default-manager = Default file manager
+system-another-app = Another app
+# $name is the other app's name.
+system-another-app-named = Another app ({ $name })
+system-make-default = Make Default
+system-default-done = Rivet is now your default file manager.
+# The rivet-files command for the terminal.
+system-terminal-command = Terminal command
+system-this-account = This account
+system-everyone = Everyone
+system-link = Link
+system-linked = Linked
+system-by-package = Installed by a package
+system-other-copy = Points to another copy
+system-not-linked = Not linked
+# $path is where the command was.
+system-unlinked = Removed { $path }
+system-needs-password = Asks for your administrator password
+system-no-password = No password needed
+# The Open and Save windows other apps show.
+system-file-picker = File picker
+system-open-save = Open and Save windows
+system-stop-rivet = Stop Using Rivet
+system-stop-rivet-tip = Puts back the file picker used before
+system-use-rivet = Use Rivet
+system-use-rivet-tip = Other apps open and save files in Rivet Files
+system-crash-reports = Crash reports
+system-crash-saved-here = Saved on this computer
+system-crash-none = None
+system-crash-saved = { $count ->
+    [one] { $count } saved
+   *[other] { $count } saved
+}
+system-show-latest = Show Latest
+system-open-folder = Open Folder
+
+## Preferences: About.
+
+about-line = Organize and open your files.
+# $name is the icon theme's name.
+about-icon-theme = Icon theme in use: { $name }
