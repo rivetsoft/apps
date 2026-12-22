@@ -915,7 +915,7 @@ bulk-format = Format
 bulk-date-of = Datum von
 bulk-start-at = Beginn bei
 bulk-text-between = Text dazwischen
-bulk-number-goes = Nummer kommt
+bulk-number-goes = Nummer setzen
 bulk-remove = Entfernen
 bulk-starting-at = Ab
 bulk-find = Suchen
@@ -1131,7 +1131,7 @@ tool-copy-about = Eine Datei, oder einen Ordner mit allem darin, in einen andere
 tool-trash = In den Papierkorb verschieben
 tool-trash-about = Eine Datei oder einen Ordner in den Papierkorb verschieben, aus dem die Person sie in Rivet Files oder einem anderen Dateimanager wiederherstellen kann.
 tool-open_with = Mit einer App öffnen
-tool-open_with-about = Ohne App: die Apps, die eine Datei öffnen können, die Standard-App zuerst, mit ihren IDs.
+tool-open_with-about = Listet die Apps, die eine Datei öffnen können, die Standard-App zuerst, mit ihren IDs. Mit einer App öffnet es die Datei darin.
 
 ## The command line: rivet-files --help, and messages it prints. Keep option names (--home), the command name and MODE, FOLDER, FILE, SECS, DIR as they are.
 

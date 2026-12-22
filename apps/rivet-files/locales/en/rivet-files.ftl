@@ -1082,7 +1082,8 @@ bulk-format = Format
 bulk-date-of = Date of
 bulk-start-at = Start at
 bulk-text-between = Text between
-bulk-number-goes = Number goes
+# Label before a choice of where the counter goes in each new name: "Before the name" or "After the name".
+bulk-number-goes = Put the number
 bulk-remove = Remove
 bulk-starting-at = Starting at
 bulk-find = Find
@@ -1333,7 +1334,7 @@ tool-copy-about = Copy a file, or a folder with everything in it, into another f
 tool-trash = Move to the trash
 tool-trash-about = Move a file or folder to the trash, where the person can restore it from Rivet Files or another file manager.
 tool-open_with = Open with an app
-tool-open_with-about = Without app: the apps that can open a file, the default one first, with their ids.
+tool-open_with-about = Lists the apps that can open a file, the default one first, with their ids. Given an app, opens the file in it.
 
 ## The command line: rivet-files --help, and messages it prints. Keep option names (--home), the command name and MODE, FOLDER, FILE, SECS, DIR as they are.
 
