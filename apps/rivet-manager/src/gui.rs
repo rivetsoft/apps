@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::Access;
 use rivet_look::icons::{self, IconTheme};
 use rivet_look::keys::Scope;
@@ -78,7 +79,9 @@ pub enum View {
 }
 
 /// The views, in the toolbar's switch and the View menu.
-const VIEWS: [(View, &str); 4] = [(View::Apps, "Apps"), (View::Doctor, "Doctor"), (View::Cloud, "Burrow Bubble"), (View::Settings, "Settings")];
+fn views() -> [(View, &'static str); 4] {
+    [(View::Apps, t!("view-apps")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))]
+}
 
 /// Which apps the Apps view shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -126,7 +129,7 @@ fn card_height(lines: usize) -> f32 {
 /// A version as a card shows it: `0.6.0`, or an edge build by its day, `Dec 17 build`.
 fn day_or_version(v: &releases::Version) -> String {
     match v.edge() {
-        Some((day, _)) => format!("{} build", short_day(&day)),
+        Some((day, _)) => t!("edge-build-day", day = short_day(&day)),
         None => v.to_string(),
     }
 }
@@ -137,11 +140,13 @@ fn short_day(day: &str) -> String {
 }
 
 fn short_day_in(day: &str, now: i64) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let mut parts = day.split('-');
-    match (parts.next().and_then(|y| y.parse::<i64>().ok()), parts.next().and_then(|m| m.parse::<usize>().ok()), parts.next().and_then(|d| d.parse::<u32>().ok())) {
-        (Some(y), Some(m @ 1..=12), Some(d)) if y == now => format!("{} {d}", MONTHS[m - 1]),
-        (Some(y), Some(m @ 1..=12), Some(d)) => format!("{} {d}, {y}", MONTHS[m - 1]),
+    match (parts.next().and_then(|y| y.parse::<i64>().ok()), parts.next().and_then(|m| m.parse::<u32>().ok()), parts.next().and_then(|d| d.parse::<u32>().ok())) {
+        (Some(y), Some(m @ 1..=12), Some(d)) => {
+            let month = t!("month-short", month = m);
+            // The year as written, never with a thousands separator.
+            if y == now { t!("short-day", month = month, day = d) } else { t!("short-day-year", month = month, day = d, year = y.to_string()) }
+        }
         _ => day.to_string(),
     }
 }
@@ -182,7 +187,8 @@ enum SettingsPage {
 impl SettingsPage {
     const ALL: [SettingsPage; 7] = [SettingsPage::Updates, SettingsPage::Appearance, SettingsPage::Apps, SettingsPage::Accounts, SettingsPage::Tools, SettingsPage::Keyboard, SettingsPage::About];
 
-    fn label(self) -> &'static str {
+    /// The page's name in English, as RIVET_MANAGER_SETTINGS names it.
+    fn name(self) -> &'static str {
         match self {
             SettingsPage::Updates => "Updates",
             SettingsPage::Appearance => "Appearance",
@@ -194,15 +200,27 @@ impl SettingsPage {
         }
     }
 
+    fn label(self) -> &'static str {
+        match self {
+            SettingsPage::Updates => t!("page-updates"),
+            SettingsPage::Appearance => t!("page-appearance"),
+            SettingsPage::Apps => t!("page-apps"),
+            SettingsPage::Accounts => t!("page-accounts"),
+            SettingsPage::Tools => t!("page-tools"),
+            SettingsPage::Keyboard => t!("page-keyboard"),
+            SettingsPage::About => t!("page-about"),
+        }
+    }
+
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            SettingsPage::Updates => "Which versions you get, and when Manager looks for them",
-            SettingsPage::Appearance => "How Rivet Manager looks",
-            SettingsPage::Apps => "Where the apps you install are kept",
-            SettingsPage::Accounts => "Accounts every Rivet app can use",
-            SettingsPage::Tools => "What AI assistants can do with the Rivet apps",
-            SettingsPage::Keyboard => "Keys and what they do",
+            SettingsPage::Updates => t!("page-updates-about"),
+            SettingsPage::Appearance => t!("page-appearance-about"),
+            SettingsPage::Apps => t!("page-apps-about"),
+            SettingsPage::Accounts => t!("page-accounts-about"),
+            SettingsPage::Tools => t!("page-tools-about"),
+            SettingsPage::Keyboard => t!("page-keyboard-about"),
             SettingsPage::About => "",
         }
     }
@@ -219,13 +237,13 @@ impl SettingsPage {
         }
     }
 
-    /// The page a name picks, for RIVET_MANAGER_SETTINGS: its label, or apps, or the old
+    /// The page a name picks, for RIVET_MANAGER_SETTINGS: its English name, or apps, or the old
     /// pages' names (style, look); Updates otherwise.
     fn from_name(n: &str) -> SettingsPage {
         match n.to_ascii_lowercase().as_str() {
             "apps" => SettingsPage::Apps,
             "style" | "look" => SettingsPage::Appearance,
-            n => SettingsPage::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default(),
+            n => SettingsPage::ALL.into_iter().find(|p| p.name().eq_ignore_ascii_case(n)).unwrap_or_default(),
         }
     }
 }
@@ -480,14 +498,15 @@ impl ManagerApp {
                 let title = self.rows.iter().find(|r| r.entry.id == id).map(|r| r.entry.title.clone()).unwrap_or_default();
                 match stage {
                     Stage::Done(v) => {
-                        let restart = if self.rows.iter().any(|r| r.entry.id == id && r.is_manager()) { " (open it again to use the new version)" } else { "" };
-                        self.notes.insert(id, (format!("{title} {v} is installed{restart}"), false));
+                        let restart = self.rows.iter().any(|r| r.entry.id == id && r.is_manager());
+                        let note = if restart { t!("note-installed-restart", app = title.as_str(), version = v.to_string()) } else { t!("note-installed", app = title.as_str(), version = v.to_string()) };
+                        self.notes.insert(id, (note, false));
                     }
                     Stage::Unlisted(_, e) => {
                         self.notes.insert(id, (format!("{e}."), true));
                     }
                     Stage::Failed(e) => {
-                        self.notes.insert(id, (format!("Couldn't install {title}: {e}"), true));
+                        self.notes.insert(id, (t!("note-install-failed", app = title.as_str(), error = e), true));
                     }
                     _ => {}
                 }
@@ -581,7 +600,7 @@ impl ManagerApp {
                     && self.shot.is_none()
                     && let Err(e) = local::open(&r.entry, &inst.path)
                 {
-                    self.notes.insert(r.entry.id.clone(), (format!("Couldn't open {}: {e}", r.entry.title), true));
+                    self.notes.insert(r.entry.id.clone(), (t!("note-open-failed", app = r.entry.title.as_str(), error = e), true));
                 }
             }
             Act::AskRemove(i) => self.confirm_remove = self.rows.get(i).map(|r| r.entry.id.clone()),
@@ -594,15 +613,15 @@ impl ManagerApp {
                     // Taking it off the login screen asks for a password: not on this thread.
                     let title = r.entry.title.clone();
                     self.task(r.entry.id.clone(), move || match local::remove(&r.entry) {
-                        Ok(()) => (format!("{title} is removed (its settings are still here)"), false),
-                        Err(e) => (format!("Couldn't remove {title}: {e}"), true),
+                        Ok(()) => (t!("note-removed-settings", app = title.as_str()), false),
+                        Err(e) => (t!("note-remove-failed", app = title.as_str(), error = e), true),
                     });
                 } else if let Some(r) = self.rows.get(i).cloned()
                     && self.shot.is_none()
                 {
                     match local::remove(&r.entry) {
-                        Ok(()) => self.notes.insert(r.entry.id.clone(), (format!("{} is removed (its settings and your files are still here)", r.entry.title), false)),
-                        Err(e) => self.notes.insert(r.entry.id.clone(), (format!("Couldn't remove {}: {e}", r.entry.title), true)),
+                        Ok(()) => self.notes.insert(r.entry.id.clone(), (t!("note-removed", app = r.entry.title.as_str()), false)),
+                        Err(e) => self.notes.insert(r.entry.id.clone(), (t!("note-remove-failed", app = r.entry.title.as_str(), error = e), true)),
                     };
                     self.refresh_rows();
                 }
@@ -612,8 +631,8 @@ impl ManagerApp {
                     && self.shot.is_none()
                 {
                     let note = match local::remove_before(&r.entry) {
-                        Ok(()) => ("Rivet Welcome is removed. Its settings are Rivet Manager's now.".to_string(), false),
-                        Err(e) => (format!("Couldn't remove Rivet Welcome: {e}"), true),
+                        Ok(()) => (t!("note-welcome-removed").to_string(), false),
+                        Err(e) => (t!("note-welcome-failed", error = e), true),
                     };
                     self.notes.insert(r.entry.id.clone(), note);
                     self.refresh_rows();
@@ -623,7 +642,7 @@ impl ManagerApp {
                 if let Some(r) = self.rows.get(i).cloned() {
                     let title = r.entry.title.clone();
                     self.task(r.entry.id.clone(), move || match install::list_on_login(&r.entry, &|_| {}) {
-                        Ok(()) => (format!("{title} is on the login screen now"), false),
+                        Ok(()) => (t!("note-on-login", app = title.as_str()), false),
                         Err(e) => (format!("{e}."), true),
                     });
                 }
@@ -632,8 +651,8 @@ impl ManagerApp {
                 if let Some(r) = self.rows.get(i).cloned() {
                     let title = r.entry.title.clone();
                     self.task(r.entry.id.clone(), move || match session::remove(session::Ask::Window) {
-                        Ok(()) => (format!("{title} is off the login screen now"), false),
-                        Err(e) => (format!("The login screen still lists {title}: {}.", e.reason()), true),
+                        Ok(()) => (t!("note-off-login", app = title.as_str()), false),
+                        Err(e) => (t!("note-still-on-login", app = title.as_str(), reason = e.reason()), true),
                     });
                 }
             }
@@ -647,14 +666,14 @@ impl ManagerApp {
                 let keep = matches!(a, Act::Keep(_));
                 let have = r.installed.as_ref().and_then(|i| i.version.clone());
                 let note = match (keep, have) {
-                    (true, Some(v)) => rivet_install::pin::set(&r.entry.id, Some(&v)).map(|()| format!("{} stays at {} until you allow updates again", r.entry.title, v.label())),
-                    (true, None) => Err("it doesn't say which version it is".into()),
-                    (false, _) => rivet_install::pin::set(&r.entry.id, None).map(|()| format!("{} updates again", r.entry.title)),
+                    (true, Some(v)) => rivet_install::pin::set(&r.entry.id, Some(&v)).map(|()| t!("note-kept", app = r.entry.title.as_str(), version = v.label())),
+                    (true, None) => Err(t!("note-no-version").to_string()),
+                    (false, _) => rivet_install::pin::set(&r.entry.id, None).map(|()| t!("note-updates-again", app = r.entry.title.as_str())),
                 };
                 let note = match note {
                     Ok(n) => (n, false),
-                    Err(e) if keep => (format!("Couldn't keep {} at this version: {e}", r.entry.title), true),
-                    Err(e) => (format!("Couldn't allow updates for {}: {e}", r.entry.title), true),
+                    Err(e) if keep => (t!("note-keep-failed", app = r.entry.title.as_str(), error = e), true),
+                    Err(e) => (t!("note-allow-failed", app = r.entry.title.as_str(), error = e), true),
                 };
                 self.notes.insert(r.entry.id.clone(), note);
                 self.refresh_rows();
@@ -750,7 +769,7 @@ impl ManagerApp {
 
     /// The app's menus, written once: under the toolbar's menu button, or on the panel.
     fn menus(&mut self, m: &mut Menus) {
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             self.item(m, &keys::CHECK, !self.checking);
             let n = state::updates(&self.rows).len();
             self.item(m, &keys::UPDATE_ALL, n > 0);
@@ -760,15 +779,15 @@ impl ManagerApp {
             self.item(m, &keys::CLOSE_WINDOW, true);
             self.item(m, &keys::QUIT, true);
         });
-        m.menu("View", |m| {
-            for (view, label) in VIEWS {
+        m.menu(t!("menu-view"), |m| {
+            for (view, label) in views() {
                 if m.radio(label, "", self.view == view) {
                     self.view = view;
                     self.leave_intro();
                 }
             }
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, &keys::QUICK_ACTIONS, true);
             self.item(m, &keys::KEYBOARD_SHORTCUTS, true);
             self.item(m, &keys::INTRODUCTION, true);
@@ -790,16 +809,15 @@ impl ManagerApp {
     /// went wrong (true).
     fn status_line(&self) -> (String, bool) {
         if self.checking && self.checked.is_none() {
-            return ("Looking for the Rivet apps…".to_string(), false);
+            return (t!("status-looking").to_string(), false);
         }
         if let Some(e) = &self.error {
-            return (format!("Couldn't look for updates: {e}"), true);
+            return (t!("status-check-failed", error = e.as_str()), true);
         }
         let line = match state::updates(&self.rows).len() {
-            0 if self.rows.iter().any(|r| r.installed.is_some()) => "Everything is up to date".to_string(),
-            0 => "Pick the apps you'd like".to_string(),
-            1 => "1 update is ready".to_string(),
-            n => format!("{n} updates are ready"),
+            0 if self.rows.iter().any(|r| r.installed.is_some()) => t!("status-up-to-date").to_string(),
+            0 => t!("status-pick-apps").to_string(),
+            n => t!("status-updates-ready", count = n),
         };
         (line, false)
     }
@@ -807,9 +825,9 @@ impl ManagerApp {
     /// The status bar's right end: when the last look for updates was.
     fn checked_line(&self) -> String {
         if self.checking {
-            return "Checking…".to_string();
+            return t!("status-checking").to_string();
         }
-        self.checked.map(|t| format!("Checked {}", releases::ago(t))).unwrap_or_default()
+        self.checked.map(|when| t!("status-checked", ago = releases::ago(when))).unwrap_or_default()
     }
 
     /// The toolbar: the menu button, the brand, the views and, on the Apps view, the search box.
@@ -819,18 +837,19 @@ impl ManagerApp {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
             if placement == Placement::Hamburger {
-                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m));
                 ui.add_space(toolbar::GROUP_GAP);
             }
             self.brand(ui, w >= BRAND_NAME_FROM);
             ui.add_space(toolbar::GROUP_GAP + 8.0);
             let mut view = self.view;
+            let views = views();
             if w >= VIEWS_FROM {
-                ui.scope_builder(rivet_look::a11y::area(Role::TabList, "View"), |ui| widgets::segmented(ui, &mut view, &VIEWS));
+                ui.scope_builder(rivet_look::a11y::area(Role::TabList, t!("view-switch")), |ui| widgets::segmented(ui, &mut view, &views));
             } else {
-                let name = VIEWS.iter().find(|(v, _)| *v == view).map_or("Apps", |(_, n)| *n);
-                toolbar::choice_button(ui, name, None, "View", |ui| {
-                    for (v, label) in VIEWS {
+                let name = views.iter().find(|(v, _)| *v == view).map_or(views[0].1, |(_, n)| *n);
+                toolbar::choice_button(ui, name, None, t!("view-switch"), |ui| {
+                    for (v, label) in views {
                         if ui.selectable_label(view == v, label).clicked() {
                             view = v;
                             ui.close();
@@ -842,12 +861,12 @@ impl ManagerApp {
             ui.add_space(toolbar::GROUP_GAP + 8.0);
             if self.view == View::Apps {
                 let sw = ui.available_width().min(420.0);
-                rivet_look::search::SearchBox::new(&mut self.search, "manager-search", "Search apps").width(sw).show(ui);
+                rivet_look::search::SearchBox::new(&mut self.search, "manager-search", t!("search-apps")).width(sw).show(ui);
             }
             if self.view == View::Doctor {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let busy = self.doctor_rx.is_some();
-                    if ui.add_enabled(!busy && self.loaded, egui::Button::new("Check Again").corner_radius(r_button())).clicked() {
+                    if ui.add_enabled(!busy && self.loaded, egui::Button::new(t!("doctor-check-again")).corner_radius(r_button())).clicked() {
                         self.run_doctor();
                     }
                     if busy {
@@ -920,33 +939,33 @@ impl ManagerApp {
             ui.vertical_centered(|ui| {
                 widgets::page_spinner(ui);
                 ui.add_space(8.0);
-                ui.label(RichText::new("Looking at what's installed…").color(ui.visuals().weak_text_color()));
+                ui.label(RichText::new(t!("apps-looking")).color(ui.visuals().weak_text_color()));
             });
             return;
         }
         let n_updates = state::updates(&self.rows).len();
         // The quieter row: which apps show, and what to do with all of them.
         let mut filter = self.filter;
-        let updates = if n_updates > 0 { format!("Updates ({n_updates})") } else { "Updates".to_string() };
-        let choices = [(Filter::All, "All"), (Filter::Installed, "Installed"), (Filter::Updates, updates.as_str())];
+        let updates = if n_updates > 0 { t!("filter-updates-count", count = n_updates) } else { t!("filter-updates").to_string() };
+        let choices = [(Filter::All, t!("filter-all")), (Filter::Installed, t!("filter-installed")), (Filter::Updates, updates.as_str())];
         let seg_w: f32 = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), fonts::ui_font(13.0), Color32::WHITE).size().x + 24.0).sum::<f32>() + 4.0;
-        let buttons_w = 30.0 + if n_updates > 0 { 6.0 + ui.painter().layout_no_wrap("Update All".into(), fonts::ui_font(14.0), Color32::WHITE).size().x + 24.0 } else { 0.0 };
+        let buttons_w = 30.0 + if n_updates > 0 { 6.0 + ui.painter().layout_no_wrap(t!("apps-update-all").into(), fonts::ui_font(14.0), Color32::WHITE).size().x + 24.0 } else { 0.0 };
         // Narrow, the buttons go under the filter instead of over it.
         let one_row = ui.available_width() >= seg_w + 16.0 + buttons_w;
         let mut buttons = |ui: &mut egui::Ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let tip = format!("Check for Updates ({})", self.s.keys.shown(&keys::CHECK));
-                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() {
+                let tip = t!("apps-check-tip", keys = self.s.keys.shown(&keys::CHECK));
+                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() { // check-app: allow
                     self.check(true);
                 }
-                if n_updates > 0 && primary(ui, "Update All") {
+                if n_updates > 0 && primary(ui, t!("apps-update-all")) {
                     self.update_all();
                 }
             });
         };
         ui.horizontal(|ui| {
-            ui.scope_builder(rivet_look::a11y::area(Role::TabList, "Show"), |ui| widgets::segmented(ui, &mut filter, &choices));
+            ui.scope_builder(rivet_look::a11y::area(Role::TabList, t!("filter-show")), |ui| widgets::segmented(ui, &mut filter, &choices));
             if one_row {
                 buttons(ui);
             }
@@ -963,7 +982,7 @@ impl ManagerApp {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(note).font(fonts::ui_font(13.0)));
                 if let Some(i) = manager
-                    && primary(ui, "Update")
+                    && primary(ui, t!("apps-update"))
                 {
                     self.start_install(i);
                 }
@@ -971,7 +990,7 @@ impl ManagerApp {
         }
         ui.add_space(10.0);
         let words: Vec<String> = self.search.split_whitespace().map(str::to_lowercase).collect();
-        let mut groups: [(&str, Vec<usize>); 4] = [("Desktop", vec![]), ("Installed", vec![]), ("Get more apps", vec![]), (if crate::catalog::builds_here() { "Coming soon" } else { "Build from source" }, vec![])];
+        let mut groups: [(&str, Vec<usize>); 4] = [(t!("group-desktop"), vec![]), (t!("group-installed"), vec![]), (t!("group-get-more"), vec![]), (if crate::catalog::builds_here() { t!("group-coming-soon") } else { t!("group-build") }, vec![])];
         for (i, r) in self.rows.iter().enumerate() {
             let busy = self.jobs.contains_key(&r.entry.id);
             let keep = match filter {
@@ -1005,11 +1024,11 @@ impl ManagerApp {
             if empty {
                 ui.add_space(40.0);
                 let line = if !words.is_empty() {
-                    format!("No apps match “{}”", self.search.trim())
+                    t!("apps-no-match", query = self.search.trim())
                 } else if filter == Filter::Updates {
-                    "Everything is up to date".to_string()
+                    t!("status-up-to-date").to_string()
                 } else {
-                    "Nothing installed yet. Pick an app under All.".to_string()
+                    t!("apps-none-installed").to_string()
                 };
                 ui.vertical_centered(|ui| ui.label(RichText::new(line).color(ui.visuals().weak_text_color())));
                 return;
@@ -1055,27 +1074,27 @@ impl ManagerApp {
         let ours = row.installed.as_ref().is_some_and(|i| i.ours);
         let mut act = None;
         let out = draw_card(ui, width, lines, &view, accent, &mut |ui| {
-            if row.is_manager() && local::leftover_before(&row.entry).is_some() && ui.button("Remove Rivet Welcome").clicked() {
+            if row.is_manager() && local::leftover_before(&row.entry).is_some() && ui.button(t!("card-remove-welcome")).clicked() {
                 act = Some(Act::RemoveBefore(i));
                 ui.close();
             }
-            if row.latest.is_some() && ui.button("What's New").clicked() {
+            if row.latest.is_some() && ui.button(t!("card-whats-new")).clicked() {
                 act = Some(Act::Notes(i));
                 ui.close();
             }
-            if row.install_copy().is_some() && ui.button("Install on This Computer").clicked() {
+            if row.install_copy().is_some() && ui.button(t!("card-install-here")).clicked() {
                 act = Some(Act::Install(i));
                 ui.close();
             }
             let known = row.installed.as_ref().is_some_and(|i| i.version.is_some());
-            if ours && row.pinned.is_some() && ui.button("Allow Updates").clicked() {
+            if ours && row.pinned.is_some() && ui.button(t!("card-allow-updates")).clicked() {
                 act = Some(Act::LetUpdate(i));
                 ui.close();
-            } else if ours && known && row.pinned.is_none() && ui.button("Keep This Version").clicked() {
+            } else if ours && known && row.pinned.is_none() && ui.button(t!("card-keep-version")).clicked() {
                 act = Some(Act::Keep(i));
                 ui.close();
             }
-            if ours && !row.is_manager() && ui.button("Remove…").clicked() {
+            if ours && !row.is_manager() && ui.button(t!("card-remove")).clicked() {
                 act = Some(Act::AskRemove(i));
                 ui.close();
             }
@@ -1100,18 +1119,18 @@ impl ManagerApp {
 
         // A tag only when what the app gets isn't what every app gets.
         let tag = match &row.latest {
-            Some((_, ver)) if ver.edge().is_some() => Some((Channel::Edge, "Edge", st.danger)),
-            Some((r, _)) if r.prerelease => Some((Channel::Pre, "Alpha", st.warning)),
-            Some(_) => Some((Channel::Stable, "Stable", st.success)),
+            Some((_, ver)) if ver.edge().is_some() => Some((Channel::Edge, t!("tag-edge"), st.danger)),
+            Some((r, _)) if r.prerelease => Some((Channel::Pre, t!("tag-alpha"), st.warning)),
+            Some(_) => Some((Channel::Stable, t!("tag-stable"), st.success)),
             None => None,
         }
         .filter(|(c, _, _)| *c != self.s.channel)
         .map(|(_, t, c)| (t, c));
 
         let login = match (&row.installed, row.session) {
-            (Some(inst), Some(s)) if inst.ours && !s.shown() => Some(("Not on the login screen yet".to_string(), "Add to Login Screen", Act::AddToLogin(i))),
-            (Some(inst), Some(session::Status::Bypassed)) if inst.ours => Some((format!("The login screen starts a different {}", row.entry.title), "Use the Installed One", Act::AddToLogin(i))),
-            (None, Some(s)) if s.ours() => Some(("Still on the login screen".to_string(), "Take Off Login Screen", Act::TakeOffLogin(i))),
+            (Some(inst), Some(s)) if inst.ours && !s.shown() => Some((t!("card-not-on-login").to_string(), t!("card-add-to-login"), Act::AddToLogin(i))),
+            (Some(inst), Some(session::Status::Bypassed)) if inst.ours => Some((t!("card-login-other", app = row.entry.title.as_str()), t!("card-use-installed"), Act::AddToLogin(i))),
+            (None, Some(s)) if s.ours() => Some((t!("card-still-on-login").to_string(), t!("card-take-off-login"), Act::TakeOffLogin(i))),
             _ => None,
         };
         // What's going on, on the left of the status line; `news` is what the button already says.
@@ -1119,7 +1138,7 @@ impl ManagerApp {
         let left: (String, Color32) = if let Some((text, bad)) = &note {
             (text.clone(), if *bad { st.danger } else { st.success })
         } else if confirming {
-            (format!("Remove {}? Its settings and your files stay.", row.entry.title), v.text_color())
+            (t!("card-remove-ask", app = row.entry.title.as_str()), v.text_color())
         } else if let Some((text, _, _)) = &login {
             (text.clone(), st.warning)
         } else if let Some(needs) = row.needs_client() {
@@ -1129,46 +1148,46 @@ impl ManagerApp {
                 (Some(inst), latest) => {
                     if inst.running != Running::No {
                         match inst.running {
-                            Running::AppImage => ("Running from an AppImage".to_string(), weak),
-                            _ => (format!("Running from {}", inst.path.parent().map(|d| d.display().to_string()).unwrap_or_default()), weak),
+                            Running::AppImage => (t!("card-running-appimage").to_string(), weak),
+                            _ => (t!("card-running-from", folder = inst.path.parent().map(|d| d.display().to_string()).unwrap_or_default()), weak),
                         }
                     } else if !inst.ours {
                         match inst.source() {
-                            local::Source::Elsewhere => (format!("{}, left as it is", capital(&inst.origin())), weak),
-                            _ => (format!("{}, updated there", capital(&inst.origin())), weak),
+                            local::Source::Elsewhere => (t!("card-left-alone", origin = capital(&inst.origin())), weak),
+                            _ => (t!("card-updated-there", origin = capital(&inst.origin())), weak),
                         }
                     } else if row.pinned.is_some() {
                         match row.available() {
-                            Some((_, new)) => (format!("Kept at this version · {} is out", day_or_version(new)), weak),
-                            None => ("Kept at this version".to_string(), weak),
+                            Some((_, new)) => (t!("card-kept-new", version = day_or_version(new)), weak),
+                            None => (t!("card-kept").to_string(), weak),
                         }
                     } else if let Some((_, new)) = row.update() {
                         news = true;
                         match new.edge() {
-                            Some(_) if !row.leaves_edge() => (format!("{} is out", day_or_version(new)), v.text_color()),
+                            Some(_) if !row.leaves_edge() => (t!("card-new-out", version = day_or_version(new)), v.text_color()),
                             _ => (String::new(), weak),
                         }
                     } else if let Some((_, l)) = latest
                         && inst.version.as_ref().is_some_and(|v| v > l)
                     {
-                        ("Newer than the latest release".to_string(), weak)
+                        (t!("card-newer").to_string(), weak)
                     } else if !crate::catalog::builds_here() {
-                        ("Built from source on this system".to_string(), weak)
+                        (t!("card-built-here").to_string(), weak)
                     } else {
                         (String::new(), weak)
                     }
                 }
                 (None, Some((r, ver))) => {
                     let size = crate::catalog::archive(&row.entry, r).map(|(a, _)| install::size(a.size)).unwrap_or_default();
-                    if ver.edge().is_some() { (size, weak) } else { (format!("Released {} · {size}", short_day(releases::day(&r.published))), weak) }
+                    if ver.edge().is_some() { (size, weak) } else { (t!("card-released", day = short_day(releases::day(&r.published)), size = size), weak) }
                 }
-                (None, None) if !crate::catalog::builds_here() => ("No download for this system".to_string(), weak),
-                (None, None) => ("Not released yet".to_string(), weak),
+                (None, None) if !crate::catalog::builds_here() => (t!("card-no-download").to_string(), weak),
+                (None, None) => (t!("card-not-released").to_string(), weak),
             }
         };
         let version = match (&row.installed, &row.latest) {
-            (Some(inst), _) => Some(("Installed", inst.version.as_ref().map(day_or_version).unwrap_or_default(), inst.version.as_ref().map(|v| v.label()).unwrap_or_default())),
-            (None, Some((_, ver))) => Some(("Available", day_or_version(ver), ver.label())),
+            (Some(inst), _) => Some((t!("card-installed"), inst.version.as_ref().map(day_or_version).unwrap_or_default(), inst.version.as_ref().map(|v| v.label()).unwrap_or_default())),
+            (None, Some((_, ver))) => Some((t!("card-available"), day_or_version(ver), ver.label())),
             (None, None) => None,
         };
 
@@ -1179,49 +1198,49 @@ impl ManagerApp {
             slots.push(Slot::Progress(stage.label(), stage.fraction()));
             acts.push(None);
         } else if busy {
-            slots.push(Slot::Button("Working…".into(), false));
+            slots.push(Slot::Button(t!("card-working").into(), false));
             acts.push(None);
         } else if confirming {
-            slots.push(Slot::Button("Cancel".into(), true));
+            slots.push(Slot::Button(t!("card-cancel").into(), true));
             acts.push(Some(Act::CancelRemove));
-            slots.push(Slot::Danger("Remove".into()));
+            slots.push(Slot::Danger(t!("card-remove-button").into()));
             acts.push(Some(Act::Remove(i)));
         } else {
             if let Some((_, button, a)) = login {
                 slots.push(Slot::Button(button.into(), true));
                 acts.push(Some(a));
             } else if row.installed.is_some() && !row.is_manager() && !matches!(row.entry.kind, Kind::Command | Kind::Compositor) {
-                slots.push(Slot::Button(if row.entry.kind == Kind::Shell { "Settings" } else { "Open" }.into(), true));
+                slots.push(Slot::Button(if row.entry.kind == Kind::Shell { t!("card-settings") } else { t!("card-open") }.into(), true));
                 acts.push(Some(Act::Open(i)));
             } else if row.installed.is_some() && row.entry.kind == Kind::Command {
-                slots.push(Slot::Text(format!("Run {} in a terminal", row.entry.bin)));
+                slots.push(Slot::Text(t!("card-run-in-terminal", program = row.entry.bin.as_str())));
                 acts.push(None);
             } else if row.installed.is_some() && row.entry.kind == Kind::Compositor && row.session.is_some_and(|s| s.shown()) {
-                slots.push(Slot::Text(format!("Choose {} on the login screen", row.entry.title)));
+                slots.push(Slot::Text(t!("card-choose-on-login", app = row.entry.title.as_str())));
                 acts.push(None);
             }
             if let Some((_, new)) = row.update() {
                 let label = if row.leaves_edge() {
-                    format!("Switch to {new}")
+                    t!("card-switch-to", version = new.to_string())
                 } else if new.edge().is_some() {
-                    "Update".to_string()
+                    t!("card-update").to_string()
                 } else {
-                    format!("Update to {new}")
+                    t!("card-update-to", version = new.to_string())
                 };
                 slots.push(Slot::Button(label, true));
                 acts.push(Some(Act::Install(i)));
             } else if row.installed.is_none() && row.latest.is_some() {
-                slots.push(Slot::Button("Install".into(), true));
+                slots.push(Slot::Button(t!("card-install").into(), true));
                 acts.push(Some(Act::Install(i)));
             } else if soon && !crate::catalog::builds_here() {
-                slots.push(Slot::Text(format!("Build it with rivetctl build {}", row.entry.id)));
+                slots.push(Slot::Text(t!("card-build-with", id = row.entry.id.as_str())));
                 acts.push(None);
             } else if soon {
-                slots.push(Slot::Text("Build it from source for now (see the README)".into()));
+                slots.push(Slot::Text(t!("card-build-readme").into()));
                 acts.push(None);
             }
             if slots.is_empty() && row.is_manager() {
-                slots.push(Slot::Text("You're using it".into()));
+                slots.push(Slot::Text(t!("card-using-it").into()));
                 acts.push(None);
             }
         }
@@ -1256,7 +1275,7 @@ impl ManagerApp {
             ui.vertical_centered(|ui| {
                 widgets::page_spinner(ui);
                 ui.add_space(8.0);
-                ui.label(RichText::new("Looking at what the apps use…").color(v.weak_text_color()));
+                ui.label(RichText::new(t!("doctor-looking")).color(v.weak_text_color()));
             });
             return;
         };
@@ -1315,7 +1334,7 @@ impl ManagerApp {
             }
             Some(Action::FilePicker(program)) => self.task("files".into(), move || {
                 let ok = std::process::Command::new(&program).args(["--file-picker", "on"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-                if ok { ("Other apps open and save files with Rivet Files again".into(), false) } else { ("Rivet Files couldn't set up the file picker. Try it in Rivet Files' Preferences, under System.".into(), true) }
+                if ok { (t!("note-picker-on").into(), false) } else { (t!("note-picker-failed").into(), true) }
             }),
             None => {}
         }
@@ -1354,19 +1373,19 @@ impl ManagerApp {
             };
             match page {
                 SettingsPage::Updates => {
-                    prefs::card(ui, "Tray", |ui| {
-                        ui.checkbox(&mut self.s.tray, "Keep Rivet Manager in the tray");
-                        hint(ui, "It starts when you sign in and shows a dot when updates are ready.");
+                    prefs::card(ui, t!("settings-tray"), |ui| {
+                        ui.checkbox(&mut self.s.tray, t!("settings-keep-in-tray"));
+                        hint(ui, t!("settings-tray-hint"));
                         ui.add_space(6.0);
-                        ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, "Send a notification when updates are ready"));
+                        ui.add_enabled(self.s.tray, egui::Checkbox::new(&mut self.s.notify, t!("settings-notify")));
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(self.s.tray, |ui| {
-                                let check_label = ui.label("Look for updates");
+                                let check_label = ui.label(t!("settings-look-for"));
                                 let name = |h: u32| match h {
-                                    0 => "only when I sign in".to_string(),
-                                    24 => "every day".to_string(),
-                                    h => format!("every {h} hours"),
+                                    0 => t!("settings-only-at-sign-in").to_string(),
+                                    24 => t!("settings-every-day").to_string(),
+                                    h => t!("settings-every-hours", count = h),
                                 };
                                 let combo = egui::ComboBox::from_id_salt("check-hours").selected_text(name(self.s.check_hours)).show_ui(ui, |ui| {
                                     for h in [0, 3, 6, 12, 24] {
@@ -1377,15 +1396,15 @@ impl ManagerApp {
                             });
                         });
                     });
-                    prefs::card(ui, "Versions", |ui| {
-                        widgets::segmented(ui, &mut self.s.channel, &[(Channel::Stable, "Stable"), (Channel::Pre, "Alpha"), (Channel::Edge, "Edge")]);
+                    prefs::card(ui, t!("settings-versions"), |ui| {
+                        widgets::segmented(ui, &mut self.s.channel, &[(Channel::Stable, t!("channel-stable")), (Channel::Pre, t!("channel-alpha")), (Channel::Edge, t!("channel-edge"))]);
                         ui.add_space(4.0);
                         hint(
                             ui,
                             match self.s.channel {
-                                Channel::Stable => "Apps with no stable version yet get their alpha versions.",
-                                Channel::Pre => "Alpha versions of every app, as soon as they're out.",
-                                Channel::Edge => "Each app's newest code, built every night. It can break.",
+                                Channel::Stable => t!("channel-stable-hint"),
+                                Channel::Pre => t!("channel-alpha-hint"),
+                                Channel::Edge => t!("channel-edge-hint"),
                             },
                         );
                     });
@@ -1393,16 +1412,16 @@ impl ManagerApp {
                 SettingsPage::Appearance => {
                     prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
                 }
-                SettingsPage::Apps => prefs::card(ui, "Programs", |ui| {
+                SettingsPage::Apps => prefs::card(ui, t!("settings-programs"), |ui| {
                     let bin = local::bin_home();
                     let shown = rivet_xdg::text::tidy_path(&bin);
-                    ui.label(format!("Programs go in {shown}, and each app is added to your app launcher."));
+                    ui.label(t!("settings-programs-go", folder = shown));
                     if !local::bin_home_on_path() && self.shot.is_none() {
                         ui.add_space(4.0);
-                        ui.label(RichText::new("Open them from the launcher: a terminal doesn't look in that folder.").small().color(status(ui.ctx()).warning));
+                        ui.label(RichText::new(t!("settings-not-on-path")).small().color(status(ui.ctx()).warning));
                     }
                     ui.add_space(4.0);
-                    hint(ui, "Apps installed some other way, such as a package or Flatpak, are left to that.");
+                    hint(ui, t!("settings-others-left"));
                 }),
                 SettingsPage::Accounts => {
                     self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)));
@@ -1414,14 +1433,14 @@ impl ManagerApp {
                     rivet_look::keys::page(ui, "manager-keys", &mut self.s.keys, crate::keys::FIXED);
                 }
                 SettingsPage::About => {
-                    prefs::about(ui, about_icon.as_ref(), "Rivet Manager", env!("CARGO_PKG_VERSION"), "Installs and updates the Rivet apps.");
+                    prefs::about(ui, about_icon.as_ref(), "Rivet Manager", env!("CARGO_PKG_VERSION"), t!("about-line"));
                     ui.vertical_centered(|ui| {
                         ui.add_space(10.0);
-                        if ui.add(egui::Button::new("Show the Introduction").corner_radius(r_button())).clicked() {
+                        if ui.add(egui::Button::new(t!("about-intro")).corner_radius(r_button())).clicked() {
                             self.intro = Some(0);
                         }
                         ui.add_space(6.0);
-                        if ui.add(egui::Button::new("Open the Releases Page").corner_radius(r_button())).clicked() {
+                        if ui.add(egui::Button::new(t!("about-releases")).corner_radius(r_button())).clicked() {
                             open_url(&format!("https://github.com/{}/releases", releases::repo()));
                         }
                     });
@@ -1455,21 +1474,18 @@ impl ManagerApp {
 fn doctor_summary(ui: &mut egui::Ui, r: &Report) {
     let v = ui.visuals().clone();
     let (missing, problems) = (r.count(Level::Missing), r.count(Level::Problem));
-    let plural = |n: usize, one: &str, many: &str| {
-        if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-    };
     let headline = match (missing, problems) {
-        (0, 0) => "Everything the installed apps use is here".to_string(),
-        (m, 0) => format!("{} missing", plural(m, "piece", "pieces")),
-        (0, p) => format!("{} to fix", plural(p, "thing", "things")),
-        (m, p) => format!("{} missing, {} to fix", plural(m, "piece", "pieces"), plural(p, "thing", "things")),
+        (0, 0) => t!("doctor-all-here").to_string(),
+        (m, 0) => t!("doctor-missing", count = m),
+        (0, p) => t!("doctor-to-fix", count = p),
+        (m, p) => t!("doctor-missing-to-fix", missing = t!("doctor-missing", count = m), problems = t!("doctor-to-fix", count = p)),
     };
     let line = if missing > 0 {
-        "The apps work without them. Installing one adds what it lists below."
+        t!("doctor-line-missing")
     } else if problems > 0 {
-        "Each one below says what to do."
+        t!("doctor-line-problems")
     } else {
-        "Installing more apps adds what they use to this page."
+        t!("doctor-line-fine")
     };
     let retro = rivet_look::style::retro(ui.ctx());
     let fill = palette::mix(v.panel_fill, v.text_color(), if v.dark_mode { 0.05 } else { 0.035 });
@@ -1480,7 +1496,7 @@ fn doctor_summary(ui: &mut egui::Ui, r: &Report) {
         ui.label(RichText::new(line).font(fonts::ui_font(12.5)).color(v.weak_text_color()));
         if let Some(all) = r.install_all() {
             ui.add_space(8.0);
-            ui.label(RichText::new("All of them in one command").font(fonts::ui_font(12.5)));
+            ui.label(RichText::new(t!("doctor-all-command")).font(fonts::ui_font(12.5)));
             ui.add_space(2.0);
             command_line(ui, &all);
         }
@@ -1494,7 +1510,7 @@ fn doctor_summary(ui: &mut egui::Ui, r: &Report) {
                 }
                 None => {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Rivet doesn't know this system's package manager, so each piece is named for you to install.").font(fonts::ui_font(12.0)).color(v.weak_text_color()));
+                    ui.label(RichText::new(t!("doctor-unknown-system")).font(fonts::ui_font(12.0)).color(v.weak_text_color()));
                 }
             }
         }
@@ -1539,10 +1555,10 @@ fn doctor_item(ui: &mut egui::Ui, item: &Item, busy: bool, note: Option<&(String
                 }
                 Fix::Action(a) => {
                     let label = match a {
-                        Action::Reinstall(_) => "Install Again",
-                        Action::LoginScreen(_) => "Add to Login Screen",
-                        Action::LoginProgram(_) => "Use the Installed One",
-                        Action::FilePicker(_) => "Set Up Again",
+                        Action::Reinstall(_) => t!("doctor-install-again"),
+                        Action::LoginScreen(_) => t!("doctor-add-to-login"),
+                        Action::LoginProgram(_) => t!("doctor-use-installed"),
+                        Action::FilePicker(_) => t!("doctor-set-up-again"),
                     };
                     ui.horizontal(|ui| {
                         if ui.add_enabled(!busy, egui::Button::new(label).corner_radius(r_button())).clicked() {
@@ -1574,7 +1590,7 @@ fn command_line(ui: &mut egui::Ui, command: &str) {
             ui.add(egui::Label::new(RichText::new(command).font(egui::FontId::monospace(12.5)).color(v.strong_text_color())).wrap());
         });
         let b = egui::Button::new(rivet_look::clip::copy_label(ui.ctx(), command)).corner_radius(r_button()).min_size(Vec2::new(button_w, 26.0));
-        if ui.add(b).on_hover_text("Paste it into a terminal: it asks for your password there").clicked() {
+        if ui.add(b).on_hover_text(t!("doctor-copy-tip")).clicked() {
             rivet_look::clip::copy(ui.ctx(), command);
         }
     });
@@ -1665,7 +1681,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     }
 
     let icon_r = Rect::from_min_size(rect.min, Vec2::splat(CARD_ICON));
-    ui.interact(icon_r, egui::Id::unique(("manager-card-icon", &c.title)), Sense::hover()).role(Role::Image, format!("{} icon", c.title));
+    ui.interact(icon_r, egui::Id::unique(("manager-card-icon", &c.title)), Sense::hover()).role(Role::Image, t!("card-icon", app = c.title.as_str()));
     if let Some(t) = &c.icon {
         let tint = if c.faded { Color32::from_white_alpha(150) } else { Color32::WHITE };
         ui.painter().image(t.id(), icon_r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
@@ -1677,7 +1693,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     // into the card's padding, so it ends where the description starts.
     let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + NAME_H + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
     if c.more {
-        let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| widgets::quiet(ui, |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &format!("More for {}", c.title), true, |ui| more(ui)).rect));
+        let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| widgets::quiet(ui, |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &t!("card-more", app = c.title.as_str()), true, |ui| more(ui)).rect));
         out.parts.push(r);
     }
 

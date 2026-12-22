@@ -10,6 +10,7 @@ use burrow_bubble_client::apps::{self, App, Part};
 use burrow_bubble_client::ui::page::{self, Page};
 use burrow_bubble_client::{Server, ai, settings, status};
 use eframe::egui::{self, RichText};
+use rivet_i18n::t;
 use rivet_look::fonts;
 use rivet_look::theme::status as colors;
 
@@ -134,12 +135,14 @@ impl CloudPage {
                     let me = url.as_ref().map(|url| self.me.as_ref().filter(|(u, _)| u == url).map(|(_, r)| r.clone()));
                     let asking = self.me_rx.is_some();
                     let again = std::cell::Cell::new(false);
-                    // The page's cards, drawn as Manager's; the Server card also says whether the
-                    // server answers.
+                    // The page's cards, drawn as Manager's; the Server card (the page's first)
+                    // also says whether the server answers.
+                    let first = std::cell::Cell::new(true);
                     let section = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+                        let server = first.replace(false);
                         super::section(ui, title, 0, |ui| {
                             body(ui);
-                            if title == "Server"
+                            if server
                                 && let Some(me) = &me
                             {
                                 ui.add_space(6.0);
@@ -147,7 +150,7 @@ impl CloudPage {
                             }
                         });
                     };
-                    let app = page::App { id: "manager", why: "Burrow Bubble is a server you host yourself. Pair this computer with it to keep your apps the same on every device.", settings: None, status: None, ai: None };
+                    let app = page::App { id: "manager", why: t!("cloud-why"), settings: None, status: None, ai: None };
                     let mut page = std::mem::take(&mut self.page);
                     page.show_with(ui, &section, &app, None, &mut |ui| {
                         if let Some(url) = &url {
@@ -170,13 +173,13 @@ impl CloudPage {
         let Some(list) = self.installed.clone() else {
             ui.horizontal(|ui| {
                 rivet_look::widgets::spinner(ui);
-                ui.label(weak("Looking for the apps that sync…"));
+                ui.label(weak(t!("cloud-looking")));
             });
             return;
         };
         if list.is_empty() {
-            super::section(ui, "Apps", 1, |ui| {
-                ui.label("Install Notes, Calendar, Bookmarks, Edit or Terminal on the Apps page to sync them.");
+            super::section(ui, t!("cloud-apps"), 1, |ui| {
+                ui.label(t!("cloud-install-to-sync"));
             });
             return;
         }
@@ -200,7 +203,7 @@ impl CloudPage {
                         }
                         None => {
                             ui.add_enabled(false, egui::Checkbox::new(&mut apps::on(app), data.label));
-                            ui.label(weak(&format!("Update {} and open it once to turn this on or off here.", app.name)));
+                            ui.label(weak(&t!("cloud-update-app", app = app.name)));
                         }
                     }
                     ui.label(weak(data.what));
@@ -214,10 +217,10 @@ impl CloudPage {
                         None => settings::is_on(app.id),
                     };
                     let mut on = settings_on;
-                    if ui.checkbox(&mut on, "Sync settings").changed() && self.sample.is_none() {
+                    if ui.checkbox(&mut on, t!("cloud-sync-settings")).changed() && self.sample.is_none() {
                         self.error = if on { settings::turn_on(app.id, url) } else { settings::turn_off(app.id) }.err();
                     }
-                    ui.label(weak("Its look, fonts and keys. Turning it on takes the settings already on the server."));
+                    ui.label(weak(t!("cloud-sync-settings-hint")));
                     ui.add_space(6.0);
                 }
                 let status = self.status(app, data_on, settings_on);
@@ -229,7 +232,7 @@ impl CloudPage {
                 }
             });
         }
-        ui.label(weak("Each app has these switches too. An app that's open takes a change at its next sync."));
+        ui.label(weak(t!("cloud-switches-too")));
         ui.add_space(8.0);
     }
 
@@ -258,17 +261,17 @@ fn connection(ui: &mut egui::Ui, me: Option<&Result<Me, String>>, asking: bool) 
     ui.horizontal_wrapped(|ui| match me {
         None => {
             rivet_look::widgets::spinner(ui);
-            ui.label(small("Checking the server…".into()).color(v.weak_text_color()));
+            ui.label(small(t!("cloud-checking").into()).color(v.weak_text_color()));
         }
         Some(Ok(m)) => {
-            ui.label(small("●".into()).color(colors(ui.ctx()).success));
-            ui.label(small(if m.person.is_empty() { "Connected.".to_string() } else { format!("Connected as {}.", m.person) }));
+            ui.label(small("●".into()).color(colors(ui.ctx()).success)); // check-app: allow
+            ui.label(small(if m.person.is_empty() { t!("cloud-connected").to_string() } else { t!("cloud-connected-as", person = m.person.as_str()) }));
         }
         Some(Err(e)) => {
-            ui.label(small("●".into()).color(colors(ui.ctx()).danger));
-            let text = if status::unreachable(e) { format!("{} Apps send their changes when it's back.", status::UNREACHABLE) } else { e.clone() };
+            ui.label(small("●".into()).color(colors(ui.ctx()).danger)); // check-app: allow
+            let text = if status::unreachable(e) { t!("cloud-unreachable", unreachable = status::UNREACHABLE) } else { e.clone() };
             ui.add(egui::Label::new(small(text).color(colors(ui.ctx()).danger)).wrap());
         }
     });
-    matches!(me, Some(Err(_))) && !asking && ui.button("Check Again").clicked()
+    matches!(me, Some(Err(_))) && !asking && ui.button(t!("cloud-check-again")).clicked()
 }
