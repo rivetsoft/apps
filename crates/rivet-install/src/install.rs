@@ -1035,7 +1035,7 @@ mod tests {
         // Not a checksum at all (an error page, an empty file).
         for junk in ["00  a.tar.gz\n", "", "<html>Not Found</html>"] {
             std::fs::write(&s, junk).unwrap();
-            assert!(verify(&f, &s).unwrap_err().contains("isn't one"), "{junk}");
+            assert!(verify(&f, &s).unwrap_err().contains("isn't valid"), "{junk}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
