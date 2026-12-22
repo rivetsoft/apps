@@ -340,7 +340,7 @@ pub fn resolve_mono(choice: &str) -> Option<(String, PathBuf)> {
 fn common_sans() -> Option<PathBuf> {
     let candidates = ["NotoSans-Regular.ttf", "Cantarell-Regular.otf", "Ubuntu-R.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"];
     for c in candidates {
-        let mut stack = vec![(PathBuf::from("/usr/share/fonts"), 0), (places::data_home().join("fonts"), 0)];
+        let mut stack = vec![(PathBuf::from("/usr/share/fonts"), 0), (PathBuf::from("/usr/local/share/fonts"), 0), (places::data_home().join("fonts"), 0)];
         while let Some((d, depth)) = stack.pop() {
             let Ok(rd) = std::fs::read_dir(&d) else { continue };
             for e in rd.flatten() {
