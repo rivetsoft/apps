@@ -75,7 +75,7 @@ impl Row {
     /// What this program needs before it can install or update the app: "Needs Rivet Manager
     /// 0.13.0 or newer".
     pub fn needs_client(&self) -> Option<String> {
-        self.entry.needs_client.as_ref().map(|v| format!("Needs {} {v} or newer", crate::host().title))
+        self.entry.needs_client.as_ref().map(|v| rivet_i18n::t!("needs-client", program = crate::host().title, version = v.to_string()))
     }
 
     pub fn is_manager(&self) -> bool {
