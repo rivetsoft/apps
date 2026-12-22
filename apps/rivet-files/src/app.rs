@@ -1817,7 +1817,7 @@ impl RivetApp {
                 t.scroll_to = here.first().cloned();
             }
             if !errors.is_empty() {
-                self.message("Some items could not be processed", &errors.join("\n"));
+                self.message(t!("error-some-items-title"), &errors.join("\n"));
             }
         }
         // search results

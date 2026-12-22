@@ -1373,3 +1373,77 @@ cli-picker-unknown = Unknown choice “{ $choice }”: use on, off or status
 # $path is the desktop entry file written.
 cli-installed = Installed { $path }
 cli-install-failed = Could not install the desktop entry: { $error }
+
+## Keyboard actions: menu items and rows on the Keyboard page.
+
+action-new_folder = Create New Folder
+action-new_document = Create New Document
+# Opens a large preview of the selected file.
+action-preview = Preview
+action-open_in_terminal = Open in Terminal
+action-add_bookmark = Add to Bookmarks
+action-copy_location = Copy Location
+action-rename = Rename…
+# A way to show the files, in the View menu.
+action-view_icons = Icons
+# A way to show the files, in the View menu.
+action-view_list = List
+# A way to show the files, in the View menu.
+action-view_compact = Compact
+# A way to show the files, in the View menu.
+action-view_columns = Columns
+action-hidden_files = Show Hidden Files
+# Shows or hides Peek, the panel that previews the selected item.
+action-peek = Peek
+action-status_bar = Status Bar
+action-split_view = Split View
+# In split view: moves to the other side.
+action-next_pane = Other Pane
+# Dresses the window like a program in a terminal.
+action-terminal_mode = Terminal Mode
+action-filters = Filters
+# Go to the home folder.
+action-home = Home
+# Type a path to go to.
+action-location = Location…
+action-find = Search for Files…
+
+## Keyboard page: groups, and keys that can't be changed.
+
+group-vim-keys = Vim keys
+key-step-through-the-preview = Step through the preview
+key-copy-cut-paste = Copy / cut / paste
+key-clear-the-selection = Clear the selection
+key-move-between-items = Move between items
+key-extend-the-selection = Extend the selection
+key-first-last-item = First / last item
+key-open = Open
+key-complete-the-suggested-folder = Complete the suggested folder
+key-search-subfolders-too-from-the-search-box = Search subfolders too, from the search box
+key-go-to-a-tab = Go to a tab
+key-open-the-menus-on-the-panel = Open the menus on the panel
+key-move-down-up = Move down / up
+# Vim keys: h and l move left and right; in the list they go to the parent folder and open.
+key-left-right-in-the-list-parent-open = Left / right (in the list: parent / open)
+key-parent-folder-open = Parent folder / open
+# Vim keys: a number typed before a key repeats it.
+key-counts-move-5-go-to-item-10 = Counts: move 5, go to item 10
+# Vim keys: "Visual" is Vim's mode for selecting.
+key-visual-select-as-you-move-esc-ends = Visual: select as you move (Esc ends)
+key-copy = Copy
+key-cut = Cut
+key-paste = Paste
+key-rename = Rename
+key-move-to-trash = Move to Trash
+key-hidden-files = Hidden files
+key-back-forward = Back / forward
+key-search-this-folder = Search this folder
+key-quick-actions = Quick Actions
+key-home = Home
+# Keys written as words. Keep key names (Alt, Esc) and letters as they are.
+keys-arrows = Arrows
+keys-alt-1-to-alt-9 = Alt+1 to Alt+9
+keys-d-d-or-x = d d or x
+# Vim keys: the full stop, or z then h.
+keys-or-z-h = . or z h
+error-some-items-title = Some items could not be processed
