@@ -1,0 +1,1 @@
+- On FreeBSD, Rivet Files lists mounted USB sticks, other drives and network shares in its sidebar.

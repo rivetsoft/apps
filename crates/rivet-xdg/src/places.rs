@@ -273,6 +273,7 @@ pub struct Mount {
     pub network: bool,
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn unescape_mount(s: &str) -> String {
     // /proc/mounts escapes space as \040 etc.
     let mut out: Vec<u8> = Vec::new();
@@ -291,29 +292,50 @@ fn unescape_mount(s: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
+/// Every mounted file system: its device, where it's mounted and its type.
+#[cfg(not(target_os = "freebsd"))]
+fn mount_table() -> Vec<(String, String, String)> {
+    let text = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            (parts.len() >= 3).then(|| (parts[0].to_string(), unescape_mount(parts[1]), parts[2].to_string()))
+        })
+        .collect()
+}
+
+/// Every mounted file system, from getmntinfo: FreeBSD has no /proc/self/mounts.
+#[cfg(target_os = "freebsd")]
+fn mount_table() -> Vec<(String, String, String)> {
+    let text = |s: &[libc::c_char]| unsafe { std::ffi::CStr::from_ptr(s.as_ptr()) }.to_string_lossy().into_owned();
+    let mut list: *mut libc::statfs = std::ptr::null_mut();
+    let n = unsafe { libc::getmntinfo(&mut list, libc::MNT_NOWAIT) };
+    if n <= 0 || list.is_null() {
+        return Vec::new();
+    }
+    unsafe { std::slice::from_raw_parts(list, n as usize) }.iter().map(|f| (text(&f.f_mntfromname), text(&f.f_mntonname), text(&f.f_fstypename))).collect()
+}
+
 /// User-visible mounted drives (USB sticks, other partitions, network shares).
 pub fn mounts() -> Vec<Mount> {
-    let text = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    visible_mounts(mount_table(), &home())
+}
+
+fn visible_mounts(table: Vec<(String, String, String)>, home: &Path) -> Vec<Mount> {
     let mut v: Vec<Mount> = Vec::new();
-    for line in text.lines() {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 3 {
-            continue;
-        }
-        let device = parts[0];
-        let mp = unescape_mount(parts[1]);
-        let fstype = parts[2];
-        let network = fstype.starts_with("nfs") || fstype == "cifs" || fstype == "smb3" || fstype.starts_with("fuse.sshfs") || fstype == "fuse.rclone";
+    for (device, mp, fstype) in table {
+        let (device, fstype) = (device.as_str(), fstype.as_str());
+        let network = fstype.starts_with("nfs") || ["cifs", "smb3", "smbfs", "fuse.rclone", "fusefs.rclone"].contains(&fstype) || fstype.starts_with("fuse.sshfs") || fstype.starts_with("fusefs.sshfs");
         let user_visible = network
             || mp.starts_with("/media/")
             || mp.starts_with("/run/media/")
             || mp.starts_with("/mnt/")
             || (device.starts_with("/dev/") && (mp == "/home" || mp.starts_with("/data")));
         // Skip the partition holding the home folder; it is already reachable as Home.
-        if !user_visible || mp.starts_with("/run/media/") && mp.matches('/').count() < 4 || home().starts_with(&mp) {
+        if !user_visible || mp.starts_with("/run/media/") && mp.matches('/').count() < 4 || home.starts_with(&mp) {
             continue;
         }
-        if ["tmpfs", "proc", "sysfs", "devtmpfs", "overlay", "squashfs", "autofs"].contains(&fstype) {
+        if ["tmpfs", "proc", "sysfs", "devtmpfs", "overlay", "squashfs", "autofs", "devfs", "fdescfs", "procfs", "linprocfs", "linsysfs", "nullfs"].contains(&fstype) {
             continue;
         }
         let path = PathBuf::from(&mp);
@@ -448,6 +470,26 @@ pub fn trash_is_empty() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visible_mounts_on_linux_and_freebsd() {
+        let row = |d: &str, m: &str, t: &str| (d.to_string(), m.to_string(), t.to_string());
+        let table = vec![
+            row("/dev/sda2", "/", "ext4"),
+            row("/dev/sdb1", "/run/media/me/STICK", "vfat"),
+            row("server:/srv", "/mnt/share", "nfs4"),
+            row("zroot/ROOT/default", "/", "zfs"),
+            row("zroot/home", "/home", "zfs"),
+            row("devfs", "/dev", "devfs"),
+            row("/dev/da0s1", "/media/da0s1", "msdosfs"),
+            row("//me@nas/films", "/mnt/films", "smbfs"),
+            row("me@box:", "/mnt/box", "fusefs.sshfs"),
+            row("/usr/home/me/x", "/mnt/x", "nullfs"),
+        ];
+        let got: Vec<(String, bool, bool)> = visible_mounts(table, Path::new("/home/me")).into_iter().map(|m| (m.path.display().to_string(), m.removable, m.network)).collect();
+        let want = [("/run/media/me/STICK", true, false), ("/mnt/share", false, true), ("/media/da0s1", true, false), ("/mnt/films", false, true), ("/mnt/box", false, true)];
+        assert_eq!(got, want.map(|(p, r, n)| (p.to_string(), r, n)));
+    }
 
     #[test]
     fn flatpak_keeps_the_real_xdg_directories() {
