@@ -1,5 +1,5 @@
 //! Which versions to install. Every app follows Rivet Manager's channel (its `channel` setting),
-//! unless it has been given one of its own (`rivetctl channel notes edge`), kept in
+//! unless it has been given a per-app channel (`rivetctl channel notes edge`), kept in
 //! `~/.config/rivet-manager/channels` as `notes=edge` lines. Rivet Welcome 0.4 and older don't
 //! read that file, and an app with no line follows the setting as before.
 
@@ -84,7 +84,7 @@ pub fn from_settings(text: &str) -> Channel {
     })
 }
 
-/// The channel every app follows unless it has its own.
+/// The channel every app follows unless it has a per-app channel.
 pub fn default() -> Channel {
     std::fs::read_to_string(settings_path())
         .map(|t| from_settings(&t))
@@ -114,7 +114,7 @@ pub fn own() -> HashMap<String, Channel> {
         .unwrap_or_default()
 }
 
-/// Give an app its own channel, or (None) let it follow the one for every app again.
+/// Give an app a per-app channel, or (None) let it follow the one for every app again.
 pub fn set_own(id: &str, c: Option<Channel>) -> Result<(), String> {
     let mut all = own();
     match c {

@@ -4,7 +4,7 @@
 //!
 //! - `catalog`: the apps by name, and which release of each a channel offers.
 //! - `feed`: the catalog, fetched and kept in the cache folder, with its icons.
-//! - `channel`: Stable, Alpha and Edge, for every app and for one app on its own.
+//! - `channel`: Stable, Alpha and Edge, for every app or as a per-app channel.
 //! - `releases`: the list from GitHub, kept in the cache folder.
 //! - `local`: what is installed here, and taking an app away.
 //! - `pin`: apps kept at the version they have, whose updates are left out.

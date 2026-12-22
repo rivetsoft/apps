@@ -12,9 +12,9 @@ pub struct Row {
     pub installed: Option<Installed>,
     /// The newest release that can be installed here.
     pub latest: Option<(Release, Version)>,
-    /// The channel it follows: its own, or the one for every app.
+    /// The channel it follows: its per-app channel, or the one for every app.
     pub channel: Channel,
-    /// It has a channel of its own (`rivetctl channel`).
+    /// It has a per-app channel (`rivetctl channel`).
     pub own_channel: bool,
     /// A compositor: whether the login screen lists it.
     pub session: Option<crate::session::Status>,
@@ -84,8 +84,8 @@ impl Row {
 }
 
 /// Every app, with what's installed (each program is asked its version, side by side), and what
-/// its channel offers: its own, else `channel` (the setting). A held app whose edge builds go
-/// out is listed to people on the Edge channel.
+/// its channel offers: its per-app channel, else `channel` (the setting). A held app whose edge
+/// builds go out is listed to people on the Edge channel.
 pub fn rows(releases: &[Release], channel: Channel) -> Vec<Row> {
     rows_of(releases, channel, false)
 }
