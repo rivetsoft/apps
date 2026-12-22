@@ -52,23 +52,23 @@ appearance-text-medium = Medium
 appearance-text-large = Large
 # Under the color choices while they're turned off. "Follow desktop colors" is the checkbox above (appearance-follow-desktop-colors); use the same words.
 appearance-desktop-in-charge = Your desktop colors are in charge. Turn off Follow desktop colors to choose here.
-# Small line beside the desktop's colors, saying where they come from.
+# Small line beside the desktop's colors, saying where they come from. Starts lowercase because it follows other words. "Rivet Shell" is a product name: keep it.
 palette-from-shell = the colors chosen in Rivet Shell's settings
 # The same, when the colors come from a theme file. $file is its name, such as colors.css.
 palette-from-file = from { $file }
-# Shown after setting up matugen (a program that makes colors from the wallpaper) when it was set up already.
+# Shown after setting up matugen (a program that makes colors from the wallpaper) when it was set up already. "matugen" is a program's name, always lowercase: keep it. "Rivet" is the product: keep it.
 palette-matugen-refreshed = The Rivet template was refreshed; matugen already knows about it.
-# Shown after setting up matugen for the first time.
+# Shown after setting up matugen for the first time. "matugen" is a program's name, always lowercase: keep it. "Rivet" is the product: keep it.
 palette-matugen-added = Added a Rivet template to matugen. The next time matugen runs, Rivet will recolor itself.
-# The name of one of Rivet's three looks: clean and flat.
+# The name of one of Rivet's three looks: clean and flat. Rivet's site and docs use this name too: pick one translation and keep it everywhere, or keep the English name.
 style-modern = Modern
-# The name of a look: outlined stickers and hard shadows, like old print.
+# The name of a look: outlined stickers and hard shadows, like old print. Rivet's site and docs use this name too: pick one translation and keep it everywhere, or keep the English name.
 style-retro = Retro
-# The name of a look: see-through, blurred surfaces.
+# The name of a look: see-through, blurred surfaces. Rivet's site and docs use this name too: pick one translation and keep it everywhere, or keep the English name.
 style-glass = Glass
-# How strongly Retro uses color: gently.
+# How strongly Retro uses color: gently. A playful pair with strength-loud: keep the contrast between quiet and loud, not a technical word.
 strength-calm = Calm
-# How strongly Retro uses color: boldly.
+# How strongly Retro uses color: boldly. A playful pair with strength-calm: keep the contrast between quiet and loud, not a technical word.
 strength-loud = Loud
 # Button beside Modern, Retro and Glass: use the desktop's look.
 style-follow-desktop = Follow the Desktop
@@ -100,7 +100,7 @@ glass-sheen-about = A soft light down from the top of panels and pop-ups.
 glass-reduce = Reduce transparency
 # Under that switch.
 glass-reduce-about = Surfaces stay nearly solid, keeping their edge and tint.
-# Shown when the compositor can't blur behind windows. Program names and versions stay as they are.
+# Shown when the compositor can't blur behind windows. Softcore, Hyprland, niri and KWin are program names: don't translate them, and keep the versions. "Glass" is the style's name (style-glass): use the same word.
 glass-no-blur = Glass stays mostly solid here: blur behind windows needs Softcore, Hyprland, niri 26.04 or KWin 6.7, or later.
 # Accent color names, shown as tooltips on color dots.
 accent-blue = Blue
@@ -164,6 +164,7 @@ window-close = Close
 crash-closed = { $app } closed unexpectedly
 # Title after the app hit an error it survived. $app is its name.
 crash-problem = { $app } ran into a problem
+# First line after a crash. "Nothing has been sent" is a promise: keep it plain and certain.
 crash-saved = A report was saved on this computer. Nothing has been sent anywhere.
 crash-look-over = Names, file paths and addresses are left out, but look it over before you share it.
 # Shown when the report didn't fit in the link that opens a GitHub issue.
@@ -281,7 +282,7 @@ action-full_screen = Full Screen
 action-zen = Zen Mode
 action-zoom_in = Zoom In
 action-zoom_out = Zoom Out
-# Back to the size before zooming.
+# Back to the size before zooming (100%). Use your language's usual menu words for this, such as "Actual Size" or "Reset Zoom".
 action-zoom_reset = Usual Size
 action-reload = Reload
 action-find = Find
@@ -352,7 +353,7 @@ tabs-scroll-left = Scroll the tabs left
 tabs-scroll-right = Scroll the tabs right
 # How panes are arranged: one big pane on the left, the rest stacked on the right.
 layout-tall = Tall
-# One big pane on top, the rest side by side under it.
+# One big pane on top, the rest side by side under it: a wide layout. Translate the shape (wide, broad), never a word about bodies.
 layout-fat = Fat
 layout-grid = Grid
 layout-side-by-side = Side by Side
