@@ -24,10 +24,15 @@ const GRID_GAP: f32 = 12.0;
 /// The room between the stacked desktop widgets that haven't been moved.
 const STACK_GAP: f32 = 14.0;
 
-/// The room widgets have on a screen: the screen less its panels, with a margin.
-pub fn area(m: &Model, full: Rect) -> Rect {
+/// The HUD's room below its widgets, for its Edit button.
+const HUD_FOOT: f32 = 30.0;
+
+/// The room widgets have on a screen: the screen less its panels, with a margin (and on the
+/// HUD, its Edit button's row).
+pub fn area(m: &Model, full: Rect, board: Board) -> Rect {
     let side = |e: Edge| crate::panels::room(&m.s.panels, m.output, e);
-    let r = Rect::from_min_max(Pos2::new(full.left() + side(Edge::Left) + 28.0, full.top() + side(Edge::Top) + 24.0), Pos2::new(full.right() - side(Edge::Right) - 28.0, full.bottom() - side(Edge::Bottom) - 24.0));
+    let foot = if board == Board::Hud { HUD_FOOT } else { 0.0 };
+    let r = Rect::from_min_max(Pos2::new(full.left() + side(Edge::Left) + 28.0, full.top() + side(Edge::Top) + 24.0), Pos2::new(full.right() - side(Edge::Right) - 28.0, full.bottom() - side(Edge::Bottom) - 24.0 - foot));
     if r.is_positive() { r } else { full }
 }
 
@@ -162,7 +167,9 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals) {
         None => {
             let up = crate::sys::uptime();
             p.text(Pos2::new(r.left() + pad, ys[2]), Align2::LEFT_CENTER, "Up for", ui_font(12.5), weak);
-            p.text(Pos2::new(r.right() - pad, ys[2]), Align2::RIGHT_CENTER, format!("{} h {} min", up / 3600, up / 60 % 60), ui_font(12.5), txt);
+            // As Quick Settings says it: days past the first day.
+            let up = if up >= 86400 { format!("{} d {} h", up / 86400, up / 3600 % 24) } else { format!("{} h {} min", up / 3600, up / 60 % 60) };
+            p.text(Pos2::new(r.right() - pad, ys[2]), Align2::RIGHT_CENTER, up, ui_font(12.5), txt);
         }
     }
 }
@@ -452,7 +459,7 @@ fn chip_width(ui: &egui::Ui, label: &str) -> f32 {
 fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Search>, m: &mut Model, kit: &mut Kit) {
     let typed = search.as_ref().map(|(q, _)| q.to_string()).unwrap_or_default();
     let full = ui.max_rect();
-    let area = area(m, full);
+    let area = area(m, full, board);
     let p = ui.painter().clone();
     let accent = kit.accent(m.s);
     let v = ui.visuals().clone();
@@ -669,8 +676,10 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
         m.acts.push(Act::Close);
     }
     widgets(ui, Board::Hud, false, Some((query, pick)), m, kit);
+    // In the row kept for it under the widgets, at their right edge.
     let label = "Edit";
-    let at = Pos2::new(full.right() - chip_width(ui, label) - 14.0, full.bottom() - 42.0);
+    let room = area(m, full, Board::Hud);
+    let at = Pos2::new(room.right() - chip_width(ui, label), room.bottom() + (HUD_FOOT + 24.0 - 28.0) / 2.0);
     if chip(ui, at, label, egui::Id::unique("board-edit"), None).1 {
         query.clear();
         *pick = None;

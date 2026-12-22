@@ -65,30 +65,46 @@ pub fn desktop_font() -> Option<(String, f32)> {
     None
 }
 
-/// `desktop_font`, looked up once and refreshed every few seconds (theme tools can change it).
-/// Apps ask every frame, so a refresh runs on a thread and the frame keeps the last answer:
+/// When the files `desktop_font` reads from last changed: GTK's settings files and dconf's
+/// database, where `gsettings` keeps what it's told.
+fn font_files_changed() -> [Option<std::time::SystemTime>; 3] {
+    let c = places::config_home();
+    let at = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    [at(c.join("gtk-4.0/settings.ini")), at(c.join("gtk-3.0/settings.ini")), at(c.join("dconf/user"))]
+}
+
+/// `desktop_font`, looked up once and again when theme tools change it: every few seconds the
+/// files it comes from are looked at, and only when one of them changed is it looked up again.
+/// Apps ask every frame, so a lookup runs on a thread and the frame keeps the last answer:
 /// without a GTK settings file the lookup runs `gsettings`, which takes several milliseconds.
 pub fn desktop_font_cached() -> Option<(String, f32)> {
     use std::sync::Mutex;
-    use std::time::Instant;
-    type Cached = Option<(Instant, Option<(String, f32)>)>;
+    use std::time::{Instant, SystemTime};
+    type Cached = Option<(Instant, [Option<SystemTime>; 3], Option<(String, f32)>)>;
     static CACHE: Mutex<Cached> = Mutex::new(None);
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     match g.as_mut() {
-        Some((t, v)) => {
+        Some((t, files, v)) => {
             if t.elapsed().as_secs() >= 5 {
-                // Marked fresh now, so only one refresh is ever under way.
                 *t = Instant::now();
-                std::thread::spawn(|| {
-                    let v = desktop_font();
-                    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), v));
-                });
+                let now = font_files_changed();
+                if now != *files {
+                    // Marked as read now, so only one lookup is ever under way.
+                    *files = now;
+                    std::thread::spawn(|| {
+                        let v = desktop_font();
+                        if let Some((_, _, old)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                            *old = v;
+                        }
+                    });
+                }
             }
             v.clone()
         }
         None => {
+            let files = font_files_changed();
             let v = desktop_font();
-            *g = Some((Instant::now(), v.clone()));
+            *g = Some((Instant::now(), files, v.clone()));
             v
         }
     }

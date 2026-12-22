@@ -1054,7 +1054,8 @@ pub fn join_button(ui: &mut egui::Ui, row: Rect, e: &crate::plugins::DayEvent) -
     let g = ui.painter().layout_no_wrap("Join".to_string(), ui_font(12.0), v.selection.stroke.color);
     let r = Rect::from_min_size(Pos2::new(row.right() - g.size().x - 22.0, row.center().y - 11.0), Vec2::new(g.size().x + 18.0, 22.0));
     let what = if e.service.is_empty() { "Join Meeting".to_string() } else { format!("Join {}", e.service) };
-    let resp = ui.interact(r, egui::Id::unique(("calendar-join", &e.id)), Sense::click()).role(Role::Button, what.as_str());
+    // Its own in each list it's in (the calendar's day and Coming Up can show the same event).
+    let resp = ui.interact(r, ui.unique_id().with(("calendar-join", &e.id)), Sense::click()).role(Role::Button, what.as_str());
     let fill = if resp.hovered() { mix(v.selection.bg_fill, Color32::WHITE, 0.12) } else { v.selection.bg_fill };
     ui.painter().rect_filled(r, rivet_look::theme::r_button().min(11), fill);
     ui.painter().galley(r.center() - g.size() / 2.0, g, v.selection.stroke.color);

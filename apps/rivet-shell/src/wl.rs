@@ -153,6 +153,10 @@ struct Surf {
     region: Option<Vec<[i32; 4]>>,
     /// The last frame sent (to send only what changed).
     last: Vec<u8>,
+    /// What the last frame was drawn from, and over what (its wallpaper, plain colour, whether
+    /// it was being edited, its size): the next one over the same is drawn only where it differs.
+    marks: soft::Marks,
+    marks_over: Option<Over>,
     // ---- a wallpaper surface's picture
     /// The picture showing, the one it's coming in over, and when that began.
     wall_now: Option<(PathBuf, Arc<Vec<u8>>)>,
@@ -165,6 +169,10 @@ struct Surf {
     /// What the frame on screen was drawn from, to skip drawing it again unchanged.
     shown: Option<u64>,
 }
+
+/// What a frame is drawn over: its wallpaper (by address), plain colour, whether it's the
+/// desktop being edited, and its size in pixels.
+type Over = (Option<usize>, egui::Color32, bool, (u32, u32));
 
 /// A surface's blur, asked of the compositor: let go of when the surface is.
 struct Blur(ExtBackgroundEffectSurfaceV1);
@@ -676,6 +684,8 @@ impl Shell {
             shut: false,
             region: None,
             last: Vec::new(),
+            marks: soft::Marks::default(),
+            marks_over: None,
         }
     }
 
@@ -1092,6 +1102,8 @@ impl Shell {
             self.ai.refresh(false);
         }
         if matches!(p.kind, PopupKind::Hud { .. }) {
+            // The desktop's widgets go from under it.
+            self.redraw_kinds(&[Kind::Background]);
             // Its apps as they are now, and this month's events for its calendar and its list.
             self.reload_apps();
             let (from, to) = ui::calendar_span(0);
@@ -1151,9 +1163,14 @@ impl Shell {
             self.tray.run(crate::tray::Job::CloseMenu);
         }
         self.live.hold_focus(false);
-        if self.popup.take().is_some_and(|p| p.join.is_some()) {
+        let closed = self.popup.take();
+        if closed.as_ref().is_some_and(|p| p.join.is_some()) {
             // The panel it was joined to gets its outline back.
             self.redraw_kinds(&[Kind::Panel]);
+        }
+        if closed.is_some_and(|p| matches!(p.kind, PopupKind::Hud { .. })) {
+            // The desktop's widgets come back from under the HUD.
+            self.redraw_kinds(&[Kind::Background]);
         }
         self.radio.want(crate::radio::NONE);
         self.audio.want(false);
@@ -2086,7 +2103,9 @@ impl Shell {
             plain = ui.visuals().extreme_bg_color;
             let mut m = Model { s: settings, status: &status, extra: &extra, apps, compositor: *comp, output: &output_name, acts: &mut acts };
             match kind {
-                Kind::Background => crate::board::desktop(ui, &mut m, &mut surf.kit),
+                // Not under the HUD, whose own widgets would show over them where nothing blurs.
+                Kind::Background if !popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Hud { .. })) => crate::board::desktop(ui, &mut m, &mut surf.kit),
+                Kind::Background => {}
                 Kind::Panel => {
                     // Slid part of the way off its edge (a hidden one shows nothing, but a
                     // sub panel's handle: where to pause the pointer to open it).
@@ -2194,6 +2213,9 @@ impl Shell {
         let mut delta = std::mem::take(&mut out.textures_delta);
         surf.tex.update(&delta);
         let new_textures = !delta.is_empty();
+        // A texture made whole again can change pixels under triangles that didn't change; one
+        // only added to (new letters in the fonts' texture, in room nothing used) can't.
+        let remade = delta.set.values().flatten().any(|d| d.pos.is_none());
         delta.clear();
         let t_t0 = Instant::now();
         let prims = surf.ctx.tessellate(out.shapes, scale as f32);
@@ -2209,71 +2231,112 @@ impl Shell {
             let t_b0 = Instant::now();
             let Ok((buffer, canvas)) = surf.pool.create_buffer(pw as i32, ph as i32, stride, wl_shm::Format::Argb8888) else { return };
             let t_buf = t_b0.elapsed();
-            match (kind, wall.as_ref()) {
-                (Kind::Background, Some(px)) if px.len() == canvas.len() => {
-                    let t = surf.wall_at.elapsed().as_secs_f32() * 1000.0 / settings.wall_transition_ms.max(1) as f32;
-                    match surf.wall_from.as_ref().filter(|f| t < 1.0 && f.len() == px.len()) {
-                        Some(from) => {
-                            crate::wall::transition(settings.wall_transition, from, px, canvas, pw as usize, t);
-                            wall_moving = true;
-                        }
-                        None => {
-                            surf.wall_from = None;
-                            canvas.copy_from_slice(px);
+            // Over the same background as the last frame, with the same textures: the part of
+            // it that changed is drawn again (a blinking caret is a few rows of a screen-sized
+            // pop-up), the rest is the last frame's.
+            let marks = soft::Marks::of(&prims, scale as f32);
+            let over = (wall_ptr, plain, editing, (pw, ph));
+            let part = (kind != Kind::Background && !remade && surf.last.len() == canvas.len() && surf.marks_over == Some(over) && !surf.marks.is_empty()).then(|| marks.changed(&surf.marks));
+            surf.marks = marks;
+            surf.marks_over = Some(over);
+            let (rows, t_r0, area) = if let Some(area) = part {
+                let row_bytes = pw as usize * 4;
+                let t_r0 = Instant::now();
+                let rows = area.and_then(|a| {
+                    let (x0, x1) = ((a.min.x.max(0.0) as usize).min(pw as usize), (a.max.x.max(0.0) as usize).min(pw as usize));
+                    let (y0, y1) = ((a.min.y.max(0.0) as usize).min(ph as usize), (a.max.y.max(0.0) as usize).min(ph as usize));
+                    canvas.copy_from_slice(&surf.last);
+                    for y in y0..y1 {
+                        let span = y * row_bytes + x0 * 4..y * row_bytes + x1 * 4;
+                        match wall.as_ref().filter(|px| kind == Kind::Popup && px.len() == canvas.len()) {
+                            Some(px) => canvas[span.clone()].copy_from_slice(&px[span]),
+                            None if editing => {
+                                let (top, bottom) = (rivet_look::palette::mix(plain, egui::Color32::WHITE, 0.06), plain);
+                                let c = rivet_look::palette::mix(top, bottom, y as f32 / ph.max(1) as f32);
+                                for px in canvas[span].as_chunks_mut::<4>().0 {
+                                    *px = [c.b(), c.g(), c.r(), 255];
+                                }
+                            }
+                            None => canvas[span].fill(0),
                         }
                     }
-                }
-                (Kind::Popup, Some(px)) if px.len() == canvas.len() => canvas.copy_from_slice(px),
-                (Kind::Background, _) | (Kind::Popup, _) if kind == Kind::Background || editing => {
-                    // No picture (yet): the theme's background, a little lighter at the top.
-                    let (top, bottom) = (rivet_look::palette::mix(plain, egui::Color32::WHITE, 0.06), plain);
-                    for y in 0..ph as usize {
-                        let c = rivet_look::palette::mix(top, bottom, y as f32 / ph.max(1) as f32);
-                        let row = [c.b(), c.g(), c.r(), 255];
-                        for px in canvas[y * pw as usize * 4..(y + 1) * pw as usize * 4].as_chunks_mut::<4>().0 {
-                            *px = row;
-                        }
+                    soft::draw_in(canvas, pw as usize, ph as usize, soft::Order::Bgra, &prims, &surf.tex, scale as f32, a);
+                    let differs = |y: usize| canvas[y * row_bytes..(y + 1) * row_bytes] != surf.last[y * row_bytes..(y + 1) * row_bytes];
+                    let rows = (y0..y1).find(|&y| differs(y)).map(|f| (f, (f..y1).rev().find(|&y| differs(y)).unwrap_or(f)));
+                    if let Some((a, b)) = rows {
+                        surf.last[a * row_bytes..(b + 1) * row_bytes].copy_from_slice(&canvas[a * row_bytes..(b + 1) * row_bytes]);
                     }
-                }
-                _ => canvas.fill(0),
-            }
-            let t_r0 = Instant::now();
-            soft::draw(canvas, pw as usize, ph as usize, soft::Order::Bgra, &prims, &surf.tex, scale as f32);
-            // Only the rows that changed since the last frame go to the compositor (typing in the
-            // launcher changes a few lines of a screen-sized surface). The wallpaper changes whole.
-            let row_bytes = pw as usize * 4;
-            let span = |differs: &dyn Fn(usize) -> bool| {
-                let first = (0..ph as usize).find(|&y| differs(y));
-                first.map(|f| (f, (f..ph as usize).rev().find(|&y| differs(y)).unwrap_or(f)))
-            };
-            let rows = if kind != Kind::Background && surf.last.len() == canvas.len() {
-                span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != surf.last[y * row_bytes..(y + 1) * row_bytes])
-            } else if let Some(px) = wall.as_ref().filter(|px| kind == Kind::Background && !wall_moving && px.len() == canvas.len()) {
-                // The wallpaper with widgets drawn on it: the rows the widgets are on are the ones
-                // that differ from the picture, so only those (and the ones they were on last
-                // time) are sent, not the whole screen each time a widget's number changes.
-                let on = span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != px[y * row_bytes..(y + 1) * row_bytes]);
-                let same_picture = surf.wall_rows.as_ref().is_some_and(|(p, _)| Arc::ptr_eq(p, px));
-                let before = surf.wall_rows.replace((px.clone(), on));
-                match before {
-                    Some((_, was)) if same_picture => match (was, on) {
-                        (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
-                        (a, b) => a.or(b),
-                    },
-                    _ => Some((0, ph as usize - 1)),
-                }
+                    rows
+                });
+                (rows, t_r0, area)
             } else {
-                surf.wall_rows = None;
-                Some((0, ph as usize - 1))
+                match (kind, wall.as_ref()) {
+                    (Kind::Background, Some(px)) if px.len() == canvas.len() => {
+                        let t = surf.wall_at.elapsed().as_secs_f32() * 1000.0 / settings.wall_transition_ms.max(1) as f32;
+                        match surf.wall_from.as_ref().filter(|f| t < 1.0 && f.len() == px.len()) {
+                            Some(from) => {
+                                crate::wall::transition(settings.wall_transition, from, px, canvas, pw as usize, t);
+                                wall_moving = true;
+                            }
+                            None => {
+                                surf.wall_from = None;
+                                canvas.copy_from_slice(px);
+                            }
+                        }
+                    }
+                    (Kind::Popup, Some(px)) if px.len() == canvas.len() => canvas.copy_from_slice(px),
+                    (Kind::Background, _) | (Kind::Popup, _) if kind == Kind::Background || editing => {
+                        // No picture (yet): the theme's background, a little lighter at the top.
+                        let (top, bottom) = (rivet_look::palette::mix(plain, egui::Color32::WHITE, 0.06), plain);
+                        for y in 0..ph as usize {
+                            let c = rivet_look::palette::mix(top, bottom, y as f32 / ph.max(1) as f32);
+                            let row = [c.b(), c.g(), c.r(), 255];
+                            for px in canvas[y * pw as usize * 4..(y + 1) * pw as usize * 4].as_chunks_mut::<4>().0 {
+                                *px = row;
+                            }
+                        }
+                    }
+                    _ => canvas.fill(0),
+                }
+                let t_r0 = Instant::now();
+                soft::draw(canvas, pw as usize, ph as usize, soft::Order::Bgra, &prims, &surf.tex, scale as f32);
+                // Only the rows that changed since the last frame go to the compositor (typing in the
+                // launcher changes a few lines of a screen-sized surface). The wallpaper changes whole.
+                let row_bytes = pw as usize * 4;
+                let span = |differs: &dyn Fn(usize) -> bool| {
+                    let first = (0..ph as usize).find(|&y| differs(y));
+                    first.map(|f| (f, (f..ph as usize).rev().find(|&y| differs(y)).unwrap_or(f)))
+                };
+                let rows = if kind != Kind::Background && surf.last.len() == canvas.len() {
+                    span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != surf.last[y * row_bytes..(y + 1) * row_bytes])
+                } else if let Some(px) = wall.as_ref().filter(|px| kind == Kind::Background && !wall_moving && px.len() == canvas.len()) {
+                    // The wallpaper with widgets drawn on it: the rows the widgets are on are the ones
+                    // that differ from the picture, so only those (and the ones they were on last
+                    // time) are sent, not the whole screen each time a widget's number changes.
+                    let on = span(&|y| canvas[y * row_bytes..(y + 1) * row_bytes] != px[y * row_bytes..(y + 1) * row_bytes]);
+                    let same_picture = surf.wall_rows.as_ref().is_some_and(|(p, _)| Arc::ptr_eq(p, px));
+                    let before = surf.wall_rows.replace((px.clone(), on));
+                    match before {
+                        Some((_, was)) if same_picture => match (was, on) {
+                            (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
+                            (a, b) => a.or(b),
+                        },
+                        _ => Some((0, ph as usize - 1)),
+                    }
+                } else {
+                    surf.wall_rows = None;
+                    Some((0, ph as usize - 1))
+                };
+                if kind != Kind::Background {
+                    surf.last.clear();
+                    surf.last.extend_from_slice(canvas);
+                }
+                (rows, t_r0, None)
             };
-            if kind != Kind::Background {
-                surf.last.clear();
-                surf.last.extend_from_slice(canvas);
-            }
             let ws = surf.layer.wl_surface();
             if std::env::var_os("RIVET_SHELL_TIMING").is_some() {
                 eprintln!(
-                    "draw {:?} {}x{}: ui {:.1} ms, tessellate {:.1} ms, buffer {:.1} ms, raster {:.1} ms, all {:.1} ms, rows {:?}",
+                    "draw {:?} {}x{}: ui {:.1} ms, tessellate {:.1} ms, buffer {:.1} ms, raster {:.1} ms, all {:.1} ms, rows {:?}, drawn in {:?}",
                     kind,
                     pw,
                     ph,
@@ -2282,7 +2345,8 @@ impl Shell {
                     t_buf.as_secs_f64() * 1e3,
                     t_r0.elapsed().as_secs_f64() * 1e3,
                     t_u0.elapsed().as_secs_f64() * 1e3,
-                    rows
+                    rows,
+                    area.map(|a| [a.min.x, a.min.y, a.max.x, a.max.y])
                 );
             }
             match rows {
@@ -2729,6 +2793,8 @@ impl LayerShellHandler for Shell {
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
         if self.surfs.iter().any(|s| &s.layer == layer && s.kind == Kind::Popup) {
             let auth = self.popup.take().is_some_and(|p| matches!(p.kind, PopupKind::Auth { .. }));
+            // The desktop's widgets, if the HUD had them hidden.
+            self.redraw_kinds(&[Kind::Background]);
             self.live.hold_focus(false);
             self.radio.want(crate::radio::NONE);
             self.audio.want(false);

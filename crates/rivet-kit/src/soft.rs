@@ -73,7 +73,14 @@ pub enum Order {
 /// egui points into pixels. The buffer's contents are the background: clear it first for a
 /// transparent surface, or fill it with a picture to draw on top of.
 pub fn draw(buf: &mut [u8], w: usize, h: usize, order: Order, prims: &[ClippedPrimitive], textures: &Textures, scale: f32) {
-    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32));
+    draw_in(buf, w, h, order, prims, textures, scale, Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32)));
+}
+
+/// `draw`, touching only the pixels inside `area` (in pixels): the rest of `buf` is left as it
+/// is. With [`Marks::changed`] it draws again only what changed since the last frame.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_in(buf: &mut [u8], w: usize, h: usize, order: Order, prims: &[ClippedPrimitive], textures: &Textures, scale: f32, area: Rect) {
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32)).intersect(area);
     for p in prims {
         let Primitive::Mesh(mesh) = &p.primitive else { continue };
         let clip = Rect::from_min_max((p.clip_rect.min.to_vec2() * scale).to_pos2(), (p.clip_rect.max.to_vec2() * scale).to_pos2()).intersect(screen);
@@ -81,6 +88,67 @@ pub fn draw(buf: &mut [u8], w: usize, h: usize, order: Order, prims: &[ClippedPr
             continue;
         }
         draw_mesh(buf, w, h, order, mesh, clip, textures.get(&mesh.texture_id).map(|t| (t, textures.nearest.contains(&mesh.texture_id))), scale);
+    }
+}
+
+/// What a frame was drawn from, triangle by triangle: a short hash of each (its corners, texture
+/// and clip) with the pixels it can touch, in drawing order. Two frames' marks give the part of
+/// the screen that can differ between them, so a frame that changed a little (a blinking caret,
+/// a number) is drawn again there only.
+#[derive(Default)]
+pub struct Marks(Vec<(u64, [f32; 4])>);
+
+impl Marks {
+    pub fn of(prims: &[ClippedPrimitive], scale: f32) -> Marks {
+        let mix = |h: u64, x: u32| (h.rotate_left(5) ^ x as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
+        let mut out = Vec::new();
+        for p in prims {
+            let Primitive::Mesh(mesh) = &p.primitive else { continue };
+            let clip = Rect::from_min_max((p.clip_rect.min.to_vec2() * scale).to_pos2(), (p.clip_rect.max.to_vec2() * scale).to_pos2());
+            let mut base = mix(
+                0,
+                match mesh.texture_id {
+                    TextureId::Managed(n) => n as u32,
+                    TextureId::User(n) => (n as u32) ^ 0x8000_0000,
+                },
+            );
+            for v in [clip.min.x, clip.min.y, clip.max.x, clip.max.y] {
+                base = mix(base, v.to_bits());
+            }
+            for tri in mesh.indices.as_chunks::<3>().0 {
+                let mut h = base;
+                let (mut lo, mut hi) = (Pos2::new(f32::MAX, f32::MAX), Pos2::new(f32::MIN, f32::MIN));
+                for &i in tri {
+                    let v = &mesh.vertices[i as usize];
+                    for x in [v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), u32::from_le_bytes(v.color.to_array())] {
+                        h = mix(h, x);
+                    }
+                    lo = lo.min(v.pos);
+                    hi = hi.max(v.pos);
+                }
+                let r = Rect::from_min_max((lo.to_vec2() * scale).to_pos2(), (hi.to_vec2() * scale).to_pos2()).expand(1.0).intersect(clip);
+                if r.width() > 0.0 && r.height() > 0.0 {
+                    out.push((h, [r.min.x, r.min.y, r.max.x, r.max.y]));
+                }
+            }
+        }
+        Marks(out)
+    }
+
+    /// The part of the screen (in pixels, whole pixels) that can look different drawn from
+    /// `self` than drawn from `before`, over the same background and textures: what both have
+    /// in the same order at their start and end is the same, so only the triangles between can
+    /// change a pixel. `None`: nothing changed.
+    pub fn changed(&self, before: &Marks) -> Option<Rect> {
+        let (a, b) = (&before.0, &self.0);
+        let start = a.iter().zip(b).take_while(|(x, y)| x.0 == y.0 && x.1 == y.1).count();
+        let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x.0 == y.0 && x.1 == y.1).count();
+        let r = a[start..a.len() - end].iter().chain(&b[start..b.len() - end]).fold(Rect::NOTHING, |r, (_, q)| r.union(Rect::from_min_max(Pos2::new(q[0], q[1]), Pos2::new(q[2], q[3]))));
+        r.is_positive().then(|| Rect::from_min_max(r.min.floor(), r.max.ceil()))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 
@@ -411,6 +479,47 @@ mod tests {
         // 2 points at scale 2: 4 pixels, red in the third byte.
         assert_eq!(&buf[(3 * 8 + 3) * 4..(3 * 8 + 3) * 4 + 4], &[0, 0, 255, 255]);
         assert_eq!(&buf[(5 * 8 + 5) * 4..(5 * 8 + 5) * 4 + 4], &[0, 0, 0, 0]);
+    }
+
+    /// A frame drawn again only where its marks say it changed is the frame drawn whole.
+    #[test]
+    fn drawing_only_what_changed_matches_drawing_it_all() {
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        let mut textures = Textures::default();
+        let (w, h) = (160usize, 90usize);
+        let mut frame = |text: &str, x: f32| {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32))), ..Default::default() };
+            let out = ctx.run_ui(input, |ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::from_black_alpha(160));
+                ui.label("The same each time");
+                ui.label(text);
+                ui.painter().circle_filled(Pos2::new(x, 70.0), 6.0, Color32::from_rgb(200, 80, 40));
+            });
+            let mut out = out;
+            textures.update(&out.textures_delta);
+            out.textures_delta.clear();
+            let prims = ctx.tessellate(out.shapes, 1.0);
+            let mut buf = vec![0u8; w * h * 4];
+            draw(&mut buf, w, h, Order::Bgra, &prims, &textures, 1.0);
+            (Marks::of(&prims, 1.0), prims, buf)
+        };
+        // Twice, so the fonts' texture is settled before the frames compared.
+        let _ = frame("12%", 30.0);
+        let first = frame("12%", 30.0);
+        assert_eq!(first.0.changed(&frame("12%", 30.0).0), None, "nothing changed, nothing to draw");
+        let text = frame("13%", 30.0);
+        let moved = frame("13%", 90.0);
+        for (before, after) in [(&first, &text), (&text, &moved)] {
+            let area = after.0.changed(&before.0).expect("something changed");
+            assert!(area.width() * area.height() < (w * h) as f32 / 2.0, "only part of the frame: {area:?}");
+            let mut buf = before.2.clone();
+            for y in area.min.y as usize..(area.max.y as usize).min(h) {
+                buf[(y * w + area.min.x as usize) * 4..(y * w + (area.max.x as usize).min(w)) * 4].fill(0);
+            }
+            draw_in(&mut buf, w, h, Order::Bgra, &after.1, &textures, 1.0, area);
+            assert!(buf == after.2, "the frame drawn in part differs from the frame drawn whole");
+        }
     }
 
     /// `cargo test --release -p rivet-kit time_full_screen -- --ignored --nocapture`
