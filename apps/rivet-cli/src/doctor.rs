@@ -17,7 +17,7 @@ pub enum Probe {
     Dev(&'static str, &'static str),
     /// A file in the workspace.
     InWorkspace(&'static str),
-    /// A file on the system.
+    /// A file on the system, in /usr or /usr/local.
     File(&'static str),
     /// A file in the Rivet build cache (~/.cache/rivet-build).
     InCache(&'static str),
@@ -70,7 +70,7 @@ const TOOLS: &[(Dep, Need)] = &[
     (item("binutils", "strip and objdump, for release programs", Probe::Program("objdump"), "binutils", "binutils", "binutils"), Need::Always),
     (item("squashfs-tools", "mksquashfs, which packs AppImages (rivet bundle)", Probe::Program("mksquashfs"), "squashfs-tools", "squashfs-tools", "squashfs-tools"), Need::Always),
     (Dep { key: "zig", what: "Zig and cargo-zigbuild, which link release programs for glibc 2.31", probe: Probe::InCache("zig-0.15.1/zig"), fedora: "", debian: "", arch: "", otherwise: "downloaded into ~/.cache/rivet-build by the first rivet bundle" }, Need::Later),
-    (item("shared-mime-info", "the file-type database the tests read", Probe::File("/usr/share/mime/mime.cache"), "shared-mime-info", "shared-mime-info", "shared-mime-info"), Need::Workspace),
+    (item("shared-mime-info", "the file-type database the tests read", Probe::File("share/mime/mime.cache"), "shared-mime-info", "shared-mime-info", "shared-mime-info"), Need::Workspace),
     (item("gh", "GitHub's command, for ship, live and publishing", Probe::Program("gh"), "gh", "gh", "github-cli"), Need::Releasing),
     (Dep { key: "matugen", what: "colors from a wallpaper, for the README and Shell pictures", probe: Probe::Program("matugen"), fedora: "", debian: "", arch: "matugen", otherwise: "cargo install matugen" }, Need::Pictures),
 ];
@@ -138,15 +138,12 @@ pub fn present(d: &Dep, root: Option<&Path>) -> bool {
     match d.probe {
         Probe::Program(p) => on_path(p),
         Probe::Library(l) => library(l),
-        Probe::Dev(pc, so) => {
-            if on_path("pkg-config") {
-                Command::new("pkg-config").args(["--exists", pc]).status().is_ok_and(|s| s.success())
-            } else {
-                library(so)
-            }
-        }
+        // FreeBSD has no pkg-config file for libraries in its base system (PAM), only the library.
+        Probe::Dev(pc, so) => on_path("pkg-config") && Command::new("pkg-config").args(["--exists", pc]).status().is_ok_and(|s| s.success()) || library(so),
+        // FreeBSD's PDFium is a package, which Reader loads from the system.
+        Probe::InWorkspace(_) if d.key == "pdfium" && cfg!(target_os = "freebsd") => library("libpdfium.so"),
         Probe::InWorkspace(f) => root.is_some_and(|r| r.join(f).is_file()),
-        Probe::File(f) => Path::new(f).exists(),
+        Probe::File(f) => ["/usr", "/usr/local"].iter().any(|d| Path::new(d).join(f).exists()),
         Probe::InCache(f) => cache().join(f).is_file(),
     }
 }
@@ -156,6 +153,7 @@ enum Distro {
     Fedora,
     Debian,
     Arch,
+    FreeBsd,
     Other,
 }
 
@@ -168,6 +166,8 @@ fn distro() -> Distro {
         Distro::Debian
     } else if ids.contains(&"arch") {
         Distro::Arch
+    } else if ids.contains(&"freebsd") {
+        Distro::FreeBsd
     } else {
         Distro::Other
     }
@@ -179,6 +179,7 @@ pub fn fix(d: &Dep) -> String {
         Distro::Fedora if !d.fedora.is_empty() => Some(format!("sudo dnf install {}", d.fedora)),
         Distro::Debian if !d.debian.is_empty() => Some(format!("sudo apt install {}", d.debian)),
         Distro::Arch if !d.arch.is_empty() => Some(format!("sudo pacman -S {}", d.arch)),
+        Distro::FreeBsd => freebsd(d.key).map(|p| format!("sudo pkg install {p}")),
         _ => None,
     };
     match packages {
@@ -186,6 +187,35 @@ pub fn fix(d: &Dep) -> String {
         None if !d.otherwise.is_empty() => d.otherwise.to_string(),
         None => format!("Fedora: {}; Debian and Ubuntu: {}; Arch: {}", d.fedora, d.debian, d.arch),
     }
+}
+
+/// FreeBSD's package for each, checked with pkg rquery on FreeBSD 15.2; None where its base
+/// system has it (PAM) or no package does.
+fn freebsd(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "xkbcommon" | "xkbcommon-dev" => "libxkbcommon",
+        "mpv" => "mpv",
+        "pdfium" => "pdfium",
+        "pipewire" | "pipewire-dev" => "pipewire",
+        "libseat" => "seatd",
+        "libinput" => "libinput",
+        "libudev" => "libudev-devd",
+        "gbm" => "mesa-libs",
+        "libdrm" => "libdrm",
+        "egl" => "libglvnd",
+        "wayland" => "wayland",
+        "libdisplay-info" => "libdisplay-info",
+        "libclang" => "llvm",
+        "cargo" => "rust",
+        "git" => "git",
+        "python3" => "python3",
+        "curl" => "curl",
+        "binutils" => "binutils",
+        "squashfs-tools" => "squashfs-tools",
+        "shared-mime-info" => "shared-mime-info",
+        "gh" => "gh",
+        _ => return None,
+    })
 }
 
 /// `rivet doctor [APP]`: every tool and every app's system libraries, or one app's.
@@ -262,4 +292,17 @@ pub fn run(ws: Option<&Workspace>, args: &[String]) -> Result<ExitCode> {
         }
     }
     Ok(if missing_needed { ExitCode::from(1) } else { ExitCode::SUCCESS })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn freebsd_has_a_package_for_each_piece_it_doesnt_build_in() {
+        let none = ["pam-dev", "zig", "matugen"];
+        for d in DEPS.iter().chain(TOOLS.iter().map(|(d, _)| d)) {
+            assert_eq!(freebsd(d.key).is_none(), none.contains(&d.key), "{}", d.key);
+        }
+    }
 }

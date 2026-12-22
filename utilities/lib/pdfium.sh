@@ -18,6 +18,10 @@ dest=$1
 licenses=${2:-$dest/licenses/pdfium}
 
 BUILD=8125
+if [ "$(uname -s)" != Linux ]; then
+    echo "Only Linux builds of PDFium are pinned. Install your system's instead (FreeBSD: sudo pkg install pdfium); Rivet Reader loads it from there." >&2
+    exit 1
+fi
 case "$(uname -m)" in
     x86_64) asset=pdfium-linux-x64.tgz sum=e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659 ;;
     aarch64 | arm64) asset=pdfium-linux-arm64.tgz sum=8b8818f2ec57d1b213d952ca6d7f0ffeca9d0110487d0e20ad83ba918bc92efa ;;
