@@ -950,7 +950,7 @@ impl ManagerApp {
         self.filter = filter;
         ui.add_space(10.0);
         let words: Vec<String> = self.search.split_whitespace().map(str::to_lowercase).collect();
-        let mut groups: [(&str, Vec<usize>); 4] = [("Desktop", vec![]), ("Installed", vec![]), ("Get more apps", vec![]), ("Coming soon", vec![])];
+        let mut groups: [(&str, Vec<usize>); 4] = [("Desktop", vec![]), ("Installed", vec![]), ("Get more apps", vec![]), (if crate::catalog::builds_here() { "Coming soon" } else { "Build from source" }, vec![])];
         for (i, r) in self.rows.iter().enumerate() {
             let busy = self.jobs.contains_key(&r.entry.id);
             let keep = match filter {
@@ -1129,6 +1129,8 @@ impl ManagerApp {
                         && inst.version.as_ref().is_some_and(|v| v > l)
                     {
                         ("Newer than the latest release".to_string(), weak)
+                    } else if !crate::catalog::builds_here() {
+                        ("Built from source on this system".to_string(), weak)
                     } else {
                         (String::new(), weak)
                     }
@@ -1188,6 +1190,9 @@ impl ManagerApp {
             } else if row.installed.is_none() && row.latest.is_some() {
                 slots.push(Slot::Button("Install".into(), true));
                 acts.push(Some(Act::Install(i)));
+            } else if soon && !crate::catalog::builds_here() {
+                slots.push(Slot::Text(format!("Build it with rivetctl build {}", row.entry.id)));
+                acts.push(None);
             } else if soon {
                 slots.push(Slot::Text("Build it from source for now (see the README)".into()));
                 acts.push(None);

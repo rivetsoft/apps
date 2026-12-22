@@ -1,0 +1,1 @@
+- On FreeBSD, building Rivet Reader from source no longer downloads Linux's PDFium beside it: it uses the system's own (`pkg install pdfium`).

@@ -1,0 +1,1 @@
+- On FreeBSD, Rivet Manager says an app was built from source on this system, and lists the apps it has no download for under "Build from source", each with its rivetctl build command, instead of "Coming soon".
