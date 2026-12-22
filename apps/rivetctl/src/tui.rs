@@ -1058,7 +1058,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
             vec![Span::raw(format!("  {}", r.entry.title))]
         };
         if r.own_channel {
-            name.push(Span::styled("  (own channel)", dim()));
+            name.push(Span::styled("  (per-app channel)", dim()));
         }
         lines.push(TableRow::new(vec![
             Cell::from(Line::from(name)),
@@ -1089,7 +1089,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
         let [text, bar] =
             Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(detail);
         let follows = if r.own_channel {
-            format!("Follows {} (its own channel).", r.channel.name())
+            format!("Follows {} (per-app channel).", r.channel.name())
         } else {
             format!("Follows {}.", r.channel.name())
         };
