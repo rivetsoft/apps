@@ -578,6 +578,7 @@ name = "burrow-bubble-client"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "rivet-i18n",
  "rivet-look",
  "rivet-marks",
  "rivet-xdg",
@@ -4001,6 +4002,7 @@ name = "rivet-accounts"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "rivet-i18n",
  "rivet-look",
  "rivet-xdg",
  "serde_json",
