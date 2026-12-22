@@ -1,0 +1,1 @@
+- On FreeBSD, rivetctl no longer lists Softcore, which doesn't build there yet, and `rivetctl doctor` and a failed `rivetctl build` give FreeBSD's install command (`sudo pkg install …`).

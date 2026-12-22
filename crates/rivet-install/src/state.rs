@@ -125,9 +125,14 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
 }
 
 /// Whether an app following `channel` is listed: a held one only when the held apps are asked
-/// for, or when it follows Edge and its edge builds go out; one installed for everyone, never.
+/// for, or when it follows Edge and its edge builds go out; one installed for everyone, or one
+/// that only builds on Linux on another system, never.
 fn listed(e: &Entry, channel: Channel, held: bool) -> bool {
-    !e.system && (held || !e.held || (e.edge_while_held && channel == Channel::Edge))
+    listed_on(e, channel, held, crate::catalog::os())
+}
+
+fn listed_on(e: &Entry, channel: Channel, held: bool, os: &str) -> bool {
+    !e.system && (!e.linux_only || os == "linux") && (held || !e.held || (e.edge_while_held && channel == Channel::Edge))
 }
 
 /// The ones with updates.
@@ -305,5 +310,14 @@ mod tests {
                 .iter()
                 .any(|e| e.id == "greeter")
         );
+    }
+
+    #[test]
+    fn linux_only_apps_are_listed_on_linux_only() {
+        let softcore = catalog::known().into_iter().find(|e| e.id == "softcore").unwrap();
+        assert!(listed_on(&softcore, Channel::Stable, false, "linux"));
+        assert!(!listed_on(&softcore, Channel::Stable, true, "freebsd"));
+        let notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
+        assert!(listed_on(&notes, Channel::Stable, false, "freebsd"));
     }
 }
