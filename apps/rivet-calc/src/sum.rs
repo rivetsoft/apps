@@ -67,8 +67,15 @@ pub fn evaluate(line: &str, s: &Settings, m: &Memory) -> Result<Answer, Error> {
 /// later gives the same answer.
 pub fn entry(line: &str, result: &Answer, s: &Settings, m: &Memory) -> Entry {
     let written = |v: &Value| {
-        let plain = answer(v.clone(), s).plain;
-        if plain.starts_with('-') { format!("({plain})") } else { plain }
+        let a = answer(v.clone(), s);
+        // A third has no exact decimal, so it's written as the division it is.
+        if !a.exact && v.exact && s.mode != Mode::Programmer {
+            format!("({}÷{})", v.n.numer(), v.n.denom())
+        } else if a.plain.starts_with('-') {
+            format!("({})", a.plain)
+        } else {
+            a.plain
+        }
     };
     let mut sum = String::new();
     let mut word = String::new();
@@ -159,6 +166,17 @@ mod tests {
         let m = Memory { ans: Value::whole(-3), mem: Value::whole(10) };
         let a = evaluate("ans^2+mem", &s, &m).unwrap();
         assert_eq!((a.plain.as_str(), entry("ans^2+mem", &a, &s, &m).sum.as_str()), ("19", "(-3)^2+10"));
+    }
+
+    #[test]
+    fn a_third_times_three_stays_one_in_the_history() {
+        let s = settings(Mode::Standard);
+        let mut m = Memory::default();
+        m.ans = evaluate("1/3", &s, &m).unwrap().value;
+        let a = evaluate("ans×3", &s, &m).unwrap();
+        let kept = entry("ans×3", &a, &s, &m);
+        assert_eq!((a.shown.as_str(), kept.sum.as_str(), kept.answer.as_str()), ("1", "(1÷3)×3", "1"));
+        assert_eq!(evaluate(&kept.sum, &s, &Memory::default()).unwrap().shown, "1");
     }
 
     #[test]
