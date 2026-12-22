@@ -273,6 +273,7 @@ pub struct Mount {
     pub network: bool,
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn unescape_mount(s: &str) -> String {
     // /proc/mounts escapes space as \040 etc.
     let mut out: Vec<u8> = Vec::new();
