@@ -23,19 +23,31 @@ size-pb = { $n } PB
 ## Dates and times. Every part arrives already written as digits; reorder them and add the
 ## language's own punctuation.
 
-# The time of day: "2:05 PM" in American English. $hour12 is 1 to 12 and $pm is 1 after noon;
-# $hour is 00 to 23 for a 24-hour clock ("14:05"); $minute has two digits.
-time = { $hour12 }:{ $minute } { $pm ->
-    [1] PM
-   *[0] AM
+# The time of day: "2:05 PM" in American English (en_US), "14:05" in other English and with no
+# locale. $us is 1 for American English. $hour12 is 1 to 12 and $pm is 1 after noon; $hour is
+# 00 to 23 for a 24-hour clock; $minute has two digits.
+time = { $us ->
+    [1] { $hour12 }:{ $minute } { $pm ->
+        [1] PM
+       *[0] AM
+    }
+   *[0] { $hour }:{ $minute }
 }
 # A day of this week and its time, for something changed in the last few days: "Mon 2:05 PM".
 weekday-time = { $weekday } { $time }
-# A date in a list of files, kept short: "Mar 5, 2026". $month is from month-short.
-date = { $month } { $day }, { $year }
-# A date written out in full: "Thursday, March 5, 2026". $weekday is from weekday-long and $month from month-long.
-date-long = { $weekday }, { $month } { $day }, { $year }
-# A full date and its time: "Thursday, March 5, 2026, 2:05 PM".
+# A date in a list of files, kept short: "Mar 5, 2026" in American English ($us is 1), "5 Mar
+# 2026" otherwise. $month is from month-short.
+date = { $us ->
+    [1] { $month } { $day }, { $year }
+   *[0] { $day } { $month } { $year }
+}
+# A date written out in full: "Thursday, March 5, 2026" in American English ($us is 1),
+# "Thursday, 5 March 2026" otherwise. $weekday is from weekday-long and $month from month-long.
+date-long = { $us ->
+    [1] { $weekday }, { $month } { $day }, { $year }
+   *[0] { $weekday }, { $day } { $month } { $year }
+}
+# A full date and its time: "Thursday, March 5, 2026, 2:05 PM" or "Thursday, 5 March 2026, 14:05".
 date-time = { $date }, { $time }
 
 # The days of the week, short, as in a list of files. $day is 1 for Monday to 7 for Sunday.
@@ -58,7 +70,7 @@ weekday-long = { $day ->
     [6] Saturday
    *[7] Sunday
 }
-# The months, short, as in "Mar 5, 2026". $month is 1 for January to 12 for December.
+# The months, short, as in "Mar 5, 2026" or "5 Mar 2026". $month is 1 for January to 12 for December.
 month-short = { $month ->
     [1] Jan
     [2] Feb
@@ -73,7 +85,7 @@ month-short = { $month ->
     [11] Nov
    *[12] Dec
 }
-# The months, in full, as in "March 5, 2026".
+# The months, in full, as in "March 5, 2026" or "5 March 2026".
 month-long = { $month ->
     [1] January
     [2] February

@@ -85,25 +85,46 @@ pub fn size(n: u64) -> String {
     }
 }
 
-/// The time of day: "2:05 PM" in English, "14:05" in the others.
-pub fn time(t: &DateTime<Local>) -> String {
-    let (pm, hour12) = t.hour12();
-    crate::t!("time", hour = format!("{:02}", t.hour()), hour12 = hour12.to_string(), minute = format!("{:02}", t.minute()), pm = u32::from(pm))
+/// Whether dates and times are written the American way ("Mar 5, 2026", "2:05 PM"): when the
+/// time locale is en_US. Other English ones (en_GB, en_AU), C, POSIX and none get "5 Mar 2026"
+/// and a 24-hour clock; other languages write their own way whatever this says.
+pub fn american() -> bool {
+    static US: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *US.get_or_init(|| american_in(&|k| std::env::var(k).ok()))
 }
 
-/// A day this week and its time: "Mon 2:05 PM".
+/// The time locale is the first of `LC_ALL`, `LC_TIME` and `LANG` that's set, the order the C
+/// library reads them in (`LC_ALL` overrides every category).
+pub(crate) fn american_in(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    let locale = ["LC_ALL", "LC_TIME", "LANG"].iter().filter_map(|k| env(k)).find(|v| !v.is_empty()).unwrap_or_default();
+    let tag = locale.split(['.', '@']).next().unwrap_or("").replace('-', "_");
+    tag.eq_ignore_ascii_case("en_US")
+}
+
+fn us() -> u32 {
+    u32::from(american())
+}
+
+/// The time of day: "2:05 PM" in American English, "14:05" elsewhere.
+pub fn time(t: &DateTime<Local>) -> String {
+    let (pm, hour12) = t.hour12();
+    crate::t!("time", hour = format!("{:02}", t.hour()), hour12 = hour12.to_string(), minute = format!("{:02}", t.minute()), pm = u32::from(pm), us = us())
+}
+
+/// A day this week and its time: "Mon 2:05 PM", "Mon 14:05".
 pub fn weekday_time(t: &DateTime<Local>) -> String {
     crate::t!("weekday-time", weekday = weekday_short(t), time = time(t))
 }
 
-/// A date: "Mar 5, 2026"; "5. März 2026" in German.
+/// A date: "Mar 5, 2026" in American English, "5 Mar 2026" in other English, "5. März 2026"
+/// in German.
 pub fn date(t: &DateTime<Local>) -> String {
-    crate::t!("date", day = t.day().to_string(), month = month_short(t), year = t.year().to_string())
+    crate::t!("date", day = t.day().to_string(), month = month_short(t), year = t.year().to_string(), us = us())
 }
 
-/// A date in full: "Thursday, March 5, 2026".
+/// A date in full: "Thursday, March 5, 2026", "Thursday, 5 March 2026".
 pub fn date_long(t: &DateTime<Local>) -> String {
-    crate::t!("date-long", weekday = weekday_long(t), day = t.day().to_string(), month = month_long(t), year = t.year().to_string())
+    crate::t!("date-long", weekday = weekday_long(t), day = t.day().to_string(), month = month_long(t), year = t.year().to_string(), us = us())
 }
 
 /// A date in full and its time: "Thursday, March 5, 2026, 2:05 PM".
@@ -158,5 +179,22 @@ mod tests {
         assert_eq!(decimal_in("de", 1234.56, 1), "1.234,6");
         assert_eq!(decimal_in("pt-BR", 0.5, 2), "0,50");
         assert_eq!(decimal_in("en", -2.26, 1), "-2.3");
+    }
+
+    #[test]
+    fn american_dates_follow_the_time_locale() {
+        let us = |pairs: &'static [(&'static str, &'static str)]| american_in(&move |k| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string()));
+        assert!(us(&[("LANG", "en_US.UTF-8")]));
+        assert!(!us(&[("LANG", "en_GB.UTF-8")]));
+        assert!(!us(&[("LANG", "en_AU.UTF-8")]));
+        assert!(!us(&[("LANG", "C.UTF-8")]));
+        assert!(!us(&[("LANG", "POSIX")]));
+        assert!(!us(&[]));
+        // LC_TIME over LANG, and LC_ALL over both.
+        assert!(!us(&[("LC_TIME", "en_GB.UTF-8"), ("LANG", "en_US.UTF-8")]));
+        assert!(us(&[("LC_TIME", "en_US.UTF-8"), ("LANG", "de_DE.UTF-8")]));
+        assert!(us(&[("LC_ALL", "en_US.UTF-8"), ("LC_TIME", "en_GB.UTF-8")]));
+        assert!(!us(&[("LC_ALL", "C"), ("LC_TIME", "en_US.UTF-8")]));
+        assert!(!us(&[("LC_TIME", ""), ("LANG", "en_IE.UTF-8")]));
     }
 }
