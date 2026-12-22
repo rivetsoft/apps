@@ -34,9 +34,10 @@ jobs:
           mem: 12288
           cpu: 4
           copyback: false
-          # wayland-sys is the one build script that asks pkg-config; cc builds with the base clang.
+          # The build scripts that ask pkg-config want wayland and xkbcommon; cc builds with the
+          # base clang.
           prepare: |
-            pkg install -y curl pkgconf wayland
+            pkg install -y curl pkgconf wayland libxkbcommon
             curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
           run: |
             . "$HOME/.cargo/env"
