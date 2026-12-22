@@ -19,10 +19,11 @@ use crate::catalog::{self, Catalog, IconRef, Unusable};
 /// Where the catalog is published.
 pub const URL: &str = "https://github.com/rivetsoft/apps/releases/download/catalog/catalog.json";
 
-/// The Ed25519 public keys (32 bytes, base64) a fetched catalog has to be signed with. While
-/// there are none, a catalog is taken unsigned, and only `catalog::vet` stands between it and
-/// the apps. docs/catalog.md says how the key is made.
-pub const KEYS: &[&str] = &[];
+/// The Ed25519 public keys (32 bytes, base64) a fetched catalog has to be signed with: the one
+/// whose private key is the repository's RIVET_CATALOG_SIGNING_KEY. With none, a catalog would be
+/// taken unsigned, and only `catalog::vet` would stand between it and the apps. docs/catalog.md
+/// says how a key is made and changed.
+pub const KEYS: &[&str] = &["K9vgiUwzJZ4oi3w3C8yheNDSLbktptryebhDQ8MxPAs="];
 
 /// How long a check is good for, unless someone asks for one.
 pub const EVERY_SECS: u64 = 6 * 60 * 60;

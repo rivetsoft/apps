@@ -80,10 +80,10 @@ openssl genpkey -algorithm ed25519 -out rivet-catalog.pem
 openssl pkey -in rivet-catalog.pem -pubout -outform DER | tail -c 32 | base64 -w0
 ```
 
-Then add the public key to `KEYS` in a pull request. From the Rivet Manager and rivetctl releases
-that carry it, a catalog without a good signature is refused and the last good one stays in use.
-Until a key is there, the workflow publishes unsigned with a warning, and the catalog is taken
-unsigned. Either way it can't redirect an install (below). To change keys, add the new public key
+Then add the public key to `KEYS` in a pull request. Rivet Manager and rivetctl carry one from
+their first releases that fetch the catalog, so a catalog without a good signature is refused and
+the last good one stays in use. (With no key in `KEYS`, the workflow would publish unsigned with a
+warning and the catalog would be taken unsigned; either way it can't redirect an install, below.) To change keys, add the new public key
 beside the old, release, then sign with the new key and drop the old one later. The workflow
 fails if `KEYS` is set and the secret is missing or isn't one of them.
 
