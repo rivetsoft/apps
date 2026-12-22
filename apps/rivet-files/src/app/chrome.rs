@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use super::{r_md, accent_color, paint_tex, Action, DragFiles, RivetApp};
-use crate::fsops;
 use crate::keys;
+use rivet_i18n::t;
 use crate::model::{self, Location};
 use crate::places;
 use rivet_look::a11y::{Access, Role};
@@ -90,7 +90,7 @@ impl RivetApp {
                             // The menu bar takes all the width it is given, so give it just enough.
                             let font = egui::TextStyle::Button.resolve(ui.style());
                             let pad = (ui.spacing().button_padding.x + MENU_EXTRA_PAD) * 2.0 + ui.spacing().item_spacing.x;
-                            let w: f32 = ["File", "Edit", "View", "Go", "Bookmarks", "Help"]
+                            let w: f32 = [t!("menu-file"), t!("menu-edit"), t!("menu-view"), t!("menu-go"), t!("menu-bookmarks"), t!("menu-help")]
                                 .iter()
                                 .map(|l| ui.painter().layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE).size().x + pad)
                                 .sum::<f32>()
@@ -142,10 +142,10 @@ impl RivetApp {
         for (names, kind) in items {
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(28.0, 24.0), Sense::click());
             let resp = resp.role(Role::Button, match kind {
-                0 => "Minimize",
-                1 if max => "Restore",
-                1 => "Maximize",
-                _ => "Close",
+                0 => t!("window-minimize"),
+                1 if max => t!("window-restore"),
+                1 => t!("window-maximize"),
+                _ => t!("window-close"),
             });
             let hovered = resp.hovered();
             let fg = ui.visuals().text_color();
@@ -193,7 +193,7 @@ impl RivetApp {
         if let Some(ui) = m.ui() {
             ui.spacing_mut().button_padding.x += MENU_EXTRA_PAD;
         }
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             if m.action(&self.s.keys, &keys::NEW_FOLDER, in_dir.is_some()) {
                 self.pending.push(Action::NewFolder);
             }
@@ -216,7 +216,7 @@ impl RivetApp {
                 let first = self.tab().selected_entries().first().map(|e| e.path.clone());
                 self.pending.push(Action::Properties(first));
             }
-            if in_trash && m.item("Empty Trash", "", true) {
+            if in_trash && m.item(t!("menu-empty-trash"), "", true) {
                 self.pending.push(Action::EmptyTrash);
             }
             m.separator();
@@ -227,11 +227,11 @@ impl RivetApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             let sel = self.tab().selected_paths();
             let has = !sel.is_empty();
-            let undo_label = self.history.next_undo().map(|s| format!("Undo {}", s.describe())).unwrap_or_else(|| "Undo".into());
-            let redo_label = self.history.next_redo().map(|s| format!("Redo {}", s.describe())).unwrap_or_else(|| "Redo".into());
+            let undo_label = self.history.next_undo().map(|s| t!("menu-undo-what", what = s.describe())).unwrap_or_else(|| keys::words(&keys::UNDO).into());
+            let redo_label = self.history.next_redo().map(|s| t!("menu-redo-what", what = s.describe())).unwrap_or_else(|| keys::words(&keys::REDO).into());
             if m.item(&undo_label, &self.s.keys.shown(&keys::UNDO), self.history.next_undo().is_some()) {
                 self.pending.push(Action::Undo);
             }
@@ -239,13 +239,13 @@ impl RivetApp {
                 self.pending.push(Action::Redo);
             }
             m.separator();
-            if m.item("Cut", "Ctrl+X", has && !in_trash) {
+            if m.item(t!("menu-cut"), "Ctrl+X", has && !in_trash) {
                 self.pending.push(Action::Cut);
             }
-            if m.item("Copy", "Ctrl+C", has && !in_trash) {
+            if m.item(t!("menu-copy"), "Ctrl+C", has && !in_trash) {
                 self.pending.push(Action::Copy);
             }
-            if m.item("Paste", "Ctrl+V", (self.clipboard.is_some() || crate::wlclip::others_have_files()) && in_dir.is_some()) {
+            if m.item(t!("menu-paste"), "Ctrl+V", (self.clipboard.is_some() || crate::wlclip::others_have_files()) && in_dir.is_some()) {
                 self.pending.push(Action::Paste(None));
             }
             m.separator();
@@ -257,14 +257,14 @@ impl RivetApp {
             }
             m.separator();
             if sel.len() > 1 && self.s.bulk_rename {
-                if m.item("Bulk Rename…", &self.s.keys.shown(&keys::RENAME), !in_trash) {
+                if m.item(t!("menu-bulk-rename"), &self.s.keys.shown(&keys::RENAME), !in_trash) {
                     self.pending.push(Action::BulkRename(sel.clone()));
                 }
             } else if m.action(&self.s.keys, &keys::RENAME, sel.len() == 1 && !in_trash) {
                 self.pending.push(Action::Rename(sel[0].clone()));
             }
             if in_trash {
-                if m.item("Restore", "", has) {
+                if m.item(t!("menu-restore"), "", has) {
                     self.pending.push(Action::Restore);
                 }
             } else if m.action(&self.s.keys, &keys::TRASH, has) {
@@ -278,13 +278,13 @@ impl RivetApp {
                 self.open_prefs();
             }
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             if m.action(&self.s.keys, &keys::RELOAD, true) {
                 self.reload_all();
             }
             m.separator();
             for (v, a) in [(ViewMode::Icons, keys::ICONS), (ViewMode::List, keys::LIST), (ViewMode::Compact, keys::COMPACT), (ViewMode::Columns, keys::COLUMNS)] {
-                if m.radio(a.label, &self.s.keys.shown(&a), self.s.view == v) {
+                if m.radio(keys::words(&a), &self.s.keys.shown(&a), self.s.view == v) {
                     self.s.view = v;
                     self.dirty_settings = true;
                 }
@@ -297,7 +297,7 @@ impl RivetApp {
             // The on / off items, together.
             let mut c = false;
             let shown = |a: &rivet_look::keys::Action| self.s.keys.shown(a);
-            let rows = [("Picture Thumbnails", String::new()), (keys::SIDEBAR.label, shown(&keys::SIDEBAR)), (keys::PEEK.label, shown(&keys::PEEK)), (keys::STATUS_BAR.label, shown(&keys::STATUS_BAR))];
+            let rows = [(t!("menu-thumbnails"), String::new()), (keys::words(&keys::SIDEBAR), shown(&keys::SIDEBAR)), (keys::words(&keys::PEEK), shown(&keys::PEEK)), (keys::words(&keys::STATUS_BAR), shown(&keys::STATUS_BAR))];
             for (on, (label, key)) in [&mut self.s.show_thumbnails, &mut self.s.show_sidebar, &mut self.s.show_peek, &mut self.s.show_statusbar].into_iter().zip(rows) {
                 if m.check(label, &key, *on) {
                     *on = !*on;
@@ -336,20 +336,20 @@ impl RivetApp {
                 self.toggle_actions();
             }
             m.separator();
-            m.menu("Sort Items", |m| {
+            m.menu(t!("menu-sort"), |m| {
                 let mut resort = false;
-                for (k, l) in [(SortKey::Name, "By Name"), (SortKey::Size, "By Size"), (SortKey::Type, "By Type"), (SortKey::Modified, "By Modification Date")] {
+                for (k, l) in [(SortKey::Name, t!("sort-by-name")), (SortKey::Size, t!("sort-by-size")), (SortKey::Type, t!("sort-by-type")), (SortKey::Modified, t!("sort-by-modified"))] {
                     if m.radio(l, "", self.s.sort == k) {
                         self.s.sort = k;
                         resort = true;
                     }
                 }
                 m.separator();
-                if m.check("Reversed Order", "", self.s.sort_desc) {
+                if m.check(t!("sort-reversed"), "", self.s.sort_desc) {
                     self.s.sort_desc = !self.s.sort_desc;
                     resort = true;
                 }
-                if m.check("Folders First", "", self.s.folders_first) {
+                if m.check(t!("sort-folders-first"), "", self.s.folders_first) {
                     self.s.folders_first = !self.s.folders_first;
                     resort = true;
                 }
@@ -368,7 +368,7 @@ impl RivetApp {
                 self.zoom_reset();
             }
         });
-        m.menu("Go", |m| {
+        m.menu(t!("menu-go"), |m| {
             if m.action(&self.s.keys, &keys::BACK, !self.tab().back.is_empty()) {
                 self.go_back();
             }
@@ -382,19 +382,19 @@ impl RivetApp {
             if m.action(&self.s.keys, &keys::HOME, true) {
                 self.pending.push(Action::Navigate(Location::Dir(places::home())));
             }
-            if m.item("File System", "", true) {
+            if m.item(t!("place-file-system"), "", true) {
                 self.pending.push(Action::Navigate(Location::Dir("/".into())));
             }
-            if m.item("Recent", "", true) {
+            if m.item(t!("place-recent"), "", true) {
                 self.pending.push(Action::Navigate(Location::Recent));
             }
-            if m.item("Trash", "", true) {
+            if m.item(t!("place-trash"), "", true) {
                 self.pending.push(Action::Navigate(Location::Trash));
             }
-            if m.item("Network", "", true) {
+            if m.item(t!("place-network"), "", true) {
                 self.pending.push(Action::Navigate(Location::Network));
             }
-            if m.item("Connect to Server…", "", true) {
+            if m.item(t!("menu-connect-to-server"), "", true) {
                 self.open_connect_dialog();
             }
             m.separator();
@@ -406,7 +406,7 @@ impl RivetApp {
                 self.search_focus = true;
             }
         });
-        m.menu("Bookmarks", |m| {
+        m.menu(t!("menu-bookmarks"), |m| {
             if m.action(&self.s.keys, &keys::ADD_BOOKMARK, in_dir.is_some())
                 && let Some(d) = in_dir.clone() {
                     self.pending.push(Action::AddBookmark(d));
@@ -420,27 +420,27 @@ impl RivetApp {
                 }
             }
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             if m.action(&self.s.keys, &keys::KEYBOARD_SHORTCUTS, true) {
                 self.open_keyboard();
             }
             m.separator();
-            if m.item("About Rivet Files", "", true) {
+            if m.item(t!("menu-about"), "", true) {
                 self.open_about();
             }
         });
     }
 
     pub(super) fn sort_menu(&mut self, ui: &mut egui::Ui) {
-        for (k, l) in [(SortKey::Name, "By Name"), (SortKey::Size, "By Size"), (SortKey::Type, "By Type"), (SortKey::Modified, "By Modification Date")] {
+        for (k, l) in [(SortKey::Name, t!("sort-by-name")), (SortKey::Size, t!("sort-by-size")), (SortKey::Type, t!("sort-by-type")), (SortKey::Modified, t!("sort-by-modified"))] {
             if ui.radio(self.s.sort == k, l).clicked() {
                 self.s.sort = k;
                 self.resort_all();
             }
         }
         ui.separator();
-        let a = ui.checkbox(&mut self.s.sort_desc, "Reversed Order").changed();
-        let b = ui.checkbox(&mut self.s.folders_first, "Folders First").changed();
+        let a = ui.checkbox(&mut self.s.sort_desc, t!("sort-reversed")).changed();
+        let b = ui.checkbox(&mut self.s.folders_first, t!("sort-folders-first")).changed();
         if a || b {
             self.resort_all();
         }
@@ -484,21 +484,21 @@ impl RivetApp {
         }
         let (icons, fb) = item.icons();
         let (enabled, selected, tip): (bool, bool, String) = match item {
-            Back => (!self.tab().back.is_empty(), false, "Go back".into()),
-            Forward => (!self.tab().forward.is_empty(), false, "Go forward".into()),
-            Up => (true, false, "Open the parent folder".into()),
-            EditLocation => (true, self.path_editing, self.tip("Type a location", &keys::LOCATION)),
-            Search => (true, self.search_open, self.tip("Search", &keys::SEARCH)),
-            ViewIcons => (true, self.s.view == ViewMode::Icons, "Icon view".into()),
-            ViewList => (true, self.s.view == ViewMode::List, "List view".into()),
-            ViewCompact => (true, self.s.view == ViewMode::Compact, "Compact view".into()),
-            ViewColumns => (true, self.s.view == ViewMode::Columns, "Column view".into()),
+            Back => (!self.tab().back.is_empty(), false, t!("tip-back").into()),
+            Forward => (!self.tab().forward.is_empty(), false, t!("tip-forward").into()),
+            Up => (true, false, t!("tip-up").into()),
+            EditLocation => (true, self.path_editing, self.tip(t!("tip-type-location"), &keys::LOCATION)),
+            Search => (true, self.search_open, self.tip(t!("tip-search"), &keys::SEARCH)),
+            ViewIcons => (true, self.s.view == ViewMode::Icons, t!("tip-icon-view").into()),
+            ViewList => (true, self.s.view == ViewMode::List, t!("tip-list-view").into()),
+            ViewCompact => (true, self.s.view == ViewMode::Compact, t!("tip-compact-view").into()),
+            ViewColumns => (true, self.s.view == ViewMode::Columns, t!("tip-column-view").into()),
             NewFolder | Terminal | Bookmark => (self.current_dir().is_some(), false, item.label().into()),
-            ShowHidden => (true, self.s.show_hidden, self.tip("Show hidden files", &keys::HIDDEN_FILES)),
-            Sidebar => (true, self.s.show_sidebar, self.tip("Show or hide the sidebar", &keys::SIDEBAR)),
-            Peek => (true, self.s.show_peek, self.tip("Show or hide the Peek panel", &keys::PEEK)),
-            Filters => (true, self.filters_open, self.tip("Filters", &keys::FILTERS)),
-            Trash => (true, self.tab().loc == Location::Trash, "Trash".into()),
+            ShowHidden => (true, self.s.show_hidden, self.tip(t!("tip-show-hidden"), &keys::HIDDEN_FILES)),
+            Sidebar => (true, self.s.show_sidebar, self.tip(t!("tip-sidebar"), &keys::SIDEBAR)),
+            Peek => (true, self.s.show_peek, self.tip(t!("tip-peek"), &keys::PEEK)),
+            Filters => (true, self.filters_open, self.tip(t!("tip-filters"), &keys::FILTERS)),
+            Trash => (true, self.tab().loc == Location::Trash, t!("place-trash").into()),
             _ => (true, false, item.label().into()),
         };
         let resp = self.tool_button_resp(ui, ctx, icons, fb, &tip, enabled, selected);
@@ -577,13 +577,13 @@ impl RivetApp {
     /// With the menu bar hidden, its menus live behind this hamburger button.
     fn hamburger_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let key = self.s.keys.shown(&keys::MENU_BAR);
-        let tip = if key.is_empty() { "Menu".to_string() } else { format!("Menu ({key} shows the menu bar again)") };
+        let tip = if key.is_empty() { t!("tip-menu").to_string() } else { t!("tip-menu-key", key = key.as_str()) };
         rivet_menu::hamburger(ui, &tip, |m| {
             if self.s.zen {
-                if m.item("Leave Zen Mode", &self.s.keys.shown(&keys::ZEN), true) {
+                if m.item(t!("menu-leave-zen"), &self.s.keys.shown(&keys::ZEN), true) {
                     self.toggle_zen();
                 }
-            } else if m.item("Show Menu Bar", &key, true) {
+            } else if m.item(t!("menu-show-menu-bar"), &key, true) {
                 self.s.show_menubar = true;
                 self.dirty_settings = true;
             }
@@ -608,12 +608,12 @@ impl RivetApp {
             layout.insert(0, ToolItem::Menu);
         }
         // Right-click on empty toolbar space to customize it.
-        let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, "Toolbar");
+        let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, t!("a11y-toolbar"));
         rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
-            if ui.button("Customize Toolbar…").clicked() {
+            if ui.button(t!("menu-customize-toolbar")).clicked() {
                 self.open_prefs();
             }
-            if ui.button("Reset Toolbar").clicked() {
+            if ui.button(t!("menu-reset-toolbar")).clicked() {
                 self.s.toolbar = ToolItem::default_layout();
                 self.dirty_settings = true;
             }
@@ -671,7 +671,7 @@ impl RivetApp {
             .align(egui::Align2::LEFT_CENTER)
             .min_size(Vec2::new(0.0, 26.0))
             .desired_width(f32::INFINITY)
-            .hint_text("Type a path, e.g. /home or ~/Documents");
+            .hint_text(t!("location-hint"));
         let out = egui::CompletionPopup::new(ui.make_persistent_id("location-entry"))
             .word_boundary(|c| c == '/')
             .align(egui::RectAlign::BOTTOM_START)
@@ -741,7 +741,7 @@ impl RivetApp {
                 self.pending.push(Action::Open(p));
                 self.path_editing = false;
             } else {
-                self.message("Location not found", &format!("“{txt}” does not exist."));
+                self.message(t!("error-location-title"), &t!("error-location", location = txt.as_str()));
             }
         }
     }
@@ -755,8 +755,8 @@ impl RivetApp {
             let focus = self.search_focus;
             let t = &mut self.tabs[self.active];
             let width = (ui.available_width() - 150.0).max(80.0);
-            let out = rivet_look::search::SearchBox::new(&mut t.filter, ("files-filter", self.active), "Filter this folder").icon(icon.as_ref()).focus(focus).fill(Color32::TRANSPARENT).size(26.0, 13.5).width(width).show(ui);
-            let resp = out.response.on_hover_text("Enter searches the subfolders too");
+            let out = rivet_look::search::SearchBox::new(&mut t.filter, ("files-filter", self.active), t!("search-hint")).icon(icon.as_ref()).focus(focus).fill(Color32::TRANSPARENT).size(26.0, 13.5).width(width).show(ui);
+            let resp = out.response.on_hover_text(t!("search-tip"));
             if focus {
                 resp.request_focus();
                 if let Some(mut state) = egui::TextEdit::load_state(ctx, resp.id) {
@@ -775,7 +775,7 @@ impl RivetApp {
         }
         self.search_focus = false;
         // Flat like the rest of the raised location bar; a background only on hover.
-        if ui.add_enabled(in_dir, egui::Button::new("Search Subfolders").frame_when_inactive(false)).clicked() {
+        if ui.add_enabled(in_dir, egui::Button::new(t!("search-subfolders")).frame_when_inactive(false)).clicked() {
             run_deep = true;
         }
         if changed && !matches!(self.tab().loc, Location::Search { .. }) {
@@ -817,11 +817,11 @@ impl RivetApp {
             Location::Dir(p) => {
                 let home = places::home();
                 let (rest, mut acc): (Vec<_>, PathBuf) = if p.starts_with(&home) {
-                    let user = home.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Home".into());
+                    let user = home.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| t!("place-home").into());
                     crumbs.push((user, Some(Location::Dir(home.clone())), "user-home"));
                     (p.strip_prefix(&home).unwrap().components().collect(), home.clone())
                 } else {
-                    crumbs.push(("File System".into(), Some(Location::Dir("/".into())), "drive-harddisk"));
+                    crumbs.push((t!("place-file-system").into(), Some(Location::Dir("/".into())), "drive-harddisk"));
                     (p.strip_prefix("/").unwrap_or(p).components().collect(), PathBuf::from("/"))
                 };
                 for c in rest {
@@ -829,11 +829,11 @@ impl RivetApp {
                     crumbs.push((c.as_os_str().to_string_lossy().to_string(), Some(Location::Dir(acc.clone())), ""));
                 }
             }
-            Location::Trash => crumbs.push(("Trash".into(), None, "user-trash")),
-            Location::Recent => crumbs.push(("Recent".into(), None, "document-open-recent")),
-            Location::Network => crumbs.push(("Network".into(), None, "network-workgroup")),
+            Location::Trash => crumbs.push((t!("place-trash").into(), None, "user-trash")),
+            Location::Recent => crumbs.push((t!("place-recent").into(), None, "document-open-recent")),
+            Location::Network => crumbs.push((t!("place-network").into(), None, "network-workgroup")),
             Location::Search { root, query } => {
-                crumbs.push((format!("Search for “{query}” in {}", root.display()), None, "edit-find"));
+                crumbs.push((t!("crumb-search", query = query.as_str(), folder = root.display().to_string()), None, "edit-find"));
             }
         }
         let last = crumbs.len() - 1;
@@ -841,7 +841,7 @@ impl RivetApp {
         let area = ui.max_rect();
         // Dragging across it (even starting on a folder button) does too, so the path can
         // be selected and copied like text.
-        let bg = ui.interact(area, Id::unique("crumbs-bg"), Sense::CLICK | Sense::DRAG).role(Role::Button, "Type a location");
+        let bg = ui.interact(area, Id::unique("crumbs-bg"), Sense::CLICK | Sense::DRAG).role(Role::Button, t!("tip-type-location"));
         if bg.hovered() {
             // Lift the bar a touch on hover instead of drawing an outline.
             ui.painter().rect_filled(area.expand(4.0), r_md(), ui.visuals().text_color().gamma_multiply(0.05));
@@ -853,11 +853,11 @@ impl RivetApp {
         let here = self.current_dir();
         rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
             if let Some(d) = &here
-                && ui.button("Copy Location").clicked() {
+                && ui.button(keys::words(&keys::COPY_LOCATION)).clicked() {
                     ui.ctx().copy_text(d.display().to_string());
-                    self.flash("Location copied");
+                    self.flash(t!("flash-location-copied"));
                 }
-            if ui.add(egui::Button::new("Edit Location").shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
+            if ui.add(egui::Button::new(t!("menu-edit-location")).shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
                 self.start_path_editing();
             }
         });
@@ -888,14 +888,14 @@ impl RivetApp {
                         };
                         if let Some(d) = crumb_dir {
                             rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
-                                if ui.button("Copy Location").clicked() {
+                                if ui.button(keys::words(&keys::COPY_LOCATION)).clicked() {
                                     ui.ctx().copy_text(d.display().to_string());
-                                    self.flash("Location copied");
+                                    self.flash(t!("flash-location-copied"));
                                 }
-                                if ui.button("Open in New Tab").clicked() {
+                                if ui.button(t!("menu-open-in-new-tab")).clicked() {
                                     self.pending.push(Action::OpenInNewTab(d.clone()));
                                 }
-                                if ui.add(egui::Button::new("Edit Location").shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
+                                if ui.add(egui::Button::new(t!("menu-edit-location")).shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
                                     self.start_path_editing();
                                 }
                             });
@@ -932,7 +932,7 @@ impl RivetApp {
                         self.pending.push(Action::Transfer(p.0.clone(), d.to_path_buf(), ctx.input(|i| i.modifiers.ctrl)));
                     }
                 }
-                if ui.button("+").on_hover_text(self.tip("New tab", &keys::NEW_TAB)).clicked() {
+                if ui.button("+").on_hover_text(self.tip(t!("tip-new-tab"), &keys::NEW_TAB)).clicked() {
                     self.pending.push(Action::NewTab);
                 }
             });
@@ -995,9 +995,9 @@ impl RivetApp {
                                 let done = op.done_items.load(Ordering::Relaxed) as f32;
                                 ui.add(egui::ProgressBar::new(done / op.total_items as f32).desired_width(120.0).desired_height(10.0));
                                 let at = (op.done_items.load(Ordering::Relaxed) as usize + 1).min(op.total_items);
-                                let count = if op.total_items > 1 { format!(" ({at} of {})", op.total_items) } else { String::new() };
-                                ui.label(format!("{} “{}”…{count}", op.kind.verb(), op.current.lock().unwrap_or_else(|e| e.into_inner())));
-                                if ui.small_button("Cancel").clicked() {
+                                let name = op.current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                                ui.label(if op.total_items > 1 { t!("status-op-count", verb = op.kind.verb(), name = name, at = at, total = op.total_items) } else { t!("status-op", verb = op.kind.verb(), name = name) });
+                                if ui.small_button(t!("button-cancel")).clicked() {
                                     op.cancel.store(true, Ordering::Relaxed);
                                 }
                             } else if !self.lines.is_empty() {
@@ -1019,12 +1019,12 @@ impl RivetApp {
     /// mirrored, with "places" at the outer edge either way.
     fn status_sidebar_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (sb, tree) = (self.s.show_sidebar, self.s.sidebar_tree);
-        if self.tool_button(ui, ctx, &["user-bookmarks-symbolic", "starred-symbolic", "bookmark-new-symbolic"], "★", "Show places", true, sb && !tree) {
+        if self.tool_button(ui, ctx, &["user-bookmarks-symbolic", "starred-symbolic", "bookmark-new-symbolic"], "★", t!("tip-show-places"), true, sb && !tree) {
             self.s.show_sidebar = true;
             self.s.sidebar_tree = false;
             self.dirty_settings = true;
         }
-        if self.tool_button(ui, ctx, &["view-list-tree-symbolic", "folder-symbolic", "view-list-symbolic"], "🌲", "Show the folder tree", true, sb && tree) {
+        if self.tool_button(ui, ctx, &["view-list-tree-symbolic", "folder-symbolic", "view-list-symbolic"], "🌲", t!("tip-show-tree"), true, sb && tree) {
             self.s.show_sidebar = true;
             self.s.sidebar_tree = true;
             self.dirty_settings = true;
@@ -1034,7 +1034,7 @@ impl RivetApp {
         } else {
             &["sidebar-show-symbolic", "view-sidebar-symbolic", "view-dual-symbolic"]
         };
-        let tip = if sb { "Hide the sidebar (F9)" } else { "Show the sidebar (F9)" };
+        let tip = if sb { t!("tip-hide-sidebar") } else { t!("tip-show-sidebar") };
         if self.tool_button(ui, ctx, icons, if self.s.sidebar_right { "◨" } else { "◧" }, tip, true, false) {
             self.s.show_sidebar = !self.s.show_sidebar;
             self.dirty_settings = true;
@@ -1043,7 +1043,7 @@ impl RivetApp {
 
     fn status_peek_button(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let peek = self.s.show_peek;
-        let tip = if peek { "Hide the Peek panel (F11)" } else { "Show the Peek panel (F11)" };
+        let tip = if peek { t!("tip-hide-peek") } else { t!("tip-show-peek") };
         let icons: &[&str] = &["view-reveal-symbolic", "view-visible-symbolic", "document-properties-symbolic"];
         if self.tool_button(ui, ctx, icons, "i", tip, true, false) {
             self.s.show_peek = !peek;
@@ -1054,12 +1054,12 @@ impl RivetApp {
     /// "− slider +", reading left to right whichever side it is on.
     fn status_zoom(&mut self, ui: &mut egui::Ui, right_to_left: bool) {
         let zoom_out = |app: &mut Self, ui: &mut egui::Ui| {
-            if ui.add(egui::Button::new("−").small().frame_when_inactive(false)).on_hover_text("Zoom out").clicked() {
+            if ui.add(egui::Button::new("−").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-out")).clicked() {
                 app.zoom(-1);
             }
         };
         let zoom_in = |app: &mut Self, ui: &mut egui::Ui| {
-            if ui.add(egui::Button::new("+").small().frame_when_inactive(false)).on_hover_text("Zoom in").clicked() {
+            if ui.add(egui::Button::new("+").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-in")).clicked() {
                 app.zoom(1);
             }
         };
@@ -1069,7 +1069,7 @@ impl RivetApp {
                 _ => (&mut app.s.list_zoom, 16.0..=64.0),
             };
             ui.spacing_mut().slider_width = 110.0;
-            if ui.add(egui::Slider::new(val, range).show_value(false)).accessible_name("Zoom").changed() {
+            if ui.add(egui::Slider::new(val, range).show_value(false)).accessible_name(t!("a11y-zoom")).changed() {
                 app.dirty_settings = true;
             }
         };
@@ -1087,7 +1087,7 @@ impl RivetApp {
     fn status_text(&self) -> String {
         let t = self.tab();
         if t.searching {
-            return format!("Searching… {} found", t.visible.len());
+            return t!("status-searching", count = t.visible.len());
         }
         // Worked out again only when the selection or the folder changes: a large selection
         // takes longer to sum up than a whole frame.
@@ -1107,28 +1107,24 @@ impl RivetApp {
         let sel = t.selected_entries();
         if sel.is_empty() {
             let n = t.visible.len();
-            return format!("{n} item{}", if n == 1 { "" } else { "s" });
+            return t!("status-items", count = n);
         }
         if sel.len() == 1 {
             let e = sel[0];
             if e.is_dir {
                 let c = e.child_count.unwrap_or(0);
-                return format!("“{}” selected (containing {c} item{})", e.name, if c == 1 { "" } else { "s" });
+                return t!("status-folder-selected", name = e.name.as_str(), count = c);
             }
-            return format!("“{}” selected ({})", e.name, fsops::human_size(e.size));
+            return t!("status-file-selected", name = e.name.as_str(), size = rivet_i18n::fmt::size(e.size));
         }
         let folders = sel.iter().filter(|e| e.is_dir).count();
         let files: Vec<_> = sel.iter().filter(|e| !e.is_dir).collect();
         let bytes: u64 = files.iter().map(|e| e.size).sum();
-        let mut parts = Vec::new();
-        if folders > 0 {
-            parts.push(format!("{folders} folder{} selected", if folders == 1 { "" } else { "s" }));
+        match (folders, files.len()) {
+            (_, 0) => t!("status-folders-selected", count = folders),
+            (0, n) => t!("status-items-selected", count = n, size = rivet_i18n::fmt::size(bytes)),
+            (f, n) => t!("status-folders-and-items-selected", folders = f, count = n, size = rivet_i18n::fmt::size(bytes)),
         }
-        if !files.is_empty() {
-            let other = if folders > 0 { "other " } else { "" };
-            parts.push(format!("{} {other}item{} selected ({})", files.len(), if files.len() == 1 { "" } else { "s" }, fsops::human_size(bytes)));
-        }
-        parts.join(", ")
     }
 
     // -------------------------------------------------------------- sidebar
@@ -1159,7 +1155,7 @@ impl RivetApp {
                 });
             });
         if term {
-            super::tui_panel(ui, resp.response.rect, outer, if self.s.sidebar_tree { "Folders" } else { "Places" });
+            super::tui_panel(ui, resp.response.rect, outer, if self.s.sidebar_tree { t!("sidebar-folders") } else { t!("sidebar-places") });
         }
         let w = resp.response.rect.width();
         if (w - self.s.sidebar_width).abs() > 1.0 && ctx.input(|i| !i.pointer.any_down()) {
@@ -1207,7 +1203,7 @@ impl RivetApp {
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
         let resp = resp.role(Role::ListBoxOption, label).selected(active);
         let resp = match usage {
-            Some(u) => resp.described(format!("{:.0}% full", u * 100.0)),
+            Some(u) => resp.described(t!("a11y-disk-full", percent = (u * 100.0).round() as i64)),
             None => resp,
         };
         let v = ui.visuals().clone();
@@ -1259,7 +1255,7 @@ impl RivetApp {
         let mut eject_clicked = false;
         if eject {
             let er = Rect::from_center_size(Pos2::new(rect.right() - 17.0, icon_rect.center().y), Vec2::splat(20.0));
-            let eresp = ui.interact(er, resp.id.with("eject"), Sense::click()).role(Role::Button, "Eject").on_hover_text("Eject");
+            let eresp = ui.interact(er, resp.id.with("eject"), Sense::click()).role(Role::Button, t!("tip-eject")).on_hover_text(t!("tip-eject"));
             if eresp.hovered() {
                 ui.painter().circle_filled(er.center(), 10.0, v.widgets.hovered.bg_fill);
             }
@@ -1291,7 +1287,7 @@ impl RivetApp {
 
     pub(super) fn sidebar_contents(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.spacing_mut().item_spacing.y = 3.0;
-        if self.section_header(ui, "My Computer") {
+        if self.section_header(ui, t!("sidebar-my-computer")) {
             self.my_computer(ui, ctx);
         }
         self.other_sections(ui, ctx);
@@ -1299,16 +1295,16 @@ impl RivetApp {
 
     fn my_computer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let home = places::home();
-        let (resp, _) = self.place_row(ui, ctx, &["user-home"], "Home", Some(Location::Dir(home.clone())), None, false);
+        let (resp, _) = self.place_row(ui, ctx, &["user-home"], t!("place-home"), Some(Location::Dir(home.clone())), None, false);
         rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &home) });
         let d = self.user_dirs.clone();
         for (p, icon, label) in [
-            (&d.desktop, "user-desktop", "Desktop"),
-            (&d.documents, "folder-documents", "Documents"),
-            (&d.music, "folder-music", "Music"),
-            (&d.pictures, "folder-pictures", "Pictures"),
-            (&d.videos, "folder-videos", "Videos"),
-            (&d.download, "folder-download", "Downloads"),
+            (&d.desktop, "user-desktop", t!("place-desktop")),
+            (&d.documents, "folder-documents", t!("place-documents")),
+            (&d.music, "folder-music", t!("place-music")),
+            (&d.pictures, "folder-pictures", t!("place-pictures")),
+            (&d.videos, "folder-videos", t!("place-videos")),
+            (&d.download, "folder-download", t!("place-downloads")),
         ] {
             if let Some(p) = p {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| label.into());
@@ -1316,16 +1312,16 @@ impl RivetApp {
                 rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, p) });
             }
         }
-        self.place_row(ui, ctx, &["document-open-recent", "folder-recent"], "Recent", Some(Location::Recent), None, false);
+        self.place_row(ui, ctx, &["document-open-recent", "folder-recent"], t!("place-recent"), Some(Location::Recent), None, false);
         let root_usage = places::disk_space(Path::new("/")).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
-        let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], "File System", Some(Location::Dir("/".into())), root_usage, false);
+        let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], t!("place-file-system"), Some(Location::Dir("/".into())), root_usage, false);
         rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, Path::new("/")) });
         // Flatpak's /usr and /etc are the runtime. The computer's copies are under /run/host.
         if places::in_flatpak() {
             let host = PathBuf::from("/run/host");
             if host.is_dir() {
-                let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk", "folder"], "Host system files", Some(Location::Dir(host.clone())), None, false);
-                let _ = resp.on_hover_text("The computer's own system folders, not the Flatpak's copies");
+                let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk", "folder"], t!("place-host-files"), Some(Location::Dir(host.clone())), None, false);
+                let _ = resp.on_hover_text(t!("place-host-files-tip"));
             }
         }
         // A file picker has no use for the Trash.
@@ -1333,10 +1329,10 @@ impl RivetApp {
             return;
         }
         let trash_icon: &[&str] = if self.trash_empty { &["user-trash"] } else { &["user-trash-full", "user-trash"] };
-        let (resp, _) = self.place_row(ui, ctx, trash_icon, "Trash", Some(Location::Trash), None, false);
+        let (resp, _) = self.place_row(ui, ctx, trash_icon, t!("place-trash"), Some(Location::Trash), None, false);
         rivet_menu::context(&resp, |menu| {
             if let Some(ui) = menu.ui()
-                && ui.add_enabled(!self.trash_empty, egui::Button::new("Empty Trash")).clicked()
+                && ui.add_enabled(!self.trash_empty, egui::Button::new(t!("menu-empty-trash"))).clicked()
             {
                 self.pending.push(Action::EmptyTrash);
             }
@@ -1344,7 +1340,7 @@ impl RivetApp {
     }
 
     fn other_sections(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if !self.bookmarks.is_empty() && self.section_header(ui, "Bookmarks") {
+        if !self.bookmarks.is_empty() && self.section_header(ui, t!("sidebar-bookmarks")) {
             for (i, b) in self.bookmarks.clone().into_iter().enumerate() {
                 let icon: Vec<&str> = if b.path.is_dir() {
                     match places::special_folder_icon(&b.path, &self.user_dirs) {
@@ -1358,10 +1354,10 @@ impl RivetApp {
                 rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
                     self.place_menu(ui, &b.path);
                     ui.separator();
-                    if ui.button("Rename…").clicked() {
+                    if ui.button(t!("menu-rename-bookmark")).clicked() {
                         self.pending.push(Action::RenameBookmark(i));
                     }
-                    if ui.button("Remove").clicked() {
+                    if ui.button(t!("menu-remove-bookmark")).clicked() {
                         self.pending.push(Action::RemoveBookmark(i));
                     }
                 });
@@ -1369,7 +1365,7 @@ impl RivetApp {
         }
 
         let devices: Vec<_> = self.mounts.iter().filter(|m| !m.network).cloned().collect();
-        if !devices.is_empty() && self.section_header(ui, "Devices") {
+        if !devices.is_empty() && self.section_header(ui, t!("sidebar-devices")) {
             for m in devices {
                 let usage = places::disk_space(&m.path).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
                 let icon: &[&str] = if m.removable { &["drive-removable-media", "media-removable", "drive-harddisk"] } else { &["drive-harddisk"] };
@@ -1380,16 +1376,16 @@ impl RivetApp {
                 rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
                     self.place_menu(ui, &m.path);
                     ui.separator();
-                    if ui.button("Unmount").clicked() {
+                    if ui.button(t!("menu-unmount")).clicked() {
                         self.pending.push(Action::Unmount(m.clone()));
                     }
                 });
             }
         }
 
-        if self.section_header(ui, "Network") {
-            let (resp, _) = self.place_row(ui, ctx, &["network-workgroup", "network-server", "folder-remote"], "Network", Some(Location::Network), None, false);
-            resp.on_hover_text("Mounted network shares");
+        if self.section_header(ui, t!("sidebar-network")) {
+            let (resp, _) = self.place_row(ui, ctx, &["network-workgroup", "network-server", "folder-remote"], t!("place-network"), Some(Location::Network), None, false);
+            resp.on_hover_text(t!("place-network-tip"));
             for m in self.mounts.clone().into_iter().filter(|m| m.network) {
                 let (resp, eject) = self.place_row(ui, ctx, &["folder-remote", "network-server"], &m.label, Some(Location::Dir(m.path.clone())), None, true);
                 if eject {
@@ -1470,9 +1466,9 @@ impl RivetApp {
                     paint_tex(ui.painter(), &t, ir, Color32::WHITE);
                 }
             let name = if p == Path::new("/") {
-                "File System".to_string()
+                t!("place-file-system").to_string()
             } else if p == places::home() {
-                "Home".to_string()
+                t!("place-home").to_string()
             } else {
                 p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
             };
@@ -1509,16 +1505,16 @@ impl RivetApp {
     }
 
     fn place_menu(&mut self, ui: &mut egui::Ui, p: &Path) {
-        if ui.button("Open").clicked() {
+        if ui.button(t!("menu-open")).clicked() {
             self.pending.push(Action::Navigate(Location::Dir(p.to_path_buf())));
         }
-        if ui.button("Open in New Tab").clicked() {
+        if ui.button(t!("menu-open-in-new-tab")).clicked() {
             self.pending.push(Action::OpenInNewTab(p.to_path_buf()));
         }
-        if ui.button("Open in Terminal").clicked() {
+        if ui.button(keys::words(&keys::OPEN_IN_TERMINAL)).clicked() {
             self.pending.push(Action::Terminal(p.to_path_buf()));
         }
-        if ui.button("Properties").clicked() {
+        if ui.button(keys::words(&keys::PROPERTIES)).clicked() {
             self.pending.push(Action::Properties(Some(p.to_path_buf())));
         }
     }

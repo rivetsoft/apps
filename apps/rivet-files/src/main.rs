@@ -3,6 +3,8 @@
 //!
 //! Usage: `rivet-files --help`.
 
+rivet_i18n::catalog!("rivet-files");
+
 mod app;
 // Shared with the other Rivet apps (crates/).
 use rivet_xdg::{launch, mime, places};
@@ -52,6 +54,7 @@ pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLoc
 
 fn main() -> eframe::Result {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     STARTED.get_or_init(std::time::Instant::now);
     // A bug that stops Rivet leaves a report on this computer (shown on the next start).
     crash::install();
