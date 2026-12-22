@@ -357,12 +357,10 @@ fn facts() -> &'static Facts {
         let release = std::fs::read_to_string("/etc/os-release").or_else(|_| std::fs::read_to_string("/usr/lib/os-release")).unwrap_or_default();
         let field = |k: &str| release.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().trim_matches('"').to_string()).unwrap_or_default();
         let system = [field("PRETTY_NAME="), field("NAME=")].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "Linux".into());
-        let read = |p: &str| std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default();
-        let info = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-        let model = info.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.trim().to_string())).unwrap_or_default();
+        let model = rivet_xdg::system::cpu_model().unwrap_or_default();
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
         let cpu = if model.is_empty() { format!("{threads} threads") } else { format!("{model}, {threads} threads") };
-        Facts { system, logo: field("LOGO="), host: read("/proc/sys/kernel/hostname"), cpu, kernel: read("/proc/sys/kernel/osrelease") }
+        Facts { system, logo: field("LOGO="), host: rivet_xdg::system::host_name().unwrap_or_default(), cpu, kernel: rivet_xdg::system::kernel_release().unwrap_or_default() }
     })
 }
 

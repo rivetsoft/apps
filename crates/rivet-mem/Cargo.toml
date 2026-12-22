@@ -7,6 +7,6 @@ description = "Memory hygiene shared by the Rivet apps: the allocator's settings
 license = "MIT OR Apache-2.0"
 publish = false
 
-# Only glibc's allocator is tuned and measured.
-[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+# glibc's allocator is tuned and measured; FreeBSD's sysctl gives a process's size.
+[target.'cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "freebsd"))'.dependencies]
 libc = "0.2.191"

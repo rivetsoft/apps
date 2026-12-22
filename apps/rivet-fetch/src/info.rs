@@ -81,8 +81,8 @@ pub fn gather(module: &str, gtk: &Gtk) -> Vec<Fact> {
         "terminal" => one("Terminal", terminal()),
         "cpu" => one("CPU", cpu()),
         "gpu" => gpu().into_iter().map(|g| Fact::new("GPU", g)).collect(),
-        "memory" => meminfo("MemTotal", "MemAvailable").map(|(u, t)| vec![used("Memory", u, t)]).unwrap_or_default(),
-        "swap" => meminfo("SwapTotal", "SwapFree").filter(|(_, t)| *t > 0).map(|(u, t)| vec![used("Swap", u, t)]).unwrap_or_default(),
+        "memory" => rivet_xdg::system::memory().map(|m| vec![used("Memory", m.used(), m.total)]).unwrap_or_default(),
+        "swap" => rivet_xdg::system::memory().filter(|m| m.swap_total > 0).map(|m| vec![used("Swap", m.swap_total.saturating_sub(m.swap_free), m.swap_total)]).unwrap_or_default(),
         "disk" => disk(),
         "battery" => battery(),
         "locale" => one("Locale", ["LC_ALL", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))),
@@ -204,7 +204,16 @@ fn host() -> Option<String> {
             _ => name,
         });
     }
-    read("/sys/firmware/devicetree/base/model").map(|m| m.trim_end_matches('\0').to_string())
+    read("/sys/firmware/devicetree/base/model").map(|m| m.trim_end_matches('\0').to_string()).or_else(|| {
+        // FreeBSD keeps the firmware's tables in the kernel environment.
+        let kenv = |k: &str| run("kenv", &["-q", k]).filter(good);
+        let name = kenv("smbios.system.product")?;
+        let version = kenv("smbios.system.version").filter(|v| v.chars().any(|c| c.is_alphabetic()) && !name.contains(v.as_str()));
+        Some(match version {
+            Some(v) if v.len() > name.len() => v,
+            _ => name,
+        })
+    })
 }
 
 fn kernel() -> Option<String> {
@@ -213,8 +222,7 @@ fn kernel() -> Option<String> {
 }
 
 fn uptime() -> Option<String> {
-    let secs: f64 = read("/proc/uptime")?.split_whitespace().next()?.parse().ok()?;
-    Some(duration(secs as u64))
+    rivet_xdg::system::uptime().map(duration)
 }
 
 pub fn duration(secs: u64) -> String {
@@ -265,6 +273,9 @@ fn packages() -> Option<String> {
     add(count_dirs("/var/lib/pacman/local", &[]), "pacman");
     add(read("/lib/apk/db/installed").map(|s| s.lines().filter(|l| l.starts_with("P:")).count()).unwrap_or(0), "apk");
     add(read_dir_files("/var/db/xbps", "pkgdb-").map(|s| s.matches("<key>pkgver</key>").count()).unwrap_or(0), "xbps");
+    if Path::new("/var/db/pkg/local.sqlite").is_file() {
+        add(run("pkg", &["info", "-q"]).map(|s| s.lines().count()).unwrap_or(0), "pkg");
+    }
     add(flatpak_refs(Path::new("/var/lib/flatpak")) + flatpak_refs(&rivet_xdg::places::data_home().join("flatpak")), "flatpak");
     add(count_dirs("/snap", &["bin", "README"]).max(count_dirs("/var/lib/snapd/snap", &["bin", "README"])), "snap");
     let brew = Path::new("/home/linuxbrew/.linuxbrew");
@@ -331,13 +342,8 @@ fn rpm() -> usize {
 
 /// A process's parent, name and program path.
 fn process(pid: u32) -> Option<(u32, String, PathBuf)> {
-    let stat = read(format!("/proc/{pid}/stat"))?;
-    // The name sits in parentheses and may hold spaces, so read past the last one.
-    let after = &stat[stat.rfind(')')? + 2..];
-    let ppid = after.split_whitespace().nth(1)?.parse().ok()?;
-    let name = read(format!("/proc/{pid}/comm")).unwrap_or_default();
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
-    Some((ppid, name, exe))
+    let p = rivet_xdg::system::process(pid)?;
+    Some((p.ppid, p.name, p.exe.unwrap_or_default()))
 }
 
 const SHELLS: [&str; 12] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh"];
@@ -431,10 +437,7 @@ fn wm() -> Option<String> {
 /// A known window manager among the running programs, for sessions that don't name themselves.
 fn compositor_process() -> Option<String> {
     const KNOWN: [&str; 14] = ["niri", "Hyprland", "sway", "mango", "river", "labwc", "wayfire", "kwin_wayland", "gnome-shell", "i3", "bspwm", "openbox", "xfwm4", "awesome"];
-    std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
-        let name = read(e.path().join("comm"))?;
-        KNOWN.contains(&name.as_str()).then_some(name)
-    })
+    rivet_xdg::system::processes().into_iter().map(|p| p.name).find(|n| KNOWN.contains(&n.as_str()))
 }
 
 /// The GTK look, read once for the four modules that show it.
@@ -517,19 +520,24 @@ fn terminal() -> Option<String> {
 }
 
 fn read_tty() -> Option<String> {
-    std::fs::read_link("/proc/self/fd/0").ok().map(|p| p.to_string_lossy().to_string()).filter(|p| p.starts_with("/dev/tty"))
+    // SAFETY: ttyname returns a string of its own or null.
+    let p = unsafe { libc::ttyname(0) };
+    // SAFETY: not null, so a NUL-terminated string.
+    (!p.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned()).filter(|p| p.starts_with("/dev/tty"))
 }
 
 fn cpu() -> Option<String> {
-    let info = read("/proc/cpuinfo")?;
-    let get = |k: &str| info.lines().find_map(|l| l.split_once(':').filter(|(a, _)| a.trim() == k).map(|(_, b)| b.trim().to_string()));
-    let mut model = get("model name").or_else(|| get("Hardware")).or_else(|| get("cpu model")).or_else(|| uname().map(|u| field(&u.machine)))?;
+    let info = read("/proc/cpuinfo").unwrap_or_default();
+    let mut model = rivet_xdg::system::cpu_model().or_else(|| uname().map(|u| field(&u.machine)))?;
     // Older Intel names carry their base clock; the top clock is shown instead.
     if let Some(i) = model.find(" @ ") {
         model.truncate(i);
     }
     let model = model.replace(" CPU", "").split_whitespace().collect::<Vec<_>>().join(" ");
-    let threads = info.lines().filter(|l| l.starts_with("processor")).count();
+    let threads = match info.lines().filter(|l| l.starts_with("processor")).count() {
+        0 => std::thread::available_parallelism().map_or(0, |n| n.get()),
+        n => n,
+    };
     let max_khz = std::fs::read_dir("/sys/devices/system/cpu")
         .ok()
         .into_iter()
@@ -566,7 +574,7 @@ fn cpuid_max_mhz() -> Option<u64> {
 const PCI_IDS: [&str; 4] = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids", "/usr/share/pciids/pci.ids"];
 
 fn gpu() -> Vec<String> {
-    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return run("pciconf", &["-lv"]).map(|t| pciconf_gpus(&t)).unwrap_or_default() };
     let mut cards: Vec<PathBuf> = rd
         .flatten()
         .map(|e| e.path())
@@ -584,6 +592,42 @@ fn gpu() -> Vec<String> {
             Some(gpu_name(ids.as_deref().unwrap_or(""), &vendor, &device))
         })
         .collect()
+}
+
+/// The graphics cards in FreeBSD's `pciconf -lv`: each display device's maker and name.
+pub fn pciconf_gpus(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(head) = lines.next() {
+        if head.starts_with(char::is_whitespace) || !head.contains("class=0x03") {
+            continue;
+        }
+        let (mut maker, mut name) = (String::new(), String::new());
+        while let Some(l) = lines.next_if(|l| l.starts_with(char::is_whitespace)) {
+            let Some((k, v)) = l.split_once('=') else { continue };
+            let v = v.trim().trim_matches('\'').to_string();
+            match k.trim() {
+                "vendor" => maker = v,
+                "device" => name = v,
+                _ => {}
+            }
+        }
+        let maker = match maker.split_whitespace().next().unwrap_or("") {
+            "Intel" => "Intel".to_string(),
+            "Advanced" => "AMD".to_string(),
+            "NVIDIA" => "NVIDIA".to_string(),
+            _ => maker,
+        };
+        let name = match (name.find('['), name.rfind(']')) {
+            (Some(a), Some(b)) if b > a => name[a + 1..b].to_string(),
+            _ => name,
+        };
+        let full = if maker.is_empty() || name.to_lowercase().starts_with(&maker.to_lowercase()) { name } else { format!("{maker} {name}") };
+        if !full.trim().is_empty() {
+            out.push(full.trim().to_string());
+        }
+    }
+    out
 }
 
 /// A graphics card's name from the PCI list: the marketing name in brackets when there is one,
@@ -627,28 +671,36 @@ pub fn gpu_name(ids: &str, vendor: &str, device: &str) -> String {
     if maker.is_empty() || name.to_lowercase().starts_with(&maker.to_lowercase()) { name } else { format!("{maker} {name}") }
 }
 
-/// (used, total) bytes from two /proc/meminfo lines, used being total less the other.
-fn meminfo(total_key: &str, free_key: &str) -> Option<(u64, u64)> {
-    let text = read("/proc/meminfo")?;
-    let get = |k: &str| -> Option<u64> { text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix(':')?.split_whitespace().next()?.parse::<u64>().ok()) };
-    let total = get(total_key)? * 1024;
-    let free = get(free_key)? * 1024;
-    Some((total.saturating_sub(free), total))
-}
-
 fn disk() -> Vec<Fact> {
     let Some((total, free)) = rivet_xdg::places::disk_space(Path::new("/")) else { return Vec::new() };
     let fs = read("/proc/self/mounts").and_then(|m| m.lines().find_map(|l| {
         let p: Vec<&str> = l.split_whitespace().collect();
         (p.get(1) == Some(&"/")).then(|| p.get(2).map(|s| s.to_string())).flatten()
-    }));
+    })).or_else(root_fs_type);
     let mut f = used("Disk (/)", total.saturating_sub(free), total);
     f.after = fs.map(|fs| format!(" - {fs}"));
     vec![f]
 }
 
+/// The root file system's type where statfs says it (the BSDs).
+#[cfg(target_os = "freebsd")]
+fn root_fs_type() -> Option<String> {
+    // SAFETY: statfs is plain data the call fills in.
+    let mut s: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a valid path and a statfs to fill.
+    if unsafe { libc::statfs(c"/".as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    Some(field(&s.f_fstypename)).filter(|t| !t.is_empty())
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn root_fs_type() -> Option<String> {
+    None
+}
+
 fn battery() -> Vec<Fact> {
-    let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") else { return acpi_battery() };
     let mut supplies: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     supplies.sort();
     let ac = supplies.iter().any(|p| read(p.join("type")).as_deref() == Some("Mains") && read(p.join("online")).as_deref() == Some("1"));
@@ -670,6 +722,20 @@ fn battery() -> Vec<Fact> {
         .collect()
 }
 
+/// FreeBSD's battery, from ACPI's sysctls: its charge, and whether it charges or runs down.
+fn acpi_battery() -> Vec<Fact> {
+    let get = |k: &str| run("sysctl", &["-n", k]).and_then(|v| v.trim().parse::<i64>().ok());
+    let Some(life) = get("hw.acpi.battery.life").filter(|l| (0..=100).contains(l)) else { return Vec::new() };
+    // state: 1 discharging, 2 charging; acline: 1 on the mains.
+    let status = match (get("hw.acpi.battery.state").unwrap_or(0), get("hw.acpi.acline")) {
+        (s, _) if s & 2 != 0 => "[Charging]",
+        (s, _) if s & 1 != 0 => "[Discharging]",
+        (_, Some(1)) => "[AC Connected]",
+        _ => "",
+    };
+    vec![Fact { key: "Battery".into(), value: status.into(), percent: Some(life as f64), after: None }]
+}
+
 /// The Rivet apps on this computer, by the names people know them by.
 const RIVET_APPS: [(&str, &str); 8] = [
     ("rivet-files", "Files"),
@@ -688,7 +754,7 @@ fn rivet() -> Option<String> {
     if installed.is_empty() {
         return None;
     }
-    let shell_running = std::fs::read_dir("/proc").ok()?.flatten().any(|e| read(e.path().join("comm")).as_deref() == Some("rivet-shell"));
+    let shell_running = rivet_xdg::system::running("rivet-shell");
     let mut s = installed.join(", ");
     if shell_running {
         s.push_str(" (Shell running)");
@@ -701,11 +767,9 @@ fn rivet() -> Option<String> {
 fn rivet_memory() -> Option<String> {
     const MORE: [(&str, &str); 3] = [("rivet-calendar", "Calendar"), ("rivet-color", "Color"), ("rivet-vice", "Vice")];
     let mut apps: Vec<(&str, u64)> = Vec::new();
-    for e in std::fs::read_dir("/proc").ok()?.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        let Some(comm) = read(e.path().join("comm")) else { continue };
-        let Some((_, name)) = RIVET_APPS.iter().chain(MORE.iter()).find(|(bin, _)| *bin == comm) else { continue };
-        let Some(u) = rivet_mem::Usage::of(pid) else { continue };
+    for p in rivet_xdg::system::processes() {
+        let Some((_, name)) = RIVET_APPS.iter().chain(MORE.iter()).find(|(bin, _)| *bin == p.name) else { continue };
+        let Some(u) = rivet_mem::Usage::of(p.pid) else { continue };
         match apps.iter_mut().find(|(n, _)| n == name) {
             Some((_, b)) => *b += u.pss,
             None => apps.push((name, u.pss)),
@@ -742,6 +806,12 @@ mod tests {
         assert_eq!(gpu_name(ids, "8086", "7d55"), "Intel Arc Graphics");
         assert_eq!(gpu_name(ids, "1002", "73bf"), "AMD Radeon RX 6800/6800 XT / 6900 XT");
         assert_eq!(gpu_name(ids, "10de", "ffff"), "NVIDIA 10de:ffff");
+    }
+
+    #[test]
+    fn pciconf_names_the_display_devices() {
+        let text = "hostb0@pci0:0:0:0:\tclass=0x060000 rev=0x02 hdr=0x00 vendor=0x8086 device=0x1237\n    vendor     = 'Intel Corporation'\n    device     = '440FX - 82441FX PMC [Natoma]'\nvgapci0@pci0:0:2:0:\tclass=0x030000 rev=0x00 hdr=0x00 vendor=0x1002 device=0x73bf\n    vendor     = 'Advanced Micro Devices, Inc. [AMD/ATI]'\n    device     = 'Navi 21 [Radeon RX 6800/6800 XT / 6900 XT]'\n    class      = display\n    subclass   = VGA\nvgapci1@pci0:0:3:0:\tclass=0x030000 rev=0x02 hdr=0x00 vendor=0x1234 device=0x1111\n    class      = display\n";
+        assert_eq!(pciconf_gpus(text), ["AMD Radeon RX 6800/6800 XT / 6900 XT"]);
     }
 
     #[test]
