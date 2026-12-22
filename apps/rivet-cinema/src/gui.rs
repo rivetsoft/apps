@@ -250,6 +250,7 @@ fn options(s: &Settings) -> Vec<(&'static str, String)> {
         ("idle", "yes".into()),
         ("keep-open", "no".into()),
         ("audio-client-name", "rivet-cinema".into()),
+        ("audio-fallback-to-null", "yes".into()),
         ("title", "Rivet Cinema".into()),
         ("sub-auto", "fuzzy".into()),
         ("cover-art-auto", "exact".into()),
