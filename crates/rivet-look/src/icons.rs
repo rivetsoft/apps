@@ -98,6 +98,7 @@ pub fn icon_base_dirs() -> Vec<PathBuf> {
         }
     }
     v.push(PathBuf::from("/usr/share/pixmaps"));
+    v.push(PathBuf::from("/usr/local/share/pixmaps"));
     let host_pixmaps = PathBuf::from("/run/host/usr/share/pixmaps");
     if crate::places::in_flatpak() && host_pixmaps.is_dir() {
         v.push(host_pixmaps);
@@ -465,14 +466,7 @@ impl IconTheme {
                 }
             }
             if hit.is_none() {
-                let px = PathBuf::from("/usr/share/pixmaps");
-                for ext in EXTS {
-                    let p = px.join(format!("{n}.{ext}"));
-                    if p.is_file() {
-                        hit = Some(p);
-                        break;
-                    }
-                }
+                hit = ["/usr/share/pixmaps", "/usr/local/share/pixmaps"].iter().flat_map(|px| EXTS.iter().map(move |ext| Path::new(px).join(format!("{n}.{ext}")))).find(|p| p.is_file());
             }
             self.found.insert(key, hit.clone());
             if let Some(p) = hit {

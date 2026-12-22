@@ -25,7 +25,7 @@ const AGENT_IFACE: &str = "org.freedesktop.PolicyKit1.AuthenticationAgent";
 const AGENT_PATH: &str = "/org/rivet/Shell/PolkitAgent";
 const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
 /// Where distributions put the helper.
-const HELPERS: [&str; 7] = [
+const HELPERS: [&str; 8] = [
     "/usr/lib/polkit-1/polkit-agent-helper-1",
     "/usr/libexec/polkit-agent-helper-1",
     "/usr/libexec/polkit-1/polkit-agent-helper-1",
@@ -33,6 +33,7 @@ const HELPERS: [&str; 7] = [
     "/usr/lib/policykit-1/polkit-agent-helper-1",
     "/usr/lib/x86_64-linux-gnu/polkit-1/polkit-agent-helper-1",
     "/run/wrappers/bin/polkit-agent-helper-1",
+    "/usr/local/lib/polkit-1/polkit-agent-helper-1",
 ];
 
 /// What the agent's threads tell the shell (through `Agent::on_event`).

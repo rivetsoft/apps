@@ -1,0 +1,1 @@
+- On FreeBSD, Rivet Shell suggests wallpapers from /usr/local/share/backgrounds and /usr/local/share/wallpapers, and finds polkit's helper in /usr/local/lib, where the system puts them.

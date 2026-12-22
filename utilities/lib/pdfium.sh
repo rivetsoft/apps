@@ -5,8 +5,8 @@
 #   utilities/lib/pdfium.sh DEST [LICENSES_DEST]
 #
 # The library is Google's PDFium as built by bblanchon/pdfium-binaries, pinned to one build and
-# checked against its sha256. It is the build pdfium-render's `pdfium_8125` bindings (in
-# crates/rivet-doc) are written for: move both together. Downloads are cached in
+# checked against its sha256. crates/rivet-doc binds pdfium-render's `pdfium_7881` API, which
+# this build and older system packages (FreeBSD's) both have: a new build must keep it. Downloads are cached in
 # ~/.cache/rivet-build/ like the keyboard libraries.
 set -eu
 

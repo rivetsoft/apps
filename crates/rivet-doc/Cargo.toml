@@ -9,8 +9,9 @@ publish = false
 
 [dependencies]
 # PDFium is loaded when a PDF is first opened, from beside the program or the system: nothing
-# links at build time. The pinned API is the build utilities/lib/pdfium.sh downloads.
-pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_8125", "thread_safe"] }
+# links at build time. The API bound is 7881's, which newer builds keep: the one
+# utilities/lib/pdfium.sh downloads (8125), and the system packages that trail it, like FreeBSD's.
+pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_7881", "thread_safe"] }
 # Comic book archives (.cbz). Other comic archives go through the system's tools.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }

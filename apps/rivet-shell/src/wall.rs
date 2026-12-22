@@ -499,6 +499,8 @@ pub fn suggested_dirs() -> Vec<PathBuf> {
     out.push(rivet_xdg::places::data_home().join("backgrounds"));
     out.push(PathBuf::from("/usr/share/backgrounds"));
     out.push(PathBuf::from("/usr/share/wallpapers"));
+    out.push(PathBuf::from("/usr/local/share/backgrounds"));
+    out.push(PathBuf::from("/usr/local/share/wallpapers"));
     out.retain(|d| d.is_dir());
     out.dedup();
     out
