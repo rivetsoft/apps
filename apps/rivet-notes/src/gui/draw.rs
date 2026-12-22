@@ -1284,6 +1284,9 @@ impl NotesApp {
                         .layouter(&mut layouter)
                         .show(ui);
                     (*out.response).clone().accessible_name("Note");
+                    if out.response.has_focus() {
+                        rivet_look::a11y::takes_tab(&ctx, out.response.id);
+                    }
                     // A caret that went into folded bullets comes back out.
                     if live_on && journal_on && ctx.memory(|m| m.has_focus(body_id)) {
                         super::journal::keep_caret_out(&ctx, body_id, &d.body, &self.folds.of(&d.path), self.caret_state.map(|c| c.1), zoom);

@@ -204,6 +204,9 @@ pub(crate) fn show(ui: &mut Ui, id: Id, text: &mut Text, cache: &mut Cache, min_
 
     if focused {
         ui.memory_mut(|m| m.set_focus_lock_filter(id, filter));
+        if filter.tab {
+            rivet_look::a11y::takes_tab(ui.ctx(), id);
+        }
         for e in ui.input(|i| i.filtered_events(&filter)) {
             let old_text = text.generation();
             let vertical = matches!(e, Event::Key { key: Key::ArrowUp | Key::ArrowDown, pressed: true, .. });
@@ -409,11 +412,13 @@ mod tests {
         copied: Vec<String>,
         /// Whether the last frame told the input method where the cursor is.
         ime: bool,
+        /// What the last frame drew.
+        shapes: Vec<egui::epaint::ClippedShape>,
     }
 
     impl Rig {
         fn new(s: &str) -> Rig {
-            let mut r = Rig { ctx: egui::Context::default(), text: Text::new(s.into()), cache: Cache::default(), id: Id::unique("view-test"), copied: Vec::new(), ime: false };
+            let mut r = Rig { ctx: egui::Context::default(), text: Text::new(s.into()), cache: Cache::default(), id: Id::unique("view-test"), copied: Vec::new(), ime: false, shapes: Vec::new() };
             r.frame(Vec::new());
             r.ctx.memory_mut(|m| m.request_focus(r.id));
             r.frame(Vec::new());
@@ -433,6 +438,7 @@ mod tests {
             });
             full.textures_delta.clear();
             self.ime = full.platform_output.ime.is_some();
+            self.shapes = std::mem::take(&mut full.shapes);
             for c in full.platform_output.commands {
                 if let egui::OutputCommand::CopyText(s) = c {
                     self.copied.push(s);
@@ -483,6 +489,24 @@ mod tests {
         // A line break typed as text is left to Enter.
         r.frame(vec![Event::Text("\n".into())]);
         assert_eq!(r.s(), "let \n\t= 1;\nfoo");
+    }
+
+    /// Tab and Shift+Tab in the editor are the editor's (Shift+Tab outdents, in the app): it keeps the keyboard,
+    /// and no focus ring or frame is drawn around it, even with the keyboard ring turned on.
+    #[test]
+    fn tab_in_the_editor_is_typed_and_draws_no_frame_around_it() {
+        let mut r = Rig::new("a\nb");
+        rivet_look::a11y::setup(&r.ctx, false);
+        let area = r.frame(Vec::new()).response.rect;
+        let at = area.center();
+        let press = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: NONE };
+        let tab = |modifiers| Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers };
+        for events in [vec![Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![], vec![tab(NONE)], vec![], vec![], vec![tab(SHIFT)], vec![], vec![], vec![tab(NONE)], vec![], vec![]] {
+            r.frame(events);
+            assert_eq!(rivet_kit::access::frames_around(&r.shapes, area), Vec::<Rect>::new(), "a frame around the editor");
+        }
+        assert!(r.ctx.memory(|m| m.has_focus(r.id)), "the editor kept the keyboard");
+        assert_eq!(r.s().matches('\t').count(), 2, "both Tabs typed: {:?}", r.s());
     }
 
     #[test]

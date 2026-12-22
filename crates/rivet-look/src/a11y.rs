@@ -162,9 +162,17 @@ pub fn setup(ctx: &egui::Context, live: bool) {
 
 /// Draw this frame's focus ring for `id` just inside its edge instead of outside: for a large
 /// area that takes the keyboard as a whole (Rivet Files' file list), whose outside edge may be
-/// cut off by the window.
+/// cut off by the window. An area at least half the window each way gets it without asking.
 pub fn ring_inside(ctx: &egui::Context, id: Id) {
     ctx.data_mut(|d| d.insert_temp(Id::unique("rivet-ring-inside"), Some(id)));
+}
+
+/// The control `id` takes Tab itself while it has the keyboard (a terminal, a code editor or a
+/// note's body, which set a focus-lock filter with `tab`): call it each frame it's focused. Tab
+/// there is typing, so it never turns the focus ring on, and the control gets no ring, since its
+/// own caret or cursor already shows where the keyboard is.
+pub fn takes_tab(ctx: &egui::Context, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(Id::unique("rivet-takes-tab"), Some(id)));
 }
 
 /// Where Shift+F10 opens the right-click menu of the control `id` this frame, when that isn't
@@ -174,13 +182,23 @@ pub fn menu_at(ctx: &egui::Context, id: Id, at: egui::Pos2) {
 }
 
 /// A ring around the control that has the keyboard, in the accent, while the keyboard is in
-/// use: Tab turns it on, a click turns it off (a ring after every click only distracts).
+/// use: a Tab that moves the keyboard to another control turns it on, a click turns it off (a
+/// ring after every click only distracts), and so does a Tab a control takes as typing.
 /// Also the keyboard's way to a right-click menu: Shift+F10 on the control that has the
 /// keyboard is a right-click on it, so every `context_menu` opens from the keyboard too.
 #[derive(Default)]
 struct FocusRing {
     keyboard: bool,
+    /// The control that had the keyboard when Tab was pressed, until the next frame shows
+    /// whether the Tab moved it (egui moves the keyboard at the end of the frame).
+    tab_from: Option<Option<Id>>,
+    /// The control that takes Tab itself, as it said in the last frame ([`takes_tab`]).
+    takes_tab: Option<Id>,
 }
+
+/// The largest control a capsule ring suits: past a button's height, a capsule's corners would
+/// be as big as the area, so the ring uses the control radius of a card instead.
+const CAPSULE_MAX: f32 = 40.0;
 
 impl egui::Plugin for FocusRing {
     fn debug_name(&self) -> &'static str {
@@ -189,9 +207,14 @@ impl egui::Plugin for FocusRing {
 
     fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         let mut menu = false;
+        let focused = ctx.memory(|m| m.focused());
         for e in &input.events {
             match e {
-                egui::Event::Key { key: Key::Tab, pressed: true, .. } => self.keyboard = true,
+                egui::Event::Key { key: Key::Tab, pressed: true, .. } if focused.is_some() && focused == self.takes_tab => self.keyboard = false,
+                egui::Event::Key { key: Key::Tab, pressed: true, .. } => {
+                    self.tab_from = Some(focused);
+                    ctx.request_repaint();
+                }
                 egui::Event::Key { key: Key::F10, pressed: true, modifiers, .. } if modifiers.shift_only() => menu = true,
                 egui::Event::PointerButton { pressed: true, .. } => self.keyboard = false,
                 _ => {}
@@ -207,17 +230,32 @@ impl egui::Plugin for FocusRing {
         input.events.extend([egui::Event::PointerMoved(at), press(true), press(false)]);
     }
 
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        // The keyboard has moved by now if the Tab moved it; if it stayed, the control took the
+        // Tab as typing (a lock filter egui keeps to itself).
+        if let Some(from) = self.tab_from.take() {
+            let now = ui.ctx().memory(|m| m.focused());
+            if from.is_none() || now != from {
+                self.keyboard = true;
+            }
+        }
+    }
+
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let inside = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique("rivet-ring-inside"))).flatten();
+        self.takes_tab = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique("rivet-takes-tab"))).flatten();
         if !self.keyboard {
             return;
         }
         let Some(r) = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)) else { return };
-        if !r.interact_rect.is_positive() {
+        if !r.interact_rect.is_positive() || self.takes_tab == Some(r.id) {
             return;
         }
-        let (rect, radius) = if inside == Some(r.id) { (r.interact_rect.shrink(2.0), crate::theme::r_lg()) } else { (r.interact_rect.expand(2.0), if crate::theme::glass_drawn() { crate::theme::r_button() } else { crate::theme::r_sm() }) };
+        let capsule = crate::theme::glass_drawn() && r.interact_rect.height() <= CAPSULE_MAX;
+        let screen = ctx.content_rect();
+        let big = r.interact_rect.width() >= screen.width() * 0.5 && r.interact_rect.height() >= screen.height() * 0.5;
+        let (rect, radius) = if inside == Some(r.id) || big { (r.interact_rect.shrink(2.0), crate::theme::r_lg()) } else { (r.interact_rect.expand(2.0), if capsule { crate::theme::r_button() } else { crate::theme::r_sm() }) };
         let v = ctx.global_style().visuals.clone();
         let width = if high_contrast() { 3.0 } else { 2.0 };
         let color = if high_contrast() { v.strong_text_color() } else { v.selection.bg_fill };
@@ -276,6 +314,93 @@ mod tests {
         setup(&ctx, false);
         assert!(menu_frames(&ctx, vec![key(Key::F10, egui::Modifiers::SHIFT)]));
     }
+    /// A frame of a button and a big area that holds the keyboard (`takes` Tab itself, as a
+    /// terminal does, when it says so), with `events`. Gives the outlines drawn as wide as the
+    /// area, and whether one framed the button.
+    fn ring_frame(ctx: &egui::Context, events: Vec<egui::Event>, takes: bool, say: bool) -> (bool, bool) {
+        let size = egui::vec2(800.0, 600.0);
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), events, ..Default::default() };
+        let (mut area, mut button) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let mut out = ctx.run_ui(raw, |ui| {
+            button = ui.button("Open").rect;
+            let r = ui.allocate_response(egui::vec2(600.0, 400.0), egui::Sense::click_and_drag());
+            area = r.rect;
+            if r.clicked() {
+                r.request_focus();
+            }
+            if r.has_focus() && takes {
+                ui.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
+                if say {
+                    takes_tab(ui.ctx(), r.id);
+                }
+            }
+        });
+        out.textures_delta.clear();
+        let ringed = |rect: egui::Rect| {
+            fn walk(s: &egui::Shape, rect: egui::Rect) -> bool {
+                match s {
+                    egui::Shape::Vec(v) => v.iter().any(|s| walk(s, rect)),
+                    egui::Shape::Rect(r) => r.stroke.width > 0.0 && (r.rect.left() - rect.left()).abs() <= 3.0 && (r.rect.right() - rect.right()).abs() <= 3.0 && (r.rect.height() - rect.height()).abs() <= 6.0,
+                    _ => false,
+                }
+            }
+            out.shapes.iter().any(|c| walk(&c.shape, rect))
+        };
+        (ringed(area), ringed(button))
+    }
+
+    fn tab(shift: bool) -> egui::Event {
+        egui::Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE } }
+    }
+
+    /// Clicks the area, so it has the keyboard and the ring is off, as after a click in a terminal.
+    fn click_area(ctx: &egui::Context, takes: bool, say: bool) {
+        let at = egui::pos2(300.0, 300.0);
+        for events in [
+            vec![egui::Event::PointerMoved(at)],
+            vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }],
+            vec![egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }],
+            vec![],
+        ] {
+            ring_frame(ctx, events, takes, say);
+        }
+    }
+
+    #[test]
+    fn tab_moving_between_controls_rings_the_one_it_reaches() {
+        let ctx = egui::Context::default();
+        setup(&ctx, false);
+        ring_frame(&ctx, vec![], false, false);
+        ring_frame(&ctx, vec![tab(false)], false, false);
+        assert_eq!(ring_frame(&ctx, vec![], false, false), (false, true));
+    }
+
+    #[test]
+    fn tab_typed_into_an_area_that_takes_it_draws_no_ring_around_the_area() {
+        for (shift, say) in [(false, false), (true, false), (false, true), (true, true)] {
+            let ctx = egui::Context::default();
+            setup(&ctx, false);
+            ring_frame(&ctx, vec![], true, say);
+            click_area(&ctx, true, say);
+            for events in [vec![tab(shift)], vec![], vec![tab(shift)], vec![], vec![]] {
+                let (area, _) = ring_frame(&ctx, events, true, say);
+                assert!(!area, "a ring around the area after Tab (shift {shift}, takes_tab {say})");
+            }
+        }
+    }
+
+    #[test]
+    fn an_area_that_takes_tab_gets_no_ring_even_when_tabbed_to() {
+        let ctx = egui::Context::default();
+        setup(&ctx, false);
+        ring_frame(&ctx, vec![], true, true);
+        ring_frame(&ctx, vec![tab(false)], true, true);
+        ring_frame(&ctx, vec![tab(false)], true, true);
+        for _ in 0..3 {
+            assert!(!ring_frame(&ctx, vec![], true, true).0);
+        }
+    }
+
     #[test]
     fn high_contrast_strengthens_the_theme() {
         let look = crate::theme::Look { mode: crate::theme::Mode::Dark, accent: egui::Color32::from_rgb(0x35, 0x84, 0xe4), palette: None, terminal: false, style: crate::style::Style::Modern };

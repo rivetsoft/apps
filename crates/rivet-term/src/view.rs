@@ -319,6 +319,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
     if focused {
         // Tab, arrows and Esc belong to the program, not to moving between widgets.
         ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
+        rivet_look::a11y::takes_tab(&ctx, id);
     }
     let mut memo: Memo = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
     let mode = *session.term.lock().mode();

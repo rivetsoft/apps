@@ -1759,4 +1759,38 @@ mod tests {
         assert_eq!(w.reap(), 1);
         assert!(w.gone && w.allow_close);
     }
+
+    /// Tab and Shift+Tab in a terminal that has the keyboard go to the program (fish's
+    /// completion), and no focus ring or frame is drawn around the terminal.
+    #[test]
+    fn tab_in_the_terminal_is_typed_and_draws_no_frame_around_it() {
+        let ctx = egui::Context::default();
+        rivet_look::a11y::setup(&ctx, false);
+        let typed = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let sink = typed.clone();
+        let (mut session, _feed) = Session::remote(1000, Size { cols: 80, lines: 24, cell_w: 8, cell_h: 16 }, None, move |out| {
+            if let rivet_term::Out::Input(b) = out {
+                sink.lock().unwrap().extend(b);
+            }
+        });
+        let style =
+            rivet_term::Style { font: egui::FontId::monospace(13.0), colors: rivet_term::TermColors::from_theme(egui::Color32::BLACK, egui::Color32::WHITE, egui::Color32::LIGHT_BLUE), cursor: rivet_term::CursorStyle::Block, padding: 8.0, bold_is_bright: false, visual_bell: false, radius: 14.0 };
+        let area = egui::Rect::from_min_max(egui::pos2(12.0, 48.0), egui::pos2(1088.0, 688.0));
+        let at = area.center();
+        let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        let tab = |shift| egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers: if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE } };
+        let frames = [vec![], vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![], vec![tab(false)], vec![], vec![], vec![tab(true)], vec![], vec![], vec![tab(false)], vec![], vec![]];
+        for (n, events) in frames.into_iter().enumerate() {
+            let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0))), focused: true, events, ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                rivet_term::view::show(ui, egui::Id::unique("term-tab-test"), area, &mut session, &style);
+            });
+            out.textures_delta.clear();
+            assert_eq!(rivet_kit::access::frames_around(&out.shapes, area), Vec::<egui::Rect>::new(), "a frame around the terminal in frame {n}");
+        }
+        assert!(ctx.memory(|m| m.has_focus(egui::Id::unique("term-tab-test"))), "the terminal kept the keyboard");
+        let typed = typed.lock().unwrap().clone();
+        assert_eq!(typed.iter().filter(|b| **b == b'\t').count(), 2, "Tab went to the program: {typed:?}");
+        assert!(typed.windows(3).any(|w| w == b"\x1b[Z"), "Shift+Tab went to the program: {typed:?}");
+    }
 }
