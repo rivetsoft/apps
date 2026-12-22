@@ -4409,6 +4409,7 @@ dependencies = [
  "image",
  "raw-window-handle",
  "resvg",
+ "rivet-i18n",
  "rivet-mem",
  "rivet-tools",
  "rivet-xdg",

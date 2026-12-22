@@ -32,6 +32,12 @@ The rules, and the fix each one asks for:
   long        A hint, tooltip, label or page subtitle over its length budget, or more than one
               sentence ("no big descriptors"). Keep one short sentence; the rest goes in
               docs/guide-backlog.md.
+  i18n        Only in apps marked i18n = true (docs/i18n.md), so apps are converted one at a time:
+              words written into the code where a person reads them (a label, button, tooltip,
+              menu item or dialog given a string), a t!("id") English doesn't have, sizes or dates
+              not written the language's way, or a catalog main() never registers. Put the words
+              in locales/en/PROGRAM.ftl and show them with rivet_i18n::t!; words that aren't
+              language (a glyph, a file name) carry // check-app: allow.
 
 The shared pieces from the standardization waves (docs/ecosystem.md, "Target state"):
   own-dialog        An egui::Modal of the app's own. Use rivet_look::dialog.
@@ -113,6 +119,7 @@ FIX = {
     "keys": "declare every key in src/keys.rs (Action consts, ALL, FIXED) with a test asserting rivet_look::keys::check(ALL) is empty (docs/keyboard.md)",
     "keys-standard": "keep the standard key (add others beside it), or list the action's id in keys-exceptions = [\"…\"] in [package.metadata.rivet] and docs/keyboard.md's exceptions",
     "crash": "call rivet_xdg::crash::install(CRASH) in main() and rivet_look::crash::show_unseen(ctx, &CRASH) each frame",
+    "i18n": "put the words in locales/en/PROGRAM.ftl (with es, de, fr and pt-BR beside it) and show them with rivet_i18n::t!(\"id\"); sizes with rivet_i18n::fmt::size, dates with fmt::date and the rest (docs/i18n.md)",
 }
 
 # Patterns for the rules of the shared pieces, each matched against one line of code with its
@@ -389,12 +396,63 @@ def check_copy(app, srcs):
                     app.add(p, i, "long", f'{len(plain)} characters, {sentences(plain)} sentences (budget {budget}, one sentence): "{s[:60]}…"')
 
 
+# More calls that take words a person reads, for the i18n rule: what screen readers say, dialog
+# questions and their lines, links, and the shared switch rows.
+I18N_CALLS = r"(?:\.accessible_name\(|\.role\(\s*Role::\w+\s*,|Question::(?:new|danger)\(|\.line\(|\.hyperlink_to\(|\bswitch_row\([^,()]*,[^,()]*,[^,()]*,|\.described\(|\.tip\(|\bflash\(|\bmessage\()"
+I18N_RE = re.compile(I18N_CALLS + STR)
+FTL_ID = re.compile(r"^([A-Za-z][\w-]*)\s*=", re.M)
+
+
+def i18n_on(app):
+    cargo = read(os.path.join(app.dir, "Cargo.toml"))
+    return bool(re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?i18n\s*=\s*true", cargo, re.M))
+
+
+def check_i18n(app, srcs):
+    """In an app converted to rivet-i18n, every word a person reads comes from its catalog."""
+    ftl_path = os.path.join(app.dir, "locales", "en", app.program + ".ftl")
+    ftl = read(ftl_path)
+    if not ftl:
+        app.add(ftl_path, 0, "i18n", "marked i18n = true but has no English catalog")
+    ids = set(FTL_ID.findall(ftl))
+    main = read(os.path.join(app.dir, "src/main.rs"))
+    if main and "rivet_i18n::register(" not in main:
+        app.add(os.path.join(app.dir, "src/main.rs"), 0, "i18n", "main() doesn't call rivet_i18n::register(&I18N), so shared crates can't find the app's words")
+    for p, text in srcs:
+        allowed = {i for i, l in enumerate(text.split("\n"), 1) if "check-app: allow" in l}
+        for rx in (LABEL_RE, BUTTON_RE, I18N_RE):
+            for m in rx.finditer(text):
+                s = m.group(1)
+                i = line_of(text, m.start())
+                line = text.split("\n")[i - 1].strip()
+                if i in allowed or line.startswith("//") or not re.search(r"[A-Za-z]{2}", re.sub(r"\{[^}]*\}", "", s)):
+                    continue
+                app.add(p, i, "i18n", f'words in the code: "{s[:60]}"')
+        for m in re.finditer(r'\bt!\(\s*"([^"]+)"', text):
+            if ids and m.group(1) not in ids:
+                app.add(p, line_of(text, m.start()), "i18n", f'{m.group(1)} isn\'t in {os.path.relpath(ftl_path, ROOT)}')
+        for i, l in code_lines(text):
+            m = re.search(r"\bhuman_size\(|\.format\(\s*\"%[^\"]*[aAbBdHMY]", l)
+            if m and i not in allowed:
+                app.add(p, i, "i18n", f"{m.group(0)} writes it the English way; use rivet_i18n::fmt")
+    # The English words follow Rivet's rules as they did in the code.
+    for m in re.finditer(r"^([A-Za-z][\w-]*)\s*=\s*(.+)$", ftl, re.M):
+        s = m.group(2)
+        if re.search(r"!(?:\s|$)", s):
+            app.add(ftl_path, line_of(ftl, m.start()), "copy", f'exclamation mark: "{s}"')
+        w = re.search(r"\b(simply|just|easily|please|we)\b", s, re.I)
+        if w:
+            app.add(ftl_path, line_of(ftl, m.start()), "copy", f'"{w.group(1)}" in "{s}"')
+
+
 def check(dirname):
     app = App(dirname)
     srcs = sources(app)
     if app.window:
         check_code(app, srcs)
         check_copy(app, srcs)
+    if i18n_on(app):
+        check_i18n(app, srcs)
     check_structure(app, srcs)
     check_keys(app)
     app.findings = [f for f in app.findings if f[2] not in RULES_EXEMPT.get(app.id, set())]

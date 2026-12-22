@@ -109,12 +109,12 @@ pub fn field(ui: &mut egui::Ui, id: egui::Id, label: &str, people: &mut Vec<Pers
             egui::Frame::NONE.fill(fill).corner_radius(r_sm().max(10)).inner_margin(egui::Margin { left: 9, right: 3, top: 2, bottom: 2 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let name = ui.add(egui::Label::new(egui::RichText::new(p.shown()).size(13.0).color(v.text_color())).sense(egui::Sense::click()).truncate());
-                let tip = if bad { format!("{} isn't an email address", p.email) } else { p.display() };
+                let tip = if bad { rivet_i18n::t!("people-not-email", address = p.email.as_str()) } else { p.display() };
                 if name.on_hover_text(tip).clicked() {
                     edit = Some(k);
                 }
                 let x = ui.add(egui::Button::new(egui::RichText::new("✕").size(10.0).color(v.weak_text_color())).frame(false).min_size(Vec2::splat(18.0)));
-                if x.on_hover_text("Remove").clicked() {
+                if x.on_hover_text(rivet_i18n::t!("remove")).clicked() {
                     remove = Some(k);
                 }
             });

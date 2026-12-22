@@ -53,9 +53,9 @@ impl Palette {
     /// Where it's from, for an app's settings.
     pub fn source_label(&self) -> String {
         if self.is_chosen() {
-            return "the colors chosen in Rivet Shell's settings".into();
+            return rivet_i18n::t!("palette-from-shell").into();
         }
-        format!("from {}", self.source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+        rivet_i18n::t!("palette-from-file", file = self.source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
     }
 
     pub fn is_dark(&self) -> bool {
@@ -721,13 +721,13 @@ pub fn install_matugen_template() -> Result<String, String> {
     let cfg = mdir.join("config.toml");
     let existing = std::fs::read_to_string(&cfg).unwrap_or_default();
     if existing.contains("[templates.rivet]") {
-        return Ok("The Rivet template was refreshed; matugen already knows about it.".into());
+        return Ok(rivet_i18n::t!("palette-matugen-refreshed").into());
     }
     let block = "\n[templates.rivet]\ninput_path = '~/.config/matugen/templates/rivet-colors.css'\noutput_path = '~/.config/rivet/colors.css'\n";
     let mut text = existing;
     text.push_str(block);
     std::fs::write(&cfg, text).map_err(|e| e.to_string())?;
-    Ok("Added a Rivet template to matugen. The next time matugen runs, Rivet will recolor itself.".into())
+    Ok(rivet_i18n::t!("palette-matugen-added").into())
 }
 
 #[cfg(test)]

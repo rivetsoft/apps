@@ -79,6 +79,8 @@ struct State {
     chain: Vec<FluentBundle<FluentResource>>,
     /// Messages without arguments, formatted once: a window asks for the same words every frame.
     plain: Mutex<HashMap<String, &'static str>>,
+    /// The same in English, for [Catalog::english].
+    english: Mutex<HashMap<String, &'static str>>,
 }
 
 impl Catalog {
@@ -95,7 +97,7 @@ impl Catalog {
     }
 
     fn build(&self, l: &'static str) -> State {
-        State { chain: lang::chain(l).into_iter().filter_map(|l| self.bundle(l)).collect(), plain: Mutex::new(HashMap::new()) }
+        State { chain: lang::chain(l).into_iter().filter_map(|l| self.bundle(l)).collect(), plain: Mutex::new(HashMap::new()), english: Mutex::new(HashMap::new()) }
     }
 
     fn source(&self, l: &str) -> Option<&'static str> {
@@ -125,6 +127,20 @@ impl Catalog {
         let s = format(st, id, None)?;
         let s: &'static str = Box::leak(s.into_boxed_str());
         st.plain.lock().ok()?.insert(id.to_string(), s);
+        Some(s)
+    }
+
+    /// The message's English words with no arguments: what the code's own English is compared
+    /// with, to tell whether an app changed words a shared crate translates.
+    pub fn english(&self, id: &str) -> Option<&'static str> {
+        let st = self.state();
+        if let Some(s) = st.english.lock().ok()?.get(id) {
+            return Some(s);
+        }
+        let en = st.chain.last()?;
+        let pattern = en.get_message(id)?.value()?;
+        let s: &'static str = Box::leak(en.format_pattern(pattern, None, &mut Vec::new()).into_owned().into_boxed_str());
+        st.english.lock().ok()?.insert(id.to_string(), s);
         Some(s)
     }
 
@@ -163,7 +179,8 @@ fn format(st: &State, id: &str, args: Option<&FluentArgs>) -> Option<String> {
 }
 
 /// Catalogs a shared crate looks words up in by id at run time, such as an app's own actions
-/// for the Keyboard page: the app registers its catalog first thing in main.
+/// for the Keyboard page: the app registers its catalog first thing in main, which also turns
+/// on the person's language (see [lang]).
 static REGISTERED: Mutex<Vec<&'static Catalog>> = Mutex::new(Vec::new());
 
 pub fn register(c: &'static Catalog) {
@@ -172,6 +189,25 @@ pub fn register(c: &'static Catalog) {
     {
         r.push(c);
     }
+}
+
+/// A message id made from words at run time: lowercase, with every run of other characters as
+/// one "-" ("Drag a tab" is "drag-a-tab").
+pub fn slug(words: &str) -> String {
+    let mut out = String::new();
+    for c in words.chars() {
+        if c.is_alphanumeric() {
+            out.extend(c.to_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}
+
+/// Has an app registered its catalog? Until one has, the words are English.
+pub(crate) fn registered() -> bool {
+    REGISTERED.lock().is_ok_and(|r| !r.is_empty())
 }
 
 /// The message from the first registered catalog that has it.

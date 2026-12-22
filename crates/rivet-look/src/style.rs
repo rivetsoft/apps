@@ -45,9 +45,9 @@ impl Style {
 
     pub fn label(self) -> &'static str {
         match self {
-            Style::Modern => "Modern",
-            Style::Retro => "Retro",
-            Style::Glass => "Glass",
+            Style::Modern => rivet_i18n::t!("style-modern"),
+            Style::Retro => rivet_i18n::t!("style-retro"),
+            Style::Glass => rivet_i18n::t!("style-glass"),
         }
     }
 
@@ -100,8 +100,8 @@ impl Strength {
 
     pub fn label(self) -> &'static str {
         match self {
-            Strength::Calm => "Calm",
-            Strength::Loud => "Loud",
+            Strength::Calm => rivet_i18n::t!("strength-calm"),
+            Strength::Loud => rivet_i18n::t!("strength-loud"),
         }
     }
 
@@ -227,7 +227,7 @@ pub(crate) fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
 /// Glass's adjustments is saved right away).
 pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     let before = *value;
-    let mut choices: Vec<(Option<Style>, &str)> = vec![(None, "Follow the Desktop")];
+    let mut choices: Vec<(Option<Style>, &str)> = vec![(None, rivet_i18n::t!("style-follow-desktop"))];
     choices.extend(Style::ALL.into_iter().map(|s| (Some(s), s.label())));
     crate::widgets::segmented(ui, value, &choices);
     ui.add_space(4.0);
@@ -235,7 +235,7 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     let line = |ui: &mut egui::Ui, text: &str| {
         ui.add(egui::Label::new(egui::RichText::new(text).small().color(weak)).wrap());
     };
-    line(ui, "The desktop's style is chosen on the Appearance page of Rivet Shell's settings.");
+    line(ui, rivet_i18n::t!("style-chosen-in-shell"));
     if current(*value) == Style::Glass {
         if let Some(l) = crate::glass::fallback_line() {
             ui.add_space(2.0);
@@ -244,7 +244,7 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
         ui.add_space(10.0);
         crate::glass::adjustments(ui, true, false);
         ui.add_space(4.0);
-        line(ui, "These apply to every Rivet app drawn in Glass.");
+        line(ui, rivet_i18n::t!("style-glass-everywhere"));
     }
     *value != before
 }

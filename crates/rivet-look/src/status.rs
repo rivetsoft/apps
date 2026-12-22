@@ -14,6 +14,10 @@ pub const DONE_FOR: f64 = 6.0;
 pub const UNDO_FOR: f64 = 10.0;
 /// The fix button that takes back what a line says was done.
 pub const UNDO: &str = "Undo";
+/// [UNDO] in the person's language.
+pub fn undo() -> &'static str {
+    rivet_i18n::t!("status-undo")
+}
 /// The widest a toast gets, in points.
 const TOAST_WIDTH: f32 = 520.0;
 
@@ -174,7 +178,7 @@ fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5));
-            if n.mark != Mark::Working && ui.add(small("Dismiss")).clicked() {
+            if n.mark != Mark::Working && ui.add(small(rivet_i18n::t!("status-dismiss"))).clicked() {
                 act = Some(Click::Dismiss(k));
             }
             if !n.fix.is_empty() && ui.add(small(&n.fix)).clicked() {
