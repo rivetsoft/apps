@@ -26,6 +26,7 @@ use std::time::Duration;
 
 /// Free memory at the top of the heap past this is given back at once, and blocks this big or
 /// bigger get memory of their own from the system.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 const THRESHOLD: i32 = 4 << 20;
 /// Freed bytes reported to [`released`] that are worth a trim.
 const WORTH_TRIMMING: usize = 8 << 20;
@@ -70,6 +71,7 @@ pub fn setup() {
     trimmer();
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn tunable(name: &str) -> bool {
     std::env::var("GLIBC_TUNABLES").is_ok_and(|t| t.contains(&format!("glibc.malloc.{name}=")))
 }
