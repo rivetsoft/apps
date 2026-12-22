@@ -1,0 +1,462 @@
+### Rivet Manager (apps/rivet-manager): installs and updates the Rivet apps from their releases,
+### with a window, a tray icon and a command line. English is the source.
+### The apps' names and one-line descriptions come from the catalog Rivet Manager downloads,
+### not from this file, and stay in English for now.
+
+## The window's views, in the toolbar and the View menu.
+
+view-apps = Apps
+# The page that lists programs the installed apps use and what's missing. Like a doctor's checkup.
+view-doctor = Doctor
+view-cloud = Burrow Bubble
+view-settings = Settings
+# The toolbar's view switch, for screen readers and as the narrow switch's tooltip.
+view-switch = View
+
+## The menus. Buttons and menu items are Title Case in English.
+
+menu-file = File
+menu-view = View
+menu-help = Help
+# Tooltip of the toolbar's menu button.
+menu-button = Menu
+
+## Keyboard actions: their names in the menus, Quick Actions and the Keyboard page.
+
+action-check_for_updates = Check for Updates
+action-update_all = Update All
+# The Preferences action, called Settings in Rivet Manager.
+action-preferences = Settings
+# Shows the introduction tour again.
+action-introduction = Introduction
+# Opens the GitHub page that lists every release.
+action-releases_page = Releases Page
+action-about = About Rivet Manager
+
+## The Keyboard page: keys that can't be changed, in the introduction tour.
+
+# A group heading on the Keyboard page: the keys of the introduction tour.
+group-introduction = Introduction
+key-next-step = Next step
+key-step-back = Step back
+key-skip-it = Skip it
+
+## The toolbar and the status bar along the window's bottom.
+
+# The search box's placeholder on the Apps view.
+search-apps = Search apps
+# The Doctor view's button that looks at the computer again.
+doctor-check-again = Check Again
+status-looking = Looking for the Rivet apps…
+# $error is why, as a clause in lower case ("couldn't reach GitHub").
+status-check-failed = Couldn't look for updates: { $error }
+status-up-to-date = Everything is up to date
+# Shown when no Rivet app is installed yet.
+status-pick-apps = Pick the apps you'd like
+status-updates-ready = { $count ->
+    [one] { $count } update is ready
+   *[other] { $count } updates are ready
+}
+# At the status bar's right end, while looking for updates.
+status-checking = Checking…
+# At the status bar's right end. $ago is when, such as "3 minutes ago" or "just now".
+status-checked = Checked { $ago }
+
+## The Apps view.
+
+apps-looking = Looking at what's installed…
+# The filter's choices above the app cards.
+filter-show = Show
+filter-all = All
+filter-installed = Installed
+filter-updates = Updates
+# The Updates filter with how many updates there are.
+filter-updates-count = Updates ({ $count })
+# The refresh button's tooltip. $keys is its keyboard shortcut, such as "Ctrl+R".
+apps-check-tip = Check for Updates ({ $keys })
+# A button that installs every update.
+apps-update-all = Update All
+# A button beside the note that a newer Rivet Manager is needed.
+apps-update = Update
+# Headings over groups of app cards.
+group-desktop = Desktop
+group-installed = Installed
+group-get-more = Get more apps
+group-coming-soon = Coming soon
+group-build = Build from source
+# $query is what was typed in the search box.
+apps-no-match = No apps match “{ $query }”
+apps-none-installed = Nothing installed yet. Pick an app under All.
+
+## An app's card: its "…" menu.
+
+card-remove-welcome = Remove Rivet Welcome
+# Opens the release notes of the app's latest version.
+card-whats-new = What's New
+# Installs Rivet's own copy of an app that came from somewhere else (a package, Flatpak).
+card-install-here = Install on This Computer
+card-allow-updates = Allow Updates
+card-keep-version = Keep This Version
+card-remove = Remove…
+# The "…" button's tooltip. $app is the app's name.
+card-more = More for { $app }
+# For screen readers: the app's icon. $app is its name.
+card-icon = { $app } icon
+
+## An app's card: the tag after its name, when its version isn't from the channel the person picked.
+
+tag-edge = Edge
+tag-alpha = Alpha
+tag-stable = Stable
+
+## An app's card: the line under its description (left end), and the notes that replace it.
+
+card-not-on-login = Not on the login screen yet
+# $app is a compositor's name, such as Softcore.
+card-login-other = The login screen starts a different { $app }
+card-still-on-login = Still on the login screen
+# Asks to confirm removing an app. $app is its name.
+card-remove-ask = Remove { $app }? Its settings and your files stay.
+card-running-appimage = Running from an AppImage
+# $folder is the folder the running program is in.
+card-running-from = Running from { $folder }
+# An app installed some other way. $origin is where from, already capitalized, such as "From Flatpak" or "In /usr/bin".
+card-left-alone = { $origin }, left as it is
+card-updated-there = { $origin }, updated there
+card-kept = Kept at this version
+# $version is the newer version, such as "0.7.0" or "Dec 17 build".
+card-kept-new = Kept at this version · { $version } is out
+card-new-out = { $version } is out
+card-newer = Newer than the latest release
+card-built-here = Built from source on this system
+# $day is the release's day, such as "Dec 17"; $size is the download's size, such as "7.3 MB".
+card-released = Released { $day } · { $size }
+card-no-download = No download for this system
+card-not-released = Not released yet
+
+## An app's card: the version at the line's right end.
+
+# Before the installed version, as in "Installed · 0.6.0". A narrow place; keep it short.
+card-installed = Installed
+# Before the version that can be installed, as in "Available · 0.6.0". Keep it short.
+card-available = Available
+# A nightly (Edge) build, by its day. $day is a short day such as "Dec 17".
+edge-build-day = { $day } build
+# A short month name, used in short-day. $month is 1 for January to 12 for December.
+month-short = { $month ->
+    [1] Jan
+    [2] Feb
+    [3] Mar
+    [4] Apr
+    [5] May
+    [6] Jun
+    [7] Jul
+    [8] Aug
+    [9] Sep
+    [10] Oct
+    [11] Nov
+   *[12] Dec
+}
+# A day this year, kept short: "Dec 17". $month is from month-short; $day is the day of the month.
+short-day = { $month } { $day }
+# A day in another year: "Dec 16, 2025".
+short-day-year = { $month } { $day }, { $year }
+
+## An app's card: the buttons and lines along its bottom. Buttons share a card's width, so keep them short.
+
+card-working = Working…
+card-cancel = Cancel
+card-remove-button = Remove
+# Puts a compositor (Softcore) on the login screen's list of sessions.
+card-add-to-login = Add to Login Screen
+# Makes the login screen start the copy installed here rather than another one.
+card-use-installed = Use the Installed One
+card-take-off-login = Take Off Login Screen
+# Opens Rivet Shell's settings.
+card-settings = Settings
+card-open = Open
+# For a command-line app. $program is the command, such as "rivetfetch".
+card-run-in-terminal = Run { $program } in a terminal
+# For a compositor. $app is its name.
+card-choose-on-login = Choose { $app } on the login screen
+# Switches from an Edge build to a released version. $version is the version, such as "0.6.0".
+card-switch-to = Switch to { $version }
+card-update = Update
+card-update-to = Update to { $version }
+card-install = Install
+# $id is the app's short name, part of the command to type.
+card-build-with = Build it with rivetctl build { $id }
+card-build-readme = Build it from source for now (see the README)
+# On Rivet Manager's own card.
+card-using-it = You're using it
+
+## Notes under a card after something happened. $app is the app's name; $error is why, as a clause in lower case.
+
+note-installed = { $app } { $version } is installed
+# For Rivet Manager itself, which keeps running the old version until it's opened again.
+note-installed-restart = { $app } { $version } is installed (open it again to use the new version)
+note-install-failed = Couldn't install { $app }: { $error }
+note-open-failed = Couldn't open { $app }: { $error }
+# For a compositor (Softcore).
+note-removed-settings = { $app } is removed (its settings are still here)
+note-removed = { $app } is removed (its settings and your files are still here)
+note-remove-failed = Couldn't remove { $app }: { $error }
+note-welcome-removed = Rivet Welcome is removed. Its settings are Rivet Manager's now.
+note-welcome-failed = Couldn't remove Rivet Welcome: { $error }
+note-on-login = { $app } is on the login screen now
+note-off-login = { $app } is off the login screen now
+# $reason is why, as a clause in lower case.
+note-still-on-login = The login screen still lists { $app }: { $reason }.
+# $version is the version it stays at.
+note-kept = { $app } stays at { $version } until you allow updates again
+note-no-version = it doesn't say which version it is
+note-updates-again = { $app } updates again
+note-keep-failed = Couldn't keep { $app } at this version: { $error }
+note-allow-failed = Couldn't allow updates for { $app }: { $error }
+note-picker-on = Other apps open and save files with Rivet Files again
+note-picker-failed = Rivet Files couldn't set up the file picker. Try it in Rivet Files' Preferences, under System.
+
+## The Doctor view.
+
+doctor-looking = Looking at what the apps use…
+doctor-all-here = Everything the installed apps use is here
+# The headline when pieces are missing: "2 pieces missing". A piece is a program or library an app uses.
+doctor-missing = { $count ->
+    [one] { $count } piece missing
+   *[other] { $count } pieces missing
+}
+doctor-to-fix = { $count ->
+    [one] { $count } thing to fix
+   *[other] { $count } things to fix
+}
+# Both at once: "2 pieces missing, 1 thing to fix". $missing is from doctor-missing and $problems from doctor-to-fix.
+doctor-missing-to-fix = { $missing }, { $problems }
+doctor-line-missing = The apps work without them. Installing one adds what it lists below.
+doctor-line-problems = Each one below says what to do.
+doctor-line-fine = Installing more apps adds what they use to this page.
+# Above one command that installs every missing piece.
+doctor-all-command = All of them in one command
+doctor-unknown-system = Rivet doesn't know this system's package manager, so each piece is named for you to install.
+# Buttons that fix a problem.
+doctor-install-again = Install Again
+doctor-add-to-login = Add to Login Screen
+doctor-use-installed = Use the Installed One
+# Makes Rivet Files the file picker again.
+doctor-set-up-again = Set Up Again
+# Tooltip of the Copy button beside a command.
+doctor-copy-tip = Paste it into a terminal: it asks for your password there
+
+## Settings: the pages down the sidebar, and the line under each page's title.
+
+page-updates = Updates
+# The page about the folder programs are installed in.
+page-apps = Where apps go
+page-accounts = Online Accounts
+page-updates-about = Which versions you get, and when Manager looks for them
+page-appearance-about = How Rivet Manager looks
+page-apps-about = Where the apps you install are kept
+page-accounts-about = Accounts every Rivet app can use
+page-tools-about = What AI assistants can do with the Rivet apps
+page-keyboard-about = Keys and what they do
+
+## Settings: Updates.
+
+# A card's heading.
+settings-tray = Tray
+settings-keep-in-tray = Keep Rivet Manager in the tray
+settings-tray-hint = It starts when you sign in and shows a dot when updates are ready.
+settings-notify = Send a notification when updates are ready
+# Before a drop-down with how often: "Look for updates every 6 hours".
+settings-look-for = Look for updates
+# The drop-down's choices.
+settings-only-at-sign-in = only when I sign in
+settings-every-day = every day
+settings-every-hours = every { $count } hours
+# A card's heading: the channel choice (Stable, Alpha, Edge).
+settings-versions = Versions
+channel-stable = Stable
+channel-alpha = Alpha
+channel-edge = Edge
+channel-stable-hint = Apps with no stable version yet get their alpha versions.
+channel-alpha-hint = Alpha versions of every app, as soon as they're out.
+channel-edge-hint = Each app's newest code, built every night. It can break.
+
+## Settings: Where apps go.
+
+settings-programs = Programs
+# $folder is a folder such as "~/.local/bin".
+settings-programs-go = Programs go in { $folder }, and each app is added to your app launcher.
+settings-not-on-path = Open them from the launcher: a terminal doesn't look in that folder.
+settings-others-left = Apps installed some other way, such as a package or Flatpak, are left to that.
+
+## Settings: About.
+
+about-line = Installs and updates the Rivet apps.
+about-intro = Show the Introduction
+about-releases = Open the Releases Page
+
+## The introduction, shown the first time the window opens. Rivet, the mascot, says hello and shows
+## the app in five short steps. Each heading has room for about 32 characters, each body for about 160.
+
+# Rivet is the mascot's name and the name of the apps. Keep it a friendly hello in his own voice.
+intro-welcome-heading = Hello, I'm Rivet
+intro-welcome-body = Rivet Manager installs the Rivet apps and keeps them up to date. Here's the short tour.
+intro-files-heading = Install and update
+# Install and Update are buttons on the Apps page; use their words.
+intro-files-body = Pick an app on the Apps page and choose Install. When a new version is out, Update shows on its card, and the tray icon lets you know.
+# The Doctor is the page that lists what's missing, like a doctor's checkup.
+intro-docs-heading = Ask the Doctor
+intro-docs-body = Some apps do more with a program or two from your system. The Doctor page lists what's missing and the command that adds it.
+# Burrow Bubble is a product name; keep it.
+intro-island-heading = Burrow Bubble, if you want it
+intro-island-body = Burrow Bubble is a server you host yourself, so your apps stay the same on every computer. Every app works without it.
+intro-hello-heading = Find it all later
+# "Show the Introduction" is a button in Settings; use its words.
+intro-hello-body = Settings has the tray, updates and the look. This tour waits there too, under Show the Introduction.
+intro-skip = Skip
+intro-back = Back
+intro-next = Next
+intro-get-started = Get Started
+
+## The Burrow Bubble view.
+
+cloud-why = Burrow Bubble is a server you host yourself. Pair this computer with it to keep your apps the same on every device.
+cloud-looking = Looking for the apps that sync…
+# A card's heading.
+cloud-apps = Apps
+cloud-install-to-sync = Install Notes, Calendar, Bookmarks, Edit or Terminal on the Apps page to sync them.
+# $app is an app's short name, such as "Notes".
+cloud-update-app = Update { $app } and open it once to turn this on or off here.
+cloud-sync-settings = Sync settings
+cloud-sync-settings-hint = Its look, fonts and keys. Turning it on takes the settings already on the server.
+cloud-switches-too = Each app has these switches too. An app that's open takes a change at its next sync.
+cloud-checking = Checking the server…
+cloud-connected = Connected.
+# $person is the name the server knows this person by.
+cloud-connected-as = Connected as { $person }.
+# Follows the words saying Burrow Bubble can't be reached. $unreachable is those words.
+cloud-unreachable = { $unreachable } Apps send their changes when it's back.
+cloud-check-again = Check Again
+
+## The tray icon: its tooltip, its menu and its notifications.
+
+tray-looking = Looking for updates…
+tray-check-failed = Couldn't look for updates: { $error }
+tray-up-to-date = The Rivet apps are up to date
+# $apps is the update, such as "Rivet Files 0.7.0".
+tray-one-ready = An update is ready: { $apps }
+# $apps is a list such as "Rivet Files 0.7.0, Rivet Notes 0.2.0".
+tray-many-ready = { $count } updates are ready: { $apps }
+tray-install-one = Install the Update
+tray-install-many = Install { $count } Updates
+tray-looking-menu = Looking for Updates…
+tray-check = Check for Updates
+tray-open = Open Rivet Manager
+tray-quit = Quit
+# While installing. $app is the app's name.
+tray-updating = Updating { $app }…
+# A notification's title after updates installed.
+notify-updated = Updated
+notify-apps-updated = { $count } apps updated
+notify-some-failed = Some updates didn't install
+notify-one-update = An update for a Rivet app
+notify-many-updates = { $count } updates for the Rivet apps
+# The notification's button.
+notify-open = Open
+
+## The command line: rivet-manager --help. Keep the commands and options as they are; the
+## descriptions are lined up after them by the program.
+
+help-title = Rivet Manager: install and update the Rivet apps, with a tray icon for what's new
+help-usage = Usage:
+help-open = Open the window (and the tray, when it's on)
+help-tray =
+    Only the tray icon: it looks for updates when it starts
+    and every few hours, and opens the window when clicked
+help-check = Look for updates and list them (exits 2 when there are some)
+help-list = Every app, with what's installed and what's released
+# APP stays as it is: it stands for an app's name.
+help-install = Install or update apps by name (files, notes, edit, …)
+help-update = Install every update
+help-remove = Remove apps it installed (their settings and files stay)
+help-remove-welcome = Remove a Rivet Welcome still here from before the rename
+help-desktop-entry = Add Rivet Manager to the app launcher (for this user)
+help-help = This help
+help-version = The version
+help-old-name = rivet-welcome, its name before it was Rivet Manager, runs it too.
+# $url is the releases page's address.
+help-where =
+    Apps are installed for you alone (no password): programs in ~/.local/bin, and the apps in
+    your launcher, from the archives on { $url }.
+
+## The command line: what the commands print. $app is an app's name.
+
+cli-not-released = not released
+cli-no-download = no download for this system
+# Marks in rivet-manager list, after a line's versions.
+cli-mark-update = ← update
+cli-mark-update-kept = ← update, kept at this version
+cli-mark-kept = kept at this version
+# $path is the program's path.
+cli-running-from = { $version } (running from { $path })
+# $origin is where it came from, such as "from Flatpak".
+cli-from = { $version } ({ $origin }: { $path })
+# One line of rivet-manager list. $id and $title are already padded with spaces to line up;
+# keep "installed" and "released" short.
+cli-list-line = { $id } { $title } installed { $have } released { $out }{ $mark }
+cli-up-to-date = The Rivet apps are up to date.
+# $name is what was typed.
+cli-no-app = rivet-manager: no app called { $name } (see rivet-manager list)
+cli-nothing-to-update = Nothing to update.
+# $why is a clause in lower case, such as "it came from Flatpak, so update it there".
+cli-not-updated-here = { $app }: not updated here, { $why }
+cli-kept-waits = { $app } is kept at { $version }, so its update waits.
+cli-not-released-yet = { $app }: not released yet
+cli-no-download-build = { $app }: no download for this system (build it from source with rivetctl build)
+cli-already-installed = { $app } { $version } is already installed.
+cli-installing = Installing { $app } { $version }…
+cli-installed = Installed { $app } { $version }.
+cli-remove-which = rivet-manager: remove which app? (see rivet-manager list)
+cli-install-which = rivet-manager: install which app? (see rivet-manager list)
+# $folder is where the programs are.
+cli-not-installed-here = { $app }: not installed here (in { $folder })
+cli-removed = Removed { $app }.
+# $path is the launcher entry's file.
+cli-added = Added { $path }
+cli-no-welcome = There's no Rivet Welcome here to remove.
+cli-welcome-removed = Removed Rivet Welcome. Its settings are Rivet Manager's now.
+cli-unknown-option = rivet-manager: unknown option { $option } (see --help)
+cli-already-open = Rivet Manager is already open.
+cli-window-failed = rivet-manager: couldn't open the window: { $error }
+cli-tray-running = Rivet Manager's tray is already running.
+cli-tray-off = rivet-manager: the tray is turned off (in the window's Settings)
+cli-no-tray = rivet-manager: no tray to show the icon in yet (it appears when the panel starts)
+
+## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
+
+error-no-program = couldn't find this program
+# $path is a file; $error is the system's reason.
+error-write = couldn't write { $path }: { $error }
+error-remove = couldn't remove { $path }: { $error }
+error-make = couldn't make { $path }: { $error }
+
+## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+
+tool-list_apps = List the Rivet apps
+tool-list_apps-about = Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.
+tool-app_status = One app's status
+tool-app_status-about = One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.
+tool-install_app = Install an app
+tool-install_app-about = Install a Rivet app from its release, or update it if it is installed.
+tool-update_apps = Install updates
+tool-update_apps-about = Install the updates of one Rivet app, or of every app when app is left out.
+tool-pin_app = Keep an app at a version
+tool-pin_app-about = Keep a Rivet app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again.
+tool-remove_app = Remove an app
+tool-remove_app-about = Remove a Rivet app this computer's user installed: its program, launcher entry and icons.
+tool-doctor = Check this computer
+tool-doctor-about = For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.
+
+## Keyboard page groups of Rivet Manager's own.
+
+group-help = Help

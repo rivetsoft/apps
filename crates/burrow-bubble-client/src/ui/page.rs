@@ -6,8 +6,9 @@
 use super::Pairing;
 use super::address::Change;
 use crate::settings;
-use crate::status::{State, Status, UNREACHABLE};
+use crate::status::{State, Status};
 use egui::{Rect, RichText, Sense, Vec2};
+use rivet_i18n::t;
 use std::time::SystemTime;
 
 /// How the app draws a titled card, so the page's cards match its other pages'.
@@ -18,9 +19,6 @@ pub type Data<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str);
 
 /// The page's icon in Preferences' list of pages, as icon names to try in order.
 pub const ICONS: &[&str] = &["weather-overcast-symbolic", "network-server-symbolic"];
-
-/// Where a pairing code comes from, under the form.
-const CODE: &str = "For a code, open the server's page on a paired device and choose Pair a Device, then Computer.";
 
 /// What an app shows on the page.
 pub struct App<'a> {
@@ -70,12 +68,12 @@ fn shown(url: &str) -> &str {
 /// The status line's words.
 fn words(s: &Status, state: State, now: SystemTime) -> String {
     match state {
-        State::Off => "Sync is off.".into(),
+        State::Off => t!("line-off").into(),
         State::Synced => s.last(now),
-        State::Syncing => "Syncing…".into(),
-        State::Offline => UNREACHABLE.into(),
-        State::Problem => s.error.clone().unwrap_or_else(|| format!("{}.", s.headline(state))),
-        State::Waiting => format!("{}.", s.headline(state)),
+        State::Syncing => t!("headline-syncing").into(),
+        State::Offline => crate::status::unreachable_text().into(),
+        State::Problem => s.error.clone().unwrap_or_else(|| t!("line-conflicts", count = s.conflicts.len())),
+        State::Waiting => t!("waiting-line", count = s.waiting),
     }
 }
 
@@ -154,17 +152,17 @@ impl Page {
         }
         let was = self.pairing.server.clone();
         let Some(server) = self.pairing.server.clone() else {
-            ui.label(RichText::new("Looking…").color(weak));
+            ui.label(RichText::new(t!("page-looking")).color(weak));
             return None;
         };
         let Some(url) = server else {
             ui.add(egui::Label::new(app.why).wrap());
             ui.add_space(6.0);
-            section(ui, "Server", &mut |ui| {
+            section(ui, t!("section-server"), &mut |ui| {
                 if let Some(e) = &self.pairing.error {
                     ui.add(egui::Label::new(RichText::new(e).small().color(v.error_fg_color)).wrap());
                 }
-                self.pairing.form(ui, app.id, CODE);
+                self.pairing.form(ui, app.id, t!("page-code-hint"));
             });
             if let Some(more) = more.as_mut() {
                 more(ui);
@@ -172,12 +170,12 @@ impl Page {
             return None;
         };
         let mut did = None;
-        section(ui, "Server", &mut |ui| {
+        section(ui, t!("section-server"), &mut |ui| {
             let name = match self.sample {
                 Some(_) => "Latitude".to_string(),
                 None => Status::paired().map(|(_, name)| name).unwrap_or_default(),
             };
-            ui.label(if name.is_empty() { format!("Paired with {}.", shown(&url)) } else { format!("Paired with {} as {name}.", shown(&url)) });
+            ui.label(if name.is_empty() { t!("paired-with", server = shown(&url)) } else { t!("paired-with-as", server = shown(&url), name = name.as_str()) });
             let pair = &mut self.pairing.pair_device;
             let inline = pair.idle();
             let mut draw_pair = |ui: &mut egui::Ui| pair.show(ui, &url);
@@ -203,13 +201,13 @@ impl Page {
             }
             if let Some(what) = app.settings {
                 let mut on = self.sample.unwrap_or_else(|| settings::is_on(app.id));
-                if ui.checkbox(&mut on, "Sync settings").changed() && self.sample.is_none() {
+                if ui.checkbox(&mut on, t!("check-sync-settings")).changed() && self.sample.is_none() {
                     self.error = if on { settings::turn_on(app.id, &url) } else { settings::turn_off(app.id) }.err();
                     if on {
                         did = Some(Did::Sync);
                     }
                 }
-                ui.add(egui::Label::new(RichText::new(format!("{what} Turning it on takes the settings already on the server.")).small().color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new(t!("settings-hint", what = what)).small().color(weak)).wrap());
             }
             if data.is_some() || app.settings.is_some() {
                 ui.add_space(4.0);
@@ -222,17 +220,17 @@ impl Page {
             ui.horizontal(|ui| {
                 let state = status_line(ui, status.as_ref());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(matches!(state, Some(s) if !matches!(s, State::Off | State::Syncing)), egui::Button::new("Sync Now")).clicked() {
+                    if ui.add_enabled(matches!(state, Some(s) if !matches!(s, State::Off | State::Syncing)), egui::Button::new(t!("button-sync-now"))).clicked() {
                         did = Some(Did::Sync);
                     }
                 });
             });
         };
         if syncs {
-            section(ui, "Sync", &mut sync);
+            section(ui, t!("section-sync"), &mut sync);
         }
         if let Some(ai) = &app.ai {
-            section(ui, "AI access", &mut |ui| ai_switches(ui, app.id, ai));
+            section(ui, t!("section-ai"), &mut |ui| ai_switches(ui, app.id, ai));
         }
         if let Some(more) = more.as_mut() {
             more(ui);
