@@ -179,7 +179,8 @@ fn format(st: &State, id: &str, args: Option<&FluentArgs>) -> Option<String> {
 }
 
 /// Catalogs a shared crate looks words up in by id at run time, such as an app's own actions
-/// for the Keyboard page: the app registers its catalog first thing in main.
+/// for the Keyboard page: the app registers its catalog first thing in main, which also turns
+/// on the person's language (see [lang]).
 static REGISTERED: Mutex<Vec<&'static Catalog>> = Mutex::new(Vec::new());
 
 pub fn register(c: &'static Catalog) {
@@ -202,6 +203,11 @@ pub fn slug(words: &str) -> String {
         }
     }
     out.trim_end_matches('-').to_string()
+}
+
+/// Has an app registered its catalog? Until one has, the words are English.
+pub(crate) fn registered() -> bool {
+    REGISTERED.lock().is_ok_and(|r| !r.is_empty())
 }
 
 /// The message from the first registered catalog that has it.
