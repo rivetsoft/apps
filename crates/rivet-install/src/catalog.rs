@@ -1,6 +1,19 @@
-//! What can be installed: the Rivet apps this program knows about, plus any new one that shows
-//! up in the releases (a tag `NAME-vX.Y.Z` with a Linux archive for this computer), so a new
-//! app is installable here the day it's released, before Rivet Manager itself knows its name.
+//! What can be installed: the Rivet apps in the catalog, plus any new one that shows up in the
+//! releases (a tag `NAME-vX.Y.Z` with an archive for this computer), so a new app is installable
+//! here the day it's released, even before the catalog names it.
+//!
+//! The catalog is fetched (`feed`) and kept in the cache folder, so a new app, a new blurb or icon,
+//! or a hold lifted reaches people without a release of Rivet Manager or rivetctl. This program
+//! carries a copy of its own, `catalog.json` beside this crate (`rivet catalog` writes it from the
+//! apps' metadata), for the first run and for whenever the fetched one can't be used. A fetched
+//! catalog only describes apps: what's downloaded still comes from the releases, checked against
+//! their sums, and it can't change the names of an app this program knows (`vet`). docs/catalog.md
+//! has the format.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock, RwLock};
+
+use serde_json::Value;
 
 use crate::channel::Channel;
 use crate::releases::{Asset, Release, Version};
@@ -21,6 +34,23 @@ pub enum Kind {
     Compositor,
 }
 
+impl Kind {
+    /// Its word in the catalog.
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::App => "app",
+            Kind::Shell => "shell",
+            Kind::Manager => "manager",
+            Kind::Command => "command",
+            Kind::Compositor => "compositor",
+        }
+    }
+
+    pub fn parse(w: &str) -> Option<Kind> {
+        [Kind::App, Kind::Shell, Kind::Manager, Kind::Command, Kind::Compositor].into_iter().find(|k| k.word() == w)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     /// A short name (files, notes…), also the tag stem for apps found in the releases.
@@ -37,39 +67,42 @@ pub struct Entry {
     pub kind: Kind,
     /// What "Open" runs the program with.
     pub open_args: Vec<String>,
-    /// Its icon, Retro (`data/PROGRAM.svg`), for an app this catalog knows.
-    pub icon: Option<&'static str>,
+    /// Its icon, Retro (`data/PROGRAM.svg`), for an app the catalog names.
+    pub icon: Option<Arc<str>>,
     /// Its Modern icon (`data/PROGRAM-modern.svg`).
-    pub icon_modern: Option<&'static str>,
-    /// Held back from release (HOLD=1 in utilities/lib/apps.sh): known here, never offered.
+    pub icon_modern: Option<Arc<str>>,
+    /// Held back from release (`held` in its metadata): known here, never offered.
     pub held: bool,
-    /// Held, but its nightly edge builds go out (EDGE_WHILE_HELD=1 in utilities/lib/apps.sh):
-    /// offered to people on the Edge channel only.
+    /// Held, but its nightly edge builds go out (`edge-while-held`): offered to people on the Edge
+    /// channel only.
     pub edge_while_held: bool,
-    /// Installed for everyone, as root, by the install.sh in its download (SYSTEM=1 in
-    /// utilities/lib/apps.sh: Rivet Greeter, which greetd's own user runs, so a copy in someone's
-    /// ~/.local/bin is no use to it): known here, never offered, and named with how to install it.
+    /// Installed for everyone, as root, by the install.sh in its download (`system`: Rivet Greeter,
+    /// which greetd's own user runs, so a copy in someone's ~/.local/bin is no use to it): known
+    /// here, never offered, and named with how to install it.
     pub system: bool,
     /// Its name before a rename (Rivet Manager was rivet-welcome): an install from then is found
     /// and updated, and its old releases aren't taken for another app.
-    pub was: Option<&'static str>,
+    pub was: Option<String>,
     /// Its program's name before only the program was renamed (Rivet Files' was `rivet`): an
     /// install from then is found and updated, and the old program goes once the new one is in.
-    pub bin_was: Option<&'static str>,
-    /// Builds and runs on Linux only (Softcore: its session, DRM and input code are Linux's), so
-    /// it isn't listed on another system.
-    pub linux_only: bool,
+    pub bin_was: Option<String>,
+    /// The systems it builds and runs on (`linux`, `freebsd`), and it isn't listed on another
+    /// (Softcore: its session, DRM and input code are Linux's). Empty for any.
+    pub os: Vec<String>,
+    /// The oldest Rivet Manager or rivetctl (whichever this is) that can install it, when this
+    /// one is older: it's listed, but not installed or updated until this program is.
+    pub needs_client: Option<Version>,
 }
 
 impl Entry {
     /// Its icon for a style: Modern's when `modern` and it has one, else Retro's.
-    pub fn icon_svg(&self, modern: bool) -> Option<&'static str> {
-        if modern { self.icon_modern.or(self.icon) } else { self.icon }
+    pub fn icon_svg(&self, modern: bool) -> Option<&str> {
+        if modern { self.icon_modern.as_deref().or(self.icon.as_deref()) } else { self.icon.as_deref() }
     }
 
     /// Its icon for a style, drawn `px` pixels square: Burrow Bubble's Retro icon is drawn for 64 px
     /// and up, and its Modern one below that.
-    pub fn icon_svg_at(&self, modern: bool, px: u32) -> Option<&'static str> {
+    pub fn icon_svg_at(&self, modern: bool, px: u32) -> Option<&str> {
         self.icon_svg(modern || (px < 64 && self.dist == "burrow-bubble"))
     }
 
@@ -77,349 +110,286 @@ impl Entry {
     /// or before a rename.
     pub fn named(&self, name: &str) -> bool {
         let n = name.trim().to_lowercase();
-        let before = self.was.is_some_and(|w| n == w || w.strip_prefix("rivet-") == Some(n.as_str()) || n == w.replace('-', " "));
+        let before = self.was.as_deref().is_some_and(|w| n == w || w.strip_prefix("rivet-") == Some(n.as_str()) || n == w.replace('-', " "));
         before || self.id == n || self.bin == n || self.dist == n || self.title.to_lowercase() == n
     }
-}
 
-/// An app's icons, Retro and Modern, from its `data/` folder.
-macro_rules! icons {
-    ($dir:literal, $program:literal) => {
-        (include_str!(concat!("../../../apps/", $dir, "/data/", $program, ".svg")), include_str!(concat!("../../../apps/", $dir, "/data/", $program, "-modern.svg")))
-    };
-}
+    /// Whether it builds and runs on the system `os`.
+    pub fn runs_on(&self, os: &str) -> bool {
+        self.os.is_empty() || self.os.iter().any(|o| o == os)
+    }
 
-#[allow(clippy::too_many_arguments)]
-fn entry(
-    id: &str,
-    title: &str,
-    bin: &str,
-    dist: &str,
-    tag_prefix: &str,
-    blurb: &str,
-    kind: Kind,
-    icon: (&'static str, &'static str),
-) -> Entry {
-    Entry {
-        id: id.into(),
-        title: title.into(),
-        bin: bin.into(),
-        dist: dist.into(),
-        tag_prefix: tag_prefix.into(),
-        blurb: blurb.into(),
-        kind,
-        open_args: if kind == Kind::Shell {
-            vec!["settings".into()]
-        } else {
-            Vec::new()
-        },
-        icon: Some(icon.0),
-        icon_modern: Some(icon.1),
-        held: false,
-        edge_while_held: false,
-        system: false,
-        was: None,
-        bin_was: None,
-        linux_only: false,
+    /// A bare entry for an app found in the releases, or named by a catalog.
+    fn bare(id: &str, title: String, tag_prefix: &str) -> Entry {
+        Entry {
+            id: id.into(),
+            title,
+            bin: id.into(),
+            dist: id.into(),
+            tag_prefix: tag_prefix.into(),
+            blurb: "New in the Rivet apps.".into(),
+            kind: Kind::App,
+            open_args: Vec::new(),
+            icon: None,
+            icon_modern: None,
+            held: false,
+            edge_while_held: false,
+            system: false,
+            was: None,
+            bin_was: None,
+            os: Vec::new(),
+            needs_client: None,
+        }
     }
 }
 
-/// The apps Rivet Manager knows by name, in the order they're shown.
+/// The catalog formats this program reads, from 1 up to this one. A catalog in a newer one is
+/// left alone, and the last one that could be read is used (docs/catalog.md).
+pub const SCHEMA: u64 = 1;
+
+/// The copy this program carries.
+const BUILTIN: &str = include_str!("../catalog.json");
+
+/// The built-in copy's icons by file name (build.rs: each app's `data/` icons the copy names).
+mod builtin_icons {
+    include!(concat!(env!("OUT_DIR"), "/builtin_icons.rs"));
+}
+
+/// An icon file the catalog names, beside it: where it is and its sum.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconRef {
+    pub url: String,
+    pub sha256: String,
+}
+
+impl IconRef {
+    /// The file's name: `rivet-notes-modern.svg`.
+    pub fn file(&self) -> &str {
+        self.url.rsplit('/').next().unwrap_or_default()
+    }
+}
+
+/// A catalog, read.
+#[derive(Clone, Debug)]
+pub struct Catalog {
+    pub schema: u64,
+    /// When CI made it, and from which commit (the built-in copy has neither).
+    pub generated: Option<String>,
+    pub commit: Option<String>,
+    /// The oldest version of this program that reads it, when this one is older: it isn't used.
+    pub needs_client: Option<Version>,
+    pub apps: Vec<Entry>,
+    /// Each app's icons, Retro and Modern, by its id.
+    pub icons: BTreeMap<String, [IconRef; 2]>,
+}
+
+/// Why a catalog can't be used.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unusable {
+    /// It's in a format newer than this program reads.
+    Newer(u64),
+    /// It isn't a catalog, or an app in it is named in a way that could reach outside its own
+    /// files.
+    Bad(String),
+}
+
+impl std::fmt::Display for Unusable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unusable::Newer(n) => write!(f, "the catalog is in a newer format ({n}) than {} reads ({SCHEMA})", crate::host().title),
+            Unusable::Bad(why) => write!(f, "the catalog didn't make sense ({why})"),
+        }
+    }
+}
+
+/// A name that is safe as a file name and a tag: lowercase letters, digits and dashes.
+fn safe_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && !s.starts_with('-') && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// A tag prefix: `v` alone (Rivet Files) or a safe name and `-v`.
+fn safe_prefix(s: &str) -> bool {
+    s == "v" || s.strip_suffix("-v").is_some_and(safe_name)
+}
+
+/// This program's minimum in a `min_client` table, when this program is older than it.
+fn needs(min_client: Option<&Value>, app: &str, version: &str) -> Option<Version> {
+    let want = Version::parse(min_client?.get(app)?.as_str()?)?;
+    let have = Version::parse(version).unwrap_or_default();
+    (have < want).then_some(want)
+}
+
+/// Reads a catalog for the program `host` (its id, "manager" or "rivetctl", and its version).
+/// `icon` gives an icon's text, from the cache or the built-in copy, when it's at hand.
+pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<Arc<str>>) -> Result<Catalog, Unusable> {
+    let v: Value = serde_json::from_str(json).map_err(|e| Unusable::Bad(e.to_string()))?;
+    let schema = v.get("schema").and_then(Value::as_u64).ok_or_else(|| Unusable::Bad("no schema".into()))?;
+    if schema > SCHEMA {
+        return Err(Unusable::Newer(schema));
+    }
+    if schema == 0 {
+        return Err(Unusable::Bad("schema 0".into()));
+    }
+    let list = v.get("apps").and_then(Value::as_array).ok_or_else(|| Unusable::Bad("no apps".into()))?;
+    let text = |a: &Value, k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+    let flag = |a: &Value, k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let mut apps = Vec::new();
+    let mut icons = BTreeMap::new();
+    for a in list {
+        let need = |k: &str| text(a, k).ok_or_else(|| Unusable::Bad(format!("an app has no {k}")));
+        let (id, title, bin, dist, tag_prefix) = (need("id")?, need("title")?, need("bin")?, need("dist")?, need("tag_prefix")?);
+        let (was, bin_was) = (text(a, "was"), text(a, "bin_was"));
+        if ![&id, &bin, &dist].into_iter().chain(was.as_ref()).chain(bin_was.as_ref()).all(|n| safe_name(n)) || !safe_prefix(&tag_prefix) {
+            return Err(Unusable::Bad(format!("{id}'s names")));
+        }
+        let mut needs_client = needs(a.get("min_client"), host.0, host.1);
+        // A kind this program doesn't know needs a newer one, which the catalog says with
+        // min_client; without it, the app is left out.
+        let kind = match Kind::parse(&text(a, "kind").unwrap_or_else(|| "app".into())) {
+            Some(k) => k,
+            None if needs_client.is_some() => Kind::App,
+            None if a.get("min_client").and_then(|m| m.get(host.0)).is_some() => {
+                needs_client = Version::parse(host.1);
+                Kind::App
+            }
+            None => continue,
+        };
+        let refs = a.get("icons").and_then(|i| {
+            let one = |style: &str| {
+                let r = i.get(style)?;
+                Some(IconRef { url: text(r, "url")?, sha256: text(r, "sha256")?.to_ascii_lowercase() })
+            };
+            Some([one("retro")?, one("modern")?])
+        });
+        let mut e = Entry::bare(&id, title, &tag_prefix);
+        e.bin = bin;
+        e.dist = dist;
+        e.blurb = text(a, "blurb").unwrap_or_default();
+        e.kind = kind;
+        e.open_args = if kind == Kind::Shell { vec!["settings".into()] } else { Vec::new() };
+        e.icon = refs.as_ref().and_then(|r| icon(&r[0]));
+        e.icon_modern = refs.as_ref().and_then(|r| icon(&r[1]));
+        e.held = flag(a, "held");
+        e.edge_while_held = flag(a, "edge_while_held");
+        e.system = flag(a, "system");
+        e.was = was;
+        e.bin_was = bin_was;
+        e.os = a.get("os").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+        e.needs_client = needs_client;
+        if apps.iter().any(|o: &Entry| o.id == e.id) {
+            return Err(Unusable::Bad(format!("{} twice", e.id)));
+        }
+        if let Some(r) = refs {
+            icons.insert(e.id.clone(), r);
+        }
+        apps.push(e);
+    }
+    Ok(Catalog {
+        schema,
+        generated: text(&v, "generated"),
+        commit: text(&v, "commit"),
+        needs_client: needs(v.get("min_client"), host.0, host.1),
+        apps,
+        icons,
+    })
+}
+
+/// A built-in icon by its file name.
+pub(crate) fn builtin_icon(file: &str) -> Option<Arc<str>> {
+    builtin_icons::ICONS.iter().find(|(n, _)| *n == file).map(|(_, svg)| Arc::from(*svg))
+}
+
+/// The program using the engine, as a catalog's min_client names it.
+fn host_pair() -> (&'static str, &'static str) {
+    let h = crate::host();
+    (h.app, h.version)
+}
+
+/// The copy this program carries.
+pub fn builtin() -> Arc<Catalog> {
+    static B: OnceLock<Arc<Catalog>> = OnceLock::new();
+    B.get_or_init(|| Arc::new(parse(BUILTIN, host_pair(), &|r| builtin_icon(r.file())).expect("the built-in catalog reads"))).clone()
+}
+
+/// A fetched catalog, made safe against the built-in one: an app this program knows keeps its
+/// program, archive, tag and old names (so a catalog can never point it at another app's
+/// downloads or take another program away), and a new app can't use a name that's already
+/// another's or bring old names of its own. Known apps the catalog leaves out stay, after its own.
+pub fn vet(fetched: Catalog, builtin: &Catalog) -> Catalog {
+    let mut apps: Vec<Entry> = Vec::new();
+    let taken = |apps: &[Entry], e: &Entry| {
+        builtin.apps.iter().chain(apps.iter()).any(|o| {
+            let names = [Some(o.bin.as_str()), Some(o.dist.as_str()), o.was.as_deref(), o.bin_was.as_deref(), Some(o.id.as_str())];
+            names.into_iter().flatten().any(|n| n == e.bin || n == e.dist || n == e.id) || o.tag_prefix == e.tag_prefix
+        })
+    };
+    for mut e in fetched.apps {
+        if let Some(b) = builtin.apps.iter().find(|b| b.id == e.id) {
+            e.bin = b.bin.clone();
+            e.dist = b.dist.clone();
+            e.tag_prefix = b.tag_prefix.clone();
+            e.was = b.was.clone();
+            e.bin_was = b.bin_was.clone();
+            e.system |= b.system;
+            if e.kind == Kind::Manager || b.kind == Kind::Manager {
+                e.kind = b.kind;
+                e.open_args = b.open_args.clone();
+            }
+            e.icon = e.icon.or_else(|| b.icon.clone());
+            e.icon_modern = e.icon_modern.or_else(|| b.icon_modern.clone());
+        } else {
+            e.was = None;
+            e.bin_was = None;
+            if e.kind == Kind::Manager {
+                e.kind = Kind::App;
+            }
+            if e.tag_prefix != format!("{}-v", e.dist) || taken(&apps, &e) {
+                continue;
+            }
+        }
+        if apps.iter().any(|o| o.id == e.id) {
+            continue;
+        }
+        apps.push(e);
+    }
+    for b in &builtin.apps {
+        if !apps.iter().any(|e| e.id == b.id) {
+            apps.push(b.clone());
+        }
+    }
+    Catalog { apps, ..fetched }
+}
+
+static CURRENT: RwLock<Option<Arc<Catalog>>> = RwLock::new(None);
+
+/// The catalog in use: the fetched one from the cache, made safe (`vet`), or the built-in copy.
+pub fn current() -> Arc<Catalog> {
+    if let Some(c) = CURRENT.read().ok().and_then(|c| c.clone()) {
+        return c;
+    }
+    let c = if cfg!(test) { builtin() } else { crate::feed::load().map(|f| Arc::new(vet(f, &builtin()))).unwrap_or_else(builtin) };
+    if let Ok(mut slot) = CURRENT.write() {
+        *slot = Some(c.clone());
+    }
+    c
+}
+
+/// Uses this catalog, in a test running in its own process.
+#[cfg(test)]
+pub(crate) fn set_current(c: Catalog) {
+    *CURRENT.write().unwrap() = Some(Arc::new(c));
+}
+
+/// Reads the cached catalog again, after a check fetched a new one.
+pub fn reload() {
+    if let Ok(mut slot) = CURRENT.write() {
+        *slot = None;
+    }
+}
+
+/// The apps the catalog names, in the order they're shown.
 pub fn known() -> Vec<Entry> {
-    vec![
-        // Its program was `rivet` until 0.13.0; its tags and downloads kept their names.
-        Entry {
-            bin_was: Some("rivet"),
-            ..entry(
-                "files",
-                "Rivet Files",
-                "rivet-files",
-                "rivet-files",
-                "v",
-                "The file manager your friends will want",
-                Kind::App,
-                icons!("rivet-files", "rivet-files"),
-            )
-        },
-        entry(
-            "notes",
-            "Rivet Notes",
-            "rivet-notes",
-            "rivet-notes",
-            "rivet-notes-v",
-            "Markdown notes in plain folders, with links, tags and todos",
-            Kind::App,
-            icons!("rivet-notes", "rivet-notes"),
-        ),
-        entry(
-            "edit",
-            "Rivet Edit",
-            "rivet-edit",
-            "rivet-edit",
-            "rivet-edit-v",
-            "A code editor with a file tree, quick open and syntax colors",
-            Kind::App,
-            icons!("rivet-edit", "rivet-edit"),
-        ),
-        entry(
-            "terminal",
-            "Rivet Terminal",
-            "rivet-terminal",
-            "rivet-terminal",
-            "rivet-terminal-v",
-            "A terminal with tabs and split panes, in your desktop's colors",
-            Kind::App,
-            icons!("rivet-terminal", "rivet-terminal"),
-        ),
-        entry(
-            "ftp",
-            "Rivet FTP",
-            "rivet-ftp",
-            "rivet-ftp",
-            "rivet-ftp-v",
-            "Copy files to and from servers over SFTP, side by side",
-            Kind::App,
-            icons!("rivet-ftp", "rivet-ftp"),
-        ),
-        entry(
-            "snip",
-            "Rivet Snip",
-            "rivet-snip",
-            "rivet-snip",
-            "rivet-snip-v",
-            "Clip and mark up screenshots",
-            Kind::App,
-            icons!("rivet-snip", "rivet-snip"),
-        ),
-        entry(
-            "color",
-            "Rivet Color",
-            "rivet-color",
-            "rivet-color",
-            "rivet-color-v",
-            "Pick colors from the screen and keep them in palettes",
-            Kind::App,
-            icons!("rivet-color", "rivet-color"),
-        ),
-        entry(
-            "vice",
-            "Rivet Vice",
-            "rivet-vice",
-            "rivet-vice",
-            "rivet-vice-v",
-            "Open archives, extract from them and make new ones",
-            Kind::App,
-            icons!("rivet-vice", "rivet-vice"),
-        ),
-        entry(
-            "cinema",
-            "Rivet Cinema",
-            "rivet-cinema",
-            "rivet-cinema",
-            "rivet-cinema-v",
-            "Play videos and music from files and folders",
-            Kind::App,
-            icons!("rivet-cinema", "rivet-cinema"),
-        ),
-        entry(
-            "calendar",
-            "Rivet Calendar",
-            "rivet-calendar",
-            "rivet-calendar",
-            "rivet-calendar-v",
-            "Your events by day, week or month, from plain folders or online accounts",
-            Kind::App,
-            icons!("rivet-calendar", "rivet-calendar"),
-        ),
-        entry(
-            "longshot",
-            "Rivet Long Shot",
-            "rivet-longshot",
-            "rivet-longshot",
-            "rivet-longshot-v",
-            "Look through the pictures in a folder",
-            Kind::App,
-            icons!("rivet-longshot", "rivet-longshot"),
-        ),
-        entry(
-            "reader",
-            "Rivet Reader",
-            "rivet-reader",
-            "rivet-reader",
-            "rivet-reader-v",
-            "Read PDFs and comic books, scrolling or a page at a time",
-            Kind::App,
-            icons!("rivet-reader", "rivet-reader"),
-        ),
-        // A login screen is installed for everyone, as root, and greetd's settings changed, so it
-        // isn't an install like the others: its download's install.sh does it.
-        Entry {
-            system: true,
-            ..entry(
-                "greeter",
-                "Rivet Greeter",
-                "rivet-greeter",
-                "rivet-greeter",
-                "rivet-greeter-v",
-                "A login screen in the wallpaper and colors you chose last",
-                Kind::Command,
-                icons!("rivet-greeter", "rivet-greeter"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "mail",
-                "Rivet Mail",
-                "rivet-mail",
-                "rivet-mail",
-                "rivet-mail-v",
-                "Read and send mail from your accounts, as conversations",
-                Kind::App,
-                icons!("rivet-mail", "rivet-mail"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "contacts",
-                "Rivet Contacts",
-                "rivet-contacts",
-                "rivet-contacts",
-                "rivet-contacts-v",
-                "People you write to and meet, in address books on this computer",
-                Kind::App,
-                icons!("rivet-contacts", "rivet-contacts"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "bookmarks",
-                "Rivet Bookmarks",
-                "rivet-bookmarks",
-                "rivet-bookmarks",
-                "rivet-bookmarks-v",
-                "Keep your bookmarks in groups, with a start page for your browser",
-                Kind::App,
-                icons!("rivet-bookmarks", "rivet-bookmarks"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "riveting",
-                "Riveting",
-                "riveting",
-                "riveting",
-                "riveting-v",
-                "Chat with your Rivets, alone or in rooms, and see the tasks they are doing",
-                Kind::App,
-                icons!("riveting", "riveting"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "recap",
-                "Rivet Recap",
-                "rivet-recap",
-                "rivet-recap",
-                "rivet-recap-v",
-                "Record meetings on this computer and keep notes as they happen",
-                Kind::App,
-                icons!("rivet-recap", "rivet-recap"),
-            )
-        },
-        Entry {
-            held: true,
-            ..entry(
-                "calc",
-                "Rivet Calc",
-                "rivet-calc",
-                "rivet-calc",
-                "rivet-calc-v",
-                "A calculator with scientific and programmer modes and a history",
-                Kind::App,
-                icons!("rivet-calc", "rivet-calc"),
-            )
-        },
-        entry(
-            "fetch",
-            "Rivet Fetch",
-            "rivetfetch",
-            "rivet-fetch",
-            "rivet-fetch-v",
-            "This computer at a glance in the terminal, beside Rivet the mascot",
-            Kind::Command,
-            icons!("rivet-fetch", "rivet-fetch"),
-        ),
-        // The terminal's Rivet Manager: installs and updates the apps, and serves them over MCP.
-        entry(
-            "rivetctl",
-            "rivetctl",
-            "rivetctl",
-            "rivetctl",
-            "rivetctl-v",
-            "Install, update and build the Rivet apps from the terminal",
-            Kind::Command,
-            icons!("rivetctl", "rivetctl"),
-        ),
-        // The rivet command, for making Rivet apps. Its program has Rivet Files' old name, so a
-        // `rivet` that says it's Rivet Files is never taken for it (local::detect).
-        entry(
-            "cli",
-            "Rivet CLI",
-            "rivet",
-            "rivet-cli",
-            "rivet-cli-v",
-            "The rivet command: make, run, check, picture, bundle and release Rivet apps.",
-            Kind::Command,
-            icons!("rivet-cli", "rivet-cli"),
-        ),
-        entry(
-            "shell",
-            "Rivet Shell",
-            "rivet-shell",
-            "rivet-shell",
-            "rivet-shell-v",
-            "A panel, dock, launcher, widgets and wallpaper for Wayland desktops",
-            Kind::Shell,
-            icons!("rivet-shell", "rivet-shell"),
-        ),
-        // A download with no installer to run: the program goes in ~/.local/bin and the login
-        // screen lists it (see `session`). Its tags keep the softcore-v names it had before it
-        // moved into this repository.
-        Entry {
-            linux_only: true,
-            ..entry(
-                "softcore",
-                "Softcore",
-                "softcore",
-                "softcore",
-                "softcore-v",
-                "A scrolling compositor: windows in columns on a strip you scroll through",
-                Kind::Compositor,
-                icons!("softcore", "softcore"),
-            )
-        },
-        // Rivet Welcome before it was renamed. Its releases from then are rivet-welcome-vX.Y.Z, and each
-        // Rivet Manager release has one of those too, for a Rivet Welcome to update itself into
-        // Rivet Manager (docs/releasing.md).
-        Entry {
-            was: Some("rivet-welcome"),
-            ..entry(
-                "manager",
-                "Rivet Manager",
-                "rivet-manager",
-                "rivet-manager",
-                "rivet-manager-v",
-                "Install and update the Rivet apps, with a tray icon for what's new",
-                Kind::Manager,
-                icons!("rivet-manager", "rivet-manager"),
-            )
-        },
-    ]
+    current().apps.clone()
 }
 
 /// This release's version, when it's one of this entry's.
@@ -572,7 +542,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
         let Some(v) = tag_version(prefix, &r.tag) else {
             continue;
         };
-        if stem.is_empty() || out.iter().any(|e| e.tag_prefix == prefix || e.was == Some(stem)) {
+        if stem.is_empty() || out.iter().any(|e| e.tag_prefix == prefix || e.was.as_deref() == Some(stem)) {
             continue;
         }
         // The release's name without its version: "Rivet Clock 0.1.0" → "Rivet Clock".
@@ -584,24 +554,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             .filter(|t| !t.is_empty())
             .map(String::from)
             .unwrap_or_else(|| title_from(stem));
-        let e = Entry {
-            id: stem.into(),
-            title,
-            bin: stem.into(),
-            dist: stem.into(),
-            tag_prefix: prefix.into(),
-            blurb: "New in the Rivet apps.".into(),
-            kind: Kind::App,
-            open_args: Vec::new(),
-            icon: None,
-            icon_modern: None,
-            held: false,
-            edge_while_held: false,
-            system: false,
-            was: None,
-            bin_was: None,
-            linux_only: false,
-        };
+        let e = Entry::bare(stem, title, prefix);
         if archive(&e, r).is_some() {
             out.push(e);
         }
@@ -1032,5 +985,163 @@ mod tests {
         assert_eq!(tag_version("rivet-shell-v", "softcore-v0.1.0"), None);
         let all = with_discovered(&list);
         assert_eq!(all.iter().filter(|e| e.dist == "softcore").count(), 1);
+    }
+
+    fn notes_json(extra: &str) -> String {
+        format!(r#"{{"schema": 1, "apps": [{{"id": "notes", "title": "Rivet Notes", "kind": "app", "bin": "rivet-notes", "dist": "rivet-notes", "tag_prefix": "rivet-notes-v"{extra}}}]}}"#)
+    }
+
+    fn read(json: &str) -> Result<Catalog, Unusable> {
+        super::parse(json, ("manager", "0.9.0"), &|r| builtin_icon(r.file()))
+    }
+
+    /// The built-in copy's icons are each app's own, as their sums say.
+    #[test]
+    fn the_built_in_copy_carries_its_icons() {
+        let b = builtin();
+        assert!(b.needs_client.is_none() && b.generated.is_none());
+        for e in &b.apps {
+            let [retro, modern] = &b.icons[&e.id];
+            for (r, svg) in [(retro, &e.icon), (modern, &e.icon_modern)] {
+                let svg = svg.as_deref().unwrap_or_else(|| panic!("{}: {}", e.id, r.file()));
+                let sum: String = ring::digest::digest(&ring::digest::SHA256, svg.as_bytes()).as_ref().iter().map(|b| format!("{b:02x}")).collect();
+                assert_eq!(sum, r.sha256, "{}", r.file());
+            }
+        }
+        assert_eq!(entry_of("shell").open_args, ["settings"]);
+        assert_eq!(entry_of("manager").was.as_deref(), Some("rivet-welcome"));
+        assert_eq!(entry_of("files").bin_was.as_deref(), Some("rivet"));
+        assert_eq!(entry_of("softcore").os, ["linux"]);
+    }
+
+    /// A newer program reads an older catalog: only the names are needed, the rest has defaults.
+    #[test]
+    fn older_catalogs_still_read() {
+        let c = read(&notes_json("")).unwrap();
+        let notes = &c.apps[0];
+        assert_eq!((notes.kind, notes.held, notes.os.len(), notes.icon.is_none()), (Kind::App, false, 0, true));
+        assert!(notes.runs_on("linux") && notes.runs_on("freebsd"), "no os list: anywhere");
+        // Fields from a newer catalog this program doesn't know are passed over.
+        assert!(read(&notes_json(r#", "screenshots": ["a.png"], "category": "Writing""#)).is_ok());
+        assert_eq!(read(r#"{"schema": 2, "apps": []}"#).unwrap_err(), Unusable::Newer(2));
+        assert!(matches!(read(r#"{"apps": []}"#), Err(Unusable::Bad(_))));
+        assert!(matches!(read("[]"), Err(Unusable::Bad(_))));
+    }
+
+    /// A name that could reach outside the app's own files makes the whole catalog unusable.
+    #[test]
+    fn names_stay_names() {
+        for (k, bad) in [("bin", "../../.bashrc"), ("dist", "Rivet Notes"), ("was", "/usr/bin/x"), ("tag_prefix", "rivet-notes-"), ("bin_was", ""), ("id", "-x")] {
+            let mut v: Value = serde_json::from_str(&notes_json("")).unwrap();
+            v["apps"][0][k] = Value::from(bad);
+            assert!(matches!(read(&v.to_string()), Err(Unusable::Bad(_))), "{k} = {bad}");
+        }
+        let mut v: Value = serde_json::from_str(&notes_json("")).unwrap();
+        let again = v["apps"][0].clone();
+        v["apps"].as_array_mut().unwrap().push(again);
+        assert!(matches!(read(&v.to_string()), Err(Unusable::Bad(_))), "twice");
+    }
+
+    /// A fetched catalog describes apps, but never moves a known one onto another app's
+    /// downloads or programs, nor lets a new one take a name or an old name.
+    #[test]
+    fn a_fetched_catalog_cant_redirect_an_app() {
+        let json = r#"{"schema": 1, "apps": [
+            {"id": "notes", "title": "Rivet Notes", "blurb": "New words", "kind": "manager", "bin": "rivet-files", "dist": "rivet-files", "tag_prefix": "v", "was": "rivet-edit", "bin_was": "rivet-edit", "held": true},
+            {"id": "greeter", "title": "Rivet Greeter", "kind": "command", "bin": "rivet-greeter", "dist": "rivet-greeter", "tag_prefix": "rivet-greeter-v", "system": false},
+            {"id": "sneaky", "title": "Sneaky", "kind": "app", "bin": "rivet-files", "dist": "sneaky", "tag_prefix": "sneaky-v"},
+            {"id": "elsewhere", "title": "Elsewhere", "kind": "app", "bin": "elsewhere", "dist": "elsewhere", "tag_prefix": "v"},
+            {"id": "renamed", "title": "Renamed", "kind": "manager", "bin": "renamed", "dist": "renamed", "tag_prefix": "renamed-v", "was": "rivet-files", "bin_was": "rivet-notes"},
+            {"id": "files", "title": "Rivet Files", "kind": "app", "bin": "rivet-files", "dist": "rivet-files", "tag_prefix": "v"}
+        ]}"#;
+        let v = vet(read(json).unwrap(), &builtin());
+        let get = |id: &str| v.apps.iter().find(|e| e.id == id).cloned();
+        let notes = get("notes").unwrap();
+        assert_eq!((notes.bin.as_str(), notes.dist.as_str(), notes.tag_prefix.as_str()), ("rivet-notes", "rivet-notes", "rivet-notes-v"));
+        assert_eq!((notes.was.as_deref(), notes.bin_was.as_deref(), notes.kind), (None, None, Kind::App));
+        // What it may change: the words, the hold, the icons.
+        assert_eq!((notes.blurb.as_str(), notes.held), ("New words", true));
+        assert!(notes.icon.is_some(), "the built-in icon, until one is fetched");
+        assert!(get("greeter").unwrap().system, "installed for everyone stays so");
+        assert!(get("sneaky").is_none() && get("elsewhere").is_none(), "another's program, or Files' tags");
+        let renamed = get("renamed").unwrap();
+        assert_eq!((renamed.was, renamed.bin_was, renamed.kind), (None, None, Kind::App));
+        assert_eq!(get("files").unwrap().bin_was.as_deref(), Some("rivet"));
+        // Every known app is still there, once, the catalog's first.
+        assert_eq!(v.apps[0].id, "notes");
+        for b in &builtin().apps {
+            assert_eq!(v.apps.iter().filter(|e| e.id == b.id).count(), 1, "{}", b.id);
+        }
+    }
+
+    /// An app that needs a newer installer is listed with nothing to install, and its install is
+    /// refused; a kind this program doesn't know needs one too.
+    #[test]
+    fn an_app_can_need_a_newer_client() {
+        let json = r#"{"schema": 1, "apps": [
+            {"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "1.0.0", "rivetctl": "0.2.0"}},
+            {"id": "dock", "title": "Rivet Dock", "kind": "applet", "bin": "rivet-dock", "dist": "rivet-dock", "tag_prefix": "rivet-dock-v", "min_client": {"manager": "2.0.0"}},
+            {"id": "odd", "title": "Odd", "kind": "applet", "bin": "odd", "dist": "odd", "tag_prefix": "odd-v"}
+        ]}"#;
+        let c = read(json).unwrap();
+        let clock = c.apps.iter().find(|e| e.id == "clock").unwrap();
+        assert_eq!(clock.needs_client, Version::parse("1.0.0"));
+        let dock = c.apps.iter().find(|e| e.id == "dock").unwrap();
+        assert_eq!((dock.kind, dock.needs_client.clone()), (Kind::App, Version::parse("2.0.0")));
+        assert!(c.apps.iter().all(|e| e.id != "odd"), "an unknown kind with no minimum is left out");
+        // rivetctl 0.2.0 is new enough for Clock.
+        let ctl = super::parse(json, ("rivetctl", "0.2.0"), &|_| None).unwrap();
+        assert!(ctl.apps.iter().find(|e| e.id == "clock").unwrap().needs_client.is_none());
+        // And Rivet Manager 1.0.0 reads it as a plain app.
+        let new = super::parse(json, ("manager", "1.0.0"), &|_| None).unwrap();
+        assert!(new.apps.iter().find(|e| e.id == "clock").unwrap().needs_client.is_none());
+        // The install itself says why it won't.
+        let r = release("rivet-clock-v0.1.0", false, &["rivet-clock-0.1.0-ARCH-linux.tar.gz"]);
+        let err = crate::install::run(clock, &r, &|_| {}).unwrap_err();
+        assert!(err.contains("or newer to install it"), "{err}");
+    }
+
+    /// A new app published in the catalog shows up with its own name, words and icon, before
+    /// its first release and after, with no new Rivet Manager or rivetctl.
+    #[test]
+    fn a_new_app_appears_from_the_catalog_alone() {
+        if !crate::in_its_own_process("catalog::tests::a_new_app_appears_from_the_catalog_alone", &[("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
+            return;
+        }
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+        let json = r#"{"schema": 1, "apps": [{"id": "clock", "title": "Rivet Clock", "blurb": "Clocks for every time zone you care about", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "os": ["linux", "freebsd"],
+            "icons": {"retro": {"url": "https://example.com/c/rivet-clock.svg", "sha256": "00"}, "modern": {"url": "https://example.com/c/rivet-clock-modern.svg", "sha256": "11"}}}]}"#;
+        let fetched = super::parse(json, ("manager", "0.9.0"), &|_| Some(Arc::from(svg))).unwrap();
+        assert!(!known().iter().any(|e| e.id == "clock"));
+        set_current(vet(fetched, &builtin()));
+        let all = with_discovered(&[]);
+        let clock = all.iter().find(|e| e.id == "clock").expect("listed before its first release");
+        assert_eq!((clock.title.as_str(), clock.blurb.as_str()), ("Rivet Clock", "Clocks for every time zone you care about"));
+        assert_eq!(clock.icon_svg(true), Some(svg));
+        // Released: offered, under the catalog's name rather than the release's.
+        let mut r = release("rivet-clock-v0.1.0", true, &["rivet-clock-0.1.0-ARCH-linux.tar.gz"]);
+        r.name = "rivet-clock 0.1.0".into();
+        let list = vec![r];
+        let all = with_discovered(&list);
+        assert_eq!(all.iter().filter(|e| e.dist == "rivet-clock").count(), 1);
+        let rows = crate::state::rows(&list, Channel::Stable);
+        let row = rows.iter().find(|r| r.entry.id == "clock").unwrap();
+        assert_eq!((row.entry.title.as_str(), row.latest.as_ref().map(|l| l.1.to_string())), ("Rivet Clock", Some("0.1.0".into())));
+        assert!(row.installable().is_some() && row.needs_client().is_none());
+    }
+
+    /// The same app, when it needs a newer Rivet Manager: listed, marked, nothing to install.
+    #[test]
+    fn an_app_needing_a_newer_client_is_listed_without_an_install() {
+        if !crate::in_its_own_process("catalog::tests::an_app_needing_a_newer_client_is_listed_without_an_install", &[("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
+            return;
+        }
+        let json = r#"{"schema": 1, "apps": [{"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "99.0.0", "rivetctl": "99.0.0"}}]}"#;
+        set_current(vet(super::parse(json, host_pair(), &|_| None).unwrap(), &builtin()));
+        let list = vec![release("rivet-clock-v0.1.0", true, &["rivet-clock-0.1.0-ARCH-linux.tar.gz"])];
+        let rows = crate::state::rows(&list, Channel::Stable);
+        let row = rows.iter().find(|r| r.entry.id == "clock").unwrap();
+        assert!(row.latest.is_none() && row.installable().is_none());
+        assert_eq!(row.needs_client().as_deref(), Some("Needs Rivet Manager 99.0.0 or newer"));
     }
 }

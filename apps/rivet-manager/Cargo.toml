@@ -36,6 +36,7 @@ icon = "rivet-manager"
 desktop = "rivet-manager.desktop"
 launcher = true
 kind = "gui"
+role = "manager"
 aliases = ["rivet-manager", "welcome", "rivet-welcome"]
 system-deps = ["xkbcommon"]
 

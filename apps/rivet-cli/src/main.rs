@@ -2,6 +2,7 @@
 //! app from the `[package.metadata.rivet]` in its Cargo.toml, alone in its repository or in a
 //! workspace of many with a `rivet.toml` (Rivet's own repository). docs/cli.md has the design.
 
+mod catalog;
 mod doctor;
 mod forward;
 mod platform;
@@ -45,6 +46,9 @@ In a repository of one app, the name can be left out.
                            (rivet release --help)
   doctor [APP]             What this computer is missing to build, picture and release the apps
   manifest [APP] [--sh]    What rivet knows about the apps (--sh: as the release scripts' names)
+  catalog [--check | --publish DIR]
+                           The catalog of apps Rivet Manager and rivetctl fetch, from the apps'
+                           metadata (rivet catalog --help)
   plugin pack [DIR] [--download URL] [--min-version VERSION]
                            A Rivet Shell plugin's folder as ID-VERSION.tar.gz, with its SHA-256
                            and the release to add to its listing in rivetsoft/plugins
@@ -89,6 +93,7 @@ fn run(args: &[String]) -> Result<ExitCode> {
             match rest.first().map(String::as_str) {
                 Some("release") => print!("{}", release::HELP),
                 Some("plugin") => print!("{}", plugin::HELP),
+                Some("catalog") => print!("{}", catalog::HELP),
                 _ => help(),
             }
             return Ok(ExitCode::SUCCESS);
@@ -109,6 +114,7 @@ fn run(args: &[String]) -> Result<ExitCode> {
         "bundle" => bundle(&ws, &rest),
         "release" => release::run(&ws, &rest),
         "manifest" => manifest(&ws, &rest),
+        "catalog" => catalog::run(&ws, &rest),
         "new" => new(&ws, &rest),
         c if forward::known(c) => forward::exec(&ws, c, &rest),
         c => Err(format!("no command {c} (rivet help lists them)")),

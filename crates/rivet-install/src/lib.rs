@@ -3,6 +3,7 @@
 //! this one engine, so they read the same releases, keep the same cache and take the same lock:
 //!
 //! - `catalog`: the apps by name, and which release of each a channel offers.
+//! - `feed`: the catalog, fetched and kept in the cache folder, with its icons.
 //! - `channel`: Stable, Alpha and Edge, for every app and for one app on its own.
 //! - `releases`: the list from GitHub, kept in the cache folder.
 //! - `local`: what is installed here, and taking an app away.
@@ -19,6 +20,7 @@
 pub mod catalog;
 pub mod channel;
 pub mod doctor;
+pub mod feed;
 pub mod install;
 pub mod local;
 pub mod paths;

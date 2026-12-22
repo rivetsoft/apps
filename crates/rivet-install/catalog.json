@@ -1,0 +1,656 @@
+{
+  "schema": 1,
+  "apps": [
+    {
+      "id": "files",
+      "title": "Rivet Files",
+      "blurb": "The file manager your friends will want",
+      "kind": "app",
+      "bin": "rivet-files",
+      "dist": "rivet-files",
+      "tag_prefix": "v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "bin_was": "rivet",
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-files.svg",
+          "sha256": "07a50fb3a0e9ebb4d0acaf4f18c2d7c7d466661717dfbf91f250b457dd5dc886"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-files-modern.svg",
+          "sha256": "49308d345b0da3d396ff278c1249cefe003a24ddc7f75ac3646f819f18e7658e"
+        }
+      }
+    },
+    {
+      "id": "notes",
+      "title": "Rivet Notes",
+      "blurb": "Markdown notes in plain folders, with links, tags and todos",
+      "kind": "app",
+      "bin": "rivet-notes",
+      "dist": "rivet-notes",
+      "tag_prefix": "rivet-notes-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-notes.svg",
+          "sha256": "7097ab97f00398123f6f425b81a0188f1eff589df7ad2c075e9686e19c265233"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-notes-modern.svg",
+          "sha256": "3da1924def0d95cedf2a1160d3a628d0908d5134fe912217ac3d2ac4a24c18d0"
+        }
+      }
+    },
+    {
+      "id": "edit",
+      "title": "Rivet Edit",
+      "blurb": "A code editor with a file tree, quick open and syntax colors",
+      "kind": "app",
+      "bin": "rivet-edit",
+      "dist": "rivet-edit",
+      "tag_prefix": "rivet-edit-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-edit.svg",
+          "sha256": "176663e295a724afc36ad7a848f88266e3c1b94e684bb03cc6a56cd337aa3266"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-edit-modern.svg",
+          "sha256": "eef31cd217e3cea7f033a88f649633e4293aecb181b5161f6b75cf90ff7b2f53"
+        }
+      }
+    },
+    {
+      "id": "terminal",
+      "title": "Rivet Terminal",
+      "blurb": "A terminal with tabs and split panes, in your desktop's colors",
+      "kind": "app",
+      "bin": "rivet-terminal",
+      "dist": "rivet-terminal",
+      "tag_prefix": "rivet-terminal-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-terminal.svg",
+          "sha256": "8b77995f16a3c12f27214e74155d96fe9c469e6ab207d8176726c063aefa4c5d"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-terminal-modern.svg",
+          "sha256": "fd1ed72f6e8935df9db8524fcd8ff5e9352b2c118d2090dc7d1d99dd5785e210"
+        }
+      }
+    },
+    {
+      "id": "ftp",
+      "title": "Rivet FTP",
+      "blurb": "Copy files to and from servers over SFTP, side by side",
+      "kind": "app",
+      "bin": "rivet-ftp",
+      "dist": "rivet-ftp",
+      "tag_prefix": "rivet-ftp-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-ftp.svg",
+          "sha256": "eec722828ddd2039fad0e81227bcfd51d3c30aa877dd6d76e91a691405d0f7e0"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-ftp-modern.svg",
+          "sha256": "3c7684c26dc68d342cf4fbe70a946792f761a7a3803f25f3226f9bc34a7f74b0"
+        }
+      }
+    },
+    {
+      "id": "snip",
+      "title": "Rivet Snip",
+      "blurb": "Clip and mark up screenshots",
+      "kind": "app",
+      "bin": "rivet-snip",
+      "dist": "rivet-snip",
+      "tag_prefix": "rivet-snip-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-snip.svg",
+          "sha256": "f2344075afeb55c85926593d12d8822eb393be87375922d5c6b28c7b5fe6184f"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-snip-modern.svg",
+          "sha256": "3e7f94f7954ffe68094e31ed148b57171dbe31baca55ff5b8757fbdd07bb0a10"
+        }
+      }
+    },
+    {
+      "id": "color",
+      "title": "Rivet Color",
+      "blurb": "Pick colors from the screen and keep them in palettes",
+      "kind": "app",
+      "bin": "rivet-color",
+      "dist": "rivet-color",
+      "tag_prefix": "rivet-color-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-color.svg",
+          "sha256": "abaa11a62d3b5ad831463defcef4fc478312f6007ab391e7c7a1e7c1271c7724"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-color-modern.svg",
+          "sha256": "5bf71a75563fc8c2f9573bf323543e1ec75dea0ae33e6144cb14a649cfeb0df8"
+        }
+      }
+    },
+    {
+      "id": "vice",
+      "title": "Rivet Vice",
+      "blurb": "Open archives, extract from them and make new ones",
+      "kind": "app",
+      "bin": "rivet-vice",
+      "dist": "rivet-vice",
+      "tag_prefix": "rivet-vice-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-vice.svg",
+          "sha256": "627b6210543f52a76568e92a69d8b1cf93c042083f61b51e93a7b7e8e9ed5061"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-vice-modern.svg",
+          "sha256": "82567125df65cef18c427a8025fc2688b3b1797a6cb46d62a1a440549e79ab7c"
+        }
+      }
+    },
+    {
+      "id": "cinema",
+      "title": "Rivet Cinema",
+      "blurb": "Play videos and music from files and folders",
+      "kind": "app",
+      "bin": "rivet-cinema",
+      "dist": "rivet-cinema",
+      "tag_prefix": "rivet-cinema-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cinema.svg",
+          "sha256": "ef5200753cf902e1c517cd74dad33461aec668685baac8923140c4d2f3f909cb"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cinema-modern.svg",
+          "sha256": "f53ee5a094bd94f0498d8ac0fc07992fa5e314c4def98eb465cec08ef1a39dbf"
+        }
+      }
+    },
+    {
+      "id": "calendar",
+      "title": "Rivet Calendar",
+      "blurb": "Your events by day, week or month, from plain folders or online accounts",
+      "kind": "app",
+      "bin": "rivet-calendar",
+      "dist": "rivet-calendar",
+      "tag_prefix": "rivet-calendar-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-calendar.svg",
+          "sha256": "5f54b8d7b3649c9d63a5ec1c338e55d0de85cdb37631019db1cd40cc63d6221a"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-calendar-modern.svg",
+          "sha256": "eadc0c9f7058c54de6fa7d902e7441e4adcc8c540bc5145aae46646993511e26"
+        }
+      }
+    },
+    {
+      "id": "longshot",
+      "title": "Rivet Long Shot",
+      "blurb": "Look through the pictures in a folder",
+      "kind": "app",
+      "bin": "rivet-longshot",
+      "dist": "rivet-longshot",
+      "tag_prefix": "rivet-longshot-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-longshot.svg",
+          "sha256": "28080ffbdc9033c76d32d667c93efcc76a3690b6dec819b29f1fa9cbce36ceb3"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-longshot-modern.svg",
+          "sha256": "5caca608fbd5d432eacd2a00eae4789fa97a712a99b241236714038651fc9c13"
+        }
+      }
+    },
+    {
+      "id": "reader",
+      "title": "Rivet Reader",
+      "blurb": "Read PDFs and comic books, scrolling or a page at a time",
+      "kind": "app",
+      "bin": "rivet-reader",
+      "dist": "rivet-reader",
+      "tag_prefix": "rivet-reader-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-reader.svg",
+          "sha256": "047958d07746e58cd59314dea96265344c1585b50805c59b0aaba14aba7bb7d4"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-reader-modern.svg",
+          "sha256": "d8a6de31fbba5896af00eba798a6477d1d275c848013596355e041f358112680"
+        }
+      }
+    },
+    {
+      "id": "greeter",
+      "title": "Rivet Greeter",
+      "blurb": "A login screen in the wallpaper and colors you chose last",
+      "kind": "command",
+      "bin": "rivet-greeter",
+      "dist": "rivet-greeter",
+      "tag_prefix": "rivet-greeter-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": true,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-greeter.svg",
+          "sha256": "21cada3063437624c8433f9d570cf0d87fa3afabd52702bd3848936827d13818"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-greeter-modern.svg",
+          "sha256": "c77b0df33493aac6b280f9524943d75905156cbe8a5905b68d6922324aa7dc7a"
+        }
+      }
+    },
+    {
+      "id": "mail",
+      "title": "Rivet Mail",
+      "blurb": "Read and send mail from your accounts, as conversations",
+      "kind": "app",
+      "bin": "rivet-mail",
+      "dist": "rivet-mail",
+      "tag_prefix": "rivet-mail-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-mail.svg",
+          "sha256": "5cf0db19f6a63e324378c4308201ba4f3a388c36545af354c254a60a047bd51d"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-mail-modern.svg",
+          "sha256": "879aa067467a6e55918c3975cff5549f9b02468a5cdc5eda326f77991b71e8b7"
+        }
+      }
+    },
+    {
+      "id": "contacts",
+      "title": "Rivet Contacts",
+      "blurb": "People you write to and meet, in address books on this computer",
+      "kind": "app",
+      "bin": "rivet-contacts",
+      "dist": "rivet-contacts",
+      "tag_prefix": "rivet-contacts-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-contacts.svg",
+          "sha256": "126e331159510d11064acb129b7c682ef5ea5f6f264737478ae212e90dbfcb5f"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-contacts-modern.svg",
+          "sha256": "ed2134789200ccd6ba7c59dca97ee3dc892837e93b841760ceeb2d442dcd4279"
+        }
+      }
+    },
+    {
+      "id": "bookmarks",
+      "title": "Rivet Bookmarks",
+      "blurb": "Keep your bookmarks in groups, with a start page for your browser",
+      "kind": "app",
+      "bin": "rivet-bookmarks",
+      "dist": "rivet-bookmarks",
+      "tag_prefix": "rivet-bookmarks-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-bookmarks.svg",
+          "sha256": "269a112aba47fd46b2b0269bff5d7370cbfeaf8094df71a6d1542a2a62b5992d"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-bookmarks-modern.svg",
+          "sha256": "ce85979af2721371ef52d3f4963d559c354d969c32efa84502a2c408f30a7206"
+        }
+      }
+    },
+    {
+      "id": "riveting",
+      "title": "Riveting",
+      "blurb": "Chat with your Rivets, alone or in rooms, and see the tasks they are doing",
+      "kind": "app",
+      "bin": "riveting",
+      "dist": "riveting",
+      "tag_prefix": "riveting-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/riveting.svg",
+          "sha256": "1c256193679e74ecc8815758335b53f8ea9b3a65191035e2270d6ff5bb90177b"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/riveting-modern.svg",
+          "sha256": "eeb78cd010dc5d41129e90fa659d668900f621f4a4f298905333b002396a992e"
+        }
+      }
+    },
+    {
+      "id": "recap",
+      "title": "Rivet Recap",
+      "blurb": "Record meetings on this computer and keep notes as they happen",
+      "kind": "app",
+      "bin": "rivet-recap",
+      "dist": "rivet-recap",
+      "tag_prefix": "rivet-recap-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-recap.svg",
+          "sha256": "2e5db05dea5444730ee92d0b0581d46c546854279841af4ce0fb6649e33cbc56"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-recap-modern.svg",
+          "sha256": "bc666bec9101f2c6048cdbbe020e39d6259802cd315e3a4e0a611068d0c1fc9b"
+        }
+      }
+    },
+    {
+      "id": "calc",
+      "title": "Rivet Calc",
+      "blurb": "A calculator with scientific and programmer modes and a history",
+      "kind": "app",
+      "bin": "rivet-calc",
+      "dist": "rivet-calc",
+      "tag_prefix": "rivet-calc-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-calc.svg",
+          "sha256": "62c613d6242e7b3d0e3d2271b5480b7d5ab88e56c417c54df6c67d5adbe9e690"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-calc-modern.svg",
+          "sha256": "ba9055f54e3b09bd6844a4056f30a863f48fde9444c776f0ef0750652dc8fcba"
+        }
+      }
+    },
+    {
+      "id": "fetch",
+      "title": "Rivet Fetch",
+      "blurb": "This computer at a glance in the terminal, beside Rivet the mascot",
+      "kind": "command",
+      "bin": "rivetfetch",
+      "dist": "rivet-fetch",
+      "tag_prefix": "rivet-fetch-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-fetch.svg",
+          "sha256": "1c333fd55b3a551ef80d44ea8c67cbef297f4dbd44487589de9314488abe91ca"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-fetch-modern.svg",
+          "sha256": "4413cccb916a4681dc0fc2c44e3320dbb7e4e3d127dc0c449bfc980184b94b3d"
+        }
+      }
+    },
+    {
+      "id": "rivetctl",
+      "title": "rivetctl",
+      "blurb": "Install, update and build the Rivet apps from the terminal",
+      "kind": "command",
+      "bin": "rivetctl",
+      "dist": "rivetctl",
+      "tag_prefix": "rivetctl-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivetctl.svg",
+          "sha256": "2911cfb1bc255144f541810b003165c52860ffbf81acabfd257f2b90c2c6aa7c"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivetctl-modern.svg",
+          "sha256": "27d109354dbe02e740ede944e34e2dede61dfa8397820b6eea4a09e6b3c6aaa9"
+        }
+      }
+    },
+    {
+      "id": "cli",
+      "title": "Rivet CLI",
+      "blurb": "The rivet command: make, run, check, picture, bundle and release Rivet apps",
+      "kind": "command",
+      "bin": "rivet",
+      "dist": "rivet-cli",
+      "tag_prefix": "rivet-cli-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cli.svg",
+          "sha256": "d14ff0b4724f250e3d79439d4ac8f74e43e8aef5448fea0885478e4ba33ba14a"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cli-modern.svg",
+          "sha256": "f0dd2c5a0db0d53c2a6f3936b8c7192473e3e4419682ad54894c43c46440c24b"
+        }
+      }
+    },
+    {
+      "id": "shell",
+      "title": "Rivet Shell",
+      "blurb": "A panel, dock, launcher, widgets and wallpaper for Wayland desktops",
+      "kind": "shell",
+      "bin": "rivet-shell",
+      "dist": "rivet-shell",
+      "tag_prefix": "rivet-shell-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-shell.svg",
+          "sha256": "a97b2b63df2ee7e3c00c4f6d516d811b3a15ac1888644fe73c96e619eff20e5c"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-shell-modern.svg",
+          "sha256": "245583867317b950df5f26ab316eadecf56c30641046f5ec37cd9055a6ec0d86"
+        }
+      }
+    },
+    {
+      "id": "softcore",
+      "title": "Softcore",
+      "blurb": "A scrolling compositor: windows in columns on a strip you scroll through",
+      "kind": "compositor",
+      "bin": "softcore",
+      "dist": "softcore",
+      "tag_prefix": "softcore-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/softcore.svg",
+          "sha256": "7c8c07babbd086b205bb24eb6bdeb97d85c2ccc492210e29569c06ebab07eef5"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/softcore-modern.svg",
+          "sha256": "0ddce6b4d5a97ef76e56845714e3806c98777e15b8dc1e7c89a6781ef779f761"
+        }
+      }
+    },
+    {
+      "id": "manager",
+      "title": "Rivet Manager",
+      "blurb": "Install and update the Rivet apps, with a tray icon for what's new",
+      "kind": "manager",
+      "bin": "rivet-manager",
+      "dist": "rivet-manager",
+      "tag_prefix": "rivet-manager-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "was": "rivet-welcome",
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-manager.svg",
+          "sha256": "6203f71eed05c3273cca14ba30578cb039c9925964fddb2661a10408a836fa37"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-manager-modern.svg",
+          "sha256": "c5b0b022caa3549ea7d1f973d9301797c47bb0f92fce1923fc68a147adcbda66"
+        }
+      }
+    }
+  ]
+}

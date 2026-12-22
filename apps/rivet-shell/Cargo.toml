@@ -56,6 +56,8 @@ icon = "rivet-shell"
 desktop = "rivet-shell-settings.desktop"
 launcher = true
 kind = "gui"
+# Part of the desktop: Rivet Manager's Open opens its settings.
+role = "shell"
 aliases = ["rivet-shell"]
 system-deps = ["xkbcommon-dev", "pam-dev"]
 screenshots = "shell-screenshots"

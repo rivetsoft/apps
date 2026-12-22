@@ -262,6 +262,9 @@ pub struct ManagerApp {
     checking: bool,
     check_rx: Option<Receiver<Result<Vec<Release>, String>>>,
     rows_rx: Option<Receiver<Vec<Row>>>,
+    /// A newer catalog is out that this version can't read: "Update Rivet Manager to see the
+    /// latest apps".
+    catalog_note: Option<String>,
     /// What the rows were last read from, so a change made elsewhere (the tray, rivetctl, a
     /// terminal) shows here too, and when that was last looked at.
     seen: Vec<Option<SystemTime>>,
@@ -326,6 +329,7 @@ impl ManagerApp {
             checking: false,
             check_rx: None,
             rows_rx: None,
+            catalog_note: None,
             seen: Vec::new(),
             watched_at: Instant::now(),
             error: None,
@@ -389,7 +393,7 @@ impl ManagerApp {
             app.releases = list;
         }
         app.refresh_rows();
-        app.check();
+        app.check(false);
         // The tray, when it's on (it quits at once if it's already running).
         if app.s.tray
             && let Some(exe) = local::this_exe()
@@ -403,8 +407,9 @@ impl ManagerApp {
         self.s.look.choice()
     }
 
-    /// Look for releases (off this thread).
-    fn check(&mut self) {
+    /// Look for releases (off this thread), and for a new catalog: now when `force` (asked for),
+    /// else when the last look was a few hours ago.
+    fn check(&mut self, force: bool) {
         if self.checking || self.shot.is_some() {
             return;
         }
@@ -412,6 +417,7 @@ impl ManagerApp {
         let (tx, rx) = channel();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
+            let _ = rivet_install::feed::refresh(force);
             let _ = tx.send(releases::check());
             ctx.request_repaint();
         });
@@ -453,6 +459,7 @@ impl ManagerApp {
         {
             self.rows_rx = None;
             self.rows = rows;
+            self.catalog_note = if self.shot.is_some() { None } else { rivet_install::feed::update_note() };
             self.seen = crate::tray::stamp(&self.rows);
             self.loaded = true;
             if self.doctor.is_some() || self.view == View::Doctor {
@@ -665,7 +672,8 @@ impl ManagerApp {
     fn app_texture(&mut self, ctx: &egui::Context, i: usize, px: f32) -> Option<egui::TextureHandle> {
         let row = self.rows.get(i)?;
         let modern = rivet_look::style::of(ctx) == rivet_look::style::Style::Modern;
-        let key = format!("{}-{}", row.entry.id, if modern { "modern" } else { "retro" });
+        // The icon's length in the key: a fetched catalog's new icon is drawn as it arrives.
+        let key = format!("{}-{}-{}", row.entry.id, if modern { "modern" } else { "retro" }, row.entry.icon_svg(modern).map_or(0, str::len));
         if let Some(t) = self.textures.get(&key) {
             return Some(t.clone());
         }
@@ -696,7 +704,7 @@ impl ManagerApp {
     /// Does what a key, a menu row or Quick Actions asked.
     fn run(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::Check if !self.checking => self.check(),
+            Cmd::Check if !self.checking => self.check(true),
             Cmd::UpdateAll => self.update_all(),
             Cmd::Settings => self.show_settings(SettingsPage::Updates),
             Cmd::CloseWindow | Cmd::Quit => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -930,7 +938,7 @@ impl ManagerApp {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let tip = format!("Check for Updates ({})", self.s.keys.shown(&keys::CHECK));
                 if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() {
-                    self.check();
+                    self.check(true);
                 }
                 if n_updates > 0 && primary(ui, "Update All") {
                     self.update_all();
@@ -948,6 +956,19 @@ impl ManagerApp {
             ui.horizontal(|ui| buttons(ui));
         }
         self.filter = filter;
+        // A newer catalog needs a newer Rivet Manager: say so, with its update when there is one.
+        if let Some(note) = self.catalog_note.clone() {
+            ui.add_space(8.0);
+            let manager = self.rows.iter().position(|r| r.is_manager() && r.update().is_some() && !self.jobs.contains_key(&r.entry.id));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(note).font(fonts::ui_font(13.0)));
+                if let Some(i) = manager
+                    && primary(ui, "Update")
+                {
+                    self.start_install(i);
+                }
+            });
+        }
         ui.add_space(10.0);
         let words: Vec<String> = self.search.split_whitespace().map(str::to_lowercase).collect();
         let mut groups: [(&str, Vec<usize>); 4] = [("Desktop", vec![]), ("Installed", vec![]), ("Get more apps", vec![]), (if crate::catalog::builds_here() { "Coming soon" } else { "Build from source" }, vec![])];
@@ -1101,6 +1122,8 @@ impl ManagerApp {
             (format!("Remove {}? Its settings and your files stay.", row.entry.title), v.text_color())
         } else if let Some((text, _, _)) = &login {
             (text.clone(), st.warning)
+        } else if let Some(needs) = row.needs_client() {
+            (needs, st.warning)
         } else {
             match (&row.installed, &row.latest) {
                 (Some(inst), latest) => {

@@ -343,6 +343,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "own_channel": r.own_channel,
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },
         "update": r.update().map(|(_, v)| v.to_string()),
+        "needs": r.needs_client(),
         "pinned": r.pinned.as_ref().map(|v| v.to_string()),
         "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
         "login_screen": r.session.map(|s| match s {

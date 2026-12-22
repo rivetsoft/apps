@@ -1,0 +1,30 @@
+//! The built-in catalog's icons: each icon file `catalog.json` names, from its app's `data/`
+//! folder, compiled in as text by its file name (catalog::builtin_icon).
+
+use std::path::{Path, PathBuf};
+
+fn main() {
+    let here = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let catalog = here.join("catalog.json");
+    let apps = here.join("../../apps");
+    println!("cargo:rerun-if-changed={}", catalog.display());
+    let text = std::fs::read_to_string(&catalog).expect("crates/rivet-install/catalog.json (rivet catalog writes it)");
+    // The icons' names: the last part of each "url" ending in .svg.
+    let mut names: Vec<String> = text.split('"').filter(|s| s.starts_with("https://") && s.ends_with(".svg")).filter_map(|u| u.rsplit('/').next()).map(String::from).collect();
+    names.sort();
+    names.dedup();
+    let mut out = String::from("pub static ICONS: &[(&str, &str)] = &[\n");
+    for name in names {
+        let found = std::fs::read_dir(&apps).into_iter().flatten().flatten().map(|d| d.path().join("data").join(&name)).find(|p| p.is_file());
+        let Some(path) = found else { panic!("the built-in catalog names {name}, and no app has it in data/") };
+        println!("cargo:rerun-if-changed={}", path.display());
+        out += &format!("    ({name:?}, include_str!({:?})),\n", canonical(&path));
+    }
+    out += "];\n";
+    let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("builtin_icons.rs");
+    std::fs::write(dest, out).unwrap();
+}
+
+fn canonical(p: &Path) -> String {
+    p.canonicalize().unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().into_owned()
+}

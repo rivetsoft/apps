@@ -6,9 +6,11 @@
 
 The app is made from utilities/lib/new-app/ (each file's {{placeholders}} filled in) and is listed
 where every app is listed: ALL_APPS and app_select in utilities/lib/apps.sh (held, HOLD=1), Rivet
-Manager's catalog (held), the map in AGENTS.md and the list at the top of Cargo.toml.
+Manager's catalog (rivet.toml's [catalog] order and its built-in copy, held), the map in AGENTS.md and the list at the top of Cargo.toml.
 """
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -17,7 +19,9 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "new-app")
 APPS_SH = os.path.join(ROOT, "utilities/lib/apps.sh")
-CATALOG = os.path.join(ROOT, "crates/rivet-install/src/catalog.rs")
+CATALOG = os.path.join(ROOT, "crates/rivet-install/catalog.json")
+RIVET_TOML = os.path.join(ROOT, "rivet.toml")
+CATALOG_URL = "https://github.com/rivetsoft/apps/releases/download/catalog/"
 AGENTS = os.path.join(ROOT, "AGENTS.md")
 CARGO = os.path.join(ROOT, "Cargo.toml")
 KNOWN = os.path.join(ROOT, "crates/rivet-tools/src/known.rs")
@@ -108,19 +112,27 @@ def create(args):
         fail("couldn't find where app_select's apps end in utilities/lib/apps.sh")
     write(APPS_SH, sh.replace(anchor, case + anchor, 1))
 
-    # Rivet Manager's catalog: known, and held like the app.
-    cat = read(CATALOG)
-    m = re.search(r'\n        entry\(\n            "fetch",', cat)
-    if not m:
-        fail("couldn't find Rivet Fetch's entry in crates/rivet-install/src/catalog.rs to put the app before")
-    blurb = n["line"].replace('"', '\\"')
-    entry = (
-        "\n        Entry {\n            held: true,\n            ..entry(\n"
-        f'                "{name}",\n                "{title}",\n                "{n["program"]}",\n                "{n["program"]}",\n'
-        f'                "{n["program"]}-v",\n                "{blurb}",\n                Kind::App,\n'
-        f'                icons!("{n["program"]}", "{n["program"]}"),\n            )\n        }},'
-    )
-    write(CATALOG, cat[: m.start()] + entry + cat[m.start() :])
+    # Rivet Manager's catalog: listed before Rivet Fetch, and held like the app. The built-in copy
+    # is what `rivet catalog` would write (docs/catalog.md).
+    toml = read(RIVET_TOML)
+    if '"fetch", ' not in toml:
+        fail("couldn't find Rivet Fetch in rivet.toml's [catalog] order to put the app before")
+    write(RIVET_TOML, toml.replace('"fetch", ', f'"{name}", "fetch", ', 1))
+    cat = json.loads(read(CATALOG))
+    at = next((i for i, a in enumerate(cat["apps"]) if a["id"] == "fetch"), None)
+    if at is None:
+        fail("couldn't find Rivet Fetch in crates/rivet-install/catalog.json to put the app before")
+
+    def icon(file):
+        with open(os.path.join(ROOT, "apps", n["program"], "data", file), "rb") as f:
+            return {"url": CATALOG_URL + file, "sha256": hashlib.sha256(f.read()).hexdigest()}
+
+    cat["apps"].insert(at, {
+        "id": name, "title": title, "blurb": n["line"], "kind": "app", "bin": n["program"], "dist": n["program"],
+        "tag_prefix": f'{n["program"]}-v', "held": True, "edge_while_held": False, "system": False, "os": ["linux", "freebsd"],
+        "icons": {"retro": icon(f'{n["program"]}.svg'), "modern": icon(f'{n["program"]}-modern.svg')},
+    })
+    write(CATALOG, json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
 
     # The apps with tools (rivet-tools' known list), last.
     kn = read(KNOWN)
@@ -156,7 +168,7 @@ def create(args):
     print(f"Made {title} in apps/{n['program']}:")
     for f in made:
         print("  " + f)
-    print("and listed it in utilities/lib/apps.sh (HOLD=1), crates/rivet-install/src/catalog.rs, crates/rivet-tools/src/known.rs, AGENTS.md and Cargo.toml.")
+    print("and listed it in utilities/lib/apps.sh (HOLD=1), rivet.toml's [catalog], crates/rivet-install/catalog.json, crates/rivet-tools/src/known.rs, AGENTS.md and Cargo.toml.")
     print()
     print("Next:")
     print(f"  cargo build -p {n['program']}")
@@ -174,9 +186,10 @@ def remove(args):
     sh = re.sub(r'^(ALL_APPS="[^"]*)"', lambda m: re.sub(rf"\s{re.escape(name)}(?=\s|$)", "", m.group(1)) + '"', sh, count=1, flags=re.M)
     sh = re.sub(rf"        {re.escape(name)} \| {re.escape(program)}\)\n[^\n]*\n", "", sh, count=1)
     write(APPS_SH, sh)
-    cat = read(CATALOG)
-    cat = re.sub(rf'\n        Entry \{{\n            held: true,\n            \.\.entry\(\n                "{re.escape(name)}",\n.*?\n        \}},', "", cat, count=1, flags=re.S)
-    write(CATALOG, cat)
+    write(RIVET_TOML, read(RIVET_TOML).replace(f'"{name}", ', "", 1))
+    cat = json.loads(read(CATALOG))
+    cat["apps"] = [a for a in cat["apps"] if a["id"] != name]
+    write(CATALOG, json.dumps(cat, indent=2, ensure_ascii=False) + "\n")
     kn = read(KNOWN)
     kept = re.sub(rf'^    Target \{{ id: "{re.escape(name)}", .*\n', "", kn, count=1, flags=re.M)
     if kept != kn:
@@ -192,7 +205,7 @@ def remove(args):
     import rivet_copy
 
     rivet_copy.sync_or_check(rivet_copy.Source(), True, set())
-    print(f"Removed apps/{program} and its lines in apps.sh, catalog.rs, known.rs, AGENTS.md and Cargo.toml.")
+    print(f"Removed apps/{program} and its lines in apps.sh, rivet.toml, catalog.json, known.rs, AGENTS.md and Cargo.toml.")
 
 
 def main():
