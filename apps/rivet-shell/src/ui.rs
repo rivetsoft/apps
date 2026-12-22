@@ -476,11 +476,73 @@ pub struct Kit {
     /// The person's picture, once looked for (None inside: they have none).
     avatar: Option<Option<egui::TextureHandle>>,
     covers: crate::cover::Covers,
+    /// The fade to new colors when the theme changes.
+    recolor: Recolor,
+}
+
+/// How long the shell's colors take to fade to new ones, as long as Softcore's borders take.
+const RECOLOR: f64 = 0.4;
+
+/// A surface's colors fading to the theme's new ones: the colors it had, and when the change
+/// was seen (in the surface's own seconds).
+#[derive(Default)]
+struct Recolor {
+    /// The theme's own colors and accent, as last set.
+    target: Option<(egui::Visuals, Color32)>,
+    /// The part-way colors and accent set last frame.
+    mixed: Option<(egui::Visuals, Color32)>,
+    from: Option<((egui::Visuals, Color32), f64)>,
+}
+
+impl Recolor {
+    /// After the theme is set for a frame: when it changed, start fading from the colors drawn
+    /// last, and set this frame's part of the way. The accent to use this frame.
+    fn frame(&mut self, ctx: &egui::Context, accent: Color32, fade: bool) -> Color32 {
+        let now = ctx.global_style().visuals.clone();
+        let time = ctx.input(|i| i.time);
+        // The theme sets its colors again only when they change: what is there is either the
+        // part-way colors from last frame, or the theme's own, new or not.
+        if self.mixed.as_ref().is_none_or(|(v, _)| *v != now) {
+            let new = (now, accent);
+            if let Some(old) = self.target.replace(new.clone())
+                && old != new
+                && fade
+            {
+                self.from = Some((self.mixed.take().unwrap_or(old), time));
+            }
+        } else if let Some(t) = self.target.as_mut() {
+            t.1 = accent;
+        }
+        let Some((target, accent)) = self.target.clone() else { return accent };
+        let Some(((from, from_accent), at)) = self.from.clone() else { return accent };
+        let t = ((time - at) / RECOLOR) as f32;
+        ctx.request_repaint();
+        if t >= 1.0 {
+            self.from = None;
+            if self.mixed.take().is_some() {
+                ctx.set_visuals(target);
+            }
+            return accent;
+        }
+        let t = 1.0 - (1.0 - t.max(0.0)).powi(2);
+        let (v, a) = (rivet_look::theme::mix_visuals(&from, &target, t), from_accent.lerp_to_gamma(accent, t));
+        ctx.set_visuals(v.clone());
+        self.mixed = Some((v, a));
+        a
+    }
+
+    /// The accent this frame: part of the way there while fading.
+    fn accent(&self, theirs: Color32) -> Color32 {
+        match (&self.from, &self.mixed) {
+            (Some(_), Some((_, a))) => *a,
+            _ => theirs,
+        }
+    }
 }
 
 impl Kit {
     pub fn new(live: bool) -> Kit {
-        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default() }
+        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default(), recolor: Recolor::default() }
     }
 
     /// The person's picture (as on the lock screen), read the first time it's asked for.
@@ -500,6 +562,8 @@ impl Kit {
         self.look.set_fonts(ctx, s.font_for(self.face), "", "");
         s.set_surfaces(&mut self.look);
         self.look.frame(ctx, &s.choice(), self.live);
+        // A new theme comes in over a moment, as Softcore's borders do (not in screenshots).
+        self.recolor.frame(ctx, self.look.accent(&s.choice()), self.live);
         if self.live {
             rivet_look::app_icon::follow_desktop();
         }
@@ -509,7 +573,7 @@ impl Kit {
             self.tray_tex.clear();
         }
         let v = ctx.global_style().visuals.clone();
-        let accent = self.look.accent(&s.choice());
+        let accent = self.accent(s);
         self.icons.set_builtin(Some(rivet_look::builtin_icons::BuiltinColors { accent, bg: v.extreme_bg_color, fg: v.text_color(), dark: v.dark_mode }));
     }
 
@@ -532,7 +596,7 @@ impl Kit {
     }
 
     pub fn accent(&self, s: &Settings) -> Color32 {
-        self.look.accent(&s.choice())
+        self.recolor.accent(self.look.accent(&s.choice()))
     }
 
     /// A part's colour: the accent, or the theme's secondary or tertiary where the shell is

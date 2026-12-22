@@ -110,7 +110,7 @@ impl Dress {
         let Some(target) = self.target.clone() else { return };
         match (self.from.as_ref(), t) {
             (Some(from), Some(t)) => {
-                let v = mix_visuals(from, &target, t as f32);
+                let v = theme::mix_visuals(from, &target, t as f32);
                 ctx.set_visuals(v.clone());
                 self.mixed = Some(v);
             }
@@ -122,37 +122,6 @@ impl Dress {
             }
         }
     }
-}
-
-/// `t` of the way from one theme's colors to another's. What isn't a color is the new one's.
-fn mix_visuals(a: &egui::Visuals, b: &egui::Visuals, t: f32) -> egui::Visuals {
-    let c = |x: Color32, y: Color32| x.lerp_to_gamma(y, t);
-    let s = |x: egui::Stroke, y: egui::Stroke| egui::Stroke { color: c(x.color, y.color), ..y };
-    let o = |x: Option<Color32>, y: Option<Color32>| match (x, y) {
-        (Some(x), Some(y)) => Some(c(x, y)),
-        _ => y,
-    };
-    let w = |x: &egui::style::WidgetVisuals, y: &egui::style::WidgetVisuals| egui::style::WidgetVisuals { bg_fill: c(x.bg_fill, y.bg_fill), weak_bg_fill: c(x.weak_bg_fill, y.weak_bg_fill), bg_stroke: s(x.bg_stroke, y.bg_stroke), fg_stroke: s(x.fg_stroke, y.fg_stroke), ..*y };
-    let mut v = b.clone();
-    v.override_text_color = o(a.override_text_color, b.override_text_color);
-    v.weak_text_color = o(a.weak_text_color, b.weak_text_color);
-    v.text_edit_bg_color = o(a.text_edit_bg_color, b.text_edit_bg_color);
-    let (aw, bw) = (&a.widgets, &b.widgets);
-    v.widgets = egui::style::Widgets { noninteractive: w(&aw.noninteractive, &bw.noninteractive), inactive: w(&aw.inactive, &bw.inactive), hovered: w(&aw.hovered, &bw.hovered), active: w(&aw.active, &bw.active), open: w(&aw.open, &bw.open) };
-    v.selection.bg_fill = c(a.selection.bg_fill, b.selection.bg_fill);
-    v.selection.stroke = s(a.selection.stroke, b.selection.stroke);
-    v.hyperlink_color = c(a.hyperlink_color, b.hyperlink_color);
-    v.faint_bg_color = c(a.faint_bg_color, b.faint_bg_color);
-    v.extreme_bg_color = c(a.extreme_bg_color, b.extreme_bg_color);
-    v.code_bg_color = c(a.code_bg_color, b.code_bg_color);
-    v.warn_fg_color = c(a.warn_fg_color, b.warn_fg_color);
-    v.error_fg_color = c(a.error_fg_color, b.error_fg_color);
-    v.window_fill = c(a.window_fill, b.window_fill);
-    v.window_stroke = s(a.window_stroke, b.window_stroke);
-    v.window_shadow.color = c(a.window_shadow.color, b.window_shadow.color);
-    v.popup_shadow.color = c(a.popup_shadow.color, b.popup_shadow.color);
-    v.panel_fill = c(a.panel_fill, b.panel_fill);
-    v
 }
 
 pub struct Ui {
@@ -996,16 +965,6 @@ fn share(ui: &mut egui::Ui, p: &mut crate::picker::Picker) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn colors_fade_from_one_theme_to_the_other() {
-        let (dark, light) = (egui::Visuals::dark(), egui::Visuals::light());
-        assert_eq!(mix_visuals(&dark, &light, 1.0), light);
-        let start = mix_visuals(&dark, &light, 0.0);
-        assert_eq!((start.window_fill, start.widgets.inactive.bg_fill, start.selection.bg_fill), (dark.window_fill, dark.widgets.inactive.bg_fill, dark.selection.bg_fill));
-        let half = mix_visuals(&dark, &light, 0.5);
-        assert!(half.window_fill.r() > dark.window_fill.r() && half.window_fill.r() < light.window_fill.r());
-    }
 
     #[test]
     fn border_colors_fade_and_the_radius_does_not() {
