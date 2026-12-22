@@ -225,8 +225,9 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
     let want = catalog::release_version(e, r).ok_or("that release isn't one of this app's")?;
     let (asset, sum) = catalog::archive(e, r).ok_or_else(|| {
         format!(
-            "{} has no download for this computer ({}), so nothing was installed",
+            "{} has no download for this computer ({} {}), so nothing was installed",
             r.name,
+            catalog::os(),
             catalog::arch()
         )
     })?;

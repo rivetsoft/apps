@@ -1,0 +1,1 @@
+- Manager only offers a download built for your system as well as your processor. On a system with no Rivet downloads, such as FreeBSD, it says "No download for this system" instead of offering Linux files or calling every app unreleased.
