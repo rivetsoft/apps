@@ -194,7 +194,7 @@ impl<'a> SearchBox<'a> {
                 for (a, b) in [(Vec2::new(-d, -d), Vec2::new(d, d)), (Vec2::new(-d, d), Vec2::new(d, -d))] {
                     ui.painter().line_segment([m + a, m + b], Stroke::new(1.6, col));
                 }
-                if c.on_hover_cursor(egui::CursorIcon::PointingHand).tip("Clear the search").clicked() {
+                if c.on_hover_cursor(egui::CursorIcon::PointingHand).tip(rivet_i18n::t!("search-clear")).clicked() {
                     query.clear();
                     changed = true;
                     resp.request_focus();

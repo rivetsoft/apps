@@ -18,6 +18,21 @@ use crate::theme::{StatusColors, r_button, r_lg, retro_frame, retro_ink};
 pub const KEEP: &str = "Keep It";
 /// The other button of any other question.
 pub const CANCEL: &str = "Cancel";
+/// [KEEP] in the person's language.
+pub fn keep() -> &'static str {
+    rivet_i18n::t!("dialog-keep")
+}
+
+/// [CANCEL] in the person's language.
+pub fn cancel() -> &'static str {
+    rivet_i18n::t!("dialog-cancel")
+}
+
+/// [CLOSE] in the person's language.
+pub fn close() -> &'static str {
+    rivet_i18n::t!("dialog-close")
+}
+
 /// A dialog's width inside its margin, in points.
 pub const WIDTH: f32 = 420.0;
 
@@ -67,13 +82,13 @@ pub struct Question<'a> {
 impl<'a> Question<'a> {
     /// A question whose action is `yes`, beside Cancel. Return answers it with `yes`.
     pub fn new(title: &'a str, yes: &'a str) -> Question<'a> {
-        Question { title, line: "", yes, no: CANCEL, danger: false }
+        Question { title, line: "", yes, no: cancel(), danger: false }
     }
 
     /// A question whose action removes or loses something: `yes` is an outlined danger button,
     /// beside Keep It, and Return keeps.
     pub fn danger(title: &'a str, yes: &'a str) -> Question<'a> {
-        Question { title, line: "", yes, no: KEEP, danger: true }
+        Question { title, line: "", yes, no: keep(), danger: true }
     }
 
     /// The line under the title.
@@ -175,7 +190,7 @@ pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, b
         ui.add_space(18.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-            if primary(ui, CLOSE).clicked() {
+            if primary(ui, close()).clicked() {
                 closed = true;
             }
         });

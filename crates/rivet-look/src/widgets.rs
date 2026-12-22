@@ -25,7 +25,7 @@ pub fn return_default(ctx: &egui::Context) -> bool {
 /// A small flat button with a drawn up / down chevron (looks the same in every icon theme).
 /// Its name is "Move up" or "Move down"; a tooltip from [`Access::tip`] names it otherwise.
 pub fn arrow_button(ui: &mut egui::Ui, up: bool, enabled: bool) -> egui::Response {
-    let resp = ui.add_enabled(enabled, egui::Button::new("").frame_when_inactive(false).min_size(Vec2::new(24.0, 22.0))).role(Role::Button, if up { "Move up" } else { "Move down" });
+    let resp = ui.add_enabled(enabled, egui::Button::new("").frame_when_inactive(false).min_size(Vec2::new(24.0, 22.0))).role(Role::Button, if up { rivet_i18n::t!("move-up") } else { rivet_i18n::t!("move-down") });
     let c = resp.rect.center();
     let col = if enabled { ui.visuals().text_color() } else { ui.visuals().weak_text_color().gamma_multiply(0.5) };
     let (dy, tip) = if up { (-2.5, 2.5) } else { (2.5, -2.5) };
@@ -38,7 +38,7 @@ pub fn arrow_button(ui: &mut egui::Ui, up: bool, enabled: bool) -> egui::Respons
 /// A small flat button with a drawn trash can (red on hover). Its name is "Remove"; a tooltip
 /// from [`Access::tip`] names it otherwise.
 pub fn trash_button(ui: &mut egui::Ui) -> egui::Response {
-    let resp = ui.add(egui::Button::new("").frame_when_inactive(false).min_size(Vec2::new(24.0, 22.0))).role(Role::Button, "Remove");
+    let resp = ui.add(egui::Button::new("").frame_when_inactive(false).min_size(Vec2::new(24.0, 22.0))).role(Role::Button, rivet_i18n::t!("remove"));
     let c = resp.rect.center();
     let col = if resp.hovered() { crate::theme::status(ui.ctx()).danger } else { ui.visuals().text_color() };
     let s = Stroke::new(1.5, col);
@@ -204,7 +204,7 @@ pub const SPINNER_PAGE: f32 = 28.0;
 pub fn spinner(ui: &mut egui::Ui) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(SPINNER), egui::Sense::hover());
     paint_spinner(ui, r.center(), false);
-    resp.role(Role::ProgressIndicator, "Loading")
+    resp.role(Role::ProgressIndicator, rivet_i18n::t!("loading"))
 }
 
 /// A spinner [`SPINNER_PAGE`] big, centered in the space left: a page or pane still loading.
@@ -212,7 +212,7 @@ pub fn page_spinner(ui: &mut egui::Ui) -> egui::Response {
     let r = ui.available_rect_before_wrap();
     let resp = ui.allocate_rect(r, egui::Sense::hover());
     paint_spinner(ui, r.center(), true);
-    resp.role(Role::ProgressIndicator, "Loading")
+    resp.role(Role::ProgressIndicator, rivet_i18n::t!("loading"))
 }
 
 /// Paint a spinner centered on `c`, at one of the two sizes (`page`: [`SPINNER_PAGE`]), for a
@@ -455,7 +455,7 @@ pub fn font_picker(ui: &mut egui::Ui, id: &str, value: &mut String, families: &[
     let mut changed = false;
     let current = if value.is_empty() { system_label.to_string() } else { value.clone() };
     let opened = egui::ComboBox::from_id_salt(id).selected_text(current).width(260.0).height(320.0).show_ui(ui, |ui| {
-        let typed = ui.add(egui::TextEdit::singleline(filter).hint_text("Type a font name…").desired_width(f32::INFINITY));
+        let typed = ui.add(egui::TextEdit::singleline(filter).hint_text(rivet_i18n::t!("font-hint")).desired_width(f32::INFINITY));
         typed.request_focus();
         let pick_best = ui.input(|i| i.key_pressed(egui::Key::Enter));
         ui.add_space(4.0);
@@ -481,7 +481,7 @@ pub fn font_picker(ui: &mut egui::Ui, id: &str, value: &mut String, families: &[
             ui.separator();
         }
         if matches.is_empty() && !show_system {
-            ui.label(egui::RichText::new("No matching font").color(ui.visuals().weak_text_color()));
+            ui.label(egui::RichText::new(rivet_i18n::t!("font-none")).color(ui.visuals().weak_text_color()));
         }
         for (_, fam) in matches {
             if ui.selectable_label(*value == *fam, fam.as_str()).clicked() {

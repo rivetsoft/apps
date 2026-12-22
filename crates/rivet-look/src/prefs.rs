@@ -11,6 +11,7 @@ use crate::palette::mix;
 use crate::search::{SearchBox, SearchKey};
 use crate::theme::{paint_selected, paint_tex, r_md, r_xs};
 use crate::windows::{self, WinState};
+use rivet_i18n::t;
 
 /// One page in the sidebar.
 pub struct Tab<'a> {
@@ -34,6 +35,8 @@ impl<'a> Tab<'a> {
         let glyph = match label {
             "Keyboard" => Some(crate::glyphs::Glyph::Keyboard),
             "About" => Some(crate::glyphs::Glyph::Info),
+            _ if label == t!("prefs-page-keyboard") => Some(crate::glyphs::Glyph::Keyboard),
+            _ if label == t!("prefs-page-about") => Some(crate::glyphs::Glyph::Info),
             _ => None,
         };
         Tab { label, icon, glyph, apart: false, group: None, about: "", keywords: "" }
@@ -82,7 +85,7 @@ const SIDEBAR_W: f32 = crate::sidebar::NAV_WIDTH;
 /// Draws Preferences as an in-app window on the page at `current`, with the page's title and
 /// what it's for over it when `heading` is set (About draws its own).
 pub fn show(ctx: &egui::Context, win: &mut WinState, tabs: &[Tab], current: usize, heading: bool, page: impl FnOnce(&mut egui::Ui)) -> Shown {
-    let chrome = windows::Chrome { title: "Preferences".into(), icon: None, close: None, flush: true };
+    let chrome = windows::Chrome { title: t!("prefs-title").into(), icon: None, close: None, flush: true };
     let typing = ctx.memory(|m| m.focused().is_some());
     let id = window_id(win);
     let mut picked = None;
@@ -220,7 +223,7 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
     if tabs.len() >= SEARCH_FROM || search_id.is_some() {
         let salt = search_id.map(egui::Id::unique).unwrap_or(qid.with("field"));
         box_id = Some(egui::Id::unique(salt));
-        let out = SearchBox::new(query, salt, hint.unwrap_or("Search preferences")).results(true, false).show(ui);
+        let out = SearchBox::new(query, salt, hint.unwrap_or(t!("prefs-search"))).results(true, false).show(ui);
         (key, changed) = (out.key, out.changed);
         ui.add_space(10.0);
     }
@@ -257,7 +260,7 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
         let hits: Vec<usize> = (0..tabs.len()).filter(|i| tabs[*i].matches(&q)).collect();
         if hits.is_empty() {
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("No pages match").size(12.5).color(ui.visuals().weak_text_color()));
+            ui.label(egui::RichText::new(t!("prefs-no-pages")).size(12.5).color(ui.visuals().weak_text_color()));
         }
         if key == Some(SearchKey::Enter)
             && let Some(first) = hits.first()
@@ -405,11 +408,11 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
     use crate::theme::{ACCENTS, Mode};
     let before = *a;
     let weak = ui.visuals().weak_text_color();
-    card(ui, "Style", |ui| {
+    card(ui, t!("appearance-style"), |ui| {
         crate::style::choice(ui, &mut a.style);
     });
-    card(ui, "Desktop colors", |ui| {
-        ui.checkbox(&mut a.follow_desktop_colors, "Follow desktop colors");
+    card(ui, t!("appearance-desktop-colors"), |ui| {
+        ui.checkbox(&mut a.follow_desktop_colors, t!("appearance-follow-desktop-colors"));
         if let (Some(p), true) = (palette, crate::palette::follows(palette, a.follow_desktop_colors)) {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -424,18 +427,19 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
         }
     });
     let manual = crate::palette::shown(palette, a.follow_desktop_colors).is_none();
-    card(ui, "Colors", |ui| {
+    card(ui, t!("appearance-colors"), |ui| {
         grid(ui, "rivet-appearance", |ui| {
-            ui.label("Light or dark");
+            ui.label(t!("appearance-light-or-dark"));
             ui.add_enabled_ui(manual, |ui| {
-                crate::widgets::segmented(ui, &mut a.mode, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
+                crate::widgets::segmented(ui, &mut a.mode, &[(Mode::System, t!("appearance-follow-system")), (Mode::Light, t!("appearance-light")), (Mode::Dark, t!("appearance-dark"))]);
             });
             ui.end_row();
-            ui.label("Accent");
+            ui.label(t!("appearance-accent"));
             ui.add_enabled_ui(manual, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for (c, name) in ACCENTS {
+                        let name = crate::theme::accent_words(name);
                         let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                         let col = Color32::from_rgb(c[0], c[1], c[2]);
                         ui.painter().circle_filled(r.center(), 9.0, if manual { col } else { col.gamma_multiply(0.4) });
@@ -449,13 +453,13 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
                 });
             });
             ui.end_row();
-            ui.label("Text size");
-            crate::widgets::segmented(ui, &mut a.text_size, &[(0.0, "Like the Desktop"), (12.5, "Small"), (13.5, "Medium"), (15.0, "Large")]);
+            ui.label(t!("appearance-text-size"));
+            crate::widgets::segmented(ui, &mut a.text_size, &[(0.0, t!("appearance-text-like-desktop")), (12.5, t!("appearance-text-small")), (13.5, t!("appearance-text-medium")), (15.0, t!("appearance-text-large"))]);
             ui.end_row();
         });
         if !manual {
             ui.add_space(10.0);
-            ui.add(egui::Label::new(egui::RichText::new("Your desktop colors are in charge. Turn off Follow desktop colors to choose here.").small().color(weak)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(t!("appearance-desktop-in-charge")).small().color(weak)).wrap());
         }
     });
     *a != before
@@ -472,11 +476,11 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
         }
         ui.add_space(10.0);
         ui.label(egui::RichText::new(name).size(22.0).strong());
-        ui.label(egui::RichText::new(format!("Version {version}")).color(weak));
+        ui.label(egui::RichText::new(t!("about-version", version = version)).color(weak));
         ui.add_space(14.0);
         ui.label(line);
         ui.add_space(14.0);
-        ui.hyperlink_to("Source code", "https://github.com/rivetsoft/apps");
+        ui.hyperlink_to(t!("about-source"), "https://github.com/rivetsoft/apps");
     });
 }
 
@@ -489,24 +493,25 @@ pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool]
     let before = s.clone();
     let weak = ui.visuals().weak_text_color();
     let status = crate::theme::status(ui.ctx());
-    card(ui, "Access", |ui| {
-        crate::widgets::switch_row(ui, &mut s.on, true, &format!("Let AI tools use {app}"), "Assistants you connect can use the tools below, with the window open or closed.");
+    card(ui, t!("tools-access"), |ui| {
+        crate::widgets::switch_row(ui, &mut s.on, true, &t!("tools-let-use", app = app), t!("tools-let-use-about"));
         ui.add_space(12.0);
-        crate::widgets::switch_row(ui, &mut s.ask, s.on, "Ask before a change", "Your AI app asks you before a tool changes anything.");
+        crate::widgets::switch_row(ui, &mut s.ask, s.on, t!("tools-ask"), t!("tools-ask-about"));
     });
-    card(ui, "Tools", |ui| {
+    card(ui, t!("tools-tools"), |ui| {
         for (i, t) in tools.iter().enumerate() {
             if i > 0 {
                 ui.add_space(12.0);
             }
             let name = rivet_tools::full_name(id, t.name);
             let mut on = !s.off.contains(&name);
-            let row = crate::widgets::switch_row_with(ui, &mut on, s.on, t.title, t.about(), |ui| {
+            let (title, about) = tool_words(t);
+            let row = crate::widgets::switch_row_with(ui, &mut on, s.on, title, &about, |ui| {
                 let (word, color) = match t.effect {
-                    Effect::Reads => ("Reads", status.info),
-                    Effect::Changes if s.ask => ("Asks first", status.warning),
-                    Effect::Changes => ("Changes", status.warning),
-                    Effect::Destroys => ("Always asks", status.danger),
+                    Effect::Reads => (t!("tools-reads"), status.info),
+                    Effect::Changes if s.ask => (t!("tools-asks-first"), status.warning),
+                    Effect::Changes => (t!("tools-changes"), status.warning),
+                    Effect::Destroys => (t!("tools-always-asks"), status.danger),
                 };
                 crate::widgets::tag(ui, word, color);
             });
@@ -516,10 +521,31 @@ pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool]
         }
         if !s.on {
             ui.add_space(10.0);
-            ui.label(egui::RichText::new(format!("Turn on Let AI tools use {app} to choose tools.")).small().color(weak));
+            ui.label(egui::RichText::new(t!("tools-off-hint", app = app)).small().color(weak));
         }
     });
     *s != before
+}
+
+/// A tool's title and what it does, in the person's language when the app has them as
+/// `tool-NAME` and `tool-NAME-about` messages (its catalog registered with rivet_i18n::register).
+fn tool_words(t: &rivet_tools::Tool) -> (&'static str, String) {
+    let title = rivet_i18n::find(&format!("tool-{}", t.name)).unwrap_or(t.title);
+    let about = rivet_i18n::find(&format!("tool-{}-about", t.name)).map(str::to_string).unwrap_or_else(|| t.about().to_string());
+    (title, about)
+}
+
+/// The name of a page every app's Preferences has, in the person's language: "Keyboard",
+/// "About", "Appearance", "General" or "AI Tools" (anything else is given back as it is).
+pub fn standard_page(english: &'static str) -> &'static str {
+    match english {
+        "Keyboard" => t!("prefs-page-keyboard"),
+        "About" => t!("prefs-page-about"),
+        "Appearance" => t!("prefs-page-appearance"),
+        "General" => t!("prefs-page-general"),
+        "AI Tools" => t!("prefs-page-ai-tools"),
+        other => other,
+    }
 }
 
 /// A card's settings in two columns: each one's name, then its control.

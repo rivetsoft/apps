@@ -30,6 +30,10 @@ pub struct Meta {
     /// It serves tools to AI assistants as `PROGRAM mcp`, through `rivet-tools` (docs/app-tools.md).
     #[serde(default)]
     pub tools: bool,
+    /// Its words come from rivet-i18n catalogs in every language Rivet has, and `rivet check`
+    /// flags words written into its code (docs/i18n.md).
+    #[serde(default)]
+    pub i18n: bool,
     /// Where it's built and released. Linux when not said.
     #[serde(default = "linux_only")]
     pub platforms: Vec<Platform>,
