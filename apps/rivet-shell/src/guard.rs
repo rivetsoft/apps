@@ -99,7 +99,7 @@ pub fn watch() -> ExitCode {
         // The shell goes when the watcher does (a kill of the watcher isn't left half done).
         unsafe {
             cmd.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                end_with_parent();
                 Ok(())
             });
         }
@@ -137,6 +137,24 @@ fn wayland_up() -> bool {
     let name = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
     let path = if name.starts_with('/') { PathBuf::from(name) } else { std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_default().join(name) };
     std::os::unix::net::UnixStream::connect(path).is_ok()
+}
+
+/// Asks for SIGTERM when the parent process goes. Called between fork and exec, so it only makes
+/// the system call. Elsewhere than Linux and FreeBSD there is no such call, and nothing happens.
+pub fn end_with_parent() {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    // SAFETY: prctl with PR_SET_PDEATHSIG takes a signal number and touches no memory.
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+    }
+    #[cfg(target_os = "freebsd")]
+    {
+        let mut sig: libc::c_int = libc::SIGTERM;
+        // SAFETY: procctl reads one int through the pointer.
+        unsafe {
+            libc::procctl(libc::P_PID, 0, libc::PROC_PDEATHSIG_CTL, (&raw mut sig).cast());
+        }
+    }
 }
 
 #[cfg(test)]

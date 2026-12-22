@@ -265,6 +265,7 @@ impl Inbox {
 
 /// The other end runs as this user (the runtime folder is private, but the fallback folder in
 /// the temporary folder may not be).
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn same_user(s: &UnixStream) -> bool {
     use std::os::fd::AsRawFd;
     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
@@ -273,6 +274,17 @@ fn same_user(s: &UnixStream) -> bool {
     let r = unsafe { libc::getsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &mut len) };
     // SAFETY: getuid can't fail.
     r == 0 && cred.uid == unsafe { libc::getuid() }
+}
+
+/// The BSDs and macOS have no `SO_PEERCRED`; `getpeereid` asks the same question.
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn same_user(s: &UnixStream) -> bool {
+    use std::os::fd::AsRawFd;
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: getpeereid writes one uid and one gid.
+    let r = unsafe { libc::getpeereid(s.as_raw_fd(), &mut uid, &mut gid) };
+    // SAFETY: getuid can't fail.
+    r == 0 && uid == unsafe { libc::getuid() }
 }
 
 #[cfg(test)]
