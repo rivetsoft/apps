@@ -25,6 +25,8 @@ pub enum Manager {
     Apt,
     Pacman,
     Zypper,
+    /// FreeBSD's pkg.
+    Pkg,
 }
 
 impl Manager {
@@ -53,6 +55,7 @@ impl Manager {
             "arch" => Some(Manager::Pacman),
             "suse" | "opensuse" => Some(Manager::Zypper),
             id if id.starts_with("opensuse") => Some(Manager::Zypper),
+            "freebsd" => Some(Manager::Pkg),
             _ => None,
         })
     }
@@ -75,6 +78,7 @@ impl Manager {
             Manager::Apt => "Debian or Ubuntu",
             Manager::Pacman => "Arch",
             Manager::Zypper => "openSUSE",
+            Manager::Pkg => "FreeBSD",
         }
     }
 
@@ -87,6 +91,7 @@ impl Manager {
             Manager::Apt => format!("sudo apt install {list}"),
             Manager::Pacman => format!("sudo pacman -S --needed {list}"),
             Manager::Zypper => format!("sudo zypper install {list}"),
+            Manager::Pkg => format!("sudo pkg install {list}"),
         }
     }
 
@@ -107,6 +112,7 @@ pub struct Packages {
     pub debian: Option<&'static str>,
     pub arch: Option<&'static str>,
     pub opensuse: Option<&'static str>,
+    pub freebsd: Option<&'static str>,
 }
 
 impl Packages {
@@ -116,7 +122,13 @@ impl Packages {
             Manager::Apt => self.debian,
             Manager::Pacman => self.arch,
             Manager::Zypper => self.opensuse,
+            Manager::Pkg => self.freebsd,
         }
+    }
+
+    /// The same, with FreeBSD's package.
+    const fn bsd(self, name: &'static str) -> Packages {
+        Packages { freebsd: Some(name), ..self }
     }
 }
 
@@ -131,6 +143,7 @@ const fn pkg(
         debian,
         arch,
         opensuse,
+        freebsd: None,
     }
 }
 
@@ -147,26 +160,26 @@ const FFMPEG: Packages = pkg(
     Some("ffmpeg"),
     Some("ffmpeg"),
     Some("ffmpeg"),
-);
-const GIT: Packages = same("git");
-const CURL: Packages = same("curl");
-const GRIM: Packages = same("grim");
-const WL_CLIPBOARD: Packages = same("wl-clipboard");
+).bsd("ffmpeg");
+const GIT: Packages = same("git").bsd("git");
+const CURL: Packages = same("curl").bsd("curl");
+const GRIM: Packages = same("grim").bsd("grim");
+const WL_CLIPBOARD: Packages = same("wl-clipboard").bsd("wl-clipboard");
 const MATUGEN: Packages = pkg(Some("matugen"), None, Some("matugen"), None);
-const PLAYERCTL: Packages = same("playerctl");
-const WIREPLUMBER: Packages = same("wireplumber");
+const PLAYERCTL: Packages = same("playerctl").bsd("playerctl");
+const WIREPLUMBER: Packages = same("wireplumber").bsd("wireplumber");
 const PACTL: Packages = pkg(
     Some("pulseaudio-utils"),
     Some("pulseaudio-utils"),
     Some("libpulse"),
     Some("pulseaudio-utils"),
-);
+).bsd("pulseaudio");
 const PW_RECORD: Packages = pkg(
     Some("pipewire-utils"),
     Some("pipewire-bin"),
     Some("pipewire-audio"),
     Some("pipewire-tools"),
-);
+).bsd("pipewire");
 const BRIGHTNESSCTL: Packages = same("brightnessctl");
 const NMCLI: Packages = pkg(
     Some("NetworkManager"),
@@ -181,45 +194,45 @@ const BLUETOOTHCTL: Packages = pkg(
     Some("bluez"),
 );
 const POWER_PROFILES: Packages = same("power-profiles-daemon");
-const GAMMASTEP: Packages = same("gammastep");
-const ZIP: Packages = same("zip");
-const SEVEN_ZIP: Packages = same("7zip");
+const GAMMASTEP: Packages = same("gammastep").bsd("gammastep");
+const ZIP: Packages = same("zip").bsd("zip");
+const SEVEN_ZIP: Packages = same("7zip").bsd("7-zip");
 const XZ: Packages = pkg(Some("xz"), Some("xz-utils"), Some("xz"), Some("xz"));
-const ZSTD: Packages = same("zstd");
+const ZSTD: Packages = same("zstd").bsd("zstd");
 const OPENSSH: Packages = pkg(
     Some("openssh-clients"),
     Some("openssh-client"),
     Some("openssh"),
     Some("openssh-clients"),
-);
+).bsd("openssh-portable");
 const SECRET_TOOL: Packages = pkg(
     Some("libsecret"),
     Some("libsecret-tools"),
     Some("libsecret"),
     Some("secret-tool"),
-);
-const GNOME_KEYRING: Packages = same("gnome-keyring");
+).bsd("libsecret");
+const GNOME_KEYRING: Packages = same("gnome-keyring").bsd("gnome-keyring");
 const HEIF: Packages = pkg(
     Some("libheif-tools"),
     Some("libheif-examples"),
     Some("libheif"),
     None,
-);
+).bsd("libheif");
 const JXL: Packages = pkg(
     Some("libjxl-utils"),
     Some("libjxl-tools"),
     Some("libjxl"),
     Some("libjxl-tools"),
-);
-const PODMAN: Packages = same("podman");
+).bsd("libjxl");
+const PODMAN: Packages = same("podman").bsd("podman");
 const GREETD: Packages = pkg(Some("greetd"), None, Some("greetd"), Some("greetd"));
-const CAGE: Packages = same("cage");
+const CAGE: Packages = same("cage").bsd("cage");
 const LIBMPV: Packages = pkg(
     Some("mpv-libs"),
     Some("libmpv2"),
     Some("mpv"),
     Some("libmpv2"),
-);
+).bsd("mpv");
 /// Ubuntu 22.04 and the systems built on it (Linux Mint 21, Pop!_OS 22.04) have mpv 0.34,
 /// whose library is libmpv1.
 const LIBMPV_JAMMY: Packages = Packages {
@@ -246,13 +259,13 @@ const XKBCOMMON: Packages = pkg(
     Some("libxkbcommon0"),
     Some("libxkbcommon"),
     Some("libxkbcommon0"),
-);
+).bsd("libxkbcommon");
 const EGL: Packages = pkg(
     Some("libglvnd-egl"),
     Some("libegl1"),
     Some("libglvnd"),
     Some("libglvnd"),
-);
+).bsd("libglvnd");
 const NONE: Packages = pkg(None, None, None, None);
 
 /// How a piece is looked for: the way the app itself finds it.
@@ -455,7 +468,7 @@ pub const NEEDS: &[Need] = &[
         "Copying pictures",
         WL_CLIPBOARD,
     ),
-    need("reader", "PDFium", Find::Pdfium, "Opening PDFs", NONE),
+    need("reader", "PDFium", Find::Pdfium, "Opening PDFs", NONE.bsd("pdfium")),
     need(
         "greeter",
         "greetd",
@@ -1183,6 +1196,8 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             let here = probe.here(n, &i.path);
             let fix = match (here, n.find) {
                 (true, _) => Fix::None,
+                // Releases bring their own PDFium; FreeBSD's comes from its packages.
+                (false, Find::Pdfium) if manager == Some(Manager::Pkg) => package_fix(manager, n.what, &[n.packages]),
                 (false, Find::Pdfium) => Fix::Action(Action::Reinstall(e.id.clone())),
                 (false, _) if n.packages == LIBMPV => {
                     let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
@@ -1265,7 +1280,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libxkbcommon-dev"),
             Some("libxkbcommon"),
             Some("libxkbcommon-devel"),
-        ),
+        ).bsd("libxkbcommon"),
     ),
     (
         "pam",
@@ -1285,7 +1300,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libseat-dev"),
             Some("seatd"),
             Some("libseat-devel"),
-        ),
+        ).bsd("seatd"),
     ),
     (
         "libinput",
@@ -1295,7 +1310,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libinput-dev"),
             Some("libinput"),
             Some("libinput-devel"),
-        ),
+        ).bsd("libinput"),
     ),
     (
         "libudev",
@@ -1305,7 +1320,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libudev-dev"),
             Some("systemd-libs"),
             Some("libudev-devel"),
-        ),
+        ).bsd("libudev-devd"),
     ),
     (
         "libsystemd",
@@ -1325,7 +1340,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libgbm-dev"),
             Some("mesa"),
             Some("libgbm-devel"),
-        ),
+        ).bsd("mesa-libs"),
     ),
     (
         "libdrm",
@@ -1335,7 +1350,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libdrm-dev"),
             Some("libdrm"),
             Some("libdrm-devel"),
-        ),
+        ).bsd("libdrm"),
     ),
     (
         "egl",
@@ -1345,7 +1360,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libegl-dev"),
             Some("libglvnd"),
             Some("Mesa-libEGL-devel"),
-        ),
+        ).bsd("libglvnd"),
     ),
     (
         "wayland-client",
@@ -1355,7 +1370,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libwayland-dev"),
             Some("wayland"),
             Some("wayland-devel"),
-        ),
+        ).bsd("wayland"),
     ),
     (
         "wayland-server",
@@ -1365,7 +1380,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libwayland-dev"),
             Some("wayland"),
             Some("wayland-devel"),
-        ),
+        ).bsd("wayland"),
     ),
     (
         "libpipewire-0.3",
@@ -1375,7 +1390,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libpipewire-0.3-dev"),
             Some("libpipewire"),
             Some("pipewire-devel"),
-        ),
+        ).bsd("pipewire"),
     ),
     (
         "libdisplay-info",
@@ -1385,7 +1400,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libdisplay-info-dev"),
             Some("libdisplay-info"),
             Some("libdisplay-info-devel"),
-        ),
+        ).bsd("libdisplay-info"),
     ),
     (
         "dbus-1",
@@ -1395,7 +1410,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libdbus-1-dev"),
             Some("dbus"),
             Some("dbus-1-devel"),
-        ),
+        ).bsd("dbus"),
     ),
     (
         "openssl",
@@ -1405,7 +1420,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libssl-dev"),
             Some("openssl"),
             Some("libopenssl-devel"),
-        ),
+        ).bsd("openssl"),
     ),
     (
         "libclang",
@@ -1415,7 +1430,7 @@ const BUILD_LIBS: &[(&str, &str, Packages)] = &[
             Some("libclang-dev"),
             Some("clang"),
             Some("clang-devel"),
-        ),
+        ).bsd("llvm"),
     ),
 ];
 
@@ -1424,7 +1439,7 @@ const PKG_CONFIG: Packages = pkg(
     Some("pkg-config"),
     Some("pkgconf"),
     Some("pkg-config"),
-);
+).bsd("pkgconf");
 const C_COMPILER: Packages = pkg(
     Some("gcc"),
     Some("build-essential"),
@@ -1551,6 +1566,7 @@ mod tests {
             Some(Manager::Zypper)
         );
         assert_eq!(m("ID='opensuse-leap'\n"), Some(Manager::Zypper));
+        assert_eq!(m("NAME=FreeBSD\nVERSION=\"15.2-RELEASE\"\nID=freebsd\n"), Some(Manager::Pkg));
         assert_eq!(
             m("ID_LIKE=arch\nID=debian\n"),
             Some(Manager::Apt),
@@ -1655,7 +1671,7 @@ mod tests {
                 .filter(|m| n.packages.on(**m).is_some())
                 .count();
             assert_eq!(known == 0, n.find == Find::Pdfium, "{} {}", n.app, n.what);
-            for m in [Manager::Dnf, Manager::Apt, Manager::Pacman, Manager::Zypper] {
+            for m in [Manager::Dnf, Manager::Apt, Manager::Pacman, Manager::Zypper, Manager::Pkg] {
                 assert!(
                     n.packages
                         .on(m)
@@ -1752,6 +1768,10 @@ mod tests {
             build_missing(&ld, Some(Manager::Pacman))
                 .unwrap()
                 .ends_with("sudo pacman -S --needed pam")
+        );
+        assert_eq!(
+            build_missing(&pc, Some(Manager::Pkg)).as_deref(),
+            Some("Building needs the development files for xkbcommon: sudo pkg install libxkbcommon")
         );
         let lld = out(&["rust-lld: error: unable to find library -lpam"]);
         assert!(

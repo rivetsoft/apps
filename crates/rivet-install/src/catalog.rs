@@ -56,6 +56,9 @@ pub struct Entry {
     /// Its program's name before only the program was renamed (Rivet Files' was `rivet`): an
     /// install from then is found and updated, and the old program goes once the new one is in.
     pub bin_was: Option<&'static str>,
+    /// Builds and runs on Linux only (Softcore: its session, DRM and input code are Linux's), so
+    /// it isn't listed on another system.
+    pub linux_only: bool,
 }
 
 impl Entry {
@@ -117,6 +120,7 @@ fn entry(
         system: false,
         was: None,
         bin_was: None,
+        linux_only: false,
     }
 }
 
@@ -386,16 +390,19 @@ pub fn known() -> Vec<Entry> {
         // A download with no installer to run: the program goes in ~/.local/bin and the login
         // screen lists it (see `session`). Its tags keep the softcore-v names it had before it
         // moved into this repository.
-        entry(
-            "softcore",
-            "Softcore",
-            "softcore",
-            "softcore",
-            "softcore-v",
-            "A scrolling compositor: windows in columns on a strip you scroll through",
-            Kind::Compositor,
-            icons!("softcore", "softcore"),
-        ),
+        Entry {
+            linux_only: true,
+            ..entry(
+                "softcore",
+                "Softcore",
+                "softcore",
+                "softcore",
+                "softcore-v",
+                "A scrolling compositor: windows in columns on a strip you scroll through",
+                Kind::Compositor,
+                icons!("softcore", "softcore"),
+            )
+        },
         // Rivet Welcome before it was renamed. Its releases from then are rivet-welcome-vX.Y.Z, and each
         // Rivet Manager release has one of those too, for a Rivet Welcome to update itself into
         // Rivet Manager (docs/releasing.md).
@@ -593,6 +600,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             system: false,
             was: None,
             bin_was: None,
+            linux_only: false,
         };
         if archive(&e, r).is_some() {
             out.push(e);
