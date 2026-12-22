@@ -293,6 +293,7 @@ impl App {
             let keys = resp.has_focus();
             if keys {
                 ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
+                rivet_look::a11y::takes_tab(ui.ctx(), resp.id);
             }
             let size = view.shown.size;
             let at = |pos: Pos2| {

@@ -836,6 +836,9 @@ impl MailApp {
                     .layouter(&mut layouter)
                     .show(ui);
                 editor::decorate(ui, &c.draft.body, plain, raw, &out, &look);
+                if out.response.has_focus() {
+                    rivet_look::a11y::takes_tab(ui.ctx(), out.response.id);
+                }
                 out
             });
             ui.data_mut(|d| d.insert_temp(tall_id, scroller.content_size.y));

@@ -1,0 +1,1 @@
+- When the keyboard moves to the pages, their outline sits just inside them with a card's corners, instead of a huge rounded ring in Glass.

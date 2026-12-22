@@ -1,0 +1,1 @@
+- **Tab completes without a frame.** Pressing Tab or Shift+Tab in the terminal no longer draws a big rounded outline across the text. The keys still go to your shell, so completion works as before.
