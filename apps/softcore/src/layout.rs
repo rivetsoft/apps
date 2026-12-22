@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use crate::spring::Spring;
+
 pub use crate::config::WorkspaceRef;
 
 pub type WinId = u32;
@@ -57,6 +59,8 @@ pub struct Workspace {
     /// Where the strip is scrolled to now, and where it is heading.
     pub view: f64,
     pub view_to: f64,
+    /// How fast the strip is scrolling, in pixels a second.
+    pub view_speed: f64,
     /// Windows that float over the columns (dialogs, fixed-size windows), bottom first.
     pub floating: Vec<WinId>,
     /// The floating window that has the focus, when one does.
@@ -85,7 +89,7 @@ pub struct Workspace {
 
 impl Workspace {
     fn new(id: u64) -> Workspace {
-        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, home: String::new(), rank: 0, scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
+        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, view_speed: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, home: String::new(), rank: 0, scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -202,6 +206,8 @@ pub struct Monitor {
     pub active: usize,
     /// The workspace shown, as a number that slides from one to the next.
     pub pos: f64,
+    /// How fast it slides, in screens a second.
+    pub pos_speed: f64,
     /// The whole display, and the part panels leave free.
     pub size: (i32, i32),
     pub area: Rect,
@@ -325,8 +331,9 @@ pub struct Layout {
     next_ws: u64,
     /// Where each tiled window stood on its strip after the last change, and its workspace.
     places: HashMap<WinId, (u64, Rect)>,
-    /// How far each window still is from its place (x, y, width, height), shrinking to nothing.
-    offsets: HashMap<WinId, [f64; 4]>,
+    /// How far each window still is from its place (x, y, width, height), shrinking to nothing,
+    /// and how fast each of those is changing.
+    offsets: HashMap<WinId, ([f64; 4], [f64; 4])>,
     /// Windows given a height of their own, as a part of the height a column has. The
     /// others share what is left.
     heights: HashMap<WinId, f64>,
@@ -456,7 +463,7 @@ impl Layout {
         }
         let focused = self.active_monitor().and_then(|m| m.wss.get(m.active)).map(|w| w.id);
         let ws = self.new_ws();
-        let mut new = Monitor { name: name.to_string(), ident: ident.to_string(), wss: vec![ws], active: 0, pos: 0.0, size, area, orphan: false, before: None, scroll: None, layout: None };
+        let mut new = Monitor { name: name.to_string(), ident: ident.to_string(), wss: vec![ws], active: 0, pos: 0.0, pos_speed: 0.0, size, area, orphan: false, before: None, scroll: None, layout: None };
         // Back after being away: the workspaces that went to other displays come home.
         let mut back = Vec::new();
         for m in &mut self.mons {
@@ -480,6 +487,7 @@ impl Layout {
             if shown_left && let Some(wi) = m.before.take().and_then(|id| m.wss.iter().position(|w| w.id == id)) {
                 m.active = wi;
                 m.pos = wi as f64;
+                m.pos_speed = 0.0;
             }
         }
         back.sort_by_key(|w| w.rank);
@@ -491,6 +499,7 @@ impl Layout {
         if let Some(i) = self.left_active.remove(ident).and_then(|id| new.wss.iter().position(|w| w.id == id)) {
             new.active = i;
             new.pos = i as f64;
+            new.pos_speed = 0.0;
         }
         self.mons.push(new);
         // The focus stays with the workspace it was on, wherever that went.
@@ -502,6 +511,7 @@ impl Layout {
             if let Some(wi) = m.wss.iter().position(|w| w.id == id) {
                 m.active = wi;
                 m.pos = wi as f64;
+                m.pos_speed = 0.0;
             }
         }
         self.settle();
@@ -549,6 +559,7 @@ impl Layout {
                 m.before = m.before.or(m.wss.get(m.active).map(|w| w.id));
                 m.active = wi;
                 m.pos = wi as f64;
+                m.pos_speed = 0.0;
             }
         } else if self.active_mon > i {
             self.active_mon -= 1;
@@ -1683,11 +1694,13 @@ impl Layout {
                 let end = (ws.col_x(last, &area, &o) + ws.col_width(last, &area, &o)) as f64;
                 ws.view = (ws.view - along_by).clamp(0.0, (end - room).max(0.0));
                 ws.view_to = ws.view;
+                ws.view_speed = 0.0;
             }
         } else {
             // Workspaces lie the other way from the windows of the display.
             let screen = if m.vertical(&o) { m.size.0 } else { m.size.1 }.max(1) as f64;
             m.pos = (m.pos - across_by / screen).clamp(0.0, (m.wss.len() - 1) as f64);
+            m.pos_speed = 0.0;
         }
         self.swipe = Some(sw);
     }
@@ -1849,7 +1862,7 @@ impl Layout {
                     && was_ws == ws
                     && from != to
                 {
-                    let o = self.offsets.entry(*id).or_insert([0.0; 4]);
+                    let (o, _) = self.offsets.entry(*id).or_insert(([0.0; 4], [0.0; 4]));
                     for (o, d) in o.iter_mut().zip([from.x - to.x, from.y - to.y, from.w - to.w, from.h - to.h]) {
                         *o += d as f64;
                     }
@@ -1872,39 +1885,29 @@ impl Layout {
     /// still has somewhere to go.
     pub fn advance(&mut self, dt: f64) -> bool {
         // With animations off everything is where it is going at once.
-        let speed = self.opts.animation_speed;
-        let k = if speed > 0.0 { 1.0 - (-dt * 16.0 * speed).exp() } else { 1.0 };
+        let spring = Spring::new(self.opts.animation_speed, self.opts.spring);
         let mut moving = false;
-        self.offsets.retain(|_, o| {
-            for v in o.iter_mut() {
-                *v *= 1.0 - k;
+        self.offsets.retain(|_, (o, v)| {
+            let mut on = false;
+            for (o, v) in o.iter_mut().zip(v.iter_mut()) {
+                on |= crate::spring::towards(&spring, o, v, 0.0, dt, 0.5);
             }
-            o.iter().any(|v| v.abs() >= 0.5)
+            on
         });
         moving |= !self.offsets.is_empty();
-        let mut ease = |v: &mut f64, to: f64| {
-            if (*v - to).abs() < 0.5 {
-                if *v != to {
-                    *v = to;
-                }
-            } else {
-                *v += (to - *v) * k;
-                moving = true;
-            }
-        };
         // Under the fingers, the workspaces are where the fingers put them.
         let held = self.swipe.is_some_and(|s| s.along == Some(false)).then_some(self.active_mon);
         for (mi, m) in self.mons.iter_mut().enumerate() {
-            // Workspaces slide by whole screens, so ease in screen heights (widths, where
+            // Workspaces slide by whole screens, so they settle in screen heights (widths, where
             // the windows scroll up and down and the workspaces go sideways).
             let h = if m.vertical(&self.opts) { m.size.0 } else { m.size.1 }.max(1) as f64;
             if held != Some(mi) {
-                let mut p = m.pos * h;
-                ease(&mut p, m.active as f64 * h);
-                m.pos = p / h;
+                let (mut p, mut v) = (m.pos * h, m.pos_speed * h);
+                moving |= crate::spring::towards(&spring, &mut p, &mut v, m.active as f64 * h, dt, 0.5);
+                (m.pos, m.pos_speed) = (p / h, v / h);
             }
             for ws in &mut m.wss {
-                ease(&mut ws.view, ws.view_to);
+                moving |= crate::spring::towards(&spring, &mut ws.view, &mut ws.view_speed, ws.view_to, dt, 0.5);
             }
         }
         moving
@@ -1915,9 +1918,9 @@ impl Layout {
     pub fn finish_animations(&mut self) {
         self.offsets.clear();
         for m in &mut self.mons {
-            m.pos = m.active as f64;
+            (m.pos, m.pos_speed) = (m.active as f64, 0.0);
             for ws in &mut m.wss {
-                ws.view = ws.view_to;
+                (ws.view, ws.view_speed) = (ws.view_to, 0.0);
             }
         }
     }
@@ -1962,10 +1965,10 @@ impl Layout {
                 rect.y += bar;
                 rect.h = (rect.h - bar).max(1);
                 // The strip goes along with a column that is sliding to its place.
-                if let (Some(t), Some(o)) = (&mut tab, self.offsets.get(id).filter(|_| sliding)) {
+                if let (Some(t), Some((o, _))) = (&mut tab, self.offsets.get(id).filter(|_| sliding)) {
                     if vertical { t.y += o[1].round() as i32 } else { t.x += o[0].round() as i32 }
                 }
-                let off = self.offsets.get(id).filter(|_| sliding);
+                let off = self.offsets.get(id).filter(|_| sliding).map(|(o, _)| o);
                 if let Some(o) = off {
                     rect = Rect::new(rect.x + o[0].round() as i32, rect.y + o[1].round() as i32, (rect.w + o[2].round() as i32).max(1), (rect.h + o[3].round() as i32).max(1));
                 }
@@ -1986,7 +1989,7 @@ impl Layout {
             // going to full screen, or back, slides from where it was seen.
             let by = if sliding { 0 } else { ws.view_to.round() as i32 };
             let mut rect = if vertical { Rect::new(0, by, m.size.0, m.size.1) } else { Rect::new(by, 0, m.size.0, m.size.1) };
-            let off = self.offsets.get(&id).filter(|_| sliding);
+            let off = self.offsets.get(&id).filter(|_| sliding).map(|(o, _)| o);
             if let Some(o) = off {
                 rect = Rect::new(rect.x + o[0].round() as i32, rect.y + o[1].round() as i32, (rect.w + o[2].round() as i32).max(1), (rect.h + o[3].round() as i32).max(1));
             }

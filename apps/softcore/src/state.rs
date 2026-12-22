@@ -190,6 +190,9 @@ pub struct State {
     pub image_copy_capture_state: smithay::wayland::image_copy_capture::ImageCopyCaptureState,
     last_frame: Instant,
     pub animating: bool,
+    /// The desktop asks for less motion (GTK's `gtk-enable-animations` off): nothing slides,
+    /// grows or zooms, and windows only fade in and out.
+    pub still: bool,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -291,7 +294,8 @@ impl State {
         }
         seat.add_pointer();
 
-        let layout = Layout::new(config.layout.clone());
+        let still = !rivet_look::palette::animations_enabled();
+        let layout = Layout::new(Self::layout_options(&config, still));
         let cursors = Cursors::new(&config.cursor_theme, config.cursor_size);
         let ipc = Ipc::start(&handle, &socket);
 
@@ -353,6 +357,7 @@ impl State {
             image_copy_capture_state: smithay::wayland::image_copy_capture::ImageCopyCaptureState::new::<State>(&dh2),
             last_frame: Instant::now(),
             animating: false,
+            still,
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -817,22 +822,28 @@ impl State {
         let dt = now.duration_since(self.last_frame).as_secs_f64().min(if self.animating { 0.1 } else { 1.0 / 60.0 });
         self.last_frame = now;
         let mut moving = self.layout.advance(dt);
-        // Windows fading in, and out.
-        let step = if self.config.animations { dt * self.config.animation_speed / 0.2 } else { 1.0 };
+        // Windows appearing, and going.
+        let speed = self.config.animation_speed;
+        let (open, close) = if self.config.animations { (dt * speed / crate::render::OPEN, dt * speed / crate::render::CLOSE) } else { (1.0, 1.0) };
         for w in self.wins.values_mut().filter(|w| w.shown < 1.0) {
-            w.shown = (w.shown + step).min(1.0);
+            w.shown = (w.shown + open).min(1.0);
             moving = true;
         }
-        let to = if self.overview.on { 1.0 } else { 0.0 };
-        if self.overview.p != to {
-            self.overview.p = if self.overview.on { (self.overview.p + step).min(1.0) } else { (self.overview.p - step).max(0.0) };
-            moving = true;
+        // The overview zooms out on the spring, and back in without going past the usual size.
+        let spring = crate::spring::Spring::new(if self.moves() { speed } else { 0.0 }, self.config.layout.spring);
+        let o = &mut self.overview;
+        if o.p != o.on as u8 as f64 || o.speed != 0.0 {
+            moving |= crate::spring::towards(&spring, &mut o.p, &mut o.speed, o.on as u8 as f64, dt, 0.001);
+            if !o.on && o.p < 0.0 {
+                (o.p, o.speed) = (0.0, 0.0);
+            }
         }
         moving |= !self.closing.is_empty();
         self.closing.retain_mut(|c| {
-            c.t += step;
+            c.t += close;
             c.t < 1.0
         });
+        moving |= self.ui.fade_on(dt);
         let was = std::mem::replace(&mut self.animating, moving);
         let wanted = std::mem::take(&mut self.redraw);
         wanted || moving || was
@@ -844,9 +855,29 @@ impl State {
         if self.config.changed_on_disk() {
             self.reload_config();
         }
-        if self.ui.check_look() {
+        let still = !rivet_look::palette::animations_enabled();
+        if still != self.still {
+            self.still = still;
+            self.layout.set_options(Self::layout_options(&self.config, still));
+        }
+        if self.ui.check_look(self.config.animations) {
             self.queue_redraw();
         }
+    }
+
+    /// What the layout is told: the settings' options, with nothing sliding while the desktop
+    /// asks for less motion.
+    fn layout_options(config: &crate::config::Config, still: bool) -> crate::config::Options {
+        let mut o = config.layout.clone();
+        if still {
+            o.animation_speed = 0.0;
+        }
+        o
+    }
+
+    /// Whether things move on their way: slide, grow and zoom.
+    pub fn moves(&self) -> bool {
+        self.config.animations && !self.still
     }
 
     /// Back to the keyboard layout of the settings, after a virtual keyboard used its own.
@@ -865,7 +896,7 @@ impl State {
     pub fn reload_config(&mut self) {
         let new = crate::config::load();
         let old = std::mem::replace(&mut self.config, new);
-        self.layout.set_options(self.config.layout.clone());
+        self.layout.set_options(Self::layout_options(&self.config, self.still));
         self.apply_names();
         self.chord = None;
         for (id, w) in self.wins.iter_mut() {

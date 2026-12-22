@@ -489,6 +489,28 @@ fn ease(p: f64) -> f64 {
 /// How much smaller a window is as it starts to appear, and as it has gone.
 const SMALL: f64 = 0.92;
 
+/// How long a window takes to appear, and to go, in seconds at the usual speed.
+pub const OPEN: f64 = 0.24;
+pub const CLOSE: f64 = 0.14;
+/// How long an appearing window takes to fade in: sooner than it takes to grow.
+const FADE_IN: f64 = 0.12;
+
+/// How see-through an appearing window is (0 to 1), and how big as a part of its size, `shown`
+/// of the way through appearing. It grows on a quick spring of its own: with `spring` on, to a
+/// touch past its size and back.
+fn appearing(state: &State, shown: f64) -> (f64, f64) {
+    if shown >= 1.0 {
+        return (1.0, 1.0);
+    }
+    let t = shown * OPEN;
+    let alpha = ease(t / FADE_IN);
+    if !state.moves() {
+        return (alpha, 1.0);
+    }
+    let grow = crate::spring::Spring::with(30.0, if state.config.layout.spring { 0.6 } else { 1.0 });
+    (alpha, SMALL + (1.0 - SMALL) * grow.along(t))
+}
+
 /// A rectangle made smaller (or larger) about its middle.
 fn scaled(r: Rect, by: f64) -> Rect {
     let w = ((r.w as f64 * by).round() as i32).max(1);
@@ -526,8 +548,8 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         let geo = win.window.geometry();
         let look = state.ui.look(&state.config);
         // Appearing: it fades in, growing a little.
-        let shown = ease(win.shown);
-        let rect = if shown < 1.0 { scaled(t.rect, SMALL + (1.0 - SMALL) * shown) } else { t.rect };
+        let (shown, size) = appearing(state, win.shown);
+        let rect = if size != 1.0 { scaled(t.rect, size) } else { t.rect };
         let colors = border_colors(state, &look, t);
         let edges = Edges {
             border: t.border && !t.fullscreen && win.rule.border != Some(false),
@@ -545,7 +567,7 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         // Appearing, it is drawn a little small. On its way somewhere it is drawn as it is,
         // never stretched, and cut off at where it has got to: growing shows more of it,
         // shrinking wipes across how it looked before.
-        let grow = ((shown < 1.0 || t.zoom != 1.0) && t.rect.w > 0).then(|| Scale::from(t.zoom * rect.w as f64 / t.rect.w as f64));
+        let grow = ((size != 1.0 || t.zoom != 1.0) && t.rect.w > 0).then(|| Scale::from(t.zoom * rect.w as f64 / t.rect.w as f64));
         let at = Point::<i32, Logical>::from((rect.x, rect.y));
         if grow.is_none() {
             popup_elements(renderer, &surface, at, scale, out);
@@ -734,7 +756,7 @@ fn closing_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Out
     let name = output.name();
     for c in closing.iter_mut().rev().filter(|c| c.output == name) {
         let gone = ease(c.t);
-        let rect = scaled(c.rect, 1.0 - (1.0 - SMALL) * gone);
+        let rect = if state.moves() { scaled(c.rect, 1.0 - (1.0 - SMALL) * gone) } else { c.rect };
         c.edges.alpha = 1.0 - gone as f32;
         out.extend(c.edges.border(state, &mut c.deco, rect));
         let loc = Point::<i32, Logical>::from((rect.x, rect.y)).to_f64().to_physical(scale);

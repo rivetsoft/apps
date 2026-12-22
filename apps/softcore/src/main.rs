@@ -29,6 +29,7 @@ mod render;
 mod settings_cli;
 mod shm_damage;
 mod shot;
+mod spring;
 mod state;
 mod switcher;
 mod tearing;
