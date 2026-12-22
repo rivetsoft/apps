@@ -10,9 +10,11 @@
 //!   for an ordinary user, so no service there checks the password for us;
 //! - the service's auth lines, with every file they include, name no module that lets a
 //!   password through unchecked (`walk`);
-//! - a made-up password is refused (`probe`). Once per boot and stack (the mark in the runtime
-//!   folder), and not for a stack that asks for a finger, a face or a key, which the probe
-//!   would wait on or could pass.
+//! - a made-up password is refused (`probe`), once per boot and stack (the mark in the runtime
+//!   folder). Not for a stack that asks for a finger, a face or a key, which the probe would
+//!   wait on or could pass, nor for one that counts failed tries (pam_faillock, pam_tally):
+//!   the tally file is the person's own, so a probe would be a failure on their account,
+//!   one step nearer to being locked out of it. Those rely on the lines alone.
 //!
 //! An account with no password (pam_unix's `nullok`) fails the probe too: any password would
 //! unlock it, so there's nothing for a lock screen to ask.
@@ -132,6 +134,9 @@ const PAM_DIRS: [&str; 5] = ["/etc/pam.d", "/usr/etc/pam.d", "/usr/share/default
 /// Modules that ask for something other than the password: a finger, a face, a key.
 const OTHER_FACTORS: [&str; 6] = ["pam_fprintd", "pam_howdy", "pam_u2f", "pam_yubico", "pam_p11", "pam_pkcs11"];
 
+/// Modules that count failed tries and lock the account after a few.
+const COUNTERS: [&str; 3] = ["pam_faillock", "pam_tally", "pam_tally2"];
+
 /// Why the lock screen won't lock with this system's password check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Untrusted {
@@ -175,6 +180,15 @@ impl Untrusted {
 struct Stack {
     files: Vec<(PathBuf, Vec<u8>)>,
     other_factor: bool,
+    counts_failures: bool,
+}
+
+impl Stack {
+    /// Whether a made-up password may be tried on it: it neither waits on another factor nor
+    /// counts the try against the account.
+    fn probe_safe(&self) -> bool {
+        !self.other_factor && !self.counts_failures
+    }
 }
 
 fn pam_dirs() -> Vec<PathBuf> {
@@ -212,6 +226,9 @@ fn walk(dirs: &[PathBuf], name: &str, root: bool, stack: &mut Stack, depth: usiz
     stack.files.push((file.clone(), bytes));
     for line in text.lines() {
         let line = line.split('#').next().unwrap_or("");
+        if line.split_whitespace().any(|w| COUNTERS.contains(&w.rsplit('/').next().unwrap_or(w).trim_end_matches(".so"))) {
+            stack.counts_failures = true;
+        }
         let mut words = line.split_whitespace();
         let Some(kind) = words.next() else { continue };
         if kind == "@include" {
@@ -238,7 +255,9 @@ fn walk(dirs: &[PathBuf], name: &str, root: bool, stack: &mut Stack, depth: usiz
         }
         let base = module.rsplit('/').next().unwrap_or(module).trim_end_matches(".so");
         let ends_on_success = control == "sufficient" || (control.starts_with('[') && control.contains("success=done"));
-        if base == "pam_self" || (base == "pam_rootok" && root) || (base == "pam_permit" && ends_on_success) {
+        // pam_u2f's nouserok lets in anyone who has no key registered.
+        let no_key_ok = base == "pam_u2f" && ends_on_success && words.any(|w| w == "nouserok");
+        if base == "pam_self" || (base == "pam_rootok" && root) || (base == "pam_permit" && ends_on_success) || no_key_ok {
             return Err(Untrusted::Hole { module: base.to_string(), file });
         }
         if OTHER_FACTORS.contains(&base) {
@@ -271,17 +290,23 @@ fn stack_ok() -> Result<Stack, Untrusted> {
 /// seconds the first time in a boot (the probe's wrong password waits, as PAM does).
 pub fn trusted() -> Result<(), Untrusted> {
     let stack = stack_ok()?;
-    if stack.other_factor {
-        return Ok(());
-    }
     let service = service();
     let user = login_name();
-    let key = probe_key(service, &user, &stack);
     let mark = std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("rivet-shell.pam-probed"));
+    decide(&stack, service, &user, mark, || probe(service, None, &user))
+}
+
+/// The probe's part of `trusted`, for a stack whose lines passed: `probe` runs only when the
+/// stack is safe to probe and the mark doesn't already hold this stack.
+fn decide(stack: &Stack, service: &str, user: &str, mark: Option<PathBuf>, probe: impl FnOnce() -> Result<bool, String>) -> Result<(), Untrusted> {
+    if !stack.probe_safe() {
+        return Ok(());
+    }
+    let key = probe_key(service, user, stack);
     if mark.as_ref().and_then(|m| std::fs::read_to_string(m).ok()).is_some_and(|k| k.trim() == key) {
         return Ok(());
     }
-    match probe(service, None, &user) {
+    match probe() {
         Ok(true) => {
             if let Some(m) = mark {
                 let _ = std::fs::write(m, key);
@@ -482,6 +507,69 @@ mod tests {
     #[test]
     fn another_factor_is_noticed() {
         assert!(scan(&[("login", "auth sufficient pam_fprintd.so\nauth required pam_unix.so\n")], false).unwrap().other_factor);
+    }
+
+    /// `decide` with a probe that records whether it ran and answers `refused`.
+    fn decided(files: &[(&str, &str)], mark: Option<PathBuf>, refused: bool) -> (Result<(), Untrusted>, bool) {
+        let stack = scan(files, false).expect("the lines pass");
+        let ran = std::cell::Cell::new(false);
+        let r = decide(&stack, "login", "me", mark, || {
+            ran.set(true);
+            Ok(refused)
+        });
+        (r, ran.get())
+    }
+
+    #[test]
+    fn a_stack_that_counts_failures_is_never_probed() {
+        let fedora = [
+            ("login", "auth       substack     system-auth\naccount    required     pam_nologin.so\n"),
+            (
+                "system-auth",
+                "auth        required      pam_env.so\nauth        required      pam_faillock.so preauth silent\nauth        sufficient    pam_unix.so nullok\nauth        [default=die] pam_faillock.so authfail\nauth        required      pam_deny.so\naccount     required      pam_faillock.so\n",
+            ),
+        ];
+        assert_eq!(decided(&fedora, None, false), (Ok(()), false));
+        let tally = [("login", "auth required pam_tally2.so deny=3 onerr=fail\nauth required pam_unix.so\n")];
+        assert_eq!(decided(&tally, None, false), (Ok(()), false));
+        let account_only = [("login", "auth required pam_unix.so\naccount required /usr/lib/security/pam_faillock.so\n")];
+        assert_eq!(decided(&account_only, None, false), (Ok(()), false));
+    }
+
+    #[test]
+    fn a_stack_with_another_factor_locks_without_a_probe() {
+        for module in ["pam_fprintd.so", "pam_u2f.so cue", "/lib/security/pam_howdy.so"] {
+            let files = [("login", format!("auth sufficient {module}\nauth required pam_unix.so try_first_pass nullok\n"))];
+            let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (*a, b.as_str())).collect();
+            assert_eq!(decided(&files, None, false), (Ok(()), false), "{module}");
+        }
+    }
+
+    #[test]
+    fn u2f_without_a_key_is_a_hole() {
+        assert_eq!(hole(scan(&[("login", "auth sufficient pam_u2f.so cue nouserok\nauth required pam_unix.so\n")], false)).as_deref(), Some("pam_u2f"));
+        assert!(scan(&[("login", "auth required pam_u2f.so nouserok\nauth required pam_unix.so\n")], false).is_ok());
+    }
+
+    #[test]
+    fn a_plain_stack_is_probed_once() {
+        let dir = pam_dir(&[("login", "auth required pam_unix.so\n")]);
+        let mark = dir.join("probed");
+        let run = |refused: bool| {
+            let stack = read_stack(std::slice::from_ref(&dir), "login", false).expect("the lines pass");
+            let ran = std::cell::Cell::new(false);
+            let r = decide(&stack, "login", "me", Some(mark.clone()), || {
+                ran.set(true);
+                Ok(refused)
+            });
+            (r, ran.get())
+        };
+        assert_eq!(run(false), (Err(Untrusted::Probe), true));
+        assert!(!mark.exists(), "a failed probe leaves no mark");
+        assert_eq!(run(true), (Ok(()), true));
+        assert_eq!(run(false), (Ok(()), false), "the mark holds it");
+        std::fs::write(dir.join("login"), "auth required pam_unix.so nullok\n").unwrap();
+        assert_eq!(run(false), (Err(Untrusted::Probe), true), "a changed stack is probed again");
     }
 
     #[test]
