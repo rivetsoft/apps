@@ -141,15 +141,20 @@ impl Page {
                 if i > 0 {
                     ui.separator();
                 }
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&e.user).strong());
-                            widgets::tag(ui, host_name(e.host), ui.visuals().selection.bg_fill);
+                // The buttons are placed first, so the account's lines wrap in the room left of
+                // them however long the words are.
+                egui::Sides::new().shrink_left().show(
+                    ui,
+                    |ui| {
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&e.user).strong());
+                                widgets::tag(ui, host_name(e.host), ui.visuals().selection.bg_fill);
+                            });
+                            hint(ui, &describe(e));
                         });
-                        hint(ui, &describe(e));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    },
+                    |ui| {
                         if ui.add_enabled(busy.is_none(), egui::Button::new(t!("button-remove"))).clicked() {
                             self.removing = Some(e.clone());
                         }
@@ -162,8 +167,8 @@ impl Page {
                         } else if ui.add_enabled(busy.is_none(), egui::Button::new(again)).clicked() {
                             reconnect = Some(e.clone());
                         }
-                    });
-                });
+                    },
+                );
             }
             if let Some((ok, said)) = &self.said {
                 if *ok { hint(ui, said) } else { problem(ui, said) }
