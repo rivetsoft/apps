@@ -4493,6 +4493,7 @@ dependencies = [
  "libc",
  "png",
  "resvg",
+ "rivet-i18n",
  "rivet-look",
  "rivet-mem",
  "rivet-xdg",
