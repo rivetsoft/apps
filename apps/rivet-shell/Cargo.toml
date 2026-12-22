@@ -59,6 +59,9 @@ kind = "gui"
 # Part of the desktop: Rivet Manager's Open opens its settings.
 role = "shell"
 aliases = ["rivet-shell"]
+# Its lock screen checks passwords through Linux-PAM (src/auth.rs): Rivet Manager and rivetctl
+# list it on Linux only.
+runs-on = ["linux"]
 system-deps = ["xkbcommon-dev", "pam-dev"]
 screenshots = "shell-screenshots"
 
