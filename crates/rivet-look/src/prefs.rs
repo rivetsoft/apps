@@ -81,6 +81,8 @@ pub struct Shown {
 /// From this many pages, the sidebar has a search field.
 pub const SEARCH_FROM: usize = 7;
 const SIDEBAR_W: f32 = crate::sidebar::NAV_WIDTH;
+/// The widest the sidebar grows for a long page name (German's, say).
+const SIDEBAR_W_MAX: f32 = 300.0;
 
 /// Draws Preferences as an in-app window on the page at `current`, with the page's title and
 /// what it's for over it when `heading` is set (About draws its own).
@@ -147,10 +149,12 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
     let scroll = side.scroll;
     let top_right = side.corner.take();
     let mut picked = None;
+    let widest = tabs.iter().map(|t| ui.painter().layout_no_wrap(t.label.to_string(), ui_font(13.5), Color32::WHITE).size().x + 54.0).fold(SIDEBAR_W - 24.0, f32::max);
+    let side_w = widest.min(SIDEBAR_W_MAX - 24.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         egui::Frame::NONE.fill(fill).corner_radius(corner).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 }).show(ui, |ui| {
-            ui.set_width(SIDEBAR_W - 24.0);
+            ui.set_width(side_w);
             ui.set_min_height(full_h - 22.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
