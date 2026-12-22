@@ -92,8 +92,9 @@ pub enum PopupKind {
     /// Quick settings, sliders, what's playing and the notifications (`drag`: a slider held).
     Control { drag: Option<(u8, u32)> },
     /// The HUD: widgets over everything (`edit`: being arranged; `query`: what's been typed to
-    /// narrow its apps; `pick`: the app chosen with the arrow keys).
-    Hud { edit: bool, query: String, pick: Option<usize> },
+    /// narrow its apps; `pick`: the app chosen with the arrow keys; `card`: the widget the
+    /// keyboard is on, by its place in the list; `opened`: when, to fade in from).
+    Hud { edit: bool, query: String, pick: Option<usize>, card: Option<usize>, opened: Option<std::time::Instant> },
     /// The desktop's widgets being arranged, over the windows.
     WidgetEdit,
     /// Right-click on a dock icon.
@@ -872,6 +873,11 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
     }
 }
 
+/// A hard shadow of `color` under `r`, down and to the right, where it shows past it (Retro's).
+pub fn hard_shadow(p: &egui::Painter, r: Rect, radius: egui::CornerRadius, color: Color32) {
+    cast(p, r, radius, egui::Shadow { offset: [5, 5], blur: 0, spread: 0, color });
+}
+
 /// A surface's shadow under `r`. A hard one (Retro's) is drawn only where it shows past the
 /// surface: under a see-through surface the whole of it would show through and read as the
 /// surface itself, set down and right of where the surface and its items are.
@@ -1434,7 +1440,7 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
 pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     // The boards take the whole screen: no card, and their own way of closing.
     match &mut pop.kind {
-        PopupKind::Hud { edit, query, pick } => return crate::board::hud(ui, edit, query, pick, m, kit),
+        PopupKind::Hud { edit, query, pick, card, opened } => return crate::board::hud(ui, edit, query, pick, card, *opened, m, kit),
         PopupKind::WidgetEdit => return crate::board::desktop_edit(ui, m, kit),
         _ => {}
     }
@@ -1745,19 +1751,29 @@ pub(crate) fn has_calendar(m: &Model) -> bool {
 /// A day's list shows this many events, then how many more.
 const DAY_ROWS: usize = 5;
 
-/// The calendar popup's height: the month, and the picked day's events under it.
-fn calendar_height(m: &Model, month: i32, day: Option<NaiveDate>) -> f32 {
+/// How tall [`calendar_grid`] draws a month: its name and the room under it, the days' names,
+/// and its weeks.
+pub(crate) fn grid_height(month: i32) -> f32 {
     let first = calendar_month(month);
     let weeks = ((first.weekday().num_days_from_monday() as i64 + days_in_month(first)) as f32 / 7.0).ceil();
-    // The popup's padding, the month's name and the room under it, the days' names, the weeks.
-    let grid = 14.0 * 2.0 + 24.0 + 8.0 + 24.0 + weeks * 30.0;
+    24.0 + 8.0 + 24.0 + weeks * 30.0
+}
+
+/// The calendar popup's height: the month, and the picked day's events under it.
+fn calendar_height(m: &Model, month: i32, day: Option<NaiveDate>) -> f32 {
+    // The popup's padding, then the month.
+    let grid = 14.0 * 2.0 + grid_height(month);
     if !has_calendar(m) {
         return 300.0;
     }
-    let today = Local::now().date_naive();
-    let n = day_events(m, day.unwrap_or(today)).len();
+    grid + day_list_height(m, day.unwrap_or_else(|| Local::now().date_naive())) + 4.0
+}
+
+/// How tall [`day_list`] draws a day.
+pub(crate) fn day_list_height(m: &Model, day: NaiveDate) -> f32 {
+    let n = day_events(m, day).len();
     let rows = n.clamp(1, DAY_ROWS) as f32 + if n > DAY_ROWS { 1.0 } else { 0.0 };
-    grid + 16.0 + 26.0 + rows * 30.0 + 4.0
+    16.0 + 26.0 + rows * 30.0
 }
 
 fn days_in_month(first: NaiveDate) -> i64 {
@@ -1769,6 +1785,14 @@ fn days_in_month(first: NaiveDate) -> i64 {
 /// picked day's events under it, from the plugins that give them. Clicking one opens it in its
 /// app; a day picks it.
 pub(crate) fn calendar(ui: &mut egui::Ui, month: &mut i32, picked: &mut Option<NaiveDate>, accent: Color32, m: &mut Model) {
+    if calendar_grid(ui, month, picked, accent, m) {
+        day_list(ui, picked.unwrap_or_else(|| Local::now().date_naive()), accent, m);
+    }
+}
+
+/// The month, with a dot under each day that has events; a day clicked is picked. Says whether
+/// some plugin gives the calendar events (so there are days' lists to show under it).
+pub(crate) fn calendar_grid(ui: &mut egui::Ui, month: &mut i32, picked: &mut Option<NaiveDate>, accent: Color32, m: &mut Model) -> bool {
     let v = ui.visuals().clone();
     // Rows as tall as they're made, so calendar_height adds up.
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -1849,11 +1873,15 @@ pub(crate) fn calendar(ui: &mut egui::Ui, month: &mut i32, picked: &mut Option<N
         let (a, b) = calendar_span(*month);
         m.acts.push(Act::CalendarSpan(a, b));
     }
-    if !calendar {
-        return;
-    }
-    // ---- the picked day's events
     ui.allocate_exact_size(Vec2::new(r.width(), 24.0 + ch * weeks), Sense::hover());
+    calendar
+}
+
+/// A line under the month, then the events of the day `shown`; clicking one opens it in its app.
+pub(crate) fn day_list(ui: &mut egui::Ui, shown: NaiveDate, accent: Color32, m: &mut Model) {
+    let v = ui.visuals().clone();
+    let today = Local::now().date_naive();
+    let r = ui.available_rect_before_wrap();
     let (line, _) = ui.allocate_exact_size(Vec2::new(r.width(), 16.0), Sense::hover());
     ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08)));
     let head = if shown == today { "Today".to_string() } else { shown.format("%A %-d %B").to_string() };

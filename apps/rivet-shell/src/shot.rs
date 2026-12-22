@@ -126,7 +126,7 @@ pub fn demo_status() -> Status {
     let away = std::env::var("RIVET_SHELL_APPMENU").as_deref() == Ok("away");
     // RIVET_SHELL_WS_LIST=1,2*,3~: the workspaces (* the one in view, ~ an empty one).
     let list = std::env::var("RIVET_SHELL_WS_LIST").ok().map(|l| l.split(',').map(|k| ws(k.trim_end_matches(['*', '~']), k.ends_with('*'), !k.ends_with('~'))).collect());
-    Status {
+    let mut st = Status {
         workspaces: list.unwrap_or_else(|| vec![ws("1", false, true), ws("2", true, !away), ws("3", false, true), ws("4", false, false)]),
         running: vec!["rivet-files".into(), "rivet-terminal".into()],
         window: "Rivet Files — Documents".into(),
@@ -159,7 +159,7 @@ pub fn demo_status() -> Status {
         players: {
             let tab = |bus: &str, name: &str, app: &str, title: &str, playing| crate::sys::PlayerTab { bus: bus.into(), name: name.into(), app: app.into(), title: title.into(), playing };
             let mut v = vec![tab("org.mpris.MediaPlayer2.rivet_cinema", "Rivet Cinema", "rivet-cinema", "Low Tide", true)];
-            if std::env::var("RIVET_SHELL_PLAYERS").is_ok_and(|n| n != "1") {
+            if std::env::var("RIVET_SHELL_PLAYERS").is_ok_and(|n| n != "1" && n != "0") {
                 v.push(tab("org.mpris.MediaPlayer2.firefox.instance_1_7", "youtube.com", "firefox", "Lighthouse keeping, explained", false));
             }
             v
@@ -174,7 +174,12 @@ pub fn demo_status() -> Status {
         power: demo_power(),
         cpu: 23.0,
         mem: (6_700_000_000, 16_000_000_000),
+    };
+    // RIVET_SHELL_PLAYERS=0: nothing playing.
+    if std::env::var("RIVET_SHELL_PLAYERS").as_deref() == Ok("0") {
+        (st.media, st.players, st.media_pos, st.media_clock) = (None, Vec::new(), (0, 0), Default::default());
     }
+    st
 }
 
 pub fn demo_notes() -> Vec<Note> {
@@ -557,8 +562,8 @@ impl ShotApp {
             // RIVET_SHELL_POPUP=hud: the HUD; hud-edit: being arranged; widgets-edit: the
             // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD;
             // RIVET_SHELL_HUD_PICK=N: the app chosen with the arrow keys, counting from 0).
-            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default(), pick: std::env::var("RIVET_SHELL_HUD_PICK").ok().and_then(|n| n.parse().ok()) }, 0.0, "")),
-            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new(), pick: None }, 0.0, "")),
+            Ok("hud") => Some(Popup::at(PopupKind::Hud { edit: false, query: std::env::var("RIVET_SHELL_QUERY").unwrap_or_default(), pick: std::env::var("RIVET_SHELL_HUD_PICK").ok().and_then(|n| n.parse().ok()), card: None, opened: None }, 0.0, "")),
+            Ok("hud-edit") => Some(Popup::at(PopupKind::Hud { edit: true, query: String::new(), pick: None, card: None, opened: None }, 0.0, "")),
             Ok("widgets-edit") => Some(Popup::at(PopupKind::WidgetEdit, 0.0, "")),
             // The app menu item (RIVET_SHELL_APPMENU), opened by the bar itself, under its button.
             Ok(p) if p.starts_with("appmenu") => None,
