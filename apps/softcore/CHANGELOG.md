@@ -2,6 +2,8 @@
 
 ## 0.4.1
 
+Game night: frames on time, variable refresh rate, every key for the game, and tearing if you ask for it.
+
 - **Games' frames on time.** While a window has the whole display, Softcore draws each frame as close to the display's refresh as it safely can, so a game's newest frame makes that refresh instead of the next one. Everywhere else a frame is drawn as soon as something changes, instead of up to a refresh later.
 - **Variable refresh rate.** `output.NAME=vrr=on` lets a display that can (VRR, FreeSync, Adaptive-Sync) follow the game's frame rate, and `vrr=fullscreen` only while a window has the whole display. `softcore msg outputs` says whether each display can and is, where it said no to both before.
 - **Explicit sync** (linux-drm-syncobj) where the GPU's driver supports it, which NVIDIA's driver needs. A buffer from the GPU is used only once it's finished, so a game's frame never comes out half drawn or holds up the other windows.
