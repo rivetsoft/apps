@@ -416,15 +416,36 @@ pub fn arch() -> &'static str {
     std::env::consts::ARCH
 }
 
+/// The computer's system as release archives name it (`linux`, `freebsd`).
+pub fn os() -> &'static str {
+    std::env::consts::OS
+}
+
+/// Whether releases carry builds for this system at all. Only Linux ones are made, so elsewhere
+/// an app is built from source (`rivetctl build`).
+pub fn builds_here() -> bool {
+    os() == "linux"
+}
+
+/// How every archive for this computer ends: `-x86_64-linux.tar.gz`.
+fn archive_tail(os: &str) -> String {
+    format!("-{}-{os}.tar.gz", arch())
+}
+
 /// The archive for this computer in a release, and its checksum file when there is one. Only
 /// the archive named for this app and this release counts (`rivet-notes-0.2.0-x86_64-linux.tar.gz`
 /// in `rivet-notes-v0.2.0`): another archive that happens to be attached is never installed.
 pub fn archive<'a>(e: &Entry, r: &'a Release) -> Option<(&'a Asset, Option<&'a Asset>)> {
+    archive_on(e, r, os())
+}
+
+/// The same, for the system `os`: a Linux archive never counts on FreeBSD.
+fn archive_on<'a>(e: &Entry, r: &'a Release, os: &str) -> Option<(&'a Asset, Option<&'a Asset>)> {
     if r.tag == edge_tag(e) {
-        return edge_archive(e, r).map(|(a, s, _)| (a, s));
+        return edge_archive(e, r, os).map(|(a, s, _)| (a, s));
     }
     let version = r.tag.strip_prefix(&e.tag_prefix)?;
-    let name = format!("{}-{version}-{}-linux.tar.gz", e.dist, arch());
+    let name = format!("{}-{version}{}", e.dist, archive_tail(os));
     let a = r.assets.iter().find(|a| a.name == name)?;
     let sum = r
         .assets
@@ -443,8 +464,8 @@ pub fn edge_tag(e: &Entry) -> String {
 /// The edge build in an edge release: its archive (`rivet-notes-0.4.1-edge.20261127.gabc1234-
 /// x86_64-linux.tar.gz`), its checksum file, and the version from the archive's name. The
 /// newest, when a new one is going up beside the last.
-fn edge_archive<'a>(e: &Entry, r: &'a Release) -> Option<(&'a Asset, Option<&'a Asset>, Version)> {
-    let (head, tail) = (format!("{}-", e.dist), format!("-{}-linux.tar.gz", arch()));
+fn edge_archive<'a>(e: &Entry, r: &'a Release, os: &str) -> Option<(&'a Asset, Option<&'a Asset>, Version)> {
+    let (head, tail) = (format!("{}-", e.dist), archive_tail(os));
     let (a, v) = r
         .assets
         .iter()
@@ -463,7 +484,7 @@ fn edge_archive<'a>(e: &Entry, r: &'a Release) -> Option<(&'a Asset, Option<&'a 
 /// The version of this entry a release holds: from its tag, or an edge build's from its archive.
 pub fn release_version(e: &Entry, r: &Release) -> Option<Version> {
     if r.tag == edge_tag(e) {
-        edge_archive(e, r).map(|(_, _, v)| v)
+        edge_archive(e, r, os()).map(|(_, _, v)| v)
     } else {
         tag_version(&e.tag_prefix, &r.tag)
     }
@@ -685,6 +706,20 @@ mod tests {
         let r = release("v0.11.0", false, &["rivet-files-0.11.0-ARCH-linux.tar.gz"]);
         assert!(archive(&files, &r).is_some());
         assert!(archive(&notes, &r).is_none());
+    }
+
+    #[test]
+    fn another_systems_archive_is_never_taken() {
+        let notes = entry_of("notes");
+        let linux = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256"]);
+        assert!(archive_on(&notes, &linux, "linux").is_some());
+        assert!(archive_on(&notes, &linux, "freebsd").is_none());
+        let both = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.2-ARCH-freebsd.tar.gz"]);
+        assert_eq!(archive_on(&notes, &both, "freebsd").unwrap().0.name, format!("rivet-notes-0.4.2-{}-freebsd.tar.gz", arch()));
+        let edge = release(&edge_tag(&notes), true, &["rivet-notes-0.4.1-edge.20261127.g2222222-ARCH-linux.tar.gz"]);
+        assert!(archive_on(&notes, &edge, "linux").is_some());
+        assert!(archive_on(&notes, &edge, "freebsd").is_none());
+        assert_eq!(builds_here(), cfg!(target_os = "linux"));
     }
 
     #[test]

@@ -496,6 +496,8 @@ impl Ui {
                         && r.install_copy().is_none()
                     {
                         self.note = format!("{} is up to date.", r.entry.title);
+                    } else if r.latest.is_none() && !rivet_install::catalog::builds_here() {
+                        self.note = format!("{} has no download for this system; press b to build it from source.", r.entry.title);
                     } else if r.latest.is_none() {
                         self.note = format!(
                             "{} has nothing released on the {} channel yet.",

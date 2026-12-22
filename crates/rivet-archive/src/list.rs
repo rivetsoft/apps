@@ -50,8 +50,11 @@ fn tool_for(archive: &Path) -> Result<Tool, String> {
         return Ok(Tool::Single);
     }
     let is_tar = ext.starts_with(".tar") || matches!(ext, ".tgz" | ".txz" | ".tbz" | ".tbz2" | ".tzst");
-    if is_tar && has("tar") {
+    if is_tar && gnu_tar() {
         Ok(Tool::Tar)
+    } else if is_tar && has("bsdtar") {
+        // 7-Zip would show a .tar.gz as the one .tar inside it.
+        Ok(Tool::Bsdtar)
     } else if let Some(z) = seven_zip() {
         Ok(Tool::SevenZ(z))
     } else if matches!(ext, ".zip" | ".jar") && has("unzip") {
@@ -61,6 +64,20 @@ fn tool_for(archive: &Path) -> Result<Tool, String> {
     } else {
         Err("No tool to open this kind of archive is installed (try installing 7-Zip)".into())
     }
+}
+
+/// Whether `tar` is GNU tar. Listing and taking some out use its flags (`--full-time`,
+/// `--no-wildcards`); the BSDs' and macOS's `tar` is bsdtar, which goes the bsdtar way.
+fn gnu_tar() -> bool {
+    static GNU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *GNU.get_or_init(|| {
+        has("tar") && Command::new("tar").arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| says_gnu_tar(&String::from_utf8_lossy(&o.stdout)))
+    })
+}
+
+/// Whether `tar --version` printed GNU tar's first line.
+fn says_gnu_tar(version: &str) -> bool {
+    version.lines().next().is_some_and(|l| l.contains("GNU tar"))
 }
 
 /// Run a tool and give what it printed, stopping it when asked to.
@@ -245,11 +262,36 @@ fn unzip_line(line: &str) -> Option<Entry> {
 }
 
 /// A listing like `ls -l` (bsdtar): the size is the fifth word and the name follows three
-/// words of date, whose form depends on how old the file is, so the date is left out.
+/// words of date, "Nov 24 00:10" within half a year and "Nov 24 2024" before.
 fn ls_line(line: &str) -> Option<Entry> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    ls_line_at(line, now)
+}
+
+fn ls_line_at(line: &str, now: i64) -> Option<Entry> {
     let (w, name) = words(line, 8)?;
     let name = if w[0].starts_with('l') { name.split(" -> ").next().unwrap_or(name) } else { name };
-    Some(Entry { path: name.to_string(), dir: w[0].starts_with('d'), size: w[4].parse().unwrap_or(0), modified: 0 })
+    Some(Entry { path: name.to_string(), dir: w[0].starts_with('d'), size: w[4].parse().unwrap_or(0), modified: ls_date(w[5], w[6], w[7], now) })
+}
+
+/// "Nov", "24" and "00:10" (this year, or last year when that would be in the future) or "2024",
+/// as seconds since 1970 like `stamp`; 0 when it isn't a date.
+fn ls_date(month: &str, day: &str, last: &str, now: i64) -> i64 {
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let Some(m) = MONTHS.iter().position(|n| month.eq_ignore_ascii_case(n)).map(|i| i + 1) else { return 0 };
+    let Ok(day) = day.parse::<u32>() else { return 0 };
+    if !last.contains(':') {
+        return last.parse::<i64>().map_or(0, |y| stamp(&format!("{y}-{m}-{day}"), "00:00"));
+    }
+    let mut year = 1970 + now / 31_556_952;
+    if stamp(&format!("{year}-1-1"), "00:00") > now {
+        year -= 1;
+    } else if stamp(&format!("{}-1-1", year + 1), "00:00") <= now {
+        year += 1;
+    }
+    let at = stamp(&format!("{year}-{m}-{day}"), last);
+    // A day's slack: bsdtar prints local time, and `now` is UTC.
+    if at > now + 86_400 { stamp(&format!("{}-{m}-{day}", year - 1), last) } else { at }
 }
 
 /// Take only these out of `archive` (paths as `list` gives them; a folder brings what is in
@@ -325,6 +367,25 @@ fn take_out(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_bsdtars_dates() {
+        let now = stamp("2026-12-22", "03:20");
+        let e = ls_line_at("-rw-r--r--  0 sam    sam         5 Dec 22 03:14 Folder/inner/a.txt", now).unwrap();
+        assert_eq!((e.path.as_str(), e.size, e.modified), ("Folder/inner/a.txt", 5, stamp("2026-12-22", "03:14")));
+        // Late in the year, read in January: last year's.
+        let jan = stamp("2027-01-03", "10:00");
+        assert_eq!(ls_line_at("-rw-r--r--  0 sam sam 5 Dec 22 03:14 a.txt", jan).unwrap().modified, stamp("2026-12-22", "03:14"));
+        assert_eq!(ls_line_at("drwxr-xr-x  0 sam sam 0 Jan  2  2024 Folder/", now).unwrap().modified, stamp("2024-01-02", "00:00"));
+        assert_eq!(ls_line_at("-rw-r--r--  0 sam sam 5 Foo 2 2024 b.txt", now).unwrap().modified, 0);
+    }
+
+    #[test]
+    fn only_gnu_tar_gets_gnu_flags() {
+        assert!(says_gnu_tar("tar (GNU tar) 1.35\nCopyright (C) 2023 Free Software Foundation, Inc.\n"));
+        assert!(!says_gnu_tar("bsdtar 3.7.7 - libarchive 3.7.7 zlib/1.3.1 liblzma/5.6.3 bz2lib/1.0.8 libzstd/1.5.6\n"));
+        assert!(!says_gnu_tar(""));
+    }
 
     #[test]
     fn reads_tars_lines() {

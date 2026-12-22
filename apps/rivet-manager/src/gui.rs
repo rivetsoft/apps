@@ -1137,6 +1137,7 @@ impl ManagerApp {
                     let size = crate::catalog::archive(&row.entry, r).map(|(a, _)| install::size(a.size)).unwrap_or_default();
                     if ver.edge().is_some() { (size, weak) } else { (format!("Released {} · {size}", short_day(releases::day(&r.published))), weak) }
                 }
+                (None, None) if !crate::catalog::builds_here() => ("No download for this system".to_string(), weak),
                 (None, None) => ("Not released yet".to_string(), weak),
             }
         };

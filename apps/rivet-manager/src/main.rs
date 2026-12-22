@@ -154,7 +154,7 @@ fn cli_list() -> ExitCode {
             .latest
             .as_ref()
             .map(|(_, v)| v.to_string())
-            .unwrap_or_else(|| "not released".into());
+            .unwrap_or_else(|| if crate::catalog::builds_here() { "not released" } else { "no download for this system" }.into());
         let mark = if r.update().is_some() {
             "  ← update"
         } else if r.pinned.is_some() && r.available().is_some() {
@@ -245,7 +245,11 @@ fn cli_install(names: &[String]) -> ExitCode {
             continue;
         }
         let Some((rel, v)) = r.update().or(r.latest.as_ref()) else {
-            eprintln!("{}: not released yet", r.entry.title);
+            if crate::catalog::builds_here() {
+                eprintln!("{}: not released yet", r.entry.title);
+            } else {
+                eprintln!("{}: no download for this system (build it from source with rivetctl build)", r.entry.title);
+            }
             failed = true;
             continue;
         };

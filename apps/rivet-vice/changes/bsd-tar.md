@@ -1,0 +1,1 @@
+- Tar archives open, and their files can be extracted one by one, where `tar` isn't GNU tar, as on FreeBSD and macOS. Before, opening one failed.
