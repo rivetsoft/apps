@@ -32,7 +32,7 @@ rivetctl install notes edit                  # install, or update
 rivetctl install notes --channel edge        # from the edge channel, from now on
 rivetctl update                              # every update (also: update --all, update notes)
 rivetctl remove notes                        # its settings and notes stay
-rivetctl channel                             # the channel every app follows, and the apps with their own
+rivetctl channel                             # the channel every app follows, and the apps with a per-app channel
 rivetctl channel notes alpha                 # stable, alpha, edge, or default to follow Rivet Manager
 rivetctl build fetch@main                    # from source at a branch, tag or commit
 rivetctl doctor                              # what the installed apps do without, and how to install it
@@ -74,7 +74,7 @@ keys and q quits.
 - **Edge**: a build of each app's newest code, made every night. It can break.
 
 Every app follows the channel chosen in Rivet Manager's settings (stable when there's none). One
-app can have its own: `rivetctl channel notes edge`. Rivet Manager reads that too, so it
+app can have a per-app channel: `rivetctl channel notes edge`. Rivet Manager reads that too, so it
 doesn't move Rivet Notes back to stable.
 
 ## Softcore

@@ -1,0 +1,1 @@
+- rivetctl says "per-app channel" where it used to say "its own channel" or "(its own)", in `rivetctl channel`, `rivetctl list` and the full-screen list, so it's clear what the setting does. Which channel each app follows is unchanged.

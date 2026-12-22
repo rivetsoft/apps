@@ -31,8 +31,8 @@ Usage:
                                     first): its updates are listed but never installed
   rivetctl unpin APP                Let a kept app update again
   rivetctl remove APP...            Remove apps (their settings and files stay)
-  rivetctl channel [APP [CHANNEL]]  Show the channels, or give an app its own: stable, alpha,
-                                    edge, or default to follow Rivet Manager's again
+  rivetctl channel [APP [CHANNEL]]  Show the channels, or set a per-app channel:
+                                    stable, alpha, edge, or default to follow Rivet Manager's again
   rivetctl build APP[@REF]          Build an app from source at a branch, tag or commit (main
                                     when there's none) and install it
   rivetctl doctor                   What the installed apps do without here, and how to
@@ -184,7 +184,7 @@ fn cli_list(o: &Opts) -> ExitCode {
             mark.push_str("  the login screen starts another copy");
         }
         let channel = if r.own_channel {
-            format!("{} (its own)", r.channel.name())
+            format!("{} (per-app channel)", r.channel.name())
         } else {
             r.channel.name().to_string()
         };
@@ -382,7 +382,7 @@ fn cli_channel(o: &Opts) -> ExitCode {
                 }
                 Ok(r) => {
                     let whose = if r.own_channel {
-                        "its own"
+                        "per-app channel"
                     } else {
                         "Rivet Manager's"
                     };

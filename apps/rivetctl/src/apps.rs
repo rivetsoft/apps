@@ -292,7 +292,7 @@ pub fn remove(r: &Row) -> Result<(), String> {
     }
 }
 
-/// Give the app its own channel; "default" lets it follow Rivet Manager's again.
+/// Give the app a per-app channel; "default" lets it follow Rivet Manager's again.
 pub fn set_channel(r: &Row, name: &str) -> Result<Option<Channel>, String> {
     let c = match name.trim().to_lowercase().as_str() {
         "default" | "follow" | "manager" | "welcome" => None,

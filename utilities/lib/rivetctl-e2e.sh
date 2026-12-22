@@ -436,7 +436,7 @@ step "Remove the app, and follow Rivet Manager's channel again"
 expect_version rivet-notes none
 expect_no_entry rivet-notes
 "$CTL" channel notes default
-if grep -q "notes" "$XDG_CONFIG_HOME/rivet-manager/channels" 2>/dev/null; then fail "its own channel is still set"; fi
+if grep -q "notes" "$XDG_CONFIG_HOME/rivet-manager/channels" 2>/dev/null; then fail "its per-app channel is still set"; fi
 ok "it follows Rivet Manager's channel"
 
 printf '\nrivetctl end to end: every step passed.\n'
