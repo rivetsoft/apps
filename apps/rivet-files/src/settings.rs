@@ -1,6 +1,7 @@
 //! Preferences saved as simple key=value lines in ~/.config/rivet-files/settings.
 
 use crate::places;
+use rivet_i18n::t;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ViewMode {
@@ -424,32 +425,32 @@ impl ToolItem {
     pub fn label(self) -> &'static str {
         use ToolItem::*;
         match self {
-            Back => "Back",
-            Forward => "Forward",
-            Up => "Parent folder",
-            Reload => "Reload",
-            Home => "Home",
-            Computer => "File System",
-            EditLocation => "Type a location",
-            PathBar => "Location bar",
-            Search => "Search",
-            ViewIcons => "Icon view",
-            ViewList => "List view",
-            ViewCompact => "Compact view",
-            ViewColumns => "Column view",
-            NewFolder => "New folder",
-            NewTab => "New tab",
-            Terminal => "Open in terminal",
-            ShowHidden => "Show hidden files",
-            Trash => "Trash",
-            Properties => "Properties",
-            Bookmark => "Bookmark this folder",
-            Sidebar => "Show/hide sidebar",
-            Peek => "Show/hide Peek panel",
-            Filters => "Filters",
-            Separator => "Gap",
-            FlexSpace => "Flexible space",
-            Menu => "Menu (when the menu bar is hidden)",
+            Back => t!("tool-item-back"),
+            Forward => t!("tool-item-forward"),
+            Up => t!("tool-item-up"),
+            Reload => t!("tool-item-reload"),
+            Home => t!("tool-item-home"),
+            Computer => t!("tool-item-computer"),
+            EditLocation => t!("tool-item-editlocation"),
+            PathBar => t!("tool-item-pathbar"),
+            Search => t!("tool-item-search"),
+            ViewIcons => t!("tool-item-viewicons"),
+            ViewList => t!("tool-item-viewlist"),
+            ViewCompact => t!("tool-item-viewcompact"),
+            ViewColumns => t!("tool-item-viewcolumns"),
+            NewFolder => t!("tool-item-newfolder"),
+            NewTab => t!("tool-item-newtab"),
+            Terminal => t!("tool-item-terminal"),
+            ShowHidden => t!("tool-item-showhidden"),
+            Trash => t!("tool-item-trash"),
+            Properties => t!("tool-item-properties"),
+            Bookmark => t!("tool-item-bookmark"),
+            Sidebar => t!("tool-item-sidebar"),
+            Peek => t!("tool-item-peek"),
+            Filters => t!("tool-item-filters"),
+            Separator => t!("tool-item-separator"),
+            FlexSpace => t!("tool-item-flexspace"),
+            Menu => t!("tool-item-menu"),
         }
     }
 
@@ -560,9 +561,9 @@ impl IconColor {
     }
     pub fn label(self) -> &'static str {
         match self {
-            IconColor::Primary => "Primary",
-            IconColor::Secondary => "Secondary",
-            IconColor::Tertiary => "Tertiary",
+            IconColor::Primary => t!("icon-color-primary"),
+            IconColor::Secondary => t!("icon-color-secondary"),
+            IconColor::Tertiary => t!("icon-color-tertiary"),
         }
     }
     pub fn from_id(v: &str) -> Self {

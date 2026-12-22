@@ -116,7 +116,8 @@ impl RivetApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
                         for (ext, label) in media::formats(st.kind) {
-                            if ui.selectable_label(st.ext == *ext, *label).clicked() {
+                            let label = if *ext == "mp3" && st.kind == Kind::Video { t!("convert-mp3-sound-only") } else { *label };
+                            if ui.selectable_label(st.ext == *ext, label).clicked() {
                                 st.ext = ext.to_string();
                             }
                         }

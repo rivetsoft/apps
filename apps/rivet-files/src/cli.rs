@@ -1,40 +1,49 @@
 //! Command-line help.
 
+use rivet_i18n::t;
+
+/// The options and their message ids, in the order the help lists them.
+const OPTIONS: &[(&str, &str)] = &[
+    ("-h, --help", "cli-opt-help"),
+    ("-V, --version", "cli-opt-version"),
+    ("    --home", "cli-opt-home"),
+    ("    --view MODE", "cli-opt-view"),
+    ("    --tree", "cli-opt-tree"),
+    ("    --hide-menubar", "cli-opt-hide-menubar"),
+    ("    --decorations", "cli-opt-decorations"),
+    ("    --no-decorations", "cli-opt-no-decorations"),
+    ("    --csd", "cli-opt-csd"),
+    ("    --screenshot FILE.png", "cli-opt-screenshot"),
+    ("    --measure SECS", "cli-opt-measure"),
+    ("    --bench [FOLDER...]", "cli-opt-bench"),
+    ("    --export-icons [DIR]", "cli-opt-export-icons"),
+    ("    --install-desktop-entry", "cli-opt-install-desktop-entry"),
+    ("    --file-picker on|off|status", "cli-opt-file-picker"),
+    ("    --portal", "cli-opt-portal"),
+    ("    --pick", "cli-opt-pick"),
+];
+
 pub fn usage() -> String {
-    format!(
-        "\
-Rivet Files {version}: the file manager your friends will want
-
-Usage: rivet-files [OPTIONS] [FOLDER]
-       rivet-files mcp
-
-With no FOLDER, Rivet opens the last place you were. A path, ~, or a file:// URL opens that folder.
-`rivet-files mcp` gives AI assistants tools to list, move, copy, trash and open files, over standard
-input and output (MCP), with no window. To open a folder called mcp, use rivet-files ./mcp.
-
-Options:
-  -h, --help                  Show this help and exit
-  -V, --version               Print the version and exit
-      --home                  Open the home folder
-      --view MODE             Start in icons, list, compact or columns view
-      --tree                  Show the sidebar as a folder tree
-      --hide-menubar          Start with the menu bar hidden
-      --decorations           Use the desktop's title bar
-      --no-decorations        Use Rivet's own title bar
-      --csd                   Same as --no-decorations
-      --screenshot FILE.png   Save a picture of the window and exit
-                              (--screenshot=FILE.png also works)
-      --measure SECS          Open a window and exit after SECS seconds (default 15)
-      --bench [FOLDER...]     Time folder reads without a window, then exit
-      --export-icons [DIR]    Write the logo icons and exit (default: data/icons)
-      --install-desktop-entry Add Rivet to the app launcher and exit
-      --file-picker on|off|status
-                              Make Rivet the file picker other apps use, stop, or show which one is
-      --portal                Run the file picker service (the session bus starts this)
-      --pick                  Show one picker window for a request read from stdin
-",
-        version = env!("CARGO_PKG_VERSION"),
-    )
+    let mut out = t!("cli-help", version = env!("CARGO_PKG_VERSION"));
+    out.push_str("\n\n");
+    out.push_str(t!("cli-options"));
+    out.push('\n');
+    let col = 30;
+    for (flag, id) in OPTIONS {
+        let words = crate::I18N.get(id).unwrap_or(id);
+        let mut lines = words.lines();
+        let first = lines.next().unwrap_or("");
+        let flag = format!("  {flag}");
+        if flag.chars().count() < col {
+            out.push_str(&format!("{flag:<col$}{first}\n"));
+        } else {
+            out.push_str(&format!("{flag}\n{:col$}{first}\n", ""));
+        }
+        for l in lines {
+            out.push_str(&format!("{:col$}{l}\n", ""));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

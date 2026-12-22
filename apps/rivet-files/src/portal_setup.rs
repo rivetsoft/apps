@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+use rivet_i18n::t;
+
 use crate::places;
 
 const PORTAL_NAME: &str = "rivet";
@@ -177,10 +179,10 @@ fn exec() -> Option<String> {
 
 pub fn status() -> Status {
     if places::in_flatpak() {
-        return Status::Unavailable("Not available inside Flatpak".into());
+        return Status::Unavailable(t!("picker-unavailable-flatpak").into());
     }
     if std::env::var_os("XDG_DESKTOP_PORTAL_DIR").is_some() {
-        return Status::Unavailable("The system sets where portals live".into());
+        return Status::Unavailable(t!("picker-unavailable-system").into());
     }
     let text = std::fs::read_to_string(target_config()).unwrap_or_default();
     let first = preferred(&text, INTERFACE).and_then(|v| v.split(';').map(|s| s.trim().to_string()).find(|s| !s.is_empty()));
@@ -210,10 +212,10 @@ pub fn enable() -> Result<(), String> {
     if let Status::Unavailable(why) = status() {
         return Err(why);
     }
-    let exec = exec().ok_or("Rivet's path has a space or quote, which the session bus can't start. Link the terminal command (Preferences → System) or move Rivet somewhere simpler.")?;
+    let exec = exec().ok_or(t!("picker-error-path"))?;
     let config = target_config();
     if std::fs::symlink_metadata(&config).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!("{} is a link; set the file picker where that file is generated", config.display()));
+        return Err(t!("picker-error-link", path = config.display().to_string()));
     }
     let original = std::fs::read_to_string(&config).ok();
     let text = original.clone().unwrap_or_default();

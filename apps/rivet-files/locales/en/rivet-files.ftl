@@ -1204,3 +1204,172 @@ picker-title-save-files = Save Files
 # In column view, in place of a folder's list.
 column-no-permission = No permission
 column-unreadable = Can't be read
+
+## Toolbar buttons, as the toolbar editor in Preferences names them.
+
+tool-item-back = Back
+tool-item-forward = Forward
+tool-item-up = Parent folder
+tool-item-reload = Reload
+tool-item-home = Home
+tool-item-computer = File System
+tool-item-editlocation = Type a location
+tool-item-pathbar = Location bar
+tool-item-search = Search
+tool-item-viewicons = Icon view
+tool-item-viewlist = List view
+tool-item-viewcompact = Compact view
+tool-item-viewcolumns = Column view
+tool-item-newfolder = New folder
+tool-item-newtab = New tab
+tool-item-terminal = Open in terminal
+tool-item-showhidden = Show hidden files
+tool-item-trash = Trash
+tool-item-properties = Properties
+tool-item-bookmark = Bookmark this folder
+tool-item-sidebar = Show/hide sidebar
+tool-item-peek = Show/hide Peek panel
+tool-item-filters = Filters
+tool-item-separator = Gap
+tool-item-flexspace = Flexible space
+tool-item-menu = Menu (when the menu bar is hidden)
+# The three colors the desktop gives, for Rivet's own icons.
+icon-color-primary = Primary
+icon-color-secondary = Secondary
+icon-color-tertiary = Tertiary
+
+## What a running action is doing, in the status bar: "Copying “photo.jpg”…".
+
+op-copy = Copying
+op-move = Moving
+op-trash = Moving to Trash
+op-delete = Deleting
+op-restore = Restoring
+op-emptytrash = Emptying Trash
+op-compress = Compressing
+op-extract = Extracting
+op-convert = Converting
+op-resize = Resizing
+op-error-copy-into-itself = Cannot copy a folder into itself
+op-error-move-into-itself = Cannot move a folder into itself
+op-error-cancelled = Cancelled
+# Restoring from the Trash when its record of where the item came from is missing.
+op-error-no-restore-info = No restore information
+# Added to a copy's name when the name is taken: "photo (copy).jpg". Starts with a space.
+copy-suffix = {" "}(copy)
+# The same for later copies: "photo (copy 2).jpg". $n is the copy's number.
+copy-suffix-n = {" "}(copy { $n })
+
+## Errors from connecting to network places.
+
+# gio is the program that connects; keep its name. $error is the system's error.
+net-error-no-gio = gio is not available: { $error }
+net-error-network-timeout = The network did not answer in time.
+# A network share's name in the sidebar. $share is the shared folder, $server the computer.
+net-share-on = { $share } on { $server }
+net-error-login-loop = The server keeps asking for a login. Check the user name and password.
+net-error-connect = Could not connect.
+net-error-server-timeout = The server did not answer in time.
+net-error-disconnect = Could not disconnect (is something still using it?)
+
+## Making Rivet Files the file picker (Preferences, System).
+
+# Why Rivet can't be the file picker, beside the setting.
+picker-unavailable-flatpak = Not available inside Flatpak
+picker-unavailable-system = The system sets where portals live
+# "Preferences → System" names the page; keep the arrow.
+picker-error-path = Rivet's path has a space or quote, which the session bus can't start. Link the terminal command (Preferences → System) or move Rivet somewhere simpler.
+# $path is a settings file that is a link to another file.
+picker-error-link = { $path } is a link; set the file picker where that file is generated
+# A sound-only format offered for a video.
+convert-mp3-sound-only = MP3 (sound only)
+# ffmpeg is the program that converts; keep its name. $error is the system's error.
+media-error-start = Could not start ffmpeg: { $error }
+media-error-trash = Converted, but could not move the original to the Trash: { $error }
+media-error-picture = Not a readable picture: { $error }
+vice-not-installed = Rivet Vice isn't installed
+vice-error-start = Rivet Vice couldn't be started: { $error }
+
+## Tabs and folders.
+
+# A tab showing search results. $query is the search.
+tab-search = Search: { $query }
+folder-error-permission = You do not have permission to view this folder.
+folder-error-gone = This folder no longer exists.
+folder-error-other = Could not open this folder: { $error }
+
+## Adding Rivet Files to the desktop (Preferences, System).
+
+desktop-error-no-exe = Could not find this program's own location.
+desktop-error-default = Could not update the default applications list.
+# $path is where the rivet-files command is.
+desktop-error-real-file = { $path } is a real program file (probably from a package), so it was left alone.
+desktop-error-real-file-short = That is a real program file, so it was left alone.
+# rivet-files is the command's name; keep it. $path is where it now is.
+desktop-linked = The rivet-files command now opens this build ({ $path }).
+desktop-linked-everyone = The rivet-files command now opens this build for everyone ({ $path }).
+# $command is a command line to paste into a terminal, on lines of its own.
+desktop-error-password-command = The password prompt was canceled or isn't available. You can run this in a terminal instead (it's on your clipboard):
+
+    { $command }
+desktop-error-password = The password prompt was canceled or isn't available.
+
+## AI Tools in Preferences: what AI assistants can do in Rivet Files. Each tool's name, then a line about it.
+
+tool-list = List a folder
+tool-list-about = What is in a folder, folders first: each entry's name, kind (folder, file or link), size in bytes, when it last changed and its file type.
+tool-move = Move or rename
+tool-move-about = Move a file or folder into another folder, or to a new path, which renames it.
+tool-copy = Copy
+tool-copy-about = Copy a file, or a folder with everything in it, into another folder or to a new path.
+tool-trash = Move to the trash
+tool-trash-about = Move a file or folder to the trash, where the person can restore it from Rivet Files or another file manager.
+tool-open_with = Open with an app
+tool-open_with-about = Without app: the apps that can open a file, the default one first, with their ids.
+
+## The command line: rivet-files --help, and messages it prints. Keep option names (--home), the command name and MODE, FOLDER, FILE, SECS, DIR as they are.
+
+# The top of the help. $version is the version number. "mcp" is a command name; keep it.
+cli-help = Rivet Files { $version }: the file manager your friends will want
+
+    Usage: rivet-files [OPTIONS] [FOLDER]
+           rivet-files mcp
+
+    With no FOLDER, Rivet opens the last place you were. A path, ~, or a file:// URL opens that folder.
+    `rivet-files mcp` gives AI assistants tools to list, move, copy, trash and open files, over standard
+    input and output (MCP), with no window. To open a folder called mcp, use rivet-files ./mcp.
+# A heading over the list of options.
+cli-options = Options:
+# What each option does, one line each (a second line is indented to match).
+cli-opt-help = Show this help and exit
+cli-opt-version = Print the version and exit
+cli-opt-home = Open the home folder
+# MODE is one of the four words icons, list, compact or columns; keep those in English.
+cli-opt-view = Start in icons, list, compact or columns view
+cli-opt-tree = Show the sidebar as a folder tree
+cli-opt-hide-menubar = Start with the menu bar hidden
+cli-opt-decorations = Use the desktop's title bar
+cli-opt-no-decorations = Use Rivet's own title bar
+cli-opt-csd = Same as --no-decorations
+cli-opt-screenshot = Save a picture of the window and exit
+    (--screenshot=FILE.png also works)
+cli-opt-measure = Open a window and exit after SECS seconds (default 15)
+cli-opt-bench = Time folder reads without a window, then exit
+cli-opt-export-icons = Write the logo icons and exit (default: data/icons)
+cli-opt-install-desktop-entry = Add Rivet to the app launcher and exit
+cli-opt-file-picker = Make Rivet the file picker other apps use, stop, or show which one is
+cli-opt-portal = Run the file picker service (the session bus starts this)
+cli-opt-pick = Show one picker window for a request read from stdin
+# Printed by rivet-files --file-picker on, off and status.
+cli-picker-on = Rivet is now the file picker.
+cli-picker-off = Rivet is no longer the file picker.
+# $app is the app that is the file picker.
+cli-picker-status = File picker: { $app }
+cli-picker-status-other = File picker: another app
+# $why says why, from picker-unavailable-*.
+cli-picker-status-unavailable = File picker: unavailable ({ $why })
+# Keep on, off and status in English: they're what to type.
+cli-picker-unknown = Unknown choice “{ $choice }”: use on, off or status
+# $path is the desktop entry file written.
+cli-installed = Installed { $path }
+cli-install-failed = Could not install the desktop entry: { $error }
