@@ -57,6 +57,26 @@ app is in one and not the other. Rivet Manager also finds apps the catalog doesn
 their tags, but only when the program is named like the tag (`rivet-clock`), and with no words
 or icon, so add every new app to both.
 
+## FreeBSD (alpha)
+
+Releases carry a FreeBSD build beside the Linux ones: `<dist>-<version>-x86_64-freebsd.tar.gz`
+and its `.sha256`, the names Rivet Manager and rivetctl on FreeBSD look for. It's the archive
+alone (no AppImage or Flatpak), with the same `install.sh`, built on FreeBSD 15 with nothing
+bundled: Rivet Reader and Rivet Cinema use FreeBSD's `pdfium` and `mpv` packages.
+
+The Release workflow's `freebsd` job makes it after the draft, in a FreeBSD VM
+(`utilities/lib/freebsd-release.sh`, which also installs it there and asks its version), adds it
+to the draft and puts how to install it in the notes (`freebsd-attach.sh`). A release run by hand
+(a rehearsal) keeps it with the run. When the job fails, the Linux release is unaffected:
+`rivet release live` says the FreeBSD download is missing and publishes without it, and rerunning
+the job adds it to the release, published or not. Until then, Rivet Manager on FreeBSD keeps
+offering the last version that had one.
+
+An app with `NO_FREEBSD=1` in `utilities/lib/apps.sh` has none: Rivet Shell (its lock screen
+can't check a password on FreeBSD), Softcore and Rivet Recap (they don't build there) and Rivet
+Greeter (its setup doesn't find FreeBSD's greetd). Edge builds are Linux only, and so is a
+release made on your own computer (`release --publish`).
+
 ## Rivet Manager under its old name
 
 Rivet Manager was Rivet Welcome until it was renamed, and a Rivet Welcome already installed only
@@ -137,7 +157,7 @@ the per-person install and the AppImage check. Editing greetd's settings stays w
 6. **Look at the draft** on the releases page: the notes, the four files. Nothing outside sees it
    yet.
 7. **Go live.** `rivet release live notes` (or `all`) publishes each draft for the version
-   on `main`. Rivet Files becomes the latest release, and the others are pre-releases or full
+   on `main`. Wait for the [FreeBSD download](#freebsd-alpha) first: a draft with it has six files. Rivet Files becomes the latest release, and the others are pre-releases or full
    releases as `apps.sh` says. Then it starts the website's rebuild
    (`gh workflow run deploy.yml -R rivetsoft/rivetsoft.github.io`). The website also rebuilds
    every hour. Publishing as a person, rather than by the workflow, is what starts the Arch repository

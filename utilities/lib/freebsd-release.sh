@@ -1,0 +1,50 @@
+#!/bin/sh
+# An app's FreeBSD download (alpha), built on FreeBSD and tried there:
+#
+#   sh utilities/lib/freebsd-release.sh notes    dist/rivet-notes-VERSION-x86_64-freebsd.tar.gz
+#                                                and its .sha256
+#
+# The Release workflow runs it in a FreeBSD VM and puts the files on the app's release beside the
+# Linux ones (utilities/lib/freebsd-attach.sh). The archive is made like the Linux one, with no
+# AppImage and nothing bundled: PDFium and libmpv come from FreeBSD's packages. An app with
+# NO_FREEBSD=1 in apps.sh has none. docs/releasing.md.
+set -eu
+cd "$(dirname "$0")/../.."
+. ./utilities/lib/apps.sh
+app_select "${1:?which app: sh utilities/lib/freebsd-release.sh APP}"
+refuse_held
+if [ -n "$NO_FREEBSD" ]; then
+    echo "$TITLE has no FreeBSD download (NO_FREEBSD=1 in utilities/lib/apps.sh)." >&2
+    exit 1
+fi
+if [ "$(uname -s)" != FreeBSD ] || [ "$(uname -m)" != amd64 ]; then
+    echo "The FreeBSD download is built on FreeBSD, on x86_64." >&2
+    exit 1
+fi
+
+VERSION=$(app_version)
+# x86_64, as Rust calls it (uname says amd64): Rivet Manager looks for Rust's name.
+NAME="$DIST_NAME-$VERSION-x86_64-freebsd"
+cargo build --profile dist --locked -p "$PKG"
+mkdir -p dist
+STAGE="dist/$NAME"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+strip -o "$STAGE/$BIN" "${CARGO_TARGET_DIR:-target}/dist/$BIN"
+stage_files "$STAGE"
+tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+rm -rf "$STAGE"
+(cd dist && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
+
+# What Rivet Manager will do with it: check the sum, unpack, install, ask the version.
+try=$(mktemp -d)
+trap 'rm -rf "$try"' EXIT
+(cd dist && sha256sum -c "$NAME.tar.gz.sha256")
+tar -C "$try" -xzf "dist/$NAME.tar.gz"
+(cd "$try/$NAME" && HOME=$try XDG_BIN_HOME=$try/bin XDG_DATA_HOME=$try/share sh ./install.sh)
+HOME=$try "$try/bin/$BIN" --version | tee /dev/stderr | grep -qF "$VERSION"
+if ldd "$try/bin/$BIN" | tee /dev/stderr | grep -q 'not found'; then
+    echo "$BIN links a library this system doesn't have." >&2
+    exit 1
+fi
+echo "Built dist/$NAME.tar.gz."

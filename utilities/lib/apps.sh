@@ -42,6 +42,10 @@ app_select() {
     BUNDLE=
     # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
     OLD_NAME=
+    # NO_FREEBSD=1: its release gets no FreeBSD download (utilities/lib/freebsd-release.sh makes
+    # one for every other app). Shell's lock screen can't check a password there, Softcore and
+    # Recap don't build there, and Greeter's setup doesn't find FreeBSD's greetd.
+    NO_FREEBSD=
     case "${1:-files}" in
         files | rivet-files)
             APP_ID=files PKG=rivet-files BIN=rivet-files TITLE="Rivet Files" TAG_PREFIX=v DIST_NAME=rivet-files STABLE=1 ;;
@@ -60,9 +64,9 @@ app_select() {
         snip | rivet-snip)
             APP_ID=snip TITLE="Rivet Snip" ;;
         shell | rivet-shell)
-            APP_ID=shell TITLE="Rivet Shell" ;;
+            APP_ID=shell TITLE="Rivet Shell" NO_FREEBSD=1 ;;
         softcore)
-            APP_ID=softcore TITLE=Softcore COMPOSITOR=1 ;;
+            APP_ID=softcore TITLE=Softcore COMPOSITOR=1 NO_FREEBSD=1 ;;
         vice | rivet-vice)
             APP_ID=vice TITLE="Rivet Vice" ;;
         calendar | rivet-calendar)
@@ -78,7 +82,7 @@ app_select() {
         cinema | rivet-cinema)
             APP_ID=cinema TITLE="Rivet Cinema" ;;
         greeter | rivet-greeter)
-            APP_ID=greeter TITLE="Rivet Greeter" STABLE=1 SYSTEM=1 ;;
+            APP_ID=greeter TITLE="Rivet Greeter" STABLE=1 SYSTEM=1 NO_FREEBSD=1 ;;
         mail | rivet-mail)
             APP_ID=mail TITLE="Rivet Mail" HOLD=1 ;;
         contacts | rivet-contacts)
@@ -86,7 +90,7 @@ app_select() {
         bookmarks | rivet-bookmarks)
             APP_ID=bookmarks TITLE="Rivet Bookmarks" HOLD=1 ;;
         recap | rivet-recap)
-            APP_ID=recap TITLE="Rivet Recap" HOLD=1 ;;
+            APP_ID=recap TITLE="Rivet Recap" HOLD=1 NO_FREEBSD=1 ;;
         calc | rivet-calc)
             APP_ID=calc TITLE="Rivet Calc" HOLD=1 ;;
         rivetctl | ctl)
@@ -163,6 +167,29 @@ release_shot() {
 # The line that ends every release's notes: release_follow >> NOTES
 release_follow() {
     printf '\n%s\n' "Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)"
+}
+
+# Puts in DIR what a release archive holds beside the program and its libraries, on every system:
+# the desktop file, icons, README, changelog, licenses and install.sh. stage_files DIR
+stage_files() {
+    if [ "$APP_ID" = files ]; then
+        cp "$APP/data/rivet-files.desktop" "$APP/data/rivet-files.svg" utilities/lib/install.sh "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$1/"
+        cp -r "$APP/data/icons" "$1/icons"
+        return
+    fi
+    cp "$APP/data/$DESKTOP" "$APP/data/$DIST_NAME.svg" "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$1/"
+    if [ -f "$APP/data/$DIST_NAME-modern.svg" ]; then cp "$APP/data/$DIST_NAME-modern.svg" "$1/"; fi
+    # Plugins that come with the program (Rivet Shell). install.sh puts them where the shell looks.
+    if [ -d "$APP/data/plugins" ]; then
+        mkdir -p "$1/plugins"
+        cp -a "$APP/data/plugins/." "$1/plugins/"
+    fi
+    if [ -n "$SYSTEM" ]; then
+        cp "$APP/install.sh" "$1/install.sh"
+    else
+        sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$1/install.sh"
+    fi
+    chmod +x "$1/install.sh"
 }
 
 # The app's version, from its Cargo.toml.

@@ -1,1 +1,1 @@
-- rivetctl only installs a download built for your system as well as your processor. On a system with no Rivet downloads, such as FreeBSD, it says so and points you to `rivetctl build`, instead of installing Linux files.
+- rivetctl only installs a download built for your system as well as your processor. Where an app has none, it says so and points you to `rivetctl build`, instead of installing Linux files.

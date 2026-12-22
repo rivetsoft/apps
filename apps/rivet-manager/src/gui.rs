@@ -1152,7 +1152,7 @@ impl ManagerApp {
                         && inst.version.as_ref().is_some_and(|v| v > l)
                     {
                         ("Newer than the latest release".to_string(), weak)
-                    } else if !crate::catalog::builds_here() {
+                    } else if latest.is_none() && !crate::catalog::builds_here() {
                         ("Built from source on this system".to_string(), weak)
                     } else {
                         (String::new(), weak)
