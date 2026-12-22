@@ -1,6 +1,6 @@
 - **A lighter HUD.** While it's open, the HUD draws again only the part of the screen that changed, such as the search box's blinking cursor or the processor reading, rather than all of it: about a third of the processor time it took. Panels, the dock and the other pop-ups draw the same way.
 - The desktop's widgets no longer show through the HUD's own, such as a second clock behind its clock where nothing blurs.
 - The HUD's Edit button has a row of its own under the widgets, rather than sitting on the corner of one.
-- The HUD's System widget counts how long the computer has been up in days past the first day, as Quick Settings does.
-- An event with a Join button in both the HUD's calendar and Coming Up has a button of its own in each.
+- The HUD's System widget shows uptime in days once it passes a day ("17 d 7 h"), as Quick Settings does.
+- When an event shows in both the HUD's calendar and Coming Up, each Join button works on its own.
 - The shell asks for the desktop's font again only when GTK's or dconf's settings change, rather than running `gsettings` twice every five seconds.
