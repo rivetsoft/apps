@@ -132,7 +132,7 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for HandleData {
             // Minimized is put away in the scratchpad, as the scratchpad key does.
             R::SetMinimized => {
                 if state.layout.find(id).is_some() {
-                    crate::render::start_closing(state, id);
+                    crate::render::start_closing(state, id, crate::effects::Moment::Minimize);
                     state.layout.minimize(id);
                 }
             }

@@ -4,7 +4,7 @@
 ## The command line: rivet-ftp --help and what the commands print. Keep the commands, options, NAME, ADDRESS, KEY, FOLDER, TEXT and COMMAND as they are.
 
 help =
-    Rivet FTP：通过 SFTP 在服务器之间并排复制文件
+    Rivet FTP：通过 SFTP、FTP 和 FTPS 在本机与服务器之间左右对照复制文件
 
     用法：
       rivet-ftp                          打开窗口
@@ -19,6 +19,8 @@ help =
           --note TEXT                    写给自己的备注
           --category NAME                它在侧边栏中的分组
           --replace                      替换同名的连接
+          --implicit                     从一开始就用 TLS 的 FTPS（端口 990）
+          --active                       FTP 主动模式：由服务器连回本机
       rivet-ftp remove NAME              删除一个连接
       rivet-ftp show NAME                一个连接保存的全部信息
       rivet-ftp url NAME                 它的地址，供其他程序使用
@@ -55,6 +57,8 @@ cli-needs-value = { $option } 需要一个值
 cli-unknown-option = 未知选项 { $option }
 cli-add-usage = 用法：rivet-ftp add NAME ADDRESS（例如：rivet-ftp add "Work site" sftp://me@example.com/var/www）
 cli-key-sftp = --key 用于 SFTP（SSH）连接
+cli-implicit-ftps = --implicit 仅用于 FTPS 连接
+cli-active-ftp = --active 仅用于 FTP 和 FTPS 连接
 cli-no-key-file = 没有密钥文件 { $path }（请参阅 rivet-ftp keys）
 cli-saved = 已保存“{ $name }”（{ $address }）。
 cli-log-in-with = 登录：  { $command }
@@ -79,6 +83,8 @@ cli-show-remote = 远程
 cli-show-local = 本地
 cli-show-category = 类别
 cli-show-note = 备注
+cli-show-tls = 加密
+cli-show-mode = 模式
 cli-show-from-terminal = 从终端：{ $command }   （有 Include 行时可用 { $alias }；请参阅 rivet-ftp ssh-config）
 cli-not-found-none = 没有名为“{ $name }”的连接（还没有保存任何连接）
 cli-not-found = 没有名为“{ $name }”的连接；已保存：{ $saved }
@@ -254,6 +260,16 @@ form-type = 类型
 form-sftp-tip = 通过 SSH 传输文件：使用你的密钥和 ssh agent
 form-ftps-tip = 基于 TLS 的 FTP（加密）
 form-ftp-tip = 普通 FTP（不加密）
+form-tls = 加密
+form-tls-explicit = 显式
+form-tls-explicit-tip = 连接后启动 TLS（AUTH TLS），通常使用端口 21
+form-tls-implicit = 隐式
+form-tls-implicit-tip = 从一开始就使用 TLS，通常使用端口 990
+form-mode = 模式
+form-mode-passive = 被动
+form-mode-passive-tip = 由本机打开每个数据连接，大多数路由器都能通过
+form-mode-active = 主动
+form-mode-active-tip = 由服务器连回本机传输数据
 form-address = 地址
 form-port-hint = 端口 { $port }
 form-user = 用户
@@ -275,7 +291,6 @@ form-remote-hint = 你在那里的主文件夹
 form-local = 这台电脑上
 form-local-hint = 你的主文件夹
 form-sftp-line = 像 ssh 一样，使用你的 SSH 密钥或 ssh agent 登录。
-form-ftp-line = FTP 和 FTPS 浏览即将推出；现在可以先保存。密码将保存在你的密钥环中。
 form-save-connect = 保存并连接
 form-save = 保存
 form-no-name = 请给连接起个名称。
@@ -416,7 +431,6 @@ said-cant-save = 无法保存：{ $error }
 said-no-folder = 没有文件夹 { $path }
 said-cant-open-it = 无法打开：{ $error }
 said-no-connection = 没有名为“{ $name }”的已保存连接。
-said-ftp-later = 已保存“{ $name }”。FTP 和 FTPS 浏览即将推出；目前 Rivet FTP 通过 SFTP 连接。
 said-connecting = 正在连接到 { $target }…
 said-connected = 已连接到 { $target }。
 said-connected-no-keyring = 已连接，但无法保存到密钥环：{ $error }
@@ -446,6 +460,7 @@ said-no-preview = “{ $name }”没有预览。
 said-cant-make-preview = 无法为预览创建文件夹：{ $error }
 said-cant-open-window = 无法打开窗口：{ $error }
 said-cant-open-terminal = 无法打开终端：{ $error }
+said-cert-not-trusted = 未连接：{ $server } 的证书不受信任。
 
 ## Preferences.
 
@@ -604,3 +619,26 @@ shell-none-yet = 还没有连接：请在 Rivet FTP 中添加
 shell-open = 打开 Rivet FTP
 shell-no-connections = 没有连接
 shell-connections = { $count } 个连接
+
+ftp-refused-login = 服务器拒绝了登录：{ $error }
+ftp-wants-password = 服务器需要密码。
+ftp-no-tls = 服务器不肯加密连接：{ $error }
+ftp-tls-untrusted = 无法信任服务器的证书：{ $error }
+ftp-tls-failed = 无法建立安全连接：{ $error }
+ftp-no-authorities = 本机没有证书颁发机构。请安装 ca-certificates。
+ftp-not-ftp = 服务器的回应不像 FTP 服务器。
+ftp-data = 无法传输数据：{ $error }
+ftp-short = 传输提前中断：{ $total } 字节中只到达了 { $got } 字节。
+ftp-bad-name = FTP 无法发送带换行符的名称。
+ftp-too-deep = 这些文件夹层级太深，无法继续。
+
+cert-ask = 信任 { $server } 的证书吗？
+cert-ask-line = 没有证书颁发机构为它担保，请向服务器的管理者核对指纹。
+cert-fingerprint = 指纹 (SHA-256)
+cert-trust = 信任并连接
+cert-dont-connect = 不连接
+cert-changed = { $server } 的证书已更改
+cert-changed-line = 可能有人在窃听。只有在服务器管理者更换了证书时才信任新证书。
+cert-before = 之前信任的
+cert-now = 现在
+cert-trust-new = 信任新证书

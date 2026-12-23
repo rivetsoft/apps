@@ -254,7 +254,7 @@ impl CalendarApp {
         let meeting = meeting::of(&ev);
         let rule = self.rule_of(&o, &ev);
         let when = rivet_cal::face::span_words(o.start, o.end, o.all_day, self.s.clock_24, Local::now().year());
-        let repeats = rule.as_deref().map(|r| rivet_cal::face::repeat_words(r, o.start.date()));
+        let repeats = rule.as_deref().map(|r| rivet_cal::face::repeat_words(r, o.start.date(), ev.start.zone()));
         let people = ev.people();
         let (notes, joining) = notes_and_joining(&ev.description, meeting.as_ref());
         let notes_doc = (!notes.trim().is_empty()).then(|| doc_of(&notes));
@@ -415,7 +415,7 @@ impl CalendarApp {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                if !read_only && ui.button(t!("button-delete")).clicked() {
+                if !read_only && ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-delete")), rivet_look::glow::Role::Danger)).clicked() {
                     act = Some(Do::Delete);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -470,6 +470,14 @@ impl CalendarApp {
             Some(Do::Edit) => self.edit_from_details(),
             Some(Do::Close) => self.details = None,
             _ => {}
+        }
+    }
+
+    /// Ask before deleting the details' event, as their Delete button does.
+    pub(super) fn ask_delete_from_details(&mut self) {
+        if let Some(d) = self.details.as_mut() {
+            d.every = !d.o.repeats;
+            d.confirm = true;
         }
     }
 

@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet FTP
 GenericName=File Transfer
-Comment=Copy files to and from servers over SFTP, side by side
+Comment=Copy files to and from servers over SFTP, FTP and FTPS, side by side
 Exec=rivet-ftp
 Icon=rivet-ftp
 Terminal=false

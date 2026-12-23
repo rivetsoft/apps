@@ -2647,6 +2647,11 @@ impl Shell {
                     }
                 });
             }
+            Act::Hide(id) => self.change_settings(|s| {
+                if !s.launch_hidden_apps.contains(&id) {
+                    s.launch_hidden_apps.push(id);
+                }
+            }),
             Act::NoteClick(id) => {
                 let default = self.notes.get(id).is_some_and(|n| n.actions.iter().any(|(k, _)| k == "default"));
                 if default {

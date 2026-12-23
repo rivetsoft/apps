@@ -136,3 +136,13 @@ microsoft-no-calendar = Microsoft n’a plus ce calendrier.
 microsoft-no-calendars = Microsoft n’a aucun calendrier pour ce compte.
 outlook-cant-repeat = Outlook ne peut pas répéter un événement ainsi : changez sa répétition, ou créez-le dans un de vos propres calendriers.
 event-no-start = Un événement ici n’a pas de début.
+
+## Accounts, subscriptions and conflict copies.
+
+added-already = { $account } est déjà ajouté.
+no-client-id-add = Cette version n’a pas d’ID client { $provider } : utilisez le vôtre.
+bubble-already-there = Un compte Burrow Bubble est déjà sur le serveur.
+subscription-name = Abonnement
+conflict-title = { $title } (conflit, { $device }, { $day })
+conflict-untitled = Événement
+conflict-device = cet ordinateur

@@ -320,6 +320,7 @@ dialog::info(ctx, "facts", "Garden plan.pdf", |ui| prefs::grid(ui, "facts", |ui|
 ```rust
 widgets::primary_button(ui, "Save");
 widgets::danger_button(ui, "Delete");
+ui.add(widgets::with_role(ui, egui::Button::new("Remove Account…"), glow::Role::Danger));
 widgets::switch(ui, &mut on, true, "Sync");
 widgets::checkbox(ui, &mut on, None, "Show hidden files");
 widgets::segmented(ui, &mut view, &[(View::Icons, "Icons"), (View::List, "List")]);
@@ -327,6 +328,8 @@ widgets::tag(ui, "Alpha", color);
 ```
 
 **When:** One primary button per dialog or page; danger only for what removes something. `segmented` picks one of a few views.
+
+**Glow:** primary and danger buttons glow under the pointer, in the accent and red (`glow`). `with_role` gives a button that keeps its plain look a glow of its own: `Danger` for Remove or Forget, `Confirm` (green) for a yes such as Allow. Ordinary buttons don't glow. The desktop turns it off with `glow=off` in its look file, which every app's Appearance page and Rivet Shell's Settings switch.
 
 **Check:** `own-color`, `own-radius`, `own-font`, `own-on-color` (text on a fill is `theme::on`).
 

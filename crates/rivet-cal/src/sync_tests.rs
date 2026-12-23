@@ -179,6 +179,7 @@ fn serve() -> String {
                     None => (404, String::new(), String::new()),
                 },
                 "PUT" | "DELETE" if !allowed => (412, String::new(), String::new()),
+                "PUT" if body.contains("X-REFUSE") => (403, String::new(), String::new()),
                 "PUT" => {
                     version += 1;
                     events.insert(path, (version, body));
@@ -197,6 +198,20 @@ fn serve() -> String {
 #[test]
 fn two_computers_changing_one_event_lose_nothing() {
     two_computers_lose_nothing(&serve(), &Login::default());
+}
+
+#[test]
+fn an_event_the_server_turns_down_does_not_hold_up_the_others() {
+    let url = serve();
+    let tmp = std::env::temp_dir().join(format!("rivet-cal-refused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (mut a, mut b) = (Computer::new(&tmp, "a", &url, &Login::default()), Computer::new(&tmp, "b", &url, &Login::default()));
+    b.write("theirs.ics", &event("theirs", "From the other computer"));
+    b.sync();
+    a.write("bad.ics", &event("bad", "Turned down").replace("X-RIVET-TEST", "X-REFUSE"));
+    assert!(sync_inner(&a.dir, &mut a.link, &a.login).is_err());
+    assert_eq!(a.files(), ["bad.ics", "theirs.ics"], "what's on the server still comes down, and ours stays");
+    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 /// Against a real CalDAV server: RIVET_CAL_E2E_URL is a calendar's address (made if the server

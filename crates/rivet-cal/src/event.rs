@@ -2,7 +2,7 @@
 //! over the component itself, so everything else it held (alarms, attendees, a server's own
 //! properties) is kept.
 
-use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc};
 
 use crate::ics::{Component, Prop};
 
@@ -59,8 +59,8 @@ impl When {
             When::Date(d) => d.and_time(NaiveTime::MIN),
             When::Floating(t) => *t,
             When::Utc(t) => t.with_timezone(&Local).naive_local(),
-            When::Zoned(t, z) => match zone(z).and_then(|tz| tz.from_local_datetime(t).earliest()) {
-                Some(at) => at.with_timezone(&Local).naive_local(),
+            When::Zoned(t, z) => match zone(z) {
+                Some(tz) => instant(&tz, *t).with_timezone(&Local).naive_local(),
                 None => *t,
             },
         }
@@ -86,9 +86,22 @@ impl When {
     }
 }
 
-/// A zone by its IANA name, also as some programs write it (`/Europe/Paris`, with a prefix).
+/// The moment a wall clock time is in a zone. A time the clocks give twice is the first of the
+/// two; one they skip is read by the clock as it was before, as the format asks (02:30 on the
+/// night 02:00 becomes 03:00 is 03:30).
+pub fn instant<Z: TimeZone>(tz: &Z, t: NaiveDateTime) -> DateTime<Z> {
+    if let Some(at) = tz.from_local_datetime(&t).earliest() {
+        return at;
+    }
+    let before = tz.offset_from_utc_datetime(&(t - Duration::days(1))).fix();
+    tz.from_utc_datetime(&(t - Duration::seconds(i64::from(before.local_minus_utc()))))
+}
+
+/// A zone by its IANA name, also as some programs write it (`/Europe/Paris`, with a prefix), or
+/// by the name Windows gives it, as Outlook and Exchange write (`Eastern Standard Time`).
 pub fn zone(name: &str) -> Option<chrono_tz::Tz> {
     let n = name.trim().trim_start_matches('/');
+    let n = crate::winzones::iana(n).unwrap_or(n);
     n.parse().ok().or_else(|| {
         // `/mozilla.org/20050126_1/Europe/Paris`: the last two parts.
         let parts: Vec<&str> = n.split('/').collect();
@@ -312,6 +325,8 @@ impl Event {
             c.props.push(x.prop("EXDATE"));
         }
         if let Some(r) = &self.recurrence_id {
+            // One occurrence repeats by nothing: the series has the rule and its dates.
+            c.remove("RDATE");
             c.set(r.prop("RECURRENCE-ID"));
         }
         if !c.props.iter().any(|p| p.name == "CREATED") {

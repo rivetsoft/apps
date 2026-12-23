@@ -26,7 +26,7 @@ use rivet_xdg::mime::MimeDb;
 
 use crate::listing::Entry;
 use crate::settings::Settings;
-use crate::sftp::Session;
+use crate::session::Session;
 use rivet_i18n::t;
 
 /// A request to the server that reports back when it's done.
@@ -147,6 +147,8 @@ struct Job {
     took: Option<std::time::Duration>,
     /// Recent (time, bytes so far) readings, for the speed.
     samples: std::collections::VecDeque<(std::time::Instant, u64)>,
+    /// Part of it got there, so sending it again carries on (FTP and FTPS).
+    resumable: bool,
 }
 
 /// Items waiting for "replace?" before they're sent.
@@ -173,6 +175,10 @@ struct Form {
     remote: String,
     local: String,
     category: String,
+    /// FTPS with TLS from the start.
+    implicit: bool,
+    /// FTP and FTPS: active mode.
+    active: bool,
     error: Option<String>,
     /// The name field gets the keyboard once, when the editor opens.
     focused_once: bool,
@@ -184,11 +190,13 @@ struct Form {
     has_saved: bool,
     /// Forget the saved password and passphrase.
     forget: bool,
+    /// The height of the editor around its fields, measured as it's drawn.
+    chrome: f32,
 }
 
 impl Form {
     fn blank() -> Form {
-        Form { original: None, name: String::new(), protocol: Protocol::Sftp, host: String::new(), port: String::new(), user: String::new(), key: String::new(), remote: String::new(), local: String::new(), category: String::new(), error: None, focused_once: false, key_other: false, password: String::new(), has_saved: false, forget: false }
+        Form { original: None, name: String::new(), protocol: Protocol::Sftp, host: String::new(), port: String::new(), user: String::new(), key: String::new(), remote: String::new(), local: String::new(), category: String::new(), implicit: false, active: false, error: None, focused_once: false, key_other: false, password: String::new(), has_saved: false, forget: false, chrome: 0.0 }
     }
     fn from(c: &Connection) -> Form {
         Form {
@@ -202,12 +210,15 @@ impl Form {
             remote: c.remote.clone().unwrap_or_default(),
             local: c.local.clone().unwrap_or_default(),
             category: c.category.clone().unwrap_or_default(),
+            implicit: c.implicit,
+            active: c.active,
             error: None,
             focused_once: false,
             key_other: false,
             password: String::new(),
             has_saved: false,
             forget: false,
+            chrome: 0.0,
         }
     }
     fn build(&self) -> Result<Connection, String> {
@@ -233,6 +244,8 @@ impl Form {
             local: opt(&self.local),
             note: None,
             category: opt(&self.category),
+            implicit: self.protocol == Protocol::Ftps && self.implicit,
+            active: self.protocol != Protocol::Sftp && self.active,
         })
     }
 }
@@ -269,6 +282,8 @@ enum Prompt {
     Secret(SecretAsk),
     /// Details and permissions of a file or folder.
     Info(InfoState),
+    /// The server's certificate needs trusting, or changed since it was trusted.
+    Certificate(CertAsk),
     /// Put a connection in a new category: (connection, name being typed).
     NewCategory(String, String),
     /// Rename a category: (old name, new name being typed).
@@ -283,6 +298,15 @@ pub(super) struct SecretAsk {
     /// The last one given was refused.
     wrong: bool,
     focused_once: bool,
+}
+
+pub(super) struct CertAsk {
+    conn: Connection,
+    /// Its fingerprint, and the one trusted before when it changed.
+    fingerprint: String,
+    previous: Option<String>,
+    /// What the login was going to use, to try again with.
+    secret: Option<crate::session::Secret>,
 }
 
 pub(super) struct InfoState {
@@ -379,7 +403,7 @@ pub struct FtpApp {
     hook_info: Option<String>,
 
     /// The password or passphrase the current connection logged in with.
-    secret: Option<crate::sftp::Secret>,
+    secret: Option<crate::session::Secret>,
     /// Keep these in the keyring once the login works: (connection, kind, secret).
     remember: Vec<(String, rivet_connections::secrets::Kind, String)>,
     shot_wait: u32,

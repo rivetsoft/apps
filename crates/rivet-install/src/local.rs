@@ -442,12 +442,14 @@ pub fn clear(e: &Entry) -> Result<(), String> {
 }
 
 /// What the app set up that starts its program from outside the launcher, taken away by the
-/// program itself while it's still here: Rivet Files as the desktop's file picker, and Rivet
-/// Shell's service. Left alone when it starts a copy from somewhere else (a Flatpak, a package).
+/// program itself while it's still here: Rivet Files as the desktop's file picker, Rivet
+/// Shell's service and Rivet Calendar's reminders. Left alone when it starts a copy from
+/// somewhere else (a Flatpak, a package).
 fn unregister(e: &Entry) {
     let (file, args): (PathBuf, &[&str]) = match e.id.as_str() {
         "files" => (rivet_xdg::places::data_home().join("dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service"), &["--file-picker", "off"]),
         "shell" => (rivet_xdg::places::config_home().join("systemd/user/rivet-shell.service"), &["--remove-service"]),
+        "calendar" => (rivet_xdg::places::config_home().join("systemd/user/rivet-calendar-reminders.service"), &["reminders", "--remove-service"]),
         _ => return,
     };
     let Ok(text) = std::fs::read_to_string(&file) else { return };

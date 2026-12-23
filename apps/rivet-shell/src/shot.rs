@@ -521,6 +521,10 @@ impl ShotApp {
             Ok("empty") => s.launch_favorites = true,
             _ => {}
         }
+        // RIVET_SHELL_HIDDEN=htop,vim: apps the launcher leaves out.
+        if let Ok(h) = std::env::var("RIVET_SHELL_HIDDEN") {
+            s.launch_hidden_apps = h.split(',').map(String::from).collect();
+        }
         if std::env::var("RIVET_SHELL_PANEL_DOCK").as_deref() == Ok("1") {
             // The dock as a panel item, in the left zone, and no dock of its own.
             s.panels[0].zones[0].push("dock".into());

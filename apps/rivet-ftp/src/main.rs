@@ -2,9 +2,11 @@
 //! queue), and a command line that shares its saved connections with the window and with
 //! plain ssh.
 
+mod ftp;
 mod gui;
 mod keys;
 mod listing;
+mod session;
 mod settings;
 mod sftp;
 mod shell;
@@ -185,6 +187,7 @@ fn run(args: &[String]) -> Result<(), String> {
 fn add(rest: &[String]) -> Result<(), String> {
     let mut pos = Vec::new();
     let (mut key, mut local, mut note, mut category, mut replace) = (None, None, None, None, false);
+    let (mut implicit, mut active) = (false, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut value = |flag: &str| it.next().cloned().ok_or_else(|| t!("cli-needs-value", option = flag));
@@ -194,6 +197,8 @@ fn add(rest: &[String]) -> Result<(), String> {
             "--note" => note = Some(value("--note")?),
             "--category" => category = Some(value("--category")?).filter(|s: &String| !s.trim().is_empty()),
             "--replace" => replace = true,
+            "--implicit" => implicit = true,
+            "--active" => active = true,
             f if f.starts_with("--") => return Err(t!("cli-unknown-option", option = f)),
             _ => pos.push(a.clone()),
         }
@@ -205,6 +210,15 @@ fn add(rest: &[String]) -> Result<(), String> {
     if key.is_some() && c.protocol != rivet_connections::Protocol::Sftp {
         return Err(t!("cli-key-sftp").into());
     }
+    if implicit && c.protocol != rivet_connections::Protocol::Ftps {
+        return Err(t!("cli-implicit-ftps").into());
+    }
+    if active && c.protocol == rivet_connections::Protocol::Sftp {
+        return Err(t!("cli-active-ftp").into());
+    }
+    // ftps://server:990 has said implicit already.
+    c.implicit |= implicit;
+    c.active = active;
     // Keep paths under home as ~/…, so the file still works after a move to another account.
     // A bare key name means the key of that name in ~/.ssh.
     let key = key.map(|k| {
@@ -273,7 +287,7 @@ fn list(store: &Store) {
     println!("{}  {}  {}", pad(name, w), pad(kind, w2), t!("cli-col-address"));
     for c in &store.items {
         let mut addr = c.target();
-        if c.port.is_some_and(|p| p != c.protocol.default_port()) {
+        if c.port() != c.protocol.default_port() {
             addr.push_str(&format!(":{}", c.port()));
         }
         if let Some(r) = &c.remote {
@@ -290,6 +304,12 @@ fn show(c: &Connection) {
         if let Some(v) = value {
             rows.push((label, v.clone()));
         }
+    }
+    if c.protocol == rivet_connections::Protocol::Ftps {
+        rows.push((t!("cli-show-tls"), if c.implicit { t!("form-tls-implicit") } else { t!("form-tls-explicit") }.into()));
+    }
+    if c.protocol != rivet_connections::Protocol::Sftp {
+        rows.push((t!("cli-show-mode"), if c.active { t!("form-mode-active") } else { t!("form-mode-passive") }.into()));
     }
     // The values line up after the longest label: column 16 in English.
     let w = rows.iter().map(|(l, _)| width(l) + 1).max().unwrap_or(0).max(13);

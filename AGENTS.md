@@ -18,7 +18,7 @@ app, or `--workspace` for everything.
 | `apps/rivet-edit` | `rivet-edit` | The code editor. |
 | `apps/rivet-terminal` | `rivet-terminal` | Tabs and split panes around `crates/rivet-term`. |
 | `apps/rivet-notes` | `rivet-notes` | Markdown notes in plain folders (vaults), with frontmatter, tags and tasks. |
-| `apps/rivet-ftp` | `rivet-ftp` | A two-pane file-transfer client. SFTP works; FTP and FTPS are not built yet. |
+| `apps/rivet-ftp` | `rivet-ftp` | A two-pane file-transfer client. SFTP runs through OpenSSH's `sftp`; FTP and FTPS (explicit and implicit, rustls) are its own client in `src/ftp`, behind the same `session::Server`. |
 | `apps/rivet-manager` | `rivet-manager` | Installs and updates the apps; a tray icon. Called Rivet Welcome before, and `rivet-welcome` still runs it. |
 | `apps/rivet-snip` | `rivet-snip` | Clips and marks up screenshots. A compositor hands it the picture as a file or on standard input; `rivet-snip capture` takes one itself anywhere else. Alpha, released as pre-releases. |
 | `apps/rivet-vice` | `rivet-vice` | The archive manager: opens an archive, shows what is in it, extracts all or some of it and makes new ones. Rivet Files' right-click menu opens an archive in it. Alpha, released as pre-releases. |

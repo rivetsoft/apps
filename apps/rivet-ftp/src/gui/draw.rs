@@ -13,7 +13,7 @@ use rivet_menu::Menus;
 
 use super::logic::{expand, first_line};
 use super::*;
-use crate::sftp;
+use crate::session;
 
 const ROW_H: f32 = list::ROW;
 
@@ -456,7 +456,7 @@ impl FtpApp {
                 }
                 Side::Remote => {
                     let p = p.trim().to_string();
-                    let p = if p.starts_with('/') { p } else { sftp::join(&self.remote.path, &p) };
+                    let p = if p.starts_with('/') { p } else { session::join(&self.remote.path, &p) };
                     self.open_remote(p);
                 }
             }

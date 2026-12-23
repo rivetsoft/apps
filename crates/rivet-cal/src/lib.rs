@@ -3,6 +3,7 @@
 //! span of days, repeating events included. Rivet Calendar edits them; Rivet Shell's calendar
 //! shows them through Rivet Calendar's plugin.
 
+pub mod alarm;
 pub mod caldav;
 pub mod event;
 pub mod expand;
@@ -13,6 +14,7 @@ pub mod ics;
 pub mod meeting;
 pub mod merge;
 pub mod store;
+mod winzones;
 
 rivet_i18n::catalog!("rivet-cal");
 #[cfg(test)]

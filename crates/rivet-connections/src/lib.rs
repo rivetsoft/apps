@@ -16,10 +16,14 @@
 //! Passwords are never written here; the window keeps them in the desktop's keyring. SSH
 //! connections use keys or the ssh agent.
 //!
+//! An FTPS connection is explicit (AUTH TLS) unless it says `tls=implicit`, and FTP and FTPS
+//! use passive data connections unless it says `mode=active`.
+//!
 //! Each save also writes `~/.config/rivet-ftp/ssh_config` with one `Host` block per SFTP
 //! connection. With `Include ~/.config/rivet-ftp/ssh_config` in `~/.ssh/config`, plain `ssh`,
 //! `scp`, `rsync` and `git` reach saved connections by name too.
 
+pub mod certs;
 pub mod keys;
 pub mod secrets;
 
@@ -81,7 +85,14 @@ pub struct Connection {
     pub note: Option<String>,
     /// A group in the sidebar ("Clients", "Home lab"); None: no group.
     pub category: Option<String>,
+    /// FTPS with TLS from the first byte (port 990), not after `AUTH TLS`.
+    pub implicit: bool,
+    /// FTP and FTPS: the server connects back for data (active mode), not this computer out.
+    pub active: bool,
 }
+
+/// The usual port for implicit FTPS.
+pub const IMPLICIT_PORT: u16 = 990;
 
 impl Connection {
     /// A connection from an address such as `sftp://me@example.com:2222/var/www`. A bare
@@ -113,6 +124,8 @@ impl Connection {
         if host.is_empty() {
             return Err(t!("error-no-server", address = url));
         }
+        // `ftpes://` says explicit; otherwise port 990 means implicit TLS.
+        let implicit = protocol == Protocol::Ftps && port == Some(IMPLICIT_PORT) && !url.to_ascii_lowercase().starts_with("ftpes://");
         Ok(Connection {
             name: name.to_string(),
             protocol,
@@ -124,11 +137,18 @@ impl Connection {
             local: None,
             note: None,
             category: None,
+            implicit,
+            active: false,
         })
     }
 
     pub fn port(&self) -> u16 {
-        self.port.unwrap_or(self.protocol.default_port())
+        self.port.unwrap_or(self.default_port())
+    }
+
+    /// The port used when none is given: 990 for implicit FTPS, else the protocol's.
+    pub fn default_port(&self) -> u16 {
+        if self.protocol == Protocol::Ftps && self.implicit { IMPLICIT_PORT } else { self.protocol.default_port() }
     }
 
     /// `sftp://me@example.com:2222/var/www`
@@ -143,7 +163,10 @@ impl Connection {
         } else {
             s.push_str(&self.host);
         }
-        if let Some(p) = self.port.filter(|p| *p != self.protocol.default_port()) {
+        // Implicit FTPS keeps its 990, which is how the address says so.
+        if self.protocol == Protocol::Ftps && self.implicit {
+            let _ = write!(s, ":{}", self.port());
+        } else if let Some(p) = self.port.filter(|p| *p != self.protocol.default_port()) {
             let _ = write!(s, ":{p}");
         }
         if let Some(r) = &self.remote {
@@ -389,6 +412,8 @@ fn parse(text: &str) -> Vec<Connection> {
                 local: None,
                 note: None,
                 category: None,
+                implicit: false,
+                active: false,
             });
             continue;
         }
@@ -405,6 +430,8 @@ fn parse(text: &str) -> Vec<Connection> {
             "local" => c.local = opt(),
             "note" => c.note = opt(),
             "category" => c.category = opt(),
+            "tls" => c.implicit = v.eq_ignore_ascii_case("implicit"),
+            "mode" => c.active = v.eq_ignore_ascii_case("active"),
             _ => {}
         }
     }
@@ -419,6 +446,12 @@ fn render(items: &[Connection]) -> String {
         if let Some(p) = c.port {
             let _ = writeln!(s, "port={p}");
         }
+        if c.protocol == Protocol::Ftps && c.implicit {
+            s.push_str("tls=implicit\n");
+        }
+        if c.protocol != Protocol::Sftp && c.active {
+            s.push_str("mode=active\n");
+        }
         for (k, v) in [("user", &c.user), ("key", &c.key), ("remote", &c.remote), ("local", &c.local), ("note", &c.note), ("category", &c.category)] {
             if let Some(v) = v {
                 let _ = writeln!(s, "{k}={}", v.replace('\n', " "));
@@ -429,7 +462,7 @@ fn render(items: &[Connection]) -> String {
 }
 
 /// Write via a temporary file and rename, with permissions 0600.
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
@@ -578,6 +611,26 @@ mod tests {
         let _ = std::fs::remove_file(back.ssh_config_path());
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn ftp_and_ftps_options() {
+        let implicit = Connection::from_url("i", "ftps://host:990").unwrap();
+        assert!(implicit.implicit);
+        assert_eq!((implicit.port(), implicit.url().as_str()), (990, "ftps://host:990"));
+        let explicit = Connection::from_url("e", "ftps://host").unwrap();
+        assert!(!explicit.implicit && explicit.port() == 21);
+        assert!(!Connection::from_url("x", "ftpes://host:990").unwrap().implicit);
+        let dir = std::env::temp_dir().join(format!("rivet-connections-ftp-{}", std::process::id()));
+        let mut s = Store::load_from(&dir.join("connections.conf"));
+        let mut a = explicit.clone();
+        a.implicit = true;
+        a.active = true;
+        s.add(a.clone(), false).unwrap();
+        s.save().unwrap();
+        assert_eq!((a.port(), a.url().as_str()), (990, "ftps://host:990"));
+        assert_eq!(Store::load_from(&s.path).items, [a]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

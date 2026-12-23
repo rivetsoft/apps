@@ -292,12 +292,14 @@ fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
     }
 }
 
-/// The apps `query` finds (all of them when it's empty), the launcher's favorites first.
+/// The apps `query` finds (all of them when it's empty), the launcher's favorites first, and
+/// none the launcher hides.
 fn found<'a>(m: &'a Model, query: &str) -> Vec<&'a rivet_xdg::launch::DesktopApp> {
     let q = query.trim().to_lowercase();
+    let hide = crate::launcher::hidden(m.s, m.apps);
     let favs: Vec<&rivet_xdg::launch::DesktopApp> = m.s.launch_favorite_apps.iter().filter_map(|id| find_app(m.apps, id)).collect();
     let rest = m.apps.iter().filter(|a| !favs.iter().any(|f| f.id == a.id));
-    favs.iter().copied().chain(rest).filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q)).collect()
+    favs.iter().copied().chain(rest).filter(|a| !hide.contains(&a.id.as_str()) && (q.is_empty() || a.name.to_lowercase().contains(&q))).collect()
 }
 
 /// Where an arrow key takes the choice in a grid of `n` apps, `cols` across: Down from the
@@ -1133,6 +1135,19 @@ mod tests {
         assert_eq!(go(Some(9), SearchKey::Right), Some(9));
         assert_eq!(go(Some(3), SearchKey::Right), Some(4));
         assert_eq!(step_in_grid(None, SearchKey::Down, 4, 0), None, "nothing found, nothing to choose");
+    }
+
+    /// The apps widget and the HUD leave out what the launcher hides, favorites included.
+    #[test]
+    fn the_apps_grid_leaves_out_hidden_apps() {
+        let app = |id: &str, name: &str| rivet_xdg::launch::DesktopApp { id: id.into(), name: name.into(), exec: String::new(), icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false };
+        let apps = [app("firefox.desktop", "Firefox"), app("htop.desktop", "Htop"), app("vim.desktop", "Vim")];
+        let s = crate::config::Settings { launch_favorite_apps: vec!["htop".into(), "vim".into()], launch_hidden_apps: vec!["htop.desktop".into()], ..crate::config::Settings::default() };
+        let (status, extra, mut acts) = (crate::sys::Status::default(), crate::ui::Extra::default(), Vec::new());
+        let m = Model { s: &s, status: &status, extra: &extra, apps: &apps, compositor: crate::sys::Compositor::Other, output: "", acts: &mut acts };
+        let names = |q: &str| found(&m, q).iter().map(|a| a.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names(""), ["Vim", "Firefox"]);
+        assert!(names("htop").is_empty(), "search doesn't find it either");
     }
 
     /// A widget pressed, dragged and let go in edit mode is saved where it was let go (the

@@ -22,7 +22,7 @@ pub(super) struct ConnTab {
     local: Pane,
     remote: Pane,
     remote_home: Option<String>,
-    secret: Option<crate::sftp::Secret>,
+    secret: Option<crate::session::Secret>,
     remember: Vec<(String, rivet_connections::secrets::Kind, String)>,
     queue: Vec<Job>,
     focus: Option<Side>,
