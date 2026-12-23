@@ -2,11 +2,13 @@
 
 ## 0.5.0
 
+HDR, swipes that follow your fingers, and a warm welcome for the bar you brought from home.
+
 - A game that asks to tear now tears on Intel graphics too, with `output.NAME=tearing=on`. Before, Intel's driver turned down every torn frame, so each one waited for the refresh. The pointer also stays on its own plane while a game tears, so the game's frames still go to the screen as they are.
 - **HDR.** `output.NAME=hdr=on` shows a display in HDR when the display and the GPU can. Windows that aren't HDR keep their look, with their white as bright as `sdr_white` says (203 nits unless you say otherwise; a display or a window rule can set its own). HDR video and games are shown as they ask, rolled off gently above the display's peak, and a full-screen HDR game keeps direct scanout, and tearing where it's on. When the display or the GPU's driver can't, the display stays SDR and `softcore msg outputs` says why. Not yet checked on a real HDR display.
 - **Color profiles.** `output.NAME=icc=FILE` applies a display's ICC profile to everything on it, in the display hardware's own color tables, so full-screen games get it too, at no cost to drawing. Softcore takes the profile off when it quits or you switch to another TTY with Softcore's keys, and clears one an earlier session left behind. Not yet checked on a calibrated panel.
 - Programs can say what their colors mean (wp-color-management-v1), so HDR and wide-gamut pictures are converted to suit each display, SDR ones included.
-- A second `output.NAME=` line for the same display now changes only what it names. Rivet Shell's Displays page no longer turns off VRR, tearing or HDR set in the settings file.
+- A second `output.NAME=` line for the same display now changes only what it names. Rivet Shell's Displays page no longer turns off VRR or tearing set in the settings file.
 - Screen sharing records properly: each frame now carries its own time, so recorders no longer keep only the first frame and drop the rest as repeats. The manual's `gst-launch-1.0` line now says it reads video, which WirePlumber needs before it connects the recorder to the stream.
 - **Touchpad gestures.** Three fingers on the touchpad swipe the strip sideways and the workspaces up and down, and four open and close the overview. Everything moves with the swipe and settles into place when you lift your fingers; a fast swipe goes further than a slow one.
 - **Touchscreens.** Three fingers on the screen do the same, the apps get every other touch, and a tap on an app that doesn't take touch is a click. Each touchscreen and pen tablet follows its own display, turned or not (`input.NAME=output=DISPLAY` picks which).
