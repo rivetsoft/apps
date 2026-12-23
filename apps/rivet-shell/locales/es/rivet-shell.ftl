@@ -484,6 +484,7 @@ launcher-remove-from-favorites-2 = Quitar de favoritos
 launcher-add-to-favorites-2 = Añadir a favoritos
 launcher-unpin-from-dock = Desfijar del dock
 launcher-pin-to-dock = Fijar en el dock
+launcher-hide-from-launcher = Ocultar del lanzador
 launcher-pinned-when = Fijado · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D o clic derecho
 launcher-clipboard-history = Historial del portapapeles
@@ -1551,6 +1552,12 @@ set-launcher-dim-the-screen = Atenuar la pantalla
 set-launcher-only-when-the-launcher-opens-in-the-middle = Solo cuando el lanzador se abre en el centro.
 set-launcher-bind-this-in-your-compositors-settings = Asígnalo en los ajustes de tu compositor.
 set-launcher-open-the-launcher = Abrir el lanzador
+set-launcher-show = Mostrar
+set-launcher-show-app = Mostrar { $name }
+set-launcher-find-an-app-to-hide = Busca una app para ocultar…
+set-launcher-hide = Ocultar…
+set-launcher-hide-an-app = Ocultar una app
+set-launcher-or-right-click-an-app-in-the-launcher = O haz clic derecho en una app en el lanzador.
 
 ## Settings: panel and dock look
 
@@ -2191,6 +2198,7 @@ section-lock-screen = Pantalla de bloqueo
 section-passwords = Contraseñas
 section-layout = Diseño
 section-favorites = Favoritos
+section-hidden-apps = Apps ocultas
 section-as-you-type = Mientras escribes
 section-behind-the-launcher = Detrás del lanzador
 section-panels-and-dock = Paneles y dock
@@ -2452,6 +2460,8 @@ find-dock-look = Aspecto del dock
 find-dock-look-words = esquinas radio opacidad fondo tinte resaltado contorno color principal secundario terciario
 find-pinned-apps = Apps fijadas
 find-pinned-apps-words = favoritos añadir quitar reordenar fijar desfijar anclar
+find-hidden-apps = Apps ocultas
+find-hidden-apps-words = ocultar mostrar quitar visible lanzador
 find-launcher-as-a-grid-or-a-list = Lanzador en cuadrícula o en lista
 find-launcher-as-a-grid-or-a-list-words = apps menú vista filas iconos mosaicos
 find-launcher-in-the-middle-or-from-the-panel = Lanzador en el centro o desde el panel
