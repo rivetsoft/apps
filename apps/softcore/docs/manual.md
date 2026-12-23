@@ -742,7 +742,7 @@ put away in the scratchpad:
 | `default` | A quick fade as it grows or shrinks. |
 | `fade` | A slower, softer fade. |
 | `vaporize` | It breaks into specks that drift off. |
-| `melt` | It sags and drips away. |
+| `melt` | It melts into a puddle. |
 | `burn` | An edge of fire eats across it and shows what's behind. |
 
 Each takes about half a second. Opening plays the effect backwards, so a window that burns
