@@ -145,7 +145,7 @@ rename-hint = Nom de la palette
 
 ## The status bar. $code is a color, such as "#d53f8c"; $palette a palette's name; $error the system's reason.
 
-said-picking = Cliquez sur une couleur n’importe où à l’écran. Échap arrête.
+said-picking = Cliquez sur une couleur n’importe où à l’écran. Escape arrête.
 said-already = { $code } est déjà dans { $palette }
 said-added = { $code } ajouté à { $palette }
 said-cant-save = Impossible d’enregistrer { $palette } : { $error }
