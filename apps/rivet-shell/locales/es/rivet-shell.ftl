@@ -1181,6 +1181,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = El lugar y las unida
 settings-choose-the-weathers-place-on-the-system-user-pag = Elige el lugar del tiempo en la página Sistema y usuario.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Un panel, un dock, widgets y fondo de pantalla para escritorios Wayland.
 settings-couldnt-save-the-style = No se pudo guardar el estilo: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Según el estilo
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = Sistema
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Tamaño
 settings-matugen-out-of-date = Los colores de Rivet en matugen están desactualizados. Actualízalos para tener la gama completa.
 settings-couldnt-update-matugens-template = No se pudo actualizar la plantilla de matugen: { $e }
 settings-that-picture-couldnt-be-used = No se pudo usar esa imagen: { $e }
@@ -2161,6 +2167,7 @@ themed-alacritty-tell = En alacritty.toml, bajo [general], añade: import = ["ri
 section-rivet-menu-symbol = Símbolo del menú de Rivet
 section-transition = Transición
 section-style = Estilo
+section-cursor = Cursor
 section-color-use = Uso del color
 section-text = Texto
 section-clipboard-history = Historial del portapapeles
@@ -2326,6 +2333,8 @@ find-borders-panels-popups-and-menus-windows = Bordes: paneles, ventanas emergen
 find-borders-panels-popups-and-menus-windows-words = contorno tinta línea borde marco trazo panel dock emergente menú ventana softcore retro
 find-style-modern-or-retro = Estilo: moderno o retro
 find-style-modern-or-retro-words = aspecto retro moderno pegatina tinta contorno sombra etiqueta web clásico plano tranquilo llamativo discreto fuerte borde
+find-cursor-theme-and-size = Tema y tamaño del cursor
+find-cursor-theme-and-size-words = puntero ratón flecha mano tema tamaño más grande más pequeño retro moderno cristal xcursor
 find-colors-from-the-wallpaper = Colores del fondo de pantalla
 find-colors-from-the-wallpaper-words = matugen colores dinámico material you esquema generar
 find-color-scheme-dark-or-light = Esquema de colores: oscuro o claro

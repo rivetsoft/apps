@@ -167,6 +167,8 @@ pub struct State {
     pub software: bool,
     /// A redraw is on its way for a window's held frame callback.
     pub still_timer: std::cell::Cell<bool>,
+    /// A timer is set for a turning cursor's next frame.
+    pub cursor_timer: std::cell::Cell<bool>,
     pub redraw: bool,
     /// A picture to take once the next frame is drawn.
     pub screenshots: crate::shot::Wants,
@@ -327,7 +329,9 @@ impl State {
 
         let still = !rivet_look::palette::animations_enabled();
         let layout = Layout::new(Self::layout_options(&config, still));
-        let cursors = Cursors::new(&config.cursor_theme, config.cursor_size);
+        let ui = Ui::new();
+        let (style, accent) = ui.cursor_look(&config);
+        let cursors = Cursors::new(&config.cursor_theme, config.cursor_size, style, accent);
         let ipc = Ipc::start(&handle, &socket);
 
         let dh2 = dh.clone();
@@ -367,11 +371,12 @@ impl State {
             layer_focus: None,
             lock: Lock::default(),
             backend: None,
-            ui: Ui::new(),
+            ui,
             shaders: None,
             color_programs: None,
             software: false,
             still_timer: std::cell::Cell::new(false),
+            cursor_timer: std::cell::Cell::new(false),
             redraw: true,
             screenshots: Default::default(),
             shots: Default::default(),
@@ -913,6 +918,15 @@ impl State {
             self.layout.set_options(Self::layout_options(&self.config, still));
         }
         if self.ui.check_look(self.config.animations) {
+            self.update_cursors();
+            self.queue_redraw();
+        }
+    }
+
+    /// The pointer's pictures again, when the setting, the style or the accent changed.
+    fn update_cursors(&mut self) {
+        let (style, accent) = self.ui.cursor_look(&self.config);
+        if self.cursors.update(&self.config.cursor_theme, self.config.cursor_size, style, accent) {
             self.queue_redraw();
         }
     }
@@ -980,9 +994,7 @@ impl State {
             }
             k.change_repeat_info(self.config.repeat_rate, self.config.repeat_delay);
         }
-        if (&old.cursor_theme, old.cursor_size) != (&self.config.cursor_theme, self.config.cursor_size) {
-            self.cursors = Cursors::new(&self.config.cursor_theme, self.config.cursor_size);
-        }
+        self.update_cursors();
         self.apply_output_rules();
         self.ui.settings_changed(&self.config);
         if !self.config.errors.is_empty() {

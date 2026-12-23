@@ -1181,6 +1181,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = Le lieu et les unit�
 settings-choose-the-weathers-place-on-the-system-user-pag = Choisissez le lieu de la météo sur la page Système et utilisateur.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Un panneau, un dock, des widgets et un fond d’écran pour les bureaux Wayland.
 settings-couldnt-save-the-style = Impossible d’enregistrer le style : { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Selon le style
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = Système
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Taille
 settings-matugen-out-of-date = Les couleurs de Rivet dans matugen ne sont plus à jour. Mettez-les à jour pour obtenir toute la palette.
 settings-couldnt-update-matugens-template = Impossible de mettre à jour le modèle de matugen : { $e }
 settings-that-picture-couldnt-be-used = Cette image n’a pas pu être utilisée : { $e }
@@ -2161,6 +2167,7 @@ themed-alacritty-tell = Dans alacritty.toml, sous [general], ajoutez : import =
 section-rivet-menu-symbol = Symbole du menu Rivet
 section-transition = Transition
 section-style = Style
+section-cursor = Curseur
 section-color-use = Usage des couleurs
 section-text = Texte
 section-clipboard-history = Historique du presse-papiers
@@ -2326,6 +2333,8 @@ find-borders-panels-popups-and-menus-windows = Bordures : panneaux, fenêtres s
 find-borders-panels-popups-and-menus-windows-words = contour encre ligne bord cadre trait bordure panneau dock popup menu fenêtre softcore rétro
 find-style-modern-or-retro = Style : moderne ou rétro
 find-style-modern-or-retro-words = aspect rétro moderne autocollant sticker encre contour ombre étiquette site classique plat calme vif discret marqué bordure
+find-cursor-theme-and-size = Thème et taille du curseur
+find-cursor-theme-and-size-words = pointeur souris flèche main thème taille plus grand plus petit rétro moderne verre xcursor
 find-colors-from-the-wallpaper = Couleurs tirées du fond d’écran
 find-colors-from-the-wallpaper-words = matugen couleurs dynamiques material you jeu de couleurs générer
 find-color-scheme-dark-or-light = Jeu de couleurs : sombre ou clair

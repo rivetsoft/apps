@@ -23,6 +23,7 @@ mod item_opts;
 mod launcher;
 mod nav;
 mod controls;
+mod cursor_pick;
 mod default_apps;
 mod look_opts;
 mod font_pick;
@@ -944,6 +945,7 @@ impl SettingsApp {
                 });
             }
         });
+        cursor_pick::cursor_section(ui);
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-color-use", |ui| {

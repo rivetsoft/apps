@@ -1202,6 +1202,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = The weather's place 
 settings-choose-the-weathers-place-on-the-system-user-pag = Choose the weather's place on the System User page.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = A panel, dock, widgets and wallpaper for Wayland desktops.
 settings-couldnt-save-the-style = Couldn't save the style: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Match style
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = System
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Size
 settings-matugen-out-of-date = Rivet's colors in matugen are out of date. Update them to get the full range.
 settings-couldnt-update-matugens-template = Couldn't update matugen's template: { $e }
 settings-that-picture-couldnt-be-used = That picture couldn't be used: { $e }
@@ -2201,6 +2207,7 @@ themed-alacritty-tell = In alacritty.toml, under [general], add: import = ["rive
 section-rivet-menu-symbol = Rivet menu symbol
 section-transition = Transition
 section-style = Style
+section-cursor = Cursor
 section-color-use = Color use
 section-text = Text
 section-clipboard-history = Clipboard history
@@ -2368,6 +2375,8 @@ find-borders-panels-popups-and-menus-windows = Borders: panels, popups and menus
 find-borders-panels-popups-and-menus-windows-words = outline ink line edge frame stroke border panel dock popup menu window softcore retro
 find-style-modern-or-retro = Style: modern or retro
 find-style-modern-or-retro-words = look retro modern sticker ink outline shadow tag website classic flat calm loud quiet strong border
+find-cursor-theme-and-size = Cursor theme and size
+find-cursor-theme-and-size-words = pointer mouse arrow hand theme size bigger smaller retro modern glass xcursor
 find-colors-from-the-wallpaper = Colors from the wallpaper
 find-colors-from-the-wallpaper-words = matugen colours dynamic material you scheme generate
 find-color-scheme-dark-or-light = Color scheme: dark or light

@@ -1,0 +1,14 @@
+[package]
+name = "rivet-cursor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The pointer's pictures, with no interface: Rivet's own cursor themes for Modern, Retro and Glass, drawn as SVG at any size, themes from plugins, and the system's Xcursor themes"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rivet-ext = { path = "../rivet-ext" }
+rivet-xdg = { path = "../rivet-xdg" }
+resvg = { version = "0.50.0", default-features = false }
+xcursor = "0.3"

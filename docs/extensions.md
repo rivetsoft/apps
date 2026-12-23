@@ -39,6 +39,7 @@ rivetsoft/plugins and one install reach Notes, Edit, Files and the shell.
 | File actions | `action.ID=APPS\|Title\|TYPES` | | | the right-click menu (built) | |
 | File-type handlers | `opens.ID=APPS\|TYPES\|Title` | phase 3 | phase 3: a preview or a read-only view | Peek for a type it can't show, phase 3 | |
 | Languages | `language.ID=edit\|Name\|EXTENSIONS\|SERVER` | | a language server for a language Edit doesn't know, phase 2 | | |
+| Cursor themes | `cursor.ID=softcore\|Name\|FOLDER` | | | | the pointer, picked on Appearance (built; docs/cursors.md) |
 | Theme packs | `theme.ID=*\|Name\|FILE` | every app, phase 2 | every app | every app | every app |
 | Settings | `setting.KEY=kind\|Label\|Hint` | Preferences, Plugins (built) | Preferences, Plugins (built) | Preferences, Plugins (built) | Settings, Plugins, as now |
 

@@ -1181,6 +1181,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = O local e as unidade
 settings-choose-the-weathers-place-on-the-system-user-pag = Escolha o local do clima na página Sistema e usuário.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Painel, dock, widgets e papel de parede para áreas de trabalho Wayland.
 settings-couldnt-save-the-style = Não foi possível salvar o estilo: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Seguir o estilo
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = Sistema
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Tamanho
 settings-matugen-out-of-date = As cores do Rivet no matugen estão desatualizadas. Atualize-as para ter a gama completa.
 settings-couldnt-update-matugens-template = Não foi possível atualizar o modelo do matugen: { $e }
 settings-that-picture-couldnt-be-used = Não foi possível usar essa imagem: { $e }
@@ -2161,6 +2167,7 @@ themed-alacritty-tell = Em alacritty.toml, sob [general], adicione: import = ["r
 section-rivet-menu-symbol = Símbolo do menu Rivet
 section-transition = Transição
 section-style = Estilo
+section-cursor = Cursor
 section-color-use = Uso das cores
 section-text = Texto
 section-clipboard-history = Histórico da área de transferência
@@ -2326,6 +2333,8 @@ find-borders-panels-popups-and-menus-windows = Bordas: painéis, pop-ups e menus
 find-borders-panels-popups-and-menus-windows-words = contorno tinta linha borda moldura traço painel dock popup pop-up menu janela softcore retro retrô
 find-style-modern-or-retro = Estilo: moderno ou retrô
 find-style-modern-or-retro-words = aparência retrô retro moderno adesivo tinta contorno sombra etiqueta site clássico plano calmo chamativo discreto forte borda
+find-cursor-theme-and-size = Tema e tamanho do cursor
+find-cursor-theme-and-size-words = ponteiro mouse seta mão tema tamanho maior menor retrô moderno vidro xcursor
 find-colors-from-the-wallpaper = Cores do papel de parede
 find-colors-from-the-wallpaper-words = matugen cores dinâmicas material you esquema gerar
 find-color-scheme-dark-or-light = Esquema de cores: escuro ou claro

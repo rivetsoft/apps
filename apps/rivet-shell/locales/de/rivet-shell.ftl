@@ -1181,6 +1181,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = Ort und Einheiten f�
 settings-choose-the-weathers-place-on-the-system-user-pag = Wähle den Ort für das Wetter auf der Seite System und Benutzer.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Leiste, Dock, Widgets und Hintergrundbild für Wayland-Desktops.
 settings-couldnt-save-the-style = Der Stil konnte nicht gespeichert werden: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Wie der Stil
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = System
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Größe
 settings-matugen-out-of-date = Rivets Farben in matugen sind veraltet. Aktualisiere sie, um alle Farben zu bekommen.
 settings-couldnt-update-matugens-template = Die Vorlage von matugen konnte nicht aktualisiert werden: { $e }
 settings-that-picture-couldnt-be-used = Dieses Bild ließ sich nicht verwenden: { $e }
@@ -2161,6 +2167,7 @@ themed-alacritty-tell = Füge in alacritty.toml unter [general] hinzu: import = 
 section-rivet-menu-symbol = Symbol des Rivet-Menüs
 section-transition = Übergang
 section-style = Stil
+section-cursor = Mauszeiger
 section-color-use = Farbeinsatz
 section-text = Text
 section-clipboard-history = Verlauf der Zwischenablage
@@ -2326,6 +2333,8 @@ find-borders-panels-popups-and-menus-windows = Rahmen: Leisten, Pop-ups und Men�
 find-borders-panels-popups-and-menus-windows-words = umriss kontur tinte linie kante rand strich rahmen leiste panel dock popup menü fenster softcore retro
 find-style-modern-or-retro = Stil: Modern oder Retro
 find-style-modern-or-retro-words = aussehen retro modern sticker aufkleber tinte umriss schatten etikett website klassisch flach ruhig laut leise kräftig rahmen
+find-cursor-theme-and-size = Mauszeiger: Thema und Größe
+find-cursor-theme-and-size-words = zeiger maus cursor pfeil hand thema größe größer kleiner retro modern glas xcursor
 find-colors-from-the-wallpaper = Farben aus dem Hintergrundbild
 find-colors-from-the-wallpaper-words = matugen farben dynamisch material you schema erzeugen
 find-color-scheme-dark-or-light = Farbschema: dunkel oder hell

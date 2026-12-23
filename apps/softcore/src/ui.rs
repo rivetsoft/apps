@@ -198,6 +198,12 @@ impl Ui {
         self.ctx.load_texture(name, image, egui::TextureOptions::LINEAR)
     }
 
+    /// The style and accent the pointer is drawn in, with `cursor_theme` following the style.
+    pub fn cursor_look(&self, c: &Config) -> (Style, [u8; 3]) {
+        let a = self.live.accent(&choice(c));
+        (self.style, [a.r(), a.g(), a.b()])
+    }
+
     pub fn settings_changed(&mut self, c: &Config) {
         self.fade_from(c.animations);
         self.look_count += 1;
