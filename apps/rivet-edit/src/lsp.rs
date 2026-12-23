@@ -46,7 +46,7 @@ pub fn install_hint(lang: Lang) -> &'static str {
     }
 }
 
-fn language_id(lang: Lang) -> &'static str {
+pub(crate) fn language_id(lang: Lang) -> &'static str {
     match lang {
         Lang::Rust => "rust",
         Lang::Python => "python",

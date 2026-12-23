@@ -151,6 +151,14 @@ pub struct LayerRule {
     pub shadow: Option<bool>,
 }
 
+/// A touchscreen or a pen tablet, by the name it gives itself (`*` for anything).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct InputRule {
+    pub device: String,
+    /// The display it lies over. None: the laptop's own screen, else the first.
+    pub output: Option<String>,
+}
+
 /// Words with spaces between; quotes keep a space inside a word.
 pub fn words(v: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
@@ -289,6 +297,18 @@ pub fn parse_layer_rule(namespace: &str, value: &str) -> Result<LayerRule, Strin
             "opacity" => r.opacity = Some(v.and_then(|v| part(v, 0.0, 1.0)).ok_or_else(bad)? as f32),
             "blur" => r.blur = Some(flag(v).ok_or_else(bad)?),
             "shadow" => r.shadow = Some(flag(v).ok_or_else(bad)?),
+            _ => return Err(bad()),
+        }
+    }
+    Ok(r)
+}
+
+pub fn parse_input_rule(device: &str, value: &str) -> Result<InputRule, String> {
+    let mut r = InputRule { device: device.to_string(), ..Default::default() };
+    for w in words(value).map_err(|e| format!("input.{device}: {e}"))? {
+        let bad = || format!("input.{device}: couldn't read {w:?}");
+        match split(&w) {
+            ("output", Some(v)) if !v.is_empty() => r.output = Some(v.to_string()),
             _ => return Err(bad()),
         }
     }

@@ -47,6 +47,8 @@ enum Cmd {
     Reload,
     SwitchVault(PathBuf),
     OpenVault,
+    /// A plugin's command: the plugin, the command.
+    Plugin(String, String),
 }
 
 struct Action {
@@ -110,6 +112,9 @@ impl NotesApp {
                 let name = crate::vault::vault_name(p);
                 out.push(Action { group: t!("qa-group-vault"), label: t!("qa-switch-to", name = name), keys: String::new(), state: None, cmd: Cmd::SwitchVault(p.clone()) });
             }
+        }
+        for (id, command, title) in self.plugin_commands() {
+            out.push(Action { group: t!("qa-group-plugin"), label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
         }
         out
     }
@@ -269,6 +274,7 @@ impl NotesApp {
             Cmd::Reload => self.rescan(),
             Cmd::SwitchVault(p) => self.open_vault(p),
             Cmd::OpenVault => self.ask_vault(),
+            Cmd::Plugin(id, command) => self.plugin_command(ctx, &id, &command),
         }
         self.s.save();
     }

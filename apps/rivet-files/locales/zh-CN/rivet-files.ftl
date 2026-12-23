@@ -8,6 +8,7 @@ prefs-behavior = 行为
 prefs-menu = 菜单
 prefs-modules = 模块
 prefs-system = 系统
+prefs-plugins = 插件
 prefs-menu-title = 菜单和工具栏
 prefs-appearance-about = Rivet Files 的外观：风格、颜色、图标和字体
 prefs-views-about = 文件夹如何显示其中的文件
@@ -16,6 +17,7 @@ prefs-menu-about = 是否显示菜单栏，以及工具栏的按钮
 prefs-modules-about = 可开启或关闭的额外工具
 prefs-system-about = Rivet Files 如何与桌面和终端配合
 prefs-ai-tools-about = AI 助手可以使用什么，以及何时询问
+prefs-plugins-about = 插件为 Rivet Files 添加了什么，以及启用了哪些
 prefs-keyboard-about = 按键及其功能
 
 ## Messages after an action: short lines in the status bar.

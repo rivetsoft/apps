@@ -76,8 +76,11 @@ impl EditApp {
         }
     }
 
-    /// Shift+Alt+F: the server's formatting for the open file.
+    /// Shift+Alt+F: a plugin's formatter for the open file's language, else the server's.
     pub(crate) fn format_start(&mut self, ctx: &egui::Context) {
+        if self.plugin_format(ctx, false) {
+            return;
+        }
         let Some((root, path, lang, _)) = self.lsp_here(ctx) else {
             self.note = Some((t!("lsp-format-needs-server").into(), false));
             return;
