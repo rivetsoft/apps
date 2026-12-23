@@ -76,6 +76,10 @@ style-follow-desktop = Follow the Desktop
 style-chosen-in-shell = The desktop's style is chosen on the Appearance page of Rivet Shell's settings.
 # Small line under Glass's sliders.
 style-glass-everywhere = These apply to every Rivet app drawn in Glass.
+# Switch label on the Appearance page: buttons light up under the mouse pointer.
+style-glow = Glowing buttons
+# Small line under it. Delete and Remove are button names: use the app's own words for them.
+style-glow-about = Main buttons glow in your accent when you point at them, and Delete and Remove glow red.
 # Slider label: how see-through Glass is.
 glass-clarity = Clarity
 # Slider label: how much what's behind is blurred.

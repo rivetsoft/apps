@@ -115,6 +115,25 @@ pub fn parse_strength(text: &str) -> Strength {
     text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| k.trim() == "retro").find_map(|(_, v)| Strength::parse(v)).unwrap_or_default()
 }
 
+/// Whether buttons glow under the pointer ([`crate::glow`]): the line `glow=on|off` in a look
+/// file's text (no line means on).
+pub fn parse_glow(text: &str) -> bool {
+    text.lines().filter_map(|l| l.split_once('=')).filter(|(k, _)| k.trim() == "glow").find_map(|(_, v)| parse_on(v)).unwrap_or(true)
+}
+
+fn parse_on(v: &str) -> Option<bool> {
+    match v.trim().to_ascii_lowercase().as_str() {
+        "on" | "1" | "true" => Some(true),
+        "off" | "0" | "false" => Some(false),
+        _ => None,
+    }
+}
+
+/// A look file's text with the glow turned on or off: other lines are kept as they are.
+pub fn with_glow(text: &str, on: bool) -> String {
+    with_line(text, "glow", if on { "on" } else { "off" })
+}
+
 /// A look file's text with its style set: other lines are kept as they are.
 pub fn with_style(text: &str, style: Style) -> String {
     with_line(text, "style", style.name())
@@ -155,22 +174,30 @@ fn forced_strength() -> Option<Strength> {
     std::env::var("RIVET_RETRO").ok().and_then(|v| Strength::parse(&v))
 }
 
-static DESKTOP: Mutex<Option<(Option<SystemTime>, Style, Strength)>> = Mutex::new(None);
+/// Whether buttons glow, forced for checks and screenshots (`RIVET_GLOW=0|1`), if it is.
+fn forced_glow() -> Option<bool> {
+    std::env::var("RIVET_GLOW").ok().and_then(|v| parse_on(&v))
+}
+
+/// The look file's choices, with the time it was read at.
+type Read = (Option<SystemTime>, Style, Strength, bool);
+
+static DESKTOP: Mutex<Option<Read>> = Mutex::new(None);
 
 /// The look file's choices, read again whenever the file has changed.
-fn file() -> (Style, Strength) {
+fn file() -> (Style, Strength, bool) {
     let p = path();
     let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
     let mut cached = DESKTOP.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((ct, s, r)) = *cached
+    if let Some((ct, s, r, g)) = *cached
         && ct == t
     {
-        return (s, r);
+        return (s, r, g);
     }
     let text = std::fs::read_to_string(&p).unwrap_or_default();
-    let (s, r) = (parse_file(&text), parse_strength(&text));
-    *cached = Some((t, s, r));
-    (s, r)
+    let (s, r, g) = (parse_file(&text), parse_strength(&text), parse_glow(&text));
+    *cached = Some((t, s, r, g));
+    (s, r, g)
 }
 
 /// The desktop's style.
@@ -181,6 +208,16 @@ pub fn desktop() -> Style {
 /// How strong the desktop's Retro is.
 pub fn strength() -> Strength {
     forced_strength().unwrap_or_else(|| file().1)
+}
+
+/// Whether buttons glow under the pointer, on the whole desktop.
+pub fn glow() -> bool {
+    forced_glow().unwrap_or_else(|| file().2)
+}
+
+/// Turn the desktop's glow on or off, keeping the rest of the look file.
+pub fn set_glow(on: bool) -> std::io::Result<()> {
+    save(|old| with_glow(old, on))
 }
 
 /// The style an app draws in: its own choice, else the desktop's.
@@ -246,7 +283,22 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
         ui.add_space(4.0);
         line(ui, rivet_i18n::t!("style-glass-everywhere"));
     }
+    ui.add_space(12.0);
+    glow_switch(ui, true);
     *value != before
+}
+
+/// The desktop's glow as a setting row, the same in every app and in Rivet Shell's Settings.
+/// With `save`, a change is written to the look file at once, which every Rivet window follows;
+/// a screenshot passes false. True when it changed.
+pub fn glow_switch(ui: &mut egui::Ui, save: bool) -> bool {
+    let mut on = glow();
+    let was = on;
+    crate::widgets::switch_row(ui, &mut on, true, rivet_i18n::t!("style-glow"), rivet_i18n::t!("style-glow-about"));
+    if on != was && save {
+        let _ = set_glow(on);
+    }
+    on != was
 }
 
 /// What a window was last themed with (see `theme::apply`): its style and the three colors
@@ -354,6 +406,17 @@ mod tests {
         for s in Style::ALL {
             assert_eq!(parse_file(&with_style("x=y\n", s)), s);
         }
+    }
+
+    #[test]
+    fn buttons_glow_unless_the_file_says_off() {
+        assert!(parse_glow(""));
+        assert!(parse_glow("style=retro\nglow=fancy\n"));
+        assert!(!parse_glow("style=retro\n glow = Off \n"));
+        let t = with_glow("style=retro\nretro=loud\n", false);
+        assert_eq!(t, "style=retro\nretro=loud\nglow=off\n");
+        assert_eq!((parse_file(&t), parse_strength(&t)), (Style::Retro, Strength::Loud));
+        assert!(parse_glow(&with_glow(&t, true)));
     }
 
     #[test]

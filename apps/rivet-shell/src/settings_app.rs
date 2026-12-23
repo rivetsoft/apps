@@ -950,6 +950,16 @@ impl SettingsApp {
                     rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
                 });
             }
+            ui.add_space(10.0);
+            let mut glow = rivet_look::style::glow();
+            if controls::switch(ui, &mut glow, t!("settings-glowing-buttons")).changed()
+                && live
+                && let Err(e) = rivet_look::style::set_glow(glow)
+            {
+                self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
+                self.note_from = "";
+            }
+            hint(ui, t!("settings-glowing-buttons-about"));
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
