@@ -645,7 +645,7 @@ mod tests {
         let pics = dir.join("pictures");
         let screens: Vec<String> = vec!["eDP-1".into(), "DP-3".into()];
         let new = p.applied(&here, &screens, &pics);
-        assert_eq!((new.accent, &new.dock_apps, &new.plugins), (from.accent, &from.dock_apps, &from.plugins));
+        assert_eq!((new.accent, &new.dock_apps, &new.launch_hidden_apps, &new.plugins), (from.accent, &from.dock_apps, &from.launch_hidden_apps, &from.plugins));
         assert_eq!((&new.hooks, new.idle_lock, &new.displays, &new.lock_cmd), (&here.hooks, here.idle_lock, &here.displays, &here.lock_cmd), "what stays out stays as it is here");
         assert_eq!(new.panels.last().unwrap().screen, "DP-3", "the second screen there is the second here");
         assert_eq!(new.widgets[0].output, "DP-3");

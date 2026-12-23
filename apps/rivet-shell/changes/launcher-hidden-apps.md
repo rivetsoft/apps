@@ -1,1 +1,1 @@
-- Right-click an app in the launcher and choose Hide from Launcher to leave it out of the apps and search. Shell Settings, Launcher, Hidden apps lists what's hidden, with Show to bring it back.
+- Right-click an app in the launcher and choose Hide from Launcher to leave it out of the launcher's apps and search and the apps widget. The Hidden apps card on Settings' Launcher page lists what's hidden, with Show to bring each one back.

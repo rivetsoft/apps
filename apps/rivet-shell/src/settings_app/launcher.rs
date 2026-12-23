@@ -156,7 +156,8 @@ impl SettingsApp {
         let listed: Vec<(String, Option<DesktopApp>)> = self.s.launch_hidden_apps.iter().map(|id| (id.clone(), find_app(&self.apps, id).cloned())).collect();
         let icons: Vec<Option<egui::TextureHandle>> = listed.iter().map(|(_, a)| a.as_ref().and_then(|a| self.app_texture(&ctx, a, 24.0))).collect();
         let want = self.hide_filter.to_lowercase();
-        let candidates: Vec<(String, String)> = self.apps.iter().filter(|a| !crate::launcher::hidden(&self.s, a) && a.name.to_lowercase().contains(&want)).take(200).map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone())).collect();
+        let hide = crate::launcher::hidden(&self.s, &self.apps);
+        let candidates: Vec<(String, String)> = self.apps.iter().filter(|a| !hide.contains(&a.id.as_str()) && a.name.to_lowercase().contains(&want)).take(200).map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone())).collect();
         let mut show: Option<usize> = None;
         let mut hide: Option<String> = None;
         section(ui, "Hidden apps", &mut |ui| {
