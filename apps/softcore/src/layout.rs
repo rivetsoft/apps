@@ -751,6 +751,22 @@ impl Layout {
         self.find(id).is_some_and(|(mi, wi)| self.mons[mi].wss[wi].floating.contains(&id))
     }
 
+    pub fn is_fullscreen(&self, id: WinId) -> bool {
+        self.find(id).is_some_and(|(mi, wi)| self.mons[mi].wss[wi].fullscreen == Some(id))
+    }
+
+    /// Whether a window fills what it can: its column as wide as the screen, or a floating
+    /// window snapped to all the room on its display.
+    pub fn is_maximized(&self, id: WinId) -> bool {
+        if !self.is_floating(id) {
+            return self.column_maximized(id);
+        }
+        let Some(area) = self.area_of(id) else { return false };
+        let f = self.float(id);
+        let (pos, size) = self.snapped(id, self.room(area), area);
+        f.before.is_some() && f.pos == Some(pos) && f.size == Some(size)
+    }
+
     // ---- windows coming and going ----
 
     /// A new window: a column of its own, right of the focused one (or floating over them).
@@ -1382,6 +1398,33 @@ impl Layout {
         };
     }
 
+    /// Put a window away into its scratchpad (the plain one, unless it came from one with a
+    /// name), as a taskbar minimizes it.
+    pub fn minimize(&mut self, id: WinId) {
+        let Some((mi, wi)) = self.find(id) else { return };
+        self.mons[mi].wss[wi].remove(id);
+        let name = self.scratch_names.get(&id).cloned();
+        self.put_away(id, name.as_deref());
+        self.settle();
+    }
+
+    /// Bring one window that was put away back, floating over the workspace in view, with
+    /// the focus.
+    pub fn bring_back(&mut self, id: WinId) {
+        let Some(i) = self.scratch.iter().position(|w| *w == id) else { return };
+        if self.ws().is_none() {
+            return;
+        }
+        self.scratch.remove(i);
+        if !self.shown.contains(&id) {
+            self.shown.push(id);
+        }
+        let Some(ws) = self.ws() else { return };
+        ws.floating.push(id);
+        ws.float_focus = Some(id);
+        self.settle();
+    }
+
     /// How much of the screen each named scratchpad's window takes, where its line says.
     pub fn set_scratchpad_sizes(&mut self, sizes: HashMap<String, f64>) {
         self.scratch_sizes = sizes;
@@ -1500,11 +1543,17 @@ impl Layout {
     pub fn snap_float(&mut self, id: WinId, outer: Rect) {
         self.parked.remove(&id);
         let Some(area) = self.area_of(id) else { return };
-        let (b, t) = (self.opts.border, self.bar_for(id, true));
-        let r = Rect::new(outer.x + b, outer.y + b + t, (outer.w - 2 * b).max(1), (outer.h - 2 * b - t).max(1));
+        let (pos, size) = self.snapped(id, outer, area);
         let f = self.float(id);
         let before = f.before.or(Some((f.pos, f.size)));
-        self.floats.insert(id, Float { pos: Some((r.x - area.x, r.y - area.y)), size: Some((r.w.max(80), r.h.max(60))), hold: (false, false), before });
+        self.floats.insert(id, Float { pos: Some(pos), size: Some(size), hold: (false, false), before });
+    }
+
+    /// Where a floating window snapped to fill `outer` stands in `area`, and its size.
+    fn snapped(&self, id: WinId, outer: Rect, area: Rect) -> ((i32, i32), (i32, i32)) {
+        let (b, t) = (self.opts.border, self.bar_for(id, true));
+        let r = Rect::new(outer.x + b, outer.y + b + t, (outer.w - 2 * b).max(1), (outer.h - 2 * b - t).max(1));
+        ((r.x - area.x, r.y - area.y), (r.w.max(80), r.h.max(60)))
     }
 
     /// A floating window fills the room on its display, or goes back to how it was.
@@ -2381,6 +2430,44 @@ mod tests {
         l.remove_window(2);
         assert_eq!(l.toggle_scratchpad(None), Scratch::Empty);
         assert!(l.scratch.is_empty());
+    }
+
+    #[test]
+    fn a_taskbar_minimizes_into_the_scratchpad_and_brings_one_window_back() {
+        let mut l = layout();
+        l.add_window(1, false, None);
+        l.add_window(2, false, None);
+        l.add_window(3, false, None);
+        l.minimize(2);
+        l.minimize(3);
+        assert_eq!((l.find(2), l.find(3), l.active_window(), l.scratch.clone()), (None, None, Some(1), vec![2, 3]));
+        // Not the next in line: the one asked for.
+        l.focus_workspace_by(1);
+        l.bring_back(3);
+        assert_eq!((l.find(3), l.is_floating(3), l.active_window(), l.scratch.clone()), (Some((0, 1)), true, Some(3), vec![2]));
+        // Minimized again from on show, it goes back to the same scratchpad.
+        l.minimize(3);
+        assert_eq!(l.scratch, vec![2, 3]);
+        l.bring_back(7);
+        assert_eq!(l.scratch, vec![2, 3]);
+    }
+
+    #[test]
+    fn maximized_is_a_wide_column_or_a_floating_window_filling_the_room() {
+        let mut l = layout();
+        l.add_window(1, false, None);
+        l.add_window(2, true, None);
+        assert!(!l.is_maximized(1) && !l.is_maximized(2));
+        l.focus_window(1);
+        l.toggle_maximized();
+        assert!(l.is_maximized(1));
+        l.toggle_float_maximized(2);
+        assert!(l.is_maximized(2));
+        // Snapped to half the screen is not maximized.
+        l.toggle_float_maximized(2);
+        let room = l.room(l.area_of(2).unwrap());
+        l.snap_float(2, Rect::new(room.x, room.y, room.w / 2, room.h));
+        assert!(!l.is_maximized(2));
     }
 
     #[test]

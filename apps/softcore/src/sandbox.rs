@@ -31,6 +31,10 @@ pub const PRIVILEGED: &[(&str, &str)] = &[
     ("ext_output_image_capture_source_manager_v1", "names a screen to copy"),
     ("ext_foreign_toplevel_image_capture_source_manager_v1", "names another window to copy"),
     ("ext_workspace_manager_v1", "lists workspaces and switches them"),
+    ("ext_data_control_manager_v1", "reads and sets the clipboard without having the focus"),
+    ("zwlr_output_manager_v1", "changes every display's mode, place and scale, or turns it off"),
+    ("zwlr_foreign_toplevel_manager_v1", "lists every window, and focuses, closes or fullscreens it"),
+    ("zwlr_screencopy_manager_v1", "copies the screen"),
 ];
 
 /// What a sandboxed client may bind: what an ordinary app needs to show windows, take input

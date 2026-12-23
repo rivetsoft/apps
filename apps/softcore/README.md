@@ -102,7 +102,10 @@ made for each other, and each works without the other.
   [Rivet Greeter](../rivet-greeter/README.md) for greetd
   and nothing else, and leaves when someone signs in.
 - **Any other shell works.** Panels, docks and launchers that use the layer-shell protocol
-  run under Softcore as they do under niri or Sway.
+  run under Softcore as they do under niri or Sway, and so do the usual standalone tools:
+  waybar with its workspaces and taskbar, swaylock and hyprlock, swayidle, mako, grim,
+  wf-recorder, cliphist, wlr-randr and kanshi. The full list is in
+  [softcore-compat.md](../../docs/softcore-compat.md).
 
 ## Install
 

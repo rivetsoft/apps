@@ -117,6 +117,9 @@ pub struct State {
     /// Apps paused while out of sight (`freeze_background`).
     pub freezer: crate::freeze::Freezer,
     pub workspaces: crate::workspaces::Workspaces,
+    pub output_management: crate::output_management::OutputManagement,
+    pub screencopy: crate::screencopy::Screencopy,
+    pub wlr_toplevels: crate::wlr_toplevels::Toplevels,
     /// A named scratchpad that was asked for while empty: its program has been started, and
     /// its window is shown as soon as it opens.
     pub scratch_wanted: Option<String>,
@@ -222,6 +225,7 @@ pub struct State {
     pub data_device_state: DataDeviceState,
     pub primary_selection_state: PrimarySelectionState,
     pub data_control_state: DataControlState,
+    pub ext_data_control_state: smithay::wayland::selection::ext_data_control::DataControlState,
     pub session_lock_state: SessionLockManagerState,
     pub foreign_toplevel_state: ForeignToplevelListState,
     pub idle_notifier_state: IdleNotifierState<State>,
@@ -271,6 +275,8 @@ impl State {
         let data_device_state = DataDeviceState::new::<State>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<State>(&dh);
         let data_control_state = DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), trusted);
+        // Clipboard managers: the wlr protocol and the ext one newer ones ask for.
+        let ext_data_control_state = smithay::wayland::selection::ext_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), trusted);
         let session_lock_state = SessionLockManagerState::new::<State, _>(&dh, trusted);
         let foreign_toplevel_state = ForeignToplevelListState::new_with_filter::<State>(&dh, trusted);
         let idle_notifier_state = IdleNotifierState::new(&dh, handle.clone());
@@ -285,6 +291,9 @@ impl State {
         smithay::wayland::presentation::PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
         smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         crate::workspaces::init(&dh);
+        crate::output_management::init(&dh);
+        crate::screencopy::init(&dh);
+        crate::wlr_toplevels::init(&dh);
         crate::tearing::init(&dh);
         // What programs' colors mean, and what each display wants.
         crate::color::protocol::init(&dh);
@@ -329,6 +338,9 @@ impl State {
             x11: None,
             freezer: Default::default(),
             workspaces: Default::default(),
+            output_management: Default::default(),
+            screencopy: Default::default(),
+            wlr_toplevels: Default::default(),
             scratch_wanted: None,
             chord: None,
             swipe: None,
@@ -397,6 +409,7 @@ impl State {
             data_device_state,
             primary_selection_state,
             data_control_state,
+            ext_data_control_state,
             session_lock_state,
             foreign_toplevel_state,
             idle_notifier_state,
@@ -836,6 +849,8 @@ impl State {
         crate::app_shortcuts::refresh(self);
         crate::ipc::notify(self);
         crate::workspaces::refresh(self);
+        crate::output_management::refresh(self);
+        crate::wlr_toplevels::refresh(self);
         crate::freeze::refresh(self);
         crate::backend::schedule_frame(self);
         let _ = self.dh.flush_clients();
@@ -919,9 +934,23 @@ impl State {
         }
     }
 
+    /// Each display as its rule says now: way up, scale and place, then on or off and its mode.
+    pub fn apply_output_rules(&mut self) {
+        for o in self.outputs.clone() {
+            self.layout.set_scroll(&o.name(), self.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.scroll));
+            self.layout.set_output_layout(&o.name(), self.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.layout));
+            if let Some(r) = self.config.outputs.iter().find(|r| r.name == o.name()).cloned() {
+                o.change_current_state(None, Self::rule_transform(&o, Some(&r)), r.scale.map(smithay::output::Scale::Fractional), r.position.map(Into::into));
+                self.output_resized(&o);
+            }
+        }
+        self.reconfigure_outputs();
+    }
+
     pub fn reload_config(&mut self) {
         let new = crate::config::load();
         let old = std::mem::replace(&mut self.config, new);
+        crate::output_management::keep_applied(self);
         self.layout.set_options(Self::layout_options(&self.config, self.still));
         self.apply_names();
         self.chord = None;
@@ -943,15 +972,7 @@ impl State {
         if (&old.cursor_theme, old.cursor_size) != (&self.config.cursor_theme, self.config.cursor_size) {
             self.cursors = Cursors::new(&self.config.cursor_theme, self.config.cursor_size);
         }
-        for o in self.outputs.clone() {
-            self.layout.set_scroll(&o.name(), self.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.scroll));
-            self.layout.set_output_layout(&o.name(), self.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.layout));
-            if let Some(r) = self.config.outputs.iter().find(|r| r.name == o.name()).cloned() {
-                o.change_current_state(None, Self::rule_transform(&o, Some(&r)), r.scale.map(smithay::output::Scale::Fractional), r.position.map(Into::into));
-                self.output_resized(&o);
-            }
-        }
-        self.reconfigure_outputs();
+        self.apply_output_rules();
         self.ui.settings_changed(&self.config);
         if !self.config.errors.is_empty() {
             self.ui.show(Panel::Errors);

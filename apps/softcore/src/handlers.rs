@@ -558,6 +558,12 @@ impl DataControlHandler for State {
     }
 }
 
+impl smithay::wayland::selection::ext_data_control::DataControlHandler for State {
+    fn data_control_state(&mut self) -> &mut smithay::wayland::selection::ext_data_control::DataControlState {
+        &mut self.ext_data_control_state
+    }
+}
+
 impl OutputHandler for State {}
 
 impl smithay::wayland::virtual_keyboard::VirtualKeyboardHandler for State {
