@@ -1,0 +1,3 @@
+- **A game keeps the display.** Another program's new window opens behind a full-screen window without the focus, instead of taking the full screen away; a rule's `focus=true` still brings it forward. The same program's new windows, such as a game's own dialogs, still end full screen.
+- **Killed programs still close with an effect.** A program killed outright closes with its close effect, or the usual fade, from its last frame, instead of vanishing.
+- **Full-screen windows open at the usual pace.** A window that opens full screen uses the usual quick fade, even when an open effect is set.

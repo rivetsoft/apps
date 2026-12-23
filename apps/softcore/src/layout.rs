@@ -792,6 +792,11 @@ impl Layout {
         self.opens_on(output, workspace).is_some_and(|(mi, wi)| self.mons[mi].ws_floats(&self.mons[mi].wss[wi], &self.opts))
     }
 
+    /// The window with the whole display where a new window would open, if there is one.
+    pub fn fullscreen_where(&self, output: Option<&str>, workspace: Option<&WorkspaceRef>) -> Option<WinId> {
+        self.opens_on(output, workspace).and_then(|(mi, wi)| self.mons[mi].wss[wi].fullscreen)
+    }
+
     /// A new window, where and how its rules say.
     pub fn open_window(&mut self, id: WinId, open: Open) {
         let Some((mi, wi)) = self.opens_on(open.output, open.workspace) else { return };
@@ -2722,6 +2727,18 @@ mod tests {
         // And with the focus, the workspace it names comes into view.
         l.open_window(4, Open { workspace: Some(&chat), floating: Some(true), ..Default::default() });
         assert_eq!((l.mons[0].active, l.active_window(), l.is_floating(4)), (0, Some(4), true));
+    }
+
+    #[test]
+    fn a_window_opening_without_the_focus_leaves_the_whole_display_alone() {
+        let mut l = layout();
+        l.add_window(1, false, None);
+        l.set_fullscreen(1, Some(true));
+        assert_eq!(l.fullscreen_where(None, None), Some(1));
+        l.open_window(2, Open { focus: false, ..Default::default() });
+        assert_eq!((l.fullscreen_where(None, None), l.active_window()), (Some(1), Some(1)));
+        l.open_window(3, Open { focus: true, ..Default::default() });
+        assert_eq!((l.fullscreen_where(None, None), l.active_window()), (None, Some(3)));
     }
 
     #[test]
