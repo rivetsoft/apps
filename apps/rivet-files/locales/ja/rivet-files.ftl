@@ -236,6 +236,8 @@ place-music = ミュージック
 place-pictures = ピクチャ
 place-videos = ビデオ
 place-downloads = ダウンロード
+place-host-files = ホストのシステムファイル
+place-host-files-tip = Flatpakのコピーではなく、コンピューター本体のシステムフォルダー
 
 ## Buttons used in several windows.
 

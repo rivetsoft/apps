@@ -1318,6 +1318,14 @@ impl RivetApp {
         let root_usage = places::disk_space(Path::new("/")).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
         let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], t!("place-file-system"), Some(Location::Dir("/".into())), root_usage, false);
         rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, Path::new("/")) });
+        // Flatpak's /usr and /etc are the runtime. The computer's copies are under /run/host.
+        if places::in_flatpak() {
+            let host = PathBuf::from("/run/host");
+            if host.join("usr").is_dir() {
+                let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk", "folder"], t!("place-host-files"), Some(Location::Dir(host.clone())), None, false);
+                let _ = resp.on_hover_text(t!("place-host-files-tip"));
+            }
+        }
         // A file picker has no use for the Trash.
         if crate::picker::active() {
             return;

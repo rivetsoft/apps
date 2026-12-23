@@ -14,7 +14,7 @@ The AppImage and the `.tar.gz` archive stay as they are. Flatpak and Arch packag
 | `--env=DCONF_USER_CONFIG_DIR=.config/dconf` | GNOME keeps the icon theme's name there. The file is read directly, with no dconf bus name |
 | `--system-talk-name=org.freedesktop.UDisks2` | Unmounting a drive |
 
-There is no network access, no session bus name and nothing from the host's `/usr` or `/etc` beyond the icons and fonts Flatpak always shares.
+There is no network access and no session bus name. `host-os` and `host-etc` aren't asked for. Flatpak 1.18 still shows the computer's `/usr` and `/etc` under `/run/host` with `host`, and the sidebar's **Host system files** appears where they're there.
 
 Inside the sandbox Rivet ignores Flatpak's private `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, so settings, bookmarks, the Trash and the color files are the real ones in the home folder.
 
