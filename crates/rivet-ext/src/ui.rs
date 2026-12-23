@@ -29,11 +29,12 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
             }
             let m = &p.manifest;
             let mut on = p.on;
-            let hint = match &p.needs {
-                Some(n) => t!("needs", what = n.as_str()),
-                None => m.description.clone(),
+            let hint = match (&p.revoked, &p.needs) {
+                (Some(why), _) => t!("revoked-hint", reason = why.as_str()),
+                (None, Some(n)) => t!("needs", what = n.as_str()),
+                (None, None) => m.description.clone(),
             };
-            let row = rivet_look::widgets::switch_row_with(ui, &mut on, p.needs.is_none() || p.on, &m.name, &hint, |ui| {
+            let row = rivet_look::widgets::switch_row_with(ui, &mut on, p.revoked.is_none() && (p.needs.is_none() || p.on), &m.name, &hint, |ui| {
                 if m.can(Permission::Write) {
                     rivet_look::widgets::tag(ui, t!("tag-changes"), status.warning);
                 } else if m.can(Permission::Read) {
@@ -46,7 +47,7 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
             if row.changed() {
                 turn = Some((m.id.clone(), on));
             }
-            if p.on && p.needs.is_none() {
+            if p.on && p.needs.is_none() && p.revoked.is_none() {
                 for s in &m.settings {
                     ui.add_space(6.0);
                     let now = host.value(&m.id, &s.key).to_string();

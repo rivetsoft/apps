@@ -1,0 +1,782 @@
+//! Installing plugins: the list anyone can add theirs to (a `registry.json` in rivetsoft/plugins), and
+//! putting a plugin in the person's folder or taking it out again. Everything here downloads or
+//! touches the disk, so it's called from a thread or the command line, never from a frame.
+//!
+//! Every release of a listed plugin is pinned in the list: its version, its archive and the
+//! archive's SHA-256, newest first, and the oldest version of each app it runs on. Each one is
+//! reviewed before it's added, and an update is a new release at the top. Beside the list,
+//! `revoked.json` names releases that turned out to be harmful: an installed one is turned off and
+//! stays off, and none is offered again. Installing never turns a plugin on.
+//!
+//! Two lists use this: the apps' (`apps/registry.json`, [Store::apps]) and Rivet Shell's
+//! (`shell/registry.json`), which the shell sets up with its own folder and its own check of
+//! what it installs.
+
+use rivet_i18n::t;
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::manifest::{Manifest, Requires};
+
+/// The biggest download taken: a plugin is a script or a small program.
+const MAX_BYTES: &str = "33554432";
+
+/// One release of a listed plugin, as pinned in the list.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Release {
+    /// The same text as `version=` in its plugin.conf.
+    pub version: String,
+    /// A `.tar.gz` with the plugin's folder (or its files) in it, and that archive's checksum.
+    pub download: String,
+    pub sha256: String,
+    /// The oldest version of an app it runs on, for each app that has one
+    /// (`"min_versions": {"notes": "0.8.0"}`).
+    pub min_versions: Vec<(String, String)>,
+    /// The oldest version it runs on of any app without one of its own (Rivet Shell's list's
+    /// `min_version`). Empty: any.
+    pub min_version: String,
+}
+
+impl Release {
+    /// The oldest version of this app it runs on (empty: any).
+    pub fn min_for(&self, app: &str) -> &str {
+        self.min_versions.iter().find(|(a, _)| a == app).map(|(_, v)| v.as_str()).unwrap_or(&self.min_version)
+    }
+
+    /// Does it run on every one of these apps, at these versions?
+    pub fn runs_on(&self, have: &[(&str, &str)]) -> bool {
+        have.iter().all(|(app, v)| {
+            let min = self.min_for(app);
+            min.is_empty() || at_most(min, v)
+        })
+    }
+}
+
+/// One plugin in the list.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Listing {
+    /// The folder it's installed as.
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub author: String,
+    /// Where its source is, for anyone who wants to read it first.
+    pub homepage: String,
+    pub license: String,
+    /// The apps it adds to (`notes`, `edit`, `files`); empty in Rivet Shell's list.
+    pub apps: Vec<String>,
+    /// Its releases, newest first.
+    pub releases: Vec<Release>,
+    /// The app it needs (`"requires": {"program": "rivet-ftp", "name": "Rivet FTP"}`).
+    pub requires: Option<Requires>,
+    /// One of Rivetsoft's: its homepage is its folder in rivetsoft/plugins.
+    pub official: bool,
+    /// The release that would be installed (see [choose]): its version, archive and checksum.
+    pub version: String,
+    pub download: String,
+    pub sha256: String,
+}
+
+/// A release taken back: an installed copy is turned off and none is offered.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Revocation {
+    pub id: String,
+    /// The versions taken back (empty: every one).
+    pub versions: Vec<String>,
+    /// Why, in one sentence.
+    pub reason: String,
+}
+
+impl Revocation {
+    pub fn covers(&self, id: &str, version: &str) -> bool {
+        self.id == id && (self.versions.is_empty() || self.versions.iter().any(|v| v == version))
+    }
+}
+
+/// An id is a folder name and part of a setting's key: small letters, digits, `-` and `_`,
+/// starting with a letter or digit.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') && id.starts_with(|c: char| c.is_ascii_alphanumeric())
+}
+
+/// An address that will be read: https, or for a list read from a file on this computer, a
+/// file there too (`file://`), which is how an author tries a listing before proposing it.
+fn address_ok(url: &str, local: bool) -> bool {
+    url.starts_with("https://") || (local && url.starts_with("file://"))
+}
+
+/// A version as dotted numbers ("0.7.0"), with anything after a `-` or `+` left off. None when
+/// it isn't one.
+fn numbers(v: &str) -> Option<Vec<u64>> {
+    let v = v.split(['-', '+']).next().unwrap_or("");
+    v.split('.').map(|p| p.parse::<u64>().ok().filter(|_| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))).collect()
+}
+
+/// Is version `a` the same as `b` or older, compared as dotted numbers (missing parts are 0)?
+pub fn at_most(a: &str, b: &str) -> bool {
+    let (Some(mut a), Some(mut b)) = (numbers(a), numbers(b)) else { return false };
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a <= b
+}
+
+fn version_ok(v: &str) -> bool {
+    v.is_empty() || (v.chars().all(|c| c.is_ascii_digit() || c == '.') && numbers(v).is_some())
+}
+
+/// One release from the list, or None when it isn't one that would be installed.
+fn parse_release(r: &serde_json::Value, local: bool) -> Option<Release> {
+    let f = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let min_versions: Vec<(String, String)> = r.get("min_versions").and_then(|m| m.as_object()).into_iter().flatten().map(|(k, v)| (k.trim().to_string(), v.as_str().unwrap_or("").trim().to_string())).collect();
+    let rel = Release { version: f("version"), download: f("download"), sha256: f("sha256").to_lowercase(), min_version: f("min_version"), min_versions };
+    let sum_ok = rel.sha256.len() == 64 && rel.sha256.chars().all(|c| c.is_ascii_hexdigit());
+    let min_ok = version_ok(&rel.min_version) && rel.min_versions.iter().all(|(a, v)| valid_id(a) && !v.is_empty() && version_ok(v));
+    let download_ok = address_ok(&rel.download, local) && rel.download.ends_with(".tar.gz");
+    (!rel.version.is_empty() && rel.version.chars().count() <= 40 && download_ok && sum_ok && min_ok).then_some(rel)
+}
+
+/// `program|Name` from a listing's `requires`, as a plugin.conf has it.
+fn requires(q: &serde_json::Value) -> Option<Requires> {
+    let g = |k: &str| q.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let program = g("program");
+    if program.is_empty() || program.contains(['/', ' ']) {
+        return None;
+    }
+    let name = Some(g("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| program.clone());
+    Some(Requires { program, name })
+}
+
+/// The list from its JSON, with every release it pins. `official_home` is the address an
+/// official plugin's folder is under. A listing with an id that isn't a folder name, or no
+/// release that could be installed, is left out rather than failing the rest; so is a release
+/// that isn't usable.
+pub fn parse(text: &str, local: bool, official_home: &str) -> Result<Vec<Listing>, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t!("list-unreadable").to_string())?;
+    let rows = v.get("plugins").and_then(|p| p.as_array()).ok_or(t!("list-unreadable"))?;
+    let mut out: Vec<Listing> = Vec::new();
+    for r in rows {
+        let f = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+        let mut releases: Vec<Release> = Vec::new();
+        for rel in r.get("releases").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| parse_release(x, local)) {
+            if !releases.iter().any(|o| o.version == rel.version) {
+                releases.push(rel);
+            }
+        }
+        let homepage = Some(f("homepage")).filter(|h| h.starts_with("https://")).unwrap_or_default();
+        let apps = r.get("apps").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(|a| a.trim().to_string()).filter(|a| valid_id(a)).collect();
+        let official = !official_home.is_empty() && homepage.strip_prefix(official_home).is_some_and(|rest| rest == f("id"));
+        let l = Listing { id: f("id"), name: f("name"), description: f("description"), author: f("author"), homepage, license: f("license"), apps, releases, requires: r.get("requires").and_then(requires), official, ..Default::default() };
+        if valid_id(&l.id) && !l.name.is_empty() && !l.releases.is_empty() && !out.iter().any(|o| o.id == l.id) {
+            out.push(l);
+        }
+    }
+    out.sort_by_key(|l| l.name.to_lowercase());
+    Ok(out)
+}
+
+/// The release to install from a listing: the newest that runs on each of these apps at these
+/// versions (`[("shell", "0.8.0")]`) and hasn't been taken back.
+pub fn choose<'a>(l: &'a Listing, have: &[(&str, &str)], revoked: &[Revocation]) -> Option<&'a Release> {
+    l.releases.iter().find(|r| r.runs_on(have) && !revoked.iter().any(|x| x.covers(&l.id, &r.version)))
+}
+
+/// Each listing with the release that would be installed filled in; a listing with none is left out.
+pub fn chosen(list: Vec<Listing>, have: &[(&str, &str)], revoked: &[Revocation]) -> Vec<Listing> {
+    list.into_iter()
+        .filter_map(|l| {
+            let r = choose(&l, have, revoked)?.clone();
+            Some(Listing { version: r.version, download: r.download, sha256: r.sha256, ..l })
+        })
+        .collect()
+}
+
+/// The revocations from their JSON. A row without an id or a reason is left out.
+pub fn parse_revoked(text: &str) -> Result<Vec<Revocation>, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t!("revoked-unreadable").to_string())?;
+    let rows = v.get("revoked").and_then(|p| p.as_array()).ok_or(t!("revoked-unreadable"))?;
+    Ok(rows
+        .iter()
+        .filter_map(|r| {
+            let id = r.get("id").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            let reason = r.get("reason").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            let versions = r.get("versions").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+            (valid_id(&id) && !reason.is_empty()).then_some(Revocation { id, versions, reason })
+        })
+        .collect())
+}
+
+/// The listing a newer version of an installed plugin is in. Versions are compared as text: the
+/// release chosen from the list is the authority, so anything other than it is behind it.
+pub fn update<'a>(id: &str, version: &str, list: &'a [Listing]) -> Option<&'a Listing> {
+    list.iter().find(|l| l.id == id && !l.version.is_empty() && l.version != version)
+}
+
+/// What checks a plugin before it's installed: its id, the folder it's unpacked in and its
+/// plugin.conf's text. The version its plugin.conf names, or why it can't be installed.
+pub type Check<'a> = &'a dyn Fn(&str, &Path, &str) -> Result<String, String>;
+
+/// A list and the folder what's installed from it goes in.
+#[derive(Clone, Debug)]
+pub struct Store {
+    /// The list's address.
+    pub list: String,
+    /// The variable that points at another list (a file or an address), for checks and for an
+    /// author trying a listing before proposing it. Its revocations are `revoked.json` beside it.
+    pub env: &'static str,
+    /// Where plugins are installed.
+    pub dir: PathBuf,
+    /// Where the last revocations read are kept, so a plugin stays off while offline.
+    pub kept: PathBuf,
+    /// The address an official plugin's folder is under.
+    pub official_home: String,
+    /// The one app the list is for, for a person ("Rivet Shell"); None for the apps' list.
+    pub for_whom: Option<String>,
+    /// Sent with each download.
+    pub agent: String,
+}
+
+impl Store {
+    /// The apps' list: `apps/registry.json` in rivetsoft/plugins, installed into
+    /// `~/.local/share/rivet-plugins`. `RIVET_PLUGINS_REGISTRY` reads another.
+    pub fn apps() -> Store {
+        Store {
+            list: "https://raw.githubusercontent.com/rivetsoft/plugins/main/apps/registry.json".into(),
+            env: "RIVET_PLUGINS_REGISTRY",
+            dir: crate::places::user_dir(),
+            kept: rivet_xdg::places::state_home().join("rivet-plugins/revoked.json"),
+            official_home: "https://github.com/rivetsoft/plugins/tree/main/apps/plugins/".into(),
+            for_whom: None,
+            agent: concat!("rivet-ext/", env!("CARGO_PKG_VERSION")).into(),
+        }
+    }
+
+    /// Where the list comes from: the variable, else the published one. True when it's a file
+    /// on this computer.
+    pub fn source(&self) -> (String, bool) {
+        let from = std::env::var(self.env).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| self.list.clone());
+        let local = !from.contains("://");
+        (from, local)
+    }
+
+    /// The revocations last read (none when they never have been).
+    pub fn revoked(&self) -> Vec<Revocation> {
+        std::fs::read_to_string(&self.kept).ok().and_then(|t| parse_revoked(&t).ok()).unwrap_or_default()
+    }
+
+    fn keep_revoked(&self, list: &[Revocation]) {
+        let rows: Vec<serde_json::Value> = list.iter().map(|r| serde_json::json!({ "id": r.id, "versions": r.versions, "reason": r.reason })).collect();
+        let text = serde_json::to_string_pretty(&serde_json::json!({ "revoked": rows })).unwrap_or_default();
+        if std::fs::read_to_string(&self.kept).ok().as_deref() == Some(text.as_str()) {
+            return;
+        }
+        if let Some(dir) = self.kept.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = self.kept.with_extension("json.new");
+        if std::fs::write(&tmp, &text).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.kept);
+        }
+    }
+
+    /// Read the revocations beside the list and keep them. None when they can't be read just
+    /// now (then the ones kept before still count). A list on this computer with no
+    /// `revoked.json` beside it takes nothing back.
+    pub fn check_revoked(&self) -> Option<Vec<Revocation>> {
+        let (from, local) = self.source();
+        let at = match from.rsplit_once('/') {
+            Some((dir, _)) => format!("{dir}/revoked.json"),
+            None => "revoked.json".to_string(),
+        };
+        let text = if local {
+            match std::fs::read_to_string(&at) {
+                Ok(t) => t,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => r#"{"revoked":[]}"#.to_string(),
+                Err(_) => return None,
+            }
+        } else {
+            self.get(&at)?
+        };
+        let list = parse_revoked(&text).ok()?;
+        self.keep_revoked(&list);
+        Some(list)
+    }
+
+    /// The list, from the network (or the file or address in the variable), each listing with
+    /// the release that runs on these apps (see [choose]). The revocations beside it are read too.
+    pub fn fetch(&self, have: &[(&str, &str)]) -> Result<Vec<Listing>, String> {
+        let (from, local) = self.source();
+        let text = if local { std::fs::read_to_string(&from).map_err(|e| t!("cant-read", path = from.as_str(), error = e.to_string()))? } else { self.get(&from).ok_or(t!("no-list"))? };
+        let list = parse(&text, local, &self.official_home)?;
+        let revoked = self.check_revoked().unwrap_or_else(|| self.revoked());
+        Ok(chosen(list, have, &revoked))
+    }
+
+    /// Is this folder one installed here, so it can be removed or updated?
+    pub fn removable(&self, dir: &Path) -> bool {
+        dir.parent() == Some(self.dir.as_path())
+    }
+
+    /// Why an installed plugin is turned off for good, if it is: only one installed here, and
+    /// only the version taken back.
+    pub fn revoked_why<'a>(&self, id: &str, version: &str, dir: &Path, list: &'a [Revocation]) -> Option<&'a str> {
+        if !self.removable(dir) {
+            return None;
+        }
+        list.iter().find(|r| r.covers(id, version)).map(|r| r.reason.as_str())
+    }
+
+    /// A small text file from an address, or None.
+    fn get(&self, url: &str) -> Option<String> {
+        let out = self.curl().args(["--max-time", "20", url]).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    fn curl(&self) -> Command {
+        let mut c = Command::new("curl");
+        c.args(["-fsSL", "--retry", "2", "--connect-timeout", "15", "--max-filesize", MAX_BYTES, "-A", &self.agent]).stdin(Stdio::null()).stderr(Stdio::null());
+        c
+    }
+
+    fn download(&self, url: &str, to: &Path) -> Result<(), String> {
+        let status = self.curl().arg("--max-time").arg("120").arg("-o").arg(to).arg(url).stdout(Stdio::null()).status().map_err(no_curl)?;
+        if status.success() { Ok(()) } else { Err(t!("download-failed").into()) }
+    }
+
+    /// Install a plugin from the list: the archive of the release chosen for it is downloaded
+    /// and must match the checksum pinned in the list, and hold the version the list names.
+    /// The folder it's installed in (off until it's turned on).
+    pub fn install(&self, l: &Listing, check: Check) -> Result<PathBuf, String> {
+        if l.download.is_empty() {
+            return Err(match &self.for_whom {
+                Some(app) => t!("no-release", name = l.name.as_str(), app = app.as_str()),
+                None => t!("no-release-apps", name = l.name.as_str()),
+            });
+        }
+        let stage = Staging::new(&self.dir)?;
+        let file = stage.0.join("download.tar.gz");
+        self.download(&l.download, &file)?;
+        if sha256(&file)? != l.sha256 {
+            return Err(t!("not-matching").into());
+        }
+        self.place(&stage, &file, Some((&l.id, &l.version)), check)
+    }
+
+    /// Install from an archive on this computer, a plugin's folder, or an address: for a plugin
+    /// that isn't in the list (nothing is checked against a checksum, since there is none).
+    pub fn install_from(&self, source: &str, check: Check) -> Result<PathBuf, String> {
+        let stage = Staging::new(&self.dir)?;
+        if source.starts_with("https://") || source.starts_with("http://") {
+            let file = stage.0.join("download.tar.gz");
+            self.download(source, &file)?;
+            return self.place(&stage, &file, None, check);
+        }
+        let path = PathBuf::from(source);
+        if path.is_dir() {
+            // A folder: copied as it is, under its own name.
+            let id = path.canonicalize().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default();
+            let to = stage.0.join("unpacked").join(&id);
+            copy_dir(&path, &to)?;
+            return self.finish(&stage, &to, &id, None, check);
+        }
+        if !path.is_file() {
+            return Err(t!("not-a-source", source = source));
+        }
+        self.place(&stage, &path, None, check)
+    }
+
+    /// Unpack an archive in the staging folder and install the plugin in it. `listed` is the
+    /// listing's id and version; without one the id is the name of the folder in the archive,
+    /// or of the archive.
+    fn place(&self, stage: &Staging, archive: &Path, listed: Option<(&str, &str)>, check: Check) -> Result<PathBuf, String> {
+        let bad = || t!("not-a-plugin").to_string();
+        // Its names are read first: nothing is unpacked from an archive that reaches outside.
+        let names = Command::new("tar").arg("-tzf").arg(archive).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| t!("cant-run", program = "tar", error = e.to_string()))?;
+        let names = String::from_utf8_lossy(&names.stdout).into_owned();
+        if names.trim().is_empty() || !names.lines().all(|n| stays_inside(Path::new(n))) {
+            return Err(bad());
+        }
+        let into = stage.0.join("unpacked");
+        let ok = Command::new("tar").arg("-xzf").arg(archive).arg("-C").arg(&into).args(["--no-same-owner", "--no-same-permissions"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if !ok {
+            return Err(bad());
+        }
+        // The plugin: the archive's own top, or the one folder in it.
+        let (root, name) = if into.join(crate::places::CONF).is_file() {
+            let stem = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            (into.clone(), stem.split('.').next().unwrap_or("").to_string())
+        } else {
+            let inner = std::fs::read_dir(&into).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).find(|p| p.join(crate::places::CONF).is_file()).ok_or_else(bad)?;
+            let name = inner.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            (inner, name)
+        };
+        match listed {
+            Some((id, version)) => self.finish(stage, &root, id, Some(version), check),
+            None => self.finish(stage, &root, &name, None, check),
+        }
+    }
+
+    /// Check the unpacked plugin and move it into the plugins folder as `id`, in place of the
+    /// one that's there. `version`, from the list, is the one its plugin.conf must name.
+    fn finish(&self, stage: &Staging, root: &Path, id: &str, version: Option<&str>, check: Check) -> Result<PathBuf, String> {
+        if !valid_id(id) {
+            return Err(t!("bad-id", id = id));
+        }
+        check_tree(root)?;
+        let text = std::fs::read_to_string(root.join(crate::places::CONF)).map_err(|_| t!("no-conf").to_string())?;
+        let has = check(id, root, &text)?;
+        if version.is_some_and(|v| v != has) {
+            return Err(t!("not-matching").into());
+        }
+        let to = self.dir.join(id);
+        if to.symlink_metadata().is_ok() {
+            std::fs::rename(&to, stage.0.join("before")).map_err(|e| t!("cant-replace", path = to.display().to_string(), error = e.to_string()))?;
+        }
+        std::fs::rename(root, &to).map_err(|e| t!("cant-place", path = to.display().to_string(), error = e.to_string()))?;
+        Ok(to)
+    }
+
+    /// Take a plugin out of the folder. Its settings stay in the settings file, so installing
+    /// it again finds them.
+    pub fn remove(&self, id: &str) -> Result<(), String> {
+        if !valid_id(id) {
+            return Err(t!("not-here", id = id));
+        }
+        let dir = self.dir.join(id);
+        let meta = dir.symlink_metadata().map_err(|_| t!("not-here", id = id))?;
+        // A link (a plugin being written somewhere else): only the link goes.
+        let done = if meta.is_dir() { std::fs::remove_dir_all(&dir) } else { std::fs::remove_file(&dir) };
+        done.map_err(|e| t!("cant-remove", path = dir.display().to_string(), error = e.to_string()))
+    }
+}
+
+/// The check for the apps' plugins: a plugin.conf that adds something to at least one app, for
+/// a plugin API this crate speaks.
+pub fn check_app_plugin(id: &str, root: &Path, text: &str) -> Result<String, String> {
+    let m = Manifest::parse(id, root, text);
+    let first = m.commands.iter().map(|c| &c.apps).chain(m.panels.iter().map(|c| &c.apps)).chain(m.templates.iter().map(|c| &c.apps)).chain(m.formatters.iter().map(|c| &c.apps)).chain(m.actions.iter().map(|c| &c.apps)).flatten().next();
+    let Some(first) = first else { return Err(t!("adds-nothing").into()) };
+    if m.api > crate::API {
+        return Err(t!("needs-newer", name = m.name.as_str(), app = app_name(first)));
+    }
+    Ok(m.version)
+}
+
+/// An app's name from its id, for a person: `notes` is Rivet Notes.
+pub fn app_name(id: &str) -> String {
+    match id {
+        "ftp" => "Rivet FTP".into(),
+        "longshot" => "Rivet Long Shot".into(),
+        "shell" => "Rivet Shell".into(),
+        "rivetctl" => "rivetctl".into(),
+        _ => {
+            let mut c = id.chars();
+            match c.next() {
+                Some(f) => format!("Rivet {}{}", f.to_uppercase(), c.as_str()),
+                None => String::new(),
+            }
+        }
+    }
+}
+
+fn no_curl(e: std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::NotFound { t!("install-curl").into() } else { t!("cant-run", program = "curl", error = e.to_string()) }
+}
+
+/// A folder to work in, inside the plugins folder so the finished plugin moves into place in
+/// one step. Its name starts with a dot and the unpacked files go a level down, so a plugin
+/// half unpacked is never taken for one that's installed.
+struct Staging(PathBuf);
+
+impl Staging {
+    fn new(dir: &Path) -> Result<Staging, String> {
+        let stage = dir.join(format!(".installing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&stage);
+        std::fs::create_dir_all(stage.join("unpacked")).map_err(|e| t!("cant-make", path = stage.display().to_string(), error = e.to_string()))?;
+        Ok(Staging(stage))
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn sha256(file: &Path) -> Result<String, String> {
+    let out = Command::new("sha256sum").arg(file).stdin(Stdio::null()).output().map_err(|e| t!("cant-run", program = "sha256sum", error = e.to_string()))?;
+    Ok(String::from_utf8_lossy(&out.stdout).split_whitespace().next().unwrap_or("").to_lowercase())
+}
+
+/// A path inside an archive that stays inside the folder it's unpacked in.
+pub fn stays_inside(p: &Path) -> bool {
+    p.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// Nothing in a plugin's folder may point outside it: links are followed when it runs.
+pub fn check_tree(dir: &Path) -> Result<(), String> {
+    for e in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let (path, kind) = (e.path(), e.file_type().map_err(|e| e.to_string())?);
+        if kind.is_symlink() {
+            let target = std::fs::read_link(&path).map_err(|e| e.to_string())?;
+            if !target.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
+                return Err(t!("link-outside").into());
+            }
+        } else if kind.is_dir() {
+            check_tree(&path)?;
+        } else if !kind.is_file() {
+            return Err(t!("not-a-file").into());
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for e in std::fs::read_dir(from).map_err(|e| t!("cant-read", path = from.display().to_string(), error = e.to_string()))?.flatten() {
+        let (src, dst, kind) = (e.path(), to.join(e.file_name()), e.file_type().map_err(|e| e.to_string())?);
+        if kind.is_dir() {
+            copy_dir(&src, &dst)?;
+        } else if kind.is_symlink() {
+            let target = std::fs::read_link(&src).map_err(|e| e.to_string())?;
+            std::os::unix::fs::symlink(target, &dst).map_err(|e| e.to_string())?;
+        } else {
+            // `copy` keeps the file's permissions, so a script stays runnable.
+            std::fs::copy(&src, &dst).map_err(|e| t!("cant-copy", path = src.display().to_string(), error = e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sum(c: char) -> String {
+        c.to_string().repeat(64)
+    }
+
+    #[test]
+    fn listings_that_cant_be_used_are_left_out() {
+        let text = format!(
+            r#"{{"plugins":[
+            {{"id":"weather","name":"Weather","homepage":"javascript:alert(1)","releases":[{{"version":"1.1","download":"https://x.org/w-1.1.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"old","name":"Old","release":"https://x.org/release.json"}},
+            {{"id":"none","name":"None","releases":[]}},
+            {{"id":"plain","name":"Plain","releases":[{{"version":"1","download":"http://x.org/p.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"here","name":"Here","releases":[{{"version":"1","download":"file:///tmp/h.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"../up","name":"Up","releases":[{{"version":"1","download":"https://x.org/u.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"weather","name":"Twice","releases":[{{"version":"1","download":"https://x.org/t.tar.gz","sha256":"{a}"}}]}}
+            ]}}"#,
+            a = sum('a')
+        );
+        let list = parse(&text, false, "").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].id.as_str(), list[0].homepage.as_str(), list[0].releases.len()), ("weather", "", 1));
+        // A list on this computer may point at files here.
+        assert_eq!(parse(&text, true, "").unwrap().len(), 2);
+        assert!(parse("<html>", false, "").is_err());
+        assert!(valid_id("disk-space_2") && !valid_id("Disk") && !valid_id(".hidden") && !valid_id("a/b") && !valid_id("") && !valid_id("-x"));
+    }
+
+    #[test]
+    fn official_listings_the_apps_they_add_to_and_the_app_they_need() {
+        let home = "https://github.com/rivetsoft/plugins/tree/main/apps/plugins/";
+        let text = format!(
+            r#"{{"plugins":[
+            {{"id":"case","name":"Change Case","homepage":"{home}case","license":"MIT","apps":["notes","edit","Not An App"],"requires":{{"program":"rivet-ftp","name":"Rivet FTP"}},"releases":[{{"version":"1.1","download":"https://x.org/f.tar.gz","sha256":"{a}","min_versions":{{"notes":"0.8.0"}}}}]}},
+            {{"id":"other","name":"Not Ours","homepage":"{home}case","releases":[{{"version":"1","download":"https://x.org/n.tar.gz","sha256":"{a}"}}]}},
+            {{"id":"odd","name":"Odd","requires":{{"program":"/bin/sh"}},"releases":[{{"version":"1","download":"https://x.org/o.tar.gz","sha256":"{a}"}}]}}
+            ]}}"#,
+            a = sum('a')
+        );
+        let list = parse(&text, false, home).unwrap();
+        let case = list.iter().find(|l| l.id == "case").unwrap();
+        assert!(case.official);
+        assert_eq!((case.apps.clone(), case.license.as_str()), (vec!["notes".to_string(), "edit".to_string()], "MIT"));
+        assert_eq!(case.requires.as_ref().map(|r| (r.program.as_str(), r.name.as_str())), Some(("rivet-ftp", "Rivet FTP")));
+        assert_eq!(case.releases[0].min_for("notes"), "0.8.0");
+        assert_eq!(case.releases[0].min_for("edit"), "");
+        // Only its own folder makes a listing official.
+        assert!(!list.iter().find(|l| l.id == "other").unwrap().official);
+        assert!(list.iter().find(|l| l.id == "odd").unwrap().requires.is_none());
+    }
+
+    #[test]
+    fn releases_that_cant_be_used_are_skipped() {
+        let text = format!(
+            r#"{{"plugins":[{{"id":"w","name":"W","releases":[
+            {{"version":"1.4","download":"https://x.org/w.zip","sha256":"{a}"}},
+            {{"version":"1.3","download":"https://x.org/w-1.3.tar.gz","sha256":"abc"}},
+            {{"version":"1.2","download":"https://x.org/w-1.2.tar.gz","sha256":"{a}","min_version":"soon"}},
+            {{"version":"1.15","download":"https://x.org/w-1.15.tar.gz","sha256":"{a}","min_versions":{{"notes":"later"}}}},
+            {{"version":"","download":"https://x.org/w.tar.gz","sha256":"{a}"}},
+            {{"version":"1.1","download":"https://x.org/w-1.1.tar.gz","sha256":"{big}","min_version":"0.6"}},
+            {{"version":"1.1","download":"https://x.org/again.tar.gz","sha256":"{a}"}},
+            {{"version":"1.0","download":"https://x.org/w-1.0.tar.gz","sha256":"{a}"}}
+            ]}}]}}"#,
+            a = sum('a'),
+            big = sum('B')
+        );
+        let list = parse(&text, false, "").unwrap();
+        let versions: Vec<&str> = list[0].releases.iter().map(|r| r.version.as_str()).collect();
+        assert_eq!(versions, ["1.1", "1.0"]);
+        assert_eq!((list[0].releases[0].sha256.as_str(), list[0].releases[0].min_version.as_str()), (sum('b').as_str(), "0.6"));
+    }
+
+    #[test]
+    fn versions_compare_as_numbers() {
+        assert!(at_most("0.6.0", "0.6.0") && at_most("0.6", "0.6.0") && at_most("0.6.0", "0.6"));
+        assert!(at_most("0.6.9", "0.7.0") && at_most("0.9", "0.10") && at_most("0.7.0", "0.7.0-alpha.1"));
+        assert!(!at_most("0.7.0", "0.6.0") && !at_most("1", "0.99.99") && !at_most("0.10", "0.9"));
+        assert!(!at_most("x", "1.0") && !at_most("1..0", "2.0"));
+    }
+
+    fn listing() -> Listing {
+        let r = |v: &str, min: &str, notes: &str| Release { version: v.into(), download: format!("https://x.org/w-{v}.tar.gz"), sha256: sum('a'), min_version: min.into(), min_versions: if notes.is_empty() { Vec::new() } else { vec![("notes".into(), notes.into())] } };
+        Listing { id: "weather".into(), name: "Weather".into(), releases: vec![r("1.2", "0.8.0", "0.9.0"), r("1.1", "0.7", ""), r("1.0", "", "")], ..Default::default() }
+    }
+
+    #[test]
+    fn the_newest_release_the_apps_run_is_chosen() {
+        let l = listing();
+        let v = |have: &[(&str, &str)]| choose(&l, have, &[]).map(|r| r.version.clone());
+        assert_eq!(v(&[("shell", "0.8.1")]).as_deref(), Some("1.2"));
+        assert_eq!(v(&[("shell", "0.7.0")]).as_deref(), Some("1.1"));
+        assert_eq!(v(&[("shell", "0.6.0")]).as_deref(), Some("1.0"));
+        // An app with a minimum of its own is held to it, not to the list's general one.
+        assert_eq!(v(&[("notes", "0.8.5")]).as_deref(), Some("1.1"));
+        assert_eq!(v(&[("notes", "0.9.0"), ("edit", "0.8.0")]).as_deref(), Some("1.2"));
+        assert_eq!(v(&[("notes", "0.9.0"), ("edit", "0.7.9")]).as_deref(), Some("1.1"));
+        // No app at all: the newest.
+        assert_eq!(v(&[]).as_deref(), Some("1.2"));
+        let only_new = Listing { releases: l.releases[..1].to_vec(), ..l.clone() };
+        assert!(choose(&only_new, &[("shell", "0.7.9")], &[]).is_none());
+        let list = chosen(vec![l.clone(), only_new], &[("shell", "0.7.0")], &[]);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].version.as_str(), list[0].download.as_str()), ("1.1", "https://x.org/w-1.1.tar.gz"));
+        assert!(update("weather", "1.0", &list).is_some() && update("weather", "1.1", &list).is_none() && update("clock", "1.0", &list).is_none());
+    }
+
+    #[test]
+    fn revoked_releases_are_never_chosen() {
+        let l = listing();
+        let one = Revocation { id: "weather".into(), versions: vec!["1.2".into()], reason: "It sent your location away.".into() };
+        assert_eq!(choose(&l, &[("shell", "0.9")], std::slice::from_ref(&one)).map(|r| r.version.as_str()), Some("1.1"));
+        let all = Revocation { versions: Vec::new(), ..one.clone() };
+        assert!(choose(&l, &[("shell", "0.9")], std::slice::from_ref(&all)).is_none());
+        let other = Revocation { id: "clock".into(), ..all };
+        assert_eq!(choose(&l, &[("shell", "0.9")], &[other]).map(|r| r.version.as_str()), Some("1.2"));
+    }
+
+    #[test]
+    fn revocations() {
+        let text = r#"{"revoked":[
+            {"id":"weather","versions":["1.0"],"reason":"It sent your location to an address it didn't name."},
+            {"id":"clock","reason":"It deleted files."},
+            {"id":"clock2","versions":[],"reason":"It deleted files."},
+            {"id":"quiet","versions":["1"]},
+            {"id":"Bad Id","reason":"x"}
+            ]}"#;
+        let list = parse_revoked(text).unwrap();
+        assert_eq!(list.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["weather", "clock", "clock2"]);
+        assert!(list[0].covers("weather", "1.0") && !list[0].covers("weather", "1.1") && !list[0].covers("clock", "1.0"));
+        assert!(list[1].covers("clock", "anything") && list[2].covers("clock2", "3"));
+        assert!(parse_revoked("<html>").is_err());
+        // Only a plugin installed from the list is turned off; one that came another way never is.
+        let store = Store { dir: PathBuf::from("/home/u/.local/share/rivet-plugins"), ..Store::apps() };
+        let mine = store.dir.join("weather");
+        assert_eq!(store.revoked_why("weather", "1.0", &mine, &list), Some("It sent your location to an address it didn't name."));
+        assert_eq!(store.revoked_why("weather", "1.1", &mine, &list), None);
+        assert_eq!(store.revoked_why("weather", "1.0", Path::new("/usr/share/rivet-plugins/weather"), &list), None);
+        assert_eq!(store.revoked_why("weather", "1.0", &store.dir.join("included/weather"), &list), None);
+    }
+
+    #[test]
+    fn archives_stay_in_their_folder() {
+        assert!(stays_inside(Path::new("weather/plugin.conf")) && stays_inside(Path::new("./plugin.conf")));
+        assert!(!stays_inside(Path::new("../x")) && !stays_inside(Path::new("/etc/x")) && !stays_inside(Path::new("a/../../x")));
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rivet-ext-store-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn links_out_of_a_plugin_are_refused() {
+        let dir = scratch("links");
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("plugin.conf"), "program=./a.sh\n").unwrap();
+        std::os::unix::fs::symlink("lib", dir.join("inside")).unwrap();
+        assert!(check_tree(&dir).is_ok());
+        std::os::unix::fs::symlink("/etc/passwd", dir.join("lib/out")).unwrap();
+        assert!(check_tree(&dir).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_apps_check() {
+        let d = Path::new("/x");
+        assert_eq!(check_app_plugin("case", d, "name=Case\nversion=1.0\nprogram=case.py\ncommand.upper=notes,edit|Upper\n"), Ok("1.0".into()));
+        assert!(check_app_plugin("disk", d, "name=Disk\nversion=1\nexec=./disk.sh\n").is_err());
+        assert!(check_app_plugin("new", d, "name=New\napi=99\ncommand.x=notes|X\nprogram=x\n").is_err());
+    }
+
+    /// A list on this computer, its archive and its checksum, installed, updated and removed,
+    /// the way Manager and rivetctl do it, with nothing from the network.
+    #[test]
+    fn install_update_and_remove_from_a_list_here() {
+        if Command::new("curl").arg("--version").output().is_err() || Command::new("sha256sum").arg("--version").output().is_err() {
+            return;
+        }
+        let root = scratch("install");
+        let pack = |version: &str| {
+            let src = root.join(format!("src-{version}/case"));
+            std::fs::create_dir_all(&src).unwrap();
+            std::fs::write(src.join("plugin.conf"), format!("name=Change Case\nversion={version}\nprogram=case.py\npermissions=read,write\ncommand.upper=notes,edit|Make Uppercase\n")).unwrap();
+            std::fs::write(src.join("case.py"), "print()\n").unwrap();
+            let archive = root.join(format!("case-{version}.tar.gz"));
+            assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(src.parent().unwrap()).arg("case").status().unwrap().success());
+            (format!("file://{}", archive.display()), sha256(&archive).unwrap())
+        };
+        let (d1, s1) = pack("1.0");
+        let list = root.join("registry.json");
+        let write = |rels: &[(&str, &str, &str)]| {
+            let rels: Vec<serde_json::Value> = rels.iter().map(|(v, d, s)| serde_json::json!({"version": v, "download": d, "sha256": s})).collect();
+            std::fs::write(&list, serde_json::json!({"plugins": [{"id": "case", "name": "Change Case", "apps": ["notes", "edit"], "releases": rels}]}).to_string()).unwrap();
+        };
+        write(&[("1.0", &d1, &s1)]);
+        let store = Store { list: list.display().to_string(), env: "RIVET_EXT_TEST_NO_SUCH_LIST", dir: root.join("installed"), kept: root.join("state/revoked.json"), ..Store::apps() };
+        std::fs::create_dir_all(&store.dir).unwrap();
+        let got = store.fetch(&[("notes", "1.0")]).unwrap();
+        assert_eq!(got.len(), 1);
+        let dir = store.install(&got[0], &check_app_plugin).unwrap();
+        assert_eq!(dir, store.dir.join("case"));
+        assert!(dir.join("case.py").is_file());
+        // A checksum that doesn't match installs nothing, and leaves what's there.
+        let wrong = Listing { sha256: sum('0'), version: "1.1".into(), ..got[0].clone() };
+        assert_eq!(store.install(&wrong, &check_app_plugin), Err(t!("not-matching").to_string()));
+        assert!(dir.join("case.py").is_file());
+        // A newer release replaces it.
+        let (d2, s2) = pack("1.1");
+        write(&[("1.1", &d2, &s2), ("1.0", &d1, &s1)]);
+        let got = store.fetch(&[("notes", "1.0")]).unwrap();
+        let l = update("case", "1.0", &got).unwrap();
+        store.install(l, &check_app_plugin).unwrap();
+        assert!(std::fs::read_to_string(dir.join("plugin.conf")).unwrap().contains("version=1.1"));
+        assert!(!std::fs::read_dir(&store.dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with('.')));
+        // A plugin.conf naming another version than the list's isn't installed.
+        let liar = Listing { version: "2.0".into(), ..l.clone() };
+        assert!(store.install(&liar, &check_app_plugin).is_err());
+        // From a folder, as an author tries one.
+        store.remove("case").unwrap();
+        assert!(!dir.exists());
+        let from = store.install_from(&root.join("src-1.0/case").display().to_string(), &check_app_plugin).unwrap();
+        assert!(from.join("plugin.conf").is_file());
+        assert!(store.remove("nothing").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

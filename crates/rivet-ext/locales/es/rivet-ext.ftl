@@ -38,3 +38,31 @@ formatter-too-long = { $seconds ->
 cant-format = { $program } no pudo formatear este archivo
 formatter-said = { $program }: { $why }
 not-text = { $program } devolvió algo que no es texto
+
+## Installing plugins from the plugin list
+
+revoked-hint = Desactivado por la lista de complementos: { $reason }
+list-unreadable = la lista de complementos no se puede leer ahora mismo
+revoked-unreadable = la lista de complementos retirados no se puede leer ahora mismo
+cant-read = no se pudo leer { $path }: { $error }
+no-list = No se pudo obtener la lista de complementos. Revisa tu conexión e inténtalo de nuevo.
+no-release = { $name } no tiene una versión para esta versión de { $app }.
+no-release-apps = { $name } aún no tiene una versión para las apps de Rivet.
+not-matching = La descarga no coincide con la lista de complementos, así que no se instaló nada. Inténtalo más tarde.
+not-a-source = { $source } no es un archivo, una carpeta ni una dirección
+download-failed = La descarga falló. Revisa tu conexión e inténtalo de nuevo.
+install-curl = Instala curl para descargar complementos.
+cant-run = no se pudo ejecutar { $program }: { $error }
+not-a-plugin = Ese archivo no es un complemento: debería ser un .tar.gz con un plugin.conf dentro.
+bad-id = «{ $id }» no puede ser el nombre de la carpeta de un complemento: usa minúsculas, dígitos y guiones.
+no-conf = Esa carpeta no tiene un plugin.conf.
+needs-newer = { $name } necesita una versión más reciente de { $app }.
+adds-nothing = Su plugin.conf no añade nada a las apps, así que no se puede instalar.
+link-outside = Ese complemento tiene un enlace a un lugar fuera de su propia carpeta, así que no se instaló.
+not-a-file = Ese complemento contiene algo que no es un archivo ni una carpeta, así que no se instaló.
+cant-make = no se pudo crear { $path }: { $error }
+cant-replace = no se pudo reemplazar { $path }: { $error }
+cant-place = no se pudo poner el complemento en { $path }: { $error }
+cant-copy = no se pudo copiar { $path }: { $error }
+cant-remove = no se pudo quitar { $path }: { $error }
+not-here = no hay ningún complemento llamado { $id } instalado

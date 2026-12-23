@@ -32,3 +32,31 @@ formatter-too-long = { $program } 用时超过 { $seconds } 秒
 cant-format = { $program } 无法格式化此文件
 formatter-said = { $program }：{ $why }
 not-text = { $program } 输出的内容不是文本
+
+## Installing plugins from the plugin list
+
+revoked-hint = 已被插件列表关闭：{ $reason }
+list-unreadable = 暂时无法读取插件列表
+revoked-unreadable = 暂时无法读取已撤回插件列表
+cant-read = 无法读取 { $path }：{ $error }
+no-list = 无法获取插件列表。请检查网络连接后重试。
+no-release = { $name } 没有适用于此版本 { $app } 的发布版本。
+no-release-apps = { $name } 还没有适用于 Rivet 应用的发布版本。
+not-matching = 下载内容与插件列表不符，因此未安装任何内容。请稍后重试。
+not-a-source = { $source } 不是文件、文件夹或地址
+download-failed = 下载失败。请检查网络连接后重试。
+install-curl = 请安装 curl 以下载插件。
+cant-run = 无法运行 { $program }：{ $error }
+not-a-plugin = 该文件不是插件：它应是包含 plugin.conf 的 .tar.gz 文件。
+bad-id = “{ $id }”不能作为插件的文件夹名：请使用小写字母、数字和短横线。
+no-conf = 该文件夹中没有 plugin.conf。
+needs-newer = { $name } 需要更新版本的 { $app }。
+adds-nothing = 它的 plugin.conf 没有为应用添加任何内容，因此无法安装。
+link-outside = 该插件包含指向其自身文件夹之外的链接，因此未安装。
+not-a-file = 该插件包含既不是文件也不是文件夹的内容，因此未安装。
+cant-make = 无法创建 { $path }：{ $error }
+cant-replace = 无法替换 { $path }：{ $error }
+cant-place = 无法将插件放入 { $path }：{ $error }
+cant-copy = 无法复制 { $path }：{ $error }
+cant-remove = 无法删除 { $path }：{ $error }
+not-here = 未安装名为 { $id } 的插件
