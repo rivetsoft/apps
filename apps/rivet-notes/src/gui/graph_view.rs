@@ -3,6 +3,7 @@
 //! Todos page does, either for the whole vault or for the open note and its neighbors. Peek's
 //! Graph card draws the same local graph small, with a button that opens it here.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -179,7 +180,7 @@ impl GraphView {
             ctx.request_repaint();
         }
         let sense = if p.roam { Sense::click_and_drag() } else { Sense::click() };
-        let resp = ui.interact(rect, id, sense).role(Role::Image, "Graph of the notes and their links");
+        let resp = ui.interact(rect, id, sense).role(Role::Image, t!("graph-image"));
         let pointer = resp.hover_pos();
         let mut hit = None;
         // A check names the node to light (RIVET_NOTES_GRAPH_HOVER); otherwise the pointer does.
@@ -439,10 +440,10 @@ impl NotesApp {
         bar_ui.spacing_mut().item_spacing.x = 8.0;
         let mut local = self.graph.local;
         if local_note.is_some() {
-            widgets::segmented(&mut bar_ui, &mut local, &[(false, "Vault"), (true, "This Note")]);
+            widgets::segmented(&mut bar_ui, &mut local, &[(false, t!("graph-vault")), (true, t!("graph-this-note"))]);
             if local {
                 let mut depth = self.s.graph_depth;
-                widgets::segmented(&mut bar_ui, &mut depth, &[(1, "1 Link"), (2, "2 Links")]);
+                widgets::segmented(&mut bar_ui, &mut depth, &[(1, t!("graph-one-link")), (2, t!("graph-two-links"))]);
                 if depth != self.s.graph_depth {
                     self.s.graph_depth = depth;
                     changed = true;
@@ -453,30 +454,30 @@ impl NotesApp {
         let filter_icon = self.icon(&ctx, &["funnel-symbolic", "view-filter-symbolic", "preferences-system-symbolic"], 16.0);
         let find_icon = self.icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"], 14.0);
         bar_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if toolbar::icon_button(ui, Glyph::Close, "", "Close the graph (Esc)", true, false, true, toolbar::BUTTON).clicked() {
+            if toolbar::icon_button(ui, Glyph::Close, "", t!("graph-close"), true, false, true, toolbar::BUTTON).clicked() {
                 close = true;
             }
             let filters: toolbar::Icon = match &filter_icon {
                 Some(t) => t.into(),
                 None => Glyph::More.into(),
             };
-            toolbar::icon_menu_button(ui, filters, "", "What the graph shows", true, |ui| {
+            toolbar::icon_menu_button(ui, filters, "", t!("graph-filters"), true, |ui| {
                 rivet_menu::Menus::popup(ui);
-                for (on, label) in [(&mut self.s.graph_tags, "Tags as Nodes"), (&mut self.s.graph_orphans, "Notes Without Links"), (&mut self.s.graph_templates, "Templates"), (&mut self.s.graph_daily, "Daily Notes")] {
+                for (on, label) in [(&mut self.s.graph_tags, t!("graph-tags")), (&mut self.s.graph_orphans, t!("graph-orphans")), (&mut self.s.graph_templates, t!("graph-templates")), (&mut self.s.graph_daily, t!("graph-daily"))] {
                     if rivet_menu::check_row(ui, *on, label, "") {
                         *on = !*on;
                         changed = true;
                     }
                 }
                 ui.separator();
-                if rivet_menu::check_row(ui, self.s.graph_folder_colors, "Color by Folder", "") {
+                if rivet_menu::check_row(ui, self.s.graph_folder_colors, t!("graph-folder-colors"), "") {
                     self.s.graph_folder_colors = !self.s.graph_folder_colors;
                     changed = true;
                 }
             });
             let w = (ui.available_width() - 8.0).clamp(0.0, 260.0);
             if w >= 120.0 {
-                SearchBox::new(&mut self.graph.search, "notes-graph-search", "Find a note").width(w).icon(find_icon.as_ref()).show(ui);
+                SearchBox::new(&mut self.graph.search, "notes-graph-search", t!("graph-find")).width(w).icon(find_icon.as_ref()).show(ui);
             }
         });
         if changed {
@@ -492,7 +493,7 @@ impl NotesApp {
             self.graph.view.hover = self.graph.view.graph.nodes.iter().position(|n| n.label == t);
         }
         if self.graph.view.graph.nodes.is_empty() {
-            let text = if self.notes.is_empty() { "No notes yet" } else { "No notes to show with these filters" };
+            let text = if self.notes.is_empty() { t!("empty-title") } else { t!("graph-none") };
             ui.painter().text(area.center(), Align2::CENTER_CENTER, text, fonts::ui_font(14.0), ui.visuals().weak_text_color());
         } else {
             let mut view = std::mem::take(&mut self.graph.view);
@@ -516,10 +517,10 @@ impl NotesApp {
         let expand_icon = self.icon(&ctx, &["view-fullscreen-symbolic", "zoom-fit-best-symbolic"], 16.0);
         let mut open = false;
         let mut hit = None;
-        super::peek::card(ui, "Graph", |ui| {
+        super::peek::card(ui, t!("toolbar-graph"), |ui| {
             ui.horizontal(|ui| {
                 let mut depth = self.s.graph_depth;
-                widgets::segmented(ui, &mut depth, &[(1, "1 Link"), (2, "2 Links")]);
+                widgets::segmented(ui, &mut depth, &[(1, t!("graph-one-link")), (2, t!("graph-two-links"))]);
                 if depth != self.s.graph_depth {
                     self.s.graph_depth = depth;
                     self.s.save();
@@ -529,7 +530,7 @@ impl NotesApp {
                         Some(t) => t.into(),
                         None => Glyph::Fullscreen.into(),
                     };
-                    open = toolbar::icon_button(ui, icon, "", "Open on the Graph page", true, false, true, toolbar::BUTTON).clicked();
+                    open = toolbar::icon_button(ui, icon, "", t!("graph-open-page"), true, false, true, toolbar::BUTTON).clicked();
                 });
             });
             ui.add_space(4.0);
@@ -538,7 +539,7 @@ impl NotesApp {
             let settle = self.shot.is_some();
             self.peek_graph.update(&self.notes, self.notes_gen, filter, Some((path.clone(), self.s.graph_depth)), settle);
             if self.peek_graph.graph.nodes.len() <= 1 {
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "No links yet", fonts::ui_font(12.5), ui.visuals().weak_text_color());
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, t!("graph-no-links"), fonts::ui_font(12.5), ui.visuals().weak_text_color());
                 return;
             }
             let mut view = std::mem::take(&mut self.peek_graph);

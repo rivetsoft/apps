@@ -9,6 +9,8 @@
 //! ranges; everything else is split into words here, skipping addresses, paths, numbers,
 //! words in capitals and words with capitals inside (`camelCase`).
 
+rivet_i18n::catalog!("rivet-spell");
+
 pub mod dicts;
 pub mod personal;
 mod speller;

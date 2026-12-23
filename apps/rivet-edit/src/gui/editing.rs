@@ -17,6 +17,7 @@ use rivet_look::{fonts, palette};
 use super::*;
 use crate::find::{self, FileHits, Query};
 use crate::ops::{self, Move, Sel};
+use rivet_i18n::t;
 
 /// The find bar over the editor.
 #[derive(Default)]
@@ -440,12 +441,15 @@ impl EditApp {
         let (mut next, mut prev, mut close, mut rep_one, mut rep_all) = (false, false, false, false, false);
         let find_id = egui::Id::unique("find-field");
         let rep_id = egui::Id::unique("replace-field");
-        let replace_tip = self.tip("Replace", &crate::keys::REPLACE);
-        let with_f3 = |text: &str, a: &rivet_look::keys::Action| match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => format!("{}, {k})", text.trim_end_matches(')')),
+        let replace_tip = self.tip(t!("find-replace"), &crate::keys::REPLACE);
+        let prev_tip = match self.s.keys.shown(&crate::keys::FIND_PREVIOUS) {
+            k if k.is_empty() => t!("find-previous").to_string(),
+            k => t!("find-previous-keys", keys = k),
         };
-        let (prev_tip, next_tip) = (with_f3("Previous (Shift+Enter)", &crate::keys::FIND_PREVIOUS), with_f3("Next (Enter)", &crate::keys::FIND_NEXT));
+        let next_tip = match self.s.keys.shown(&crate::keys::FIND_NEXT) {
+            k if k.is_empty() => t!("find-next").to_string(),
+            k => t!("find-next-keys", keys = k),
+        };
         egui::Frame::NONE.fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.03)).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -459,7 +463,7 @@ impl EditApp {
                     close = true;
                 }
                 let shift = ctx.input(|i| i.modifiers.shift);
-                let out = SearchBox::new(&mut bar.q.text, "find-field", "Find").width(240.0).focus(bar.focus).results(true, false).show(ui);
+                let out = SearchBox::new(&mut bar.q.text, "find-field", t!("find-hint")).width(240.0).focus(bar.focus).results(true, false).show(ui);
                 if bar.focus {
                     let mut st = egui::TextEdit::load_state(&ctx, find_id).unwrap_or_default();
                     let n = bar.q.text.chars().count();
@@ -477,16 +481,16 @@ impl EditApp {
                 if out.key.is_some() {
                     out.response.request_focus();
                 }
-                toggle(ui, &mut bar.q.case, "Aa", "Match case");
-                toggle(ui, &mut bar.q.word, "ab", "Whole words");
-                toggle(ui, &mut bar.q.regex, ".*", "Regular expression");
+                toggle(ui, &mut bar.q.case, "Aa", t!("find-match-case"));
+                toggle(ui, &mut bar.q.word, "ab", t!("find-whole-words"));
+                toggle(ui, &mut bar.q.regex, ".*", t!("find-regex"));
                 ui.add_space(6.0);
                 let label = match (&bar.error, bar.matches.len(), at) {
-                    (Some(_), _, _) => "Not valid".to_string(),
+                    (Some(_), _, _) => t!("find-not-valid").to_string(),
                     (None, 0, _) if bar.q.text.is_empty() => String::new(),
-                    (None, 0, _) => "No results".to_string(),
-                    (None, n, Some(i)) => format!("{} of {n}", i + 1),
-                    (None, n, None) => format!("{n} found"),
+                    (None, 0, _) => t!("find-no-results").to_string(),
+                    (None, n, Some(i)) => t!("find-at", at = i + 1, count = n),
+                    (None, n, None) => t!("find-found", count = n),
                 };
                 let col = if bar.error.is_some() || (bar.matches.is_empty() && !bar.q.text.is_empty()) { status(&ctx).danger } else { weak };
                 let lr = ui.label(egui::RichText::new(label).font(fonts::ui_font(12.0)).color(col)).announce();
@@ -497,7 +501,7 @@ impl EditApp {
                 prev |= rivet_look::toolbar::icon_button(ui, Glyph::Up, "", &prev_tip, true, false, true, small).clicked();
                 next |= rivet_look::toolbar::icon_button(ui, Glyph::Down, "", &next_tip, true, false, true, small).clicked();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", "Close (Esc)", true, false, true, small).clicked() {
+                    if rivet_look::toolbar::icon_button(ui, Glyph::Close, "×", t!("find-close"), true, false, true, small).clicked() {
                         close = true;
                     }
                 });
@@ -507,7 +511,7 @@ impl EditApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.add_space(24.0);
-                    let r = field(ui, &mut bar.replace, "Replace", rep_id, 220.0, false);
+                    let r = field(ui, &mut bar.replace, t!("find-replace"), rep_id, 220.0, false);
                     if r.has_focus() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
                         rep_one = true;
                         r.request_focus();
@@ -515,10 +519,10 @@ impl EditApp {
                     if r.has_focus() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                         close = true;
                     }
-                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace").corner_radius(r_button())).on_hover_text("Replace this one and go to the next (Enter)").clicked() {
+                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new(t!("find-replace")).corner_radius(r_button())).on_hover_text(t!("find-replace-one-tip")).clicked() {
                         rep_one = true;
                     }
-                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new("Replace All").corner_radius(r_button())).clicked() {
+                    if ui.add_enabled(!bar.matches.is_empty(), egui::Button::new(t!("find-replace-all")).corner_radius(r_button())).clicked() {
                         rep_all = true;
                     }
                 });
@@ -537,7 +541,7 @@ impl EditApp {
             if let Ok((text, n)) = find::replace_all(&t.text, &q, &with) {
                 t.text.set(text);
                 t.sels.clear();
-                self.note = Some((format!("Replaced {n}"), false));
+                self.note = Some((t!("find-replaced", count = n), false));
             }
         } else if rep_one {
             // The match that's selected, replaced; then the next one.
@@ -673,18 +677,18 @@ impl EditApp {
         let before = self.search.q.clone();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if chevron(ui, self.search.show_replace, "Replace in files") {
+            if chevron(ui, self.search.show_replace, t!("search-replace-in-files")) {
                 self.search.show_replace = !self.search.show_replace;
             }
             let w = (ui.available_width() - 4.0).max(80.0);
-            SearchBox::new(&mut self.search.q.text, "search-field", "Search").width(w).focus(std::mem::take(&mut self.search.focus)).show(ui);
+            SearchBox::new(&mut self.search.q.text, "search-field", t!("search-hint")).width(w).focus(std::mem::take(&mut self.search.focus)).show(ui);
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             ui.add_space(21.0);
-            toggle(ui, &mut self.search.q.case, "Aa", "Match case");
-            toggle(ui, &mut self.search.q.word, "ab", "Whole words");
-            toggle(ui, &mut self.search.q.regex, ".*", "Regular expression");
+            toggle(ui, &mut self.search.q.case, "Aa", t!("find-match-case"));
+            toggle(ui, &mut self.search.q.word, "ab", t!("find-whole-words"));
+            toggle(ui, &mut self.search.q.regex, ".*", t!("find-regex"));
         });
         if self.search.q != before {
             self.search.edited_at = ctx.input(|i| i.time);
@@ -695,16 +699,16 @@ impl EditApp {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 ui.add_space(21.0);
                 let w = (ui.available_width() - 90.0).max(60.0);
-                field(ui, &mut self.search.replace, "Replace", egui::Id::unique("search-replace"), w, false);
-                replace_all = ui.add_enabled(!self.search.results.is_empty(), egui::Button::new("Replace All").corner_radius(r_button())).clicked();
+                field(ui, &mut self.search.replace, t!("find-replace"), egui::Id::unique("search-replace"), w, false);
+                replace_all = ui.add_enabled(!self.search.results.is_empty(), egui::Button::new(t!("find-replace-all")).corner_radius(r_button())).clicked();
             });
         }
         // Searching one folder: say which, with a way back to all of them.
         if !self.search.scope.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_space(21.0);
-                ui.label(egui::RichText::new(format!("In {}/", self.search.scope)).small().color(weak));
-                if ui.small_button("×").role(Role::Button, "Search Every Folder").on_hover_text("Search every folder").clicked() {
+                ui.label(egui::RichText::new(t!("search-in-folder", folder = self.search.scope.as_str())).small().color(weak));
+                if ui.small_button("×").role(Role::Button, t!("search-every-folder")).on_hover_text(t!("search-every-folder-tip")).clicked() {
                     self.search.scope.clear();
                     self.search.rerun();
                 }
@@ -715,13 +719,13 @@ impl EditApp {
         let summary = if let Some(e) = &self.search.error {
             e.clone()
         } else if self.search.rx.is_some() {
-            "Searching…".into()
+            t!("search-searching").into()
         } else if self.search.q.text.is_empty() {
-            if self.root.is_some() { "Type to search every file in the folder".into() } else { "Open a folder to search it".into() }
+            if self.root.is_some() { t!("search-type").into() } else { t!("search-open-folder").into() }
         } else if n == 0 {
-            "No results".into()
+            t!("find-no-results").into()
         } else {
-            format!("{n}{} result{} in {} file{}", if self.search.cut { "+" } else { "" }, if n == 1 { "" } else { "s" }, self.search.results.len(), if self.search.results.len() == 1 { "" } else { "s" })
+            t!("search-summary", count = n, files = self.search.results.len(), more = u32::from(self.search.cut))
         };
         ui.label(egui::RichText::new(summary).small().color(if self.search.error.is_some() { status(&ctx).danger } else { weak }));
         ui.add_space(4.0);
@@ -749,7 +753,7 @@ impl EditApp {
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 23.0), Sense::click());
                 let resp = match j {
                     None => resp.role(Role::TreeItem, f.rel.as_str()).expanded(!self.search.folded.contains(&f.rel)),
-                    Some(j) => resp.role(Role::TreeItem, format!("Line {}: {}{}{}", f.hits[j].line, f.hits[j].pre, f.hits[j].hit, f.hits[j].post)),
+                    Some(j) => resp.role(Role::TreeItem, t!("search-hit", line = f.hits[j].line.to_string(), text = format!("{}{}{}", f.hits[j].pre, f.hits[j].hit, f.hits[j].post))),
                 };
                 if resp.hovered() {
                     ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
@@ -827,7 +831,7 @@ impl EditApp {
                 Err(_) => failed.push(f.rel.clone()),
             }
         }
-        self.note = Some(if failed.is_empty() { (format!("Replaced {done}"), false) } else { (format!("Replaced {done}; couldn't change {}", failed.join(", ")), true) });
+        self.note = Some(if failed.is_empty() { (t!("find-replaced", count = done), false) } else { (t!("search-replaced-failed", count = done, files = failed.join(", ")), true) });
         self.search.ran = None;
     }
 }

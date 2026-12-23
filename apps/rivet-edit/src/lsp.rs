@@ -537,14 +537,7 @@ fn action_of(v: &Value) -> Option<Action> {
     if v.get("disabled").is_some() {
         return None;
     }
-    Some(Action {
-        title,
-        kind: v.get("kind").and_then(Value::as_str).unwrap_or("").to_string(),
-        preferred: v.get("isPreferred").and_then(Value::as_bool).unwrap_or(false),
-        edit: v.get("edit").map(workspace_edit),
-        command: v.get("command").cloned(),
-        raw: v.clone(),
-    })
+    Some(Action { title, kind: v.get("kind").and_then(Value::as_str).unwrap_or("").to_string(), preferred: v.get("isPreferred").and_then(Value::as_bool).unwrap_or(false), edit: v.get("edit").map(workspace_edit), command: v.get("command").cloned(), raw: v.clone() })
 }
 
 /// `text` with `edits` made (their positions as the server counts, in the text before any of
@@ -651,8 +644,8 @@ const MAX_MESSAGE: usize = 64 << 20;
 
 impl Server {
     fn start(program: &'static str, args: &[&str], root: &Path, ctx: Option<eframe::egui::Context>) -> Result<Server, String> {
-        let exe = find_program(program).ok_or_else(|| format!("{program} isn't installed"))?;
-        let mut child = Command::new(exe).args(args).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("{program} couldn't start: {e}"))?;
+        let exe = find_program(program).ok_or_else(|| rivet_i18n::t!("lsp-not-installed", server = program))?;
+        let mut child = Command::new(exe).args(args).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| rivet_i18n::t!("lsp-start-failed", server = program, error = e.to_string()))?;
         let stdin: Box<dyn Write + Send> = Box::new(child.stdin.take().ok_or("no input")?);
         let stdout = child.stdout.take().ok_or("no output")?;
         Ok(Server::over(program, Some(child), stdin, Box::new(stdout), root, ctx))
@@ -845,7 +838,7 @@ impl Server {
         while let Ok(msg) = self.rx.try_recv() {
             let Some(msg) = msg else {
                 if self.failed.is_none() {
-                    self.failed = Some(if self.ready { format!("{} stopped", self.program) } else { format!("{} couldn't start", self.program) });
+                    self.failed = Some(if self.ready { rivet_i18n::t!("lsp-stopped", server = self.program) } else { rivet_i18n::t!("lsp-couldnt-start", server = self.program) });
                 }
                 self.ready = false;
                 return;
@@ -873,7 +866,10 @@ impl Server {
                     let Some(p) = msg.pointer("/params/uri").and_then(Value::as_str).and_then(path_of) else { continue };
                     let pos = |v: Option<&Value>| -> (u32, u32) { (v.and_then(|v| v.get("line")).and_then(Value::as_u64).unwrap_or(0) as u32, v.and_then(|v| v.get("character")).and_then(Value::as_u64).unwrap_or(0) as u32) };
                     let list = msg.pointer("/params/diagnostics").and_then(Value::as_array).cloned().unwrap_or_default();
-                    let ds = list.iter().map(|d| Diag { start: pos(d.pointer("/range/start")), end: pos(d.pointer("/range/end")), severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8, message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string(), raw: d.clone() }).collect();
+                    let ds = list
+                        .iter()
+                        .map(|d| Diag { start: pos(d.pointer("/range/start")), end: pos(d.pointer("/range/end")), severity: d.get("severity").and_then(Value::as_u64).unwrap_or(1) as u8, message: d.get("message").and_then(Value::as_str).unwrap_or("").to_string(), raw: d.clone() })
+                        .collect();
                     diags.insert(p, ds);
                 }
                 (Some("$/progress"), None) => {
@@ -884,7 +880,7 @@ impl Server {
                     };
                     match msg.pointer("/params/value/kind").and_then(Value::as_str) {
                         Some("begin") => {
-                            let title = msg.pointer("/params/value/title").and_then(Value::as_str).unwrap_or("Working").to_string();
+                            let title = msg.pointer("/params/value/title").and_then(Value::as_str).unwrap_or(rivet_i18n::t!("git-working")).to_string();
                             self.progress.insert(token, title);
                         }
                         Some("end") => {
@@ -900,7 +896,7 @@ impl Server {
                         Some(Pending::Init) => {
                             let caps = msg.pointer("/result/capabilities").cloned().unwrap_or(Value::Null);
                             if msg.get("error").is_some() {
-                                self.failed = Some(format!("{} refused to start", self.program));
+                                self.failed = Some(rivet_i18n::t!("lsp-refused", server = self.program));
                                 continue;
                             }
                             self.utf8 = caps.get("positionEncoding").and_then(Value::as_str) == Some("utf-8");

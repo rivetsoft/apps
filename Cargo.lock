@@ -4214,6 +4214,7 @@ dependencies = [
  "eframe",
  "regex",
  "rivet-git",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4316,6 +4317,9 @@ dependencies = [
 [[package]]
 name = "rivet-git"
 version = "0.1.0"
+dependencies = [
+ "rivet-i18n",
+]
 
 [[package]]
 name = "rivet-greeter"
@@ -4542,6 +4546,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "eframe",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-md",
@@ -4630,6 +4635,7 @@ dependencies = [
 name = "rivet-spell"
 version = "0.1.0"
 dependencies = [
+ "rivet-i18n",
  "spellbook",
 ]
 

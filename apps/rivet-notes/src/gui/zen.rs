@@ -2,6 +2,7 @@
 //! window full screen. The sidebar, Peek, the toolbar, the status bar and the breadcrumbs go; a
 //! slim bar comes down when the pointer reaches the top edge, to leave. Kept for the session only.
 
+use rivet_i18n::t;
 use std::ops::Range;
 
 use eframe::egui::{self, Id, Rect, Stroke, Vec2};
@@ -110,7 +111,7 @@ impl NotesApp {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(14.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             child.add(egui::Label::new(egui::RichText::new(&title).font(fonts::ui_font(13.0)).color(v.weak_text_color())).truncate().selectable(false));
             child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Leave Zen Mode").role(Role::Button, "Leave Zen Mode").on_hover_text("F12 or Esc").clicked() {
+                if ui.button(t!("zen-leave")).role(Role::Button, t!("zen-leave")).on_hover_text(t!("zen-leave-tip")).clicked() {
                     leave = true;
                 }
             });

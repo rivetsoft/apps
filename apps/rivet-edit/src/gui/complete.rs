@@ -12,6 +12,7 @@ use rivet_look::theme::{r_button, r_md, r_xs, status};
 use super::*;
 use crate::lsp::{self, Item};
 use crate::syntax::{Lang, Pick};
+use rivet_i18n::t;
 
 /// The suggestion list.
 pub(crate) struct Complete {
@@ -233,11 +234,11 @@ impl EditApp {
         let root = self.lsp_root(&path);
         let t = &self.tabs[self.active];
         self.lsp_status = Some(match self.lsp.touch(lsp::Doc { path: &path, root: &root, lang, text: &t.text, generation: t.text.generation() }) {
-            lsp::State::Ready(p) => (p.to_string(), format!("{p} gives the suggestions and errors"), false),
-            lsp::State::Starting(p) => (format!("{p}…"), format!("{p} is starting"), false),
+            lsp::State::Ready(p) => (p.to_string(), t!("lsp-ready", server = p), false),
+            lsp::State::Starting(p) => (format!("{p}…"), t!("lsp-starting", server = p), false),
             lsp::State::Working(p, what) => (format!("{p}…"), format!("{p}: {what}"), false),
-            lsp::State::Failed(why) => ("No language server".into(), format!("{why}. Suggestions come from the file's own words."), true),
-            lsp::State::None(l) => ("No language server".into(), format!("For suggestions and errors in {}, install {}. Until then, suggestions come from the file's own words.", l.name(), lsp::install_hint(l)), true),
+            lsp::State::Failed(why) => (t!("lsp-none").into(), t!("lsp-failed-why", why = why.as_str()), true),
+            lsp::State::None(l) => (t!("lsp-none").into(), t!("lsp-install", lang = l.name(), server = lsp::install_hint(l)), true),
         });
     }
 
@@ -607,7 +608,7 @@ impl EditApp {
             None => put(0, chars.len(), false),
         }
         if h.count.1 > 1 {
-            job.append(&format!("   {} of {}", h.count.0, h.count.1), 0.0, egui::TextFormat { font_id: fonts::ui_font(11.0), color: v.weak_text_color(), ..Default::default() });
+            job.append(&format!("   {}", t!("sig-count", at = h.count.0, count = h.count.1)), 0.0, egui::TextFormat { font_id: fonts::ui_font(11.0), color: v.weak_text_color(), ..Default::default() });
         }
         egui::Area::new(egui::Id::unique("edit-signature")).order(egui::Order::Tooltip).fixed_pos(s.at.left_top() + Vec2::new(-6.0, -4.0)).pivot(Align2::LEFT_BOTTOM).constrain(true).interactable(false).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
@@ -704,7 +705,7 @@ impl EditApp {
                     ui.add_space(2.0);
                     ui.horizontal(|ui| {
                         ui.add_space(8.0);
-                        ui.label(egui::RichText::new(format!("{} of {total}", sel + 1)).font(fonts::ui_font(11.0)).color(weak));
+                        ui.label(egui::RichText::new(t!("sig-count", at = sel + 1, count = total)).font(fonts::ui_font(11.0)).color(weak));
                     });
                 }
             });
@@ -822,10 +823,10 @@ pub(crate) fn diag_summary(diags: &[DiagRange]) -> Option<(String, bool)> {
     let warnings = diags.iter().filter(|d| d.2 == 2).count();
     let mut parts = Vec::new();
     if errors > 0 {
-        parts.push(format!("{errors} error{}", if errors == 1 { "" } else { "s" }));
+        parts.push(t!("diag-errors", count = errors));
     }
     if warnings > 0 {
-        parts.push(format!("{warnings} warning{}", if warnings == 1 { "" } else { "s" }));
+        parts.push(t!("diag-warnings", count = warnings));
     }
     (!parts.is_empty()).then(|| (parts.join(" · "), errors > 0))
 }

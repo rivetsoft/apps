@@ -3,6 +3,7 @@
 //! done, with Undo. The files and what's safe to do with them are `crate::conflicts`.
 
 use eframe::egui::{self, Align2, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{r_md, r_sm, status};
 use rivet_look::{fonts, palette};
@@ -37,35 +38,37 @@ impl Notice {
 struct Head {
     who: String,
     when: String,
+    /// "this computer's version", "Pixel's version".
+    whose: String,
 }
 
 impl Head {
-    /// "this computer's version", "Pixel's version".
     fn whose(&self) -> String {
-        match self.who.as_str() {
-            "This computer" => "this computer's version".into(),
-            "Another device" => "the other device's version".into(),
-            who => format!("{who}'s version"),
-        }
+        self.whose.clone()
+    }
+
+    /// A version from a device by its name, this computer's when `mine`.
+    fn named(device: &str, mine: bool, when: String) -> Head {
+        if mine { Head { who: t!("resolve-this-computer").into(), when, whose: t!("resolve-whose-mine").into() } } else { Head { who: device.to_string(), when, whose: t!("resolve-whose-device", device = device) } }
     }
 }
 
 fn when(t: std::time::SystemTime) -> String {
-    chrono::DateTime::<chrono::Local>::from(t).format("%b %-d, %H:%M").to_string()
+    crate::when::day_time(&chrono::DateTime::<chrono::Local>::from(t))
 }
 
 /// A day as the copy's name has it (2026-12-01), in words.
 fn day_words(day: &str) -> String {
-    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map(|d| d.format("%b %-d").to_string()).unwrap_or_else(|_| day.to_string())
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map(crate::when::day_month).unwrap_or_else(|_| day.to_string())
 }
 
 /// The one line for a conflict settled with nothing lost.
 fn obvious_words(c: &Conflict) -> &'static str {
     match c.relation {
-        Some(Relation::Same) => "Both versions were the same, so the copy went to the Trash.",
-        Some(Relation::FirstHasAll) => "The note already had everything in the copy, so the copy went to the Trash.",
-        Some(Relation::SecondHasAll) => "The copy had everything in the note and more, so it's the note now.",
-        _ => "The note was gone, so its copy is the note now.",
+        Some(Relation::Same) => t!("resolve-same"),
+        Some(Relation::FirstHasAll) => t!("resolve-note-has-all"),
+        Some(Relation::SecondHasAll) => t!("resolve-copy-has-all"),
+        _ => t!("resolve-note-gone"),
     }
 }
 
@@ -90,7 +93,7 @@ impl NotesApp {
 
     /// The conflicts for the sync popover, and how many settle with nothing lost.
     pub(super) fn conflict_rows(&self) -> (Vec<burrow_bubble_client::status::Conflict>, usize) {
-        let rows = self.conflicts.iter().map(|c| burrow_bubble_client::status::Conflict { name: c.name(), detail: format!("{}'s version from {} was set aside.", c.device, day_words(&c.day)), path: Some(c.copy.clone()) }).collect();
+        let rows = self.conflicts.iter().map(|c| burrow_bubble_client::status::Conflict { name: c.name(), detail: t!("resolve-set-aside", device = c.device.as_str(), day = day_words(&c.day)), path: Some(c.copy.clone()) }).collect();
         (rows, self.conflicts.iter().filter(|c| c.obvious().is_some()).count())
     }
 
@@ -98,17 +101,17 @@ impl NotesApp {
     /// taken, else its file's time), then the copy's (by its name).
     fn heads(&self, c: &Conflict) -> (Head, Head) {
         let me = self.cloud.device();
-        let name = |device: &str| if !me.is_empty() && device == me { "This computer".to_string() } else { device.to_string() };
+        let name = |device: &str, when: String| Head::named(device, !me.is_empty() && device == me, when);
         let from = self.vault.as_deref().and_then(crate::cloud::journal).and_then(|j| j.from.get(&c.note_rel).cloned());
         let file_time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let note = match from {
-            Some((device, at)) => Head { who: name(&device), when: when(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64)) },
-            None => Head { who: "Another device".into(), when: file_time(&c.note).map(when).unwrap_or_default() },
+            Some((device, at)) => name(&device, when(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64))),
+            None => Head { who: t!("resolve-another-device").into(), when: file_time(&c.note).map(when).unwrap_or_default(), whose: t!("resolve-whose-other").into() },
         };
         // The copy's file has the time it was set aside on the computer that made it; on any
         // other it has the time it arrived, so its name's day is what's known.
-        let made = file_time(&c.copy).filter(|t| chrono::DateTime::<chrono::Local>::from(*t).format("%Y-%m-%d").to_string() == c.day);
-        (note, Head { who: name(&c.device), when: made.map(when).unwrap_or_else(|| day_words(&c.day)) })
+        let made = file_time(&c.copy).filter(|t| chrono::DateTime::<chrono::Local>::from(*t).format("%Y-%m-%d").to_string() == c.day); // check-app: allow (ISO 8601, as the files and their names have it)
+        (note, name(&c.device, made.map(when).unwrap_or_else(|| day_words(&c.day))))
     }
 
     /// Resolve pressed on a conflict: one that settles with nothing lost is settled at once;
@@ -157,12 +160,12 @@ impl NotesApp {
         if done == 0 {
             return;
         }
-        let n = |k: usize, one: &str, many: &str| if k == 1 { format!("1 {one}") } else { format!("{k} {many}") };
-        let mut text = format!("Resolved {} where nothing would be lost.", n(done, "conflict", "conflicts"));
+        let mut text = t!("resolve-all-done", count = done);
         if left > 0 {
-            text.push_str(&format!(" {}.", n(left, "needs your choice", "need your choice")));
+            text.push(' ');
+            text.push_str(&t!("resolve-all-left", count = left));
         }
-        self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: "Put both versions back." });
+        self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: t!("resolve-undone") });
     }
 
     /// Carries out a choice and says what happened. `said` None words it from where the kept
@@ -171,15 +174,15 @@ impl NotesApp {
         let now = self.clock;
         if crate::settings::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
             self.comparing = None;
-            self.resolved = Some(Notice { text: said.unwrap_or_else(|| "Kept both. The other version is a note of its own now.".into()), undo: None, at: now, undone: "" });
+            self.resolved = Some(Notice { text: said.unwrap_or_else(|| t!("resolve-kept-both").into()), undo: None, at: now, undone: "" });
             return;
         }
         match conflicts::resolve(c, &keep) {
             Ok((undo, at)) => {
                 self.comparing = None;
-                let text = said.unwrap_or_else(|| format!("Kept both. The other version is now the note {}.", at.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
+                let text = said.unwrap_or_else(|| t!("resolve-kept-both-named", name = at.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
                 self.after_change(Some(&at));
-                self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: "Put both versions back." });
+                self.resolved = Some(Notice { text, undo: Some(undo), at: now, undone: t!("resolve-undone") });
             }
             Err(e) => self.note_msg = Some((e, true)),
         }
@@ -203,14 +206,14 @@ impl NotesApp {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let warn = status(&ctx).warning;
-        let text = if c.copy == path { format!("This is {}, kept when the note changed on two devices.", self.heads(&c).1.whose()) } else { "This note was changed on two devices, and both versions were kept.".to_string() };
+        let text = if c.copy == path { t!("resolve-banner-copy", whose = self.heads(&c).1.whose()) } else { t!("resolve-banner-note").to_string() };
         let mut go = false;
         ui.add_space(6.0);
         egui::Frame::new().fill(palette::mix(v.extreme_bg_color, warn, 0.12)).stroke(Stroke::new(1.0, palette::mix(v.extreme_bg_color, warn, 0.55))).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.set_width(ui.available_width());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    go = ui.add(egui::Button::new("Resolve").corner_radius(r_sm())).clicked();
+                    go = ui.add(egui::Button::new(t!("resolve-resolve")).corner_radius(r_sm())).clicked();
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(text).wrap()).announce();
                     });
@@ -235,20 +238,20 @@ impl NotesApp {
         let mut ticks = cmp.ticks.clone();
         let mut act: Option<Act> = None;
         let stacked = ui.available_width() < STACK_UNDER;
-        let kept = |h: &Head| Some(format!("Kept {}. The other is in the Trash.", h.whose()));
+        let kept = |h: &Head| Some(t!("resolve-kept", whose = h.whose()));
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new("Not Now").corner_radius(r_sm())).clicked() {
+                if ui.add(egui::Button::new(t!("resolve-not-now")).corner_radius(r_sm())).clicked() {
                     act = Some(Act::Close);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(format!("Two versions of {}", conflict.name())).font(fonts::ui_font(18.0)).strong()).truncate());
+                    ui.add(egui::Label::new(RichText::new(t!("resolve-title", name = conflict.name())).font(fonts::ui_font(18.0)).strong()).truncate());
                 });
             });
         });
-        ui.add(egui::Label::new(RichText::new("Keep one version, keep both, or tick the parts to keep from each.").color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(t!("resolve-line")).color(weak)).wrap());
         ui.add_space(10.0);
 
         // Each version's head: whose it is, when it's from, and the button that keeps it whole.
@@ -259,7 +262,7 @@ impl NotesApp {
                     ui.label(RichText::new(&h.who).strong());
                     ui.label(RichText::new(&h.when).color(weak));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new("Keep This One").corner_radius(r_sm())).role(Role::Button, format!("Keep {}", h.whose())).clicked() {
+                        if ui.add(egui::Button::new(t!("resolve-keep-this")).corner_radius(r_sm())).role(Role::Button, t!("resolve-keep-whose", whose = h.whose())).clicked() {
                             *act = Some(Act::Keep(keep, kept(h)));
                         }
                     });
@@ -294,7 +297,7 @@ impl NotesApp {
             for block in &cmp.blocks {
                 if block.same {
                     let l = &a[block.first.clone()];
-                    let text = if l.len() > FOLD_OVER { format!("{}\n· · ·  {} more lines the same  · · ·\n{}", text_of(&l[..3]), l.len() - 6, text_of(&l[l.len() - 3..])) } else { text_of(l) };
+                    let text = if l.len() > FOLD_OVER { format!("{}\n· · ·  {}  · · ·\n{}", text_of(&l[..3]), t!("resolve-same-lines", count = l.len() - 6), text_of(&l[l.len() - 3..])) } else { text_of(l) };
                     let g = ui.painter().layout(text, font.clone(), palette::mix(v.extreme_bg_color, v.text_color(), 0.72), col - pad.x * 2.0);
                     let (r, _) = ui.allocate_exact_size(Vec2::new(w, g.size().y + pad.y * 2.0), Sense::hover());
                     ui.painter().galley(r.min + pad, g.clone(), v.text_color());
@@ -312,13 +315,13 @@ impl NotesApp {
                 let side = |text: &str, who: &str, on: bool| {
                     let label = stacked.then(|| ui.painter().layout_no_wrap(who.to_string(), fonts::ui_font(11.5), weak));
                     let color = if on || undecided { v.text_color() } else { weak };
-                    let body = if text.is_empty() { ui.painter().layout("Not in this version".into(), font.clone(), weak, col - pad.x * 2.0 - box_w) } else { ui.painter().layout(text.to_string(), font.clone(), color, col - pad.x * 2.0 - box_w) };
+                    let body = if text.is_empty() { ui.painter().layout(t!("resolve-not-in-version").into(), font.clone(), weak, col - pad.x * 2.0 - box_w) } else { ui.painter().layout(text.to_string(), font.clone(), color, col - pad.x * 2.0 - box_w) };
                     let h = body.size().y + label.as_ref().map_or(0.0, |l| l.size().y + 2.0);
                     (label, body, h)
                 };
                 let (sa, sb) = (side(&ta, &left.who, ticked.0), side(&tb, &right.who, ticked.1));
                 let paint = |ui: &mut egui::Ui, r: Rect, s: (Option<std::sync::Arc<egui::Galley>>, std::sync::Arc<egui::Galley>, f32), on: bool, id: (usize, u8), who: &str| -> bool {
-                    let resp = ui.interact(r, ui.scope_id().with(("resolve-part", id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::CheckBox, format!("Keep this part from {who}")).toggled(on);
+                    let resp = ui.interact(r, ui.scope_id().with(("resolve-part", id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::CheckBox, t!("resolve-keep-part", who = who)).toggled(on);
                     let fill = if on {
                         palette::mix(v.extreme_bg_color, accent, 0.26)
                     } else if undecided {
@@ -371,10 +374,9 @@ impl NotesApp {
         let chosen = Compare { conflict: conflict.clone(), note: cmp.note.clone(), copy: cmp.copy.clone(), blocks: cmp.blocks.clone(), ticks: ticks.clone() }.chosen();
         ui.add_space(8.0);
         let line = match (ticks.len(), waiting) {
-            (1, 1) => "1 part differs. Tick the side to keep, or both.".to_string(),
-            (_, 0) => "Every part that differs has a choice.".to_string(),
-            (n, w) if n == w => format!("{n} parts differ. Tick the side to keep of each, or both."),
-            (n, w) => format!("{w} of {n} parts that differ still need a choice."),
+            (_, 0) => t!("resolve-all-chosen").to_string(),
+            (n, w) if n == w => t!("resolve-parts-differ", count = n),
+            (n, w) => t!("resolve-parts-left", left = w, count = n),
         };
         if stacked {
             ui.add(egui::Label::new(RichText::new(&line).color(weak)).truncate());
@@ -385,14 +387,14 @@ impl NotesApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(14.0, 6.0);
-                let parts = egui::Button::new(RichText::new("Keep Chosen Parts").color(if chosen.is_some() { v.selection.stroke.color } else { weak })).corner_radius(r_sm());
+                let parts = egui::Button::new(RichText::new(t!("resolve-keep-parts")).color(if chosen.is_some() { v.selection.stroke.color } else { weak })).corner_radius(r_sm());
                 let parts = if chosen.is_some() { parts.fill(v.selection.bg_fill) } else { parts };
-                if ui.add_enabled(chosen.is_some(), parts).on_disabled_hover_text("Tick a side of every part that differs first.").clicked()
+                if ui.add_enabled(chosen.is_some(), parts).on_disabled_hover_text(t!("resolve-keep-parts-tip")).clicked()
                     && let Some(text) = chosen.clone()
                 {
-                    act = Some(Act::Keep(Keep::Parts(text), Some("Kept the parts you chose. Both earlier versions are in the Trash.".into())));
+                    act = Some(Act::Keep(Keep::Parts(text), Some(t!("resolve-kept-parts").into())));
                 }
-                if ui.add(egui::Button::new("Keep Both").corner_radius(r_sm())).on_hover_text(format!("Keeps {} as a note of its own.", right.whose())).clicked() {
+                if ui.add(egui::Button::new(t!("resolve-keep-both")).corner_radius(r_sm())).on_hover_text(t!("resolve-keep-both-tip", whose = right.whose())).clicked() {
                     act = Some(Act::Keep(Keep::Both, None));
                 }
             });
@@ -423,10 +425,10 @@ impl NotesApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     ui.label(&n.text).announce();
-                    if (n.undo.is_some() || self.shot.is_some()) && ui.add(egui::Button::new("Undo").corner_radius(r_sm())).clicked() {
+                    if (n.undo.is_some() || self.shot.is_some()) && ui.add(egui::Button::new(t!("text-undo")).corner_radius(r_sm())).clicked() {
                         undo = true;
                     }
-                    hide = ui.add(egui::Button::new("×").frame(false)).role(Role::Button, "Hide message").clicked();
+                    hide = ui.add(egui::Button::new("×").frame(false)).role(Role::Button, t!("msg-hide")).clicked();
                 });
             });
         });

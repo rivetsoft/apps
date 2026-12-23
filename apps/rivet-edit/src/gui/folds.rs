@@ -12,6 +12,7 @@ use rivet_look::theme::r_sm;
 
 use super::*;
 use crate::ops::Sel;
+use rivet_i18n::t;
 
 /// A folding or selection command, from a key, a menu, the command list or Vim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,7 +148,7 @@ pub(crate) fn paint_gutter(ui: &egui::Ui, cache: &crate::lines::Cache, pos: Pos2
         if g.folding && s.folds.get(fi).is_some_and(|f| f.header == n) {
             let folded = closed.contains(&n);
             let r = Rect::from_center_size(Pos2::new(marker_x, y), Vec2::new(MARKER_W, h.min(18.0)));
-            let resp = ui.interact(r, id.with(("fold", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, if folded { "Unfold" } else { "Fold" });
+            let resp = ui.interact(r, id.with(("fold", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, if folded { t!("fold-unfold") } else { t!("fold-fold") });
             if folded || hover {
                 let col = if resp.hovered() || folded { v.text_color() } else { v.weak_text_color() };
                 let c = r.center();
@@ -164,7 +165,7 @@ pub(crate) fn paint_gutter(ui: &egui::Ui, cache: &crate::lines::Cache, pos: Pos2
             let row_top = top + last.pos.y;
             let x = pos.x + last.rect().right() + 8.0;
             let r = Rect::from_min_size(Pos2::new(x, row_top + last.size.y / 2.0 - 7.0), Vec2::new(24.0, 14.0));
-            let resp = ui.interact(r, id.with(("folded", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, "Unfold");
+            let resp = ui.interact(r, id.with(("folded", n)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).role(Role::Button, t!("fold-unfold"));
             let fill = palette::mix(v.extreme_bg_color, v.text_color(), if resp.hovered() { 0.2 } else { 0.1 });
             p.rect_filled(r, r_sm(), fill);
             for k in [-6.0, 0.0, 6.0] {

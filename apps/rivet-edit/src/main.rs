@@ -23,21 +23,45 @@ mod workspace;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Edit: a code editor with a file tree, quick open and syntax colors
+use rivet_i18n::t;
 
-Usage:
-  rivet-edit [FOLDER] [FILE...]     Open the window: FOLDER as the workspace, FILEs in tabs
-                                    (with nothing given, the last folder)
-  rivet-edit --new-window           An empty window (not the last folder)
-  rivet-edit --install-desktop-entry
-                                    Add Rivet Edit to the app launcher (for this user)
-  rivet-edit shell-plugin           Run as Rivet Shell's Edit plugin (the shell starts this)
-  rivet-edit mcp                    Serve text files to AI assistants as tools, over standard
-                                    input and output (MCP), with no window
-  rivet-edit -h, --help             This help
-  rivet-edit -V, --version          The version
+rivet_i18n::catalog!("rivet-edit");
 
-In the window: Ctrl+P goes to a file, Shift+Ctrl+P runs a command, Ctrl+O opens a folder.";
+fn help() -> String {
+    let rows = [
+        ("rivet-edit [FOLDER] [FILE...]", t!("help-open")),
+        ("rivet-edit --new-window", t!("help-new-window")),
+        ("rivet-edit --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-edit shell-plugin", t!("help-shell-plugin")),
+        ("rivet-edit mcp", t!("help-mcp")),
+        ("rivet-edit -h, --help", t!("help-help")),
+        ("rivet-edit -V, --version", t!("help-version")),
+    ];
+    let col = 36;
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the next line.
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}"));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+            out.push_str(&" ".repeat(col));
+        }
+        let mut lines = what.lines();
+        out.push_str(lines.next().unwrap_or(""));
+        out.push('\n');
+        for l in lines {
+            out.push_str(&" ".repeat(col));
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-keys"));
+    out
+}
 
 /// A small project for screenshot runs (checks never show the person's own files).
 fn sample_workspace() -> Option<PathBuf> {
@@ -74,8 +98,8 @@ fn sample_workspace() -> Option<PathBuf> {
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    rivet_xdg::install::refuse_dev(t!("desktop-dev-launcher"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-edit.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-edit.svg");
@@ -84,7 +108,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -95,6 +119,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Ed
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
@@ -107,7 +132,7 @@ fn main() -> ExitCode {
     let mut new_window = false;
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
@@ -124,7 +149,7 @@ fn main() -> ExitCode {
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    println!("{}", t!("cli-added", path = p.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -190,8 +215,38 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-edit: couldn't open the window: {e}");
+            eprintln!("{}", t!("cli-window-failed", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_key_row_has_words() {
+        let has = |id: String| crate::I18N.english(&id).or_else(|| rivet_look::I18N.english(&id)).is_some();
+        let mut missing = Vec::new();
+        for a in crate::keys::ALL {
+            let id = format!("action-{}", a.id);
+            let en = crate::I18N.english(&id).or_else(|| rivet_look::I18N.english(&id));
+            if en.is_none_or(|en| en != a.label) {
+                missing.push(id);
+            }
+            missing.extend(Some(format!("group-{}", rivet_i18n::slug(a.group))).filter(|id| !has(id.clone())));
+        }
+        for f in crate::keys::FIXED {
+            for id in [format!("group-{}", rivet_i18n::slug(f.group)), format!("key-{}", rivet_i18n::slug(f.label))] {
+                if !has(id.clone()) {
+                    missing.push(id);
+                }
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
     }
 }

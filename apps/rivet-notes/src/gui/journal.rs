@@ -1,6 +1,7 @@
 //! Journal blocks in the editor: the outliner's keys, folding, the caret kept out of folded
 //! bullets, links to a bullet (copied, followed and counted) and migrating a task to today.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -386,12 +387,12 @@ impl super::NotesApp {
             format!("[[{stem}#{section}]]")
         };
         ctx.copy_text(link);
-        let what = match block.kind {
-            outline::Kind::Item => "bullet",
-            outline::Kind::Heading => "heading",
-            _ => "block",
+        let said = match block.kind {
+            outline::Kind::Item => t!("journal-copied-bullet-link"),
+            outline::Kind::Heading => t!("journal-copied-heading-link"),
+            _ => t!("journal-copied-block-link"),
         };
-        self.note_msg = Some((format!("Copied a link to this {what}."), false));
+        self.note_msg = Some((said.to_string(), false));
     }
 
     /// Do what the selected node's menu asked: fold it, move it, indent or outdent it, or
@@ -490,8 +491,8 @@ impl super::NotesApp {
         d.dirty = true;
         self.save_now();
         self.rescan();
-        let text = if count == 1 { "Updated 1 link to this heading.".to_string() } else { format!("Updated {count} links to this heading.") };
-        self.resolved = Some(super::resolve::Notice::new(text, Some(crate::conflicts::Undo::new(undo)), self.clock, "Put the heading and its links back."));
+        let text = t!("journal-links-updated", count = count);
+        self.resolved = Some(super::resolve::Notice::new(text, Some(crate::conflicts::Undo::new(undo)), self.clock, t!("journal-links-undone")));
     }
 
     /// Show the heading or bullet a link named (`^abc123`): open the bullets it's folded under,
@@ -510,7 +511,7 @@ impl super::NotesApp {
                 d.flash = Some((line, -1.0));
                 d.scroll_to = Some(line);
             }
-            None => self.note_msg = Some((if section.starts_with('^') { "That block isn't in this note anymore." } else { "That heading isn't in this note anymore." }.into(), true)),
+            None => self.note_msg = Some((if section.starts_with('^') { t!("msg-block-gone") } else { t!("msg-heading-gone") }.into(), true)),
         }
     }
 
@@ -520,12 +521,12 @@ impl super::NotesApp {
         let Some(today) = self.daily_path(true) else { return };
         let Some(d) = self.doc.as_mut() else { return };
         if d.path == today {
-            self.note_msg = Some(("This is today's note already.".into(), true));
+            self.note_msg = Some((t!("msg-today-already").into(), true));
             return;
         }
         let Some((here, entry)) = outline::migrate(&d.body, line) else { return };
         let Ok(text) = std::fs::read_to_string(&today) else {
-            self.note_msg = Some(("Couldn't open today's note.".into(), true));
+            self.note_msg = Some((t!("msg-today-open-failed").into(), true));
             return;
         };
         let mut out = text.trim_end_matches('\n').to_string();
@@ -539,7 +540,7 @@ impl super::NotesApp {
         out.push('\n');
         let tmp = today.with_extension("md.rivet-tmp");
         if std::fs::write(&tmp, &out).and_then(|_| std::fs::rename(&tmp, &today)).is_err() {
-            self.note_msg = Some(("Couldn't add it to today's note.".into(), true));
+            self.note_msg = Some((t!("msg-today-add-failed").into(), true));
             return;
         }
         d.body = here;
@@ -547,7 +548,7 @@ impl super::NotesApp {
         d.edited_at = self.clock;
         self.save_now();
         self.rescan();
-        self.note_msg = Some(("Migrated to today's note.".into(), false));
+        self.note_msg = Some((t!("msg-migrated").into(), false));
     }
 }
 

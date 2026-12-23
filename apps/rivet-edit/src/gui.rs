@@ -35,6 +35,7 @@ use rivet_look::windows;
 use crate::keys;
 use crate::settings::Settings;
 use crate::workspace;
+use rivet_i18n::t;
 
 /// The corners of rows, boxes and popups: Retro's 4 px, or `modern` in the Modern style.
 pub(crate) fn corner(retro: bool, modern: u8) -> u8 {
@@ -141,7 +142,7 @@ impl Tab {
 
     /// The name shown on its tab.
     pub fn name(&self) -> String {
-        self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into())
+        self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t!("untitled").into())
     }
 }
 
@@ -406,7 +407,7 @@ impl EditApp {
                 let ctx = cc.egui_ctx.clone();
                 burrow_bubble_client::settings::Syncer::start(crate::settings::portable(), move || ctx.request_repaint())
             }),
-            sync_sample: screenshot.is_some().then(|| burrow_bubble_client::status::Status::sample("this app's settings")).flatten(),
+            sync_sample: screenshot.is_some().then(|| burrow_bubble_client::status::Status::sample(t!("sync-sample"))).flatten(),
         };
         // Checks run git on the window's thread, so the picture has its answers.
         app.git.sync = app.shot.is_some();
@@ -586,9 +587,9 @@ impl EditApp {
         }
         let start = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(Path::parent).map(Path::to_path_buf).or_else(|| self.root.clone());
         let (want, ask) = match (files, window) {
-            (true, _) => (Want::OpenFile, Ask::open_many("Open File")),
-            (false, false) => (Want::OpenFolder, Ask::folder("Open Folder")),
-            (false, true) => (Want::OpenFolderNewWindow, Ask::folder("Open Folder in New Window")),
+            (true, _) => (Want::OpenFile, Ask::open_many(t!("chooser-open-file"))),
+            (false, false) => (Want::OpenFolder, Ask::folder(t!("chooser-open-folder"))),
+            (false, true) => (Want::OpenFolderNewWindow, Ask::folder(t!("chooser-open-folder-new-window"))),
         };
         self.chooser.ask(want, ask.in_folder(start.as_deref()));
     }
@@ -601,7 +602,7 @@ impl EditApp {
         }
         let name = if t.path.is_some() { t.name() } else { "untitled.txt".to_string() };
         let dir = t.path.as_deref().and_then(Path::parent).map(Path::to_path_buf).or_else(|| self.root.clone()).unwrap_or_else(rivet_xdg::places::home);
-        self.chooser.ask(Want::SaveAs(i), Ask::save("Save As", &name).in_folder(Some(&dir)));
+        self.chooser.ask(Want::SaveAs(i), Ask::save(t!("chooser-save-as"), &name).in_folder(Some(&dir)));
     }
 
     /// What the file picker answered.
@@ -628,7 +629,7 @@ impl EditApp {
     pub(crate) fn open_folder(&mut self, p: PathBuf) {
         let p = std::fs::canonicalize(&p).unwrap_or(p);
         if !p.is_dir() {
-            self.note = Some((format!("There's no folder {}", p.display()), true));
+            self.note = Some((t!("msg-no-folder", path = p.display().to_string()), true));
             return;
         }
         self.root = Some(p.clone());
@@ -762,7 +763,7 @@ impl EditApp {
                     }
                 }
             }
-            Err(e) => self.note = Some((format!("Couldn't open {}: {e}", p.display()), true)),
+            Err(e) => self.note = Some((t!("msg-open-failed", path = p.display().to_string(), error = e.to_string()), true)),
         }
     }
 
@@ -819,13 +820,13 @@ impl EditApp {
             Ok(()) => {
                 t.mark_saved();
                 t.disk = mtime(&p);
-                self.note = Some((format!("Saved {}", t.name()), false));
+                self.note = Some((t!("msg-saved", name = t.name()), false));
                 self.lsp.saved(&p);
                 self.git.poke();
                 true
             }
             Err(e) => {
-                self.note = Some((format!("Couldn't save {}: {e}", p.display()), true));
+                self.note = Some((t!("msg-save-failed", path = p.display().to_string(), error = e.to_string()), true));
                 false
             }
         }
@@ -879,7 +880,7 @@ impl EditApp {
             None => cmd.arg("--new-window"),
         };
         if let Err(e) = cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
-            self.note = Some((format!("Couldn't open a window: {e}"), true));
+            self.note = Some((t!("msg-window-failed", error = e.to_string()), true));
         }
     }
 
@@ -946,7 +947,7 @@ impl EditApp {
             let now = mtime(p);
             if now != t.disk {
                 if t.dirty() {
-                    self.note = Some((format!("{} changed on disk. Saving here will overwrite that change.", t.name()), true));
+                    self.note = Some((t!("msg-changed-on-disk", name = t.name()), true));
                     t.disk = now;
                 } else if let Ok(text) = workspace::open_text(p) {
                     t.text.set(text);
@@ -981,7 +982,7 @@ impl EditApp {
     pub(crate) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
         match self.s.keys.shown(a) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-keys", words = text, keys = k),
         }
     }
 
@@ -1046,7 +1047,7 @@ impl EditApp {
             "pull" => {
                 self.git.run(crate::vcs::Op::Pull);
             }
-            "push" => {
+            "push" | "publish_branch" => {
                 self.git.run(crate::vcs::Op::Push);
             }
             "quick_actions" => self.open_quick(quick::QuickKind::Commands),

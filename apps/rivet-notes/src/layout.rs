@@ -49,8 +49,8 @@ pub fn fold_key(s: &Slot) -> String {
 
 pub fn title(p: Browse) -> &'static str {
     match p {
-        Browse::Folders => "Folders",
-        Browse::Tags => "Tags",
+        Browse::Folders => rivet_i18n::t!("panel-folders"),
+        Browse::Tags => rivet_i18n::t!("panel-tags"),
     }
 }
 
@@ -123,11 +123,7 @@ impl Layout {
 
     /// Saved as `folders+!tags` (tabs, ! marks the shown one) and `,` between slots.
     pub fn to_text(&self) -> String {
-        self.slots
-            .iter()
-            .map(|s| s.panels.iter().enumerate().map(|(i, p)| if s.panels.len() > 1 && i == s.active { format!("!{}", id(*p)) } else { id(*p).to_string() }).collect::<Vec<_>>().join("+"))
-            .collect::<Vec<_>>()
-            .join(",")
+        self.slots.iter().map(|s| s.panels.iter().enumerate().map(|(i, p)| if s.panels.len() > 1 && i == s.active { format!("!{}", id(*p)) } else { id(*p).to_string() }).collect::<Vec<_>>().join("+")).collect::<Vec<_>>().join(",")
     }
 
     /// Read `to_text`'s form back. Unknown names are skipped; a panel missing from the text is
