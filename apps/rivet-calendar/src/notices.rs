@@ -1,7 +1,7 @@
 //! Sync problems, one line per account and reason. Several calendars that failed for the same
 //! reason share a line.
 
-use rivet_cal::caldav::{Account, ErrorKind, SyncFailure};
+use rivet_cal::caldav::{Account, Error, SyncFailure};
 use rivet_cal::oauth::Provider;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,19 +33,19 @@ fn provider_name(provider: Option<Provider>, error: &str) -> &'static str {
 
 /// The lines for a sync: calendars of one account that failed for the same reason are one line.
 pub fn from_sync(failures: &[SyncFailure], accounts: &[Account]) -> Vec<Notice> {
-    let mut groups: Vec<(String, String, Vec<String>, ErrorKind)> = Vec::new();
+    let mut groups: Vec<(String, Error, Vec<String>)> = Vec::new();
     for f in failures {
         if let Some(g) = groups.iter_mut().find(|g| g.0 == f.account && g.1 == f.error) {
             if !g.2.contains(&f.calendar) {
                 g.2.push(f.calendar.clone());
             }
         } else {
-            groups.push((f.account.clone(), f.error.clone(), vec![f.calendar.clone()], f.kind));
+            groups.push((f.account.clone(), f.error.clone(), vec![f.calendar.clone()]));
         }
     }
     groups
         .into_iter()
-        .map(|(id, error, calendars_named, kind)| {
+        .map(|(id, error, calendars_named)| {
             let account = accounts.iter().find(|a| a.id == id);
             let provider = account.and_then(|a| a.provider);
             let who = account
@@ -61,17 +61,17 @@ pub fn from_sync(failures: &[SyncFailure], accounts: &[Account]) -> Vec<Notice> 
                 .unwrap_or_else(|| calendars_named.iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| t!("field-calendar").into()));
             let count = calendars_named.len();
             // A sign-in turned down, rather than the server being out of reach.
-            let sign_in = rivet_cal::caldav::sign_in_failed(kind, &error);
-            let (text, fix) = if rivet_cal::caldav::no_client(&error) {
-                (t!("notice-no-client", provider = provider_name(provider, &error)), None)
+            let sign_in = rivet_cal::caldav::sign_in_failed(&error);
+            let (text, fix) = if rivet_cal::caldav::no_client(&error.message) {
+                (t!("notice-no-client", provider = provider_name(provider, &error.message)), None)
             } else if provider.is_some() && sign_in {
-                (t!("notice-sign-in", provider = provider_name(provider, &error), count = count), Some(Fix::SignIn))
+                (t!("notice-sign-in", provider = provider_name(provider, &error.message), count = count), Some(Fix::SignIn))
             } else if provider.is_none() && sign_in {
                 (t!("notice-password").into(), None)
             } else {
                 (t!("notice-retry", count = count), Some(Fix::Retry))
             };
-            Notice { account: id, who, working: false, text, detail: error, fix }
+            Notice { account: id, who, working: false, text, detail: error.message, fix }
         })
         .collect()
 }
@@ -79,18 +79,19 @@ pub fn from_sync(failures: &[SyncFailure], accounts: &[Account]) -> Vec<Notice> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rivet_cal::caldav::ErrorKind;
 
     fn google(id: &str, user: &str) -> Account {
         Account { id: id.into(), user: user.into(), name: user.into(), provider: Some(Provider::Google), ..Default::default() }
     }
 
     fn fail(account: &str, calendar: &str, error: &str) -> SyncFailure {
-        SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into(), kind: ErrorKind::Other }
+        SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into() }
     }
 
     /// A failure rivet-accounts gave a kind.
     fn signing_in(kind: ErrorKind, account: &str, calendar: &str, error: &str) -> SyncFailure {
-        SyncFailure { kind, ..fail(account, calendar, error) }
+        SyncFailure { error: Error::new(kind, error), ..fail(account, calendar, error) }
     }
 
     #[test]

@@ -496,6 +496,13 @@ mod i18n_tests {
         assert_eq!(missing, Vec::<String>::new());
     }
 
+    /// English `--help` is what scripts have always read: under C, POSIX or no locale it stays
+    /// as it was before it was translated, to the byte.
+    #[test]
+    fn english_help_is_unchanged() {
+        assert_eq!(format!("{}\n", super::help()), include_str!("../tests/help-en.txt"));
+    }
+
     /// The `msg` commands in `--help` are typed as they are, so no translation may change one.
     #[test]
     fn help_keeps_the_commands_in_every_language() {

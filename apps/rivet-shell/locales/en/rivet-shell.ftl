@@ -2607,6 +2607,7 @@ cli-help-about = Rivet Shell: a panel, dock, launcher, widgets and wallpaper for
 # Heading over the list of commands.
 cli-help-usage = Usage:
 # What each command does, shown in a column beside it. Keep lines about this short; break them where you like.
+# A line can't start with a dot, so `{ ".tar.gz" }` writes one.
 cli-help-start = Start the shell in this Wayland session
 cli-help-settings = The settings window
 cli-help-colors = Make the desktop's colors from a picture with matugen
@@ -2616,7 +2617,7 @@ cli-help-palette =
 cli-help-plugin =
     Plugins from other people: the ones installed, the ones
     shared, and adding or removing one. install also takes a
-    plugin's folder, a .tar.gz or an address
+    { ".tar.gz" }, a plugin's folder or an address
 cli-help-ai = AI plan usage, as the panel's AI item reads it
 cli-help-lock =
     Lock the screen (the shell does this itself when idle

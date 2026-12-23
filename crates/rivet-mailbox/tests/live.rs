@@ -193,7 +193,7 @@ fn a_reply_round_trip() {
     let later = Draft { subject: "Later".into(), body: "Sent from the Outbox.".into(), to: sam.email.clone(), from: Addr::new(&me.name, &me.email), ..Default::default() };
     let (bytes, _) = compose::build(&later, chrono::Local::now().fixed_offset());
     let e = sync::send_with(&away, &me_cred, &mine, &later.recipients(), &bytes).expect_err("unreachable");
-    assert!(e.contains("Outbox"), "{e}");
+    assert!(e.message.contains("Outbox"), "{e}");
     assert_eq!(mine.outbox().len(), 1);
     let report = sync_with(&me, &me_cred, &mut mine);
     assert_eq!(report.sent, 1);

@@ -383,17 +383,24 @@ fn answer(stream: &mut TcpStream, app: &str, ok: bool) {
 fn token_call(p: Provider, client: &Client, pairs: &[(&str, &str)]) -> Result<Value, Error> {
     let r = request("POST", &p.token_url(client), &Login::default(), &[("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")], Some(&form(pairs)))?;
     let v: Value = serde_json::from_str(&r.body).unwrap_or(Value::Null);
+    match token_error(p, r.status, &v) {
+        Some(e) => Err(e),
+        None => Ok(v),
+    }
+}
+
+/// Why the token endpoint gave no token, from its status and answer; None when it gave one.
+fn token_error(p: Provider, status: u16, v: &Value) -> Option<Error> {
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         if e == "invalid_grant" {
-            return Err(Error::new(ErrorKind::SignedOut, format!("{} signed this account out: remove it and add it again.", p.name())));
+            return Some(Error::new(ErrorKind::SignedOut, format!("{} signed this account out: remove it and add it again.", p.name())));
         }
         let why = v.get("error_description").and_then(Value::as_str).unwrap_or(e);
-        return Err(Error::new(ErrorKind::Refused, format!("{} didn't sign in: {}", p.name(), why.lines().next().unwrap_or(e))));
+        return Some(Error::new(ErrorKind::Refused, format!("{} didn't sign in: {}", p.name(), why.lines().next().unwrap_or(e))));
     }
-    if r.status != 200 {
-        return Err(Error::new(ErrorKind::Refused, format!("{} answered {} when signing in.", p.name(), r.status)));
-    }
-    Ok(v)
+    // A busy or broken server is tried again later; only a 4xx turns the sign-in down.
+    let kind = if (400..500).contains(&status) && status != 429 { ErrorKind::Refused } else { ErrorKind::Other };
+    (status != 200).then(|| Error::new(kind, format!("{} answered {} when signing in.", p.name(), status)))
 }
 
 fn tokens_of(v: &Value) -> Tokens {
@@ -618,6 +625,17 @@ pub fn xoauth2(user: &str, token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_answers_have_their_kind() {
+        let kind = |status: u16, body: &str| token_error(Provider::Google, status, &serde_json::from_str(body).unwrap_or(Value::Null)).map(|e| e.kind);
+        assert_eq!(kind(200, r#"{"access_token":"a"}"#), None);
+        assert_eq!(kind(400, r#"{"error":"invalid_grant"}"#), Some(ErrorKind::SignedOut));
+        assert_eq!(kind(401, r#"{"error":"invalid_client","error_description":"Unauthorized"}"#), Some(ErrorKind::Refused));
+        assert_eq!(kind(401, ""), Some(ErrorKind::Refused));
+        assert_eq!(kind(503, ""), Some(ErrorKind::Other));
+        assert_eq!(kind(429, ""), Some(ErrorKind::Other));
+    }
 
     #[test]
     fn sha256_and_base64_match_the_standards() {

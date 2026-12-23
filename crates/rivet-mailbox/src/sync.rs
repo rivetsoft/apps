@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use rivet_accounts::{Error, ErrorKind};
+
 use crate::account::{Account, Credential};
 use crate::cache::{Action, Cache, Kept, Summary};
 use crate::imap::{Imap, Role};
@@ -64,10 +66,10 @@ fn hold(dir: &Path) -> Option<Held> {
 }
 
 /// The account's password or token; a token the server turned down is asked for again once.
-pub fn connect(acct: &Account) -> Result<(Imap, Credential), String> {
+pub fn connect(acct: &Account) -> Result<(Imap, Credential), Error> {
     let cred = acct.credential()?;
     match Imap::connect(&acct.imap, &cred) {
-        Err(e) if matches!(cred, Credential::Token { .. }) && e.contains("sign-in") => {
+        Err(e) if matches!(cred, Credential::Token { .. }) && e.kind == ErrorKind::Refused => {
             acct.forget_token();
             let cred = acct.credential()?;
             Ok((Imap::connect(&acct.imap, &cred)?, cred))
@@ -205,7 +207,7 @@ pub fn drafts_folder(imap: &mut Imap, cache: &Cache) -> Result<String, String> {
 /// Put the drafts written here that the server hasn't had into its Drafts folder: each new
 /// version is added, then the one before it deleted, so the folder has one copy of each.
 /// Gives how many went up.
-pub fn put_drafts(acct: &Account, cache: &Cache) -> Result<usize, String> {
+pub fn put_drafts(acct: &Account, cache: &Cache) -> Result<usize, Error> {
     if cache.drafts_to_put().is_empty() {
         return Ok(0);
     }
@@ -276,7 +278,7 @@ fn forget_gone_drafts(cache: &Cache, first: usize) {
 
 /// Take the changes made here to the server now, without a whole sync. Gives what the server
 /// turned down.
-pub fn push(acct: &Account, cache: &Cache) -> Result<Vec<String>, String> {
+pub fn push(acct: &Account, cache: &Cache) -> Result<Vec<String>, Error> {
     if cache.pending().is_empty() {
         return Ok(Vec::new());
     }
@@ -296,11 +298,11 @@ fn kept(role: Role, selectable: bool) -> bool {
 
 /// Sync an account: changes up, the folder list, every folder's new mail down, the outbox sent.
 /// `say` is told what's being done.
-pub fn sync(acct: &Account, cache: &mut Cache, first: usize, say: &dyn Fn(String)) -> Result<Report, String> {
+pub fn sync(acct: &Account, cache: &mut Cache, first: usize, say: &dyn Fn(String)) -> Result<Report, Error> {
     let _held = hold(&cache.dir).ok_or(BUSY)?;
     say(format!("Connecting to {}…", acct.imap.host));
     let (imap, cred) = connect(acct)?;
-    sync_with(acct, imap, &cred, cache, first, say)
+    Ok(sync_with(acct, imap, &cred, cache, first, say)?)
 }
 
 /// Sync over a connection made with `cred`.
@@ -356,7 +358,7 @@ pub fn sync_with(acct: &Account, mut imap: Imap, cred: &Credential, cache: &mut 
                 Cache::outbox_done(&path);
                 report.sent += 1;
             }
-            Err(e) => report.problems.push(e),
+            Err(e) => report.problems.push(e.message),
         }
     }
     imap.logout();
@@ -368,7 +370,7 @@ pub fn sync_with(acct: &Account, mut imap: Imap, cred: &Credential, cache: &mut 
 }
 
 /// Send over SMTP, then file a copy in Sent when the server doesn't do that itself.
-fn deliver(acct: &Account, cred: &Credential, cache: &Cache, imap: Option<&mut Imap>, from: &str, to: &[String], body: &[u8]) -> Result<(), String> {
+fn deliver(acct: &Account, cred: &Credential, cache: &Cache, imap: Option<&mut Imap>, from: &str, to: &[String], body: &[u8]) -> Result<(), Error> {
     crate::smtp::send(&acct.smtp, cred, from, to, body)?;
     if acct.server_files_sent() {
         return Ok(());
@@ -391,14 +393,14 @@ fn deliver(acct: &Account, cred: &Credential, cache: &Cache, imap: Option<&mut I
 
 /// Send a message now. When it can't reach the server, it's kept in the outbox to go with the
 /// next sync, and the error says so.
-pub fn send(acct: &Account, cache: &Cache, to: &[String], body: &[u8]) -> Result<(), String> {
+pub fn send(acct: &Account, cache: &Cache, to: &[String], body: &[u8]) -> Result<(), Error> {
     send_with(acct, &acct.credential()?, cache, to, body)
 }
 
-pub fn send_with(acct: &Account, cred: &Credential, cache: &Cache, to: &[String], body: &[u8]) -> Result<(), String> {
+pub fn send_with(acct: &Account, cred: &Credential, cache: &Cache, to: &[String], body: &[u8]) -> Result<(), Error> {
     match deliver(acct, cred, cache, None, &acct.email, to, body) {
         Ok(()) => Ok(()),
-        Err(e) if e.starts_with("Couldn't reach") || e.starts_with("Couldn't find") => {
+        Err(e) if e.message.starts_with("Couldn't reach") || e.message.starts_with("Couldn't find") => {
             cache.outbox_put(&acct.email, to, body).map_err(|e| e.to_string())?;
             Err("Rivet Mail couldn't reach the mail server, so the message waits in the Outbox and goes at the next sync.".into())
         }
@@ -409,8 +411,8 @@ pub fn send_with(acct: &Account, cred: &Credential, cache: &Cache, to: &[String]
 /// Wait on the inbox for new mail until `stop`, calling `changed` when something arrives. Uses
 /// IDLE, renewed every 9 minutes (servers drop it after 29); a server without it is asked every
 /// 2 minutes. Gives an error when the connection fails, for the caller to try again later.
-pub fn watch(acct: &Account, stop: &AtomicBool, changed: impl FnMut()) -> Result<(), String> {
-    watch_with(connect(acct)?.0, stop, changed)
+pub fn watch(acct: &Account, stop: &AtomicBool, changed: impl FnMut()) -> Result<(), Error> {
+    Ok(watch_with(connect(acct)?.0, stop, changed)?)
 }
 
 pub fn watch_with(mut imap: Imap, stop: &AtomicBool, mut changed: impl FnMut()) -> Result<(), String> {

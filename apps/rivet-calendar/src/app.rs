@@ -526,14 +526,14 @@ fn account_who(id: &str) -> String {
 
 /// Checks: RIVET_CALENDAR_STATUS=several,signin,missing. Sample accounts only, never a person's.
 fn sample_status(which: &str) -> Vec<Notice> {
-    use rivet_cal::caldav::{Account, ErrorKind, SyncFailure};
+    use rivet_cal::caldav::{Account, Error, ErrorKind, SyncFailure};
     let accounts = vec![
         Account { id: "rivet".into(), user: "rivet@example.com".into(), name: "Rivet".into(), provider: Some(Provider::Google), ..Default::default() },
         Account { id: "work".into(), user: "rivet@work.example".into(), name: "Work".into(), provider: Some(Provider::Google), ..Default::default() },
         Account { id: "studio".into(), user: "studio@example.org".into(), name: "Studio".into(), provider: Some(Provider::Google), ..Default::default() },
     ];
     let mut failures = Vec::new();
-    let mut add = |account: &str, calendar: &str, error: &str, kind: ErrorKind| failures.push(SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into(), kind });
+    let mut add = |account: &str, calendar: &str, error: &str, kind: ErrorKind| failures.push(SyncFailure { account: account.into(), calendar: calendar.into(), error: Error::new(kind, error) });
     for w in which.split(',') {
         match w.trim() {
             "several" => {
@@ -800,7 +800,7 @@ impl CalendarApp {
                     link(&mut app, "Work", "google", "https://calendar.example.com/work/");
                     link(&mut app, "Family", "caldav", "https://nextcloud.example.org/remote.php/dav/calendars/sam/family/");
                     link(&mut app, "Personal", "burrow-bubble", "https://cloud.example.org/dav/calendars/you/personal/");
-                    app.notices = notices::from_sync(&[rivet_cal::caldav::SyncFailure { account: "google".into(), calendar: "Work".into(), error: "Google didn't sign in: invalid_grant".into(), kind: rivet_cal::caldav::ErrorKind::Refused }], &app.accounts());
+                    app.notices = notices::from_sync(&[rivet_cal::caldav::SyncFailure { account: "google".into(), calendar: "Work".into(), error: rivet_cal::caldav::Error::new(rivet_cal::caldav::ErrorKind::Refused, "Google didn't sign in: invalid_grant") }], &app.accounts());
                 }
                 "cloud" => {
                     app.sample_accounts = Some(vec![cloud]);
@@ -968,7 +968,7 @@ impl CalendarApp {
                     if accounts.iter().any(|a| a.cloud) {
                         self.ai.refresh();
                     }
-                    let cloud_problem = problems.iter().find(|p| accounts.iter().any(|a| a.cloud && a.id == p.account)).map(|p| p.error.clone());
+                    let cloud_problem = problems.iter().find(|p| accounts.iter().any(|a| a.cloud && a.id == p.account)).map(|p| p.error.message.clone());
                     let now = std::time::SystemTime::now();
                     self.cloud_sync = CloudSync { since: None, synced: if cloud_problem.is_none() { Some(now) } else { self.cloud_sync.synced }, error: cloud_problem, waiting };
                     let failed = problems_named(&problems);

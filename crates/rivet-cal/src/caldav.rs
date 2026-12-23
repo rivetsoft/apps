@@ -153,18 +153,19 @@ pub fn login_for(a: &Account) -> Result<Login, Error> {
         let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or_else(|| rivet_i18n::t!("unpaired-any-more").to_string())?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
     }
+    let not_kept = |why: &str| Error::new(ErrorKind::NotSignedIn, why);
     if !a.shared.is_empty() {
-        let pass = rivet_accounts::passwords::password(&a.shared).ok_or(rivet_i18n::t!("password-missing"))?;
+        let pass = rivet_accounts::passwords::password(&a.shared).ok_or_else(|| not_kept(rivet_i18n::t!("password-missing")))?;
         return Ok(Login { user: a.user.clone(), pass, ..Default::default() });
     }
     let Some(p) = a.provider else {
-        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or(rivet_i18n::t!("password-missing-remove"))?, token: String::new(), reach: None });
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or_else(|| not_kept(rivet_i18n::t!("password-missing-remove")))?, token: String::new(), reach: None });
     };
     if let Some(s) = shared_sign_in(a, &signins::list()) {
         return Ok(Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() });
     }
     let client = client_of(a, p)?;
-    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or(rivet_i18n::t!("not-signed-in"))?;
+    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or_else(|| not_kept(rivet_i18n::t!("not-signed-in")))?;
     let id = a.id.clone();
     let name = a.name.clone();
     let token = crate::oauth::access_token(&a.id, p, &client, Service::Calendar, &refresh, |new| {
@@ -439,11 +440,11 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
         acct = accounts().into_iter().find(|a| a.id == l.account).ok_or(rivet_i18n::t!("account-gone"))?;
     }
     let login = login_for(&acct)?;
-    let mut result = sync_held(dir, &acct, &login, &mut l);
-    if acct.cloud && result.as_ref().is_err_and(|e| needs_sign_in(e)) {
-        result = Err(rivet_i18n::t!("pairing-refused").into());
+    let mut result = sync_held(dir, &acct, &login, &mut l).map_err(Error::from);
+    if acct.cloud && result.as_ref().is_err_and(needs_sign_in) {
+        result = Err(Error::new(ErrorKind::SignedOut, rivet_i18n::t!("pairing-refused")));
     }
-    if result.as_ref().is_err_and(|e| needs_sign_in(e)) {
+    if result.as_ref().is_err_and(needs_sign_in) {
         // A token turned down is asked for again next time.
         crate::oauth::forget(&acct.id);
         if let Some(s) = shared_sign_in(&acct, &signins::list()) {
@@ -451,19 +452,20 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
         }
     }
     let _ = save_link(dir, &l);
-    result.map_err(Error::from)
+    result
 }
 
-/// Whether a server's answer means the account has to be signed in to again: one of the sign-ins
-/// turned down here, in the person's language. rivet-accounts says so with its [`ErrorKind`].
-pub fn needs_sign_in(err: &str) -> bool {
-    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("pairing-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w))
+/// Whether a sync error means the account has to be signed in to again: its kind says so, or the
+/// server turned the login down (a 401, which comes back as this crate's own words, in the same
+/// language as the check).
+pub fn needs_sign_in(err: &Error) -> bool {
+    err.kind.needs_sign_in() || [rivet_i18n::t!("login-refused"), rivet_i18n::t!("microsoft-sign-in-refused")].iter().any(|w| err.message.contains(w))
 }
 
-/// Whether an error is about signing in at all: `needs_sign_in`, a password gone from the
-/// keyring, or a provider that wouldn't hand out a token.
-pub fn sign_in_failed(kind: ErrorKind, err: &str) -> bool {
-    kind != ErrorKind::Other || needs_sign_in(err) || [rivet_i18n::t!("password-missing"), rivet_i18n::t!("password-missing-remove")].iter().any(|w| err.contains(w))
+/// Whether an error is about signing in at all, rather than the server being out of reach:
+/// `needs_sign_in`, or a provider that wouldn't hand out a token.
+pub fn sign_in_failed(err: &Error) -> bool {
+    err.kind.about_sign_in() || needs_sign_in(err)
 }
 
 /// Whether an error says this build has no client ID for the account's provider, which
@@ -474,9 +476,9 @@ pub fn no_client(err: &str) -> bool {
 
 /// Sync one calendar folder with an account and a login the caller holds, without reading this
 /// computer's accounts file or keyring. Burrow Bubble uses it for an account the server keeps.
-pub fn sync_login(dir: &Path, acct: &Account, login: &Login) -> Result<Synced, String> {
+pub fn sync_login(dir: &Path, acct: &Account, login: &Login) -> Result<Synced, Error> {
     let mut l = link(dir).ok_or(rivet_i18n::t!("not-on-server"))?;
-    let result = sync_held(dir, acct, login, &mut l);
+    let result = sync_held(dir, acct, login, &mut l).map_err(Error::from);
     let _ = save_link(dir, &l);
     result
 }
@@ -1009,8 +1011,7 @@ pub fn unsent(dir: &Path) -> usize {
 pub struct SyncFailure {
     pub account: String,
     pub calendar: String,
-    pub error: String,
-    pub kind: ErrorKind,
+    pub error: Error,
 }
 
 impl std::fmt::Display for SyncFailure {
@@ -1052,7 +1053,7 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
             Err(e) => {
                 let name = std::fs::read_to_string(d.join("displayname")).unwrap_or_default();
                 let account = link(&d).map(|l| l.account).unwrap_or_default();
-                problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e.message, kind: e.kind });
+                problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e });
             }
         }
     }
@@ -1293,7 +1294,7 @@ mod tests {
 
         // Forgotten: the local copy stays, the account says to pair again.
         server.forget().unwrap();
-        assert_eq!(sync(&cal).unwrap_err(), "This computer isn't paired with that Burrow Bubble server anymore. Pair it again to sync.");
+        assert_eq!(sync(&cal).unwrap_err().message, "This computer isn't paired with that Burrow Bubble server anymore. Pair it again to sync.");
         assert!(cal.is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }

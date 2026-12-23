@@ -966,7 +966,7 @@ pub fn app(ctx: &Ctx) -> App<'_> {
 pub fn serve() -> ExitCode {
     // Nothing here opens a window or saves Mail's settings.
     rivet_xdg::settings::hold();
-    let ctx = Ctx { accounts: rivet_mailbox::account::list(), root: rivet_mailbox::cache::root(), settings: Settings::load(), rules: Rules::load(), signatures: signature::root(), window: true, send: sync::send };
+    let ctx = Ctx { accounts: rivet_mailbox::account::list(), root: rivet_mailbox::cache::root(), settings: Settings::load(), rules: Rules::load(), signatures: signature::root(), window: true, send: |a, c, to, body| sync::send(a, c, to, body).map_err(String::from) };
     app(&ctx).serve();
     ExitCode::SUCCESS
 }
