@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.1
+
+Rivet Manager stops carrying its list of apps around and downloads it instead, so a new app shows up the day it's released. Plus a real toolbar, and cards that finally line up.
+
+- **Rivet Manager downloads its list of apps** instead of carrying it, so a new app shows up with its real name, words and icon as soon as it's released, without a new Rivet Manager. It checks for a new list when it checks for updates, at most every few hours, or now with Check for Updates, and keeps the last list it could use for when it's offline.
+- When a newer list needs a newer Rivet Manager, it says "Update Rivet Manager to see the latest apps", with the update, and an app that needs a newer Rivet Manager to install is marked as such.
+- **A real toolbar.** The window has one now: Rivet Manager's icon and name, the views, and a search box that finds apps by name and description. Under it, All, Installed and Updates pick which apps show, beside Update All and a button that checks for updates. A bar along the bottom says how many updates are ready and when Manager last looked.
+- **Cards that line up.** Every app's card is the same height, with its description, a line with what's going on and the installed version, and its buttons in a row along the bottom: Open and Update (with the new version's number), or Install. Edge builds say just Update, with the build's day on the card.
+- A card shows Edge, Alpha or Stable only when that app gets a different channel than the rest.
+- In a narrow window the views fold into one menu, the cards go one across and their buttons keep to their own row, so nothing is drawn over anything else.
+- In a wide window a card's buttons keep to a sensible size at its right, under the version, instead of stretching across the card.
+- Rivet Manager only offers a download built for your system as well as your processor. On a system with no Rivet downloads, such as FreeBSD, it says "No download for this system" instead of offering Linux files or calling every app unreleased.
+- On FreeBSD, Rivet Manager says an app was built from source on this system, and lists the apps it has no download for under "Build from source", each with its rivetctl build command, instead of "Coming soon".
+- On FreeBSD, Rivet Manager no longer lists Softcore, which doesn't build there yet, and its Doctor gives FreeBSD's install command (`sudo pkg install …`) for what an app is missing, Rivet Reader's PDFium included.
+- Rivet Cinema is in the list on every channel, marked Alpha, now that it has releases. Before, only the Edge channel had it.
+- Doctor names `libmpv1` for Rivet Cinema on Ubuntu 22.04 and the systems built on it, where `libmpv2` isn't a package.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+
 ## 0.6.0
 
 Rivet Manager goes stable, and its window notices what changed while you were looking elsewhere.

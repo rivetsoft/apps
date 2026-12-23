@@ -1,1 +1,0 @@
-- **Tab in a note draws no frame.** Pressing Tab or Shift+Tab while writing no longer outlines the whole note.

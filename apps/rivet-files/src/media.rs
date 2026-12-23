@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::fsops::{self, OpKind, Progress};
 use crate::preview::{self, Kind};
+use rivet_i18n::t;
 
 /// Ask the system for ffmpeg's version ("7.1.1"), or None if it isn't installed.
 fn probe() -> Option<String> {
@@ -149,7 +150,7 @@ fn run_ffmpeg(args: &[String], progress: &Progress) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not start ffmpeg: {e}"))?;
+        .map_err(|e| t!("media-error-start", error = e.to_string()))?;
     let stderr = child.stderr.take();
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
@@ -223,14 +224,14 @@ pub fn convert_one(src: &Path, kind: Kind, ext: &str, quality: u32, keep: Keep, 
     std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
     if keep == Keep::Replace && out != src {
         // The original goes to the Trash, so nothing is lost by accident.
-        fsops::trash(src).map_err(|e| format!("Converted, but could not move the original to the Trash: {e}"))?;
+        fsops::trash(src).map_err(|e| t!("media-error-trash", error = e.to_string()))?;
     }
     Ok(out)
 }
 
 /// Resize one picture. Returns the resulting file's path.
 pub fn resize_one(src: &Path, size: Size, keep: Keep, progress: &Progress) -> Result<PathBuf, String> {
-    let (w, h) = image::image_dimensions(src).map_err(|e| format!("Not a readable picture: {e}"))?;
+    let (w, h) = image::image_dimensions(src).map_err(|e| t!("media-error-picture", error = e.to_string()))?;
     let (nw, nh) = size.apply(w, h);
     let ext = ext_of(src);
     let ext = if ext.is_empty() { "png".to_string() } else { ext };

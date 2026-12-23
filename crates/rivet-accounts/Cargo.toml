@@ -13,7 +13,8 @@ rivet-xdg = { path = "../rivet-xdg" }
 serde_json = "1.0.154"
 egui = { version = "0.37.0", default-features = false, optional = true }
 rivet-look = { path = "../rivet-look", optional = true }
+rivet-i18n = { path = "../rivet-i18n", optional = true }
 
 [features]
 # The account setup every app shows and the Accounts page Rivet Manager and Rivet Shell show.
-ui = ["dep:egui", "dep:rivet-look"]
+ui = ["dep:egui", "dep:rivet-look", "dep:rivet-i18n"]

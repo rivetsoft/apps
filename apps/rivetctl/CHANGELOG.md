@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+rivetctl downloads its list of apps now, and putting an app back after a failed update survives a Ctrl+C halfway through.
+
+- **rivetctl downloads its list of apps** instead of carrying it, so a new app shows up with its real name, words and icon as soon as it's released, without a new rivetctl. `rivetctl catalog refresh` downloads it now, and `rivetctl catalog` and `rivetctl doctor` say where it came from.
+- When a newer list needs a newer rivetctl, rivetctl says to update itself (`rivetctl update rivetctl`), and an app that needs a newer rivetctl to install is marked as such in `rivetctl list`.
+- **A safer rollback.** Putting an app back after a failed update or build no longer removes it first. Each file goes back in place, and what the update added is removed after, so Ctrl+C halfway leaves the app there. If that's interrupted, the next try goes back to the version from before. Rivet Reader's PDFium and Rivet Shell's own plugins come back too.
+- `rivetctl update` checks again just before it installs: it no longer updates an app kept at its version in the meantime, or installs an older version over a newer one Rivet Manager just installed.
+- Removing Rivet Files first stops it from being the desktop's file picker, so other apps' Open and Save windows keep working. Removing Rivet Reader takes its PDFium with it, and removing Rivet Shell turns off its service.
+- `rivetctl install greeter` says how to install Rivet Greeter, now that it has releases: it's installed for everyone with the `install.sh` in its download, not by rivetctl. Before, it said Rivet Greeter was held back.
+- `rivetctl list` and `rivetctl install cinema` have Rivet Cinema on every channel, now that it has releases. Before, only the Edge channel had it.
+- `rivetctl doctor` names `libmpv1` for Rivet Cinema on Ubuntu 22.04 and the systems built on it, where `libmpv2` isn't a package.
+- rivetctl only installs a download built for your system as well as your processor. On a system with no Rivet downloads, such as FreeBSD, it says so and points you to `rivetctl build`, instead of installing Linux files.
+- On FreeBSD, rivetctl no longer lists Softcore, which doesn't build there yet, and `rivetctl doctor` and a failed `rivetctl build` give FreeBSD's install command (`sudo pkg install …`).
+- rivetctl says "per-app channel" where it used to say "its own channel" or "(its own)", in `rivetctl channel`, `rivetctl list` and the full-screen list, so it's clear what the setting does. Which channel each app follows is unchanged.
+- Each app's line in the list matches its summary everywhere else, so the Rivet apps describe themselves the same way here, in your launcher and on the website.
+
 ## 0.4.0
 
 Your AI assistant can now use Files, Notes, Edit and the other Rivet apps with tools, and it asks before it changes anything.

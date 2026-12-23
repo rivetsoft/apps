@@ -16,6 +16,8 @@ use zbus::blocking::Connection;
 use zbus::message::Type as MsgType;
 use zbus::zvariant::Value;
 
+use rivet_i18n::t;
+
 use crate::settings::Settings;
 use crate::state::{self, Row};
 use crate::{local, releases};
@@ -56,15 +58,15 @@ impl TrayState {
             return b.clone();
         }
         if self.checking {
-            return "Looking for updates…".into();
+            return t!("tray-looking").into();
         }
         if let Some(e) = &self.error {
-            return format!("Couldn't look for updates: {e}");
+            return t!("tray-check-failed", error = e.as_str());
         }
         match self.updates.len() {
-            0 => "The Rivet apps are up to date".into(),
-            1 => format!("An update is ready: {}", self.updates[0]),
-            n => format!("{n} updates are ready: {}", self.updates.join(", ")),
+            0 => t!("tray-up-to-date").into(),
+            1 => t!("tray-one-ready", apps = self.updates[0].as_str()),
+            n => t!("tray-many-ready", count = n, apps = self.updates.join(", ")),
         }
     }
 }
@@ -118,13 +120,13 @@ impl TrayState {
         let update = match (&self.busy, self.updates.len()) {
             (Some(b), _) => Some(tray::Row::disabled(M_UPDATE, b.clone())),
             (None, 0) => None,
-            (None, 1) => Some(tray::Row::item(M_UPDATE, "Install the Update")),
-            (None, n) => Some(tray::Row::item(M_UPDATE, format!("Install {n} Updates"))),
+            (None, 1) => Some(tray::Row::item(M_UPDATE, t!("tray-install-one"))),
+            (None, n) => Some(tray::Row::item(M_UPDATE, t!("tray-install-many", count = n))),
         };
-        let check = if self.checking { "Looking for Updates…" } else { "Check for Updates" };
-        let mut rows = vec![tray::Row::item(M_OPEN, "Open Rivet Manager"), tray::Row::Item { id: M_CHECK, label: check.into(), enabled: !self.checking && self.busy.is_none() }];
+        let check = if self.checking { t!("tray-looking-menu") } else { t!("tray-check") };
+        let mut rows = vec![tray::Row::item(M_OPEN, t!("tray-open")), tray::Row::Item { id: M_CHECK, label: check.into(), enabled: !self.checking && self.busy.is_none() }];
         rows.extend(update);
-        rows.extend([tray::Row::Separator, tray::Row::item(M_QUIT, "Quit")]);
+        rows.extend([tray::Row::Separator, tray::Row::item(M_QUIT, t!("tray-quit"))]);
         rows
     }
 
@@ -166,7 +168,7 @@ pub fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
 pub fn run() -> ExitCode {
     let s = Settings::load();
     if !s.tray {
-        eprintln!("rivet-manager: the tray is turned off (in the window's Settings)");
+        eprintln!("{}", t!("cli-tray-off"));
         return ExitCode::SUCCESS;
     }
     let (tx, rx) = channel::<Cmd>();
@@ -190,7 +192,7 @@ pub fn run() -> ExitCode {
     }) {
         Ok(t) => t,
         Err(tray::StartError::AlreadyRunning) => {
-            println!("Rivet Manager's tray is already running.");
+            println!("{}", t!("cli-tray-running"));
             return ExitCode::SUCCESS;
         }
         Err(e) => {
@@ -199,7 +201,7 @@ pub fn run() -> ExitCode {
         }
     };
     if !tray.shown() {
-        eprintln!("rivet-manager: no tray to show the icon in yet (it appears when the panel starts)");
+        eprintln!("{}", t!("cli-no-tray"));
     }
     let conn = tray.connection().clone();
     // A click on our notification opens the window.
@@ -278,7 +280,7 @@ pub fn run() -> ExitCode {
                     g.busy = None;
                 }
                 changed(&st);
-                let (summary, body) = if failed.is_empty() { (if ok.len() == 1 { "Updated".to_string() } else { format!("{} apps updated", ok.len()) }, ok.join(", ")) } else { ("Some updates didn't install".to_string(), failed.join("\n")) };
+                let (summary, body) = if failed.is_empty() { (if ok.len() == 1 { t!("notify-updated").to_string() } else { t!("notify-apps-updated", count = ok.len()) }, ok.join(", ")) } else { (t!("notify-some-failed").to_string(), failed.join("\n")) };
                 notify(&conn, &summary, &body, &notice);
                 seen = vec![];
             }
@@ -351,7 +353,7 @@ fn update_all(todo: Vec<Row>, tx: Sender<Cmd>) {
     let (mut ok, mut failed) = (Vec::new(), Vec::new());
     for r in &todo {
         let Some((rel, v)) = r.update() else { continue };
-        let _ = tx.send(Cmd::Busy(Some(format!("Updating {}…", r.entry.title))));
+        let _ = tx.send(Cmd::Busy(Some(t!("tray-updating", app = r.entry.title.as_str()))));
         let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
         match crate::install::update(&r.entry, rel, saw, &|_| {}).and_then(|_| crate::install::list_on_login(&r.entry, &|_| {})) {
             Ok(()) => ok.push(format!("{} {}", r.entry.title, v.short())),
@@ -375,14 +377,14 @@ fn tell(conn: &Connection, list: &[String], notice: &Arc<Mutex<u32>>) {
         let _ = std::fs::create_dir_all(d);
     }
     let _ = std::fs::write(&p, list.join("\n") + "\n");
-    let summary = if list.len() == 1 { "An update for a Rivet app".to_string() } else { format!("{} updates for the Rivet apps", list.len()) };
+    let summary = if list.len() == 1 { t!("notify-one-update").to_string() } else { t!("notify-many-updates", count = list.len()) };
     notify(conn, &summary, &list.join(", "), notice);
 }
 
 fn notify(conn: &Connection, summary: &str, body: &str, notice: &Arc<Mutex<u32>>) {
     let replaces = notice.lock().map(|n| *n).unwrap_or(0);
     let hints: HashMap<&str, Value> = HashMap::from([("desktop-entry", Value::from("rivet-manager"))]);
-    let reply = conn.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("Rivet Manager", replaces, "rivet-manager", summary, body, vec!["default", "Open"], hints, -1i32));
+    let reply = conn.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("Rivet Manager", replaces, "rivet-manager", summary, body, vec!["default", t!("notify-open")], hints, -1i32));
     if let Ok(m) = reply
         && let Ok(id) = m.body().deserialize::<u32>()
         && let Ok(mut n) = notice.lock()
@@ -418,8 +420,8 @@ mod tests {
         let st = TrayState { updates: vec!["Rivet Files 0.7.0".into(), "Rivet Notes 0.2.0".into()], ..Default::default() };
         let rows = st.rows();
         assert_eq!(rows.len(), 5);
-        assert_eq!(rows[2], tray::Row::item(M_UPDATE, "Install 2 Updates"));
-        assert!(st.tooltip().starts_with("2 updates are ready"));
+        assert_eq!(rows[2], tray::Row::item(M_UPDATE, t!("tray-install-many", count = 2)));
+        assert_eq!(st.tooltip(), t!("tray-many-ready", count = 2, apps = "Rivet Files 0.7.0, Rivet Notes 0.2.0"));
         assert!(st.look().attention);
         // With nothing to install, there's no row for it.
         assert_eq!(TrayState::default().rows().len(), 4);

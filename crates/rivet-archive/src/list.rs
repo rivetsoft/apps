@@ -1,5 +1,6 @@
 //! What is in an archive, and taking only some of it out.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,7 +46,7 @@ enum Tool {
 
 fn tool_for(archive: &Path) -> Result<Tool, String> {
     let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let ext = archive_ext(&name).ok_or("This is not an archive Rivet knows")?;
+    let ext = archive_ext(&name).ok_or(t!("not-an-archive"))?;
     if matches!(ext, ".gz" | ".xz" | ".bz2" | ".zst" | ".lz" | ".lzma") {
         return Ok(Tool::Single);
     }
@@ -62,7 +63,7 @@ fn tool_for(archive: &Path) -> Result<Tool, String> {
     } else if has("bsdtar") {
         Ok(Tool::Bsdtar)
     } else {
-        Err("No tool to open this kind of archive is installed (try installing 7-Zip)".into())
+        Err(t!("no-tool").into())
     }
 }
 
@@ -85,7 +86,7 @@ fn output(mut cmd: Command, cancel: &AtomicBool) -> Result<String, String> {
     use std::io::Read;
     // Dates and sizes as plain numbers, whatever language the desktop is in.
     cmd.env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start the archive tool: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| t!("tool-wont-start", error = e.to_string()))?;
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let read = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
@@ -101,7 +102,7 @@ fn output(mut cmd: Command, cancel: &AtomicBool) -> Result<String, String> {
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             let (text, said) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
-            return if status.success() { Ok(text) } else { Err(said.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("The archive tool failed").to_string()) };
+            return if status.success() { Ok(text) } else { Err(said.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or(t!("tool-failed")).to_string()) };
         }
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
@@ -302,7 +303,7 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    std::fs::create_dir_all(into).map_err(|e| format!("Could not write here: {e}"))?;
+    std::fs::create_dir_all(into).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
     // A path inside another one picked comes along with it.
     let inside = |p: &String| paths.iter().any(|q| p.len() > q.len() && p.starts_with(q.as_str()) && p.as_bytes()[q.len()] == b'/');
     let mut picked: Vec<String> = Vec::new();
@@ -312,7 +313,7 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
         }
     }
     let tmp = scratch_in(into);
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("Could not write here: {e}"))?;
+    std::fs::create_dir_all(&tmp).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
     let result = take_out(archive, &picked, &tmp, cancel).and_then(|()| {
         let mut made = Vec::new();
         for p in &picked {
@@ -321,7 +322,7 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
                 continue;
             }
             let dir = Path::new(p).parent().map_or_else(|| into.to_path_buf(), |d| into.join(d));
-            std::fs::create_dir_all(&dir).map_err(|e| format!("Could not write here: {e}"))?;
+            std::fs::create_dir_all(&dir).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
             let target = free_name(&dir, &src);
             std::fs::rename(&src, &target).map_err(|e| e.to_string())?;
             made.push(target);
@@ -336,7 +337,7 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
 fn take_out(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let mut cmd;
     match tool_for(archive)? {
-        Tool::Single => return Err("This file holds one thing: extract all of it".into()),
+        Tool::Single => return Err(t!("single-file").into()),
         Tool::Tar => {
             cmd = Command::new("tar");
             // No wildcards: a name with a star in it means itself.

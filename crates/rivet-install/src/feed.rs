@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use base64::Engine;
+use rivet_i18n::t;
 use serde_json::{Value, json};
 
 use crate::catalog::{self, Catalog, IconRef, Unusable};
@@ -69,18 +70,12 @@ pub struct Origin {
 impl Origin {
     /// One line: "fetched from URL (made 2026-12-22T07:00:00Z, signed)" or "built in".
     pub fn summary(&self) -> String {
-        let mut s = if self.fetched {
-            let mut bits = Vec::new();
-            if let Some(g) = &self.generated {
-                bits.push(format!("made {g}"));
-            }
-            bits.push(if self.signed { "signed".to_string() } else { "unsigned".to_string() });
-            format!("fetched from {} ({})", self.url, bits.join(", "))
-        } else {
-            "the copy built into this program".to_string()
-        };
-        s += &format!(", {} apps", self.apps);
-        s
+        let signed = if self.signed { "yes" } else { "no" };
+        match (&self.generated, self.fetched) {
+            (_, false) => t!("catalog-built-in", count = self.apps),
+            (Some(g), true) => t!("catalog-fetched-made", url = self.url.as_str(), made = g.as_str(), signed = signed, count = self.apps),
+            (None, true) => t!("catalog-fetched", url = self.url.as_str(), signed = signed, count = self.apps),
+        }
     }
 }
 
@@ -157,7 +152,7 @@ fn get(url: &str, cond: Option<(&Option<String>, &Option<String>)>, max: usize, 
     let out = out?;
     if !out.status.success() {
         if out.status.code() == Some(63) {
-            return Err("the catalog's address sent more than a catalog".into());
+            return Err(t!("catalog-too-big").into());
         }
         return Err(crate::releases::curl_failure(out.status.code(), &String::from_utf8_lossy(&out.stderr), "the catalog"));
     }
@@ -176,7 +171,7 @@ fn get(url: &str, cond: Option<(&Option<String>, &Option<String>)>, max: usize, 
         }
     }
     if a.body.len() > max {
-        return Err("the catalog's address sent more than a catalog".into());
+        return Err(t!("catalog-too-big").into());
     }
     Ok(a)
 }
@@ -280,7 +275,7 @@ impl Feed {
                 Ok(Outcome::Unchanged)
             }
             200 => self.take(st, a),
-            s => Err(self.failed(st, format!("the catalog's address answered {s}"))),
+            s => Err(self.failed(st, t!("catalog-answered", status = s.to_string()))),
         }
     }
 
@@ -293,17 +288,17 @@ impl Feed {
     /// A catalog just fetched: checked, then kept.
     fn take(&self, mut st: State, a: Answer) -> Result<Outcome, String> {
         let Ok(text) = String::from_utf8(a.body) else {
-            return Err(self.failed(st, "the catalog isn't text".into()));
+            return Err(self.failed(st, t!("catalog-not-text").into()));
         };
         let mut sig = None;
         if !self.keys.is_empty() {
             let s = match get(&format!("{}.sig", self.url), None, 1024, &self.dir) {
                 Ok(s) if s.status == 200 => String::from_utf8_lossy(&s.body).into_owned(),
-                Ok(s) => return Err(self.failed(st, format!("the catalog's signature couldn't be fetched (it answered {})", s.status))),
+                Ok(s) => return Err(self.failed(st, t!("catalog-sig-unfetched", status = s.status.to_string()))),
                 Err(e) => return Err(self.failed(st, e)),
             };
             if !signed_by(text.as_bytes(), &s, &self.keys) {
-                return Err(self.failed(st, "the catalog's signature didn't check out, so it wasn't used".into()));
+                return Err(self.failed(st, t!("catalog-sig-bad").into()));
             }
             sig = Some(s);
         }
@@ -324,7 +319,7 @@ impl Feed {
             return Ok(Outcome::NeedsClient(Some(v.to_string())));
         }
         if !write_whole(&self.dir.join("catalog.json"), text.as_bytes()) {
-            return Err(self.failed(st, format!("couldn't keep the catalog in {}", self.dir.display())));
+            return Err(self.failed(st, t!("catalog-cant-keep", path = self.dir.display().to_string())));
         }
         match &sig {
             Some(s) => {
@@ -431,7 +426,7 @@ pub fn origin() -> Origin {
 pub fn update_note() -> Option<String> {
     let f = Feed::here();
     let st = State::read(&f.dir);
-    st.needs.filter(|_| st.url == f.url).map(|_| format!("Update {} to see the latest apps", crate::host().title))
+    st.needs.filter(|_| st.url == f.url).map(|_| t!("catalog-update-note", program = crate::host().title))
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ use std::process::{Command, Stdio};
 use crate::catalog::{Entry, Kind};
 use crate::local::{self, Installed};
 use crate::session;
+use rivet_i18n::t;
 
 /// A system's package manager, which names the install command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +76,7 @@ impl Manager {
     pub fn system(self) -> &'static str {
         match self {
             Manager::Dnf | Manager::RpmOstree => "Fedora",
-            Manager::Apt => "Debian or Ubuntu",
+            Manager::Apt => t!("doctor-system-debian"),
             Manager::Pacman => "Arch",
             Manager::Zypper => "openSUSE",
             Manager::Pkg => "FreeBSD",
@@ -98,7 +99,7 @@ impl Manager {
     /// What to do after the command, when it isn't the obvious.
     pub fn after(self) -> Option<&'static str> {
         (self == Manager::RpmOstree)
-            .then_some("Restart the computer afterward, for the new packages to be there.")
+            .then(|| t!("doctor-after-ostree"))
     }
 }
 
@@ -312,6 +313,27 @@ const fn need(
 
 const fn prog(names: &'static [&'static str]) -> Find {
     Find::Program(names)
+}
+
+impl Need {
+    /// What the piece is called, in the person's language when it's words ("A keyring") rather
+    /// than a program's name.
+    pub fn shown(&self) -> &'static str {
+        match self.find {
+            Find::Keyring => t!("doctor-keyring"),
+            _ => self.what,
+        }
+    }
+
+    /// The message id of what it adds: `doctor-gives-APP-WHAT`.
+    fn gives_id(&self) -> String {
+        format!("doctor-gives-{}-{}", self.app, rivet_i18n::slug(self.what))
+    }
+
+    /// What the app does with it, in the person's language.
+    pub fn gives_shown(&self) -> &'static str {
+        crate::I18N.get(&self.gives_id()).unwrap_or(self.gives)
+    }
 }
 
 /// What each app does without, in the catalog's order. Each row comes from the app's code: the
@@ -875,9 +897,7 @@ fn missing_linked(bin: &Path) -> Vec<String> {
 
 fn package_fix(m: Option<Manager>, what: &str, packages: &[Packages]) -> Fix {
     let Some(m) = m else {
-        return Fix::Say(format!(
-            "Install {what} with your system's package manager."
-        ));
+        return Fix::Say(t!("doctor-install-with-manager", what = what));
     };
     match packages
         .iter()
@@ -888,10 +908,7 @@ fn package_fix(m: Option<Manager>, what: &str, packages: &[Packages]) -> Fix {
             command: m.command(&packages),
             packages,
         },
-        None => Fix::Say(format!(
-            "Rivet doesn't know a {} package for {what}: look for it in your system's software.",
-            m.system()
-        )),
+        None => Fix::Say(t!("doctor-unknown-package", system = m.system(), what = what)),
     }
 }
 
@@ -991,38 +1008,33 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
                     packages,
                 }
             }
-            None => Fix::Say(format!(
-                "Install {} with your system's package manager.",
-                names.join(" and ")
-            )),
+            None => Fix::Say(t!("doctor-install-with-manager", what = crate::and_list(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>()))),
         };
         computer.push(item(
             names.join(", "),
-            "Nothing can be downloaded and installed without it",
+            t!("doctor-base-about"),
             Level::Problem,
             fix,
         ));
     }
     let bin = shown(&local::bin_home());
-    let what = format!("{bin} on PATH");
+    let what = t!("doctor-path-what", folder = bin.as_str());
     if probe
         .pretended("path")
         .unwrap_or_else(local::bin_home_on_path)
     {
         computer.push(item(
             what,
-            "The apps start by name in a terminal",
+            t!("doctor-path-here"),
             Level::Here,
             Fix::None,
         ));
     } else {
         computer.push(item(
             what,
-            "The apps open from the launcher, but not by name in a terminal",
+            t!("doctor-path-missing"),
             Level::Problem,
-            Fix::Say(format!(
-                "Add {bin} to PATH in your shell's startup file, then open a new terminal."
-            )),
+            Fix::Say(t!("doctor-path-fix", folder = bin.as_str())),
         ));
     }
     if apps
@@ -1041,7 +1053,7 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             if !probe.system_library(key, names) {
                 computer.push(item(
                     what,
-                    "The apps' windows won't open without it",
+                    t!("doctor-library-about"),
                     Level::Problem,
                     package_fix(manager, what, &[packages]),
                 ));
@@ -1057,7 +1069,7 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
         } else {
             session::status()
         };
-        let what = format!("{} on the login screen", e.title);
+        let what = t!("doctor-login-what", app = e.title.as_str());
         let runs_other = (!pretending && inst.ours)
             .then(|| session_runs_other(e, inst))
             .flatten();
@@ -1068,10 +1080,10 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             && let Some(about) = running_other(inst)
         {
             computer.push(item(
-                format!("The {} running now", e.title),
+                t!("doctor-running-what", app = e.title.as_str()),
                 about,
                 Level::Problem,
-                Fix::Say("Sign out and back in.".into()),
+                Fix::Say(t!("doctor-sign-out").into()),
             ));
         }
         computer.push(match status {
@@ -1082,64 +1094,52 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
                 if status.needs_writing() {
                     fix_login
                 } else {
-                    Fix::Say(format!(
-                        "Remove the package that installed {} for everyone to sign in to this one.",
-                        e.title
-                    ))
+                    Fix::Say(t!("doctor-remove-package", app = e.title.as_str()))
                 },
             ),
             session::Status::Bypassed => item(
                 what,
-                format!(
-                    "The login screen starts another copy of {}, not the one installed here",
-                    e.title
-                ),
+                t!("doctor-login-bypassed", app = e.title.as_str()),
                 Level::Problem,
                 fix_login,
             ),
             session::Status::Listed | session::Status::Other => item(
                 what,
-                format!("You can choose {} when you sign in", e.title),
+                t!("doctor-login-listed", app = e.title.as_str()),
                 Level::Here,
                 Fix::None,
             ),
             session::Status::Missing => item(
                 what,
-                format!(
-                    "The login screen doesn't list {}, so you can't sign in to it",
-                    e.title
-                ),
+                t!("doctor-login-missing", app = e.title.as_str()),
                 Level::Problem,
                 Fix::Action(Action::LoginScreen(e.id.clone())),
             ),
             session::Status::Changed => item(
                 what,
-                format!(
-                    "The login screen lists {}, but can't start it as it is",
-                    e.title
-                ),
+                t!("doctor-login-changed", app = e.title.as_str()),
                 Level::Problem,
                 Fix::Action(Action::LoginScreen(e.id.clone())),
             ),
         });
     }
     if let Some(broken) = file_picker_broken(&probe) {
-        let what = "Rivet Files as the file picker";
+        let what = t!("doctor-picker-what");
         computer.push(if broken {
             let fix = match apps.iter().find(|(e, _)| e.id == "files") {
                 Some((_, i)) => Fix::Action(Action::FilePicker(i.path.clone())),
-                None => Fix::Say("Install Rivet Files again, or turn its file picker off.".into()),
+                None => Fix::Say(t!("doctor-picker-fix").into()),
             };
             item(
                 what,
-                "Rivet Files is set as the Open and Save window, but other apps can't reach it",
+                t!("doctor-picker-broken"),
                 Level::Problem,
                 fix,
             )
         } else {
             item(
                 what,
-                "Other apps open and save files with Rivet Files",
+                t!("doctor-picker-here"),
                 Level::Here,
                 Fix::None,
             )
@@ -1150,15 +1150,15 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
         || crate::paths::old_tray_autostart().is_file();
     if tray_on && apps.iter().any(|(e, _)| e.kind == Kind::Manager) {
         computer.push(if probe.pretended("tray").unwrap_or_else(|| probe.bus_name("org.kde.StatusNotifierWatcher", false)) {
-            item("A tray", "Rivet Manager's icon shows there", Level::Here, Fix::None)
+            item(t!("doctor-tray-what"), t!("doctor-tray-here"), Level::Here, Fix::None)
         } else {
-            item("A tray", "Nothing on this desktop shows tray icons, so Rivet Manager's icon is hidden", Level::Missing, Fix::Say("Rivet Shell and KDE show tray icons; on GNOME, the AppIndicator extension does.".into()))
+            item(t!("doctor-tray-what"), t!("doctor-tray-missing"), Level::Missing, Fix::Say(t!("doctor-tray-fix").into()))
         });
     }
 
     let mut groups = vec![Group {
         app: String::new(),
-        title: "This computer".into(),
+        title: t!("doctor-computer").into(),
         items: computer,
     }];
     for (e, i) in apps {
@@ -1168,12 +1168,9 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             if !gone.is_empty() {
                 items.push(item(
                     gone.join(", "),
-                    format!("{} won't start without it", e.title),
+                    t!("doctor-wont-start", app = e.title.as_str()),
                     Level::Problem,
-                    Fix::Say(format!(
-                        "Install the package that has {} with your system's package manager.",
-                        gone.join(" and ")
-                    )),
+                    Fix::Say(t!("doctor-install-package-with", libraries = crate::and_list(&gone))),
                 ));
             }
             if matches!(e.kind, Kind::App | Kind::Shell | Kind::Manager)
@@ -1182,13 +1179,10 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
                     .any(|f| f.extension().is_some_and(|x| x == "desktop"))
             {
                 items.push(item(
-                    "In the app launcher",
-                    format!("{} isn't in your app launcher", e.title),
+                    t!("doctor-launcher-what"),
+                    t!("doctor-launcher-about", app = e.title.as_str()),
                     Level::Problem,
-                    Fix::Say(format!(
-                        "Run {} --install-desktop-entry, or install it again.",
-                        i.path.display()
-                    )),
+                    Fix::Say(t!("doctor-launcher-fix", command = format!("{} --install-desktop-entry", i.path.display()))),
                 ));
             }
         }
@@ -1197,17 +1191,17 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             let fix = match (here, n.find) {
                 (true, _) => Fix::None,
                 // Releases bring their own PDFium; FreeBSD's comes from its packages.
-                (false, Find::Pdfium) if manager == Some(Manager::Pkg) => package_fix(manager, n.what, &[n.packages]),
+                (false, Find::Pdfium) if manager == Some(Manager::Pkg) => package_fix(manager, n.shown(), &[n.packages]),
                 (false, Find::Pdfium) => Fix::Action(Action::Reinstall(e.id.clone())),
                 (false, _) if n.packages == LIBMPV => {
                     let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-                    package_fix(manager, n.what, &[libmpv_on(&os)])
+                    package_fix(manager, n.shown(), &[libmpv_on(&os)])
                 }
-                (false, _) => package_fix(manager, n.what, &[n.packages]),
+                (false, _) => package_fix(manager, n.shown(), &[n.packages]),
             };
             items.push(item(
-                n.what,
-                n.gives,
+                n.shown(),
+                n.gives_shown(),
                 if here { Level::Here } else { Level::Missing },
                 fix,
             ));
@@ -1230,18 +1224,14 @@ fn session_runs_other(e: &Entry, inst: &Installed) -> Option<String> {
     if program.canonicalize().ok() == inst.path.canonicalize().ok() {
         return None;
     }
-    let theirs = local::version_of(&program)
-        .map(|v| format!(" {}", v.label()))
-        .unwrap_or_default();
     let ours = inst
         .version
         .as_ref()
         .map_or_else(|| shown(&inst.path), |v| v.label());
-    Some(format!(
-        "Your {} session runs {}{theirs}, not the installed {ours}",
-        e.title,
-        shown(&program)
-    ))
+    Some(match local::version_of(&program) {
+        Some(v) => t!("doctor-session-runs-other-version", app = e.title.as_str(), program = shown(&program), version = v.label(), ours = ours),
+        None => t!("doctor-session-runs-other", app = e.title.as_str(), program = shown(&program), ours = ours),
+    })
 }
 
 /// When the session running now started from an older copy (signed in before an update):
@@ -1250,14 +1240,7 @@ fn running_other(inst: &Installed) -> Option<String> {
     let installed = inst.version.as_ref()?;
     session::running().into_iter().find_map(|(started, exe)| {
         let v = local::version_of(&exe)?;
-        (&v != installed).then(|| {
-            format!(
-                "This session runs {} {}, not the installed {}, until you sign in again",
-                started.trim_end_matches(" (deleted)"),
-                v.label(),
-                installed.label()
-            )
-        })
+        (&v != installed).then(|| t!("doctor-running-other", program = started.trim_end_matches(" (deleted)").to_string(), version = v.label(), installed = installed.label()))
     })
 }
 
@@ -1447,6 +1430,9 @@ const C_COMPILER: Packages = pkg(
     Some("gcc"),
 );
 
+/// What build_missing_piece calls a missing C compiler.
+const C_COMPILER_NAME: &str = "a C compiler";
+
 /// What a build from source stopped for, from its output: the library or tool that wasn't there.
 fn build_missing_piece(output: &[String]) -> Option<(String, Packages)> {
     let lib = |name: &str| {
@@ -1468,7 +1454,7 @@ fn build_missing_piece(output: &[String]) -> Option<(String, Packages)> {
     for l in output {
         let l = l.trim();
         if l.contains("linker `cc` not found") || l.contains("failed to find tool \"cc\"") {
-            return Some(("a C compiler".into(), C_COMPILER));
+            return Some((C_COMPILER_NAME.into(), C_COMPILER));
         }
         if l.contains("Could not run `") && l.contains("pkg-config")
             || l.contains("pkg-config: command not found")
@@ -1517,26 +1503,31 @@ fn build_missing_piece(output: &[String]) -> Option<(String, Packages)> {
 /// nothing missing.
 pub fn build_missing(output: &[String], m: Option<Manager>) -> Option<String> {
     let (what, packages) = build_missing_piece(output)?;
-    let tool = what.starts_with("a ") || what == "pkg-config";
-    let what = if tool {
-        what
-    } else {
-        format!("the development files for {what}")
-    };
-    Some(
-        match m.and_then(|m| packages.on(m).map(|p| m.command(&[p]))) {
-            Some(cmd) => format!("Building needs {what}: {cmd}"),
-            None => format!(
-                "Building needs {what}. Install {} from your system's packages.",
-                if tool { "it" } else { "them" }
-            ),
-        },
-    )
+    let cmd = m.and_then(|m| packages.on(m).map(|p| m.command(&[p])));
+    Some(match (what.as_str(), cmd) {
+        (C_COMPILER_NAME, Some(c)) => t!("build-needs-compiler-command", command = c),
+        (C_COMPILER_NAME, None) => t!("build-needs-compiler").into(),
+        ("pkg-config", Some(c)) => t!("build-needs-tool-command", tool = what, command = c),
+        ("pkg-config", None) => t!("build-needs-tool", tool = what),
+        (_, Some(c)) => t!("build-needs-files-command", library = what, command = c),
+        (_, None) => t!("build-needs-files", library = what),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each row's phrase is in the English catalog word for word, under its id, so the table and
+    /// what translators see never drift apart.
+    #[test]
+    fn every_need_has_its_words_in_the_catalog() {
+        let en = include_str!("../locales/en/rivet-install.ftl");
+        for n in NEEDS {
+            let line = format!("{} = {}", n.gives_id(), n.gives);
+            assert!(en.lines().any(|l| l == line), "locales/en is missing: {line}");
+        }
+    }
 
     #[test]
     fn systems_are_told_apart_by_os_release() {

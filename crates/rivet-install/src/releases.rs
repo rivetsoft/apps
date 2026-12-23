@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
+use rivet_i18n::t;
 use serde_json::Value;
 
 /// Where the apps are released.
@@ -68,7 +69,7 @@ impl Version {
     /// As a person reads it: `0.7.0`, or `edge build abc1234 from 2026-11-27`.
     pub fn label(&self) -> String {
         match self.edge() {
-            Some((day, commit)) => format!("edge build {commit} from {day}"),
+            Some((day, commit)) => t!("version-edge", commit = commit, day = day),
             None => self.to_string(),
         }
     }
@@ -177,14 +178,14 @@ pub struct Release {
 /// GitHub's releases list (a JSON array) as releases, leaving out drafts.
 pub fn parse(json: &str) -> Result<Vec<Release>, String> {
     let v: Value = serde_json::from_str(json)
-        .map_err(|e| format!("the releases list didn't make sense ({e})"))?;
+        .map_err(|e| t!("releases-garbled-why", error = e.to_string()))?;
     let Some(list) = v.as_array() else {
         // An error from GitHub is an object with a message (the rate limit, mostly).
         let msg = v
             .get("message")
             .and_then(Value::as_str)
-            .unwrap_or("not a list");
-        return Err(format!("GitHub said: {msg}"));
+            .unwrap_or(t!("github-not-a-list"));
+        return Err(t!("github-said", message = msg));
     };
     let s = |r: &Value, k: &str| {
         r.get(k)
@@ -316,13 +317,23 @@ fn read_answer(head: &str, body: String) -> Answer {
     a
 }
 
-/// What a failed curl means for someone waiting on it.
+/// The server downloads come from, as [curl_failure] names it.
+pub const DOWNLOAD_SERVER: &str = "the download server";
+
+/// What a failed curl means for someone waiting on it. `what` is the server, as English names
+/// it: "GitHub", "the catalog" and [DOWNLOAD_SERVER] are said in the person's language.
 pub fn curl_failure(code: Option<i32>, stderr: &str, what: &str) -> String {
+    let server = match what {
+        "GitHub" => "github",
+        "the catalog" => "catalog",
+        DOWNLOAD_SERVER => "download",
+        _ => "other",
+    };
     match code {
-        Some(6) => format!("couldn't reach {what}: this computer seems to be offline"),
-        Some(7) => format!("couldn't connect to {what}; try again in a while"),
-        Some(28) => format!("{what} took too long to answer; try again in a while"),
-        Some(35 | 60) => format!("couldn't make a secure connection to {what}"),
+        Some(6) => t!("curl-offline", server = server, what = what),
+        Some(7) => t!("curl-refused", server = server, what = what),
+        Some(28) => t!("curl-slow", server = server, what = what),
+        Some(35 | 60) => t!("curl-insecure", server = server, what = what),
         _ => {
             let line = stderr
                 .lines()
@@ -332,9 +343,9 @@ pub fn curl_failure(code: Option<i32>, stderr: &str, what: &str) -> String {
                 .trim_start_matches("curl: ")
                 .to_string();
             if line.is_empty() {
-                format!("couldn't reach {what}")
+                t!("curl-failed", server = server, what = what)
             } else {
-                format!("couldn't reach {what} ({line})")
+                t!("curl-failed-said", server = server, what = what, detail = line)
             }
         }
     }
@@ -343,12 +354,9 @@ pub fn curl_failure(code: Option<i32>, stderr: &str, what: &str) -> String {
 /// `curl` couldn't be started at all.
 pub fn no_curl(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound {
-        format!(
-            "curl isn't installed, and {} needs it to download: install curl",
-            crate::host().title
-        )
+        t!("no-curl", program = crate::host().title)
     } else {
-        format!("couldn't run curl: {e}")
+        t!("no-curl-run", error = e.to_string())
     }
 }
 
@@ -415,21 +423,17 @@ fn refusal(a: &Answer, now: u64, repo: &str) -> String {
             .ok()
             .and_then(|v| v.get("message").and_then(Value::as_str).map(String::from));
         return match (a.status, msg) {
-            (404, _) => format!("GitHub has no releases for {repo}"),
-            (s, Some(m)) => format!("GitHub answered {s}: {m}"),
-            (s, None) => format!("GitHub answered {s}; try again in a while"),
+            (404, _) => t!("github-no-releases", repo = repo),
+            (s, Some(m)) => t!("github-answered-said", status = s.to_string(), message = m),
+            (s, None) => t!("github-answered", status = s.to_string()),
         };
     }
-    let wait = a
-        .reset
-        .map(|r| r.saturating_sub(now))
-        .map(|s| match s.div_ceil(60) {
-            0 | 1 => "in a minute".to_string(),
-            m if m < 90 => format!("in {m} minutes"),
-            m => format!("in {} hours", m.div_ceil(60)),
-        })
-        .unwrap_or_else(|| "in an hour".to_string());
-    format!("GitHub's limit on checks from this computer is used up for now; try again {wait}")
+    match a.reset.map(|r| r.saturating_sub(now).div_ceil(60)) {
+        Some(0 | 1) => t!("github-limit-minute").into(),
+        Some(m) if m < 90 => t!("github-limit-minutes", count = m),
+        Some(m) => t!("github-limit-hours", count = m.div_ceil(60)),
+        None => t!("github-limit-hour").into(),
+    }
 }
 
 /// Every page of releases (up to `MAX_PAGES`) as one JSON array, or None when the first page
@@ -457,7 +461,7 @@ fn fetch_remote(
         parse(&a.body)?;
         match serde_json::from_str::<Value>(&a.body) {
             Ok(Value::Array(list)) => all.extend(list),
-            _ => return Err("the releases list didn't make sense".into()),
+            _ => return Err(t!("releases-garbled").into()),
         }
         if page == 0 {
             first_etag = a.etag.clone();
@@ -491,7 +495,7 @@ pub fn check() -> Result<Vec<Release>, String> {
         let _ = crate::feed::refresh(false);
     }
     if let Ok(f) = std::env::var("RIVET_WELCOME_RELEASES") {
-        let json = std::fs::read_to_string(&f).map_err(|e| format!("couldn't read {f}: {e}"))?;
+        let json = std::fs::read_to_string(&f).map_err(|e| t!("error-read-file", path = f.as_str(), error = e.to_string()))?;
         let list = parse(&json)?;
         write_whole(&cache_file(), &json);
         return Ok(list);
@@ -539,18 +543,11 @@ pub fn ago(when: SystemTime) -> String {
         .duration_since(when)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let plural = |n: u64, w: &str| {
-        if n == 1 {
-            format!("1 {w} ago")
-        } else {
-            format!("{n} {w}s ago")
-        }
-    };
     match secs {
-        0..60 => "just now".into(),
-        60..3600 => plural(secs / 60, "minute"),
-        3600..86_400 => plural(secs / 3600, "hour"),
-        _ => plural(secs / 86_400, "day"),
+        0..60 => t!("ago-now").into(),
+        60..3600 => t!("ago-minutes", count = secs / 60),
+        3600..86_400 => t!("ago-hours", count = secs / 3600),
+        _ => t!("ago-days", count = secs / 86_400),
     }
 }
 

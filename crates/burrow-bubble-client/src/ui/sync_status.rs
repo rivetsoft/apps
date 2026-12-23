@@ -4,6 +4,7 @@
 
 use crate::status::{State, Status, Tone};
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::time::{Duration, SystemTime};
 
@@ -114,7 +115,7 @@ pub fn show_with(ui: &mut egui::Ui, status: &Status, preferences: bool) -> Optio
         _ => ctx.request_repaint_after(Duration::from_secs(30)),
     }
     let tip = status.tooltip(state, now);
-    let resp = resp.role(Role::Button, format!("Burrow Bubble: {tip}")).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = resp.role(Role::Button, t!("status-name", status = tip.as_str())).on_hover_cursor(egui::CursorIcon::PointingHand);
     if !open {
         resp.clone().on_hover_text(&tip);
     }
@@ -148,7 +149,7 @@ fn popover(ui: &mut egui::Ui, s: &Status, state: State, now: SystemTime, prefere
     for (i, c) in s.conflicts.iter().enumerate() {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if c.path.is_some() && ui.button("Resolve").clicked() {
+                if c.path.is_some() && ui.button(t!("button-resolve")).clicked() {
                     *pressed = Some(Pressed::Resolve(i));
                     ui.close();
                 }
@@ -161,27 +162,27 @@ fn popover(ui: &mut egui::Ui, s: &Status, state: State, now: SystemTime, prefere
             });
         });
     }
-    if s.obvious > 0 && ui.button("Resolve All").on_hover_text(if s.obvious == s.conflicts.len() { "Nothing would be lost in any of them.".to_string() } else { format!("Settles the {} where nothing would be lost.", s.obvious) }).clicked() {
+    if s.obvious > 0 && ui.button(t!("button-resolve-all")).on_hover_text(if s.obvious == s.conflicts.len() { t!("tip-resolve-all").to_string() } else { t!("tip-resolve-some", count = s.obvious) }).clicked() {
         *pressed = Some(Pressed::ResolveAll);
         ui.close();
     }
     ui.separator();
     egui::Grid::new("burrow-bubble-status").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-        ui.label(RichText::new("Server").color(weak));
+        ui.label(RichText::new(t!("field-server")).color(weak));
         ui.add(egui::Label::new(s.server_shown()).truncate());
         ui.end_row();
         if !s.device.is_empty() {
-            ui.label(RichText::new("This computer").color(weak));
+            ui.label(RichText::new(t!("field-this-computer")).color(weak));
             ui.add(egui::Label::new(&s.device).truncate());
             ui.end_row();
         }
     });
     ui.separator();
     ui.horizontal(|ui| {
-        if ui.add_enabled(!matches!(state, State::Off | State::Syncing), egui::Button::new("Sync Now")).clicked() {
+        if ui.add_enabled(!matches!(state, State::Off | State::Syncing), egui::Button::new(t!("button-sync-now"))).clicked() {
             *pressed = Some(Pressed::SyncNow);
         }
-        if preferences && ui.button("Burrow Bubble Preferences…").clicked() {
+        if preferences && ui.button(t!("button-preferences")).clicked() {
             *pressed = Some(Pressed::Preferences);
             ui.close();
         }

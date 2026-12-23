@@ -1,4 +1,0 @@
-- **A little spring.** Columns, workspaces and the overview go a little past their place and settle back, at any refresh rate. `spring=false` has them ease in instead.
-- Windows close quicker, and a new one opens with a small bounce.
-- When the wallpaper or theme changes, window borders fade to the new colors instead of jumping.
-- When the desktop asks for less motion (GTK's `gtk-enable-animations` off), nothing slides, grows or zooms; windows still fade in and out.

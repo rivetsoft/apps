@@ -7,6 +7,7 @@
 //! (libheif's `heif-dec`, ImageMagick or ffmpeg), so nothing under another license is built in.
 //! Camera raw files show the full-size JPEG the camera keeps inside them.
 
+use rivet_i18n::t;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -173,7 +174,7 @@ pub fn decode(path: &Path, max_side: u32) -> Result<Picture, String> {
     let max_side = max_side.max(64);
     let size = std::fs::metadata(path).map_err(|e| why_unreadable(&e))?.len();
     if size > MAX_FILE {
-        return Err("This file is too big to open as a picture.".into());
+        return Err(t!("picture-too-big").into());
     }
     let bytes = std::fs::read(path).map_err(|e| why_unreadable(&e))?;
     let ext = ext_of(path);
@@ -198,28 +199,33 @@ pub fn decode(path: &Path, max_side: u32) -> Result<Picture, String> {
 
 fn why_unreadable(e: &std::io::Error) -> String {
     match e.kind() {
-        std::io::ErrorKind::NotFound => "This picture isn't there any more.".into(),
-        std::io::ErrorKind::PermissionDenied => "You don't have permission to open this picture.".into(),
-        _ => format!("This picture couldn't be read ({e})."),
+        std::io::ErrorKind::NotFound => t!("picture-gone").into(),
+        std::io::ErrorKind::PermissionDenied => t!("picture-no-permission").into(),
+        _ => t!("picture-unreadable", error = e.to_string()),
     }
 }
 
 fn color_of(img: &DynamicImage) -> (Option<String>, bool) {
+    (color_text(img.color()), img.color().has_alpha())
+}
+
+/// A picture's colors as a person reads them: "RGB with transparency, 8-bit".
+pub(crate) fn color_text(color: image::ColorType) -> Option<String> {
     use image::ColorType as C;
-    let (model, bits) = match img.color() {
-        C::L8 => ("Grayscale", 8),
-        C::La8 => ("Grayscale with transparency", 8),
-        C::Rgb8 => ("RGB", 8),
-        C::Rgba8 => ("RGB with transparency", 8),
-        C::L16 => ("Grayscale", 16),
-        C::La16 => ("Grayscale with transparency", 16),
-        C::Rgb16 => ("RGB", 16),
-        C::Rgba16 => ("RGB with transparency", 16),
-        C::Rgb32F => ("RGB", 32),
-        C::Rgba32F => ("RGB with transparency", 32),
-        _ => return (None, img.color().has_alpha()),
+    let (model, bits) = match color {
+        C::L8 => (t!("color-gray"), 8),
+        C::La8 => (t!("color-gray-alpha"), 8),
+        C::Rgb8 => (t!("color-rgb"), 8),
+        C::Rgba8 => (t!("color-rgb-alpha"), 8),
+        C::L16 => (t!("color-gray"), 16),
+        C::La16 => (t!("color-gray-alpha"), 16),
+        C::Rgb16 => (t!("color-rgb"), 16),
+        C::Rgba16 => (t!("color-rgb-alpha"), 16),
+        C::Rgb32F => (t!("color-rgb"), 32),
+        C::Rgba32F => (t!("color-rgb-alpha"), 32),
+        _ => return None,
     };
-    (Some(format!("{model}, {bits}-bit")), img.color().has_alpha())
+    Some(t!("color-depth", colors = model, bits = bits.to_string()))
 }
 
 /// The picture as egui pixels, shrunk to `max_side` when it is bigger.
@@ -230,7 +236,7 @@ fn to_color_image(img: DynamicImage, max_side: u32) -> egui::ColorImage {
 }
 
 fn shrunk_note(w: u32, h: u32, max_side: u32) -> Option<String> {
-    (w > max_side || h > max_side).then(|| "Shown smaller than it is: it's bigger than the graphics card can show at once.".to_string())
+    (w > max_side || h > max_side).then(|| t!("picture-shrunk").to_string())
 }
 
 fn format_name(f: image::ImageFormat) -> String {
@@ -247,7 +253,7 @@ fn format_name(f: image::ImageFormat) -> String {
         F::Ico => "ICO",
         F::Qoi => "QOI",
         F::Avif => "AVIF",
-        _ => "Picture",
+        _ => t!("format-picture"),
     }
     .to_string()
 }
@@ -255,10 +261,10 @@ fn format_name(f: image::ImageFormat) -> String {
 /// A picture with one frame, turned the way its file says.
 fn still(bytes: &[u8], max_side: u32) -> Result<Picture, String> {
     let reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
-    let format = reader.format().map(format_name).ok_or("This kind of picture can't be opened.")?;
-    let mut dec = reader.into_decoder().map_err(|e| format!("This picture couldn't be read ({e})."))?;
+    let format = reader.format().map(format_name).ok_or(t!("picture-unknown-kind"))?;
+    let mut dec = reader.into_decoder().map_err(|e| t!("picture-unreadable", error = e.to_string()))?;
     let orient = dec.orientation().map(|o| Orient::from_exif(o.to_exif() as u16)).unwrap_or_default();
-    let img = DynamicImage::from_decoder(dec).map_err(|e| format!("This picture is damaged or incomplete ({e})."))?;
+    let img = DynamicImage::from_decoder(dec).map_err(|e| t!("picture-damaged", error = e.to_string()))?;
     let img = orient.apply(img);
     Ok(finish(img, format, orient, max_side))
 }
@@ -310,29 +316,29 @@ fn animation(kind: Kind, bytes: &[u8], max_side: u32) -> Result<Picture, String>
     if out.len() <= 1 {
         return still(bytes, max_side);
     }
-    let note = if cut { Some(format!("Only the first {} frames are shown: the animation is too long to keep in memory.", out.len())) } else { shrunk_note(size.0, size.1, max_side) };
-    Ok(Picture { frames: out, width: size.0, height: size.1, format: format.into(), orient: Orient::NONE, color: Some("RGB with transparency, 8-bit".into()), alpha: true, vector: false, exif: Vec::new(), note })
+    let note = if cut { Some(t!("picture-frames-cut", count = out.len())) } else { shrunk_note(size.0, size.1, max_side) };
+    Ok(Picture { frames: out, width: size.0, height: size.1, format: format.into(), orient: Orient::NONE, color: color_text(image::ColorType::Rgba8), alpha: true, vector: false, exif: Vec::new(), note })
 }
 
 /// A drawing, at a size that stays sharp up close: twice its own, or at least 2048 pixels
 /// across, within `max_side`.
 fn svg(bytes: &[u8], max_side: u32) -> Result<Picture, String> {
     let opt = resvg::usvg::Options::default();
-    let tree = resvg::usvg::Tree::from_data(bytes, &opt).map_err(|e| format!("This drawing couldn't be read ({e})."))?;
+    let tree = resvg::usvg::Tree::from_data(bytes, &opt).map_err(|e| t!("drawing-unreadable", error = e.to_string()))?;
     let size = tree.size();
     let (w, h) = (size.width().max(1.0), size.height().max(1.0));
     let long = w.max(h);
     let target = (long * 2.0).max(2048.0).min(max_side.min(4096) as f32);
     let scale = target / long;
     let (pw, ph) = ((w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32);
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(pw, ph).ok_or("This drawing is too big to show.")?;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(pw, ph).ok_or(t!("drawing-too-big"))?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     let image = egui::ColorImage::from_rgba_premultiplied([pw as usize, ph as usize], pixmap.data());
     Ok(Picture {
         frames: vec![Frame { image, delay: Duration::ZERO }],
         width: w.round() as u32,
         height: h.round() as u32,
-        format: "SVG drawing".into(),
+        format: t!("format-svg").into(),
         orient: Orient::NONE,
         color: None,
         alpha: true,
@@ -386,9 +392,9 @@ fn outside(path: &Path, ext: &str, max_side: u32) -> Result<Picture, String> {
         png = piped(c);
     }
     let Some(png) = png else {
-        return Err(format!("Install libheif's tools, ImageMagick or ffmpeg to open {format} pictures."));
+        return Err(t!("picture-needs-tools", format = format));
     };
-    let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).map_err(|_| format!("This {format} picture couldn't be read."))?;
+    let img = image::load_from_memory_with_format(&png, image::ImageFormat::Png).map_err(|_| t!("picture-kind-unreadable", format = format))?;
     Ok(finish(img, format.into(), Orient::NONE, max_side))
 }
 
@@ -415,10 +421,10 @@ fn raw(bytes: &[u8], max_side: u32) -> Result<Picture, String> {
         }
         i += 1;
     }
-    let Some((_, at)) = best else { return Err("This raw file has no picture inside that can be shown.".into()) };
+    let Some((_, at)) = best else { return Err(t!("raw-no-picture").into()) };
     let orient = read_exif(bytes).and_then(|e| e.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0))).map(|v| Orient::from_exif(v as u16)).unwrap_or_default();
-    let img = image::load_from_memory_with_format(&bytes[at..], image::ImageFormat::Jpeg).map_err(|_| "The picture inside this raw file couldn't be read.".to_string())?;
-    let mut p = finish(orient.apply(img), "Camera raw (its preview)".into(), orient, max_side);
+    let img = image::load_from_memory_with_format(&bytes[at..], image::ImageFormat::Jpeg).map_err(|_| t!("raw-unreadable").to_string())?;
+    let mut p = finish(orient.apply(img), t!("format-raw").into(), orient, max_side);
     p.color = None;
     Ok(p)
 }
@@ -473,24 +479,24 @@ fn camera_facts(ex: &exif::Exif) -> Vec<(String, String)> {
         _ => None,
     };
     let rows = [
-        ("Camera", camera),
-        ("Lens", text(ex, T::LensModel)),
-        ("Taken", text(ex, T::DateTimeOriginal).or_else(|| text(ex, T::DateTime)).map(|d| tidy_date(&d))),
-        ("Exposure", rational(ex, T::ExposureTime).map(|t| if t > 0.0 && t < 0.5 { format!("1/{} s", (1.0 / t).round()) } else { format!("{} s", trim_num(t)) })),
-        ("Aperture", rational(ex, T::FNumber).map(|f| format!("f/{}", trim_num(f)))),
-        ("ISO", text(ex, T::PhotographicSensitivity)),
+        (t!("exif-camera"), camera),
+        (t!("exif-lens"), text(ex, T::LensModel)),
+        (t!("exif-taken"), text(ex, T::DateTimeOriginal).or_else(|| text(ex, T::DateTime)).map(|d| tidy_date(&d))),
+        (t!("exif-exposure"), rational(ex, T::ExposureTime).map(|t| if t > 0.0 && t < 0.5 { format!("1/{} s", (1.0 / t).round()) } else { format!("{} s", trim_num(t)) })),
+        (t!("exif-aperture"), rational(ex, T::FNumber).map(|f| format!("f/{}", trim_num(f)))),
+        (t!("exif-iso"), text(ex, T::PhotographicSensitivity)),
         (
-            "Focal length",
+            t!("exif-focal-length"),
             match (focal, film) {
-                (Some(f), Some(e)) => Some(format!("{f} ({e} mm full-frame)")),
+                (Some(f), Some(e)) => Some(t!("exif-focal-full-frame", focal = f, mm = e.to_string())),
                 (f, _) => f,
             },
         ),
-        ("Flash", ex.get_field(T::Flash, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)).map(|v| if v & 1 == 1 { "Fired".to_string() } else { "Didn't fire".to_string() })),
-        ("Location", location),
-        ("Software", text(ex, T::Software)),
-        ("Artist", text(ex, T::Artist)),
-        ("Copyright", text(ex, T::Copyright)),
+        (t!("exif-flash"), ex.get_field(T::Flash, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)).map(|v| if v & 1 == 1 { t!("exif-flash-fired").to_string() } else { t!("exif-flash-off").to_string() })),
+        (t!("exif-location"), location),
+        (t!("exif-software"), text(ex, T::Software)),
+        (t!("exif-artist"), text(ex, T::Artist)),
+        (t!("exif-copyright"), text(ex, T::Copyright)),
     ];
     rows.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?))).collect()
 }

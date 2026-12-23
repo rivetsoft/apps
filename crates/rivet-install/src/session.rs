@@ -13,6 +13,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use rivet_i18n::t;
+
 /// Where login managers look for sessions.
 const SESSIONS: &str = "usr/share/wayland-sessions";
 /// Also read by GDM, SDDM and Rivet Greeter: an entry here is someone else's install.
@@ -253,10 +255,8 @@ impl Refusal {
     /// Follows "Softcore is installed, but it won't show at login yet: ".
     pub fn reason(&self) -> String {
         match self {
-            Refusal::Declined => "the password wasn't given".into(),
-            Refusal::CantAsk(cmd) => {
-                format!("nothing here can ask for your password, so run {cmd} in a terminal")
-            }
+            Refusal::Declined => t!("refusal-declined").into(),
+            Refusal::CantAsk(cmd) => t!("refusal-cant-ask", command = cmd.as_str()),
             Refusal::Failed(e) => e.clone(),
         }
     }
@@ -365,7 +365,7 @@ fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<
     let file = dir.join(name);
     std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&file, script))
-        .map_err(|e| Refusal::Failed(format!("couldn't write {}: {e}", file.display())))?;
+        .map_err(|e| Refusal::Failed(t!("session-write", path = file.display().to_string(), error = e.to_string())))?;
     let path = file.display().to_string();
     let by_hand = format!("sudo sh {path}");
     let (program, args): (&str, Vec<String>) = match ask {
@@ -382,7 +382,7 @@ fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<
     }
     let out = cmd
         .output()
-        .map_err(|e| Refusal::Failed(format!("couldn't run {program}: {e}")))?;
+        .map_err(|e| Refusal::Failed(t!("session-run", program = program, error = e.to_string())))?;
     let said = String::from_utf8_lossy(&out.stderr);
     let last = said
         .lines()
@@ -397,17 +397,13 @@ fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<
             (Ask::Window, Some(126)) => Refusal::Declined,
             (Ask::Window, Some(127)) => Refusal::CantAsk(by_hand),
             (Ask::Terminal, _) if last.contains("incorrect password") => Refusal::Declined,
-            _ if last.is_empty() => {
-                Refusal::Failed("the system's folders couldn't be changed".into())
-            }
-            _ => Refusal::Failed(format!("the system's folders couldn't be changed ({last})")),
+            _ if last.is_empty() => Refusal::Failed(t!("session-folders").into()),
+            _ => Refusal::Failed(t!("session-folders-said", detail = last)),
         });
     }
     match (adding, status_in(root)) {
         (true, Status::Listed) | (false, Status::Missing | Status::Other) => Ok(()),
-        _ => Err(Refusal::Failed(
-            "the login screen's folder didn't change as it should have".into(),
-        )),
+        _ => Err(Refusal::Failed(t!("session-unchanged").into())),
     }
 }
 

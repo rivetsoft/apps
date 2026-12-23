@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 
 use crate::fsops::OpKind;
+use rivet_i18n::t;
 
 #[derive(Clone, Debug)]
 pub enum Step {
@@ -31,36 +32,31 @@ fn name(p: &std::path::Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-fn count(n: usize) -> String {
-    if n == 1 { String::new() } else { format!(" ({n} items)") }
-}
-
 impl Step {
     /// What the step was, for the Edit menu ("Undo Move to Trash").
     pub fn describe(&self) -> String {
         match self {
-            Step::Copied(v) => format!("Copy{}", count(v.len())),
-            Step::Moved(v) => format!("Move{}", count(v.len())),
-            Step::Trashed(v) => format!("Move to Trash{}", count(v.len())),
-            Step::Restored(v) => format!("Restore{}", count(v.len())),
-            Step::RenamedMany(v) => format!("Rename{}", count(v.len())),
-            Step::Renamed(_, to) => format!("Rename to “{}”", to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
-            Step::Created(p) => format!("Create “{}”", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+            Step::Copied(v) => t!("undo-copy", count = v.len()),
+            Step::Moved(v) => t!("undo-move", count = v.len()),
+            Step::Trashed(v) => t!("undo-trash", count = v.len()),
+            Step::Restored(v) => t!("undo-restore", count = v.len()),
+            Step::RenamedMany(v) => t!("undo-rename", count = v.len()),
+            Step::Renamed(_, to) => t!("undo-rename-to", name = name(to)),
+            Step::Created(p) => t!("undo-create", name = name(p)),
         }
     }
 
     /// What the step did, for its message with Undo ("Moved 3 items to the Trash."). None for a
     /// new item, which shows itself.
     pub fn done(&self) -> Option<String> {
-        let items = |n: usize, one: &[(PathBuf, PathBuf)]| if n == 1 { format!("“{}”", name(&one[0].1)) } else { format!("{n} items") };
+        let first = |v: &[(PathBuf, PathBuf)]| v.first().map(|p| name(&p.1)).unwrap_or_default();
         Some(match self {
-            Step::Copied(v) if v.len() == 1 => format!("Copied “{}”.", name(&v[0])),
-            Step::Copied(v) => format!("Copied {} items.", v.len()),
-            Step::Moved(v) => format!("Moved {}.", items(v.len(), v)),
-            Step::Trashed(v) => format!("Moved {} to the Trash.", if v.len() == 1 { format!("“{}”", name(&v[0].0)) } else { format!("{} items", v.len()) }),
-            Step::Restored(v) => format!("Restored {}.", items(v.len(), v)),
-            Step::RenamedMany(v) => format!("Renamed {} items.", v.len()),
-            Step::Renamed(_, to) => format!("Renamed to “{}”.", name(to)),
+            Step::Copied(v) => t!("done-copied", count = v.len(), name = v.first().map(|p| name(p)).unwrap_or_default()),
+            Step::Moved(v) => t!("done-moved", count = v.len(), name = first(v)),
+            Step::Trashed(v) => t!("done-trashed", count = v.len(), name = v.first().map(|p| name(&p.0)).unwrap_or_default()),
+            Step::Restored(v) => t!("done-restored", count = v.len(), name = first(v)),
+            Step::RenamedMany(v) => t!("done-renamed-many", count = v.len()),
+            Step::Renamed(_, to) => t!("done-renamed", name = name(to)),
             Step::Created(_) => return None,
         })
     }

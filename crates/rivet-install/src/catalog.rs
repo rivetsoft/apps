@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
+use rivet_i18n::t;
 use serde_json::Value;
 
 use crate::channel::Channel;
@@ -127,7 +128,7 @@ impl Entry {
             bin: id.into(),
             dist: id.into(),
             tag_prefix: tag_prefix.into(),
-            blurb: "New in the Rivet apps.".into(),
+            blurb: t!("catalog-new-blurb").into(),
             kind: Kind::App,
             open_args: Vec::new(),
             icon: None,
@@ -196,8 +197,8 @@ pub enum Unusable {
 impl std::fmt::Display for Unusable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Unusable::Newer(n) => write!(f, "the catalog is in a newer format ({n}) than {} reads ({SCHEMA})", crate::host().title),
-            Unusable::Bad(why) => write!(f, "the catalog didn't make sense ({why})"),
+            Unusable::Newer(n) => f.write_str(&t!("catalog-newer", format = n.to_string(), program = crate::host().title, reads = SCHEMA.to_string())),
+            Unusable::Bad(why) => f.write_str(&t!("catalog-garbled", detail = why.as_str())),
         }
     }
 }
@@ -411,8 +412,8 @@ pub fn os() -> &'static str {
     std::env::consts::OS
 }
 
-/// Whether releases carry builds for this system at all. Only Linux ones are made, so elsewhere
-/// an app is built from source (`rivetctl build`).
+/// Whether every released app has a download for this system. On Linux they do. FreeBSD has
+/// downloads (alpha) for most, so there an app with none is built from source (`rivetctl build`).
 pub fn builds_here() -> bool {
     os() == "linux"
 }
