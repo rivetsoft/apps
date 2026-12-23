@@ -122,7 +122,7 @@ rivet-shell --install-service     # --remove-service takes it out again
 It needs a compositor with the wlr layer-shell protocol (niri, Hyprland, Sway, river, labwc,
 Wayfire, COSMIC; not GNOME). Volume uses `wpctl` (PipeWire), brightness `brightnessctl`, Wi-Fi
 `nmcli`, Bluetooth `bluetoothctl`, music any MPRIS player (through `playerctl` when there's no session bus), power modes `powerprofilesctl`, power `loginctl` and `systemctl`; anything missing
-simply doesn't show. Night Light needs nothing installed, only a compositor with
+simply doesn't show. Night Light needs nothing extra installed, just a compositor with
 wlr-gamma-control (Softcore, niri, Hyprland, Sway). Stop another shell or bar
 (Noctalia, Waybar…) first, or both will be on screen.
 
