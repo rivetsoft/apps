@@ -119,7 +119,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-spell` | Notes (its editor; meant for Mail's compose window and Edit's comments and Markdown next) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 | `rivet-i18n` | `rivet-look` (and through it `rivet-menu`'s standard actions), Files, Manager; an app is converted when its metadata says `i18n = true` (docs/i18n.md) |
-| `rivet-ext` | meant for Notes and Edit first, then Files, Manager, rivetctl and Shell (docs/extensions.md) |
+| `rivet-ext` | Notes (panels in Peek, commands, templates), Edit (formatters, Format on Save, commands); meant for Files, Manager, rivetctl and Shell next (docs/extensions.md) |
 | `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail, Calc (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |

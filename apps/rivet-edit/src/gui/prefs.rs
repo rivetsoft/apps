@@ -15,12 +15,13 @@ pub(crate) enum Page {
     Window,
     Cloud,
     Tools,
+    Plugins,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
+    const ALL: [Page; 8] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Tools, Page::Plugins, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -28,6 +29,7 @@ impl Page {
             Page::Window => "Window",
             Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
+            Page::Plugins => "Plugins",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -40,6 +42,7 @@ impl Page {
             Page::Window => "What the window shows, and your recent folders",
             Page::Cloud => "Your Burrow, and what syncs with it",
             Page::Tools => "What AI assistants can use, and when they ask",
+            Page::Plugins => "What plugins add to Edit, and which are on",
             Page::Keyboard => "Keys and what they do",
             Page::About => "",
         }
@@ -51,6 +54,7 @@ impl Page {
             Page::Window => &["preferences-system-windows-symbolic", "view-dual-symbolic", "window-new-symbolic", "view-grid-symbolic"],
             Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
+            Page::Plugins => rivet_ext::ui::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -160,6 +164,10 @@ impl EditApp {
                             ui.end_row();
                         });
                     });
+                    section(ui, "Formatting", &mut |ui| {
+                        ui.checkbox(&mut self.s.format_on_save, "Format on save");
+                        hint(ui, "Uses a formatter plugin for the file's language, from the Plugins page.");
+                    });
                     section(ui, "Indentation", &mut |ui| {
                         ui.checkbox(&mut self.s.detect_indent, "Follow each file's own indentation");
                         hint(ui, "Matches tabs or spaces, and their width, to each file you open.");
@@ -242,6 +250,9 @@ impl EditApp {
                 }
                 Page::Tools => {
                     prefs::tools(ui, "Rivet Edit", "edit", &crate::mcp::tools(), &mut self.s.ai);
+                }
+                Page::Plugins => {
+                    rivet_ext::ui::page(ui, &mut self.plugins.host, "Rivet Edit");
                 }
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "edit-keys", &mut self.s.keys, crate::keys::FIXED);
