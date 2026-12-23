@@ -13,6 +13,7 @@ mod cursor;
 mod devices;
 mod float;
 mod freeze;
+mod fx;
 mod gamma;
 mod gestures;
 mod glass;
