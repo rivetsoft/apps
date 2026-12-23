@@ -589,31 +589,13 @@ places-pop-day-month = { $day } { $month }
 
 ## Installing plugins
 
-plugin-store-couldnt-get-the-plugin-list-check-your-connectio = No se pudo obtener la lista de plugins. Revisa tu conexión e inténtalo de nuevo.
-plugin-store-couldnt-run-curl = no se pudo ejecutar curl: { $e }
-plugin-store-couldnt-read = no se pudo leer { $file }: { $e }
-plugin-store-couldnt-put-the-plugin-in = no se pudo poner el plugin en { $dir }: { $e }
-plugin-store-install-curl-to-download-plugins = Instala curl para descargar plugins.
-plugin-store-the-download-doesnt-match-the-plugin-list-so-not = La descarga no coincide con la lista de plugins, así que no se instaló nada. Inténtalo más tarde.
-plugin-store-the-download-failed-check-your-connection-and-tr = La descarga falló. Revisa tu conexión e inténtalo de nuevo.
-plugin-store-the-plugin-list-isnt-readable = la lista de plugins no se puede leer ahora mismo
-plugin-store-the-list-of-revoked-plugins-isnt-readable = la lista de plugins retirados no se puede leer ahora mismo
 plugin-store-the-plugin-didnt-install = el plugin no se instaló
 plugin-store-its-plugin-conf-doesnt-say-which-program-to-run = Su plugin.conf no dice qué programa ejecutar, así que no se puede instalar.
-plugin-store-that-plugin-has-a-link-to-somewhere-outside-its = Ese plugin tiene un enlace a un sitio fuera de su propia carpeta, así que no se instaló.
-plugin-store-that-plugin-has-something-in-it-that-isnt-a-file = Ese plugin contiene algo que no es un archivo ni una carpeta, así que no se instaló.
 plugin-store-weather = El tiempo
 plugin-store-todays-forecast-on-the-panel-and-the-week-in-its = El pronóstico de hoy en el panel y el de la semana en su menú.
 plugin-store-pomodoro = Pomodoro
 plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to = Un temporizador de trabajo en el panel que te avisa cuándo tomar un descanso.
-plugin-store-no-release = { $name } no tiene versión para esta versión de Rivet Shell
-plugin-store-not-a-source = { $source } no es un archivo, una carpeta ni una dirección
-plugin-store-bad-folder-name = «{ $id }» no puede ser el nombre de la carpeta de un plugin: usa minúsculas, dígitos y guiones.
 plugin-store-already-here = { $name } ya está aquí con ese nombre ({ $folder }), así que este nunca se ejecutaría.
-plugin-store-not-a-plugin-file = Ese archivo no es un plugin: debería ser un .tar.gz con un plugin.conf dentro.
-plugin-store-no-plugin-conf = Esa carpeta no contiene ningún plugin.conf.
-plugin-store-no-plugin-called = no hay ningún plugin llamado { $id } instalado
-plugin-store-no-plugin-called-in = no hay ningún plugin llamado { $id } instalado en { $dir }
 plugin-disk-name = Espacio en disco
 plugin-disk-description = Espacio libre en tu disco; haz clic para ver todos los discos y abrir uno
 

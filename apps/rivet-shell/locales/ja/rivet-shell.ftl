@@ -550,31 +550,13 @@ places-pop-day-month = { $month }{ $day }日
 
 ## Installing plugins
 
-plugin-store-couldnt-get-the-plugin-list-check-your-connectio = プラグインの一覧を取得できませんでした。接続を確認して、もう一度お試しください。
-plugin-store-couldnt-run-curl = curlを実行できませんでした: { $e }
-plugin-store-couldnt-read = { $file }を読み込めませんでした: { $e }
-plugin-store-couldnt-put-the-plugin-in = プラグインを{ $dir }に配置できませんでした: { $e }
-plugin-store-install-curl-to-download-plugins = プラグインをダウンロードするにはcurlをインストールしてください。
-plugin-store-the-download-doesnt-match-the-plugin-list-so-not = ダウンロードしたものがプラグインの一覧と一致しないため、何もインストールしませんでした。後でもう一度お試しください。
-plugin-store-the-download-failed-check-your-connection-and-tr = ダウンロードに失敗しました。接続を確認して、もう一度お試しください。
-plugin-store-the-plugin-list-isnt-readable = 現在プラグインの一覧を読み込めません
-plugin-store-the-list-of-revoked-plugins-isnt-readable = 現在、取り消されたプラグインの一覧を読み込めません
 plugin-store-the-plugin-didnt-install = プラグインをインストールできませんでした
 plugin-store-its-plugin-conf-doesnt-say-which-program-to-run = plugin.confに実行するプログラムが書かれていないため、インストールできません。
-plugin-store-that-plugin-has-a-link-to-somewhere-outside-its = そのプラグインには自身のフォルダーの外を指すリンクがあるため、インストールしませんでした。
-plugin-store-that-plugin-has-something-in-it-that-isnt-a-file = そのプラグインにはファイルでもフォルダーでもないものが含まれているため、インストールしませんでした。
 plugin-store-weather = 天気
 plugin-store-todays-forecast-on-the-panel-and-the-week-in-its = 今日の予報をパネルに、1週間の予報をメニューに表示します。
 plugin-store-pomodoro = ポモドーロ
 plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to = 休憩のタイミングを知らせる、パネル上の作業タイマーです。
-plugin-store-no-release = { $name }には、このバージョンのRivet Shell向けのリリースがありません
-plugin-store-not-a-source = { $source }はファイル、フォルダー、アドレスのいずれでもありません
-plugin-store-bad-folder-name = 「{ $id }」はプラグインのフォルダー名に使えません。小文字の英字、数字、ハイフンを使ってください。
 plugin-store-already-here = { $name }はすでに同じ名前（{ $folder }）で存在するため、こちらは実行されません。
-plugin-store-not-a-plugin-file = そのファイルはプラグインではありません。plugin.confを含む.tar.gzである必要があります。
-plugin-store-no-plugin-conf = そのフォルダーにはplugin.confがありません。
-plugin-store-no-plugin-called = { $id }というプラグインはインストールされていません
-plugin-store-no-plugin-called-in = { $id }というプラグインは{ $dir }にインストールされていません
 plugin-disk-name = ディスク容量
 plugin-disk-description = ディスクの空き容量です。クリックするとすべてのディスクを表示し、開くことができます
 

@@ -6,6 +6,7 @@
 ## The window's views, in the toolbar and the View menu.
 
 view-apps = Apps
+view-plugins = Plugins
 # The page that lists programs the installed apps use and what's missing. Like a doctor's checkup.
 view-doctor = Doctor
 view-cloud = Burrow Bubble
@@ -215,6 +216,37 @@ note-keep-failed = Couldn't keep { $app } at this version: { $error }
 note-allow-failed = Couldn't allow updates for { $app }: { $error }
 note-picker-on = Other apps open and save files with Rivet Files again
 note-picker-failed = Rivet Files couldn't set up the file picker. Try it in Rivet Files' Preferences, under System.
+
+## The Plugins view: plugins for Rivet Notes, Edit and Files.
+
+# The Plugins view: the line at its top.
+plugins-lead = Plugins add to Rivet Notes, Edit and Files. One install reaches every app a plugin adds to, and each is off until you turn it on.
+plugins-looking = Reading the plugin list…
+plugins-here = Installed
+plugins-none-here = No plugins yet
+plugins-in-list = In the plugin list
+plugins-list-unread = The plugin list shows here once it's read
+plugins-all-here = Every plugin in the list is installed
+# The line at the bottom of the Plugins view.
+plugins-foot = Rivetsoft reviews every plugin and update before it's listed. A plugin that's on runs as you.
+# Under a plugin the plugin list took back. $reason is the list's own sentence, in English.
+plugin-revoked = Turned off by the plugin list: { $reason }
+# Under a plugin that can't run here. $what is a program, such as Python 3.
+plugin-needs = Needs { $what }
+# Under a plugin an app comes with. $app is the app's short name: Notes, Edit or Files.
+plugin-came-with = Comes with Rivet { $app }
+# Under a plugin: who made it and its version.
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = Install
+plugin-remove = Remove
+# A button. $version is the plugin's new version.
+plugin-update = Update to { $version }
+# After Update. $name is the plugin's name.
+plugin-updated = { $name } is updated to { $version }.
+plugin-installed = { $name } is installed. Turn it on to use it.
+plugin-installed-on = { $name } is installed and on, as it was before you removed it.
+plugin-removed = { $name } is removed.
 
 ## The Doctor view.
 
@@ -456,6 +488,14 @@ tool-remove_app = Remove an app
 tool-remove_app-about = Remove a Rivet app this computer's user installed: its program, launcher entry and icons.
 tool-doctor = Check this computer
 tool-doctor-about = For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.
+tool-list_plugins = List plugins
+tool-list_plugins-about = The plugins for Rivet Notes, Rivet Edit and Rivet Files: the ones installed or that come with an app, and the ones in the plugin list, with the apps each adds to, its version, whether it is on and whether there is an update.
+tool-install_plugin = Install a plugin
+tool-install_plugin-about = Install a plugin from the plugin list, or update it if it is installed. It stays off until turned on.
+tool-turn_plugin = Turn a plugin on or off
+tool-turn_plugin-about = Turn an installed plugin on or off, in every app it adds to.
+tool-remove_plugin = Remove a plugin
+tool-remove_plugin-about = Remove a plugin the person installed. Its settings stay.
 
 ## Keyboard page groups of Rivet Manager's own.
 

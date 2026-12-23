@@ -93,7 +93,7 @@ fn a_plugin_that_stops_fails_its_calls_and_is_paused() {
         errors.push(h.command("crash", "go", &Context::default()).wait().unwrap_err());
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert!(errors[0] == "The plugin stopped", "{errors:?}");
+    assert!(errors[0] == rivet_ext::I18N.text("plugin-stopped"), "{errors:?}");
     assert!(errors.last().unwrap().contains("keeps stopping"), "{errors:?}");
     let _ = std::fs::remove_dir_all(&t);
 }
@@ -151,5 +151,42 @@ fn checksums_action_in_files() {
     assert!(h.actions(std::slice::from_ref(&t)).is_empty(), "not offered for a folder");
     let out = Outcome::from(&h.action("checksums", "sha256", std::slice::from_ref(&t)).wait().unwrap(), &m);
     assert_eq!(out.message.as_deref(), Some("Checksums are for files, not folders"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+#[test]
+fn the_sandbox_shows_only_what_a_call_names() {
+    use rivet_ext::sandbox::{self, Kind};
+    let t = temp("sandbox");
+    let granted = t.join("granted.txt");
+    let secret = t.join("secret.txt");
+    std::fs::write(&granted, "mine").unwrap();
+    std::fs::write(&secret, "theirs").unwrap();
+    let prog = format!(
+        "#!/bin/sh\nwhile read -r line; do id=$(printf %s \"$line\" | sed -n 's/.*\"id\":\\([0-9]*\\).*/\\1/p'); [ -n \"$id\" ] && printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{\"message\":\"%s|%s|%s\"}}}}\\n' \"$id\" \"$(cat {} 2>/dev/null || echo unseen)\" \"$(cat {} 2>/dev/null || echo unseen)\" \"${{CARGO_MANIFEST_DIR:-clean}}\"; done\n",
+        granted.display(),
+        secret.display()
+    );
+    plugin(&t.join("plugins"), "peek", "program=./run.sh\naction.go=files|Go|*", &prog);
+    let mut h = Host::with("files", "0.9.0", vec![t.join("plugins")], None);
+    h.set_on("peek", true);
+    let kinds = sandbox::available();
+    eprintln!("sandboxes here: {kinds:?}");
+    for kind in kinds {
+        h.set_sandbox(kind);
+        let m = h.manifest("peek").unwrap().clone();
+        let out = Outcome::from(&h.action("peek", "go", std::slice::from_ref(&granted)).wait().unwrap(), &m);
+        assert_eq!(out.message.as_deref(), Some("mine|unseen|clean"), "{kind:?}");
+    }
+    // With none, its program waits until the person allows it to run without one.
+    h.set_sandbox(Kind::None);
+    if sandbox::required() {
+        assert!(h.plugins()[0].no_sandbox);
+        assert!(h.actions(std::slice::from_ref(&granted)).is_empty());
+        h.allow_unsandboxed("peek", true);
+    }
+    let m = h.manifest("peek").unwrap().clone();
+    let out = Outcome::from(&h.action("peek", "go", std::slice::from_ref(&granted)).wait().unwrap(), &m);
+    assert!(out.message.as_deref().unwrap().starts_with("mine|theirs|"), "{out:?}");
     let _ = std::fs::remove_dir_all(&t);
 }

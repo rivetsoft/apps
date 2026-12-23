@@ -17,7 +17,7 @@ prefs-menu-about = メニューバーの表示と、ツールバーのボタン
 prefs-modules-about = オン・オフを切り替えられる追加ツール
 prefs-system-about = デスクトップやターミナルとRivet Filesの連携
 prefs-ai-tools-about = AIアシスタントが使えるものと、確認するタイミング
-prefs-plugins-about = プラグインがRivet Filesに加えるものと、オンになっているもの
+prefs-plugins-about = プラグインが Rivet Files に追加するものと、オンになっているもの
 prefs-keyboard-about = キーとその操作
 
 ## Messages after an action: short lines in the status bar.

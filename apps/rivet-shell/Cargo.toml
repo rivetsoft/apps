@@ -25,6 +25,7 @@ rivet-media = { path = "../../crates/rivet-media" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 # AI plan usage, read for the AI item.
 rivet-usage = { path = "../../crates/rivet-usage" }
+rivet-ext = { path = "../../crates/rivet-ext" }
 # The Accounts page, the one every Rivet app shares.
 rivet-accounts = { path = "../../crates/rivet-accounts", features = ["ui"] }
 # The Burrow Bubble page, the same card every Rivet app shows, on the same pairing.

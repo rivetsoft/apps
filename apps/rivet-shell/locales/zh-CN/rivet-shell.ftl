@@ -550,31 +550,13 @@ places-pop-day-month = { $month }{ $day }日
 
 ## Installing plugins
 
-plugin-store-couldnt-get-the-plugin-list-check-your-connectio = 无法获取插件列表。请检查网络连接后重试。
-plugin-store-couldnt-run-curl = 无法运行 curl：{ $e }
-plugin-store-couldnt-read = 无法读取 { $file }：{ $e }
-plugin-store-couldnt-put-the-plugin-in = 无法将插件放入 { $dir }：{ $e }
-plugin-store-install-curl-to-download-plugins = 请安装 curl 以下载插件。
-plugin-store-the-download-doesnt-match-the-plugin-list-so-not = 下载的内容与插件列表不符，因此未安装任何内容。请稍后重试。
-plugin-store-the-download-failed-check-your-connection-and-tr = 下载失败。请检查网络连接后重试。
-plugin-store-the-plugin-list-isnt-readable = 暂时无法读取插件列表
-plugin-store-the-list-of-revoked-plugins-isnt-readable = 暂时无法读取已撤销插件列表
 plugin-store-the-plugin-didnt-install = 插件未能安装
 plugin-store-its-plugin-conf-doesnt-say-which-program-to-run = 它的 plugin.conf 没有指明要运行的程序，因此无法安装。
-plugin-store-that-plugin-has-a-link-to-somewhere-outside-its = 该插件包含指向其文件夹之外的链接，因此未安装。
-plugin-store-that-plugin-has-something-in-it-that-isnt-a-file = 该插件包含既不是文件也不是文件夹的内容，因此未安装。
 plugin-store-weather = 天气
 plugin-store-todays-forecast-on-the-panel-and-the-week-in-its = 在面板上显示今天的天气预报，菜单中显示一周天气。
 plugin-store-pomodoro = 番茄钟
 plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to = 面板上的工作计时器，提醒你何时该休息。
-plugin-store-no-release = { $name } 没有适用于此版本 Rivet Shell 的发布
-plugin-store-not-a-source = { $source } 不是文件、文件夹或网址
-plugin-store-bad-folder-name = “{ $id }”不能用作插件的文件夹名：请使用小写字母、数字和短横线。
 plugin-store-already-here = 已有同名的 { $name }（{ $folder }），因此这个插件永远不会运行。
-plugin-store-not-a-plugin-file = 该文件不是插件：插件应为包含 plugin.conf 的 .tar.gz 文件。
-plugin-store-no-plugin-conf = 该文件夹中没有 plugin.conf。
-plugin-store-no-plugin-called = 未安装名为 { $id } 的插件
-plugin-store-no-plugin-called-in = { $dir } 中未安装名为 { $id } 的插件
 plugin-disk-name = 磁盘空间
 plugin-disk-description = 磁盘的可用空间；点击查看所有磁盘并打开其中一个
 

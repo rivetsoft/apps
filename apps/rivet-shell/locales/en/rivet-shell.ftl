@@ -599,31 +599,13 @@ places-pop-day-month = { $day } { $month }
 
 ## Installing plugins
 
-plugin-store-couldnt-get-the-plugin-list-check-your-connectio = Couldn't get the plugin list. Check your connection and try again.
-plugin-store-couldnt-run-curl = couldn't run curl: { $e }
-plugin-store-couldnt-read = couldn't read { $file }: { $e }
-plugin-store-couldnt-put-the-plugin-in = couldn't put the plugin in { $dir }: { $e }
-plugin-store-install-curl-to-download-plugins = Install curl to download plugins.
-plugin-store-the-download-doesnt-match-the-plugin-list-so-not = The download doesn't match the plugin list, so nothing was installed. Try again later.
-plugin-store-the-download-failed-check-your-connection-and-tr = The download failed. Check your connection and try again.
-plugin-store-the-plugin-list-isnt-readable = the plugin list isn't readable right now
-plugin-store-the-list-of-revoked-plugins-isnt-readable = the list of revoked plugins isn't readable right now
 plugin-store-the-plugin-didnt-install = the plugin didn't install
 plugin-store-its-plugin-conf-doesnt-say-which-program-to-run = Its plugin.conf doesn't say which program to run, so it can't be installed.
-plugin-store-that-plugin-has-a-link-to-somewhere-outside-its = That plugin has a link to somewhere outside its own folder, so it wasn't installed.
-plugin-store-that-plugin-has-something-in-it-that-isnt-a-file = That plugin has something in it that isn't a file or a folder, so it wasn't installed.
 plugin-store-weather = Weather
 plugin-store-todays-forecast-on-the-panel-and-the-week-in-its = Today's forecast on the panel, and the week in its menu.
 plugin-store-pomodoro = Pomodoro
 plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to = A work timer on the panel that tells you when to take a break.
-plugin-store-no-release = { $name } has no release for this version of Rivet Shell
-plugin-store-not-a-source = { $source } isn't a file, a folder or an address
-plugin-store-bad-folder-name = "{ $id }" can't be a plugin's folder name: use small letters, digits and dashes.
 plugin-store-already-here = { $name } is already here under that name ({ $folder }), so this one would never run.
-plugin-store-not-a-plugin-file = That file isn't a plugin: it should be a .tar.gz with a plugin.conf in it.
-plugin-store-no-plugin-conf = That folder has no plugin.conf in it.
-plugin-store-no-plugin-called = no plugin called { $id } is installed
-plugin-store-no-plugin-called-in = no plugin called { $id } is installed in { $dir }
 # The plugin that comes with the shell: its name and description in Settings › Plugins.
 plugin-disk-name = Disk Space
 plugin-disk-description = Free space on your disk; click for every disk, and open one
