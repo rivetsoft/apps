@@ -106,6 +106,7 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
 | `rivet-desktop` | | All of the above but Rivet Manager, with greetd, the wallpapers and the key |
 | `rivet-wallpapers` | | Rivet's wallpapers |
+| `rivet-cursors` | `rivet-cursors` | Rivet's cursor themes, Modern, Retro and Glass, for any desktop ([cursors.md](cursors.md)). Built with Softcore, from its next release on |
 | `rivet-keyring` | | The key the repository is signed with |
 
 Alpha apps are early: some features are missing or rough, and their READMEs say which. Apps that

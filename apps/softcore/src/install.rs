@@ -8,6 +8,9 @@
 //! /usr/local/bin/softcore-session, which runs the Softcore of whoever signs in (the one Rivet
 //! Manager and rivetctl keep up to date in ~/.local/bin) and only else this one, so the session
 //! never stays on an old copy. Rivet Manager writes the same two files.
+//!
+//! Both also install Rivet's three cursor themes as ordinary ones (rivet-cursor's export), so
+//! apps that load their cursor themselves (GTK 3, Xwayland) and other desktops have them too.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -89,8 +92,40 @@ fn program(to: &Path) -> Result<&'static str, String> {
     Ok(if was_there { "brought up to date" } else { "written" })
 }
 
+/// Where Rivet's cursor themes go: where Xcursor and hyprcursor look, for one person or for
+/// everyone (not /usr/local/share, which Xcursor doesn't look in).
+fn cursor_icons(system: bool) -> PathBuf {
+    if system { rooted("/usr/share/icons") } else { rivet_xdg::places::data_home().join("icons") }
+}
+
+/// The accent Rivet's cursor themes are written in (Retro's shadow, the busy ring): Rivet's
+/// default blue, since an installed theme can't follow the desktop's accent.
+const CURSOR_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
+
+fn cursor_themes(system: bool, remove: bool, say: &mut dyn FnMut(&Path, Result<&str, String>)) {
+    use rivet_cursor::export;
+    let icons = cursor_icons(system);
+    for look in rivet_cursor::Look::ALL {
+        let id = rivet_cursor::rivet_id(look);
+        let folder = icons.join(export::folder_name(&id));
+        let done = if remove {
+            match export::remove(&id, &icons) {
+                Ok(Some(_)) => Ok("taken away"),
+                Ok(None) => Ok("wasn't there"),
+                Err(e) => Err(format!("couldn't take {} away: {e}", folder.display())),
+            }
+        } else {
+            let name = rivet_cursor::rivet_name(look);
+            let was_there = export::written_id(&folder).is_some();
+            export::write(&rivet_cursor::Theme::rivet(look, CURSOR_ACCENT), &id, &name, &icons, &export::Options::default()).map(|_| if was_there { "brought up to date" } else { "written" }).map_err(|e| format!("couldn't write {}: {e}", folder.display()))
+        };
+        say(&folder, done);
+    }
+}
+
 const USAGE: &str = "\
-softcore install              For you: the session target and the portal files
+softcore install              For you: the session target, the portal files and Rivet's
+                              cursor themes
 softcore install --system     For everyone, as root: the program, those files, and the entry
                               that puts Softcore in the login manager's list (it starts your
                               own Softcore when you have one, else this one)
@@ -127,6 +162,7 @@ pub fn run(args: &[String], remove: bool) -> i32 {
             };
             say(path, done);
         }
+        cursor_themes(system, true, &mut say);
     } else {
         if system {
             let to = rooted(PROGRAM);
@@ -135,6 +171,7 @@ pub fn run(args: &[String], remove: bool) -> i32 {
         for (path, text) in &paths {
             say(path, write(path, text));
         }
+        cursor_themes(system, false, &mut say);
     }
     if !system {
         // systemd reads unit files when told to.

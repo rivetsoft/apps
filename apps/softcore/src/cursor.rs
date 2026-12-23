@@ -94,6 +94,24 @@ impl Cursors {
             .or_else(|| from(&Theme::rivet(self.key.look, self.key.accent), "default", &[]))
     }
 
+    /// The installed Xcursor theme that is the one in use, for programs that load their cursor
+    /// themselves (GTK 3, Xwayland's): Rivet's or a plugin's when `rivet-cursors` or
+    /// `softcore install` wrote it, an Xcursor theme chosen by name, and None for `system`,
+    /// which is XCURSOR_THEME already.
+    pub fn xcursor_theme(&self) -> Option<String> {
+        use rivet_cursor::export;
+        let id = match &self.key.choice {
+            Choice::Style => rivet_cursor::rivet_id(self.key.look),
+            Choice::Theme(id) => id.clone(),
+            Choice::System => return None,
+        };
+        if !id.starts_with("rivet-") && !id.contains('/') {
+            return rivet_cursor::system::exists(&id).then_some(id);
+        }
+        let folder = export::folder_name(&id);
+        rivet_cursor::icon_dirs().iter().any(|d| export::written_id(&d.join(&folder)).as_deref() == Some(id.as_str())).then_some(folder)
+    }
+
     /// A cursor's frame for a display at `scale` at this moment (milliseconds since any fixed
     /// start), and when the next frame is due (None: it's still).
     pub fn get(&mut self, icon: CursorIcon, scale: f64, now_ms: u64) -> Option<(Frame, Option<u32>)> {
