@@ -509,8 +509,9 @@ output.eDP-1=off
 `mode` is a resolution and, after `@`, a refresh rate (the nearest the display has is used);
 `transform` is `normal`, `90`, `180`, `270`, or `flipped` with or without a turn
 (`flipped-90`); `vrr` is `on`, `off` or `fullscreen` (see *Variable refresh rate*);
-`tearing` is `on` or `off` (see *Tearing*). Anything
-left out stays the display's own choice. A change applies as the
+`tearing` is `on` or `off` (see *Tearing*); `hdr`, `icc` and `sdr-white` are about color
+(see *HDR and color profiles*). Anything left out stays the display's own choice, and a later
+line for the same display changes only what it names. A change applies as the
 file is saved: a display whose resolution changes, or that is turned off or on, is taken
 down and set up again, and its workspaces come straight back to it. A display turned off
 is still listed by `softcore msg outputs`, so it can be turned on again.
@@ -534,6 +535,42 @@ Rivet Shell's Displays page and its window look settings write these lines, and 
 own (`gaps`, `border`, `radius`, …), into `rivet-shell.settings` next to the settings file,
 which includes it with one line at its end: `include=rivet-shell.settings`. What you write
 after that line still wins.
+
+## HDR and color profiles
+
+```
+output.DP-1=hdr=on sdr-white=240
+output.eDP-1=icc=~/.local/share/icc/laptop-panel.icc
+sdr_white=203
+rule.films=app-id=mpv sdr-white=300
+```
+
+`hdr=on` shows a display in HDR (BT.2100 PQ), when the display and the GPU can. Windows that
+aren't HDR look as they did, with their white at `sdr_white` nits (cd/m²): 203 unless you say
+otherwise, the level BT.2408 suggests. A display's `sdr-white` sets it for that display, and a
+window rule's `sdr-white` for those windows. HDR video and games are shown as they ask, and
+anything brighter than the display can go is rolled off gently to its peak, which the display
+says itself. A window with the whole display that draws in HDR still goes to the screen as it
+is, so games keep direct scanout and tearing.
+
+HDR needs the GPU's driver to offer `Colorspace` and `HDR_OUTPUT_METADATA` for the display's
+connector, the display to say it takes PQ, and 10-bit frames. When something is missing the
+display stays SDR, and `softcore msg outputs` says why (`color.hdr_why`).
+
+`icc=` gives a display its color profile, as DisplayCAL or colord make them. A name without a
+folder is looked for in `~/.local/share/icc` and the system's color folders. The profile's
+calibration curves and, for a matrix profile, its colors and tone curves go into the display
+hardware's own color tables, so they apply to everything on the display, full-screen games
+included, and cost nothing to draw. A GPU without a color matrix gets the curves without the
+colors, and one with only the old gamma ramp gets them through that. `softcore msg outputs`
+says how much of the profile is in use (`color.icc_applied`: `full`, `curves` or
+`calibration`), or why none of it is (`color.icc_why`). A display showing HDR doesn't use its
+profile.
+
+Programs say what their colors mean through the color-management protocol
+(wp-color-management-v1): HDR, wide-gamut and linear pictures are turned into what each
+display shows as they are drawn, and a program can ask what the display it's on wants.
+Everything else is taken to be sRGB.
 
 ## Borders
 
@@ -928,8 +965,9 @@ foreign-toplevel-list, ext-workspace (see below), screen capture (ext-image-copy
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
 cursor-shape, single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
-sync (linux-drm-syncobj), presentation-time, content-type, tearing-control and
-keyboard-shortcuts-inhibit.
+sync (linux-drm-syncobj), presentation-time, content-type, tearing-control,
+keyboard-shortcuts-inhibit and color management (wp-color-management-v1, parametric image
+descriptions; ICC files from programs aren't taken).
 
 A bar or dock that isn't Rivet's can list and switch workspaces through ext-workspace-v1.
 Each display is a group, and its workspaces are named by their place in the stack (1, 2, …),
@@ -939,7 +977,7 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 ## What isn't built yet
 
 - **Not yet checked on hardware.** Touchscreens, pens and tablets; three- and four-finger
-  gestures; input methods; machines with more than one GPU. They are written and none has
+  gestures; input methods; machines with more than one GPU; HDR displays. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the

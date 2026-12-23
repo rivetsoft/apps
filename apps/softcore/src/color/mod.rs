@@ -9,11 +9,13 @@
 //!   made from a profile, and the HDR metadata blob.
 //! - `protocol`: wp-color-management-v1, so programs can say what their colors mean.
 
+pub mod display;
 pub mod edid;
 pub mod icc;
 pub mod kms;
 pub mod math;
 pub mod protocol;
+pub mod render;
 
 /// A color space's red, green and blue primaries and its white point, as CIE 1931 xy.
 #[derive(Clone, Copy, Debug, PartialEq)]

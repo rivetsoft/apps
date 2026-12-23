@@ -147,6 +147,8 @@ pub struct State {
     pub backend: Option<crate::backend::Backend>,
     pub ui: Ui,
     pub shaders: Option<Shaders>,
+    /// The color conversion shader (HDR, and windows' own color spaces).
+    pub color_programs: Option<crate::color::render::Programs>,
     /// Drawing on the processor (Mesa's llvmpipe), where every pixel drawn costs.
     pub software: bool,
     /// A redraw is on its way for a window's held frame callback.
@@ -330,6 +332,7 @@ impl State {
             backend: None,
             ui: Ui::new(),
             shaders: None,
+            color_programs: None,
             software: false,
             still_timer: std::cell::Cell::new(false),
             redraw: true,

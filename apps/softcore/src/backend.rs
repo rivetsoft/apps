@@ -81,6 +81,14 @@ struct HeadlessScreen {
     global: smithay::reexports::wayland_server::backend::GlobalId,
     target: GlesRenderbuffer,
     tracker: OutputDamageTracker,
+    /// SDR, or HDR with `SOFTCORE_HEADLESS_HDR=1`: drawn as a display showing HDR would be,
+    /// into a 10-bit frame.
+    color: crate::color::render::OutputColor,
+}
+
+/// Whether displays in memory show HDR, to try HDR without an HDR display.
+fn headless_hdr() -> bool {
+    std::env::var_os("SOFTCORE_HEADLESS_HDR").is_some_and(|v| v == "1")
 }
 
 fn new_output(name: &str, model: &str) -> Output {
@@ -98,6 +106,7 @@ pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
         tracing::info!("drawing in software: only the parts of windows that change are drawn again");
     }
     state.shaders = render::Shaders::compile(renderer);
+    state.color_programs = crate::color::render::Programs::compile(renderer);
     state.blur.programs = crate::blur::Programs::compile(renderer);
     let formats = renderer.dmabuf_formats();
     if formats.iter().next().is_none() {
@@ -416,7 +425,9 @@ impl Headless {
             if off {
                 state.off_outputs.push(crate::state::OffOutput { name, make, model, modes: vec![(size.0, size.1, 60_000, true)] });
             } else if !on {
-                let target: GlesRenderbuffer = match self.renderer.create_buffer(Fourcc::Abgr8888, (size.0, size.1).into()) {
+                let hdr = headless_hdr();
+                let format = if hdr { Fourcc::Abgr2101010 } else { Fourcc::Abgr8888 };
+                let target: GlesRenderbuffer = match self.renderer.create_buffer(format, (size.0, size.1).into()) {
                     Ok(t) => t,
                     Err(e) => {
                         tracing::warn!("couldn't make a frame to draw {name} into: {e}");
@@ -430,7 +441,12 @@ impl Headless {
                 output.set_preferred(mode);
                 let tracker = OutputDamageTracker::from_output(&output);
                 state.add_output(output.clone());
-                self.screens.push(HeadlessScreen { output, global, target, tracker });
+                let rule = state.config.outputs.iter().find(|r| r.name == name);
+                let sdr_white = rule.and_then(|r| r.sdr_white).unwrap_or(state.config.sdr_white);
+                // A display in memory showing HDR is a typical one: BT.2020, 1000 cd/m² at its peak.
+                let color = if hdr { crate::color::render::OutputColor::hdr(sdr_white, Some(crate::color::Primaries::BT2020), (0.005, 1000.0), Some(400.0)) } else { crate::color::render::OutputColor::sdr() };
+                crate::color::protocol::set_output_description(state, &output, color.description.clone());
+                self.screens.push(HeadlessScreen { output, global, target, tracker, color });
             }
         }
         state.queue_redraw();
@@ -454,6 +470,12 @@ impl Headless {
         Ok(())
     }
 
+    /// What a display in memory shows in color, for `softcore msg outputs`.
+    pub fn color(&self, name: &str) -> Option<serde_json::Value> {
+        let s = self.screens.iter().find(|s| s.output.name() == name)?;
+        Some(serde_json::json!({"hdr": s.color.hdr, "hdr_supported": s.color.hdr, "sdr_white": s.color.sdr_white, "passthrough": s.color.passthrough}))
+    }
+
     /// A display in memory pulled out.
     pub fn unplug(&mut self, state: &mut State, name: &str) -> Result<(), String> {
         let Some(i) = self.plugged.iter().position(|p| p.0 == name) else { return Err(format!("no display {name}")) };
@@ -465,8 +487,10 @@ impl Headless {
     }
 
     fn draw(&mut self, state: &mut State) {
-        for HeadlessScreen { output, target, tracker, .. } in &mut self.screens {
+        for HeadlessScreen { output, target, tracker, color, .. } in &mut self.screens {
             let (elements, clear) = render::elements(state, &mut self.renderer, output, true, true);
+            let whole = state.fullscreen_window(output).and_then(|id| state.wins.get(&id)).and_then(|w| w.window.toplevel()).map(|t| t.wl_surface().clone());
+            let (elements, clear) = crate::color::render::prepare(state, &mut self.renderer, color, output, elements, clear, whole.as_ref());
             {
                 let Ok(mut fb) = self.renderer.bind(target) else { continue };
                 if let Err(e) = tracker.render_output(&mut self.renderer, &mut fb, 1, &elements, clear) {

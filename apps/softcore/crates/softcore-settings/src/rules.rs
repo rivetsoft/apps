@@ -108,6 +108,8 @@ pub struct WindowRule {
     pub blur: Option<bool>,
     /// Softcore's title bar over it, whatever the title_bars setting says.
     pub title_bar: Option<bool>,
+    /// How bright its SDR white is on a display showing HDR, in cd/m².
+    pub sdr_white: Option<f64>,
 }
 
 impl WindowRule {
@@ -116,7 +118,7 @@ impl WindowRule {
         macro_rules! over {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar);
+        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar, sdr_white);
     }
 }
 
@@ -236,6 +238,7 @@ pub fn parse_window_rule(name: &str, value: &str) -> Result<WindowRule, String> 
             "shadow" => r.shadow = Some(on()?),
             "blur" => r.blur = Some(on()?),
             "title-bar" => r.title_bar = Some(on()?),
+            "sdr-white" => r.sdr_white = Some(v.and_then(|v| v.parse::<f64>().ok()).filter(|v| (80.0..=600.0).contains(v)).ok_or_else(bad)?),
             _ => return Err(bad()),
         }
     }
@@ -315,6 +318,8 @@ mod tests {
         assert_eq!(r.title_bar, Some(true));
         assert!(r.matches.fits("com.discordapp.Discord", "general - Discord") && !r.matches.fits("mpv", "general - Discord"));
         assert_eq!(parse_window_rule("n", "workspace=3 tiled").map(|r| (r.workspace, r.floating)), Ok((Some(WorkspaceRef::Index(2)), Some(false))));
+        assert_eq!(parse_window_rule("hdr", "app-id=mpv sdr-white=300").map(|r| r.sdr_white), Ok(Some(300.0)));
+        assert!(parse_window_rule("n", "sdr-white=20").is_err() && parse_window_rule("n", "sdr-white").is_err());
         assert!(parse_window_rule("n", "opacity=2").is_err() && parse_window_rule("n", "sideways").is_err() && parse_window_rule("n", "title=\"x").is_err());
         let s = parse_scratchpad_rule("term", "app-id=scratch command=\"foot --app-id scratch\" size=0.6").unwrap();
         assert_eq!((s.command.as_deref(), s.size), (Some("foot --app-id scratch"), Some(0.6)));

@@ -40,6 +40,9 @@ rivet-xdg = { path = "../../crates/rivet-xdg" }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "wayland"] }
 
 serde_json = "1"
+# Color tables and HDR metadata are handed to the display as property blobs of any size, which
+# the drm crate only makes from fixed-size values (the same version Smithay uses).
+drm-ffi = "0.9"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 libc = "0.2"

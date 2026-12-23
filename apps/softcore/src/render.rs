@@ -37,6 +37,8 @@ smithay::backend::renderer::element::render_elements! {
     Texture=TextureRenderElement<GlesTexture>,
     Solid=smithay::backend::renderer::element::solid::SolidColorRenderElement,
     Piece=crate::blur::Piece,
+    Color=crate::color::render::ColorElement,
+    Encode=crate::color::render::Encode,
 }
 
 /// A ring with round outer corners, and inner corners rounded by the same centre: drawn over
