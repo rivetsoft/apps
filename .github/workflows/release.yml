@@ -221,7 +221,9 @@ jobs:
   freebsd:
     name: FreeBSD download of ${{ matrix.app }}${{ matrix.tag != '-' && format(' ({0})', matrix.tag) || '' }}
     needs: freebsd-plan
-    if: needs.freebsd-plan.outputs.builds != '[]' && needs.freebsd-plan.outputs.builds != ''
+    # !cancelled(): the release job is skipped on a pull request and in a backfill, which would skip
+    # this one too.
+    if: "!cancelled() && needs.freebsd-plan.result == 'success' && needs.freebsd-plan.outputs.builds != '[]' && needs.freebsd-plan.outputs.builds != ''"
     # GitHub's own runner: the VM needs KVM and all of the machine (freebsd.yml).
     runs-on: ubuntu-latest
     timeout-minutes: 120
