@@ -179,6 +179,11 @@ more-on = { $count ->
 agenda-empty = Rien dans les { $days } jours à partir du { $day }
 agenda-empty-line = Les événements que vous ajoutez s’affichent ici, jour par jour.
 agenda-today = Aujourd’hui · { $day }
+search-hint = Rechercher des événements
+search-none = Aucun événement ne correspond à « { $query } »
+search-none-line = La recherche porte sur les titres, les lieux, les notes et les invités.
+search-upcoming = À venir
+search-earlier = Passés
 in-calendars = Dans { $names }
 
 ## The event editor.

@@ -21,6 +21,8 @@ Your events show on Rivet Shell's panel calendar too.
 - **Repeating events.** Every day, weekday, week, month or year from the editor; a rule made in
   another program is kept as it is and said in words ("Monthly on the third Thursday"). Change
   or delete one occurrence, or all of them.
+- **Search.** Ctrl+F or the toolbar's magnifier finds events in every calendar shown, by title,
+  place, notes and who's invited: upcoming ones first, then earlier ones.
 - **Reminders.** An event's reminders show as notifications, even with the window closed, with
   Snooze (10 minutes) and Dismiss; clicking one opens its event. The editor's Remind list sets
   one. Each reminder shows once, however many calendars have its event. Opening the window starts
@@ -53,7 +55,7 @@ Your events show on Rivet Shell's panel calendar too.
   accounts (as + beside Calendars does), switches views and opens Preferences: General,
   Accounts, Burrow Bubble and Keyboard. The view button at the right of the toolbar switches
   views too, and the foot of the sidebar says when your accounts last synced.
-- **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+,
+- **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+F to search, Ctrl+,
   for Preferences, Esc to close a window.
 
 ```sh

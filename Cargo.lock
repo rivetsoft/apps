@@ -4040,6 +4040,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "chrono-tz",
+ "memchr",
  "rivet-accounts",
  "rivet-card",
  "rivet-i18n",
