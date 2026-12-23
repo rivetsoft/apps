@@ -9,11 +9,12 @@ use rivet_accounts::ui::setup::{Setup, sample_entry};
 use rivet_accounts::{Provider, Service, passwords, verify};
 use rivet_look::windows::{self, WinState};
 
-use super::CalendarApp;
+use super::{CalendarApp, Then, added_calendars};
+use crate::t;
 
 /// The setup for Calendar: a name for the account, and Burrow Bubble beside the providers.
 pub fn setup() -> Setup {
-    Setup::new(Some(Service::Calendar)).ask_name("Name", "Optional").extra("burrow-bubble", "Burrow Bubble")
+    Setup::new(Some(Service::Calendar)).ask_name(t!("name"), t!("optional")).extra("burrow-bubble", "Burrow Bubble")
 }
 
 /// The setup as a check shows it (`RIVET_CALENDAR_ACCOUNT`), with sample accounts.
@@ -48,7 +49,6 @@ impl CalendarApp {
         let Some(picked) = picked else { return };
         let name = st.name.trim().to_string();
         let root = self.root.clone();
-        let added = |d: Vec<std::path::PathBuf>| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" });
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         match picked {
             Picked::Cancel => {
@@ -67,17 +67,17 @@ impl CalendarApp {
                 if matches!(e.kind, rivet_accounts::store::Kind::SignIn(_)) {
                     self.signing_in = Some(flag.clone());
                 }
-                self.run(ctx, "Adding the account…", move || rivet_cal::caldav::add_existing(&root, &e, &name, &flag).map(added));
+                self.run_then(ctx, t!("adding-account"), Then::Added, move || rivet_cal::caldav::add_existing(&root, &e, &name, &flag).map(added_calendars));
             }
             Picked::SignIn { provider, client, own, .. } => {
                 self.signing_in = Some(flag.clone());
-                self.run(ctx, "Waiting for the browser…", move || rivet_cal::caldav::add_signed_in(&root, provider, own.then_some(client), &name, &flag).map(added));
+                self.run_then(ctx, t!("waiting-browser"), Then::Added, move || rivet_cal::caldav::add_signed_in(&root, provider, own.then_some(client), &name, &flag).map(added_calendars));
             }
             Picked::Password { account, password } => {
-                self.run(ctx, "Adding the account…", move || {
+                self.run_then(ctx, t!("adding-account"), Then::Added, move || {
                     verify::check(&account, &password, Some(Service::Calendar))?;
                     let kept = passwords::keep(&account, &password, Some(Service::Calendar))?;
-                    rivet_cal::caldav::add_shared(&root, &kept, &name).inspect_err(|_| passwords::release(&kept.id, Service::Calendar)).map(added)
+                    rivet_cal::caldav::add_shared(&root, &kept, &name).inspect_err(|_| passwords::release(&kept.id, Service::Calendar)).map(added_calendars)
                 });
             }
         }

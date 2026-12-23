@@ -48,9 +48,9 @@ fn events(store: &Store, hidden: &[String], from: NaiveDate, to: NaiveDate, cloc
             // The time on the day it starts; whole days, and the days after the first, have none.
             let time = if o.all_day || day != o.start.date() { String::new() } else { crate::app::clock(o.start.time(), clock_24) };
             out.push(json!({
-                "id": format!("{}|{}", day.format("%Y-%m-%d"), ev.uid),
-                "day": day.format("%Y-%m-%d").to_string(),
-                "title": if ev.summary.trim().is_empty() { "Untitled event".to_string() } else { ev.summary.clone() },
+                "id": format!("{}|{}", day.format("%Y-%m-%d"), ev.uid), // check-app: allow (dates for Rivet Shell's plugin, in ISO 8601)
+                "day": day.format("%Y-%m-%d").to_string(), // check-app: allow (dates for Rivet Shell's plugin, in ISO 8601)
+                "title": if ev.summary.trim().is_empty() { crate::t!("untitled").to_string() } else { ev.summary.clone() },
                 "time": time,
                 "all_day": o.all_day,
                 "color": color,

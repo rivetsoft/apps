@@ -28,25 +28,25 @@ impl Page {
 
     fn label(self) -> &'static str {
         match self {
-            Page::General => "General",
-            Page::Appearance => "Appearance",
-            Page::Accounts => "Accounts",
+            Page::General => prefs::standard_page("General"),
+            Page::Appearance => prefs::standard_page("Appearance"),
+            Page::Accounts => t!("page-accounts"),
             Page::Cloud => "Burrow Bubble",
-            Page::Tools => "AI Tools",
-            Page::Keyboard => "Keyboard",
-            Page::About => "About",
+            Page::Tools => prefs::standard_page("AI Tools"),
+            Page::Keyboard => prefs::standard_page("Keyboard"),
+            Page::About => prefs::standard_page("About"),
         }
     }
 
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::General => "How the calendar shows days and times",
-            Page::Appearance => "The style, colors and text size",
-            Page::Accounts => "Online calendars kept in step with this computer",
-            Page::Cloud => "Your Burrow, and what syncs with it",
-            Page::Tools => "What AI assistants can use, and when they ask",
-            Page::Keyboard => "Keys and what they do",
+            Page::General => t!("prefs-general-about"),
+            Page::Appearance => t!("prefs-appearance-about"),
+            Page::Accounts => t!("prefs-accounts-about"),
+            Page::Cloud => t!("prefs-cloud-about"),
+            Page::Tools => t!("prefs-tools-about"),
+            Page::Keyboard => t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -148,7 +148,7 @@ impl CalendarApp {
                 this.act(a.id);
             }
         };
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             run(self, m, &keys::NEW_EVENT, true);
             self.add_items(m);
             m.separator();
@@ -157,23 +157,23 @@ impl CalendarApp {
             m.separator();
             run(self, m, &keys::QUIT, true);
         });
-        m.menu("Accounts", |m| {
-            if m.item("Add an Account…", "", true) {
+        m.menu(t!("menu-accounts"), |m| {
+            if m.item(t!("menu-add-account"), "", true) {
                 self.account_setup = Some(super::accounts::setup());
             }
-            if m.item("Add a Google Account…", "", true) {
+            if m.item(t!("menu-add-google"), "", true) {
                 self.account_setup = Some(super::accounts::setup().at(rivet_accounts::hosts::GOOGLE));
             }
-            if m.item("Add a Microsoft Account…", "", true) {
+            if m.item(t!("menu-add-microsoft"), "", true) {
                 self.account_setup = Some(super::accounts::setup().at(rivet_accounts::hosts::MICROSOFT));
             }
-            if m.item("Add a Burrow Bubble Account…", "", true) {
+            if m.item(t!("menu-add-bubble"), "", true) {
                 self.add_cloud_account();
             }
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             for (v, a) in keys::VIEWS {
-                if m.radio(view_face(v).label, &self.s.keys.shown(&a), self.s.view == v) {
+                if m.radio(view_words(v), &self.s.keys.shown(&a), self.s.view == v) {
                     self.set_view(v);
                 }
             }
@@ -195,7 +195,7 @@ impl CalendarApp {
                 self.open_prefs(Page::General);
             }
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             run(self, m, &keys::KEYBOARD_SHORTCUTS, true);
             run(self, m, &keys::ABOUT, true);
         });
@@ -233,7 +233,7 @@ impl CalendarApp {
                     self.s.save();
                 }
             }
-            Page::About => prefs::about(ui, self.prefs.about_icon.as_ref(), "Rivet Calendar", env!("CARGO_PKG_VERSION"), "A calendar kept in plain .ics folders."),
+            Page::About => prefs::about(ui, self.prefs.about_icon.as_ref(), "Rivet Calendar", env!("CARGO_PKG_VERSION"), t!("about-line")),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {
@@ -247,24 +247,24 @@ impl CalendarApp {
 
     fn general_page(&mut self, ui: &mut egui::Ui) {
         let before = self.s.clone();
-        prefs::card(ui, "Days and times", |ui| {
+        prefs::card(ui, t!("days-and-times"), |ui| {
             prefs::grid(ui, "calendar-days", |ui| {
-                ui.label("Weeks start on");
+                ui.label(t!("weeks-start-on"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.monday_first, true, "Monday");
-                    ui.selectable_value(&mut self.s.monday_first, false, "Sunday");
+                    ui.selectable_value(&mut self.s.monday_first, true, rivet_cal::face::weekday_name(0, true));
+                    ui.selectable_value(&mut self.s.monday_first, false, rivet_cal::face::weekday_name(6, true));
                 });
                 ui.end_row();
-                ui.label("Times");
+                ui.label(t!("times"));
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.s.clock_24, true, "14:00");
-                    ui.selectable_value(&mut self.s.clock_24, false, "2 PM");
+                    ui.selectable_value(&mut self.s.clock_24, false, "2 PM"); // check-app: allow (a time, as the 12-hour clock writes it)
                 });
                 ui.end_row();
             });
             ui.add_space(6.0);
-            ui.checkbox(&mut self.s.show_sidebar, "Show the sidebar");
-            ui.checkbox(&mut self.s.show_menubar, "Show the menu bar");
+            ui.checkbox(&mut self.s.show_sidebar, t!("show-sidebar"));
+            ui.checkbox(&mut self.s.show_menubar, t!("show-menu-bar"));
         });
         if self.s != before {
             self.s.save();
@@ -277,9 +277,9 @@ impl CalendarApp {
         let accounts = self.accounts();
         let mut sign_in: Option<String> = None;
         let mut remove: Option<(String, String)> = None;
-        prefs::card(ui, "Your accounts", |ui| {
+        prefs::card(ui, t!("your-accounts"), |ui| {
             if accounts.is_empty() {
-                ui.label(egui::RichText::new("No accounts yet. Add one below to sync its calendars.").color(v.weak_text_color()));
+                ui.label(egui::RichText::new(t!("no-accounts")).color(v.weak_text_color()));
             }
             for (i, a) in accounts.iter().enumerate() {
                 if i > 0 {
@@ -297,21 +297,21 @@ impl CalendarApp {
                 } else if a.provider.is_some() || a.url.is_empty() {
                     a.user.clone()
                 } else {
-                    format!("{} at {}", a.user, a.url.trim_start_matches("https://").split('/').next().unwrap_or_default())
+                    t!("user-at", user = a.user.as_str(), server = a.url.trim_start_matches("https://").split('/').next().unwrap_or_default())
                 };
                 let problem = self.notices.iter().find(|n| n.account == a.id && !n.working);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         ui.label(egui::RichText::new(&name).strong());
-                        let about: Vec<String> = [kind.to_string(), who].into_iter().filter(|s| !s.is_empty() && *s != name).chain([if count == 1 { "1 calendar".to_string() } else { format!("{count} calendars") }]).collect();
+                        let about: Vec<String> = [kind.to_string(), who].into_iter().filter(|s| !s.is_empty() && *s != name).chain([t!("calendars-count", count = count)]).collect();
                         ui.label(egui::RichText::new(about.join(" · ")).small().color(v.weak_text_color()));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Remove…").role(Role::Button, format!("Remove {name}")).clicked() {
+                        if ui.button(t!("remove")).role(Role::Button, t!("remove-named", name = name.as_str())).clicked() {
                             remove = Some((a.id.clone(), name.clone()));
                         }
-                        if problem.is_some_and(|n| n.fix == Some(Fix::SignIn)) && ui.button("Sign In Again").clicked() {
+                        if problem.is_some_and(|n| n.fix == Some(Fix::SignIn)) && ui.button(t!("fix-sign-in")).clicked() {
                             sign_in = Some(a.id.clone());
                         }
                     });
@@ -321,16 +321,16 @@ impl CalendarApp {
                 }
             }
         });
-        prefs::card(ui, "Add an account", |ui| {
+        prefs::card(ui, t!("add-an-account"), |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Add Account…").clicked() {
+                if ui.button(t!("add-account-button")).clicked() {
                     self.account_setup = Some(super::accounts::setup());
                 }
-                if ui.button("Burrow Bubble…").role(Role::Button, "Add a Burrow Bubble account").clicked() {
+                if ui.button(t!("add-bubble-button")).role(Role::Button, t!("add-bubble-named")).clicked() {
                     self.add_cloud_account();
                 }
             });
-            hint(ui, "An account added once, here or in any Rivet app, is there for every Rivet app.");
+            hint(ui, t!("accounts-hint"));
         });
         if let Some(id) = sign_in {
             self.sign_in_again(ui.ctx(), &id);
@@ -351,7 +351,7 @@ impl CalendarApp {
         let mut add = false;
         let ai = self.ai.clone();
         let items: Vec<(String, String)> = self.store.calendars.iter().filter_map(|c| Some((c.name.clone(), self.cloud_id(&c.dir)?))).collect();
-        let app = page::App { id: "rivet-calendar", why: "Pair this computer with your Burrow to keep your calendars the same on every device.", settings: None, status: self.cloud_status().filter(|_| account), ai: (account && on).then_some(page::Ai { shared: &ai, app: "calendar", items: &items }) };
+        let app = page::App { id: "rivet-calendar", why: t!("cloud-why"), settings: None, status: self.cloud_status().filter(|_| account), ai: (account && on).then_some(page::Ai { shared: &ai, app: "calendar", items: &items }) };
         let mut cloud = std::mem::take(&mut self.prefs.cloud);
         let did = cloud.show(
             ui,
@@ -359,13 +359,13 @@ impl CalendarApp {
             &app,
             Some(&mut |ui, _| {
                 if !account {
-                    ui.add(egui::Label::new("The server's calendars aren't in Calendar yet.").wrap());
-                    add = ui.add_enabled(!busy, egui::Button::new("Add Its Calendars")).clicked();
-                    hint(ui, "Calendar adds them and syncs them both ways. Your other calendars stay as they are.");
+                    ui.add(egui::Label::new(t!("cloud-not-added")).wrap());
+                    add = ui.add_enabled(!busy, egui::Button::new(t!("cloud-add"))).clicked();
+                    hint(ui, t!("cloud-add-hint"));
                     return;
                 }
-                ui.checkbox(&mut on, burrow_bubble_client::apps::CALENDAR.data.map_or("", |d| d.label));
-                hint(ui, "Every calendar of the Burrow Bubble account. Your other accounts keep syncing.");
+                ui.checkbox(&mut on, burrow_bubble_client::apps::CALENDAR.data.map_or("", |d| d.label_text()));
+                hint(ui, t!("cloud-switch-hint"));
                 ui.add_space(4.0);
             }),
         );
@@ -376,7 +376,7 @@ impl CalendarApp {
         if add {
             let root = self.root.clone();
             let ctx = ui.ctx().clone();
-            self.run(&ctx, "Adding Burrow Bubble…", move || rivet_cal::caldav::add_cloud(&root).map(|d| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" })));
+            self.run_then(&ctx, t!("adding-bubble"), Then::Added, move || rivet_cal::caldav::add_cloud(&root).map(added_calendars));
         }
         let mut sync_now = did.is_some();
         if on != was {

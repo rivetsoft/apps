@@ -4077,6 +4077,7 @@ dependencies = [
  "rivet-cal",
  "rivet-card",
  "rivet-html",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",

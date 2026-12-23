@@ -10,28 +10,28 @@ const GO: &str = "Go";
 const VIEW: &str = "View";
 const WINDOW: &str = "Window";
 
-pub const NEW_EVENT: Action = Action::new("new_event", "New Event", FILE, "Ctrl+N, N").browse();
-pub const NEW_CALENDAR: Action = Action::new("new_calendar", "New Calendar…", FILE, "");
-pub const SUBSCRIBE: Action = Action::new("subscribe", "Subscribe to a Feed…", FILE, "");
-pub const IMPORT: Action = Action::new("import", "Import Events…", FILE, "");
-pub const SYNC: Action = Action::new("sync", "Sync Now", FILE, "");
+pub const NEW_EVENT: Action = Action::new("new_event", "New Event", FILE, "Ctrl+N, N").browse(); // check-app: allow (its words are action-ID in locales)
+pub const NEW_CALENDAR: Action = Action::new("new_calendar", "New Calendar…", FILE, ""); // check-app: allow (its words are action-ID in locales)
+pub const SUBSCRIBE: Action = Action::new("subscribe", "Subscribe to a Feed…", FILE, ""); // check-app: allow (its words are action-ID in locales)
+pub const IMPORT: Action = Action::new("import", "Import Events…", FILE, ""); // check-app: allow (its words are action-ID in locales)
+pub const SYNC: Action = Action::new("sync", "Sync Now", FILE, ""); // check-app: allow (its words are action-ID in locales)
 pub const QUIT: Action = standard::QUIT;
 
-pub const TODAY: Action = Action::new("today", "Today", GO, "T").browse();
-pub const LATER: Action = Action::new("later", "Later", GO, "J").browse();
-pub const EARLIER: Action = Action::new("earlier", "Earlier", GO, "K").browse();
+pub const TODAY: Action = Action::new("today", "Today", GO, "T").browse(); // check-app: allow (its words are action-ID in locales)
+pub const LATER: Action = Action::new("later", "Later", GO, "J").browse(); // check-app: allow (its words are action-ID in locales)
+pub const EARLIER: Action = Action::new("earlier", "Earlier", GO, "K").browse(); // check-app: allow (its words are action-ID in locales)
 
-pub const DAY: Action = Action::new("view_day", "Day", VIEW, "D").browse();
-pub const WEEK: Action = Action::new("view_week", "Week", VIEW, "W").browse();
-pub const MONTH: Action = Action::new("view_month", "Month", VIEW, "M").browse();
-pub const AGENDA: Action = Action::new("view_agenda", "Agenda", VIEW, "A").browse();
+pub const DAY: Action = Action::new("view_day", "Day", VIEW, "D").browse(); // check-app: allow (its words are action-ID in locales)
+pub const WEEK: Action = Action::new("view_week", "Week", VIEW, "W").browse(); // check-app: allow (its words are action-ID in locales)
+pub const MONTH: Action = Action::new("view_month", "Month", VIEW, "M").browse(); // check-app: allow (its words are action-ID in locales)
+pub const AGENDA: Action = Action::new("view_agenda", "Agenda", VIEW, "A").browse(); // check-app: allow (its words are action-ID in locales)
 pub const SIDEBAR: Action = standard::SIDEBAR;
 pub const MENU_BAR: Action = standard::MENU_BAR.group(VIEW);
 
 pub const QUICK_ACTIONS: Action = standard::QUICK_ACTIONS;
 pub const PREFERENCES: Action = standard::PREFERENCES;
 pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS;
-pub const ABOUT: Action = Action::new("about", "About Rivet Calendar", WINDOW, "");
+pub const ABOUT: Action = Action::new("about", "About Rivet Calendar", WINDOW, ""); // check-app: allow (its words are action-ID in locales)
 
 /// Every action, in the order the Keyboard page shows them.
 pub const ALL: &[Action] = &[NEW_EVENT, NEW_CALENDAR, SUBSCRIBE, IMPORT, SYNC, QUIT, TODAY, LATER, EARLIER, DAY, WEEK, MONTH, AGENDA, SIDEBAR, MENU_BAR, QUICK_ACTIONS, PREFERENCES, KEYBOARD_SHORTCUTS, ABOUT];
@@ -41,10 +41,10 @@ pub const VIEWS: [(crate::settings::View, Action); 4] = [(crate::settings::View:
 
 /// Keys the Keyboard page shows that can't change.
 pub const FIXED: &[Fixed] = &[
-    Fixed { group: GO, label: "Earlier or later", keys: "Left / Right" },
-    Fixed { group: GO, label: "Move between days in the month", keys: "Arrows" },
-    Fixed { group: GO, label: "Open the day's event, or make one", keys: "Enter" },
-    Fixed { group: WINDOW, label: "Close the event or a dialog", keys: "Esc" },
+    Fixed { group: GO, label: "Earlier or later", keys: "Left / Right" },           // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
+    Fixed { group: GO, label: "Move between days in the month", keys: "Arrows" },   // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
+    Fixed { group: GO, label: "Open the day's event, or make one", keys: "Enter" }, // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
+    Fixed { group: WINDOW, label: "Close the event or a dialog", keys: "Esc" },     // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
 ];
 
 #[cfg(test)]
