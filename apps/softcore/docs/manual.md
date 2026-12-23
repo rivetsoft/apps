@@ -582,9 +582,9 @@ and other tools can turn one display off or on (wlr-output-power-management). A 
 off gets no picture at all (DPMS), so it can sleep, and keeps its place, workspaces and windows.
 `softcore msg outputs` still lists it, with `power` saying `off`. Any key, pointer movement or
 click turns every display back on. Nothing is drawn on a display while it's off, so programs on
-it wait, and a capture of it waits until it's back. A display that's off stays off when it's
-unplugged and plugged in again, as some monitors do when they go to sleep, until something
-turns it on.
+it wait, and a capture of it waits until it's back. Some monitors look unplugged while they
+sleep, so a display that's off stays off when it's unplugged and plugged in again, until
+something turns it on.
 
 ## HDR and color profiles
 
