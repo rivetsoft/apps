@@ -14,11 +14,15 @@
 //!
 //! Everything here blocks until git finishes. Apps call it from a thread of their own.
 
+rivet_i18n::catalog!("rivet-git");
+
 pub mod diff;
 pub mod status;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+use rivet_i18n::t;
 
 pub use diff::{Hunk, HunkKind};
 pub use status::{Branch, Change, Entry, Status};
@@ -91,12 +95,8 @@ fn git(dir: &Path) -> Command {
 
 /// Run git and return what it printed, or its complaint.
 fn run(mut c: Command) -> Result<Vec<u8>> {
-    let out = c.output().map_err(|e| Error(if e.kind() == std::io::ErrorKind::NotFound { "Git isn't installed".into() } else { format!("Couldn't run git: {e}") }))?;
-    if out.status.success() {
-        Ok(out.stdout)
-    } else {
-        Err(Error(complaint(&out.stderr, &out.stdout)))
-    }
+    let out = c.output().map_err(|e| Error(if e.kind() == std::io::ErrorKind::NotFound { t!("git-missing").into() } else { t!("git-run-failed", error = e.to_string()) }))?;
+    if out.status.success() { Ok(out.stdout) } else { Err(Error(complaint(&out.stderr, &out.stdout))) }
 }
 
 /// The useful part of git's error output: its "fatal:" or "error:" lines, else the last line.
@@ -140,7 +140,7 @@ impl Repo {
         let mut c = git(dir);
         c.arg("init");
         run(c)?;
-        Repo::discover(dir).ok_or_else(|| Error("Git made the repository but can't find it".into()))
+        Repo::discover(dir).ok_or_else(|| Error(t!("git-init-lost").into()))
     }
 
     fn cmd(&self) -> Command {
@@ -246,7 +246,7 @@ impl Repo {
                 continue;
             }
             let r = if full.is_dir() { std::fs::remove_dir_all(&full) } else { std::fs::remove_file(&full) };
-            r.map_err(|e| Error(format!("Couldn't delete {p}: {e}")))?;
+            r.map_err(|e| Error(t!("git-delete-failed", path = p.as_str(), error = e.to_string())))?;
         }
         Ok(())
     }
@@ -259,9 +259,9 @@ impl Repo {
         let mut c = self.cmd();
         // --path: the file's attributes apply (line endings and other filters).
         c.args(["hash-object", "-w", "--stdin", "--path", path]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = c.spawn().map_err(|e| Error(format!("Couldn't run git: {e}")))?;
+        let mut child = c.spawn().map_err(|e| Error(t!("git-run-failed", error = e.to_string())))?;
         if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(text.as_bytes()).map_err(|e| Error(format!("Couldn't hand the text to git: {e}")))?;
+            stdin.write_all(text.as_bytes()).map_err(|e| Error(t!("git-stdin-failed", error = e.to_string())))?;
         }
         let out = child.wait_with_output().map_err(|e| Error(e.to_string()))?;
         if !out.status.success() {
@@ -285,7 +285,7 @@ impl Repo {
     /// Commit what's staged. `amend` replaces the last commit instead.
     pub fn commit(&self, message: &str, amend: bool) -> Result<()> {
         if message.trim().is_empty() && !amend {
-            return Err(Error("Write a message for the commit first".into()));
+            return Err(Error(t!("git-no-message").into()));
         }
         let mut args = vec!["commit".to_string(), "-q".into()];
         if amend {
@@ -366,9 +366,9 @@ impl Repo {
         if branch.upstream.is_some() {
             return self.run(["push", "-q"]).map(drop);
         }
-        let Some(name) = &branch.head else { return Err(Error("Not on a branch".into())) };
+        let Some(name) = &branch.head else { return Err(Error(t!("git-no-branch").into())) };
         let remotes = text(self.run(["remote"])?);
-        let remote = remotes.lines().find(|r| *r == "origin").or_else(|| remotes.lines().next()).ok_or_else(|| Error("There's no remote to push to".into()))?.to_string();
+        let remote = remotes.lines().find(|r| *r == "origin").or_else(|| remotes.lines().next()).ok_or_else(|| Error(t!("git-no-remote").into()))?.to_string();
         self.run(["push", "-q", "-u", &remote, name]).map(drop)
     }
 
@@ -402,6 +402,11 @@ fn text_trim(b: Vec<u8>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 
     /// A new repository in a temporary folder, with a name and email to commit with.
     pub(crate) fn scratch(name: &str) -> Repo {

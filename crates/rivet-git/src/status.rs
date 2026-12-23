@@ -48,15 +48,15 @@ impl Change {
     /// In words, for a tooltip.
     pub fn words(self) -> &'static str {
         match self {
-            Change::Unchanged => "Unchanged",
-            Change::Modified => "Modified",
-            Change::TypeChanged => "Type changed",
-            Change::Added => "Added",
-            Change::Deleted => "Deleted",
-            Change::Renamed => "Renamed",
-            Change::Copied => "Copied",
-            Change::Untracked => "New, not tracked yet",
-            Change::Conflicted => "Conflict",
+            Change::Unchanged => rivet_i18n::t!("change-unchanged"),
+            Change::Modified => rivet_i18n::t!("change-modified"),
+            Change::TypeChanged => rivet_i18n::t!("change-type-changed"),
+            Change::Added => rivet_i18n::t!("change-added"),
+            Change::Deleted => rivet_i18n::t!("change-deleted"),
+            Change::Renamed => rivet_i18n::t!("change-renamed"),
+            Change::Copied => rivet_i18n::t!("change-copied"),
+            Change::Untracked => rivet_i18n::t!("change-untracked"),
+            Change::Conflicted => rivet_i18n::t!("change-conflicted"),
         }
     }
 }
@@ -126,8 +126,8 @@ impl Branch {
     pub fn label(&self) -> String {
         match (&self.head, &self.oid) {
             (Some(h), _) => h.clone(),
-            (None, Some(o)) => format!("{} (detached)", &o[..o.len().min(8)]),
-            (None, None) => "No commits".into(),
+            (None, Some(o)) => rivet_i18n::t!("branch-detached", commit = &o[..o.len().min(8)]),
+            (None, None) => rivet_i18n::t!("branch-no-commits").into(),
         }
     }
 }
