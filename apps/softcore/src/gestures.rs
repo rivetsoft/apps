@@ -229,10 +229,7 @@ impl State {
             _ if fingers == 3 && self.swipe_begin(3, true) => {
                 match mode {
                     Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
-                    Mode::Apps => {
-                        touch.cancel(self);
-                        touch.frame(self);
-                    }
+                    Mode::Apps => touch.cancel(self),
                     _ => {}
                 }
                 self.touches.mode = Mode::Softcore;
