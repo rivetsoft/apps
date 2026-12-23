@@ -8985,13 +8985,13 @@
     {
         "type": "git",
         "url": "https://github.com/rivetsoft/smithay.git",
-        "commit": "8affd32f343504dae2b862b7165a14907e8d085c",
-        "dest": "flatpak-cargo/git/smithay-8affd32"
+        "commit": "8d8bf96e48232bffcb3fc7904a4a82abf377e479",
+        "dest": "flatpak-cargo/git/smithay-8d8bf96"
     },
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-8affd32/.\" \"cargo/vendor/smithay-0.7.0\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-8d8bf96/.\" \"cargo/vendor/smithay-0.7.0\""
         ]
     },
     {
@@ -9003,7 +9003,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-8affd32/smithay-drm-extras/.\" \"cargo/vendor/smithay-drm-extras-0.1.0\"",
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-8d8bf96/smithay-drm-extras/.\" \"cargo/vendor/smithay-drm-extras-0.1.0\"",
             "sed -i '/^\\[dev-dependencies.smithay\\]/,/^path/d' cargo/vendor/smithay-drm-extras-0.1.0/Cargo.toml"
         ]
     },
@@ -9015,7 +9015,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"git+https://github.com/rivetsoft/smithay.git?rev=8affd32f343504dae2b862b7165a14907e8d085c\"]\ngit = \"https://github.com/rivetsoft/smithay.git\"\nrev = \"8affd32f343504dae2b862b7165a14907e8d085c\"\nreplace-with = \"vendored-sources\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"git+https://github.com/rivetsoft/smithay.git?rev=8d8bf96e48232bffcb3fc7904a4a82abf377e479\"]\ngit = \"https://github.com/rivetsoft/smithay.git\"\nrev = \"8d8bf96e48232bffcb3fc7904a4a82abf377e479\"\nreplace-with = \"vendored-sources\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }
