@@ -291,3 +291,22 @@ build-needs-tool-command = ビルドには{ $tool }が必要です: { $command }
 build-needs-tool = ビルドには{ $tool }が必要です。システムのパッケージからインストールしてください。
 build-needs-files-command = ビルドには{ $library }の開発用ファイルが必要です: { $command }
 build-needs-files = ビルドには{ $library }の開発用ファイルが必要です。システムのパッケージからインストールしてください。
+
+## Building from source
+
+stage-building = ソースからビルドしています…
+stage-building-of = ビルドしています… { $done }/{ $total }
+stage-waiting = 別のビルドを待っています…
+build-cancelled = ビルドは中止されました
+build-needs-git = ソースからのビルドにはgitが必要です。インストールしてからもう一度お試しください
+build-needs-rust = ソースからのビルドにはRustのcargoが必要です。rustup.rsからインストールしてもう一度お試しください
+build-start = ビルドを開始できませんでした：{ $error }
+build-no-source = { $url }からソースを取得できませんでした
+build-no-ref = { $reference }は{ $repo }のブランチ、タグ、コミットのいずれでもありません
+build-failed = { $app }を{ $reference }（{ $commit }）からビルドできませんでした
+build-session-files = ビルドできましたが、{ $app }がセッションのファイルを配置できませんでした
+build-busy = 別のビルドが今ソースを使っています。終わってからもう一度お試しください
+build-failed-above = { $app }を{ $reference }（{ $commit }）からビルドできませんでした。理由は上の行を参照してください
+build-doesnt-start = ビルドできましたが、{ $path }が起動しません
+build-wrong-version = ビルドできましたが、プログラムのバージョンが{ $want }ではなく{ $got }です
+build-needs-newer-rust = ソースからのビルドにはRust { $version }以降が必要です。更新してからもう一度お試しください

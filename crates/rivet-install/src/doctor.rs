@@ -1455,6 +1455,77 @@ const C_COMPILER: Packages = pkg(
 /// What build_missing_piece calls a missing C compiler.
 const C_COMPILER_NAME: &str = "a C compiler";
 
+/// What each app names in its Cargo.toml's `system-deps` that a build from source needs, by
+/// the app's id (a test holds this to the metadata). What an app only loads once it runs
+/// (libmpv, PipeWire's recorder) or fetches itself (PDFium) isn't here.
+const APP_LIBS: &[(&str, &[&str])] = &[
+    ("shell", &["xkbcommon", "pam"]),
+    ("greeter", &["xkbcommon"]),
+    ("softcore", &["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon", "egl", "wayland-server", "libpipewire-0.3", "libdisplay-info", "libclang"]),
+];
+
+/// Apps that need no system library to build and load none to run.
+const NO_LIBS: &[&str] = &["fetch", "rivetctl", "cli"];
+
+/// Something a build from source needs from this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildNeed {
+    /// The program or library, as its package or pkg-config name has it.
+    pub name: String,
+    pub here: bool,
+    /// The command that installs it, when it's missing and this system's package is known.
+    pub command: Option<String>,
+}
+
+/// The libraries a build of `id` looks for, by pkg-config name. An app not named here or in
+/// [NO_LIBS] is a window, which loads the keyboard library.
+fn app_libs(id: &str) -> &'static [&'static str] {
+    match APP_LIBS.iter().find(|(a, _)| *a == id) {
+        Some((_, libs)) => libs,
+        None if NO_LIBS.contains(&id) => &[],
+        None => &["xkbcommon"],
+    }
+}
+
+/// Everything to have before building `id`: git, Rust (`cargo_here` says whether it's there and
+/// new enough), a C compiler and linker, then the app's libraries. Runs programs, so not for
+/// the thread that draws.
+pub fn build_needs(id: &str) -> Vec<BuildNeed> {
+    let manager = Manager::here();
+    let path = crate::build::tool_path();
+    let program = |p: &str| {
+        std::env::split_paths(&path).any(|d| d.join(p).is_file())
+    };
+    let need = |name: &str, here: bool, packages: Packages| BuildNeed {
+        name: name.to_string(),
+        here,
+        command: manager.filter(|_| !here).and_then(|m| packages.on(m).map(|p| m.command(&[p]))),
+    };
+    // Checks: RIVET_DOCTOR_MISSING names what to show as missing, and nothing else is looked at.
+    let pretend = std::env::var("RIVET_DOCTOR_MISSING").ok();
+    let missing = |name: &str| pretend.as_ref().map(|m| m.split(',').any(|x| x.trim() == name));
+    let mut out = vec![
+        need("git", missing("git").map_or_else(|| program("git"), |m| !m), pkg(Some("git"), Some("git"), Some("git"), Some("git")).bsd("git")),
+        {
+            let here = missing("rust").map_or_else(crate::build::rust_is_new_enough, |m| !m);
+            // rustup's own command: distributions' Rust is often older than the apps need.
+            let command = (!here).then(|| if program("rustup") { "rustup default stable".to_string() } else { "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh".to_string() });
+            BuildNeed { name: "Rust".into(), here, command }
+        },
+        need("C compiler", missing("cc").map_or_else(|| program("cc"), |m| !m), C_COMPILER),
+    ];
+    let libs = app_libs(id);
+    if !libs.is_empty() {
+        out.push(need("pkg-config", missing("pkg-config").map_or_else(|| program("pkg-config"), |m| !m), PKG_CONFIG));
+    }
+    for name in libs {
+        let Some((pc, _, packages)) = BUILD_LIBS.iter().find(|(pc, ..)| pc == name) else { continue };
+        let here = missing(pc).map_or_else(|| Command::new("pkg-config").args(["--exists", pc]).stdin(Stdio::null()).status().is_ok_and(|s| s.success()), |m| !m);
+        out.push(need(pc, here, *packages));
+    }
+    out
+}
+
 /// What a build from source stopped for, from its output: the library or tool that wasn't there.
 fn build_missing_piece(output: &[String]) -> Option<(String, Packages)> {
     let lib = |name: &str| {
@@ -1539,6 +1610,30 @@ pub fn build_missing(output: &[String], m: Option<Manager>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The libraries a build is checked for are the ones each app's metadata names.
+    #[test]
+    fn a_builds_libraries_match_each_apps_system_deps() {
+        // The metadata's names, as the pkg-config names a build looks for. None: not a
+        // library the build needs.
+        let pc = |d: &str| match d {
+            "xkbcommon" | "xkbcommon-dev" => Some("xkbcommon"),
+            "pam-dev" => Some("pam"),
+            "pipewire-dev" => Some("libpipewire-0.3"),
+            "wayland" => Some("wayland-server"),
+            "mpv" | "pdfium" | "pipewire" => None,
+            other => Some(BUILD_LIBS.iter().find(|(p, ..)| *p == other).unwrap_or_else(|| panic!("{other} isn't in BUILD_LIBS")).0),
+        };
+        for e in crate::catalog::known() {
+            let toml = std::fs::read_to_string(format!("{}/../../apps/{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"), e.dist)).unwrap();
+            let line = toml.lines().find_map(|l| l.strip_prefix("system-deps = ")).unwrap_or("[]");
+            let mut want: Vec<&str> = line.trim_matches(['[', ']']).split(',').map(|d| d.trim().trim_matches('"')).filter(|d| !d.is_empty()).filter_map(pc).collect();
+            let mut have = app_libs(&e.id).to_vec();
+            want.sort_unstable();
+            have.sort_unstable();
+            assert_eq!(have, want, "{}", e.id);
+        }
+    }
 
     /// Each row's phrase is in the English catalog word for word, under its id, so the table and
     /// what translators see never drift apart.

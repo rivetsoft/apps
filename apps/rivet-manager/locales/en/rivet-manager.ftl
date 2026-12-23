@@ -500,3 +500,65 @@ tool-remove_plugin-about = Remove a plugin the person installed. Its settings st
 ## Keyboard page groups of Rivet Manager's own.
 
 group-help = Help
+
+## Building from source: compiling an app on this computer instead of downloading it.
+
+# In a card's "…" menu. Opens a question listing what a build needs.
+card-build-source = Build from Source…
+# In a card's "…" menu, for an app that is being built from source.
+card-download-instead = Download Instead
+# The line under an app's description, for an app set to build from source. Keep it short.
+card-builds = Builds from source
+# A button on a card while it builds: shows the build's progress and output. Keep it short.
+card-show-build = Show
+# Under a card after choosing Download Instead. $app is the app's name.
+note-downloads = From its next update, { $app } is downloaded
+note-build-failed = Couldn't build { $app }: { $error }
+note-build-stopped = The { $app } build is stopped
+
+# The question before a build, and the heading of its progress page.
+build-title = Build { $app } from Source
+# Under the question's title. $version is the version, such as "0.7.0".
+build-line = Version { $version } compiles on this computer. It can take a while.
+build-looking = Checking what's needed…
+# In the list of what a build needs. $version is the oldest Rust that works, such as "1.88".
+build-need-rust = Rust { $version } or newer
+build-need-compiler = C compiler
+# At the right of each thing the build needs.
+build-found = Found
+build-missing = Missing
+# A button beside a command to install something missing.
+build-copy = Copy
+# A checkbox in the question.
+build-keep = Build updates from source too
+# The button that starts the build.
+build-start = Build
+# Under the progress page's heading. $version is the version, $time is time so far such as "2:05",
+# $count is how many crates (Rust's packages) compile at once.
+build-meta = { $count ->
+    [one] Version { $version } · { $time } · one crate at a time
+   *[other] Version { $version } · { $time } · { $count } crates at a time
+}
+build-back = Back to Apps
+build-stop = Cancel Build
+build-done = { $app } { $version } is built and installed
+build-stopped = Build stopped. What was compiled is kept for next time.
+build-couldnt = Couldn't build { $app }
+build-again = Try Again
+build-log = Open Log
+# Asked when the window is closed while something builds.
+build-close-title = Stop the Build and Close?
+build-close-line = Closing Rivet Manager stops the build.
+build-close-yes = Stop and Close
+build-close-no = Keep Building
+
+# Settings: a card's heading, its checkbox and the line under it.
+settings-source = Building
+settings-build-source = Build apps from source
+settings-build-hint = Takes longer than downloading, and needs Rust, a C compiler and git.
+# On the Building card. $size is how much disk space the source and compiled files take, such as "2.1 GB".
+settings-build-files = Build files take { $size }
+# A button beside settings-build-files that deletes those files. Installed apps stay.
+settings-build-remove = Remove
+# The tray's menu and tooltip while it builds an update.
+tray-building = Building { $app }…

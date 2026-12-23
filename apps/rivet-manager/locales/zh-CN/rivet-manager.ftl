@@ -395,3 +395,41 @@ tool-remove_plugin-about = 移除此人安装的插件。其设置会保留。
 ## Keyboard page groups of Rivet Manager's own.
 
 group-help = 帮助
+
+## Building from source
+
+card-build-source = 从源代码构建…
+card-download-instead = 改为下载
+card-builds = 从源代码构建
+card-show-build = 查看
+note-downloads = { $app } 从下次更新起改为下载
+note-build-failed = 无法构建 { $app }：{ $error }
+note-build-stopped = 已停止构建 { $app }
+build-title = 从源代码构建 { $app }
+build-line = 版本 { $version } 将在这台电脑上编译，可能需要一段时间。
+build-looking = 正在检查所需组件…
+build-need-rust = Rust { $version } 或更高版本
+build-need-compiler = C 编译器
+build-found = 已找到
+build-missing = 缺少
+build-copy = 复制
+build-keep = 以后的更新也从源代码构建
+build-start = 构建
+build-meta = 版本 { $version } · { $time } · 同时编译 { $count } 个 crate
+build-back = 返回应用
+build-stop = 取消构建
+build-done = { $app } { $version } 已构建并安装
+build-stopped = 已停止构建。已编译的内容会保留到下次使用。
+build-couldnt = 无法构建 { $app }
+build-again = 重试
+build-log = 打开日志
+build-close-title = 停止构建并关闭？
+build-close-line = 关闭 Rivet Manager 会停止构建。
+build-close-yes = 停止并关闭
+build-close-no = 继续构建
+settings-source = 构建
+settings-build-source = 从源代码构建应用
+settings-build-hint = 比下载耗时更长，并且需要 Rust、C 编译器和 git。
+settings-build-files = 构建文件占用 { $size }
+settings-build-remove = 删除
+tray-building = 正在构建 { $app }…

@@ -321,3 +321,22 @@ build-needs-tool-command = Para compilar hace falta { $tool }: { $command }
 build-needs-tool = Para compilar hace falta { $tool }. Instálalo desde los paquetes de tu sistema.
 build-needs-files-command = Para compilar hacen falta los archivos de desarrollo de { $library }: { $command }
 build-needs-files = Para compilar hacen falta los archivos de desarrollo de { $library }. Instálalos desde los paquetes de tu sistema.
+
+## Building from source
+
+stage-building = Compilando desde el código…
+stage-building-of = Compilando… { $done } de { $total }
+stage-waiting = Esperando a otra compilación…
+build-cancelled = se canceló la compilación
+build-needs-git = compilar desde el código necesita git: instálalo y vuelve a intentarlo
+build-needs-rust = compilar desde el código necesita cargo, de Rust: instálalo desde rustup.rs y vuelve a intentarlo
+build-start = no se pudo iniciar la compilación: { $error }
+build-no-source = no se pudo obtener el código de { $url }
+build-no-ref = { $reference } no es una rama, etiqueta ni commit de { $repo }
+build-failed = { $app } no se compiló desde { $reference } ({ $commit })
+build-session-files = se compiló, pero { $app } no pudo colocar los archivos de la sesión
+build-busy = otra compilación está usando el código ahora mismo; vuelve a intentarlo cuando termine
+build-failed-above = { $app } no se compiló desde { $reference } ({ $commit }); las líneas de arriba dicen por qué
+build-doesnt-start = se compiló, pero { $path } no se inicia
+build-wrong-version = se compiló, pero el programa dice que es la { $got } en lugar de la { $want }
+build-needs-newer-rust = compilar desde el código necesita Rust { $version } o posterior: actualízalo y vuelve a intentarlo

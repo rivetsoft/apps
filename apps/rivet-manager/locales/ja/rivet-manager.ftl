@@ -395,3 +395,41 @@ tool-remove_plugin-about = その人がインストールしたプラグイン�
 ## Keyboard page groups of Rivet Manager's own.
 
 group-help = ヘルプ
+
+## Building from source
+
+card-build-source = ソースからビルド…
+card-download-instead = 代わりにダウンロード
+card-builds = ソースからビルド
+card-show-build = 表示
+note-downloads = { $app }は次の更新からダウンロードします
+note-build-failed = { $app }をビルドできませんでした：{ $error }
+note-build-stopped = { $app }のビルドを停止しました
+build-title = { $app }をソースからビルド
+build-line = バージョン{ $version }をこのコンピューターでコンパイルします。時間がかかることがあります。
+build-looking = 必要なものを確認しています…
+build-need-rust = Rust { $version }以降
+build-need-compiler = Cコンパイラー
+build-found = あり
+build-missing = なし
+build-copy = コピー
+build-keep = 更新もソースからビルドする
+build-start = ビルド
+build-meta = バージョン{ $version } · { $time } · 同時に{ $count }クレート
+build-back = アプリに戻る
+build-stop = ビルドを中止
+build-done = { $app } { $version }をビルドしてインストールしました
+build-stopped = ビルドを停止しました。コンパイル済みのものは次回のために残ります。
+build-couldnt = { $app }をビルドできませんでした
+build-again = 再試行
+build-log = ログを開く
+build-close-title = ビルドを停止して閉じますか？
+build-close-line = Rivet Managerを閉じるとビルドが停止します。
+build-close-yes = 停止して閉じる
+build-close-no = ビルドを続ける
+settings-source = ビルド
+settings-build-source = アプリをソースからビルドする
+settings-build-hint = ダウンロードより時間がかかり、Rust、Cコンパイラー、gitが必要です。
+settings-build-files = ビルドファイル：{ $size }
+settings-build-remove = 削除
+tray-building = { $app }をビルドしています…

@@ -321,3 +321,22 @@ build-needs-tool-command = Para compilar, é preciso o { $tool }: { $command }
 build-needs-tool = Para compilar, é preciso o { $tool }. Instale-o pelos pacotes do seu sistema.
 build-needs-files-command = Para compilar, são precisos os arquivos de desenvolvimento de { $library }: { $command }
 build-needs-files = Para compilar, são precisos os arquivos de desenvolvimento de { $library }. Instale-os pelos pacotes do seu sistema.
+
+## Building from source
+
+stage-building = Compilando do código-fonte…
+stage-building-of = Compilando… { $done } de { $total }
+stage-waiting = Aguardando outra compilação…
+build-cancelled = a compilação foi cancelada
+build-needs-git = compilar do código-fonte precisa do git: instale-o e tente de novo
+build-needs-rust = compilar do código-fonte precisa do cargo, do Rust: instale-o em rustup.rs e tente de novo
+build-start = não foi possível iniciar a compilação: { $error }
+build-no-source = não foi possível obter o código de { $url }
+build-no-ref = { $reference } não é um branch, tag ou commit de { $repo }
+build-failed = { $app } não compilou a partir de { $reference } ({ $commit })
+build-session-files = compilou, mas { $app } não conseguiu colocar os arquivos da sessão no lugar
+build-busy = outra compilação está usando o código agora; tente de novo quando ela terminar
+build-failed-above = { $app } não compilou a partir de { $reference } ({ $commit }); as linhas acima dizem por quê
+build-doesnt-start = compilou, mas { $path } não inicia
+build-wrong-version = compilou, mas o programa diz que é { $got } em vez de { $want }
+build-needs-newer-rust = compilar do código-fonte precisa do Rust { $version } ou mais novo: atualize-o e tente de novo

@@ -4,7 +4,6 @@
 //! on rivet-install, Rivet Manager's engine, so both read and change the same things.
 
 mod apps;
-mod build;
 mod doctor;
 mod mcp;
 mod plugins;
@@ -12,6 +11,7 @@ mod tui;
 
 use std::process::ExitCode;
 
+use rivet_install::build;
 use rivet_install::install::Stage;
 use serde_json::{Value, json};
 
@@ -218,6 +218,8 @@ fn cli_list(o: &Opts) -> ExitCode {
 
 /// Install or update each app named, or every update when `names` is empty and `all`.
 fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
+    // An app built from source puts back what was there when the terminal stops rivetctl.
+    build::cancel_on_signals(&apps::stop());
     if !update_only && o.words.is_empty() {
         return fail("install which app? (see rivetctl list)");
     }
@@ -454,6 +456,8 @@ fn cli_channel(o: &Opts) -> ExitCode {
 }
 
 fn cli_pin(o: &Opts) -> ExitCode {
+    // An app built from source puts back what was there when the terminal stops rivetctl.
+    build::cancel_on_signals(&apps::stop());
     let (name, version) = match o.words.as_slice() {
         [app] => (app, None),
         [app, v] => (app, Some(v.as_str())),

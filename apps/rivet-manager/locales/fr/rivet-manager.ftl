@@ -404,3 +404,44 @@ tool-remove_plugin-about = Supprime une extension que la personne a installée. 
 ## Keyboard page groups of Rivet Manager’s own.
 
 group-help = Aide
+
+## Building from source
+
+card-build-source = Compiler depuis les sources…
+card-download-instead = Télécharger à la place
+card-builds = Compilée depuis les sources
+card-show-build = Afficher
+note-downloads = { $app } sera téléchargée à partir de sa prochaine mise à jour
+note-build-failed = Impossible de compiler { $app } : { $error }
+note-build-stopped = La compilation de { $app } est arrêtée
+build-title = Compiler { $app } depuis les sources
+build-line = La version { $version } se compile sur cet ordinateur. Cela peut prendre un moment.
+build-looking = Vérification de ce qu'il faut…
+build-need-rust = Rust { $version } ou plus récent
+build-need-compiler = Compilateur C
+build-found = Présent
+build-missing = Manquant
+build-copy = Copier
+build-keep = Compiler aussi les mises à jour
+build-start = Compiler
+build-meta = { $count ->
+    [one] Version { $version } · { $time } · un crate à la fois
+   *[other] Version { $version } · { $time } · { $count } crates à la fois
+}
+build-back = Retour aux applications
+build-stop = Annuler la compilation
+build-done = { $app } { $version } est compilée et installée
+build-stopped = Compilation arrêtée. Ce qui est déjà compilé est gardé pour la prochaine fois.
+build-couldnt = Impossible de compiler { $app }
+build-again = Réessayer
+build-log = Ouvrir le journal
+build-close-title = Arrêter la compilation et fermer ?
+build-close-line = Fermer Rivet Manager arrête la compilation.
+build-close-yes = Arrêter et fermer
+build-close-no = Continuer la compilation
+settings-source = Compilation
+settings-build-source = Compiler les applications depuis les sources
+settings-build-hint = Plus long qu'un téléchargement, et demande Rust, un compilateur C et git.
+settings-build-files = Les fichiers de compilation occupent { $size }
+settings-build-remove = Supprimer
+tray-building = Compilation de { $app }…

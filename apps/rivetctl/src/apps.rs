@@ -2,6 +2,7 @@
 //! server): find it, install it, update it, remove it and move it to another channel, all through
 //! rivet-install, so Rivet Manager sees the same thing.
 
+use rivet_install::build;
 use rivet_install::catalog::{self, Entry, Kind};
 use rivet_install::channel::{self, Channel};
 use rivet_install::install::{self, Stage};
@@ -146,6 +147,12 @@ pub enum Done {
     Kept(Version),
 }
 
+/// Stops the builds that installing and updating start, when rivetctl is told to stop.
+pub fn stop() -> build::Cancel {
+    static STOP: std::sync::OnceLock<build::Cancel> = std::sync::OnceLock::new();
+    STOP.get_or_init(Default::default).clone()
+}
+
 /// Install the app from its channel, or update it, as Rivet Manager's Install does. A copy
 /// newer than the channel's (a build from source) is left as it is.
 pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
@@ -183,7 +190,7 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         install::list_on_login(&r.entry, set)?;
         return Ok(Done::Already(h.clone()));
     }
-    let v = install::update(&r.entry, rel, have, set)?;
+    let v = build::or_download(&r.entry, rel, have, set, &stop())?;
     install::list_on_login(&r.entry, set)?;
     Ok(Done::Installed(v))
 }
@@ -225,7 +232,8 @@ pub fn install_version(w: &World, r: &Row, v: &str, set: &dyn Fn(Stage)) -> Resu
         return Ok(Done::Already(h.clone()));
     }
     let rel = release_of(w, &r.entry, &v)?;
-    let got = install::run(&r.entry, rel, set)?;
+    let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
+    let got = build::or_download(&r.entry, rel, have, set, &stop())?;
     install::list_on_login(&r.entry, set)?;
     Ok(Done::Installed(got))
 }
@@ -263,7 +271,8 @@ pub fn pin_app(
                 .ok_or_else(|| format!("{s} isn't a version number, such as 0.6.0"))?;
             if have.as_ref() != Some(&v) {
                 let rel = release_of(w, &r.entry, &v)?;
-                install::run(&r.entry, rel, set)?;
+                let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
+                build::or_download(&r.entry, rel, have, set, &stop())?;
                 install::list_on_login(&r.entry, set)?;
             }
             v

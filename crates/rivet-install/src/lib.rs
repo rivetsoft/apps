@@ -11,6 +11,7 @@
 //! - `install`: download, check, unpack and install a release, with the lock that keeps two
 //!   programs off one app.
 //! - `state`: each app with what is installed and what its channel offers.
+//! - `build`: building from source instead, at a release's tag, and which apps are.
 //! - `session`: a compositor's entry on the login screen, the one step that asks for root.
 //! - `doctor`: what the installed apps do without here, and the command that installs it.
 //!
@@ -19,6 +20,7 @@
 
 rivet_i18n::catalog!("rivet-install");
 
+pub mod build;
 pub mod catalog;
 pub mod channel;
 pub mod doctor;
