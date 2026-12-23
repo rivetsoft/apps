@@ -17,7 +17,7 @@ prefs-menu-about = 是否显示菜单栏，以及工具栏的按钮
 prefs-modules-about = 可开启或关闭的额外工具
 prefs-system-about = Rivet Files 如何与桌面和终端配合
 prefs-ai-tools-about = AI 助手可以使用什么，以及何时询问
-prefs-plugins-about = 插件为 Rivet Files 添加了什么，以及启用了哪些
+prefs-plugins-about = 插件为 Rivet Files 添加的功能，以及哪些已开启
 prefs-keyboard-about = 按键及其功能
 
 ## Messages after an action: short lines in the status bar.

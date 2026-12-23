@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use crate::apps::{self, Done, World};
 
-const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app and remove_app change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
+const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app, remove_app, install_plugin, turn_plugin and remove_plugin change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. Plugins add to Rivet Notes, Edit and Files (list_plugins); they're off until turned on, and one that's on runs as the person. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
 
 fn flag(args: &Value, k: &str) -> bool {
     args.get(k).and_then(Value::as_bool).unwrap_or(false)
@@ -349,6 +349,50 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 Err(e) => refused(e),
             }
         }
+        "list_plugins" => {
+            let (listed, error) = match rivet_install::plugins::fetch() {
+                Ok(l) => (Some(l), None),
+                Err(e) => (None, Some(e)),
+            };
+            let rows = rivet_install::plugins::look(listed.as_deref());
+            let mut text: String = rows.iter().map(|p| format!("{}\n", crate::plugins::row_line(p))).collect();
+            if rows.is_empty() {
+                text = "No plugins yet.".into();
+            }
+            if let Some(e) = &error {
+                text = format!("{e}; these are the plugins installed here.\n{text}");
+            }
+            answer(text, json!({ "plugins": rows.iter().map(crate::plugins::row_json).collect::<Vec<_>>(), "list_error": error }))
+        }
+        "install_plugin" | "remove_plugin" | "turn_plugin" => {
+            let Some(id) = args.get("plugin").and_then(Value::as_str) else {
+                return Err((-32602, format!("{name} needs plugin")));
+            };
+            let on = args.get("on").and_then(Value::as_bool);
+            if name == "turn_plugin" && on.is_none() {
+                return Err((-32602, "turn_plugin needs on".into()));
+            }
+            let listed = if name == "install_plugin" {
+                match rivet_install::plugins::fetch() {
+                    Ok(l) => l,
+                    Err(e) => return Ok(refused(e)),
+                }
+            } else {
+                Vec::new()
+            };
+            let here = rivet_install::plugins::look(Some(&listed));
+            let Some(p) = here.iter().find(|p| p.id == id) else {
+                return Ok(refused(format!("No plugin called {id} is here or in the plugin list; list_plugins has every id.")));
+            };
+            match crate::plugins::plan(name, p, on) {
+                Err(e) => refused(e),
+                Ok(what) if !confirm => answer(format!("Nothing changed yet. {name} would {what}. Call {name} again with confirm set to true to go ahead."), json!({ "plugin": id, "done": false })),
+                Ok(_) => match crate::plugins::act(name, p, on) {
+                    Ok(done) => answer(done, json!({ "plugin": id, "done": true })),
+                    Err(e) => refused(e),
+                },
+            }
+        }
         "doctor" => {
             let w = World::cached(true);
             let report = crate::doctor::run(&w.rows);
@@ -622,6 +666,10 @@ mod tests {
                 "update_apps",
                 "pin_app",
                 "remove_app",
+                "list_plugins",
+                "install_plugin",
+                "turn_plugin",
+                "remove_plugin",
                 "doctor",
                 "notes_search",
                 "notes_tick_todo",
