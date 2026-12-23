@@ -163,6 +163,34 @@ impl Sweep {
     }
 }
 
+/// How a window appears, closes or is minimized.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowEffect {
+    /// The usual: a quick fade, growing a little as it opens and shrinking as it goes.
+    #[default]
+    Default,
+    /// A longer, softer scale and fade.
+    Fade,
+    /// It breaks into specks that drift off (and gather, opening).
+    Vaporize,
+    /// It sags and drips down (and rises back up, opening).
+    Melt,
+    /// An edge of fire eats across it (and burns it in, opening).
+    Burn,
+}
+
+impl WindowEffect {
+    pub const NAMES: &'static [&'static str] = &["default", "fade", "vaporize", "melt", "burn"];
+
+    pub fn parse(v: &str) -> Option<WindowEffect> {
+        Self::NAMES.iter().position(|n| *n == v).map(|i| [WindowEffect::Default, WindowEffect::Fade, WindowEffect::Vaporize, WindowEffect::Melt, WindowEffect::Burn][i])
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
 /// How much a dragged floating window bends.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Wobbly {
@@ -841,6 +869,22 @@ mod tests {
         assert!(!Config::from_text("rule.x=app-id=x sweep=always\n").errors.is_empty());
         assert_eq!(Config::default().wobbly, Wobbly::Off);
         assert_eq!(Config::from_text("wobbly=bouncy\n").wobbly, Wobbly::Bouncy);
+    }
+
+    #[test]
+    fn window_effects_read_from_the_file_and_rules() {
+        for (i, name) in WindowEffect::NAMES.iter().enumerate() {
+            assert_eq!(WindowEffect::parse(name).map(|e| e as usize), Some(i));
+            assert_eq!(WindowEffect::parse(name).unwrap().name(), *name);
+        }
+        let d = Config::default();
+        assert_eq!((d.open_effect, d.close_effect, d.minimize_effect), (WindowEffect::Default, WindowEffect::Default, WindowEffect::Default));
+        let c = Config::from_text("open_effect=burn\nclose_effect=vaporize\nminimize_effect=melt\nrule.t=app-id=foot open-effect=fade close-effect=default minimize-effect=burn\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!((c.open_effect, c.close_effect, c.minimize_effect), (WindowEffect::Burn, WindowEffect::Vaporize, WindowEffect::Melt));
+        let r = c.window_rule("foot", "");
+        assert_eq!((r.open_effect, r.close_effect, r.minimize_effect), (Some(WindowEffect::Fade), Some(WindowEffect::Default), Some(WindowEffect::Burn)));
+        assert!(!Config::from_text("close_effect=explode\n").errors.is_empty());
     }
 
     #[test]
