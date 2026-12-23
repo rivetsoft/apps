@@ -1705,25 +1705,39 @@ impl Layout {
         self.swipe = Some(sw);
     }
 
-    /// Fingers up: the nearest column, or workspace, is the one that stays.
+    /// Fingers up, at rest: the nearest column, or workspace, is the one that stays.
+    #[cfg(test)]
     pub fn swipe_end(&mut self) {
+        self.swipe_end_with(0.0, 0.0);
+    }
+
+    /// Fingers up, going `vx`, `vy` a second on the screen. What is in view keeps going at
+    /// their speed and springs to where that would carry it: the column with the focus if it
+    /// is whole in view there, else the one nearest the middle; or the workspace nearest, at
+    /// most one on from where the fingers left it.
+    pub fn swipe_end_with(&mut self, vx: f64, vy: f64) {
         let Some(sw) = self.swipe.take() else { return };
         let o = self.opts.clone();
         let Some(m) = self.mons.get_mut(self.active_mon) else { return };
+        let vertical = m.wss.get(m.active).is_some_and(|ws| m.ws_vertical(ws, &o));
+        let (v_along, v_across) = if vertical { (vy, vx) } else { (vx, vy) };
         match sw.along {
             Some(true) => {
-                let vertical = m.wss.get(m.active).is_some_and(|ws| m.ws_vertical(ws, &o));
                 let area = m.strip_area(vertical);
                 let ws = &mut m.wss[m.active];
-                // The column with the focus if it is still whole in view; else the one
-                // nearest the middle of what is.
                 let room = (area.w - 2 * o.gaps_out) as f64;
+                let max = ws.cols.len().checked_sub(1).map_or(0.0, |last| ((ws.col_x(last, &area, &o) + ws.col_width(last, &area, &o)) as f64 - room).max(0.0));
+                let speed = -v_along;
+                let to = (ws.view + speed * crate::gestures::FLING).clamp(0.0, max);
+                if to != ws.view {
+                    (ws.view_to, ws.view_speed) = (to, speed);
+                }
                 let whole = |ws: &Workspace, i: usize| {
                     let (x, w) = (ws.col_x(i, &area, &o) as f64, ws.col_width(i, &area, &o) as f64);
-                    x >= ws.view - 0.5 && x + w <= ws.view + room + 0.5
+                    x >= ws.view_to - 0.5 && x + w <= ws.view_to + room + 0.5
                 };
                 if !ws.cols.is_empty() && !whole(ws, ws.active) {
-                    let mid = ws.view + room / 2.0;
+                    let mid = ws.view_to + room / 2.0;
                     let near = (0..ws.cols.len()).min_by(|a, b| {
                         let d = |i: usize| (ws.col_x(i, &area, &o) as f64 + ws.col_width(i, &area, &o) as f64 / 2.0 - mid).abs();
                         d(*a).total_cmp(&d(*b))
@@ -1735,7 +1749,13 @@ impl Layout {
                     }
                 }
             }
-            Some(false) => m.active = (m.pos.round() as usize).min(m.wss.len() - 1),
+            Some(false) => {
+                let screen = if m.vertical(&o) { m.size.0 } else { m.size.1 }.max(1) as f64;
+                let speed = -v_across / screen;
+                let to = (m.pos + speed * crate::gestures::FLING).round().clamp(m.pos.floor(), m.pos.ceil());
+                m.active = (to.max(0.0) as usize).min(m.wss.len() - 1);
+                m.pos_speed = speed;
+            }
             None => {}
         }
         self.settle();
@@ -2674,6 +2694,66 @@ mod tests {
         l.swipe_update(0.0, 200.0);
         l.swipe_end();
         assert_eq!(l.mons[0].active, 1);
+    }
+
+    #[test]
+    fn a_flick_carries_on_and_springs_into_place() {
+        let mut l = layout();
+        for id in 1..=6 {
+            l.add_window(id, false, None);
+        }
+        l.focus_column_edge(false);
+        l.finish_animations();
+        // A short push, let go still: the strip stays where the fingers left it.
+        l.swipe_begin();
+        l.swipe_update(-200.0, 0.0);
+        l.swipe_end_with(0.0, 0.0);
+        let pushed = l.active_window();
+        assert_eq!((pushed, l.mons[0].wss[0].view_to), (Some(2), 200.0));
+        // The same push flicked: the strip keeps going and the column it lands on has the focus.
+        l.focus_column_edge(false);
+        l.finish_animations();
+        l.swipe_begin();
+        l.swipe_update(-200.0, 0.0);
+        l.swipe_end_with(-6000.0, 0.0);
+        let ws = &l.mons[0].wss[0];
+        assert!(ws.view_to > 900.0 && ws.view_speed == 6000.0, "{} {}", ws.view_to, ws.view_speed);
+        assert!(l.active_window() > pushed, "{:?}", l.active_window());
+        // It moves on at the fingers' speed, then settles where it was sent.
+        let before = l.mons[0].wss[0].view;
+        l.advance(0.01);
+        assert!(l.mons[0].wss[0].view - before > 40.0);
+        while l.advance(1.0 / 60.0) {}
+        assert_eq!(l.mons[0].wss[0].view, l.mons[0].wss[0].view_to);
+        // A flick past the end stops at the end, with a column there in focus.
+        l.swipe_begin();
+        l.swipe_update(-20.0, 0.0);
+        l.swipe_update(-9000.0, 0.0);
+        let end = l.mons[0].wss[0].view;
+        l.focus_column_edge(false);
+        l.finish_animations();
+        l.swipe_begin();
+        l.swipe_update(-20.0, 0.0);
+        l.swipe_end_with(-1e6, 0.0);
+        assert_eq!(l.mons[0].wss[0].view_to, end);
+        assert!(l.active_window() >= Some(5), "{:?}", l.active_window());
+        // Up and down: a flick goes one workspace on, however hard.
+        l.add_window(7, false, None);
+        l.move_to_workspace_by(1, true);
+        l.focus_workspace_by(-1);
+        l.finish_animations();
+        let from = l.mons[0].active;
+        l.swipe_begin();
+        l.swipe_update(0.0, -40.0);
+        l.swipe_end_with(0.0, -1e6);
+        assert_eq!(l.mons[0].active, from + 1);
+        assert!(l.mons[0].pos_speed > 0.0);
+        // The same short push let go still goes back.
+        l.finish_animations();
+        l.swipe_begin();
+        l.swipe_update(0.0, 40.0);
+        l.swipe_end_with(0.0, 0.0);
+        assert_eq!(l.mons[0].active, from + 1);
     }
 
     #[test]

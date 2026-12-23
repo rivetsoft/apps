@@ -2,40 +2,38 @@
 //! touchscreen, a drawing tablet, and a pointer a game has locked in place.
 
 use smithay::backend::input::{
-    AbsolutePositionEvent, Device, DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend, InputEvent, PointerMotionEvent, ProximityState, TabletToolButtonEvent, TabletToolEvent,
-    TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState, TouchEvent,
+    AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend, InputEvent, PointerMotionEvent, ProximityState, TabletToolButtonEvent, TabletToolEvent, TabletToolProximityEvent,
+    TabletToolTipEvent, TabletToolTipState, TouchEvent,
 };
 use smithay::input::pointer::{GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent, MotionEvent, RelativeMotionEvent};
 use smithay::input::tablet::{self, TabletDescriptor, TabletSeatTrait};
-use smithay::input::touch::{DownEvent, UpEvent};
+use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
 
-use crate::config::Action;
+use crate::gestures::BTN_LEFT;
 use crate::state::State;
-use crate::ui::Panel;
 
-/// Fingers swiping on the touchpad, when the swipe is Softcore's own.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Swipe {
-    /// Three fingers: the windows or the workspaces follow them.
-    Scroll,
-    /// Four: up for the overview, down to leave it. How far they have gone, and whether
-    /// that has already been acted on.
-    Overview(f64, bool),
+/// A pen's buttons, as Linux numbers them, and the pointer's buttons they click with in an
+/// app that doesn't take pens.
+const PEN_BUTTONS: [(u32, u32); 2] = [(0x14b, 0x111), (0x14c, 0x112)];
+
+/// Whether a display is the laptop's own screen.
+fn built_in(name: &str) -> bool {
+    ["eDP", "LVDS", "DSI"].iter().any(|p| name.starts_with(p))
 }
 
-/// How far four fingers go before the overview answers.
-const OVERVIEW_SWIPE: f64 = 60.0;
-
 impl State {
-    /// A point on a touchscreen or tablet, on the display it belongs to: the laptop's own
-    /// screen when there is one, else the first.
+    /// A point on a touchscreen or tablet, on the display it lies over: the one its
+    /// `input.NAME=output=` line names, else the laptop's own screen, else the first. A
+    /// display that is turned or flipped is turned with it.
     fn device_position<I: InputBackend, E: AbsolutePositionEvent<I>>(&self, event: &E) -> Option<Point<f64, Logical>> {
-        let output = self.outputs.iter().find(|o| o.name().starts_with("eDP")).or(self.outputs.first())?;
+        let named = self.config.input_output(&event.device().name()).and_then(|n| self.outputs.iter().find(|o| o.name() == n));
+        let output = named.or_else(|| self.outputs.iter().find(|o| built_in(&o.name()))).or(self.outputs.first())?;
         let g = State::output_geometry(output);
-        Some(event.position_transformed(g.size) + g.loc.to_f64())
+        let at = (event.x_transformed(1), event.y_transformed(1));
+        Some(crate::gestures::on_display(output.current_transform(), at, g.size) + g.loc.to_f64())
     }
 
     /// The pointer moved by this much. A program that has locked it gets the movement and
@@ -140,46 +138,31 @@ impl State {
             }
 
             // ---- fingers on the touchpad ----
-            // Three and four fingers are Softcore's; the rest is the program's under the
-            // pointer.
+            // Three and four fingers are Softcore's (`gestures.rs`); the rest is the
+            // program's under the pointer.
             InputEvent::GestureSwipeBegin { event, .. } => {
-                let free = !self.lock.locked && self.ui.panel == Panel::None;
-                self.swipe = match event.fingers() {
-                    3 if free => {
-                        self.layout.swipe_begin();
-                        Some(Swipe::Scroll)
-                    }
-                    4 if free => Some(Swipe::Overview(0.0, false)),
-                    _ => None,
-                };
-                if self.swipe.is_none() {
+                if !self.swipe_begin(event.fingers(), false) {
+                    self.pad_swipe = false;
                     pointer.gesture_swipe_begin(self, &GestureSwipeBeginEvent { serial, time: event.time(), fingers: event.fingers() });
+                } else {
+                    self.pad_swipe = true;
                 }
             }
-            InputEvent::GestureSwipeUpdate { event, .. } => match self.swipe {
-                Some(Swipe::Scroll) => {
+            InputEvent::GestureSwipeUpdate { event, .. } => {
+                if self.pad_swipe {
                     let d = event.delta();
-                    self.layout.swipe_update(d.x, d.y);
-                    self.queue_redraw();
+                    self.swipe_update(d.x, d.y, event.time());
+                } else {
+                    pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time: event.time(), delta: event.delta() });
                 }
-                Some(Swipe::Overview(gone, done)) => {
-                    let gone = gone + event.delta().y;
-                    let act = !done && gone.abs() >= OVERVIEW_SWIPE;
-                    self.swipe = Some(Swipe::Overview(gone, done || act));
-                    if act {
-                        self.do_action(Action::Overview(Some(gone < 0.0)));
-                    }
+            }
+            InputEvent::GestureSwipeEnd { event, .. } => {
+                if std::mem::take(&mut self.pad_swipe) {
+                    self.swipe_end(event.time(), event.cancelled());
+                } else {
+                    pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial, time: event.time(), cancelled: event.cancelled() });
                 }
-                None => pointer.gesture_swipe_update(self, &GestureSwipeUpdateEvent { time: event.time(), delta: event.delta() }),
-            },
-            InputEvent::GestureSwipeEnd { event, .. } => match self.swipe.take() {
-                Some(Swipe::Scroll) => {
-                    self.layout.swipe_end();
-                    self.queue_redraw();
-                }
-                Some(Swipe::Overview(..)) => {}
-                None => pointer.gesture_swipe_end(self, &GestureSwipeEndEvent { serial, time: event.time(), cancelled: event.cancelled() }),
-            },
+            }
             InputEvent::GesturePinchBegin { event, .. } => pointer.gesture_pinch_begin(self, &GesturePinchBeginEvent { serial, time: event.time(), fingers: event.fingers() }),
             InputEvent::GesturePinchUpdate { event, .. } => pointer.gesture_pinch_update(self, &GesturePinchUpdateEvent { time: event.time(), delta: event.delta(), scale: event.scale(), rotation: event.rotation() }),
             InputEvent::GesturePinchEnd { event, .. } => pointer.gesture_pinch_end(self, &GesturePinchEndEvent { serial, time: event.time(), cancelled: event.cancelled() }),
@@ -187,39 +170,26 @@ impl State {
             InputEvent::GestureHoldEnd { event, .. } => pointer.gesture_hold_end(self, &GestureHoldEndEvent { serial, time: event.time(), cancelled: event.cancelled() }),
 
             // ---- a touchscreen ----
+            // The apps' (`gestures.rs`), but for three fingers together.
             InputEvent::TouchDown { event, .. } => {
-                let (Some(touch), Some(pos)) = (self.seat.get_touch(), self.device_position(&event)) else { return };
-                if !self.lock.locked {
-                    // A finger put down gives the keyboard to what it lands on, as a click does.
-                    self.touched(pos);
+                if let Some(pos) = self.device_position(&event) {
+                    self.touch_down(event.slot(), pos, event.time());
                 }
-                let under = self.surface_under(pos);
-                touch.down(self, under, &DownEvent { slot: event.slot(), location: pos, serial, time: event.time() });
             }
             InputEvent::TouchMotion { event, .. } => {
-                let (Some(touch), Some(pos)) = (self.seat.get_touch(), self.device_position(&event)) else { return };
-                let under = self.surface_under(pos);
-                touch.motion(self, under, &smithay::input::touch::MotionEvent { slot: event.slot(), location: pos, time: event.time() });
-            }
-            InputEvent::TouchUp { event, .. } => {
-                if let Some(touch) = self.seat.get_touch() {
-                    touch.up(self, &UpEvent { slot: event.slot(), serial, time: event.time() });
+                if let Some(pos) = self.device_position(&event) {
+                    self.touch_motion(event.slot(), pos, event.time());
                 }
             }
-            InputEvent::TouchFrame { .. } => {
-                if let Some(touch) = self.seat.get_touch() {
-                    touch.frame(self);
-                }
-            }
-            InputEvent::TouchCancel { .. } => {
-                if let Some(touch) = self.seat.get_touch() {
-                    touch.cancel(self);
-                }
-            }
+            InputEvent::TouchUp { event, .. } => self.touch_up(event.slot(), event.time()),
+            InputEvent::TouchFrame { .. } => self.touch_frame(),
+            InputEvent::TouchCancel { event, .. } => self.touch_cancel(event.time()),
 
             // ---- a drawing tablet ----
             // The pointer goes where the pen is, so there is something to see, and the
-            // program gets the pen itself with its pressure and tilt.
+            // program gets the pen itself with its pressure and tilt. A program that doesn't
+            // take pens gets clicks: the tip is the left button, the pen's two buttons the
+            // right and the middle.
             InputEvent::TabletToolAxis { event, .. } => {
                 let Some(pos) = self.device_position(&event) else { return };
                 let time = event.time();
@@ -249,11 +219,19 @@ impl State {
                 let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) else { return };
                 let time = event.time();
                 match event.tip_state() {
+                    TabletToolTipState::Down if !self.takes_pens(&tool) => {
+                        self.pen_clicks.push(BTN_LEFT);
+                        self.pointer_button(BTN_LEFT, ButtonState::Pressed, time);
+                    }
                     TabletToolTipState::Down => {
                         if !self.lock.locked {
                             self.touched(self.pointer_pos);
                         }
                         tool.down(self, &tablet::tool::DownEvent { serial, time });
+                    }
+                    TabletToolTipState::Up if self.pen_clicks.contains(&BTN_LEFT) => {
+                        self.pen_clicks.retain(|b| *b != BTN_LEFT);
+                        self.pointer_button(BTN_LEFT, ButtonState::Released, time);
                     }
                     TabletToolTipState::Up => tool.up(self, &tablet::tool::UpEvent { serial, time }),
                 }
@@ -262,11 +240,31 @@ impl State {
             InputEvent::TabletToolButton { event, .. } => {
                 let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) else { return };
                 let time = event.time();
-                tool.button(self, &tablet::tool::ButtonEvent { serial, button: event.button(), state: event.button_state(), time });
-                tool.frame(self, time);
+                let (button, state) = (event.button(), event.button_state());
+                let click = PEN_BUTTONS.iter().find(|(pen, _)| *pen == button).map(|(_, b)| *b);
+                match (click, state) {
+                    (Some(b), ButtonState::Pressed) if !self.takes_pens(&tool) => {
+                        self.pen_clicks.push(b);
+                        self.pointer_button(b, ButtonState::Pressed, time);
+                    }
+                    (Some(b), ButtonState::Released) if self.pen_clicks.contains(&b) => {
+                        self.pen_clicks.retain(|c| *c != b);
+                        self.pointer_button(b, ButtonState::Released, time);
+                    }
+                    _ => {
+                        tool.button(self, &tablet::tool::ButtonEvent { serial, button, state, time });
+                        tool.frame(self, time);
+                    }
+                }
             }
             _ => {}
         }
+    }
+
+    /// Whether the app under the pen takes pens: it has been told of this one.
+    fn takes_pens(&self, tool: &smithay::input::tablet::tool::TabletToolHandle<State>) -> bool {
+        let Some(client) = self.surface_under(self.pointer_pos).and_then(|(s, _)| s.client()) else { return false };
+        tool.client_tools(&client).next().is_some()
     }
 
     /// The pen is over this point: the pointer follows it. Says what is under it.
