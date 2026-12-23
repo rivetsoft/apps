@@ -23,6 +23,7 @@ use eframe::egui::{self, Vec2};
 pub use rivet_xdg::portal::{Ask, Filter, Mode};
 
 use crate::windows::{self, Chrome, WinState};
+use rivet_i18n::t;
 
 /// The app's window as the toolkit gave it, kept as numbers so the app's state stays `Send`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -183,10 +184,10 @@ impl Builtin {
 
     fn accept_label(&self) -> &'static str {
         match self.ask.mode {
-            Mode::Open | Mode::OpenMany => "Open",
-            Mode::Folder => "Choose Folder",
-            Mode::Save(_) if self.replace => "Replace",
-            Mode::Save(_) => "Save",
+            Mode::Open | Mode::OpenMany => t!("chooser-open"),
+            Mode::Folder => t!("chooser-choose-folder"),
+            Mode::Save(_) if self.replace => t!("chooser-replace"),
+            Mode::Save(_) => t!("chooser-save"),
         }
     }
 
@@ -215,12 +216,12 @@ impl Builtin {
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 300.0), |ui| {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new("The desktop's file picker isn't available, so Rivet's own is shown.").color(v.weak_text_color()).size(12.5));
+            ui.label(egui::RichText::new(t!("chooser-own")).color(v.weak_text_color()).size(12.5));
             ui.horizontal(|ui| {
-                if ui.add_enabled(self.dir.parent().is_some(), egui::Button::new("Up")).on_hover_text("The folder this one is in").clicked() {
+                if ui.add_enabled(self.dir.parent().is_some(), egui::Button::new(t!("chooser-up"))).on_hover_text(t!("chooser-up-tip")).clicked() {
                     act = Some(Act::Up);
                 }
-                let r = ui.add(egui::TextEdit::singleline(&mut self.typed).desired_width(f32::INFINITY)).accessible_name("Folder");
+                let r = ui.add(egui::TextEdit::singleline(&mut self.typed).desired_width(f32::INFINITY)).accessible_name(t!("chooser-folder"));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     act = Some(Act::Go(self.typed.clone()));
                 }
@@ -230,7 +231,7 @@ impl Builtin {
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([false, false]).show(ui, |ui| {
                     if self.loading.is_some() {
-                        ui.label(egui::RichText::new("Reading the folder…").color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(t!("chooser-reading")).color(v.weak_text_color()));
                     }
                     let mut any = false;
                     for (name, dir) in self.shown() {
@@ -244,14 +245,14 @@ impl Builtin {
                         }
                     }
                     if !any && self.loading.is_none() && self.problem.is_none() {
-                        ui.label(egui::RichText::new("Nothing here to choose. Go up, or type a folder above.").color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(t!("chooser-empty")).color(v.weak_text_color()));
                     }
                 });
             });
             if matches!(self.ask.mode, Mode::Save(_)) {
                 ui.horizontal(|ui| {
-                    ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY)).accessible_name("Name");
+                    ui.label(t!("chooser-name"));
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY)).accessible_name(t!("chooser-name"));
                     if r.changed() {
                         self.replace = false;
                     }
@@ -274,13 +275,13 @@ impl Builtin {
                             }
                         })
                         .response
-                        .accessible_name("Show");
+                        .accessible_name(t!("chooser-show"));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(self.accept_label()).clicked() {
                         act = Some(Act::Accept);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(crate::dialog::cancel()).clicked() {
                         act = Some(Act::Cancel);
                     }
                 });
@@ -308,7 +309,7 @@ impl Builtin {
                     self.name = name.to_string_lossy().into_owned();
                     self.go(dir.to_path_buf());
                 } else {
-                    self.problem = Some(format!("There's no folder at {}.", p.display()));
+                    self.problem = Some(t!("chooser-no-folder", path = p.display().to_string()));
                 }
             }
             Act::Pick(name, add) => {
@@ -347,7 +348,7 @@ impl Builtin {
                 }
                 let files: Vec<PathBuf> = self.selected.iter().filter(|n| !dirs.contains(n)).map(|n| self.dir.join(n)).collect();
                 if files.is_empty() {
-                    self.problem = Some("Choose a file first.".into());
+                    self.problem = Some(t!("chooser-pick-file").into());
                     return None;
                 }
                 Some(files)
@@ -355,7 +356,7 @@ impl Builtin {
             Mode::Save(_) => {
                 let name = self.name.trim().replace('/', "_");
                 if name.is_empty() {
-                    self.problem = Some("Type a name for the file first.".into());
+                    self.problem = Some(t!("chooser-type-name").into());
                     return None;
                 }
                 let to = self.dir.join(&name);
@@ -365,7 +366,7 @@ impl Builtin {
                 }
                 if to.exists() && !self.replace {
                     self.replace = true;
-                    self.problem = Some(format!("{name} is already here. Choose Replace to save over it."));
+                    self.problem = Some(t!("chooser-exists", name = name.to_string()));
                     return None;
                 }
                 Some(vec![to])
@@ -376,7 +377,7 @@ impl Builtin {
 
 /// A folder's contents, folders first, then by name; hidden ones left out.
 fn list(dir: &Path) -> Listing {
-    let rd = std::fs::read_dir(dir).map_err(|e| format!("Couldn't read {}: {e}.", dir.display()))?;
+    let rd = std::fs::read_dir(dir).map_err(|e| t!("chooser-cant-read", path = dir.display().to_string(), error = e.to_string()))?;
     let mut out: Vec<(String, bool)> = rd
         .flatten()
         .filter_map(|e| {

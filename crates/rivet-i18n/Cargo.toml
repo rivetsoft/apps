@@ -1,0 +1,19 @@
+[package]
+name = "rivet-i18n"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The words of Rivet apps in the person's language: Fluent messages each crate embeds, picked from LC_ALL, LC_MESSAGES and LANG with English behind every message, and numbers, sizes and dates written the way that language writes them"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# The messages and their plurals. fluent-bundle rather than fluent-templates: the files are
+# embedded with include_str! by our own catalog! macro, so the proc macros, file walker and
+# template engines fluent-templates brings are left out, and the fallback is ours (per message).
+fluent-bundle = "0.16.0"
+# Reading a file's messages and the variables they take, for the checks (Catalog::problems).
+fluent-syntax = "0.12.0"
+unic-langid = "0.9"
+# Dates: the person's time zone and the parts of a date (fmt.rs). Already in the workspace.
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

@@ -23,6 +23,7 @@ use std::time::SystemTime;
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke};
 
 use crate::palette::mix;
+use rivet_i18n::t;
 use crate::theme::contrast;
 
 /// What tints the glass.
@@ -49,9 +50,9 @@ impl Tint {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Tint::Neutral => "Neutral",
-            Tint::Accent => "Accent",
-            Tint::Wallpaper => "Wallpaper",
+            Tint::Neutral => t!("glass-tint-neutral"),
+            Tint::Accent => t!("glass-tint-accent"),
+            Tint::Wallpaper => t!("glass-tint-wallpaper"),
         }
     }
     pub fn parse(v: &str) -> Option<Tint> {
@@ -513,28 +514,28 @@ pub fn adjustments(ui: &mut egui::Ui, save: bool, sheen: bool) -> bool {
     let was = g;
     crate::prefs::grid(ui, "rivet-glass", |ui| {
         ui.add_enabled_ui(!g.reduce, |ui| {
-            ui.label("Clarity");
+            ui.label(t!("glass-clarity"));
         });
-        ui.add_enabled(!g.reduce, egui::Slider::new(&mut g.clarity, 0..=100).suffix("%")).accessible_name("Clarity");
+        ui.add_enabled(!g.reduce, egui::Slider::new(&mut g.clarity, 0..=100).suffix("%")).accessible_name(t!("glass-clarity"));
         ui.end_row();
-        ui.label("Blur");
-        ui.add(egui::Slider::new(&mut g.blur, 1..=10)).accessible_name("Blur");
+        ui.label(t!("glass-blur"));
+        ui.add(egui::Slider::new(&mut g.blur, 1..=10)).accessible_name(t!("glass-blur"));
         ui.end_row();
-        ui.label("Tint");
+        ui.label(t!("glass-tint"));
         crate::widgets::segmented(ui, &mut g.tint, &Tint::ALL.map(|t| (t, t.label())));
         ui.end_row();
-        ui.label("Edge");
-        ui.add(egui::Slider::new(&mut g.edge, 0..=100).suffix("%")).accessible_name("Edge");
+        ui.label(t!("glass-edge"));
+        ui.add(egui::Slider::new(&mut g.edge, 0..=100).suffix("%")).accessible_name(t!("glass-edge"));
         ui.end_row();
     });
     ui.add_space(8.0);
-    crate::widgets::switch_row(ui, &mut g.content, true, "See-through lists and fields", "");
+    crate::widgets::switch_row(ui, &mut g.content, true, t!("glass-see-through"), "");
     if sheen {
         ui.add_space(6.0);
-        crate::widgets::switch_row(ui, &mut g.sheen, true, "Sheen", "A soft light down from the top of panels and pop-ups.");
+        crate::widgets::switch_row(ui, &mut g.sheen, true, t!("glass-sheen"), t!("glass-sheen-about"));
     }
     ui.add_space(6.0);
-    crate::widgets::switch_row(ui, &mut g.reduce, true, "Reduce transparency", "Surfaces stay nearly solid, keeping their edge and tint.");
+    crate::widgets::switch_row(ui, &mut g.reduce, true, t!("glass-reduce"), t!("glass-reduce-about"));
     if g == was {
         return false;
     }
@@ -548,7 +549,7 @@ pub fn adjustments(ui: &mut egui::Ui, save: bool, sheen: bool) -> bool {
 /// The one line under Style where windows are see-through but nothing behind them is blurred,
 /// or None.
 pub fn fallback_line() -> Option<&'static str> {
-    (see_through() && !blurs()).then_some("Glass stays mostly solid here: blur behind windows needs Softcore, Hyprland, niri 26.04 or KWin 6.7, or later.")
+    (see_through() && !blurs()).then(|| t!("glass-no-blur"))
 }
 
 #[cfg(test)]

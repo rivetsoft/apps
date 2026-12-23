@@ -5,7 +5,8 @@
 
 use eframe::egui::{self, Align, Event, Key, Layout, Sense, Vec2};
 
-use super::{Action, Chord, Keymap, Refusal, softcore};
+use super::{Action, Chord, Keymap, Refusal, group_words, softcore};
+use rivet_i18n::t;
 use crate::a11y::{Access, Role};
 use crate::palette::mix;
 use crate::theme::r_xs;
@@ -16,6 +17,22 @@ pub struct Fixed<'a> {
     pub group: &'a str,
     pub label: &'a str,
     pub keys: &'a str,
+}
+
+impl Fixed<'_> {
+    /// Its words in the person's language: the message `key-SLUG` of its label (rivet_i18n::slug),
+    /// from the app's catalog or rivet-look's, else the label as it is.
+    pub fn words(&self) -> &str {
+        let id = format!("key-{}", rivet_i18n::slug(self.label));
+        rivet_i18n::find(&id).or_else(|| crate::I18N.get(&id)).unwrap_or(self.label)
+    }
+
+    /// Its keys in the person's language, when they're words ("Drag" is `keys-drag`), else as
+    /// they are.
+    pub fn keys_words(&self) -> &str {
+        let id = format!("keys-{}", rivet_i18n::slug(self.keys));
+        rivet_i18n::find(&id).or_else(|| crate::I18N.get(&id)).unwrap_or(self.keys)
+    }
 }
 
 /// What the page is doing, kept between frames.
@@ -143,7 +160,7 @@ pub fn page(ui: &mut egui::Ui, id: &str, map: &mut Keymap, fixed: &[Fixed]) -> b
         }
     }
 
-    crate::search::SearchBox::new(&mut st.query, sid.with("search"), "Search keys").show(ui);
+    crate::search::SearchBox::new(&mut st.query, sid.with("search"), t!("keys-search")).show(ui);
     ui.add_space(14.0);
     let q = st.query.trim().to_lowercase();
     let shows = |label: &str, keys: &str, group: &str| {
@@ -160,13 +177,13 @@ pub fn page(ui: &mut egui::Ui, id: &str, map: &mut Keymap, fixed: &[Fixed]) -> b
     let actions = map.actions().to_vec();
     let mut any = false;
     for g in groups {
-        let rows: Vec<&Action> = actions.iter().filter(|a| a.group == g && shows(words(a), &map.text(a), g)).collect();
-        let still: Vec<&Fixed> = fixed.iter().filter(|f| f.group == g && shows(f.label, f.keys, g)).collect();
+        let rows: Vec<&Action> = actions.iter().filter(|a| a.group == g && shows(words(a), &map.text(a), group_words(g))).collect();
+        let still: Vec<&Fixed> = fixed.iter().filter(|f| f.group == g && shows(f.words(), f.keys_words(), group_words(g))).collect();
         if rows.is_empty() && still.is_empty() {
             continue;
         }
         any = true;
-        crate::prefs::card(ui, g, |ui| {
+        crate::prefs::card(ui, group_words(g), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             for a in rows {
                 row(ui, sid, map, a, &mut st);
@@ -177,15 +194,15 @@ pub fn page(ui: &mut egui::Ui, id: &str, map: &mut Keymap, fixed: &[Fixed]) -> b
         });
     }
     if !any {
-        ui.label(egui::RichText::new("No keys match").color(ui.visuals().weak_text_color()));
+        ui.label(egui::RichText::new(t!("keys-none-match")).color(ui.visuals().weak_text_color()));
         ui.add_space(14.0);
     }
 
-    if ui.add_enabled(map.any_changed(), egui::Button::new("Reset All")).clicked() {
+    if ui.add_enabled(map.any_changed(), egui::Button::new(t!("keys-reset-all"))).clicked() {
         st.reset_all = true;
     }
     if st.reset_all {
-        let q = crate::dialog::Question::danger("Reset all keys?", "Reset All").line("Every key you changed goes back to how it was.");
+        let q = crate::dialog::Question::danger(t!("keys-reset-all-title"), t!("keys-reset-all")).line(t!("keys-reset-all-line"));
         match crate::dialog::confirm(ui.ctx(), sid.with("reset-all"), &q) {
             Some(crate::dialog::Answer::Yes) => {
                 map.reset_all();
@@ -205,11 +222,11 @@ fn caps(ui: &mut egui::Ui, keys: &[String], waiting: bool) {
     let v = ui.visuals().clone();
     if waiting {
         egui::Frame::NONE.fill(v.extreme_bg_color).stroke(egui::Stroke::new(1.5, v.selection.bg_fill)).corner_radius(r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-            ui.add(egui::Label::new(egui::RichText::new("Press the new keys").color(v.text_color())).selectable(false));
+            ui.add(egui::Label::new(egui::RichText::new(t!("keys-press")).color(v.text_color())).selectable(false));
         });
     }
     if keys.is_empty() && !waiting {
-        ui.add(egui::Label::new(egui::RichText::new("No key").color(v.weak_text_color())).selectable(false));
+        ui.add(egui::Label::new(egui::RichText::new(t!("keys-no-key")).color(v.weak_text_color())).selectable(false));
     }
     for k in keys.iter().rev() {
         egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(r_xs()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
@@ -223,7 +240,7 @@ const ROW_H: f32 = 30.0;
 /// An action's words on the page: its menu row's, without the dots that say a menu row asks
 /// for more.
 fn words(a: &Action) -> &'static str {
-    a.label.trim_end_matches('…')
+    a.words().trim_end_matches('…')
 }
 
 /// One action: its words, its keys and what can be done to them.
@@ -233,7 +250,7 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
     let keys: Vec<String> = map.keys(a).iter().map(Chord::to_string).collect();
     let waiting = st.listening.as_ref().is_some_and(|(id, _)| id == a.id);
     let adding = st.listening.as_ref().is_some_and(|(id, add)| id == a.id && *add);
-    let resp = ui.interact(rect, rid, Sense::click()).role(Role::Button, format!("{}, {}", words(a), if keys.is_empty() { "No key".to_string() } else { keys.join(", ") }));
+    let resp = ui.interact(rect, rid, Sense::click()).role(Role::Button, format!("{}, {}", words(a), if keys.is_empty() { t!("keys-no-key").to_string() } else { keys.join(", ") }));
     let v = ui.visuals().clone();
     let near = resp.hovered() || resp.has_focus() || waiting;
     if near {
@@ -242,16 +259,16 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
     let mut start = resp.clicked();
     let mut add = false;
     resp.context_menu(|ui| {
-        if ui.button("Add Keys").clicked() {
+        if ui.button(t!("keys-add")).clicked() {
             start = true;
             add = true;
             ui.close();
         }
-        if ui.add_enabled(!map.keys(a).is_empty(), egui::Button::new("Remove Keys")).clicked() {
+        if ui.add_enabled(!map.keys(a).is_empty(), egui::Button::new(t!("keys-remove"))).clicked() {
             map.set(a, Vec::new());
             ui.close();
         }
-        if ui.add_enabled(map.changed(a), egui::Button::new("Reset")).clicked() {
+        if ui.add_enabled(map.changed(a), egui::Button::new(t!("keys-reset"))).clicked() {
             map.reset(a);
             ui.close();
         }
@@ -263,10 +280,10 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
         let shown: Vec<String> = if waiting && !adding { Vec::new() } else { keys.clone() };
         caps(ui, &shown, waiting);
         ui.add_space(6.0);
-        if near && !waiting && ui.small_button("Change").clicked() {
+        if near && !waiting && ui.small_button(t!("keys-change")).clicked() {
             start = true;
         }
-        if changed && ui.small_button("Reset").clicked() {
+        if changed && ui.small_button(t!("keys-reset")).clicked() {
             reset = true;
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -295,8 +312,8 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
         let name = map.action(&other).map(words).unwrap_or_default();
         let mut done = false;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(format!("Already used by {name}.")).small().color(weak));
-            if ui.small_button("Replace").clicked() {
+            ui.label(egui::RichText::new(t!("keys-used-by", action = name)).small().color(weak));
+            if ui.small_button(t!("keys-replace")).clicked() {
                 if let Some(o) = map.action(&other).copied() {
                     let left: Vec<Chord> = map.keys(&o).iter().copied().filter(|c| *c != chord).collect();
                     map.set(&o, left);
@@ -304,7 +321,7 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
                 give(map, a, chord, add);
                 done = true;
             }
-            if ui.small_button("Cancel").clicked() {
+            if ui.small_button(crate::dialog::cancel()).clicked() {
                 done = true;
             }
         });
@@ -322,9 +339,9 @@ fn fixed_row(ui: &mut egui::Ui, f: &Fixed) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(Layout::right_to_left(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        caps(ui, &[f.keys.to_string()], false);
+        caps(ui, &[f.keys_words().to_string()], false);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.add(egui::Label::new(f.label).truncate().selectable(false));
+            ui.add(egui::Label::new(f.words()).truncate().selectable(false));
         });
     });
 }
