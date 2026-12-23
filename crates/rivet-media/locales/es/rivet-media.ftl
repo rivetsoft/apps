@@ -81,3 +81,12 @@ exif-location = Ubicación
 exif-software = Software
 exif-artist = Autor
 exif-copyright = Copyright
+
+## Playback through libmpv (Rivet Cinema): when it can't play, what to install and why.
+
+mpv-missing = Instala mpv-libs (Fedora), libmpv2 (Debian, Ubuntu), libmpv1 (Ubuntu 22.04) o mpv (Arch) para reproducir vídeo y audio.
+mpv-turned-off = RIVET_CINEMA_NO_MPV está definido.
+mpv-player-only = El reproductor mpv está instalado, pero no libmpv, su biblioteca.
+mpv-not-found = No se encontró libmpv en este ordenador.
+mpv-wont-open = { $name } está instalado pero no se pudo abrir. { $error }
+mpv-too-old = Esta libmpv es demasiado antigua para Rivet Cinema: no tiene { $name }.
