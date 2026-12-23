@@ -100,6 +100,8 @@ key-rivet-memory = Rivet memory
 
 ## The values.
 
+# Between the parts of an uptime: ", " in "3 days, 2 hours, 5 mins".
+uptime-separator = {", "}
 # Uptime: "3 days, 2 hours, 5 mins", joined with ", ".
 uptime-days = { $count ->
     [one] { $count } day

@@ -89,6 +89,7 @@ key-rivet-memory = Rivet-Speicher
 
 ## The values.
 
+uptime-separator = {", "}
 uptime-days = { $count ->
     [one] { $count } Tag
    *[other] { $count } Tage

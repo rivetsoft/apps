@@ -247,7 +247,7 @@ pub fn duration(secs: u64) -> String {
     if m > 0 || parts.is_empty() {
         parts.push(t!("uptime-minutes", count = m));
     }
-    parts.join(", ")
+    parts.join(&*t!("uptime-separator"))
 }
 
 fn count_dirs(dir: impl AsRef<Path>, skip: &[&str]) -> usize {
