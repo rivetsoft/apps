@@ -4,6 +4,7 @@
 ## The window’s views, in the toolbar and the View menu.
 
 view-apps = Apps
+view-plugins = Extensions
 view-doctor = Docteur
 view-cloud = Burrow Bubble
 view-settings = Réglages
@@ -165,6 +166,29 @@ note-keep-failed = Impossible de garder { $app } à cette version : { $error }
 note-allow-failed = Impossible d’autoriser les mises à jour de { $app } : { $error }
 note-picker-on = Les autres apps ouvrent et enregistrent de nouveau les fichiers avec Rivet Files
 note-picker-failed = Rivet Files n’a pas pu configurer le sélecteur de fichiers. Essayez dans les Préférences de Rivet Files, sous Système.
+
+## The Plugins view
+
+plugins-lead = Les extensions enrichissent Rivet Notes, Edit et Files. Une seule installation atteint chaque app qu’une extension enrichit, et chacune est désactivée jusqu’à ce que vous l’activiez.
+plugins-looking = Lecture de la liste des extensions…
+plugins-here = Installées
+plugins-none-here = Pas encore d’extension
+plugins-in-list = Dans la liste des extensions
+plugins-list-unread = La liste des extensions s’affiche ici une fois lue
+plugins-all-here = Toutes les extensions de la liste sont installées
+plugins-foot = Rivetsoft examine chaque extension et chaque mise à jour avant de l’ajouter à la liste. Une extension activée s’exécute avec vos droits.
+plugin-revoked = Désactivée par la liste des extensions : { $reason }
+plugin-needs = Nécessite { $what }
+plugin-came-with = Fournie avec Rivet { $app }
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = Installer
+plugin-remove = Supprimer
+plugin-update = Mettre à jour vers { $version }
+plugin-updated = { $name } est mise à jour vers { $version }.
+plugin-installed = { $name } est installée. Activez-la pour l’utiliser.
+plugin-installed-on = { $name } est installée et activée, comme avant que vous la supprimiez.
+plugin-removed = { $name } est supprimée.
 
 ## The Doctor view.
 
@@ -368,6 +392,14 @@ tool-remove_app = Supprimer une app
 tool-remove_app-about = Supprimer une app Rivet installée par l’utilisateur de cet ordinateur : son programme, son entrée dans le lanceur et ses icônes.
 tool-doctor = Vérifier cet ordinateur
 tool-doctor-about = Pour chaque app Rivet installée, les programmes et bibliothèques qui lui manquent ici (comme libmpv pour Rivet Cinema) et ce que chacun ajoute, plus le PATH, l’écran de connexion, le sélecteur de fichiers et la zone de notification, chacun avec la commande d’installation pour ce système ou ce qu’il faut faire.
+tool-list_plugins = Lister les extensions
+tool-list_plugins-about = Les extensions de Rivet Notes, Rivet Edit et Rivet Files : celles installées ou fournies avec une app, et celles de la liste des extensions, avec les apps que chacune enrichit, sa version, si elle est activée et s’il existe une mise à jour.
+tool-install_plugin = Installer une extension
+tool-install_plugin-about = Installe une extension de la liste des extensions, ou la met à jour si elle est installée. Elle reste désactivée jusqu’à ce qu’on l’active.
+tool-turn_plugin = Activer ou désactiver une extension
+tool-turn_plugin-about = Active ou désactive une extension installée, dans chaque app qu’elle enrichit.
+tool-remove_plugin = Supprimer une extension
+tool-remove_plugin-about = Supprime une extension que la personne a installée. Ses réglages sont conservés.
 
 ## Keyboard page groups of Rivet Manager’s own.
 
