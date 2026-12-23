@@ -318,8 +318,9 @@ fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
 
 /// `primary` with the key that presses it beside its words.
 fn primary_hinted(ui: &mut egui::Ui, text: &str, key: Option<&str>) -> egui::Response {
+    use egui::class::HasClasses as _;
     let accent = ui.visuals().selection.bg_fill;
-    let mut button = egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button());
+    let mut button = egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button()).with_class(crate::theme::PRIMARY);
     if let Some(k) = key {
         button = button.shortcut_text(egui::RichText::new(k).color(StatusColors::on(accent)));
     }

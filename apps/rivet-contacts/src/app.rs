@@ -1512,7 +1512,7 @@ impl ContactsApp {
                     };
                     ui.label(format!("{} ({kind})", a.name));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(draft.busy.is_none(), egui::Button::new("Remove…")).clicked() {
+                        if ui.add_enabled(draft.busy.is_none(), rivet_look::widgets::with_role(ui, egui::Button::new("Remove…"), rivet_look::glow::Role::Danger)).clicked() {
                             draft.removing = Some((a.id.clone(), a.name.clone()));
                         }
                     });

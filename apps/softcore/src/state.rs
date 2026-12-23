@@ -209,6 +209,15 @@ pub struct State {
     /// The desktop asks for less motion (GTK's `gtk-enable-animations` off): nothing slides,
     /// grows or zooms, and windows only fade in and out.
     pub still: bool,
+    /// The effects' clock, in seconds: it runs while a turning border or a looping light is
+    /// set and not resting (`fx::resting`), and stands still otherwise.
+    pub fx_clock: f64,
+    /// On battery, as last checked: the effects that go on and on rest.
+    pub on_battery: bool,
+    /// When a key, the pointer or a finger was last used.
+    pub last_input: Instant,
+    /// The floating window bending as it's dragged, or settling after.
+    pub jelly: Option<crate::wobbly::Jelly>,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -398,6 +407,10 @@ impl State {
             last_frame: Instant::now(),
             animating: false,
             still,
+            fx_clock: 0.0,
+            on_battery: false,
+            last_input: Instant::now(),
+            jelly: None,
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -896,6 +909,8 @@ impl State {
             c.t < 1.0
         });
         moving |= self.ui.fade_on(dt);
+        moving |= crate::fx::advance(self, dt);
+        moving |= crate::wobbly::advance(self, dt);
         let was = std::mem::replace(&mut self.animating, moving);
         let wanted = std::mem::take(&mut self.redraw);
         wanted || moving || was
@@ -907,6 +922,7 @@ impl State {
         if self.config.changed_on_disk() {
             self.reload_config();
         }
+        crate::fx::check_power(self);
         let still = !rivet_look::palette::animations_enabled();
         if still != self.still {
             self.still = still;
