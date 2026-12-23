@@ -8,6 +8,7 @@ Looking good in six more languages, with keys of your own and a Glass style.
 - **Dates, numbers and sizes in the details are written your language's way.** The date a picture changed now reads "Jun 21, 2026, 9:14 AM" in US English instead of "2026-06-21 09:14".
 - The bar that offers to save a turned picture is as wide as its words.
 - **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
+- **The details fit.** The details panel widens to fit its longest label, so dates, sizes and lenses stay on one line, both cards line up, and the last row no longer runs off the bottom.
 - The Details button in the toolbar no longer stays highlighted while the details are open, so it looks like the other toolbar buttons.
 - On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
 - Shift+R turns the picture left. Before, it turned it right.
