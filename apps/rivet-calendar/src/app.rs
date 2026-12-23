@@ -251,7 +251,16 @@ struct Search {
     chosen: usize,
     /// What the query found, for the calendars' version and the calendars hidden then.
     found: Option<(String, u64, Vec<String>, Vec<Occurrence>)>,
+    /// The search's work kept between keystrokes, for the calendars' version in `found`.
+    memo: rivet_cal::store::SearchMemo,
+    /// When the query last changed, and whether the last search took longer than a frame: then
+    /// the next waits for a pause in the typing.
+    typed: f64,
+    slow: bool,
 }
+
+/// The pause in typing a slow search waits for, in seconds.
+const SEARCH_PAUSE: f64 = 0.15;
 
 /// The most results a search shows.
 const MOST_FOUND: usize = 200;
@@ -2501,10 +2510,11 @@ impl CalendarApp {
             }
             return;
         };
-        let count = search.found.as_ref().filter(|f| f.0 == search.query).map_or(0, |f| f.3.len());
+        let count = search.found.as_ref().map_or(0, |f| f.3.len());
         let out = SearchBox::new(&mut search.query, "calendar-search", t!("search-hint")).width(SEARCH_W).focus(std::mem::take(&mut search.focus)).results(true, false).show(ui);
         if out.changed {
             search.chosen = 0;
+            search.typed = ui.ctx().input(|i| i.time);
         }
         match out.key {
             Some(SearchKey::Close) => self.search = None,
@@ -2533,10 +2543,22 @@ impl CalendarApp {
         let v = ui.visuals().clone();
         let Some(search) = self.search.as_mut() else { return };
         let query = search.query.clone();
-        if search.found.as_ref().is_none_or(|f| f.0 != query || f.1 != self.version || f.2 != self.s.hidden) {
-            let found = self.store.search(&query, &self.s.hidden, Local::now().date_naive(), MOST_FOUND);
+        let now = ui.ctx().input(|i| i.time);
+        let only_typed = search.found.as_ref().is_some_and(|f| f.0 != query && f.1 == self.version && f.2 == self.s.hidden);
+        let waiting = only_typed && search.slow && now < search.typed + SEARCH_PAUSE;
+        if waiting {
+            // The results so far stay up until the typing pauses.
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(search.typed + SEARCH_PAUSE - now));
+        } else if search.found.as_ref().is_none_or(|f| f.0 != query || f.1 != self.version || f.2 != self.s.hidden) {
+            if search.found.as_ref().is_some_and(|f| f.1 != self.version) {
+                search.memo = Default::default();
+            }
+            let started = std::time::Instant::now();
+            let found = self.store.search(&query, &self.s.hidden, Local::now().date_naive(), MOST_FOUND, &mut search.memo);
+            search.slow = started.elapsed() > std::time::Duration::from_millis(16);
             search.found = Some((query.clone(), self.version, self.s.hidden.clone(), found));
         }
+        let query = search.found.as_ref().map_or(query, |f| f.0.clone());
         let chosen = search.chosen;
         let found = search.found.as_ref().map(|f| f.3.clone()).unwrap_or_default();
         if found.is_empty() {
