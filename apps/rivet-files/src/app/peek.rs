@@ -402,6 +402,7 @@ impl RivetApp {
                     Kind::Video => t!("peek-video"),
                     Kind::Audio => t!("peek-audio"),
                     Kind::Text => t!("peek-text"),
+                    Kind::Document => t!("peek-document"),
                     Kind::Other => t!("peek-details"),
                 };
                 let facts = p.facts.clone();

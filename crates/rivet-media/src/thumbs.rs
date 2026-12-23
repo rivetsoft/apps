@@ -2,9 +2,11 @@
 //!
 //! * the shared cache first: `~/.cache/thumbnails/{normal,large,x-large,xx-large}/<md5 of the
 //!   file's URI>.png`, valid while its `Thumb::MTime` matches the file;
-//! * pictures are made here; anything else (videos, PDFs, fonts, office files, books…) by the
+//! * pictures are made here, and so are PDFs' and comic zips' first pages with the `doc`
+//!   feature; anything else (videos, fonts, office files, books…) by the
 //!   thumbnailers installed on the system (`/usr/share/thumbnailers/*.thumbnailer`);
-//! * what's made goes back into the shared cache, and failures into `fail/rivet-files/`, so
+//! * what's made goes back into the shared cache, and failures into `fail/rivet-files/` (`fail/rivet-files-doc/` for
+//!   documents drawn here), so
 //!   nothing slow is tried twice.
 //!
 //! All on background threads; the view asks with [`Thumbnailer::get`] and repaints when ready.
@@ -62,7 +64,7 @@ pub fn can_thumbnail(mime: &str) -> bool {
 
 /// Can this kind of file get a thumbnail (here, or from an installed thumbnailer)?
 pub fn thumbnailable(mime: &str) -> bool {
-    can_thumbnail(mime) || thumbnailer_for(mime).is_some()
+    can_thumbnail(mime) || doc_cover(mime) || thumbnailer_for(mime).is_some()
 }
 
 impl Thumbnailer {
@@ -123,6 +125,36 @@ impl Thumbnailer {
 
 }
 
+/// Whether the first page of this kind of document is drawn here.
+fn doc_cover(mime: &str) -> bool {
+    #[cfg(feature = "doc")]
+    return rivet_doc::cover::supported(mime);
+    #[cfg(not(feature = "doc"))]
+    {
+        let _ = mime;
+        false
+    }
+}
+
+/// A document's first page. An error means nothing could try (PDFium wouldn't load), so it
+/// isn't remembered as a failure.
+#[cfg(feature = "doc")]
+fn make_cover(job: &Job, uri: &str) -> Result<Option<image::RgbaImage>, ()> {
+    use rivet_doc::cover::{fetch, CoverError};
+    match fetch(&job.path, THUMB_PX) {
+        Ok(c) => Ok(image::RgbaImage::from_raw(c.bitmap.width, c.bitmap.height, c.bitmap.rgba)),
+        Err(e) => match run_thumbnailer(&job.path, &job.mime, uri) {
+            None if e == CoverError::NoPdfium => Err(()),
+            made => Ok(made),
+        },
+    }
+}
+
+#[cfg(not(feature = "doc"))]
+fn make_cover(_: &Job, _: &str) -> Result<Option<image::RgbaImage>, ()> {
+    Ok(None)
+}
+
 // ------------------------------------------------------------------ one thumbnail
 
 fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
@@ -140,14 +172,19 @@ fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
             return Some(to_color_image(&fit(backdrop(img, &job.mime), job.px)));
         }
     }
-    // Tried before and failed (and the file hasn't changed since).
-    let fail = cache.join("fail/rivet-files").join(&name);
+    // Tried before and failed (and the file hasn't changed since). Documents drawn here keep
+    // their failures apart, so one a thumbnailer failed on before still gets its first page.
+    let doc = doc_cover(&job.mime);
+    let fail_dir = cache.join(if doc { "fail/rivet-files-doc" } else { "fail/rivet-files" });
+    let fail = fail_dir.join(&name);
     if cached_mtime(&fail) == Some(mtime) {
         return None;
     }
-    // 2. Make it: pictures here, the rest with the system's thumbnailers.
+    // 2. Make it: pictures and documents here, the rest with the system's thumbnailers.
     let made = if can_thumbnail(&job.mime) {
         make_picture(&job.path)
+    } else if doc {
+        make_cover(job, &uri).ok()?
     } else {
         run_thumbnailer(&job.path, &job.mime, &uri)
     };
@@ -155,7 +192,7 @@ fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
     if !NO_WRITE.load(Ordering::Relaxed) {
         match &made {
             Some(img) => write_png(&cache.join("large").join(&name), img, &uri, mtime),
-            None => write_png(&cache.join("fail/rivet-files").join(&name), &egui::ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT]), &uri, mtime),
+            None => write_png(&fail, &egui::ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT]), &uri, mtime),
         }
     }
     made.map(|i| to_color_image(&fit(backdrop(i, &job.mime), job.px)))

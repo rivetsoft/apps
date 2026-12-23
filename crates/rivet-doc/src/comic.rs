@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use image::RgbaImage;
 
+use crate::cover::{Cover, CoverError};
 use crate::picture::{decode, draw};
 use crate::{Bitmap, Document, Kind, OpenError, PICTURE_ENDS, natural_cmp};
 
@@ -87,6 +88,27 @@ pub fn open(path: &Path) -> Result<Comic, OpenError> {
     }
     Ok(comic)
 }
+
+/// A comic zip's first page. Only that page is read; rar and 7z comics would have to be taken
+/// apart whole, so they have no cover.
+pub(crate) fn cover(path: &Path, px: u32) -> Result<Cover, CoverError> {
+    let mut zip = File::open(path).ok().and_then(|f| zip::ZipArchive::new(f).ok()).ok_or(CoverError::Failed)?;
+    let pages: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).filter(|n| is_picture(n)).collect();
+    let first = pages.iter().min_by(|a, b| natural_cmp(a, b)).ok_or(CoverError::Failed)?;
+    let mut bytes = Vec::new();
+    let entry = zip.by_name(first).map_err(|_| CoverError::Failed)?;
+    entry.take(MAX_PAGE + 1).read_to_end(&mut bytes).map_err(|_| CoverError::Failed)?;
+    if bytes.len() as u64 > MAX_PAGE {
+        return Err(CoverError::Failed);
+    }
+    let img = decode(&bytes).map_err(|_| CoverError::Failed)?;
+    let (width, height) = crate::cover::fit(img.width() as f32, img.height() as f32, px);
+    let small = image::imageops::thumbnail(&img, width, height);
+    Ok(Cover { bitmap: Bitmap { width, height, rgba: small.into_raw() }, pages: pages.len(), title: None, author: None })
+}
+
+/// The biggest page a cover is made from.
+const MAX_PAGE: u64 = 64 << 20;
 
 /// The pictures under a folder, as paths relative to `top`.
 fn walk(top: &Path, dir: &Path, out: &mut Vec<String>) {

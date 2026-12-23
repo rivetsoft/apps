@@ -13,6 +13,8 @@ fact-characters = Caracteres
 fact-encoding = Codificação
 fact-line-endings = Finais de linha
 fact-title = Título
+fact-author = Autor
+fact-pages = Páginas
 fact-artist = Artista
 fact-album = Álbum
 fact-duration = Duração
@@ -27,6 +29,7 @@ encoding-other = Outra (não UTF-8)
 too-large = Grande demais para pré-visualizar
 needs-ffmpeg-video = Instale o ffmpeg para pré-visualizar vídeos
 needs-ffmpeg-details = Instale o ffmpeg para ver os detalhes
+document-locked = Protegido por senha
 
 ## The light box
 

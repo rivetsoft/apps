@@ -2,7 +2,8 @@
 //! (`preview`), freedesktop thumbnails (`thumbs`), the full-window light box (`lightbox`),
 //! pictures at full size with their frames and camera details (`picture`), and the stage that
 //! zooms, moves and turns a picture (`stage`), which Rivet Long Shot and the light box share. With the
-//! `mpv` feature, playback through libmpv (`mpv`).
+//! `mpv` feature, playback through libmpv (`mpv`); with `doc`, the first pages of PDFs and comic
+//! zips (`rivet_doc::cover`).
 
 rivet_i18n::catalog!("rivet-media");
 
@@ -16,6 +17,11 @@ pub mod mpv;
 pub mod preview;
 pub mod stage;
 pub mod thumbs;
+
+/// Call first in `main`: when the program was started to draw a document's cover, this draws
+/// it and gives the code to exit with.
+#[cfg(feature = "doc")]
+pub use rivet_doc::cover::helper as doc_helper;
 
 #[cfg(test)]
 mod words {

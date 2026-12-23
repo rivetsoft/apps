@@ -627,6 +627,7 @@ peek-picture = 画像
 peek-video = ビデオ
 peek-audio = 音声
 peek-text = テキスト
+peek-document = 文書
 peek-details = 詳細
 peek-read-write = 読み取りと書き込み
 peek-read-only = 読み取りのみ

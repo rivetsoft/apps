@@ -4198,6 +4198,7 @@ name = "rivet-doc"
 version = "0.1.0"
 dependencies = [
  "image",
+ "libc",
  "pdfium-render",
  "rivet-archive",
  "rivet-i18n",
@@ -4527,6 +4528,7 @@ dependencies = [
  "libc",
  "png",
  "resvg",
+ "rivet-doc",
  "rivet-i18n",
  "rivet-look",
  "rivet-mem",
