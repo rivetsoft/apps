@@ -901,7 +901,8 @@ mod tests {
             assert!(check(s, s.default).is_ok(), "{}", s.key);
         }
         assert_eq!((c.layout.gaps, c.layout.gaps_out, c.layout.border), (12, 12, 3));
-        assert_eq!(c.accent, [0x35, 0x84, 0xe4]);
+        // Rivet Shell's, so a new desktop has one accent.
+        assert_eq!(c.accent, [0xe6, 0x61, 0x00]);
         assert!(c.binds.len() > 50 && c.errors.is_empty());
         let tab = |keys: &str| c.binds.iter().find(|b| b.shown == keys).map(|b| b.action.clone());
         assert_eq!(tab("Super+Tab"), Some(Action::SwitchWindows { back: false, app: false }));
