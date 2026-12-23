@@ -8,6 +8,7 @@ prefs-behavior = Verhalten
 prefs-menu = Menü
 prefs-modules = Module
 prefs-system = System
+prefs-plugins = Plugins
 prefs-menu-title = Menü und Werkzeugleiste
 prefs-appearance-about = Wie Rivet Files aussieht: Stil, Farben, Symbole und Schriften
 prefs-views-about = Wie Ordner ihre Dateien zeigen
@@ -16,6 +17,7 @@ prefs-menu-about = Ob die Menüleiste angezeigt wird, und die Knöpfe der Werkze
 prefs-modules-about = Zusätzliche Werkzeuge, die du ein- oder ausschalten kannst
 prefs-system-about = Wie sich Rivet Files in den Desktop und das Terminal einfügt
 prefs-ai-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+prefs-plugins-about = Was Plugins zu Rivet Files hinzufügen und welche an sind
 prefs-keyboard-about = Tasten und was sie tun
 
 ## Messages after an action: short lines in the status bar.

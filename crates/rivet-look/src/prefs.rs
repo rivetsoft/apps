@@ -174,6 +174,15 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
                     // Modern's words stop short of the control.
                     let retro = crate::theme::retro();
                     let (left, right) = (ui.max_rect().left(), ui.max_rect().right());
+                    // A sticker too narrow for its words and the control: the control gets a row
+                    // of its own above it.
+                    if retro && left + retro_title_width(ui, tab) + w + 24.0 > right {
+                        let (row, _) = ui.allocate_exact_size(Vec2::new(right - left, 40.0), Sense::hover());
+                        let at = Rect::from_min_max(Pos2::new(right - w - 24.0, row.top()), Pos2::new(right - 24.0, row.bottom() - 8.0));
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| draw(ui));
+                        title(ui, tab, current);
+                        return;
+                    }
                     let top = ui.cursor().top();
                     ui.scope(|ui| {
                         if !retro {
@@ -343,6 +352,14 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, qui
     }
     ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, tab.label, ui_font(13.5), fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// How far Retro's title sticker needs to reach for its symbol and words.
+fn retro_title_width(ui: &egui::Ui, tab: &Tab) -> f32 {
+    let p = ui.painter();
+    let label = p.layout_no_wrap(tab.label.to_string(), crate::ink::heavy(22.0), Color32::WHITE).size().x;
+    let about = if tab.about.is_empty() { 0.0 } else { p.layout_no_wrap(tab.about.to_string(), ui_font(12.5), Color32::WHITE).size().x };
+    (if tab.icon.is_some() { 68.0 } else { 24.0 }) + label.max(about) + 32.0
 }
 
 /// The page's title and what it's for; in Retro, on a sticker in the page's own color.
