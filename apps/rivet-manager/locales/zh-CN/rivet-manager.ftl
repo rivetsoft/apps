@@ -173,7 +173,7 @@ plugins-none-here = 还没有插件
 plugins-in-list = 插件列表中
 plugins-list-unread = 读取插件列表后会显示在这里
 plugins-all-here = 列表中的插件都已安装
-plugins-foot = Rivetsoft 会在收录前审核列表中的每个插件。开启的插件以你的身份运行。
+plugins-foot = Rivetsoft 会在收录前审核每个插件及其更新。开启的插件以你的身份运行。
 plugin-revoked = 已被插件列表关闭：{ $reason }
 plugin-needs = 需要 { $what }
 plugin-came-with = 随 Rivet { $app } 提供
@@ -184,7 +184,7 @@ plugin-remove = 移除
 plugin-update = 更新到 { $version }
 plugin-updated = { $name } 已更新到 { $version }。
 plugin-installed = { $name } 已安装。开启后即可使用。
-plugin-installed-on = { $name } 已安装并开启，与之前一样。
+plugin-installed-on = { $name } 已安装并开启，与你移除它之前一样。
 plugin-removed = { $name } 已移除。
 
 ## The Doctor view.

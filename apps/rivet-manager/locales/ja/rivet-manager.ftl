@@ -173,7 +173,7 @@ plugins-none-here = プラグインはまだありません
 plugins-in-list = プラグイン一覧
 plugins-list-unread = プラグイン一覧は読み込まれるとここに表示されます
 plugins-all-here = 一覧のプラグインはすべてインストール済みです
-plugins-foot = Rivetsoft は一覧に載せる前にすべてのプラグインを確認しています。オンにしたプラグインはあなたの権限で動作します。
+plugins-foot = Rivetsoft は一覧に載せる前に、すべてのプラグインとアップデートを確認しています。オンにしたプラグインはあなたの権限で動作します。
 plugin-revoked = プラグイン一覧によってオフにされました: { $reason }
 plugin-needs = { $what } が必要です
 plugin-came-with = Rivet { $app } に付属
@@ -184,7 +184,7 @@ plugin-remove = 削除
 plugin-update = { $version } にアップデート
 plugin-updated = { $name } を { $version } にアップデートしました。
 plugin-installed = { $name } をインストールしました。使うにはオンにしてください。
-plugin-installed-on = { $name } をインストールし、以前と同じくオンにしました。
+plugin-installed-on = { $name } をインストールし、削除する前と同じくオンにしました。
 plugin-removed = { $name } を削除しました。
 
 ## The Doctor view.

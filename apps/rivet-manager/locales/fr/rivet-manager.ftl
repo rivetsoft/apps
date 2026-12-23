@@ -176,7 +176,7 @@ plugins-none-here = Pas encore d’extension
 plugins-in-list = Dans la liste des extensions
 plugins-list-unread = La liste des extensions s’affiche ici une fois lue
 plugins-all-here = Toutes les extensions de la liste sont installées
-plugins-foot = Rivetsoft examine chaque extension avant de l’ajouter à la liste. Une extension activée s’exécute avec vos droits.
+plugins-foot = Rivetsoft examine chaque extension et chaque mise à jour avant de l’ajouter à la liste. Une extension activée s’exécute avec vos droits.
 plugin-revoked = Désactivée par la liste des extensions : { $reason }
 plugin-needs = Nécessite { $what }
 plugin-came-with = Fournie avec Rivet { $app }
@@ -187,7 +187,7 @@ plugin-remove = Supprimer
 plugin-update = Mettre à jour vers { $version }
 plugin-updated = { $name } est mise à jour vers { $version }.
 plugin-installed = { $name } est installée. Activez-la pour l’utiliser.
-plugin-installed-on = { $name } est installée et activée, comme avant.
+plugin-installed-on = { $name } est installée et activée, comme avant que vous la supprimiez.
 plugin-removed = { $name } est supprimée.
 
 ## The Doctor view.

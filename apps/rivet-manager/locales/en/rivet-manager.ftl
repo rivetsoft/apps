@@ -228,7 +228,7 @@ plugins-in-list = In the plugin list
 plugins-list-unread = The plugin list shows here once it's read
 plugins-all-here = Every plugin in the list is installed
 # The line at the bottom of the Plugins view.
-plugins-foot = Rivetsoft reviews every plugin in the list before it's listed. A plugin that's on runs as you.
+plugins-foot = Rivetsoft reviews every plugin and update before it's listed. A plugin that's on runs as you.
 # Under a plugin the plugin list took back. $reason is the list's own sentence, in English.
 plugin-revoked = Turned off by the plugin list: { $reason }
 # Under a plugin that can't run here. $what is a program, such as Python 3.
@@ -245,7 +245,7 @@ plugin-update = Update to { $version }
 # After Update. $name is the plugin's name.
 plugin-updated = { $name } is updated to { $version }.
 plugin-installed = { $name } is installed. Turn it on to use it.
-plugin-installed-on = { $name } is installed and on, as it was before.
+plugin-installed-on = { $name } is installed and on, as it was before you removed it.
 plugin-removed = { $name } is removed.
 
 ## The Doctor view.

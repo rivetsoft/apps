@@ -176,7 +176,7 @@ plugins-none-here = Ainda não há plugins
 plugins-in-list = Na lista de plugins
 plugins-list-unread = A lista de plugins aparece aqui quando for lida
 plugins-all-here = Todos os plugins da lista estão instalados
-plugins-foot = A Rivetsoft revisa cada plugin antes de colocá-lo na lista. Um plugin ativado é executado como você.
+plugins-foot = A Rivetsoft revisa cada plugin e cada atualização antes de colocá-los na lista. Um plugin ativado é executado como você.
 plugin-revoked = Desativado pela lista de plugins: { $reason }
 plugin-needs = Precisa de { $what }
 plugin-came-with = Vem com o Rivet { $app }
@@ -187,7 +187,7 @@ plugin-remove = Remover
 plugin-update = Atualizar para { $version }
 plugin-updated = { $name } foi atualizado para { $version }.
 plugin-installed = { $name } está instalado. Ative-o para usar.
-plugin-installed-on = { $name } está instalado e ativado, como antes.
+plugin-installed-on = { $name } está instalado e ativado, como antes de você removê-lo.
 plugin-removed = { $name } foi removido.
 
 ## The Doctor view.
