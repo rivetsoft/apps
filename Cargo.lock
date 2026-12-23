@@ -4394,10 +4394,11 @@ dependencies = [
 name = "rivet-longshot"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "eframe",
  "image",
  "kamadak-exif",
- "libc",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-media",
