@@ -1136,6 +1136,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = 天気の場所と�
 settings-choose-the-weathers-place-on-the-system-user-pag = 天気の場所は「ユーザー」ページで選んでください。
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Waylandデスクトップのためのパネル、ドック、ウィジェット、壁紙。
 settings-couldnt-save-the-style = スタイルを保存できませんでした: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = スタイルに合わせる
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = システム
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = サイズ
 settings-matugen-out-of-date = matugenのRivetの色が古くなっています。すべての色を使うには更新してください。
 settings-couldnt-update-matugens-template = matugenのテンプレートを更新できませんでした: { $e }
 settings-that-picture-couldnt-be-used = その画像は使えませんでした: { $e }
@@ -2107,6 +2113,7 @@ themed-alacritty-tell = alacritty.tomlの[general]の下に、import = ["rivet-c
 section-rivet-menu-symbol = Rivetメニューの記号
 section-transition = 切り替え効果
 section-style = スタイル
+section-cursor = カーソル
 section-color-use = 色の使い方
 section-text = テキスト
 section-clipboard-history = クリップボードの履歴
@@ -2273,6 +2280,8 @@ find-borders-panels-popups-and-menus-windows = 枠線: パネル、ポップア�
 find-borders-panels-popups-and-menus-windows-words = 輪郭 線 インク 縁 フレーム ボーダー パネル ドック ポップアップ メニュー ウィンドウ softcore レトロ
 find-style-modern-or-retro = スタイル: モダンまたはレトロ
 find-style-modern-or-retro-words = 見た目 レトロ モダン ステッカー インク 輪郭 影 タグ ウェブサイト クラシック フラット 落ち着いた 派手 控えめ 強い 枠線
+find-cursor-theme-and-size = カーソルのテーマとサイズ
+find-cursor-theme-and-size-words = ポインター マウス 矢印 手 テーマ サイズ 大きく 小さく レトロ モダン ガラス cursor xcursor
 find-colors-from-the-wallpaper = 壁紙から色を作る
 find-colors-from-the-wallpaper-words = matugen 色 カラー ダイナミック material you スキーム 生成
 find-color-scheme-dark-or-light = カラースキーム: ダークまたはライト

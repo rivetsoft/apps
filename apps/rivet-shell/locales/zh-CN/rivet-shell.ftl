@@ -1139,6 +1139,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = 天气的地点和�
 settings-choose-the-weathers-place-on-the-system-user-pag = 请在“系统用户”页面选择天气的地点。
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = 面向 Wayland 桌面的面板、程序坞、小组件和壁纸。
 settings-couldnt-save-the-style = 无法保存风格：{ $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = 跟随风格
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = 系统
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = 大小
 settings-matugen-out-of-date = matugen 中 Rivet 的颜色已过时。请更新以获得完整的颜色。
 settings-couldnt-update-matugens-template = 无法更新 matugen 的模板：{ $e }
 settings-that-picture-couldnt-be-used = 无法使用该图片：{ $e }
@@ -2110,6 +2116,7 @@ themed-alacritty-tell = 在 alacritty.toml 的 [general] 下添加：import = ["
 section-rivet-menu-symbol = Rivet 菜单符号
 section-transition = 过渡效果
 section-style = 风格
+section-cursor = 光标
 section-color-use = 颜色用法
 section-text = 文字
 section-clipboard-history = 剪贴板历史
@@ -2276,6 +2283,8 @@ find-borders-panels-popups-and-menus-windows = 边框：面板、弹出窗口和
 find-borders-panels-popups-and-menus-windows-words = 轮廓 描边 线条 边缘 边框 框 面板 程序坞 dock 弹出 菜单 窗口 softcore 复古 retro
 find-style-modern-or-retro = 风格：现代或复古
 find-style-modern-or-retro-words = 外观 复古 现代 贴纸 描边 轮廓 阴影 标签 网站 经典 扁平 素雅 鲜艳 安静 强烈 边框 modern retro
+find-cursor-theme-and-size = 光标主题和大小
+find-cursor-theme-and-size-words = 指针 鼠标 箭头 手 主题 大小 更大 更小 复古 现代 玻璃 cursor xcursor
 find-colors-from-the-wallpaper = 来自壁纸的颜色
 find-colors-from-the-wallpaper-words = matugen 颜色 动态 取色 material you 配色 方案 生成
 find-color-scheme-dark-or-light = 配色方案：深色或浅色

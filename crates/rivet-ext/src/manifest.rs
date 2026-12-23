@@ -18,6 +18,7 @@
 //! template.meeting=notes|Meeting|templates/meeting.md
 //! formatter.rustfmt=edit|rust|rustfmt --emit stdout
 //! action.resize=files|Make Smaller Copies|png,jpg,jpeg
+//! cursor.bubbly=softcore|Bubbly|cursors
 //! ```
 //!
 //! Each contribution is `KIND.ID=APPS|…`: the apps it's for by their ids (`notes`, `edit`,
@@ -101,6 +102,16 @@ pub struct Template {
     pub file: PathBuf,
 }
 
+/// A cursor theme: `cursor.ID=softcore|Name|FOLDER`, a folder in the plugin's folder holding
+/// one SVG per cursor and a `cursors.conf` (rivet-cursor's `folder`). It runs nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cursor {
+    pub id: String,
+    pub apps: Vec<String>,
+    pub name: String,
+    pub dir: PathBuf,
+}
+
 /// An Edit formatter: `formatter.ID=APPS|LANGUAGES|FILTER`. With a filter, that program gets
 /// the text on its standard input and prints it formatted (`{file}` in it is the file's path);
 /// without one, the plugin's program answers `format`.
@@ -169,6 +180,7 @@ pub struct Manifest {
     pub templates: Vec<Template>,
     pub formatters: Vec<Formatter>,
     pub actions: Vec<Action>,
+    pub cursors: Vec<Cursor>,
     /// It has `exec=`: Rivet Shell runs it too.
     pub shell: bool,
     /// Lines left out, and why.
@@ -254,7 +266,7 @@ impl Manifest {
             }
             return;
         }
-        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action") {
+        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action" | "cursor") {
             return;
         }
         let drop = |m: &mut Manifest, why: &str| m.dropped.push(format!("{k}: {why}"));
@@ -277,6 +289,10 @@ impl Manifest {
             "template" => match inside(&self.dir, &b) {
                 Some(file) if !a.is_empty() => self.templates.push(Template { id, apps, name: a, file }),
                 _ => drop(self, "it needs a name and a file inside the plugin's folder"),
+            },
+            "cursor" => match inside(&self.dir, &b) {
+                Some(dir) if !a.is_empty() => self.cursors.push(Cursor { id, apps, name: a, dir }),
+                _ => drop(self, "it needs a name and a folder inside the plugin's folder"),
             },
             "formatter" => {
                 let filter: Vec<String> = b.split_whitespace().map(String::from).collect();
@@ -303,7 +319,7 @@ impl Manifest {
     /// True when it adds something to this app.
     pub fn for_app(&self, app: &str) -> bool {
         let has = |apps: &Vec<String>| apps.iter().any(|a| a == app);
-        self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.templates.iter().any(|c| has(&c.apps)) || self.formatters.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps))
+        self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.templates.iter().any(|c| has(&c.apps)) || self.formatters.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)) || self.cursors.iter().any(|c| has(&c.apps))
     }
 
     /// True when it runs a program of its own, or a filter, in this app.
@@ -394,6 +410,14 @@ mode=stream
         assert!(m.panels.is_empty() && m.commands.is_empty() && m.formatters.is_empty() && m.actions.is_empty());
         assert_eq!(m.templates.len(), 1);
         assert!(!m.runs("notes"));
+    }
+
+    #[test]
+    fn a_cursor_theme_is_a_folder_and_runs_nothing() {
+        let m = Manifest::parse("x", Path::new("/p/x"), "cursor.bubbly=softcore|Bubbly|cursors\ncursor.out=softcore|Out|../themes\ncursor.nameless=softcore||cursors");
+        assert_eq!(m.cursors, [Cursor { id: "bubbly".into(), apps: vec!["softcore".into()], name: "Bubbly".into(), dir: "/p/x/cursors".into() }]);
+        assert_eq!(m.dropped.len(), 2, "{:?}", m.dropped);
+        assert!(m.for_app("softcore") && !m.runs("softcore"));
     }
 
     #[test]

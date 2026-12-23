@@ -348,9 +348,22 @@ fn cursor_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outp
             surface_elements_as(renderer, &surface, at.to_i32_round() - hotspot, scale, 1.0, Kind::Cursor, out);
         }
         CursorImageStatus::Named(icon) => {
-            let Some((buffer, hot)) = state.cursors.get(icon) else { return };
-            let loc = (at - Point::from((hot.0 as f64, hot.1 as f64))).to_physical(scale);
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &buffer, None, None, None, Kind::Cursor) {
+            let now = state.start.elapsed().as_millis() as u64;
+            let Some((f, next)) = state.cursors.get(icon, scale.x, now) else { return };
+            // A turning cursor (the busy ring) asks for its next frame when it's due.
+            if let Some(ms) = next
+                && !state.cursor_timer.replace(true)
+            {
+                let timer = smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_millis(ms as u64));
+                let _ = state.handle.insert_source(timer, |_, _, state| {
+                    state.cursor_timer.set(false);
+                    state.queue_redraw();
+                    smithay::reexports::calloop::timer::TimeoutAction::Drop
+                });
+            }
+            let loc = (at - Point::from(f.hot)).to_physical(scale);
+            // Drawn at its logical size: on a display at the scale it was drawn for, one pixel to one.
+            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &f.buffer, None, None, Some(f.size.into()), Kind::Cursor) {
                 out.push(Elem::Memory(e));
             }
         }

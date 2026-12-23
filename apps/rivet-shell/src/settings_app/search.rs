@@ -78,6 +78,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Wallpaper, "Wallpaper", "Choose a picture", "file picker browse any image"),
     e(Page::Wallpaper, "Wallpaper", "No wallpaper", "plain background solid colour color none"),
     e(Page::Appearance, "Borders", "Borders: panels, popups and menus, windows", "outline ink line edge frame stroke border panel dock popup menu window softcore retro"),
+    e(Page::Appearance, "Cursor", "Cursor theme and size", "pointer mouse arrow hand theme size bigger smaller retro modern glass xcursor"),
     e(Page::Appearance, "Style", "Style: modern or retro", "look retro modern sticker ink outline shadow tag website classic flat calm loud quiet strong border"),
     e(Page::Appearance, "Colors", "Colors from the wallpaper", "matugen colours dynamic material you scheme generate"),
     e(Page::Appearance, "Colors", "Color scheme: dark or light", "matugen colours mode theme"),
@@ -395,7 +396,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

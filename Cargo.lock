@@ -4197,6 +4197,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-cursor"
+version = "0.1.0"
+dependencies = [
+ "resvg",
+ "rivet-ext",
+ "rivet-xdg",
+ "xcursor",
+]
+
+[[package]]
 name = "rivet-doc"
 version = "0.1.0"
 dependencies = [
@@ -4628,6 +4638,7 @@ dependencies = [
  "image",
  "libc",
  "rivet-accounts",
+ "rivet-cursor",
  "rivet-ext",
  "rivet-i18n",
  "rivet-kit",
@@ -5420,6 +5431,7 @@ dependencies = [
  "libc",
  "pipewire",
  "raw-window-handle",
+ "rivet-cursor",
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",

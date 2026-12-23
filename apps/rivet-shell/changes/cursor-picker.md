@@ -1,0 +1,1 @@
+- **Pick your pointer.** Under Softcore, Appearance has a Cursor card with a preview of each theme: Match style (the default, which switches with the style), Rivet Modern, Retro and Glass, plugin themes and the system's own. A slider sets the size. Changes show at once.
