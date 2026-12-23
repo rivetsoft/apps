@@ -95,6 +95,55 @@ The theme runs nothing, so it needs no `program=` and no permissions. It's liste
 soon as the plugin is installed, and choosing it is what turns it on: the plugin's switch on the
 Plugins page doesn't gate it.
 
+## On every desktop: `rivet-cursors`
+
+Rivet's themes, and plugins', can be installed as ordinary cursor themes, for apps that load their
+own cursor (GTK 3, X11 programs) and for other desktops (GNOME, KDE Plasma, niri, Hyprland, Sway).
+`crates/rivet-cursor/src/export.rs` writes them and the `rivet-cursors` program runs it:
+
+```sh
+rivet-cursors install                   # Rivet's three, in ~/.local/share/icons
+rivet-cursors install rivet-retro --accent e66100
+rivet-cursors install all --system      # with the plugins' themes, in /usr/share/icons (sudo)
+rivet-cursors remove                    # takes away what it installed
+rivet-cursors list
+```
+
+Each theme is one folder, `Rivet-Modern`, `Rivet-Retro`, `Rivet-Glass` (`PLUGIN-ID` for a plugin's),
+holding:
+
+- **An Xcursor theme**: `index.theme` and `cursors/`, one file per shape drawn at 24, 32, 48, 64 and
+  96 pixels (every frame of the busy ring), and X's old names as links to the CSS ones. GTK, Qt,
+  libXcursor and the compositors that read Xcursor themes find it there.
+- **A hyprcursor theme**: `manifest.hl` and `hyprcursors/`, one `.hlc` per shape, a zip of its
+  `meta.hl` and pictures. The pictures are the SVGs themselves, which Hyprland draws at any size, except
+  Retro's, which are PNGs at the same five sizes, so it keeps its whole pixels. The old names are
+  `define_override` lines. `--no-hyprcursor` leaves it out.
+
+Both formats are written here from their documentation, with no tool of theirs: the Xcursor file
+format, and hyprcursor's (`hyprcursor-util` is only needed to make one by hand). The zips and PNGs are
+stored, not compressed. A theme folder is 3 to 7 MB. `index.theme`'s `X-Rivet-Cursor=ID` line marks a
+folder as written here: Rivet Shell's picker lists it as the theme itself rather than as one of the
+system's, and `install` and `remove` never touch a folder without it.
+
+An installed theme can't follow the desktop's accent, so Retro's shadow and the busy ring are in
+Rivet Shell's default orange, or the color `--accent` names.
+
+`softcore install` (which Rivet Manager and rivetctl run) installs Rivet's three in
+`~/.local/share/icons`, and `softcore install --system` in `/usr/share/icons` (`/usr/local/share` isn't
+where Xcursor looks). `softcore uninstall` takes them away. On Arch, a Softcore release with
+`rivet-cursors` makes a second package from the same build, `rivet-cursors`, with the program and the
+three themes in `/usr/share/icons` (`utilities/lib/arch.sh`).
+
+What Softcore starts gets `XCURSOR_THEME` and `XCURSOR_SIZE` for the theme in use when it's installed
+as one: `Rivet-Retro` while Retro is the style, a plugin's folder, or an Xcursor theme chosen by name.
+So GTK 3 and X11 programs show the same cursor as the rest. With `cursor_theme=system`, or a theme
+that isn't installed, they're left as they were, and `env.XCURSOR_THEME` in Softcore's settings
+wins. A program keeps the theme it started with: changing the style reaches the ones started after.
+
+To use one elsewhere, pick it in the desktop's settings, or set `XCURSOR_THEME=Rivet-Modern`, plus
+`HYPRCURSOR_THEME=Rivet-Modern` on Hyprland.
+
 ## Follow-ups
 
 - **The plugins list and Manager.** `rivetsoft/plugins`' check (`scripts/lib/apps.mjs`) and
@@ -102,8 +151,6 @@ Plugins page doesn't gate it.
   `edit` and `files`. Both need `softcore`, and the check needs `cursor` among its kinds (a name and a
   folder inside the plugin), before a cursor theme can be listed and installed from there. Until then,
   a theme installs by copying its folder into `~/.local/share/rivet-plugins/`.
-- **Apps that draw their own cursor.** Apps that use the cursor-shape protocol (GTK 4, Qt 6, Firefox,
-  Chromium and the Rivet apps) get Softcore's cursor. Older ones (GTK 3, Xwayland) load
-  `XCURSOR_THEME` themselves. Writing Rivet's themes out as an Xcursor theme (`~/.local/share/icons/rivet`,
-  rewritten when the choice changes) and setting `XCURSOR_THEME=rivet` for the session would give them
-  the same cursor.
+- **`rivet-desktop` on Arch** should depend on `rivet-cursors` once a Softcore release has it.
+- **Following the accent.** Softcore could write the installed theme again when the accent changes,
+  so Retro's shadow matches in GTK 3 and X11 programs too.

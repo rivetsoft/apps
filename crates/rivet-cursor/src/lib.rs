@@ -12,6 +12,7 @@
 //! Retro in Rivet Shell's Appearance page brings Retro's cursors too.
 
 pub mod draw;
+pub mod export;
 pub mod folder;
 pub mod system;
 
@@ -79,6 +80,10 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("bottom_right_corner", "nwse-resize"),
     ("split_h", "col-resize"),
     ("split_v", "row-resize"),
+    ("dnd-copy", "copy"),
+    ("dnd-link", "alias"),
+    ("dnd-none", "no-drop"),
+    ("dnd-no-drop", "no-drop"),
 ];
 
 /// The name a cursor is drawn under: itself, or the one it's an alias of.
@@ -115,9 +120,18 @@ pub struct Cursor {
     pub delay_ms: u32,
 }
 
+/// The accent an installed theme is drawn in (Retro's shadow, the busy ring), since it can't
+/// follow the desktop's: Rivet Shell's default orange, as Softcore's is.
+pub const DEFAULT_ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
+
 /// The id of Rivet's own theme for a style: `rivet-modern`, `rivet-retro`, `rivet-glass`.
 pub fn rivet_id(look: Look) -> String {
     format!("rivet-{}", look.name())
+}
+
+/// The name of Rivet's own theme for a style: `Rivet Modern`, `Rivet Retro`, `Rivet Glass`.
+pub fn rivet_name(look: Look) -> String {
+    format!("Rivet {}", title(look.name()))
 }
 
 /// What Softcore's `cursor_theme=` says.
@@ -171,7 +185,7 @@ pub struct Entry {
 
 /// Every theme that can be chosen: Rivet's three, then the plugins', then the system's.
 pub fn installed() -> Vec<Entry> {
-    let mut out: Vec<Entry> = Look::ALL.into_iter().map(|l| Entry { id: rivet_id(l), name: format!("Rivet {}", title(l.name())), kind: Kind::Rivet(l) }).collect();
+    let mut out: Vec<Entry> = Look::ALL.into_iter().map(|l| Entry { id: rivet_id(l), name: rivet_name(l), kind: Kind::Rivet(l) }).collect();
     out.extend(folder::plugins().into_iter().map(|p| Entry { id: p.id, name: p.name, kind: Kind::Plugin(p.plugin) }));
     out.extend(system::themes().into_iter().map(|(id, name)| Entry { id, name, kind: Kind::System }));
     out
@@ -231,6 +245,34 @@ impl Theme {
     /// went, and the desktop's Xcursor theme for an Xcursor theme's name that isn't installed.
     pub fn fallback(id: &str, style: Look, accent: [u8; 3]) -> Theme {
         if id.contains('/') || id.starts_with("rivet-") { Theme::rivet(style, accent) } else { Theme::system() }
+    }
+
+    /// The cursors it draws itself, by name. None for an Xcursor theme.
+    pub fn names(&self) -> Option<Vec<String>> {
+        match &self.inner {
+            Inner::Rivet(_) => Some(draw::NAMES.iter().map(|n| n.to_string()).collect()),
+            Inner::Folder(f) => Some(f.names().into_iter().map(String::from).collect()),
+            Inner::System(_) => None,
+        }
+    }
+
+    /// A cursor it draws itself, as SVGs: its frames, its hot spot in their units and the
+    /// milliseconds a frame shows. None for an Xcursor theme.
+    pub fn svgs(&self, name: &str) -> Option<(Vec<String>, (f32, f32), u32)> {
+        match &self.inner {
+            Inner::Rivet(skin) => draw::frames(name, skin),
+            Inner::Folder(f) => f.frames(name),
+            Inner::System(_) => None,
+        }
+    }
+
+    /// Whether it's drawn in whole pixels, as pixel art is.
+    pub fn crisp(&self) -> bool {
+        match &self.inner {
+            Inner::Rivet(skin) => skin.crisp,
+            Inner::Folder(f) => f.crisp,
+            Inner::System(_) => false,
+        }
     }
 
     /// A cursor's first frame: [Theme::cursor]'s.

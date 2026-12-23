@@ -1078,6 +1078,12 @@ impl State {
 
     // ---- actions ----
 
+    /// XCURSOR_THEME and XCURSOR_SIZE for what Softcore starts: the installed Xcursor theme
+    /// that is the cursor in use (docs/cursors.md), else nothing, leaving them as they are.
+    pub fn cursor_env(&self) -> Vec<(&'static str, String)> {
+        self.cursors.xcursor_theme().map(|t| vec![("XCURSOR_THEME", t), ("XCURSOR_SIZE", self.config.cursor_size.to_string())]).unwrap_or_default()
+    }
+
     pub fn spawn(&self, command: &str) {
         let _ = self.start(command);
     }
@@ -1114,6 +1120,11 @@ impl State {
             && let Some(theme) = rivet_look::qt::session_theme()
         {
             c.env("QT_QPA_PLATFORMTHEME", theme);
+        }
+        // The same cursor in apps that load their own (GTK 3, X11 programs), when the theme in
+        // use is installed as an Xcursor theme. `env.` settings win.
+        for (k, v) in self.cursor_env() {
+            c.env(k, v);
         }
         for (k, v) in &self.config.env {
             c.env(k, v);

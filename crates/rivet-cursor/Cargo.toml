@@ -7,6 +7,11 @@ description = "The pointer's pictures, with no interface: Rivet's own cursor the
 license = "MIT OR Apache-2.0"
 publish = false
 
+# Writes the themes out as ordinary cursor themes (src/export.rs).
+[[bin]]
+name = "rivet-cursors"
+path = "src/main.rs"
+
 [dependencies]
 rivet-ext = { path = "../rivet-ext" }
 rivet-xdg = { path = "../rivet-xdg" }

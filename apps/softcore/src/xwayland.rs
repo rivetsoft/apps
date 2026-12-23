@@ -133,6 +133,7 @@ fn watch(state: &mut State) {
 
 /// Starts satellite on the sockets, and listens again once it has gone.
 fn run(state: &mut State) {
+    let cursor = state.cursor_env();
     let Some(x11) = state.x11.as_mut() else { return };
     let fds = [x11.listeners[0].as_raw_fd(), x11.listeners[1].as_raw_fd()];
     let mut c = std::process::Command::new(PROGRAM);
@@ -141,6 +142,9 @@ fn run(state: &mut State) {
         c.arg("-listenfd").arg(fd.to_string());
     }
     c.env("WAYLAND_DISPLAY", &state.socket).env_remove("DISPLAY").stdin(std::process::Stdio::null());
+    for (k, v) in cursor {
+        c.env(k, v);
+    }
     unsafe {
         c.pre_exec(move || {
             // Softcore doesn't wait for what it starts; satellite waits for Xwayland.

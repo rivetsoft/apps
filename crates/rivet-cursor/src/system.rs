@@ -4,14 +4,16 @@
 use crate::{Cursor, Image};
 
 /// Every Xcursor theme here, by its folder's name and the name its `index.theme` gives it,
-/// sorted by name. `default` is left out: it's only which of the others is the default.
+/// sorted by name. `default` is left out: it's only which of the others is the default. So are
+/// the ones `rivet-cursors` wrote ([crate::export]), which are Rivet's or a plugin's, listed
+/// as themselves.
 pub fn themes() -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for dir in crate::icon_dirs() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
             let Some(id) = e.file_name().to_str().map(String::from) else { continue };
-            if id == "default" || id.starts_with('.') || out.iter().any(|(i, _)| *i == id) || !e.path().join("cursors").is_dir() {
+            if id == "default" || id.starts_with('.') || out.iter().any(|(i, _)| *i == id) || !e.path().join("cursors").is_dir() || crate::export::written_id(&e.path()).is_some() {
                 continue;
             }
             let name = std::fs::read_to_string(e.path().join("index.theme")).ok().and_then(|t| t.lines().find_map(|l| l.trim().strip_prefix("Name=").map(|n| n.trim().to_string()))).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());

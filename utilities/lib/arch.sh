@@ -161,6 +161,13 @@ write_pkgbuild() {
     fi
     # Plugins that come with the program, as that release had them: the tree here may be newer.
     has_plugins=$(tar -tzf "$tmp/src.tar.gz" | grep -c "^$top/$APP/data/plugins/") || true
+    # A Softcore tag with the rivet-cursors program makes a second package, rivet-cursors:
+    # Rivet's cursor themes for every desktop (docs/cursors.md).
+    has_cursors=0
+    if [ "$APP_ID" = softcore ]; then
+        has_cursors=$(tar -tzf "$tmp/src.tar.gz" | grep -c "^$top/crates/rivet-cursor/src/main.rs$") || true
+        [ "$has_cursors" -eq 0 ] || OPTDEPS="$OPTDEPS 'rivet-cursors: the same cursors in GTK 3 and X11 programs'"
+    fi
     rm -rf "$tmp"
     # Libraries the release carries beside the program (Rivet Reader's PDFium): the same pinned
     # build utilities/lib/pdfium.sh fetches, checked against the same sums, in /usr/lib/$BIN.
@@ -231,7 +238,12 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
     {
         echo "# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>"
         echo "# Written by utilities/rivet-dev arch-pkgbuild $APP_ID from utilities/lib/arch.sh: change it there."
-        echo "pkgname=$DIST_NAME"
+        if [ "$has_cursors" -gt 0 ]; then
+            echo "pkgbase=$DIST_NAME"
+            echo "pkgname=('$DIST_NAME' 'rivet-cursors')"
+        else
+            echo "pkgname=$DIST_NAME"
+        fi
         echo "pkgver=$ver"
         echo "pkgrel=1"
         # In single quotes, or double ones when it has an apostrophe (rivet copy writes it the same).
@@ -251,8 +263,12 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         [ -z "$install" ] || echo "install=$install"
         echo "_tag=$tag"
         echo "_dir=$top"
+        src_name='$pkgname' also_build= package_fn=package
+        if [ "$has_cursors" -gt 0 ]; then
+            src_name='$pkgbase' also_build=' -p rivet-cursor' package_fn=package_$DIST_NAME
+        fi
         cat <<EOF
-source=("\$pkgname-\$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/\$_tag.tar.gz")
+source=("$src_name-\$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/\$_tag.tar.gz")
 sha256sums=('$sum')$extra_src
 
 prepare() {
@@ -269,10 +285,10 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="\${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p $PKG
+  cargo build --frozen --release -p $PKG$also_build
 }
 
-package() {
+$package_fn() {
   cd "\$_dir"
   install -Dm755 "\${CARGO_TARGET_DIR:-target}/release/$BIN" "\$pkgdir/usr/bin/$BIN"
 $desktop
@@ -282,11 +298,30 @@ $plugins$bundle$system
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "\$pkgdir/usr/share/licenses/\$pkgname"
 }
 EOF
+        [ "$has_cursors" -eq 0 ] || write_cursors_package
     } > "$dir/PKGBUILD"
     [ "$APP_ID" != greeter ] || write_greeter_install > "$dir/$install"
     # The package under the name it had before goes, now this one replaces it.
     [ -z "$OLD_NAME" ] || rm -rf "packaging/arch/$OLD_NAME"
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
+}
+
+# The second package a Softcore tag with rivet-cursors makes: the program, and Rivet's three
+# cursor themes it writes in /usr/share/icons, where every desktop and Xcursor look.
+write_cursors_package() {
+    cat <<'EOF'
+
+package_rivet-cursors() {
+  pkgdesc="Rivet's cursors, Modern, Retro and Glass, as cursor themes for any desktop (Xcursor and hyprcursor)"
+  depends=('gcc-libs' 'glibc')
+  optdepends=()
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-cursors" "$pkgdir/usr/bin/rivet-cursors"
+  "${CARGO_TARGET_DIR:-target}/release/rivet-cursors" install --to "$pkgdir/usr/share/icons"
+  install -Dm644 docs/cursors.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+EOF
 }
 
 # Said by pacman when Rivet Greeter is installed or removed: greetd's settings are the
@@ -344,19 +379,25 @@ build_repo() {
             [ -f "packaging/arch/$name/PKGBUILD" ] || [ -z "$OLD_NAME" ] || name=$OLD_NAME
         fi
         [ -f "packaging/arch/$name/PKGBUILD" ] || { echo "No packaging/arch/$name/PKGBUILD: run utilities/rivet-dev arch-pkgbuild $APP_ID." >&2; exit 1; }
-        keep="$keep $name"
         rm -rf "$out/build/$name"
         mkdir -p "$out/build/$name"
         cp "packaging/arch/$name"/* "$out/build/$name/"
         # packaging/arch/makepkg.conf: built for every x86-64 computer, not only this one.
         conf="$ROOT/packaging/arch/makepkg.conf"
-        pkg=$(cd "$out/build/$name" && makepkg --config "$conf" --packagelist)
-        # Another version of this package (the one the published repository had) gives way.
-        for old in "$out/$name"-[0-9]*.pkg.tar.zst; do
-            if [ -e "$old" ] && [ "$old" != "$pkg" ]; then rm -f "$old" "$old.sig"; fi
+        # Every package it makes: one, or two for Softcore's (softcore and rivet-cursors).
+        pkgs=$(cd "$out/build/$name" && makepkg --config "$conf" --packagelist)
+        built=1
+        for pkg in $pkgs; do
+            n=$(basename "$pkg" | sed -E 's/-[^-]+-[^-]+-[^-]+\.pkg\.tar\.zst$//')
+            keep="$keep $n"
+            # Another version of this package (the one the published repository had) gives way.
+            for old in "$out/$n"-[0-9]*.pkg.tar.zst; do
+                if [ -e "$old" ] && [ "$old" != "$pkg" ]; then rm -f "$old" "$old.sig"; fi
+            done
+            [ -f "$pkg" ] || built=
         done
-        if [ -f "$pkg" ]; then
-            echo "$(basename "$pkg") is already built."
+        if [ -n "$built" ]; then
+            echo "$name is already built."
             continue
         fi
         echo "Building $name…"

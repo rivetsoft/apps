@@ -267,7 +267,7 @@ fn main() {
     if let Some(mark) = &session_mark {
         let display = if state.x11.is_some() { " DISPLAY" } else { "" };
         state.spawn(&format!(
-            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user start softcore-session.target && : > '{}'; }}",
+            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}} ${{XCURSOR_THEME:+XCURSOR_THEME}} ${{XCURSOR_SIZE:+XCURSOR_SIZE}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user start softcore-session.target && : > '{}'; }}",
             mark.display()
         ));
     }
