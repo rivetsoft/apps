@@ -139,6 +139,13 @@ pub struct Requires {
     pub name: String,
 }
 
+impl Requires {
+    /// Is its program here: beside this app's own, or on the PATH?
+    pub fn here(&self) -> bool {
+        program_here(&self.program)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Manifest {
     /// Its folder's name.
@@ -308,7 +315,7 @@ impl Manifest {
     /// What it needs that isn't here, for a person: a newer app, or a program.
     pub fn needs(&self) -> Option<String> {
         if self.api > crate::API {
-            return Some("a newer version of this app".into());
+            return Some(rivet_i18n::t!("newer-app").into());
         }
         if let Some(r) = self.requires.as_ref().filter(|r| !program_here(&r.program)) {
             return Some(r.name.clone());

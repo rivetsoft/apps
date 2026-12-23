@@ -1,5 +1,6 @@
 //! An app's side: the plugins with something for it, which are on, and its calls to them.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -10,6 +11,7 @@ use crate::manifest::{Action, Command, Formatter, Manifest, Panel, Permission, T
 use crate::places::{self, Included};
 use crate::rpc::{Process, Starts, Ticket};
 use crate::state::{self, State};
+use crate::store::Store;
 
 /// How long each kind of call may take.
 const PANEL: Duration = Duration::from_secs(5);
@@ -24,6 +26,8 @@ pub struct Plugin {
     pub on: bool,
     /// What it needs that isn't here (a program, a newer app); it isn't run until it is.
     pub needs: Option<String>,
+    /// Why the list took this version back, when it did: it isn't run, whatever its switch says.
+    pub revoked: Option<String>,
 }
 
 /// Where a call is made from: the open note or file, and what's chosen in it. The text goes to
@@ -159,19 +163,22 @@ impl Host {
         for id in on {
             h.state.turn(id, true);
         }
-        h.plugins = plugins.into_iter().filter(|m| m.for_app(app)).map(|m| Plugin { on: h.state.is_on(&m.id), needs: None, manifest: m }).collect();
+        h.plugins = plugins.into_iter().filter(|m| m.for_app(app)).map(|m| Plugin { on: h.state.is_on(&m.id), needs: None, revoked: None, manifest: m }).collect();
         h
     }
 
     fn stamps(&self) -> Vec<Option<SystemTime>> {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        self.state_path.iter().map(|p| mtime(p)).chain(self.dirs.iter().map(|d| mtime(d))).collect()
+        let kept = self.state_path.as_ref().map(|_| Store::apps().kept);
+        self.state_path.iter().chain(kept.iter()).map(|p| mtime(p)).chain(self.dirs.iter().map(|d| mtime(d))).collect()
     }
 
     fn scan(&mut self) {
         self.stamps = self.stamps();
         let app = self.app.clone();
-        self.plugins = places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), manifest: m }).collect();
+        let store = Store::apps();
+        let revoked = if self.state_path.is_some() { store.revoked() } else { Vec::new() };
+        self.plugins = places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), revoked: store.revoked_why(&m.id, &m.version, &m.dir, &revoked).map(String::from), manifest: m }).collect();
         let keep: Vec<String> = self.plugins.iter().filter(|p| p.on).map(|p| p.manifest.id.clone()).collect();
         self.running.retain(|id, _| keep.contains(id));
     }
@@ -234,7 +241,7 @@ impl Host {
 
     /// The plugins that are on and can run.
     fn active(&self) -> impl Iterator<Item = &Manifest> {
-        self.plugins.iter().filter(|p| p.on && p.needs.is_none()).map(|p| &p.manifest)
+        self.plugins.iter().filter(|p| p.on && p.needs.is_none() && p.revoked.is_none()).map(|p| &p.manifest)
     }
 
     fn mine<'a, T>(&'a self, pick: impl Fn(&'a Manifest) -> &'a [T], apps: impl Fn(&T) -> &[String]) -> Vec<(&'a Manifest, &'a T)> {
@@ -272,12 +279,12 @@ impl Host {
 
     /// Calls a method on a plugin's program, starting it first when it isn't running.
     fn call(&mut self, id: &str, method: &str, params: Value, limit: Duration) -> Ticket {
-        let Some(m) = self.manifest(id).cloned() else { return Ticket::ready(Err("That plugin is off".into())) };
+        let Some(m) = self.manifest(id).cloned() else { return Ticket::ready(Err(t!("plugin-off").into())) };
         let r = self.running.entry(id.to_string()).or_default();
         if !r.process.as_mut().is_some_and(Process::alive) {
             r.process = None;
             if !r.starts.allow() {
-                return Ticket::ready(Err(format!("{} keeps stopping, so it's paused for a minute", m.name)));
+                return Ticket::ready(Err(t!("keeps-stopping", name = m.name.clone())));
             }
             let mut env = self.state.env(id);
             env.extend([("RIVET_PLUGIN".to_string(), id.to_string()), ("RIVET_PLUGIN_DIR".to_string(), m.dir.to_string_lossy().into_owned()), ("RIVET_APP".to_string(), self.app.clone())]);
@@ -290,32 +297,32 @@ impl Host {
         }
         match r.process.as_mut() {
             Some(p) => p.call(method, params, limit),
-            None => Ticket::ready(Err("The plugin stopped".into())),
+            None => Ticket::ready(Err(t!("plugin-stopped").into())),
         }
     }
 
     /// A command chosen: its answer is an [Outcome].
     pub fn command(&mut self, id: &str, command: &str, ctx: &Context) -> Ticket {
-        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err("That plugin is off".into())) };
+        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err(t!("plugin-off").into())) };
         self.call(id, "command", json!({"command": command, "context": c}), COMMAND)
     }
 
     /// A panel's rows: its answer goes to [Row::list].
     pub fn panel(&mut self, id: &str, panel: &str, ctx: &Context) -> Ticket {
-        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err("That plugin is off".into())) };
+        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err(t!("plugin-off").into())) };
         self.call(id, "panel", json!({"panel": panel, "context": c}), PANEL)
     }
 
     /// A row with an id clicked in a panel: its answer is an [Outcome].
     pub fn click(&mut self, id: &str, panel: &str, row: &str, ctx: &Context) -> Ticket {
-        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err("That plugin is off".into())) };
+        let Some(c) = self.manifest(id).map(|m| ctx.json(m)) else { return Ticket::ready(Err(t!("plugin-off").into())) };
         self.call(id, "click", json!({"panel": panel, "row": row, "context": c}), COMMAND)
     }
 
     /// Formats `ctx.text` with a plugin's formatter: its answer goes to [formatted].
     /// `indent` is the file's indent width, and whether it's spaces.
     pub fn format(&mut self, id: &str, formatter: &str, ctx: &Context, indent: (usize, bool)) -> Ticket {
-        let Some(f) = self.manifest(id).and_then(|m| m.formatters.iter().find(|f| f.id == formatter)).cloned() else { return Ticket::ready(Err("That plugin is off".into())) };
+        let Some(f) = self.manifest(id).and_then(|m| m.formatters.iter().find(|f| f.id == formatter)).cloned() else { return Ticket::ready(Err(t!("plugin-off").into())) };
         let text = ctx.text.clone().unwrap_or_default();
         if !f.filter.is_empty() {
             let env = self.state.env(id);

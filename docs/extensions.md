@@ -244,16 +244,22 @@ A plugin is off until it's turned on, including the ones that come with an app.
 
 Built in phase 2, on what Rivet Shell already does:
 
-- **The list.** `apps/registry.json` in rivetsoft/plugins, beside `shell/registry.json`, in the same
-  shape (id, name, description, author, homepage, license, releases pinned by SHA-256) with `apps`
-  (the app ids it adds to) and per-app `min_versions`, and `apps/revoked.json`. Its check
-  (`scripts/check-apps.mjs`) parses the archive's `plugin.conf` with the same rules as
-  `rivet-ext` (the crate's tests and the script share fixtures) and fails on any dropped line. A
-  plugin that's also a Shell plugin is listed in both.
-- **`rivet-ext` installs.** `install(archive or folder or id)`, `remove`, `update` and the list's
-  fetch and revocation check move from Rivet Shell's `plugin_store.rs` into the crate, so the
-  shell, Manager, rivetctl and the apps share one implementation (and the archive rules: links only
-  inside the folder, 32 MB at most).
+- **The list (built).** `apps/registry.json` in rivetsoft/plugins, beside `shell/registry.json`, in
+  the same shape (id, name, description, author, homepage, license, releases pinned by SHA-256)
+  with `apps` (the app ids it adds to) and per-release `min_versions` (`{"notes": "0.8.0"}`), and
+  `apps/revoked.json`. Official apps plugins' source is `apps/plugins/ID`, their archives
+  `apps/releases/`. Its check (`scripts/check-apps.mjs`) reads each archive's `plugin.conf` with
+  the same rules as `rivet-ext` and fails on any line the apps would drop. A plugin that's also a
+  Shell plugin is listed in both.
+- **`rivet-ext` installs (built).** `rivet_ext::store`: the list and its revocations (kept in
+  `~/.local/state/rivet-plugins/revoked.json`, so a revoked plugin stays off offline), choosing
+  the newest release that runs on the installed apps, installing from the list (checked against
+  its checksum and version), from an archive, a folder or an address, updating and removing, with
+  the archive rules (names and links only inside the folder, 32 MB at most). `Store::apps()` is the
+  apps' list, installing into `~/.local/share/rivet-plugins`; `RIVET_PLUGINS_REGISTRY` reads
+  another. Rivet Shell's `plugin_store.rs` is now its own `Store` (its list, its folder, its check
+  that a plugin has `exec=`) over the same code. An app's Host doesn't run a revoked release, and
+  its Plugins page says why.
 - **Rivet Manager** gets a Plugins view: every plugin in the list with the apps it adds to (shown
   once those apps are installed, as Get Plugins does), Install, Remove, Update and the switch.
 - **rivetctl** gets `rivetctl plugin available | list | install ID | remove ID | update`, and its MCP
