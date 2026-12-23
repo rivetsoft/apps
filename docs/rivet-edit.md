@@ -64,4 +64,4 @@ open files changed elsewhere reload when they have no changes here.
 ## Next
 
 Find and replace, a project-wide search, multiple cursors, more languages, an outline from
-tree-sitter, Git status in the tree, and a terminal panel.
+tree-sitter, and Git status in the tree.

@@ -126,7 +126,7 @@ impl EditApp {
     }
 
     /// The clipboard's text (never read in checks).
-    fn clipboard_text(&self) -> Option<String> {
+    pub(super) fn clipboard_text(&self) -> Option<String> {
         if self.shot.is_some() {
             return std::env::var("RIVET_EDIT_CLIPBOARD").ok();
         }

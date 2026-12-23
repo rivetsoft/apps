@@ -337,3 +337,14 @@ fn only_ctrl_q_itself_quits() {
     map.set(&Action::new("quit", "Quit", "File", "Ctrl+Q"), vec![chord("Ctrl+Alt+X")]);
     assert!(!quit_frame(&ctx, C, Some(&map)));
 }
+
+#[test]
+fn only_keeps_the_keys_asked_for_and_still_knows_of_quit() {
+    let map = Keymap::new(&[Action::new("quit", "Quit", "File", "Ctrl+Q"), Action::new("new", "New", "File", "Ctrl+N")]);
+    let less = map.only(|id, _| id == "new");
+    assert_eq!(one(&less, ev(Key::Q, None, C)), None);
+    assert_eq!(one(&less, ev(Key::N, None, C)), Some("new"));
+    let ctx = egui::Context::default();
+    quit_exactly(&ctx);
+    assert!(!quit_frame(&ctx, C, Some(&less)), "the app's own quit key still decides");
+}

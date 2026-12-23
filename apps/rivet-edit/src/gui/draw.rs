@@ -50,6 +50,7 @@ impl EditApp {
             let f = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: 10, right: 8, top: 0, bottom: 4 });
             egui::Panel::left("edit-side").show_separator_line(false).frame(f).resizable(true).default_size(sidebar::TREE_WIDTH).size_range(170.0..=480.0).show(ui, |ui| self.sidebar(ui));
         }
+        self.terminal_panel(ui, side);
         let main = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin { left: if side { 0 } else { 12 }, right: 12, top: 0, bottom: if self.s.show_statusbar { 0 } else { 12 } });
         // Retro: the card has an ink outline and a hard shadow, with room left under it for the
         // shadow.
@@ -177,6 +178,10 @@ impl EditApp {
             if !m.recording() {
                 run(m, &keys::MENU_BAR, true, Some(self.s.show_menubar));
             }
+            m.separator();
+            run(m, &keys::TERMINAL, true, Some(self.term.open));
+            run(m, &keys::NEW_TERMINAL, true, None);
+            run(m, &keys::CLOSE_TERMINAL, self.term.open, None);
             m.separator();
             run(m, &keys::BIGGER_CODE, true, None);
             run(m, &keys::SMALLER_CODE, true, None);
@@ -1068,8 +1073,12 @@ impl EditApp {
                     act = Some(Box::new(|a: &mut EditApp| {
                         a.save_all();
                         if !a.tabs.iter().any(Tab::dirty) {
-                            a.allow_close = true;
-                            a.quit();
+                            if a.terminal_running().is_some() {
+                                a.prompt = Some(Prompt::QuitRunning);
+                            } else {
+                                a.allow_close = true;
+                                a.quit();
+                            }
                         }
                     }))
                 }
@@ -1082,6 +1091,33 @@ impl EditApp {
                 Some(_) => {}
                 None => next = Some(Prompt::Quit),
             },
+            Prompt::CloseTerminal(term) => {
+                let running = self.term.tabs.iter().find(|t| t.id == term).and_then(|t| t.session.foreground()).unwrap_or_else(|| t!("terminal-a-program").to_string());
+                let title = t!("ask-close-terminal-title", what = running.as_str());
+                match dialog::confirm(ctx, id, &Question::danger(&title, keys::CLOSE_TERMINAL.words()).line(t!("ask-close-terminal-line"))) {
+                    Some(Answer::Yes) => {
+                        let ctx = ctx.clone();
+                        act = Some(Box::new(move |a: &mut EditApp| a.close_terminal(&ctx, term, true)))
+                    }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::CloseTerminal(term)),
+                }
+            }
+            Prompt::QuitRunning => {
+                // The program may have finished while the question was up.
+                let running = self.terminal_running().unwrap_or_else(|| t!("terminal-a-program").to_string());
+                let title = t!("ask-quit-running-title", what = running.as_str());
+                match dialog::confirm(ctx, id, &Question::danger(&title, t!("ask-quit-anyway")).line(t!("ask-quit-running-line"))) {
+                    Some(Answer::Yes) => {
+                        act = Some(Box::new(|a: &mut EditApp| {
+                            a.allow_close = true;
+                            a.quit();
+                        }))
+                    }
+                    Some(Answer::No) => {}
+                    None => next = Some(Prompt::QuitRunning),
+                }
+            }
             Prompt::ReplaceInFiles { matches, files } => {
                 let title = t!("ask-replace-title", matches = matches, files = files);
                 match dialog::confirm(ctx, id, &Question::new(&title, t!("ask-replace")).line(t!("ask-replace-line"))) {

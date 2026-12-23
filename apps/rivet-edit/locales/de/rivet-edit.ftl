@@ -90,6 +90,11 @@ action-pull = Pull
 action-push = Push
 action-publish_branch = Branch veröffentlichen
 action-about = Über Rivet Edit
+action-toggle_terminal = Terminal
+action-new_terminal = Neues Terminal
+action-close_terminal = Terminal schließen
+action-terminal_copy = Kopieren
+action-terminal_paste = Einfügen
 
 ## The Keyboard page's groups, and the rows on it that can't change.
 
@@ -97,6 +102,7 @@ group-find = Suchen
 group-cursors-and-lines = Cursor und Zeilen
 group-code = Code
 group-git = Git
+group-terminal = Terminal
 group-vim-keys-when-on = Vim-Tasten (wenn an)
 key-another-cursor = Weiterer Cursor
 keys-alt-click = Alt+Klick
@@ -190,6 +196,10 @@ ask-cancel = Abbrechen
 ask-quit-title = Mit ungespeicherten Änderungen beenden?
 ask-save-all = Alle speichern
 ask-quit-anyway = Trotzdem beenden
+ask-close-terminal-title = Dieses Terminal schließen, während { $what } läuft?
+ask-close-terminal-line = Es wird beendet.
+ask-quit-running-title = Beenden, während { $what } läuft?
+ask-quit-running-line = Alles, was im Terminal läuft, wird beendet.
 ask-replace-title = { $files ->
     [one] { $matches ->
         [one] { $matches } Treffer in { $files } Datei ersetzen?
@@ -377,6 +387,8 @@ tree-search-here = In diesem Ordner suchen
 tree-open-in-files = Im Dateimanager öffnen
 tree-show-in-files = Im Dateimanager zeigen
 tree-terminal = Terminal hier öffnen
+terminal-hide = Terminal ausblenden
+terminal-a-program = ein Programm
 tree-new-window = In neuem Fenster öffnen
 tree-collapse-all = Alle Ordner einklappen
 tree-reload = Dateien neu laden
@@ -384,7 +396,6 @@ tree-would-copy = Würde { $path } kopieren
 tree-would-open = Würde { $path } öffnen
 tree-would-open-workspace = Würde den Arbeitsbereich öffnen
 tree-files-failed = Der Dateimanager konnte nicht geöffnet werden: { $error }
-tree-terminal-failed = Ein Terminal konnte nicht geöffnet werden: { $error }
 tree-copied = { $text } kopiert
 tree-no-slash = Ein Name darf kein / enthalten
 tree-taken = Dort gibt es schon ein { $name }

@@ -250,3 +250,71 @@ fn the_git_sidebar_keeps_its_width() {
         assert!(widths.iter().all(|w| (w - before).abs() < 0.5), "{style:?}: the sidebar started {before} wide and went {widths:?}");
     }
 }
+
+fn press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+#[test]
+fn the_terminal_toggles_and_keeps_the_shells_keys() {
+    let mut r = Rig::new("term.txt", "one\n");
+    let ctrl = Modifiers::COMMAND;
+    let both = Modifiers::COMMAND | Modifiers::SHIFT;
+    let body = egui::Id::unique(("edit-body", r.app.tabs[0].path.clone()));
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(r.app.term.open && r.app.term.tabs.len() == 1);
+    assert!(r.app.terminal_has_keyboard(&r.ctx));
+    assert!(!r.ctx.memory(|m| m.has_focus(body)));
+    // Ctrl+W is the shell's: the file stays open.
+    r.step(vec![press(Key::W, ctrl)]);
+    assert_eq!(r.app.tabs.len(), 1);
+    r.step(vec![press(Key::Backtick, both)]);
+    r.step(Vec::new());
+    assert_eq!((r.app.term.tabs.len(), r.app.term.active), (2, 1));
+    r.step(vec![press(Key::PageUp, ctrl)]);
+    r.step(Vec::new());
+    assert_eq!(r.app.term.active, 0);
+    // Hidden, the shells stay and the editor has the keyboard again.
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(!r.app.term.open && r.app.term.tabs.len() == 2);
+    assert!(r.ctx.memory(|m| m.has_focus(body)));
+    // Shown again but not focused, the key moves to it rather than hiding it.
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    assert!(r.app.term.open && !r.app.terminal_has_keyboard(&r.ctx));
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(r.app.term.open && r.app.terminal_has_keyboard(&r.ctx));
+    // The last one closed takes the panel with it.
+    while let Some(id) = r.app.term.tabs.first().map(|t| t.id) {
+        r.app.close_terminal(&r.ctx.clone(), id, false);
+    }
+    assert!(!r.app.term.open);
+}
+
+#[test]
+fn a_dragged_terminal_keeps_its_height() {
+    let mut r = Rig::new("height.txt", "one\n");
+    r.step(vec![press(Key::Backtick, Modifiers::COMMAND)]);
+    for _ in 0..3 {
+        r.step(Vec::new());
+    }
+    let before = r.app.s.terminal_height;
+    let resize = r.scope.with_salt(egui::IdSalt::new("edit-terminal")).with("__resize");
+    let at = r.ctx.read_response(resize).expect("the panel's edge").rect.center();
+    let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let up = at - Vec2::new(0.0, 90.0);
+    r.step(vec![Event::PointerMoved(at)]);
+    r.step(vec![button(at, true)]);
+    r.step(vec![Event::PointerMoved(up)]);
+    r.step(vec![Event::PointerMoved(up)]);
+    r.step(vec![button(up, false)]);
+    r.step(Vec::new());
+    assert!(r.app.s.terminal_height > before + 50.0, "{before} -> {}", r.app.s.terminal_height);
+}

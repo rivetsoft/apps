@@ -611,6 +611,17 @@ impl Keymap {
         }
     }
 
+    /// The same actions with only the keys `keep` says yes to, for a part of the window that
+    /// wants the rest for itself (a terminal panel). The actions stay, so [take](Keymap::take)
+    /// still knows the app has its own quit key.
+    pub fn only(&self, keep: impl Fn(&str, &Chord) -> bool) -> Keymap {
+        let mut map = self.clone();
+        for (a, keys) in map.actions.iter().zip(&mut map.now) {
+            keys.retain(|c| keep(a.id, c));
+        }
+        map
+    }
+
     /// The actions whose keys were pressed this frame, in the order pressed, each key taken
     /// out of the input. `active` says which scopes can be reached now. Nothing is taken while
     /// the Keyboard page waits for new keys.

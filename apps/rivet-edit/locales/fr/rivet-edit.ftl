@@ -90,6 +90,11 @@ action-pull = Pull
 action-push = Push
 action-publish_branch = Publier la branche
 action-about = À propos de Rivet Edit
+action-toggle_terminal = Terminal
+action-new_terminal = Nouveau terminal
+action-close_terminal = Fermer le terminal
+action-terminal_copy = Copier
+action-terminal_paste = Coller
 
 ## The Keyboard page's groups, and the rows on it that can't change.
 
@@ -97,6 +102,7 @@ group-find = Rechercher
 group-cursors-and-lines = Curseurs et lignes
 group-code = Code
 group-git = Git
+group-terminal = Terminal
 group-vim-keys-when-on = Touches Vim (si activées)
 key-another-cursor = Un autre curseur
 keys-alt-click = Alt+clic
@@ -193,6 +199,10 @@ ask-cancel = Annuler
 ask-quit-title = Quitter sans enregistrer les modifications ?
 ask-save-all = Tout enregistrer
 ask-quit-anyway = Quitter quand même
+ask-close-terminal-title = Fermer ce terminal pendant que { $what } est en cours ?
+ask-close-terminal-line = Il sera arrêté.
+ask-quit-running-title = Quitter pendant que { $what } est en cours ?
+ask-quit-running-line = Tout ce qui tourne dans le terminal sera arrêté.
 ask-replace-title = { $files ->
     [one] { $matches ->
         [one] Remplacer { $matches } occurrence dans { $files } fichier ?
@@ -380,6 +390,8 @@ tree-search-here = Rechercher dans ce dossier
 tree-open-in-files = Ouvrir dans le gestionnaire de fichiers
 tree-show-in-files = Afficher dans le gestionnaire de fichiers
 tree-terminal = Ouvrir un terminal ici
+terminal-hide = Masquer le terminal
+terminal-a-program = un programme
 tree-new-window = Ouvrir dans une nouvelle fenêtre
 tree-collapse-all = Replier tous les dossiers
 tree-reload = Recharger les fichiers
@@ -387,7 +399,6 @@ tree-would-copy = Copierait { $path }
 tree-would-open = Ouvrirait { $path }
 tree-would-open-workspace = Ouvrirait l’espace de travail
 tree-files-failed = Impossible d’ouvrir le gestionnaire de fichiers : { $error }
-tree-terminal-failed = Impossible d’ouvrir un terminal : { $error }
 tree-copied = { $text } copié
 tree-no-slash = Un nom ne peut pas contenir de /
 tree-taken = Il y a déjà un { $name } ici

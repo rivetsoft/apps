@@ -237,6 +237,9 @@ impl EditApp {
             add(t!("quick-group-go"), a.words(), k(&a), None, Cmd::Act(a.id), self.tabs.len() > 1);
         }
         add(t!("quick-group-file"), keys::REOPEN_TAB.words(), k(&keys::REOPEN_TAB), None, Cmd::Act(keys::REOPEN_TAB.id), !self.closed.is_empty());
+        add(t!("quick-group-view"), keys::TERMINAL.words(), k(&keys::TERMINAL), Some(self.term.open), Cmd::Act(keys::TERMINAL.id), true);
+        add(t!("quick-group-view"), keys::NEW_TERMINAL.words(), k(&keys::NEW_TERMINAL), None, Cmd::Act(keys::NEW_TERMINAL.id), true);
+        add(t!("quick-group-view"), keys::CLOSE_TERMINAL.words(), k(&keys::CLOSE_TERMINAL), None, Cmd::Act(keys::CLOSE_TERMINAL.id), self.term.open);
         add(t!("quick-group-theme"), t!("quick-follow-system"), String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
         add(t!("quick-group-theme"), t!("quick-light"), String::new(), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
         add(t!("quick-group-theme"), t!("quick-dark"), String::new(), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
