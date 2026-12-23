@@ -13,6 +13,7 @@ name = "rivet-ftp"
 path = "src/main.rs"
 
 [dependencies]
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-connections = { path = "../../crates/rivet-connections" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
@@ -36,6 +37,7 @@ aliases = ["rivet-ftp"]
 system-deps = ["xkbcommon"]
 screenshots = "ftp-screenshots"
 keys-exceptions = ["new_window"]
+i18n = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).

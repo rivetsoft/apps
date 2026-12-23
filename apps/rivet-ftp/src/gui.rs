@@ -27,6 +27,7 @@ use rivet_xdg::mime::MimeDb;
 use crate::listing::Entry;
 use crate::settings::Settings;
 use crate::sftp::Session;
+use rivet_i18n::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
@@ -203,14 +204,14 @@ impl Form {
     fn build(&self) -> Result<Connection, String> {
         let opt = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
         if self.name.trim().is_empty() {
-            return Err("Give the connection a name.".into());
+            return Err(t!("form-no-name").into());
         }
         if self.host.trim().is_empty() {
-            return Err("Enter the server's address.".into());
+            return Err(t!("form-no-address").into());
         }
         let port = match self.port.trim() {
             "" => None,
-            p => Some(p.parse::<u16>().map_err(|_| format!("\"{p}\" isn't a port number."))?),
+            p => Some(p.parse::<u16>().map_err(|_| t!("form-bad-port", port = p))?),
         };
         Ok(Connection {
             name: self.name.trim().to_string(),
@@ -474,8 +475,8 @@ impl eframe::App for FtpApp {
             self.draw_pane(ui, Side::Remote, right);
         });
         // Files dropped on the window are sent to the server's folder.
-        let hint = if self.transfer.is_some() { self.remote.path.clone() } else { "Connect to a server first".to_string() };
-        let dropped = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), "Drop to upload", &hint);
+        let hint = if self.transfer.is_some() { self.remote.path.clone() } else { t!("tip-connect-first").to_string() };
+        let dropped = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), t!("drop-upload"), &hint);
         if !dropped.is_empty() {
             self.upload_dropped(dropped);
         }

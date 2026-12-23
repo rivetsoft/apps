@@ -23,7 +23,11 @@
 pub mod keys;
 pub mod secrets;
 
+rivet_i18n::catalog!("rivet-connections");
+
 use std::fmt::Write as _;
+
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,10 +90,10 @@ impl Connection {
     pub fn from_url(name: &str, url: &str) -> Result<Connection, String> {
         let name = name.trim();
         if name.is_empty() || name.contains(['[', ']', '\n']) {
-            return Err("give the connection a name (without [ or ])".into());
+            return Err(t!("error-no-name").into());
         }
         let (protocol, rest) = match url.split_once("://") {
-            Some((scheme, rest)) => (Protocol::parse(scheme).ok_or_else(|| format!("unknown protocol \"{scheme}\" (use sftp, ftp or ftps)"))?, rest),
+            Some((scheme, rest)) => (Protocol::parse(scheme).ok_or_else(|| t!("error-protocol", scheme = scheme))?, rest),
             None => (Protocol::Sftp, url),
         };
         let (authority, path) = match rest.find('/') {
@@ -103,11 +107,11 @@ impl Connection {
         if let Some(u) = user
             && u.contains(':')
         {
-            return Err("leave the password out of the address; Rivet FTP keeps passwords in your keyring, and SSH uses keys".into());
+            return Err(t!("error-password-in-address").into());
         }
         let (host, port) = split_host_port(hostport)?;
         if host.is_empty() {
-            return Err(format!("no server in \"{url}\""));
+            return Err(t!("error-no-server", address = url));
         }
         Ok(Connection {
             name: name.to_string(),
@@ -176,7 +180,7 @@ impl Connection {
         if self.protocol == Protocol::Sftp {
             Ok(())
         } else {
-            Err(format!("\"{}\" is an {} connection; {tool} needs an SFTP (SSH) one", self.name, self.protocol.scheme().to_uppercase()))
+            Err(t!("error-needs-ssh", name = self.name.as_str(), kind = self.protocol.scheme().to_uppercase(), tool = tool))
         }
     }
 
@@ -285,13 +289,13 @@ impl Store {
     pub fn add(&mut self, c: Connection, replace: bool) -> Result<(), String> {
         if let Some(i) = self.items.iter().position(|o| o.name.eq_ignore_ascii_case(&c.name)) {
             if !replace {
-                return Err(format!("there is already a connection called \"{}\"", self.items[i].name));
+                return Err(t!("error-taken", name = self.items[i].name.as_str()));
             }
             self.items[i] = c;
             return Ok(());
         }
         if let Some(o) = self.items.iter().find(|o| o.alias() == c.alias()) {
-            return Err(format!("\"{}\" would have the same ssh name ({}) as \"{}\"", c.name, c.alias(), o.name));
+            return Err(t!("error-same-alias", name = c.name.as_str(), alias = c.alias(), other = o.name.as_str()));
         }
         self.items.push(c);
         Ok(())
@@ -442,15 +446,15 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 fn split_host_port(s: &str) -> Result<(String, Option<u16>), String> {
     // [::1]:22
     if let Some(rest) = s.strip_prefix('[') {
-        let (h, after) = rest.split_once(']').ok_or("unclosed [ in the address")?;
+        let (h, after) = rest.split_once(']').ok_or_else(|| t!("error-bracket").to_string())?;
         let port = match after.strip_prefix(':') {
-            Some(p) => Some(p.parse().map_err(|_| format!("\"{p}\" isn't a port number"))?),
+            Some(p) => Some(p.parse().map_err(|_| t!("error-port", port = p))?),
             None => None,
         };
         return Ok((h.to_string(), port));
     }
     match s.rsplit_once(':') {
-        Some((h, p)) if !h.contains(':') => Ok((h.to_string(), Some(p.parse().map_err(|_| format!("\"{p}\" isn't a port number"))?))),
+        Some((h, p)) if !h.contains(':') => Ok((h.to_string(), Some(p.parse().map_err(|_| t!("error-port", port = p))?))),
         _ => Ok((s.to_string(), None)),
     }
 }
@@ -503,6 +507,11 @@ fn expand_home(p: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 
     #[test]
     fn reads_addresses() {
