@@ -26,10 +26,15 @@ impl Page {
         }
     }
 
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        prefs::standard_page(self.label())
+    }
+
     fn about(self) -> &'static str {
         match self {
-            Page::Appearance => "Colors, style and text size",
-            Page::Keyboard => "Keys and what they do",
+            Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -72,7 +77,7 @@ impl SnipApp {
             return;
         }
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.symbol(ctx, p.icons(), 16.0)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
         let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
@@ -86,7 +91,7 @@ impl SnipApp {
             Page::Keyboard => {
                 keys_changed = rivet_look::keys::page(ui, "snip-keys", &mut self.s.keys, crate::keys::FIXED);
             }
-            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Snip", env!("CARGO_PKG_VERSION"), "Clip and mark up screenshots, then copy or save them"),
+            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Snip", env!("CARGO_PKG_VERSION"), crate::t!("about-line")),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {

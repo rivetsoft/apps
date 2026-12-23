@@ -58,11 +58,11 @@ impl Harmony {
 
     pub fn name(self) -> &'static str {
         match self {
-            Harmony::Complementary => "Complementary",
-            Harmony::Analogous => "Analogous",
-            Harmony::Triadic => "Triadic",
-            Harmony::Split => "Split complementary",
-            Harmony::Square => "Square",
+            Harmony::Complementary => crate::t!("harmony-complementary"),
+            Harmony::Analogous => crate::t!("harmony-analogous"),
+            Harmony::Triadic => crate::t!("harmony-triadic"),
+            Harmony::Split => crate::t!("harmony-split"),
+            Harmony::Square => crate::t!("harmony-square"),
         }
     }
 

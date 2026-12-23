@@ -17,25 +17,25 @@ pub fn has(name: &str) -> bool {
 
 /// A picture from the bytes of a PNG, JPEG or WebP file.
 pub fn decode(bytes: &[u8]) -> Result<egui::ColorImage, String> {
-    let img = image::load_from_memory(bytes).map_err(|e| format!("it isn't a picture this can read ({e})"))?.to_rgba8();
+    let img = image::load_from_memory(bytes).map_err(|e| crate::t!("not-a-picture", error = e.to_string()))?.to_rgba8();
     let size = [img.width() as usize, img.height() as usize];
     if size[0] == 0 || size[1] == 0 {
-        return Err("the picture is empty".into());
+        return Err(crate::t!("picture-empty").into());
     }
     Ok(egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()))
 }
 
 pub fn open(path: &Path) -> Result<egui::ColorImage, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-    decode(&bytes).map_err(|e| format!("Couldn't open {}: {e}", path.display()))
+    let bytes = std::fs::read(path).map_err(|e| crate::t!("cant-read-file", path = path.display().to_string(), error = e.to_string()))?;
+    decode(&bytes).map_err(|e| crate::t!("cant-open-file", path = path.display().to_string(), error = e))
 }
 
 /// The picture on standard input (`rivet-snip -`).
 pub fn stdin() -> Result<egui::ColorImage, String> {
     let mut bytes = Vec::new();
-    std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("couldn't read the picture: {e}"))?;
+    std::io::stdin().read_to_end(&mut bytes).map_err(|e| crate::t!("cant-read-stdin", error = e.to_string()))?;
     if bytes.is_empty() {
-        return Err("no picture came in".into());
+        return Err(crate::t!("no-picture-came").into());
     }
     decode(&bytes)
 }
@@ -57,7 +57,7 @@ pub fn screen() -> Result<egui::ColorImage, String> {
             let _ = std::fs::remove_file(&file);
             img
         }
-        Ok(None) => Err("the desktop didn't allow a screenshot".into()),
+        Ok(None) => Err(crate::t!("screenshot-refused").into()),
         Err(e) if why.is_empty() => Err(e),
         Err(e) => Err(format!("{why}; {e}")),
     }
@@ -66,11 +66,11 @@ pub fn screen() -> Result<egui::ColorImage, String> {
 /// The picture on the clipboard, when there is one (asked of `wl-paste`).
 pub fn clipboard() -> Result<egui::ColorImage, String> {
     if !has("wl-paste") {
-        return Err("reading the clipboard from the command line needs wl-paste (wl-clipboard)".into());
+        return Err(crate::t!("clipboard-needs-wl-paste").into());
     }
     let o = Command::new("wl-paste").args(["--type", "image/png"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| e.to_string())?;
     if !o.status.success() || o.stdout.is_empty() {
-        return Err("there is no picture on the clipboard".into());
+        return Err(crate::t!("clipboard-no-picture").into());
     }
     decode(&o.stdout)
 }
@@ -101,7 +101,7 @@ fn now() -> [i32; 6] {
 /// A name for a picture saved now, as desktops name their screenshots.
 pub fn name_now() -> String {
     let [y, mo, d, h, mi, s] = now();
-    format!("Screenshot from {y:04}-{mo:02}-{d:02} {h:02}-{mi:02}-{s:02}.png")
+    format!("{}.png", crate::t!("file-screenshot", date = format!("{y:04}-{mo:02}-{d:02} {h:02}-{mi:02}-{s:02}")))
 }
 
 /// The folder screenshots are saved in: the one chosen, else Screenshots in Pictures.

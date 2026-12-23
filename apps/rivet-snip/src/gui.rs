@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Align, Align2, Color32, Key, Layout, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::chooser::{Ask, Chooser, Filter};
 use rivet_look::dialog::{self, Answer, Question};
@@ -43,7 +44,24 @@ const COLORS: [(Color32, &str); 8] = [
 ];
 
 /// Line thicknesses, in pixels of a picture about 1600 across (bigger pictures scale them up).
-const WIDTHS: [(f32, &str); 3] = [(3.0, "Thin"), (5.0, "Medium"), (9.0, "Thick")];
+const WIDTHS: [(f32, &str); 3] = [(3.0, "Thin"), (5.0, "Medium"), (9.0, "Thick")]; // check-app: allow (its words are width-NAME in locales)
+
+/// A color's or thickness's name from `COLORS` or `WIDTHS`, in the person's language.
+fn words(name: &str) -> &'static str {
+    match name {
+        "Red" => t!("color-red"),
+        "Orange" => t!("color-orange"),
+        "Yellow" => t!("color-yellow"),
+        "Green" => t!("color-green"),
+        "Blue" => t!("color-blue"),
+        "Pink" => t!("color-pink"),
+        "White" => t!("color-white"),
+        "Black" => t!("color-black"),
+        "Thin" => t!("width-thin"),
+        "Medium" => t!("width-medium"),
+        _ => t!("width-thick"),
+    }
+}
 
 /// What the picture is opened with.
 #[derive(Default)]
@@ -104,14 +122,14 @@ impl Tool {
     /// What it does, for its tooltip; `remove` is the key that removes a mark.
     fn tip(self, remove: &str) -> String {
         match self {
-            Tool::Select if remove.is_empty() => "Move a mark.".into(),
-            Tool::Select => format!("Move a mark, or remove it with {remove}."),
-            Tool::Crop => "Drag over the part to keep.".into(),
-            Tool::Draw(Kind::Blur) => "Drag over what shouldn't be read.".into(),
-            Tool::Draw(Kind::Text) => "Click, type, then press Enter.".into(),
-            Tool::Draw(Kind::Step) => "Each click places the next number.".into(),
+            Tool::Select if remove.is_empty() => t!("tip-select").into(),
+            Tool::Select => t!("tip-select-remove", keys = remove),
+            Tool::Crop => t!("tip-crop").into(),
+            Tool::Draw(Kind::Blur) => t!("tip-blur").into(),
+            Tool::Draw(Kind::Text) => t!("tip-text").into(),
+            Tool::Draw(Kind::Step) => t!("tip-number").into(),
             Tool::Draw(Kind::Pen | Kind::Marker) => String::new(),
-            Tool::Draw(_) => "Hold Shift to keep it straight or square.".into(),
+            Tool::Draw(_) => t!("tip-shape").into(),
         }
     }
 
@@ -472,8 +490,8 @@ impl SnipApp {
             Some(f) if self.replace => f.clone(),
             // The original is left as it was: the marked-up picture goes beside it.
             Some(f) => {
-                let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Picture".into());
-                capture::free(f.with_file_name(format!("{stem} marked.png")))
+                let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| t!("file-picture").into());
+                capture::free(f.with_file_name(format!("{}.png", t!("file-marked", name = stem))))
             }
             None => capture::free(capture::folder(&self.s.save_dir).join(capture::name_now())),
         }
@@ -489,8 +507,8 @@ impl SnipApp {
         let target = file.unwrap_or_else(|| self.save_target());
         if ask {
             let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(capture::name_now);
-            let png = Filter::new("PNG pictures").exts(&["png"]).mimes(&["image/png"]);
-            self.chooser.ask(Want::Save, Ask::save("Save Picture", &name).filter(png).in_folder(target.parent()));
+            let png = Filter::new(t!("filter-png")).exts(&["png"]).mimes(&["image/png"]);
+            self.chooser.ask(Want::Save, Ask::save(t!("picker-save"), &name).filter(png).in_folder(target.parent()));
             return;
         }
         self.busy = true;
@@ -502,7 +520,7 @@ impl SnipApp {
             }
             let done = match rivet_kit::png_bytes(&out).and_then(|png| std::fs::write(&target, png).map_err(|e| e.to_string())) {
                 Ok(()) => Done::Saved { file: target, edits: doc.edits },
-                Err(e) => Done::Failed(format!("Couldn't save {}: {e}.", target.display())),
+                Err(e) => Done::Failed(t!("cant-save-file", path = target.display().to_string(), error = e)),
             };
             let _ = tx.send(done);
         });
@@ -518,7 +536,7 @@ impl SnipApp {
         }
         self.prompt = None;
         let from = self.source.as_ref().and_then(|f| f.parent().map(Path::to_path_buf)).unwrap_or_else(|| capture::folder(&self.s.save_dir));
-        self.chooser.ask(Want::Open, Ask::open("Open Picture").filter(Filter::pictures()).filter(Filter::all()).in_folder(Some(&from)));
+        self.chooser.ask(Want::Open, Ask::open(t!("picker-open")).filter(Filter::pictures()).filter(Filter::all()).in_folder(Some(&from)));
     }
 
     /// What the file picker answered.
@@ -557,7 +575,7 @@ impl SnipApp {
                 self.allow_close = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            Err(e) => self.say(ctx, format!("Couldn't take a screenshot: {e}."), true),
+            Err(e) => self.say(ctx, t!("cant-take-screenshot", error = e.to_string()), true),
         }
     }
 
@@ -570,7 +588,7 @@ impl SnipApp {
                         ctx.copy_image(img);
                     }
                     self.kept = edits;
-                    self.say(ctx, "Copied to the clipboard", false);
+                    self.say(ctx, t!("said-copied"), false);
                     if self.s.close_after_copy {
                         self.allow_close = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -578,7 +596,7 @@ impl SnipApp {
                 }
                 Done::Saved { file, edits } => {
                     self.kept = edits;
-                    self.say(ctx, format!("Saved as {}", rivet_xdg::text::tidy_path(&file)), false);
+                    self.say(ctx, t!("said-saved", path = rivet_xdg::text::tidy_path(&file)), false);
                     self.saved_to = Some(file);
                 }
                 Done::Opened { image, file } => self.set_picture(ctx, image, Some(file)),
@@ -794,7 +812,7 @@ impl SnipApp {
     fn dropped(&mut self, ctx: &egui::Context, files: Vec<PathBuf>) {
         let Some(file) = files.into_iter().next() else { return };
         if self.unsaved() {
-            self.say(ctx, "Copy or save the marks first, then drop the picture again.", true);
+            self.say(ctx, t!("said-drop-first"), true);
             return;
         }
         match capture::open(&file) {
@@ -814,7 +832,7 @@ impl SnipApp {
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let has = self.doc.is_some();
         let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             self.item(m, ctx, &keys::TAKE_SCREENSHOT, !self.unsaved());
             self.item(m, ctx, &keys::OPEN, true);
             m.separator();
@@ -828,7 +846,7 @@ impl SnipApp {
             m.separator();
             self.item(m, ctx, &keys::QUIT, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             self.item(m, ctx, &keys::UNDO, can_undo);
             self.item(m, ctx, &keys::REDO, can_redo);
             self.item(m, ctx, &keys::REMOVE_MARK, self.selected.is_some());
@@ -836,7 +854,7 @@ impl SnipApp {
             m.separator();
             self.item(m, ctx, &keys::PREFERENCES, true);
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             self.item(m, ctx, &keys::ZOOM_FIT, has);
             self.item(m, ctx, &keys::ACTUAL_SIZE, has);
             if !m.recording() {
@@ -846,7 +864,7 @@ impl SnipApp {
                 }
             }
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, ctx, &keys::QUICK_ACTIONS, true);
             self.item(m, ctx, &keys::KEYBOARD_SHORTCUTS, true);
             self.item(m, ctx, &keys::ABOUT, true);
@@ -885,11 +903,11 @@ impl SnipApp {
             ui.spacing_mut().item_spacing.x = 3.0;
             for t in Tool::ALL {
                 let on = self.tool == t && has;
-                let named = self.tip(t.name(), &t.action());
+                let named = self.tip(t.action().words(), &t.action());
                 let what = t.tip(&self.s.keys.shown(&keys::REMOVE_MARK));
-                let tip = if what.is_empty() { named } else { format!("{named}. {what}") };
+                let tip = if what.is_empty() { named } else { t!("tip-tool", tool = named, what = what) };
                 let resp = toolbar::icon_button(ui, toolbar::Icon::None, "", &tip, has, on, true, toolbar::BUTTON);
-                let resp = resp.role(Role::Button, t.name()).toggled(on);
+                let resp = resp.role(Role::Button, t.action().words()).toggled(on);
                 let col = if !has {
                     v.text_color().gamma_multiply(v.disabled_alpha())
                 } else if on {
@@ -918,14 +936,14 @@ impl SnipApp {
         let drawn = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if hamburger {
-                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                 ui.add_space(toolbar::GROUP_GAP);
             }
             let busy = self.busy;
-            if ui.add_enabled(has && !busy, egui::Button::new("Save").corner_radius(r_button())).on_hover_text(self.s.keys.shown(&keys::SAVE)).clicked() {
+            if ui.add_enabled(has && !busy, egui::Button::new(t!("toolbar-save")).corner_radius(r_button())).on_hover_text(self.s.keys.shown(&keys::SAVE)).clicked() {
                 self.save(None, false);
             }
-            if ui.add_enabled_ui(has && !busy, |ui| widgets::primary_button(ui, "Copy")).inner.on_hover_text(self.s.keys.shown(&keys::COPY)).clicked() {
+            if ui.add_enabled_ui(has && !busy, |ui| widgets::primary_button(ui, t!("toolbar-copy"))).inner.on_hover_text(self.s.keys.shown(&keys::COPY)).clicked() {
                 self.copy();
             }
             if busy {
@@ -934,7 +952,7 @@ impl SnipApp {
             ui.add_space(6.0);
             let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
             ui.spacing_mut().item_spacing.x = 3.0;
-            for (redo, can, tip) in [(true, can_redo, self.tip("Redo", &keys::REDO)), (false, can_undo, self.tip("Undo", &keys::UNDO))] {
+            for (redo, can, tip) in [(true, can_redo, self.tip(keys::REDO.words(), &keys::REDO)), (false, can_undo, self.tip(keys::UNDO.words(), &keys::UNDO))] {
                 let g = if redo { Glyph::Redo } else { Glyph::Undo };
                 if toolbar::icon_button(ui, g, "", &tip, can, false, true, toolbar::BUTTON).clicked() {
                     self.undo(redo);
@@ -963,12 +981,12 @@ impl SnipApp {
         let retro = rivet_look::style::retro(ui.ctx());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            ui.scope_builder(a11y::area(Role::RadioGroup, "Color"), |ui| {
+            ui.scope_builder(a11y::area(Role::RadioGroup, t!("colors")), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for (i, (c, name)) in COLORS.iter().enumerate() {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                     let on = self.s.color == i;
-                    let resp = resp.role(Role::RadioButton, *name).selected(on);
+                    let resp = resp.role(Role::RadioButton, words(name)).selected(on);
                     if on {
                         ui.painter().circle_stroke(r.center(), 10.0, Stroke::new(1.6, v.strong_text_color()));
                     }
@@ -977,7 +995,7 @@ impl SnipApp {
                     // every color has an ink one.
                     let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(*c, v.text_color(), 0.25)) };
                     ui.painter().circle_stroke(r.center(), if on { 6.5 } else { 7.5 }, edge);
-                    if resp.tip(*name).clicked() {
+                    if resp.tip(words(name)).clicked() {
                         self.s.color = i;
                         self.s.save();
                         // The colour of a selected mark changes with it.
@@ -992,17 +1010,17 @@ impl SnipApp {
             });
             ui.add_space(10.0);
             let scale = self.scale();
-            ui.scope_builder(a11y::area(Role::RadioGroup, "Line thickness"), |ui| {
+            ui.scope_builder(a11y::area(Role::RadioGroup, t!("widths")), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for (i, (w, name)) in WIDTHS.iter().enumerate() {
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::click());
                     let on = self.s.width == i;
-                    let resp = resp.role(Role::RadioButton, *name).selected(on);
+                    let resp = resp.role(Role::RadioButton, words(name)).selected(on);
                     if on {
                         rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
                     }
                     ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
-                    if resp.tip(*name).clicked() {
+                    if resp.tip(words(name)).clicked() {
                         self.s.width = i;
                         self.s.save();
                         if let (Some(sel), Some(doc)) = (self.selected, self.doc.as_mut())
@@ -1017,7 +1035,7 @@ impl SnipApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // The size is left out where it would run into the line thicknesses.
                 if let Some(d) = &self.doc {
-                    let zoom = self.zoom.map(|z| format!("{:.0}%", z * 100.0)).unwrap_or_else(|| "Fit".into());
+                    let zoom = self.zoom.map(|z| format!("{:.0}%", z * 100.0)).unwrap_or_else(|| t!("zoom-fit").into());
                     let size = RichText::new(format!("{} × {}  ·  {zoom}", d.crop.width() as usize, d.crop.height() as usize)).font(fonts::ui_font(12.0)).color(v.weak_text_color());
                     let w = ui.painter().layout_no_wrap(size.text().to_string(), fonts::ui_font(12.0), v.weak_text_color()).size().x;
                     if w + 16.0 <= ui.available_width() {
@@ -1040,8 +1058,8 @@ impl SnipApp {
     fn empty(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let icon = self.icons.symbol(&ctx, &["applets-screenshooter-symbolic", "camera-photo-symbolic", "image-x-generic-symbolic"], rivet_look::empty::ICON);
-        let line = self.trouble.clone().unwrap_or_else(|| "Take a screenshot, open a picture with Ctrl+O, or paste one with Ctrl+V.".into());
-        if rivet_look::empty::page(ui, icon.as_ref(), "No picture yet", &line, "Take a Screenshot") {
+        let line = self.trouble.clone().unwrap_or_else(|| t!("empty-line").into());
+        if rivet_look::empty::page(ui, icon.as_ref(), t!("empty-title"), &line, keys::TAKE_SCREENSHOT.words()) {
             self.take_another(&ctx);
         }
     }
@@ -1060,7 +1078,7 @@ impl SnipApp {
         let v = ui.visuals().clone();
         let accent = self.accent();
         let area = ui.available_rect_before_wrap();
-        let resp = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG).role(Role::Canvas, "Picture");
+        let resp = ui.allocate_rect(area, Sense::CLICK | Sense::DRAG).role(Role::Canvas, t!("canvas"));
         let Some(doc) = self.doc.as_mut() else { return };
         let crop = doc.crop;
         let margin = 18.0;
@@ -1204,7 +1222,7 @@ impl SnipApp {
                 Drag::Crop { from, to } if doc.set_crop(Rect::from_two_pos(from.clamp(crop.min, crop.max), to)) => {
                     (self.zoom, self.pan) = (None, Vec2::ZERO);
                     let (w, h) = (doc.crop.width() as usize, doc.crop.height() as usize);
-                    self.line = Some((Line::done(format!("Cropped to {w} × {h}")), ctx.input(|i| i.time)));
+                    self.line = Some((Line::done(t!("said-cropped", width = w, height = h)), ctx.input(|i| i.time)));
                 }
                 _ => {}
             }
@@ -1319,10 +1337,10 @@ impl SnipApp {
     fn prompts(&mut self, ctx: &egui::Context) {
         let Some(p) = self.prompt else { return };
         let (title, yes) = match p {
-            Prompt::Close => ("Close without copying or saving?", "Close"),
-            Prompt::Open => ("Open another picture without copying or saving this one?", "Open Another"),
+            Prompt::Close => (t!("ask-close"), t!("ask-close-button")),
+            Prompt::Open => (t!("ask-open"), t!("ask-open-button")),
         };
-        let q = Question::danger(title, yes).line("The marks you made will be lost.").no("Keep Editing");
+        let q = Question::danger(title, yes).line(t!("ask-line")).no(t!("ask-keep"));
         let answer = dialog::confirm(ctx, "rivet-snip-prompt", &q).map(|a| a == Answer::Yes);
         match (answer, p) {
             (Some(true), Prompt::Close) => {
@@ -1441,7 +1459,7 @@ mod demo {
             m
         }
         let mut text = mark(Kind::Text, (912.0, 528.0), (0.0, 0.0), 0, 5.0);
-        text.text = "Press this one".into();
+        text.text = t!("sample-text").into();
         let mut marker = mark(Kind::Marker, (430.0, 373.0), (0.0, 0.0), 2, 5.0);
         marker.pts = vec![Pos2::new(430.0, 373.0), Pos2::new(940.0, 373.0)];
         let mut out = vec![mark(Kind::Blur, (186.0, 250.0), (378.0, 420.0), 0, 5.0), mark(Kind::Rect, (418.0, 608.0), (712.0, 672.0), 0, 5.0), mark(Kind::Arrow, (900.0, 560.0), (724.0, 636.0), 0, 5.0), text, marker, mark(Kind::Ellipse, (1150.0, 2.0), (1272.0, 32.0), 3, 3.0)];
@@ -1510,7 +1528,7 @@ impl eframe::App for SnipApp {
         egui::Panel::bottom("snip-bottom").show_separator_line(false).frame(bar).show(ui, |ui| self.bottom_bar(ui));
         let middle = egui::Frame::new().fill(palette::mix(v.panel_fill, v.extreme_bg_color, 0.6));
         let canvas = egui::CentralPanel::default().frame(middle).show(ui, |ui| self.canvas(ui)).response.rect;
-        let files = rivet_kit::wldrop::show(&ctx, canvas, "Drop to open", "");
+        let files = rivet_kit::wldrop::show(&ctx, canvas, t!("drop-open"), "");
         if !files.is_empty() {
             self.dropped(&ctx, files);
         }

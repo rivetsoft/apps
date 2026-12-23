@@ -15,6 +15,8 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 # The file picker (Open, Save As) and, where a program can't take a screenshot itself, the
 # desktop's own.
@@ -36,6 +38,7 @@ launcher = true
 kind = "gui"
 aliases = ["rivet-snip"]
 system-deps = ["xkbcommon"]
+i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run

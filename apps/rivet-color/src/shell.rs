@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::color::{Format, Rgb, parse};
 use crate::store;
+use crate::t;
 
 /// How often the history and palettes are looked at for changes from the window.
 const EVERY: Duration = Duration::from_secs(2);
@@ -37,17 +38,17 @@ pub fn swatch(c: Rgb) -> String {
 /// What the shell shows: the item, its menu and the launcher's entries.
 fn status(history: &[Rgb], palettes: &[store::Palette], format: Format, show_code: bool, icon: &dyn Fn(Rgb) -> String) -> Value {
     let last = history.first().copied();
-    let mut menu = vec![json!({"id": "pick", "label": "Pick a Color", "icon": "color-select-symbolic"}), json!({"id": "open", "label": "Open Rivet Color", "icon": "rivet-color"})];
-    menu.push(json!({"heading": true, "label": "Recent"}));
+    let mut menu = vec![json!({"id": "pick", "label": t!("shell-pick"), "icon": "color-select-symbolic"}), json!({"id": "open", "label": t!("shell-open"), "icon": "rivet-color"})];
+    menu.push(json!({"heading": true, "label": t!("shell-recent")}));
     if history.is_empty() {
-        menu.push(json!({"label": "Colors you pick show here", "quiet": true}));
+        menu.push(json!({"label": t!("shell-recent-empty"), "quiet": true}));
     }
     for c in history.iter().take(RECENT) {
-        menu.push(json!({"id": format!("copy:{}", c.hex()), "label": c.format(format), "sub": "Copy", "icon": icon(*c)}));
+        menu.push(json!({"id": format!("copy:{}", c.hex()), "label": c.format(format), "sub": t!("copy"), "icon": icon(*c)}));
     }
-    let mut launcher = vec![json!({"id": "pick", "label": "Pick a Color", "icon": "rivet-color"}), json!({"id": "convert", "label": format!("Copy as {}", format.name()), "icon": "rivet-color", "query": true, "scoped": true})];
+    let mut launcher = vec![json!({"id": "pick", "label": t!("shell-pick"), "icon": "rivet-color"}), json!({"id": "convert", "label": t!("shell-copy-as", format = format.name()), "icon": "rivet-color", "query": true, "scoped": true})];
     for c in history {
-        launcher.push(json!({"id": format!("copy:{}", c.hex()), "label": c.format(format), "sub": "Recent", "icon": icon(*c), "scoped": true}));
+        launcher.push(json!({"id": format!("copy:{}", c.hex()), "label": c.format(format), "sub": t!("shell-recent"), "icon": icon(*c), "scoped": true}));
     }
     for p in palettes {
         for (c, name) in &p.colors {
@@ -58,7 +59,7 @@ fn status(history: &[Rgb], palettes: &[store::Palette], format: Format, show_cod
     json!({
         "icon": last.map(icon).unwrap_or_else(|| "rivet-color".into()),
         "text": if show_code { last.map(|c| c.format(format)).unwrap_or_default() } else { String::new() },
-        "tooltip": match last { Some(c) => format!("Last picked: {}. Middle-click to pick.", c.format(format)), None => "Pick a color from the screen".into() },
+        "tooltip": match last { Some(c) => t!("shell-tooltip", code = c.format(format)), None => t!("shell-tooltip-none").into() },
         "menu": menu,
         "launcher": launcher,
     })
@@ -69,9 +70,9 @@ fn copy(c: Rgb, format: Format) -> Value {
     let text = c.format(format);
     store::remember(c);
     if crate::pick::copy(&text) {
-        json!({"notify": {"summary": format!("Copied {text}")}})
+        json!({"notify": {"summary": t!("notice-copied", code = text.as_str())}})
     } else {
-        json!({"notify": {"summary": format!("Couldn't copy {text}"), "body": "Install wl-clipboard to copy from the panel."}})
+        json!({"notify": {"summary": t!("shell-cant-copy", code = text.as_str()), "body": t!("shell-install-clipboard")}})
     }
 }
 
@@ -119,7 +120,7 @@ pub fn run() -> ExitCode {
         if let Some(answer) = line.strip_prefix("\u{0}picked:") {
             picking = false;
             match answer.strip_prefix("error:") {
-                Some(e) => println!("{}", json!({"notify": {"summary": "Couldn't pick a color", "body": e}})),
+                Some(e) => println!("{}", json!({"notify": {"summary": t!("notice-cant-pick"), "body": e}})),
                 None => {
                     if let Some(c) = parse(answer) {
                         println!("{}", copy(c, format));
@@ -155,7 +156,7 @@ pub fn run() -> ExitCode {
             "open" => open_window(store::load_history().first().copied()),
             "convert" => match parse(s("query")) {
                 Some(c) => println!("{}", copy(c, format)),
-                None => println!("{}", json!({"notify": {"summary": "That isn't a color", "body": "Type one like #d53f8c, rgb(213, 63, 140) or hsl(329, 64%, 54%)."}})),
+                None => println!("{}", json!({"notify": {"summary": t!("shell-not-color"), "body": t!("shell-not-color-line")}})),
             },
             other => {
                 if let Some(c) = other.strip_prefix("copy:").and_then(parse) {

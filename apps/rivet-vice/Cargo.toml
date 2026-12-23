@@ -17,6 +17,8 @@ path = "src/main.rs"
 rivet-archive = { path = "../../crates/rivet-archive" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 # The file picker, for the archive to open and the folder to extract into.
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
@@ -33,6 +35,7 @@ launcher = true
 kind = "gui"
 aliases = ["rivet-vice"]
 system-deps = ["xkbcommon"]
+i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run

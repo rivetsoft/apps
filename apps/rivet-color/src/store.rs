@@ -195,7 +195,7 @@ pub fn load_palettes() -> Vec<Palette> {
 
 /// A name for a new palette that no saved one has: "Palette", "Palette 2"…
 pub fn new_name(taken: &[Palette]) -> String {
-    (1..).map(|n| if n == 1 { "Palette".to_string() } else { format!("Palette {n}") }).find(|n| !taken.iter().any(|p| p.name.eq_ignore_ascii_case(n))).unwrap_or_default()
+    (1..).map(|n| if n == 1 { crate::t!("palette-default").to_string() } else { crate::t!("palette-numbered", n = n) }).find(|n| !taken.iter().any(|p| p.name.eq_ignore_ascii_case(n))).unwrap_or_default()
 }
 
 #[cfg(test)]
