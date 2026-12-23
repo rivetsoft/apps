@@ -1,8 +1,8 @@
 # Plugins for the Rivet apps
 
-**Status: phase 1 built.** The shared crate (`crates/rivet-ext`) and its first two apps, Rivet Notes
-and Rivet Edit, are in; Files, Manager, rivetctl and the shared list are designed here and still to
-build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
+**Status: phase 1 built.** The shared crate (`crates/rivet-ext`) and its first apps, Rivet Notes,
+Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the shared list are
+designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
 they are, and the way they join this is below.
 
 Rivet Shell already has plugins: a folder with a `plugin.conf` and a program that speaks JSON
@@ -36,11 +36,14 @@ rivetsoft/plugins and one install reach Notes, Edit, Files and the shell.
 | Panels | `panel.ID=APPS\|Title` | a card in Peek (built) | a card in the side panel, phase 2 | the Peek pane, phase 2 | the panel item, as now |
 | Notes templates | `template.ID=APPS\|Name\|FILE` | New from Template and Insert Template (built) | | | |
 | Formatters | `formatter.ID=APPS\|LANGUAGES\|FILTER` | | Format Document and Format on Save (built) | | |
-| File actions | `action.ID=APPS\|Title\|TYPES` | | | the right-click menu (designed, phase 2) | |
+| File actions | `action.ID=APPS\|Title\|TYPES` | | | the right-click menu (built) | |
 | File-type handlers | `opens.ID=APPS\|TYPES\|Title` | phase 3 | phase 3: a preview or a read-only view | Peek for a type it can't show, phase 3 | |
 | Languages | `language.ID=edit\|Name\|EXTENSIONS\|SERVER` | | a language server for a language Edit doesn't know, phase 2 | | |
 | Theme packs | `theme.ID=*\|Name\|FILE` | every app, phase 2 | every app | every app | every app |
-| Settings | `setting.KEY=kind\|Label\|Hint` | Preferences, Plugins (built) | Preferences, Plugins (built) | phase 2 | Settings, Plugins, as now |
+| Settings | `setting.KEY=kind\|Label\|Hint` | Preferences, Plugins (built) | Preferences, Plugins (built) | Preferences, Plugins (built) | Settings, Plugins, as now |
+
+A file action's TYPES are file name extensions (`png,jpg`), `*` for any file, or `folder`; it's
+offered when every chosen item fits.
 
 APPS is the apps a contribution is for, by their ids in `[package.metadata.rivet]` (`notes`, `edit`,
 `files`), comma-separated. An app shows only what's for it. The ones marked phase 2 and 3 are the
@@ -227,7 +230,7 @@ Every app looks in the same folders, so a plugin installed once reaches each app
 | --- | --- |
 | `$RIVET_PLUGINS/ID/` | While you write one |
 | `~/.local/share/rivet-plugins/ID/` | The ones you installed, and your own |
-| `~/.local/share/rivet-plugins/included/ID/` | The ones that come with an app, written out by it on start (Readability with Notes, Formatters with Edit) |
+| `~/.local/share/rivet-plugins/included/ID/` | The ones that come with an app, written out by it on start (Readability with Notes, Formatters with Edit, Checksums with Files) |
 | `rivet-plugins/ID/` in each of `$XDG_DATA_DIRS` | A system install's |
 
 The first folder with an id wins, so your own copy replaces one that came with an app.
@@ -286,8 +289,10 @@ Rivet Notes: Preferences, Plugins; plugin panels as cards in Peek; plugin comman
 Actions; plugin templates in New from Template and Insert Template; Readability, which comes with
 it. Rivet Edit: Preferences, Plugins; plugin commands in Quick Actions; plugin formatters for
 Format Document (before the language server's) and Format on Save; Formatters, which comes with it.
+Rivet Files: Preferences, Plugins; plugin actions in the right-click menu; Checksums, which comes
+with it.
 
-**Phase 2.** Files' right-click actions; Edit's language servers and side panel; menu items;
+**Phase 2.** Commands in Files' Quick Actions; Edit's language servers and side panel; menu items;
 theme packs; installing (the list, Manager's Plugins view, rivetctl, Get Plugins in the apps, the
 site's pages); the sandbox; the shell reading the shared folders.
 

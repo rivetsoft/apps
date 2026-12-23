@@ -10,6 +10,8 @@ repository = "https://github.com/rivetsoft/apps"
 
 [dependencies]
 rivet-tools = { path = "../../crates/rivet-tools" }
+# Plugins: their right-click actions (docs/extensions.md).
+rivet-ext = { path = "../../crates/rivet-ext", features = ["ui"] }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }

@@ -1516,6 +1516,7 @@ impl RivetApp {
                     });
                 }
                 PrefsTab::Tools => changed |= prefs::tools(ui, "Rivet Files", "files", &crate::mcp::tools(), &mut self.s.ai),
+                PrefsTab::Plugins => rivet_ext::ui::page(ui, &mut self.plugins.host, "Rivet Files"),
                 PrefsTab::Keyboard => {
                     let fixed: Vec<rivet_look::keys::Fixed> = crate::keys::FIXED.iter().chain(if self.s.vim_keys { crate::keys::VIM_KEYS } else { &[] }).copied().collect();
                     changed |= rivet_look::keys::page(ui, "files", &mut self.s.keys, &fixed);

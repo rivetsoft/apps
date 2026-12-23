@@ -130,3 +130,25 @@ fn a_program_formatter_answers_format() {
     assert_eq!(formatted(&h.format("tidy", "tidy", &ctx, (4, true)).wait().unwrap()).as_deref(), Some("tidy\n"));
     let _ = std::fs::remove_dir_all(&t);
 }
+
+#[test]
+fn checksums_action_in_files() {
+    if !python() {
+        eprintln!("no python3: skipped");
+        return;
+    }
+    let t = temp("checksums");
+    let file = t.join("download.iso");
+    std::fs::write(&file, "abc").unwrap();
+    let mut h = Host::with("files", "0.9.0", vec![apps().join("rivet-files/data/plugins")], None);
+    h.set_on("checksums", true);
+    assert!(h.actions(std::slice::from_ref(&file)).iter().any(|(m, a)| m.id == "checksums" && a.title == "Copy SHA-256 Checksum"));
+    let m = h.manifest("checksums").unwrap().clone();
+    let out = Outcome::from(&h.action("checksums", "sha256", std::slice::from_ref(&file)).wait().unwrap(), &m);
+    assert_eq!(out.copy.as_deref(), Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    assert_eq!(out.message.as_deref(), Some("Copied the SHA-256 checksum of download.iso"));
+    assert!(h.actions(std::slice::from_ref(&t)).is_empty(), "not offered for a folder");
+    let out = Outcome::from(&h.action("checksums", "sha256", std::slice::from_ref(&t)).wait().unwrap(), &m);
+    assert_eq!(out.message.as_deref(), Some("Checksums are for files, not folders"));
+    let _ = std::fs::remove_dir_all(&t);
+}

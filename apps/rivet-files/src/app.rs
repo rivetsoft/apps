@@ -25,6 +25,7 @@ mod filterview;
 mod mediatools;
 mod netview;
 mod peek;
+mod plugins;
 mod quickview;
 mod views;
 mod zen;
@@ -79,6 +80,8 @@ enum Action {
     Resize(Vec<PathBuf>),
     /// Ask for a name and format, then make an archive of these items.
     Compress(Vec<PathBuf>),
+    /// A plugin's action on these files: the plugin, the action.
+    Plugin(String, String, Vec<PathBuf>),
     /// Unpack these archives next to themselves.
     ExtractHere(Vec<PathBuf>),
     /// Sort and filter the lists again, after the frame's item loops are done with them.
@@ -96,12 +99,13 @@ pub(crate) enum PrefsTab {
     Modules,
     System,
     Tools,
+    Plugins,
     Keyboard,
     About,
 }
 
 impl PrefsTab {
-    pub const ALL: [PrefsTab; 9] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::Tools, PrefsTab::Keyboard, PrefsTab::About];
+    pub const ALL: [PrefsTab; 10] = [PrefsTab::Appearance, PrefsTab::Views, PrefsTab::Behavior, PrefsTab::Menu, PrefsTab::Modules, PrefsTab::System, PrefsTab::Tools, PrefsTab::Plugins, PrefsTab::Keyboard, PrefsTab::About];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -112,6 +116,7 @@ impl PrefsTab {
             PrefsTab::Modules => "Modules",
             PrefsTab::System => "System",
             PrefsTab::Tools => "AI Tools",
+            PrefsTab::Plugins => "Plugins",
             PrefsTab::Keyboard => "Keyboard",
             PrefsTab::About => "About",
         }
@@ -134,6 +139,7 @@ impl PrefsTab {
             PrefsTab::Modules => "Extra tools you can turn on or off",
             PrefsTab::System => "How Rivet Files fits into the desktop and the terminal",
             PrefsTab::Tools => "What AI assistants can use, and when they ask",
+            PrefsTab::Plugins => "What plugins add to Files, and which are on",
             PrefsTab::Keyboard => "Keys and what they do",
             PrefsTab::About => "",
         }
@@ -148,6 +154,7 @@ impl PrefsTab {
             PrefsTab::Modules => &["application-x-addon-symbolic", "extension-symbolic", "applications-other-symbolic"],
             PrefsTab::System => &["computer-symbolic", "preferences-system-symbolic", "drive-harddisk-symbolic"],
             PrefsTab::Tools => &["system-run-symbolic", "applications-system-symbolic"],
+            PrefsTab::Plugins => rivet_ext::ui::ICONS,
             PrefsTab::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             PrefsTab::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -333,6 +340,8 @@ pub struct RivetApp {
     /// Messages: in the status bar, or floating over the window without one.
     lines: rivet_look::status::Lines,
     pending: Vec<Action>,
+    /// Plugins: their right-click actions (docs/extensions.md).
+    plugins: plugins::Plugins,
     screenshot: Option<PathBuf>,
     frames: u32,
     /// Time spent building each frame (for RIVET_FRAME_STATS).
@@ -628,6 +637,7 @@ impl RivetApp {
             places_checked: Instant::now(),
             lines: rivet_look::status::Lines::new(),
             pending: Vec::new(),
+            plugins: plugins::Plugins::new(screenshot.is_some()),
             screenshot,
             frames: 0,
             frame_times: Vec::new(),
@@ -1353,6 +1363,7 @@ impl RivetApp {
                         | Action::Convert(_)
                         | Action::Resize(_)
                         | Action::Compress(_)
+                        | Action::Plugin(..)
                         | Action::ExtractHere(_)
                         | Action::OpenWithDialog(_)
                         | Action::Launch(..)
@@ -1597,6 +1608,7 @@ impl RivetApp {
                         }
                     }
                 }
+                Action::Plugin(id, action, paths) => self.plugin_action(&id, &action, &paths),
                 Action::Compress(paths) => {
                     if !paths.is_empty() {
                         let format = crate::archive::Format::from_id(&self.s.compress_format);
@@ -2495,6 +2507,7 @@ impl eframe::App for RivetApp {
     /// Runs every frame and also while the window is hidden, so a new matugen/GTK
     /// scheme is picked up even when the file manager is in the background.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.plugins_tick(ctx);
         if let (Some(secs), Some(t)) = (crate::MEASURE_SECS.get(), crate::STARTED.get()) {
             let left = secs - t.elapsed().as_secs_f64();
             if left <= 0.0 {

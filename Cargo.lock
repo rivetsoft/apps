@@ -4215,6 +4215,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "rivet-archive",
+ "rivet-ext",
  "rivet-kit",
  "rivet-look",
  "rivet-media",
