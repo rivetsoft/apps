@@ -1,1 +1,0 @@
-- Shift+R turns the picture left. Before, it turned it right.
