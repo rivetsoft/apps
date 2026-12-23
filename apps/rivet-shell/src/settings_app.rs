@@ -500,7 +500,7 @@ pub(super) fn knows_windows() -> bool {
 }
 
 /// The room the Simple and Advanced switch takes at the window's top right.
-const VIEW_W: f32 = 160.0;
+pub(super) const VIEW_W: f32 = 160.0;
 
 /// Simple or Advanced, at the window's top right.
 fn view_switch(ui: &mut egui::Ui, simple: &mut bool) {
