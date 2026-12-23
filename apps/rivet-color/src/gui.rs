@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 use eframe::egui::accesskit::{Action, Role};
 use eframe::egui::{self, Align2, Color32, FontId, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::{fmt, t};
 use rivet_look::a11y::Access;
 use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::fonts::ui_font;
@@ -200,7 +201,7 @@ impl ColorApp {
                     app.palettes.clear();
                 }
                 "desktop" => app.chosen = app.palettes.len(),
-                "copied" => app.say(&cc.egui_ctx, format!("Copied {}", app.color.format(app.format)), false),
+                "copied" => app.say(&cc.egui_ctx, t!("notice-copied", code = app.color.format(app.format)), false),
                 "delete" => app.confirm_delete = true,
                 _ => {}
             }
@@ -232,7 +233,7 @@ impl ColorApp {
         let text = c.format(self.format);
         ctx.copy_text(text.clone());
         self.remember(c);
-        self.say(ctx, format!("Copied {text}"), false);
+        self.say(ctx, t!("notice-copied", code = text.as_str()), false);
     }
 
     fn remember(&mut self, c: Rgb) {
@@ -250,7 +251,7 @@ impl ColorApp {
             return;
         }
         self.picking = true;
-        self.lines.say(ctx, Line::working("Click a color anywhere on the screen. Escape stops."));
+        self.lines.say(ctx, Line::working(t!("said-picking")));
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -396,13 +397,13 @@ impl ColorApp {
     /// The menus, written once: drawn as the menu bar, under the toolbar's menu button, or shown
     /// on Rivet Shell's panel.
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
-        m.menu("Color", |m| {
+        m.menu(t!("menu-color"), |m| {
             self.item(m, ctx, &keys::PICK, !self.picking && self.live());
             self.item(m, ctx, &keys::COPY, true);
             m.separator();
             self.item(m, ctx, &keys::QUIT, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             let chosen = self.chosen < self.palettes.len();
             self.item(m, ctx, &keys::NEW_PALETTE, true);
             self.item(m, ctx, &keys::RENAME_PALETTE, chosen);
@@ -413,13 +414,13 @@ impl ColorApp {
             self.item(m, ctx, &keys::PREFERENCES, true);
         });
         if !m.recording() {
-            m.menu("View", |m| {
+            m.menu(t!("menu-view"), |m| {
                 if m.action_check(&self.s.keys, &keys::MENU_BAR, self.s.show_menubar) {
                     self.toggle_menubar();
                 }
             });
         }
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, ctx, &keys::QUICK_ACTIONS, true);
             self.item(m, ctx, &keys::KEYBOARD_SHORTCUTS, true);
             self.item(m, ctx, &keys::ABOUT, true);
@@ -429,13 +430,13 @@ impl ColorApp {
     fn top_bar(&mut self, ui: &mut egui::Ui, hamburger: bool) {
         let ctx = ui.ctx().clone();
         ui.horizontal_centered(|ui| {
-            let label = if self.picking { "Picking…" } else { "Pick from Screen" };
+            let label = if self.picking { t!("toolbar-picking") } else { t!("action-pick") };
             let picking = self.picking;
-            if ui.add_enabled_ui(!picking, |ui| widgets::text_button(ui, label, true, CONTROL)).inner.on_hover_text(self.tip("Click anywhere on the screen to take its color", &keys::PICK)).clicked() {
+            if ui.add_enabled_ui(!picking, |ui| widgets::text_button(ui, label, true, CONTROL)).inner.on_hover_text(self.tip(t!("tip-pick"), &keys::PICK)).clicked() {
                 self.pick(&ctx);
             }
             ui.add_space(toolbar::GROUP_GAP);
-            let edit = ui.add(widgets::field(&mut self.typed, 200.0, CONTROL).font(FontId::monospace(14.0)).hint_text("#d53f8c")).accessible_name("Color code"); // check-app: allow (a sample color code as the field's hint)
+            let edit = ui.add(widgets::field(&mut self.typed, 200.0, CONTROL).font(FontId::monospace(14.0)).hint_text("#d53f8c")).accessible_name(t!("field-code")); // check-app: allow (a sample color code as the field's hint)
             if edit.changed()
                 && let Some(c) = parse(&self.typed)
             {
@@ -447,11 +448,11 @@ impl ColorApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if hamburger {
-                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                     ui.add_space(toolbar::GROUP_GAP);
                 }
                 let tip = self.s.keys.shown(&keys::COPY);
-                let copy = widgets::text_button(ui, "Copy", false, CONTROL);
+                let copy = widgets::text_button(ui, t!("copy"), false, CONTROL);
                 if (if tip.is_empty() { copy } else { copy.on_hover_text(tip) }).clicked() {
                     self.copy(&ctx, self.color);
                 }
@@ -461,16 +462,16 @@ impl ColorApp {
                         ui.selectable_value(&mut self.format, f, f.name());
                     }
                 });
-                combo.response.accessible_name("Copy as");
+                combo.response.accessible_name(t!("copy-as"));
                 if self.format != before {
                     if self.live() {
                         store::save_format(self.format);
                     }
                     self.typed = self.color.format(self.format);
                 }
-                let label = egui::RichText::new("Copy as").color(ui.visuals().weak_text_color());
+                let label = egui::RichText::new(t!("copy-as")).color(ui.visuals().weak_text_color());
                 let font = egui::TextStyle::Body.resolve(ui.style());
-                if ui.available_width() >= ui.painter().layout_no_wrap("Copy as".into(), font, ui.visuals().weak_text_color()).size().x + ui.spacing().item_spacing.x {
+                if ui.available_width() >= ui.painter().layout_no_wrap(t!("copy-as").into(), font, ui.visuals().weak_text_color()).size().x + ui.spacing().item_spacing.x {
                     ui.label(label);
                 }
             });
@@ -484,7 +485,7 @@ impl ColorApp {
         let w = ui.available_width();
         let retro = rivet_look::style::retro(&ctx);
         let (r, big) = ui.allocate_exact_size(Vec2::new(w, 84.0), Sense::hover());
-        big.role(Role::Image, format!("Current color {}", self.color.hex()));
+        big.role(Role::Image, t!("current-color", code = self.color.hex()));
         if retro {
             // Retro: a sticker, outlined in ink with a hard shadow, with room left for the shadow.
             let r = Rect::from_min_size(r.min, r.size() - Vec2::new(4.0, 0.0));
@@ -499,22 +500,22 @@ impl ColorApp {
         for f in Format::ALL {
             let text = self.color.format(f);
             let (row, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
-            let resp = resp.role(Role::Button, format!("Copy {} {text}", f.name()));
+            let resp = resp.role(Role::Button, t!("copy-format", format = f.name(), code = text.as_str()));
             if resp.hovered() {
                 ui.painter().rect_filled(row, r_button(), v.widgets.hovered.weak_bg_fill);
-                ui.painter().text(row.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, "Copy", ui_font(12.0), v.weak_text_color());
+                ui.painter().text(row.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, t!("copy"), ui_font(12.0), v.weak_text_color());
             }
             ui.painter().text(row.left_center() + Vec2::new(8.0, 0.0), Align2::LEFT_CENTER, f.name(), ui_font(12.0), v.weak_text_color());
             ui.painter().text(row.left_center() + Vec2::new(56.0, 0.0), Align2::LEFT_CENTER, &text, FontId::monospace(12.0), v.text_color());
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 ctx.copy_text(text.clone());
                 self.remember(self.color);
-                self.say(&ctx, format!("Copied {text}"), false);
+                self.say(&ctx, t!("notice-copied", code = text.as_str()), false);
             }
         }
         ui.add_space(8.0);
-        heading(ui, "Contrast", 0);
-        for (name, bg) in [("On white", Rgb(255, 255, 255)), ("On black", Rgb(0, 0, 0))] {
+        heading(ui, t!("heading-contrast"), 0);
+        for (name, bg) in [(t!("contrast-on-white"), Rgb(255, 255, 255)), (t!("contrast-on-black"), Rgb(0, 0, 0))] {
             let ratio = self.color.contrast(bg);
             let (row, rr) = ui.allocate_exact_size(Vec2::new(w, 34.0), Sense::hover());
             let chip = Rect::from_min_size(row.left_center() - Vec2::new(0.0, 14.0), Vec2::new(40.0, 28.0));
@@ -524,21 +525,21 @@ impl ColorApp {
             let (grade, good) = match ratio {
                 r if r >= 7.0 => ("AAA", true),
                 r if r >= 4.5 => ("AA", true),
-                r if r >= 3.0 => ("AA large text", true),
-                _ => ("Too faint for text", false),
+                r if r >= 3.0 => (t!("grade-aa-large"), true),
+                _ => (t!("grade-too-faint"), false),
             };
-            let ratio = format!("{ratio:.1}:1");
-            rr.role(Role::Label, format!("Contrast {name}: {ratio}  {grade}"));
+            let ratio = format!("{}:1", fmt::decimal(ratio as f64, 1));
+            rr.role(Role::Label, t!("contrast-row", name = name, ratio = ratio.as_str(), grade = grade));
             ui.painter().text(chip.right_center() + Vec2::new(10.0, 9.0), Align2::LEFT_CENTER, grade, ui_font(12.0), v.weak_text_color());
             ui.painter().text(row.right_center() - Vec2::new(4.0, 0.0), Align2::RIGHT_CENTER, ratio, FontId::monospace(13.0), if good { v.text_color() } else { v.weak_text_color() });
         }
         ui.add_space(8.0);
-        heading(ui, "Adjust", 1);
+        heading(ui, t!("heading-adjust"), 1);
         let [h, s, l] = self.hsl;
         let mut changed = false;
-        changed |= gradient(ui, "Hue", &mut self.hsl[0], 360.0, |t| Rgb::from_hsl([t * 360.0, s.max(0.5), l.clamp(0.3, 0.7)]));
-        changed |= gradient(ui, "Saturation", &mut self.hsl[1], 1.0, |t| Rgb::from_hsl([h, t, l]));
-        changed |= gradient(ui, "Lightness", &mut self.hsl[2], 1.0, |t| Rgb::from_hsl([h, s, t]));
+        changed |= gradient(ui, t!("slider-hue"), &mut self.hsl[0], 360.0, |t| Rgb::from_hsl([t * 360.0, s.max(0.5), l.clamp(0.3, 0.7)]));
+        changed |= gradient(ui, t!("slider-saturation"), &mut self.hsl[1], 1.0, |t| Rgb::from_hsl([h, t, l]));
+        changed |= gradient(ui, t!("slider-lightness"), &mut self.hsl[2], 1.0, |t| Rgb::from_hsl([h, s, t]));
         if changed {
             self.color = Rgb::from_hsl(self.hsl);
             self.typed = self.color.format(self.format);
@@ -548,28 +549,28 @@ impl ColorApp {
     /// Shades, harmonies, palettes and history, down the right.
     fn related(&mut self, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
         let palettes = self.palettes.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
-        heading(ui, "Shades", 0);
+        heading(ui, t!("heading-shades"), 0);
         let shades = self.color.shades(SHADES);
         let w = (room(ui) - GAP * (shades.len() as f32 - 1.0)) / shades.len() as f32;
         row(ui, &shades, Some(SHADES), w, From::Elsewhere, &palettes, todo);
         ui.add_space(SECTION);
-        heading(ui, "Harmonies", 1);
+        heading(ui, t!("heading-harmonies"), 1);
         self.harmonies(ui, &palettes, todo);
         ui.add_space(SECTION);
         self.palettes_section(ui, todo, &palettes);
         ui.add_space(SECTION);
         ui.horizontal(|ui| {
-            heading(ui, "History", 3);
+            heading(ui, t!("heading-history"), 3);
             if !self.history.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::text_button(ui, "Clear History", false, SMALL).clicked() {
+                    if widgets::text_button(ui, t!("history-clear"), false, SMALL).clicked() {
                         self.confirm_clear = true;
                     }
                 });
             }
         });
         if self.history.is_empty() {
-            quiet(ui, "Colors you pick or copy show here.");
+            quiet(ui, t!("history-empty"));
         } else {
             grid(ui, &self.history, From::History, &palettes, todo);
         }
@@ -607,19 +608,19 @@ impl ColorApp {
         let buttons_id = egui::Id::unique("rivet-color-palette-buttons");
         let mut fit = false;
         ui.horizontal(|ui| {
-            heading(ui, "Palettes", 2);
+            heading(ui, t!("heading-palettes"), 2);
             ui.add_space(6.0);
-            let title = if self.chosen < n { self.palettes[self.chosen].name.clone() } else if !desktop.is_empty() { "Desktop colors".into() } else { "No palettes".into() };
+            let title = if self.chosen < n { self.palettes[self.chosen].name.clone() } else if !desktop.is_empty() { t!("palette-desktop").into() } else { t!("palette-none").into() };
             let before = self.chosen;
             let combo = widgets::choice(ui, "palette", title, 180.0, SMALL, |ui| {
                 for (i, p) in self.palettes.iter().enumerate() {
                     ui.selectable_value(&mut self.chosen, i, &p.name);
                 }
                 if !desktop.is_empty() {
-                    ui.selectable_value(&mut self.chosen, n, "Desktop colors");
+                    ui.selectable_value(&mut self.chosen, n, t!("palette-desktop"));
                 }
             });
-            combo.response.accessible_name("Palette");
+            combo.response.accessible_name(t!("palette-choice"));
             if self.chosen != before {
                 self.renaming = None;
                 self.confirm_delete = false;
@@ -636,14 +637,14 @@ impl ColorApp {
         if self.chosen < n {
             let colors: Vec<Rgb> = self.palettes[self.chosen].colors.iter().map(|(c, _)| *c).collect();
             if colors.is_empty() {
-                quiet(ui, "This palette is empty. Add Color puts the color on the left in it.");
+                quiet(ui, t!("palette-empty"));
             } else {
                 grid(ui, &colors, From::Palette(self.chosen), names, todo);
             }
         } else if !desktop.is_empty() {
             grid(ui, &desktop, From::Elsewhere, names, todo);
         } else {
-            quiet(ui, "No palettes yet. New Palette starts one with this color.");
+            quiet(ui, t!("palettes-none-yet"));
         }
     }
 
@@ -651,17 +652,17 @@ impl ColorApp {
     /// width last frame, kept under `id`), else on a row of their own.
     fn palette_buttons(&mut self, ui: &mut egui::Ui, todo: &mut Vec<Do>, n: usize, id: egui::Id) {
         let shown = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::text_button(ui, "New Palette", false, SMALL).on_hover_text("Start a palette with this color").clicked() {
+            if widgets::text_button(ui, t!("palette-new"), false, SMALL).on_hover_text(t!("tip-palette-new")).clicked() {
                 todo.push(Do::NewPaletteWith(self.color));
             }
             if self.chosen < n {
-                if widgets::text_button(ui, "Delete", false, SMALL).clicked() {
+                if widgets::text_button(ui, t!("palette-delete"), false, SMALL).clicked() {
                     self.confirm_delete = true;
                 }
-                if widgets::text_button(ui, "Rename", false, SMALL).clicked() {
+                if widgets::text_button(ui, t!("palette-rename"), false, SMALL).clicked() {
                     self.renaming = Some(self.palettes[self.chosen].name.clone());
                 }
-                if widgets::text_button(ui, "Add Color", false, SMALL).on_hover_text("Add this color to the palette").clicked() {
+                if widgets::text_button(ui, t!("palette-add"), false, SMALL).on_hover_text(t!("tip-palette-add")).clicked() {
                     todo.push(Do::AddTo(self.chosen, self.color));
                 }
             }
@@ -689,8 +690,8 @@ impl ColorApp {
     /// The questions over the window: clear the history, delete the palette, or its new name.
     fn questions(&mut self, ctx: &egui::Context) {
         if self.confirm_clear {
-            let title = format!("Clear the {} colors in the history?", self.history.len());
-            match dialog::confirm(ctx, "rivet-color-clear", &Question::danger(&title, "Clear History")) {
+            let title = t!("clear-title", count = self.history.len());
+            match dialog::confirm(ctx, "rivet-color-clear", &Question::danger(&title, t!("history-clear"))) {
                 Some(Answer::Yes) => {
                     self.history.clear();
                     if self.live() {
@@ -707,8 +708,8 @@ impl ColorApp {
                 self.confirm_delete = false;
                 return;
             };
-            let title = format!("Delete the palette “{name}”?");
-            match dialog::confirm(ctx, "rivet-color-delete", &Question::danger(&title, "Delete Palette").line("Its file is removed too.")) {
+            let title = t!("delete-title", name = name.as_str());
+            match dialog::confirm(ctx, "rivet-color-delete", &Question::danger(&title, t!("delete-button")).line(t!("delete-line"))) {
                 Some(Answer::Yes) => {
                     if self.live() {
                         self.palettes[self.chosen].delete();
@@ -722,7 +723,7 @@ impl ColorApp {
             }
         }
         if let Some(mut name) = self.renaming.take() {
-            match dialog::ask(ctx, "rivet-color-rename", &Question::new("Rename Palette", "Rename"), &mut name, "Palette name") {
+            match dialog::ask(ctx, "rivet-color-rename", &Question::new(t!("rename-title"), t!("palette-rename")), &mut name, t!("rename-hint")) {
                 Some(Answer::Yes) => {
                     let live = self.live();
                     let failed = match self.palettes.get_mut(self.chosen) {
@@ -734,7 +735,7 @@ impl ColorApp {
                         None => None,
                     };
                     if let Some(e) = failed {
-                        self.say(ctx, format!("Couldn't rename the palette: {e}"), true);
+                        self.say(ctx, t!("said-cant-rename", error = e.to_string()), true);
                     }
                 }
                 Some(Answer::No) => {}
@@ -752,15 +753,15 @@ impl ColorApp {
                     if let Some(p) = self.palettes.get_mut(i) {
                         if p.colors.iter().any(|(x, _)| *x == c) {
                             let name = p.name.clone();
-                            self.say(ctx, format!("{} is already in {name}", c.hex()), false);
+                            self.say(ctx, t!("said-already", code = c.hex(), palette = name.as_str()), false);
                             continue;
                         }
                         p.colors.push((c, String::new()));
                         let saved = if self.shot.is_some() { Ok(()) } else { p.save() };
                         let name = p.name.clone();
                         match saved {
-                            Ok(()) => self.say(ctx, format!("Added {} to {name}", c.hex()), false),
-                            Err(e) => self.say(ctx, format!("Couldn't save {name}: {e}"), true),
+                            Ok(()) => self.say(ctx, t!("said-added", code = c.hex(), palette = name.as_str()), false),
+                            Err(e) => self.say(ctx, t!("said-cant-save", palette = name.as_str(), error = e.to_string()), true),
                         }
                     }
                 }
@@ -769,7 +770,7 @@ impl ColorApp {
                     if self.live()
                         && let Err(e) = p.save()
                     {
-                        self.say(ctx, format!("Couldn't save the palette: {e}"), true);
+                        self.say(ctx, t!("said-cant-save-new", error = e.to_string()), true);
                         continue;
                     }
                     let name = p.name.clone();
@@ -806,8 +807,7 @@ impl ColorApp {
             return;
         }
         let v = ui.visuals().clone();
-        let count = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
-        let text = format!("{} in the history · {}", count(self.history.len(), "color", "colors"), count(self.palettes.len(), "palette", "palettes"));
+        let text = t!("status-kept", colors = self.history.len(), palettes = self.palettes.len());
         egui::Panel::bottom("color-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.set_min_height(24.0);
@@ -896,7 +896,7 @@ fn gradient(ui: &mut egui::Ui, name: &str, value: &mut f32, whole: f32, at: impl
         *value = (*value + step * nudge as f32).clamp(0.0, whole);
         changed = true;
     }
-    let shown = if whole > 1.0 { format!("{} degrees", value.round()) } else { format!("{} percent", (*value * 100.0).round()) };
+    let shown = if whole > 1.0 { t!("slider-degrees", n = value.round() as i64) } else { t!("slider-percent", n = (*value * 100.0).round() as i64) };
     ui.ctx().accesskit_node_builder(resp.id, |n| {
         n.set_role(Role::Slider);
         n.set_label(name);
@@ -941,27 +941,27 @@ fn menu(resp: egui::Response, c: Rgb, from: From, at: usize, palettes: &[String]
         todo.push(Do::Show(c));
     }
     rivet_menu::context(&resp, |m| {
-        if m.item("Copy", "", true) {
+        if m.item(t!("copy"), "", true) {
             todo.push(Do::Copy(c));
         }
-        m.menu("Add to Palette", |m| {
+        m.menu(t!("menu-add-to-palette"), |m| {
             for (i, name) in palettes.iter().enumerate() {
                 if from != From::Palette(i) && m.item(name, "", true) {
                     todo.push(Do::AddTo(i, c));
                 }
             }
-            if m.item("New Palette", "", true) {
+            if m.item(t!("palette-new"), "", true) {
                 todo.push(Do::NewPaletteWith(c));
             }
         });
         match from {
             From::History => {
-                if m.item("Remove from History", "", true) {
+                if m.item(t!("menu-remove-from-history"), "", true) {
                     todo.push(Do::Forget(c));
                 }
             }
             From::Palette(i) => {
-                if m.item("Remove from Palette", "", true) {
+                if m.item(t!("menu-remove-from-palette"), "", true) {
                     todo.push(Do::RemoveFrom(i, at));
                 }
             }

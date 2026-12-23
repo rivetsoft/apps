@@ -41,8 +41,8 @@ pub fn pick() -> Result<Option<Rgb>, String> {
     }
     match rivet_xdg::portal::pick_color() {
         Ok(c) => Ok(c.map(|[r, g, b]| Rgb((r.clamp(0.0, 1.0) * 255.0).round() as u8, (g.clamp(0.0, 1.0) * 255.0).round() as u8, (b.clamp(0.0, 1.0) * 255.0).round() as u8))),
-        Err(_) if wayland => Err("Picking needs hyprpicker, or grim and slurp, on this desktop. Install one to pick from the screen.".into()),
-        Err(_) => Err("This desktop can't pick a color from the screen.".into()),
+        Err(_) if wayland => Err(crate::t!("pick-needs-tools").into()),
+        Err(_) => Err(crate::t!("pick-unsupported").into()),
     }
 }
 
@@ -69,24 +69,24 @@ fn niri() -> Option<Result<Option<Rgb>, String>> {
 }
 
 fn hyprpicker() -> Result<Option<Rgb>, String> {
-    let out = Command::new("hyprpicker").args(["--format=hex", "--no-fancy"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| format!("Couldn't run hyprpicker: {e}."))?;
+    let out = Command::new("hyprpicker").args(["--format=hex", "--no-fancy"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| crate::t!("pick-cant-run", program = "hyprpicker", error = e.to_string()))?;
     // It prints nothing when Escape cancels it.
     Ok(String::from_utf8_lossy(&out.stdout).split_whitespace().find_map(parse))
 }
 
 /// slurp chooses a point, grim takes a picture of it.
 fn grim() -> Result<Option<Rgb>, String> {
-    let at = Command::new("slurp").args(["-p", "-b", "#00000000"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| format!("Couldn't run slurp: {e}."))?;
+    let at = Command::new("slurp").args(["-p", "-b", "#00000000"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| crate::t!("pick-cant-run", program = "slurp", error = e.to_string()))?;
     // slurp leaves with an error when Escape cancels it.
     let geometry = String::from_utf8_lossy(&at.stdout).trim().to_string();
     if !at.status.success() || geometry.is_empty() {
         return Ok(None);
     }
-    let mut child = Command::new("grim").args(["-g", &geometry, "-t", "ppm", "-"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("Couldn't run grim: {e}."))?;
+    let mut child = Command::new("grim").args(["-g", &geometry, "-t", "ppm", "-"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| crate::t!("pick-cant-run", program = "grim", error = e.to_string()))?;
     let mut bytes = Vec::new();
     child.stdout.take().map(|mut o| o.read_to_end(&mut bytes));
     let _ = child.wait();
-    first_pixel(&bytes).map(Some).ok_or_else(|| "Couldn't read the screen there.".into())
+    first_pixel(&bytes).map(Some).ok_or_else(|| crate::t!("pick-cant-read").into())
 }
 
 /// The first pixel of a binary PPM picture (P6, 8 bits).

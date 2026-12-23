@@ -4133,6 +4133,7 @@ name = "rivet-color"
 version = "0.3.1"
 dependencies = [
  "eframe",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",

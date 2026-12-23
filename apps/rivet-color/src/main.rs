@@ -13,6 +13,9 @@ mod settings;
 mod shell;
 mod store;
 
+rivet_i18n::catalog!("rivet-color");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -20,31 +23,43 @@ use color::{Format, Rgb, parse};
 
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Color", id: "color", state: "rivet-color", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
-const HELP: &str = "Rivet Color: pick colors from the screen and keep them in palettes
-
-Usage:
-  rivet-color                   Open the window, on the color picked last
-  rivet-color COLOR             Open the window on a color (#d53f8c, rgb(213, 63, 140)…)
-  rivet-color pick [--format hex|rgb|hsl|oklch]
-                                Pick a color from the screen with no window: copy it,
-                                keep it in the history and print it
-  rivet-color convert COLOR [--format …]
-                                Print a color in another format
-  rivet-color shell-plugin      Rivet Shell's Color plugin (the shell starts it)
-  rivet-color --install-desktop-entry
-                                Add Rivet Color to the app launcher (for this user)
-  rivet-color -h, --help        This help
-  rivet-color -V, --version     The version
-
-Copies are written the way chosen in the window (Copy as), unless --format says otherwise.
-Picking uses niri's own picker on niri, hyprpicker where it's installed, grim and slurp on
-other compositors that let programs read the screen, and the desktop's picker on GNOME
-and KDE.";
+/// `rivet-color --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-color", t!("help-open")),
+        ("rivet-color COLOR", t!("help-open-color")),
+        ("rivet-color pick [--format hex|rgb|hsl|oklch]", t!("help-pick")),
+        ("rivet-color convert COLOR [--format …]", t!("help-convert")),
+        ("rivet-color shell-plugin", t!("help-shell-plugin")),
+        ("rivet-color --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-color -h, --help", t!("help-help")),
+        ("rivet-color -V, --version", t!("help-version")),
+    ];
+    let (col, under) = (32, 32);
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the lines under it.
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-notes"));
+    out
+}
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-color.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-color.svg");
@@ -53,7 +68,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -72,25 +87,26 @@ fn pick_now(format: Format) -> ExitCode {
             store::remember(c);
             let copied = pick::copy(&text);
             if !copied {
-                eprintln!("rivet-color: couldn't copy it (install wl-clipboard)");
+                eprintln!("rivet-color: {}", t!("error-copy"));
             }
             // A key binding has no window to show the answer in: a short notice says what was
             // copied, with a square of the color as its icon.
-            let summary = if copied { format!("Copied {text}") } else { format!("Picked {text}") };
-            let body = if copied { "" } else { "Install wl-clipboard to copy it too." };
+            let summary = if copied { t!("notice-copied", code = text.as_str()) } else { t!("notice-picked", code = text.as_str()) };
+            let body = if copied { "" } else { t!("notice-install-clipboard") };
             let _ = rivet_xdg::notify::notify("Rivet Color", &shell::swatch(c), &summary, body, 2500, true);
             println!("{text}");
             ExitCode::SUCCESS
         }
         Ok(None) => ExitCode::from(2),
         Err(e) => {
-            let _ = rivet_xdg::notify::notify("Rivet Color", "rivet-color", "Couldn't pick a color", &e, -1, false);
+            let _ = rivet_xdg::notify::notify("Rivet Color", "rivet-color", t!("notice-cant-pick"), &e, -1, false);
             fail(e)
         }
     }
 }
 
 fn main() -> ExitCode {
+    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -110,14 +126,14 @@ fn main() -> ExitCode {
         };
         match Format::from_id(&word) {
             Some(f) => format = Some(f),
-            None => return fail("--format takes hex, rgb, hsl or oklch"),
+            None => return fail(t!("error-format")),
         }
     }
     let format = || format.unwrap_or_else(store::load_format);
     let mut start: Option<Rgb> = None;
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
@@ -127,7 +143,7 @@ fn main() -> ExitCode {
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    println!("{}", t!("cli-added", path = p.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(e),
@@ -142,12 +158,12 @@ fn main() -> ExitCode {
                     println!("{}", c.format(format()));
                     ExitCode::SUCCESS
                 }
-                None => fail(format!("{text:?} isn't a color (try #d53f8c, rgb(213, 63, 140) or hsl(329, 64%, 54%))")),
+                None => fail(t!("error-not-color", text = format!("{text:?}"))),
             };
         }
         Some(other) => match parse(&args.join(" ")) {
             Some(c) => start = Some(c),
-            None => return fail(format!("unknown option or color {other:?} (see --help)")),
+            None => return fail(t!("error-unknown-option-or-color", option = format!("{other:?}"))),
         },
         None => {}
     }
@@ -182,6 +198,14 @@ fn main() -> ExitCode {
         }),
     ) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fail(format!("couldn't open the window: {e}")),
+        Err(e) => fail(t!("error-window", error = e.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }
