@@ -1,0 +1,1 @@
+- **The details fit.** The details panel widens to its longest label, so dates, sizes and lenses stay on one line, and both cards line up.

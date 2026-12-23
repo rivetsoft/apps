@@ -915,12 +915,33 @@ impl ViewApp {
         }
     }
 
+    /// The details panel's width: its longest label beside room for a date or a lens on one line,
+    /// and never narrower than a sidebar. Longer values, such as a deep folder, still wrap.
+    fn details_width(&mut self, ctx: &egui::Context) -> f32 {
+        const VALUE: f32 = 180.0;
+        // The panel's and the card's margins, the grid's gap and Retro's shadow.
+        (self.details_label_width(ctx) + VALUE + 24.0 + 24.0 + 12.0 + 5.0).clamp(rivet_look::sidebar::TREE_WIDTH, 400.0)
+    }
+
+    /// The widest label the details show for this picture, so both cards line up their values.
+    fn details_label_width(&mut self, ctx: &egui::Context) -> f32 {
+        let font = egui::TextStyle::Body.resolve(&ctx.global_style());
+        let mut labels: Vec<String> = [t!("details-size"), t!("details-kind"), t!("details-color"), t!("details-frames"), t!("details-file-size"), t!("details-changed"), t!("details-folder")].iter().map(|l| l.to_string()).collect();
+        if let Some(r) = self.ready() {
+            labels.extend(r.exif.iter().map(|(k, _)| k.clone()));
+        }
+        labels.into_iter().map(|l| ctx.fonts_mut(|f| f.layout_no_wrap(l, font.clone(), Color32::WHITE).size().x)).fold(0.0, f32::max)
+    }
+
     fn details(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let Some(item) = self.current().cloned() else { return };
         let ready = self.ready();
         let card = palette::mix(v.panel_fill, v.extreme_bg_color, 0.5);
         let retro = rivet_look::style::retro(ui.ctx());
+        let label_w = self.details_label_width(ui.ctx());
+        // Retro's rows sit a little closer, as its taller cards and tags take the room.
+        let row_gap = if retro { 5.0 } else { 7.0 };
         let section = |ui: &mut egui::Ui, title: &str, i: usize, rows: &[(String, String)]| {
             ui.add_space(10.0);
             // Retro: the heading is a tag, and the card a sticker with room left for its shadow.
@@ -933,7 +954,7 @@ impl ViewApp {
             let frame = rivet_look::ink::framed(egui::Frame::new().fill(card).corner_radius(rivet_look::theme::r_md()), &v);
             frame.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                 ui.set_width(ui.available_width() - if retro { 5.0 } else { 0.0 });
-                egui::Grid::new(title).num_columns(2).spacing(Vec2::new(12.0, 7.0)).show(ui, |ui| {
+                egui::Grid::new(title).num_columns(2).min_col_width(label_w).spacing(Vec2::new(12.0, row_gap)).show(ui, |ui| {
                     for (k, val) in rows {
                         ui.label(RichText::new(k).color(v.weak_text_color()));
                         ui.add(egui::Label::new(RichText::new(val).color(v.strong_text_color())).wrap());
@@ -1266,7 +1287,8 @@ impl eframe::App for ViewApp {
                 egui::Panel::bottom("view-strip").show_separator_line(false).frame(bar(8, 10)).show(ui, |ui| self.strip(ui));
             }
             if self.s.details && self.current().is_some() {
-                egui::Panel::right("view-details").show_separator_line(false).resizable(false).exact_size(rivet_look::sidebar::TREE_WIDTH).frame(bar(0, 8)).show(ui, |ui| {
+                let width = self.details_width(&ctx);
+                egui::Panel::right("view-details").show_separator_line(false).resizable(false).exact_size(width).frame(bar(0, 8)).show(ui, |ui| {
                     egui::ScrollArea::vertical().id_salt("details").show(ui, |ui| self.details(ui));
                 });
             }
