@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color, parse_output};
+use crate::{Bind, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +143,7 @@ pub const SETTINGS: &[Setting] = &[
     s("screenshot_edit", Group::Look, "Marks screenshots up", "The program E opens a screenshot in, as it is chosen. The picture's file is added to the end. Empty: none.", Kind::Text, "rivet-snip --replace"),
     s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: the desktop's.", Kind::Text, ""),
     s("cursor_size", Group::Pointer, "Cursor size", "In pixels.", Kind::Int { min: 8, max: 256 }, "24"),
+    s("sdr_white", Group::Look, "White on HDR displays", "How bright white is, in nits, in windows that aren't HDR while a display shows HDR. 203 is usual.", Kind::Int { min: 80, max: 600 }, "203"),
     s("gestures", Group::Gestures, "Touchpad gestures", "Three and four fingers on the touchpad move the strip, the workspaces and the overview. Off: the app under the pointer gets them.", Kind::Bool, "true"),
     s("gesture_up_down", Group::Gestures, "Three fingers up and down", "workspaces: the workspaces follow the fingers. overview: up opens the overview, down closes it. Four fingers do the other.", Kind::Choice(&["workspaces", "overview"]), "workspaces"),
     s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
@@ -269,6 +270,8 @@ pub struct Config {
     pub screenshot_dir: String,
     pub screenshot_edit: String,
     pub cursor_size: u32,
+    /// How bright SDR white is on a display showing HDR, in cd/m².
+    pub sdr_white: f64,
     pub spawn: Vec<String>,
     pub env: Vec<(String, String)>,
     pub binds: Vec<Bind>,
@@ -348,6 +351,7 @@ impl Default for Config {
             screenshot_dir: String::new(),
             screenshot_edit: "rivet-snip --replace".into(),
             cursor_size: 24,
+            sdr_white: 203.0,
             spawn: Vec::new(),
             env: Vec::new(),
             binds: Vec::new(),
@@ -485,8 +489,12 @@ impl Config {
             self.user_binds.retain(|(i, _)| *i != id);
             self.user_binds.push((id, bind));
         } else if let Some(name) = key.strip_prefix("output.") {
-            let r = parse_output(name, v)?;
-            self.outputs.retain(|o| o.name != r.name);
+            // A later line for the same display changes what it names and keeps the rest, so
+            // a line written by a settings window (resolution and place) and one written by
+            // hand (HDR, a color profile) both count.
+            let before = self.outputs.iter().find(|o| o.name == name).cloned();
+            let r = crate::parse_output_onto(before, name, v)?;
+            self.outputs.retain(|o| o.name != name);
             self.outputs.push(r);
         } else if let Some(keys) = key.strip_prefix("chord.") {
             let keys = crate::parse_keys(keys)?;
@@ -608,6 +616,7 @@ impl Config {
             "screenshot_dir" => self.screenshot_dir = v.to_string(),
             "screenshot_edit" => self.screenshot_edit = v.to_string(),
             "cursor_size" => self.cursor_size = int().unwrap_or(24) as u32,
+            "sdr_white" => self.sdr_white = int().unwrap_or(203).clamp(80, 600) as f64,
             "gestures" => self.gestures = boolean(),
             "gesture_up_down" => self.gesture_up_down_overview = v == "overview",
             "gesture_speed" => self.gesture_speed = v.parse().unwrap_or(1.0),

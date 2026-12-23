@@ -349,6 +349,7 @@ pub fn windows(state: &State) -> Value {
             "is_fullscreen": state.outputs.iter().any(|o| state.fullscreen_window(o) == Some(id)),
             "content_type": content,
             "wants_tearing": surface.as_ref().is_some_and(crate::tearing::wants_tearing),
+            "image_description": surface.as_ref().and_then(crate::color::protocol::surface_description).map(|d| crate::color::protocol::json(&d)),
             "is_frozen": frozen,
             "sandbox": sandbox,
         }));
@@ -381,9 +382,10 @@ pub fn outputs(state: &State) -> Value {
         let transform = if o.name() == "winit" { "Normal" } else { transform };
         let modes = o.modes();
         let geo = State::output_geometry(o);
-        let (vrr, scanout) = match &state.backend {
-            Some(crate::backend::Backend::Udev(u)) => (u.vrr(&o.name()), u.scanout(&o.name())),
-            _ => (None, None),
+        let (vrr, scanout, color) = match &state.backend {
+            Some(crate::backend::Backend::Udev(u)) => (u.vrr(&o.name()), u.scanout(&o.name()), u.color(&o.name())),
+            Some(crate::backend::Backend::Headless(h)) => (None, None, h.color(&o.name())),
+            _ => (None, None, None),
         };
         out.insert(
             o.name(),
@@ -404,6 +406,8 @@ pub fn outputs(state: &State) -> Value {
                 "tearing": scanout.is_some_and(|s| s.3),
                 "torn_frames": scanout.map_or(0, |s| s.4),
                 "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
+                "color": color,
+                "image_description": crate::color::protocol::json(&crate::color::protocol::output_description(state, o)),
                 "logical": {"x": geo.loc.x, "y": geo.loc.y, "width": geo.size.w, "height": geo.size.h, "scale": o.current_scale().fractional_scale(), "transform": transform},
             }),
         );

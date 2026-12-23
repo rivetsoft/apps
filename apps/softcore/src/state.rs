@@ -157,6 +157,8 @@ pub struct State {
     pub backend: Option<crate::backend::Backend>,
     pub ui: Ui,
     pub shaders: Option<Shaders>,
+    /// The color conversion shader (HDR, and windows' own color spaces).
+    pub color_programs: Option<crate::color::render::Programs>,
     /// Drawing on the processor (Mesa's llvmpipe), where every pixel drawn costs.
     pub software: bool,
     /// A redraw is on its way for a window's held frame callback.
@@ -231,6 +233,8 @@ pub struct State {
     pub keyboard_shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState,
     /// Explicit sync (linux-drm-syncobj), when the display's GPU can wait on its timelines.
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
+    /// wp-color-management's objects that hear about changes, and the surfaces it describes.
+    pub color: crate::color::protocol::Objects,
 }
 
 impl State {
@@ -282,6 +286,8 @@ impl State {
         smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         crate::workspaces::init(&dh);
         crate::tearing::init(&dh);
+        // What programs' colors mean, and what each display wants.
+        crate::color::protocol::init(&dh);
         // Surfaces may say which part of themselves wants blur behind it.
         smithay::wayland::background_effect::BackgroundEffectState::new::<State>(&dh);
         // Typing and pointing by programs: on-screen keyboards, remote control, checks.
@@ -347,6 +353,7 @@ impl State {
             backend: None,
             ui: Ui::new(),
             shaders: None,
+            color_programs: None,
             software: false,
             still_timer: std::cell::Cell::new(false),
             redraw: true,
@@ -399,6 +406,7 @@ impl State {
             xdg_activation_state,
             keyboard_shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<State>(&dh2),
             syncobj_state: None,
+            color: Default::default(),
         }
     }
 

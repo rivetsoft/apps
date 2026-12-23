@@ -1,0 +1,344 @@
+//! A display's own color steps: HDR (BT.2100 PQ, with the HDR metadata and colorimetry the
+//! display is sent) and a color profile, put into the display hardware's gamma and degamma
+//! tables and color matrix. The hardware applies them to everything shown, a window's own
+//! buffer and a torn frame included, so neither direct scanout nor tearing is given up.
+//!
+//! What a GPU or driver lacks is left out and said: no `Colorspace` or `HDR_OUTPUT_METADATA`
+//! means no HDR; no color matrix means the profile's curves without its gamut; no gamma table
+//! at all means the legacy gamma ramp, and failing that nothing.
+
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::drm::{DrmSurface, PropertyOwner};
+use smithay::reexports::drm::control::{Device as ControlDevice, connector, crtc, property};
+
+use super::edid::Edid;
+use super::icc::Profile;
+use super::kms::{self, Correction};
+
+/// What the display, its connector and its CRTC can do with color.
+#[derive(Clone, Debug, Default)]
+pub struct Caps {
+    pub edid: Option<Edid>,
+    /// `Colorspace`'s values for BT.2020 RGB and for the default.
+    pub bt2020: Option<u64>,
+    pub colorspace_default: Option<u64>,
+    /// `Colorspace` as the connector has it now.
+    pub colorspace_now: Option<u64>,
+    pub hdr_metadata: bool,
+    /// Whether `HDR_OUTPUT_METADATA` holds something now (another program's HDR).
+    pub hdr_metadata_now: bool,
+    /// `max bpc`'s range.
+    pub max_bpc: Option<(u64, u64)>,
+    pub gamma_size: usize,
+    pub degamma_size: usize,
+    pub ctm: bool,
+    /// Entries in the legacy gamma ramp.
+    pub legacy_gamma: usize,
+}
+
+fn props<D: ControlDevice, H: smithay::reexports::drm::control::ResourceHandle>(dev: &D, handle: H) -> Vec<(String, property::Info, u64)> {
+    let Ok(set) = dev.get_properties(handle) else { return Vec::new() };
+    let (handles, values) = set.as_props_and_values();
+    handles.iter().zip(values).filter_map(|(h, v)| dev.get_property(*h).ok().map(|i| (i.name().to_string_lossy().into_owned(), i, *v))).collect()
+}
+
+/// Look at what the display's connector and CRTC have.
+pub fn probe<D: ControlDevice>(dev: &D, connector: connector::Handle, crtc: crtc::Handle) -> Caps {
+    let mut caps = Caps::default();
+    for (name, info, value) in props(dev, connector) {
+        match name.as_str() {
+            "EDID" if value != 0 => caps.edid = dev.get_property_blob(value).ok().map(|b| super::edid::parse(&b)),
+            "Colorspace" => {
+                if let property::ValueType::Enum(e) = info.value_type() {
+                    let (_, entries) = e.values();
+                    let find = |n: &str| entries.iter().find(|v| v.name().to_bytes() == n.as_bytes()).map(|v| v.value());
+                    caps.bt2020 = find("BT2020_RGB");
+                    caps.colorspace_default = find("Default");
+                    caps.colorspace_now = Some(value);
+                }
+            }
+            "HDR_OUTPUT_METADATA" => {
+                caps.hdr_metadata = true;
+                caps.hdr_metadata_now = value != 0;
+            }
+            "max bpc" => {
+                if let property::ValueType::UnsignedRange(lo, hi) = info.value_type() {
+                    caps.max_bpc = Some((lo, hi));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (name, _, value) in props(dev, crtc) {
+        match name.as_str() {
+            "GAMMA_LUT_SIZE" => caps.gamma_size = value as usize,
+            "DEGAMMA_LUT_SIZE" => caps.degamma_size = value as usize,
+            "CTM" => caps.ctm = true,
+            _ => {}
+        }
+    }
+    caps.legacy_gamma = dev.get_crtc(crtc).map(|c| c.gamma_length() as usize).unwrap_or(0);
+    caps
+}
+
+/// What the settings ask of a display.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Want {
+    pub hdr: bool,
+    pub icc: Option<PathBuf>,
+    pub sdr_white: f64,
+}
+
+/// What a display is doing with color, and why not when it isn't.
+#[derive(Clone, Debug)]
+pub struct Status {
+    pub hdr_supported: Result<(), String>,
+    pub hdr: bool,
+    pub hdr_why: Option<String>,
+    pub icc: Option<String>,
+    pub icc_applied: Option<Correction>,
+    pub icc_why: Option<String>,
+    pub icc_name: Option<String>,
+    /// The display's peak and black, as used for tone mapping.
+    pub range: Option<(f64, f64)>,
+    pub format: Option<Fourcc>,
+}
+
+impl Default for Status {
+    fn default() -> Self {
+        Status { hdr_supported: Err(String::new()), hdr: false, hdr_why: None, icc: None, icc_applied: None, icc_why: None, icc_name: None, range: None, format: None }
+    }
+}
+
+impl Status {
+    pub fn json(&self) -> Value {
+        json!({
+            "hdr_supported": self.hdr_supported.is_ok(),
+            "hdr": self.hdr,
+            "hdr_why": self.hdr_why.clone().or_else(|| self.hdr_supported.clone().err()),
+            "luminance": self.range.map(|(min, max)| json!({"min": min, "max": max})),
+            "format": self.format.map(|f| format!("{f:?}")),
+            "icc": self.icc,
+            "icc_profile": self.icc_name,
+            "icc_applied": self.icc_applied.as_ref().map(|c| match c {
+                Correction::Full => "full",
+                Correction::Curves => "curves",
+                Correction::Calibration => "calibration",
+                Correction::None(_) => "none",
+            }),
+            "icc_why": self.icc_why,
+        })
+    }
+}
+
+/// Whether HDR can be shown, and why not.
+pub fn hdr_supported(caps: &Caps, atomic: bool) -> Result<(), String> {
+    if !atomic {
+        return Err("the GPU's driver has no atomic modesetting".into());
+    }
+    if caps.bt2020.is_none() {
+        return Err("the GPU's driver has no BT.2020 Colorspace for this connector".into());
+    }
+    if !caps.hdr_metadata {
+        return Err("the GPU's driver has no HDR_OUTPUT_METADATA for this connector".into());
+    }
+    match &caps.edid {
+        Some(e) if e.pq => Ok(()),
+        Some(_) => Err("the display doesn't say it takes HDR (PQ)".into()),
+        None => Err("the display didn't say what it can show (no EDID)".into()),
+    }
+}
+
+/// The color steps set on one display: the blobs Softcore made, and what it set.
+#[derive(Debug, Default)]
+pub struct Applied {
+    blobs: Vec<u64>,
+    /// The gamma tables or matrix were set through properties, so turning the profile off
+    /// sets them back.
+    luts: bool,
+    legacy: bool,
+    /// HDR's connector properties were set (now or by an earlier HDR), so turning it off sets
+    /// them back to SDR.
+    hdr_props: bool,
+    pub want: Option<Want>,
+}
+
+fn blob<D: ControlDevice>(dev: &D, data: &[u8]) -> Result<u64, String> {
+    let mut data = data.to_vec();
+    let made = drm_ffi::mode::create_property_blob(dev.as_fd(), &mut data).map_err(|e| e.to_string())?;
+    Ok(made.blob_id as u64)
+}
+
+impl Applied {
+    fn forget_blobs<D: ControlDevice>(&mut self, dev: &D) {
+        for b in self.blobs.drain(..) {
+            let _ = dev.destroy_property_blob(b);
+        }
+    }
+
+    pub fn drop_blobs<D: ControlDevice>(&mut self, dev: &D) {
+        self.forget_blobs(dev);
+    }
+}
+
+fn set(surface: &DrmSurface, owner: PropertyOwner, name: &'static str, value: Option<u64>) -> Result<(), String> {
+    surface.set_property(owner, name, value).map_err(|e| format!("{name}: {e}"))
+}
+
+/// Read a color profile: `~` is the home folder, and a bare name is looked for in the usual
+/// places for ICC profiles.
+pub fn read_profile(path: &std::path::Path) -> Result<(Profile, PathBuf), String> {
+    let found = locate(path).ok_or_else(|| format!("{} doesn't exist", path.display()))?;
+    let bytes = std::fs::read(&found).map_err(|e| format!("couldn't read {}: {e}", found.display()))?;
+    let profile = super::icc::parse(&bytes).map_err(|e| format!("{} isn't a color profile Softcore can use: {e}", found.display()))?;
+    Ok((profile, found))
+}
+
+fn locate(path: &std::path::Path) -> Option<PathBuf> {
+    let home = rivet_xdg::places::home();
+    let p = match path.to_str().and_then(|s| s.strip_prefix("~/")) {
+        Some(rest) => home.join(rest),
+        None => path.to_path_buf(),
+    };
+    if p.is_absolute() {
+        return p.exists().then_some(p);
+    }
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
+    [data.join("icc"), home.join(".color/icc"), PathBuf::from("/usr/share/color/icc"), PathBuf::from("/usr/local/share/color/icc"), PathBuf::from("/var/lib/colord/icc")].into_iter().map(|d| d.join(&p)).find(|c| c.exists())
+}
+
+/// The 10-bit formats HDR is drawn in, in order of preference.
+pub const DEEP: [Fourcc; 4] = [Fourcc::Xrgb2101010, Fourcc::Xbgr2101010, Fourcc::Argb2101010, Fourcc::Abgr2101010];
+
+/// Set the display's HDR properties, or set them back to SDR. Errors leave nothing changed.
+pub fn set_hdr<D: ControlDevice>(dev: &D, surface: &DrmSurface, connector: connector::Handle, caps: &Caps, applied: &mut Applied, on: bool, sdr_white: f64) -> Result<(), String> {
+    let conn = PropertyOwner::Connector(connector);
+    if on {
+        let edid = caps.edid.clone().unwrap_or_default();
+        let meta = kms::HdrMetadata::from_edid(&edid);
+        let id = blob(dev, &kms::hdr_metadata_blob(&meta))?;
+        let _ = sdr_white;
+        let result = (|| {
+            set(surface, conn, "HDR_OUTPUT_METADATA", Some(id))?;
+            set(surface, conn, "Colorspace", caps.bt2020)?;
+            if let Some((lo, hi)) = caps.max_bpc {
+                // 10 bits at least, or the panel gets 8 and PQ bands.
+                let _ = set(surface, conn, "max bpc", Some(10u64.clamp(lo, hi).max(lo)));
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = surface.set_property(conn, "HDR_OUTPUT_METADATA", None);
+            let _ = surface.set_property(conn, "Colorspace", None);
+            let _ = surface.set_property(conn, "max bpc", None);
+            let _ = dev.destroy_property_blob(id);
+            return Err(e);
+        }
+        applied.blobs.push(id);
+        applied.hdr_props = true;
+        Ok(())
+    } else if applied.hdr_props || caps.hdr_metadata_now || caps.colorspace_now.is_some_and(|c| Some(c) != caps.colorspace_default) {
+        // Back to SDR, also when an earlier program left HDR on.
+        if caps.hdr_metadata {
+            set(surface, conn, "HDR_OUTPUT_METADATA", Some(0))?;
+        }
+        if caps.colorspace_default.is_some() {
+            set(surface, conn, "Colorspace", caps.colorspace_default)?;
+        }
+        let _ = surface.set_property(conn, "max bpc", None);
+        applied.hdr_props = false;
+        Ok(())
+    } else {
+        Ok(())
+    }
+}
+
+/// Put a profile into the display hardware, or take it out (`None`). Says how much of it is
+/// applied, or why none of it is.
+pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::Handle, caps: &Caps, applied: &mut Applied, profile: Option<&Profile>) -> Result<Correction, String> {
+    let crtc_owner = PropertyOwner::Crtc;
+    let Some(profile) = profile else {
+        if applied.luts {
+            for name in ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"] {
+                if surface.has_property(crtc_owner, name) {
+                    set(surface, crtc_owner, name, Some(0))?;
+                }
+            }
+            applied.luts = false;
+        }
+        if applied.legacy {
+            let n = caps.legacy_gamma.max(2);
+            let ramp: Vec<u16> = (0..n).map(|i| (i * 0xffff / (n - 1)) as u16).collect();
+            let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
+            applied.legacy = false;
+        }
+        return Ok(Correction::None("no profile"));
+    };
+    let atomic = surface.has_property(crtc_owner, "GAMMA_LUT");
+    if atomic && caps.gamma_size > 0 {
+        let kcaps = kms::Caps { gamma_size: caps.gamma_size, degamma_size: if surface.has_property(crtc_owner, "DEGAMMA_LUT") { caps.degamma_size } else { 0 }, ctm: caps.ctm && surface.has_property(crtc_owner, "CTM") };
+        let plan = kms::plan(profile, &kcaps);
+        let mut made = Vec::new();
+        let mut mk = |data: Option<Vec<u8>>| -> Result<u64, String> {
+            match data {
+                Some(d) => {
+                    let id = blob(dev, &d)?;
+                    made.push(id);
+                    Ok(id)
+                }
+                None => Ok(0),
+            }
+        };
+        let degamma = mk(plan.degamma.as_deref().map(kms::lut_blob))?;
+        let ctm = mk(plan.ctm.as_ref().map(kms::ctm_blob))?;
+        let gamma = mk(plan.gamma.as_deref().map(kms::lut_blob))?;
+        let result = (|| {
+            if kcaps.degamma_size > 0 {
+                set(surface, crtc_owner, "DEGAMMA_LUT", Some(degamma))?;
+            }
+            if kcaps.ctm {
+                set(surface, crtc_owner, "CTM", Some(ctm))?;
+            }
+            set(surface, crtc_owner, "GAMMA_LUT", Some(gamma))
+        })();
+        if let Correction::None(why) = plan.what {
+            return Err(why.to_string());
+        }
+        match result {
+            Ok(()) => {
+                applied.forget_blobs(dev);
+                applied.blobs.extend(made);
+                applied.luts = true;
+                return Ok(plan.what);
+            }
+            Err(e) => {
+                for name in ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"] {
+                    let _ = surface.set_property(crtc_owner, name, None);
+                }
+                for id in made {
+                    let _ = dev.destroy_property_blob(id);
+                }
+                tracing::info!("the color tables were refused ({e}): trying the legacy gamma ramp");
+            }
+        }
+    }
+    if caps.legacy_gamma >= 2 {
+        let [r, g, b] = kms::legacy_ramp(profile, caps.legacy_gamma).ok_or("the profile has nothing for a gamma ramp")?;
+        dev.set_gamma(crtc, &r, &g, &b).map_err(|e| format!("the GPU's driver refused the gamma ramp: {e}"))?;
+        applied.legacy = true;
+        return Ok(if profile.trc.is_some() { Correction::Curves } else { Correction::Calibration });
+    }
+    Err("the GPU's driver has no gamma table for this display".into())
+}
+
+/// Set the legacy gamma ramp again, after another program had the display.
+pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
+    if let (true, Some(profile)) = (applied.legacy, profile)
+        && let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma)
+    {
+        let _ = dev.set_gamma(crtc, &r, &g, &b);
+    }
+}
