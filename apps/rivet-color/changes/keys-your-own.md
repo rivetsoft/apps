@@ -1,5 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus and tooltips show the keys you chose.
-- **Quick Actions** (Ctrl+Shift+P) runs any action by its name, and F1 or Ctrl+? opens the Keyboard page.
-- The Keyboard page shows Ctrl+V, which shows a color code pasted in, and the arrow keys that move a slider.
-- Keys no longer fire with an extra Shift or Alt held, and letters follow your keyboard layout.
-- Preferences' headings in the Retro style show their letters again, where they showed boxes.
