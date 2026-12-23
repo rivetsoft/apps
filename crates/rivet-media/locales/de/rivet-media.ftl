@@ -32,7 +32,7 @@ needs-ffmpeg-details = Installiere ffmpeg, um Details zu sehen
 
 close-esc = Schließen (Esc)
 open-with-other = Mit anderer Anwendung öffnen…
-open-return = { $action } (Eingabe)
+open-return = { $action } (Return)
 pause = Pause
 play-muted = Abspielen (stumm)
 no-preview = Keine Vorschau für diese Datei

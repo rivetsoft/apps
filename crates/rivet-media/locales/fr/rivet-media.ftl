@@ -30,9 +30,9 @@ needs-ffmpeg-details = Installez ffmpeg pour voir les détails
 
 ## The light box
 
-close-esc = Fermer (Échap)
+close-esc = Fermer (Esc)
 open-with-other = Ouvrir avec une autre application…
-open-return = { $action } (Entrée)
+open-return = { $action } (Return)
 pause = Pause
 play-muted = Lire (sans le son)
 no-preview = Pas d’aperçu pour ce fichier
