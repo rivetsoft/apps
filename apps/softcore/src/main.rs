@@ -12,6 +12,7 @@ mod config;
 mod cursor;
 mod devices;
 mod float;
+mod gestures;
 mod glass;
 mod handlers;
 mod host;

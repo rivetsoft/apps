@@ -4206,6 +4206,7 @@ dependencies = [
  "chrono",
  "eframe",
  "regex",
+ "rivet-ext",
  "rivet-git",
  "rivet-kit",
  "rivet-look",
@@ -4241,6 +4242,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-ext"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "rivet-look",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-fetch"
 version = "0.1.1"
 dependencies = [
@@ -4263,6 +4274,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "rivet-archive",
+ "rivet-ext",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
@@ -4532,6 +4544,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "eframe",
+ "rivet-ext",
  "rivet-kit",
  "rivet-look",
  "rivet-md",

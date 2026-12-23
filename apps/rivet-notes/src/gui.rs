@@ -10,6 +10,7 @@ mod journal;
 pub(crate) use journal::parse_target;
 mod live_edit;
 mod peek;
+mod plugins;
 mod prefs;
 mod props;
 mod quick;
@@ -153,6 +154,8 @@ pub struct NotesApp {
     current_folder: String,
     prompt: Option<Prompt>,
     note_msg: Option<(String, bool)>,
+    /// Plugins: their panels, commands and templates (docs/extensions.md).
+    plugins: plugins::Plugins,
     prefs_open: bool,
     prefs_win: windows::WinState,
     prefs_page: prefs::Page,
@@ -349,6 +352,7 @@ impl NotesApp {
             current_folder: String::new(),
             prompt: None,
             note_msg: None,
+            plugins: plugins::Plugins::new(checking),
             prefs_open: std::env::var_os("RIVET_NOTES_PREFS").is_some(),
             prefs_win: windows::WinState::new(20, Vec2::new(800.0, 620.0)),
             // Test hook: RIVET_NOTES_PREFS=editor opens that page.
@@ -1646,6 +1650,7 @@ impl eframe::App for NotesApp {
         self.zen_begin(&ctx);
         self.shortcuts(&ctx);
         self.place_caret(&ctx);
+        self.plugins_tick(&ctx);
         let now = ctx.input(|i| i.time);
         // Save after a pause in typing; pick up changes made elsewhere every few seconds.
         if let Some(d) = &self.doc

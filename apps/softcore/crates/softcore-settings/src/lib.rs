@@ -16,7 +16,7 @@ mod rules;
 mod schema;
 
 pub use file::SettingsFile;
-pub use rules::{LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob};
+pub use rules::{InputRule, LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob, parse_input_rule};
 pub use schema::{Config, Group, Kind, SETTINGS, Setting, check, config_file, setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -860,6 +860,20 @@ mod tests {
         assert_eq!(c.chords[0].1, "Go to");
         // The plain binding on the same first keys is still there for whoever wants it.
         assert!(Config::default().binds.iter().all(|b| b.then.is_empty()));
+    }
+
+    #[test]
+    fn gestures_read_and_touchscreens_find_their_display() {
+        let d = Config::default();
+        assert!(d.gestures && !d.gesture_up_down_overview && d.gesture_speed == 1.0 && d.touch_gestures && d.touch_clicks && d.inputs.is_empty());
+        let c = Config::from_text("gestures=off\ngesture_up_down=overview\ngesture_speed=1.5\ntouch_clicks=false\ninput.ELAN Touchscreen=output=eDP-1\ninput.*Wacom*=output=DP-2\ninput.*Wacom*Pen*=output=HDMI-A-1\ninput.bad=sideways\n");
+        assert_eq!(c.errors.len(), 1, "{:?}", c.errors);
+        assert!(!c.gestures && c.gesture_up_down_overview && c.gesture_speed == 1.5 && c.touch_gestures && !c.touch_clicks);
+        assert_eq!(c.input_output("elan touchscreen"), Some("eDP-1"));
+        // The last line that fits wins.
+        assert_eq!((c.input_output("Wacom Intuos Pro M Pen"), c.input_output("Wacom Intuos Pro M Pad")), (Some("HDMI-A-1"), Some("DP-2")));
+        assert_eq!(c.input_output("Some Mouse"), None);
+        assert_eq!(Config::from_text("gesture_up_down=sideways\n").errors.len(), 1);
     }
 
     #[test]
