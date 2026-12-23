@@ -18,7 +18,7 @@ Your events show on Rivet Shell's panel calendar too.
 - **Answer invitations.** Invited on a Google, Microsoft or CalDAV account? Yes, Maybe and No in
   the details answer it, and the next sync sends your answer to the organizer. A CalDAV server
   that doesn't handle invitations keeps the answer without telling them.
-  Answering a repeating event answers the whole series.
+  For a repeating event, choose This One or Every One; Every One is the default.
 - **Join.** An event on Google Meet, Zoom, Microsoft Teams, Webex, Jitsi Meet, Whereby, GoTo
   Meeting or Amazon Chime has a Join button, Copy Link and its dial-in numbers. The service's
   joining instructions are folded away in the notes.

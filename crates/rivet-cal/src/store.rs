@@ -304,6 +304,33 @@ impl Store {
         Ok(changed)
     }
 
+    /// Answer one occurrence of a repeating invitation as `email`, the one first due at
+    /// `original`: in its changed occurrence when it has one, else in a new one beside the series
+    /// (`RECURRENCE-ID`), as a server that schedules takes an answer to one occurrence. The
+    /// series and the others keep their answers. False when they aren't invited.
+    pub fn answer_one(&mut self, cal_dir: &Path, uid: &str, original: &When, email: &str, answer: crate::event::Answer) -> std::io::Result<bool> {
+        let Some(it) = self.item_of(cal_dir, uid) else { return Ok(false) };
+        let (path, wrapper, mut events) = (it.path.clone(), it.wrapper.clone(), it.events.clone());
+        let changed = match events.iter_mut().find(|e| e.uid == uid && e.recurrence_id.as_ref().is_some_and(|r| r.local() == original.local())) {
+            Some(one) => one.set_answer(email, answer),
+            None => {
+                let Some(series) = events.iter().find(|e| e.uid == uid && e.recurrence_id.is_none()) else { return Ok(false) };
+                let mut one = series.clone();
+                (one.rrule, one.recurrence_id) = (None, Some(original.clone()));
+                one.exdates.clear();
+                one.rdates.clear();
+                (one.start, one.end) = (original.clone(), crate::event::add(original, series.length()));
+                let changed = one.set_answer(email, answer);
+                events.push(one);
+                changed
+            }
+        };
+        if changed {
+            self.write(cal_dir, &path, wrapper, &events)?;
+        }
+        Ok(changed)
+    }
+
     pub fn event(&self, o: &Occurrence) -> Option<&Event> {
         self.calendars.get(o.cal)?.items.get(o.item)?.events.get(o.ev)
     }
@@ -557,6 +584,18 @@ mod tests {
         let answers = |dir: &Path| -> Vec<Option<crate::event::Answer>> { s.calendars.iter().find(|c| c.dir == dir).unwrap().items.iter().flat_map(|i| i.events.iter().map(|e| e.answer_of("sam@example.com"))).collect() };
         assert_eq!(answers(&work), vec![Some(crate::event::Answer::No); 2], "the series and its changed occurrence");
         assert_eq!(answers(&home), vec![Some(crate::event::Answer::Waiting); 2]);
+        // One occurrence: the 24th gets one of its own; the 25th, already changed, is answered there.
+        let at = |d: u32, h: u32| When::Floating(day(d).and_hms_opt(h, 0, 0).unwrap());
+        assert!(s.answer_one(&home, "standup", &at(24, 9), "sam@example.com", crate::event::Answer::Yes).unwrap());
+        assert!(s.answer_one(&home, "standup", &at(25, 9), "sam@example.com", crate::event::Answer::Maybe).unwrap());
+        assert!(!s.answer_one(&home, "standup", &at(26, 9), "kit@example.com", crate::event::Answer::Yes).unwrap(), "not invited: no occurrence made");
+        type Part = (Option<When>, Option<When>, Option<crate::event::Answer>, bool);
+        let parts: Vec<Part> = s.calendars.iter().find(|c| c.dir == home).unwrap().items[0].events.iter().map(|e| (e.recurrence_id.clone(), Some(e.start.clone()), e.answer_of("sam@example.com"), e.rrule.is_some())).collect();
+        assert_eq!(parts, vec![(None, Some(at(23, 9)), Some(crate::event::Answer::Waiting), true), (Some(at(25, 9)), Some(at(25, 10)), Some(crate::event::Answer::Maybe), false), (Some(at(24, 9)), Some(at(24, 9)), Some(crate::event::Answer::Yes), false),]);
+        let one = s.calendars.iter().find(|c| c.dir == home).unwrap().items[0].events[2].clone();
+        assert_eq!(one.end, When::Floating(day(24).and_hms_opt(9, 15, 0).unwrap()), "as long as the series");
+        let occurrences = s.occurrences(day(24), day(25), &[]);
+        assert_eq!(occurrences.iter().filter(|o| s.calendars[o.cal].dir == home && o.start.date() == day(24)).count(), 1, "the 24th once, not twice");
         let _ = std::fs::remove_dir_all(&root);
     }
 

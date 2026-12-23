@@ -416,10 +416,11 @@ impl Person {
 
 /// An attendee that's a room or another resource, not a person.
 /// Whether a person's property (`ATTENDEE`, `ORGANIZER`) is for this address.
+/// Servers that name people by an id (`urn:uuid:…`) give the address as its `EMAIL` parameter.
 fn same_address(p: &Prop, email: &str) -> bool {
     let v = p.value.trim();
     let v = if v.get(..7).is_some_and(|m| m.eq_ignore_ascii_case("mailto:")) { v[7..].trim() } else { v };
-    v.eq_ignore_ascii_case(email)
+    v.eq_ignore_ascii_case(email) || p.param("EMAIL").is_some_and(|e| e.trim().eq_ignore_ascii_case(email))
 }
 
 fn is_resource(p: &Prop) -> bool {
@@ -483,6 +484,12 @@ mod tests {
         assert_eq!(ev.people().iter().find(|p| p.email.eq_ignore_ascii_case("sam@example.com")).map(|p| p.answer), Some(Answer::Maybe));
         let room = ev.comp.all("ATTENDEE").find(|p| p.value.contains("room4")).unwrap();
         assert_eq!(room.param("PARTSTAT"), Some("NEEDS-ACTION"));
+        // Only the one invited as that address changes; what the server set for scheduling stays.
+        let text = "BEGIN:VEVENT\r\nUID:y\r\nDTSTART:20261207T140000\r\nORGANIZER;SCHEDULE-AGENT=SERVER:mailto:jo@example.com\r\nATTENDEE;EMAIL=sam@example.com;SCHEDULE-STATUS=2.0;PARTSTAT=NEEDS-ACTION:urn:uuid:7f3a\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:sammy@example.com\r\nEND:VEVENT\r\n";
+        let mut ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        assert!(ev.set_answer("sam@example.com", Answer::No));
+        let people: Vec<String> = ev.to_component().write().replace("\r\n ", "").lines().filter(|l| l.starts_with("ATTENDEE") || l.starts_with("ORGANIZER")).map(str::to_string).collect();
+        assert_eq!(people, ["ORGANIZER;SCHEDULE-AGENT=SERVER:mailto:jo@example.com", "ATTENDEE;EMAIL=sam@example.com;SCHEDULE-STATUS=2.0;PARTSTAT=DECLINED:urn:uuid:7f3a", "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:sammy@example.com"]);
     }
 
     #[test]

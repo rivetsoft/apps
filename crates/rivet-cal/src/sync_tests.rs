@@ -223,6 +223,18 @@ fn an_answer_goes_up_beside_the_organizers_change(url: &str, login: &Login) {
         assert_eq!((ev.summary.as_str(), ev.answer_of("sam@example.com"), ev.answer_of("kit@example.com")), ("Planning, moved", Some(crate::Answer::Yes), Some(crate::Answer::Waiting)));
     }
     assert!(me.files().iter().all(|f| *f == file || !me.read(f).contains(&uid)), "no conflict copy");
+    // Made a repeating one, then one occurrence declined here: it goes up as that occurrence's
+    // own part, and the series keeps its answer.
+    organizer.change(&file, "DTEND:20261203T143000Z\r\n", "DTEND:20261203T143000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\n");
+    organizer.sync();
+    me.sync();
+    let mut store = crate::Store::open(&tmp);
+    let second = crate::When::Utc(chrono::DateTime::parse_from_rfc3339("2026-12-04T14:00:00Z").unwrap().to_utc());
+    assert!(store.answer_one(&me.dir, &uid, &second, "sam@example.com", crate::Answer::No).unwrap());
+    me.sync();
+    organizer.sync();
+    let parts: Vec<(bool, Option<crate::Answer>)> = crate::ics::parse(&organizer.read(&file))[0].subs("VEVENT").filter_map(crate::Event::from_component).map(|e| (e.recurrence_id == Some(second.clone()), e.answer_of("sam@example.com"))).collect();
+    assert_eq!(parts, [(false, Some(crate::Answer::Yes)), (true, Some(crate::Answer::No))]);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 

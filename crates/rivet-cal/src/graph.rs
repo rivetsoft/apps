@@ -503,6 +503,7 @@ fn push(l: &Link, login: &Login, me: &str, text: &str, id: Option<&str>, was: Op
             None => {}
         }
     }
+    let series_reply = reply_of(was_master, master, me);
     let id = match id {
         Some(id) => {
             if body.as_object().is_some_and(|m| !m.is_empty()) {
@@ -511,7 +512,7 @@ fn push(l: &Link, login: &Login, me: &str, text: &str, id: Option<&str>, was: Op
                     return Err("gone".into());
                 }
             }
-            if let Some(how) = reply_of(was_master, master, me) {
+            if let Some(how) = series_reply {
                 let (status, _) = call("POST", &format!("{GRAPH}/me/events/{}/{how}", encode(id)), login, Some(&json!({ "sendResponse": true })))?;
                 if status == 404 {
                     return Err("gone".into());
@@ -555,6 +556,9 @@ fn push(l: &Link, login: &Login, me: &str, text: &str, id: Option<&str>, was: Op
                     call("PATCH", &format!("{GRAPH}/me/events/{}", encode(i["id"].as_str().unwrap_or(""))), login, Some(&body))?;
                 }
             }
+            if let Some(how) = occurrence_reply(before, ev, master, series_reply.is_some(), me) {
+                call("POST", &format!("{GRAPH}/me/events/{}/{how}", encode(i["id"].as_str().unwrap_or(""))), login, Some(&json!({ "sendResponse": true })))?;
+            }
         }
     }
     Ok(id)
@@ -575,6 +579,12 @@ fn reply_of(was: Option<&Event>, now: &Event, me: &str) -> Option<&'static str> 
         Answer::No => Some("decline"),
         Answer::Waiting => None,
     }
+}
+
+/// An answer to one occurrence, as that occurrence's own reply. One the series' reply already
+/// gave (answering every occurrence changes each changed one too) isn't sent again.
+fn occurrence_reply(was: Option<&Event>, now: &Event, series: &Event, series_replied: bool, me: &str) -> Option<&'static str> {
+    reply_of(was, now, me).filter(|_| !(series_replied && now.answer_of(me) == series.answer_of(me)))
 }
 
 /// The file a Microsoft event is kept in here (its ids are long, and not made for file names).
@@ -774,6 +784,13 @@ mod tests {
         assert_eq!(reply_of(None, &now, "sam@example.com"), None, "nothing known from before: nothing sent");
         assert_eq!(reply_of(Some(&ev), &now, "jo@example.com"), None, "the organizer's own event");
         assert!(changes(Some(&ev), &now).as_object().unwrap().is_empty(), "an answer edits nothing of the organizer's");
+        // One occurrence answered alone has its own reply; answered with the series, only the series'.
+        let mut one = waiting.clone();
+        one.set_answer("sam@example.com", crate::Answer::No);
+        assert_eq!(occurrence_reply(Some(&waiting), &one, &waiting, false, "sam@example.com"), Some("decline"));
+        let mut series = waiting.clone();
+        series.set_answer("sam@example.com", crate::Answer::No);
+        assert_eq!(occurrence_reply(Some(&waiting), &one, &series, true, "sam@example.com"), None);
     }
 
     #[test]
