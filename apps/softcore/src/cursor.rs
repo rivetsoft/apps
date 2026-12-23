@@ -9,9 +9,11 @@ use std::collections::HashMap;
 
 use rivet_cursor::{Choice, Cursor, Image, Look, Theme};
 use smithay::backend::allocator::Fourcc;
-use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
+use smithay::backend::renderer::element::Kind;
+use smithay::backend::renderer::element::memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement};
+use smithay::backend::renderer::{ImportMem, Renderer};
 use smithay::input::pointer::CursorIcon;
-use smithay::utils::Transform;
+use smithay::utils::{Logical, Physical, Point, Rectangle, Transform};
 
 /// What the pictures are drawn from: the setting, the size, the style and the accent.
 #[derive(Clone, PartialEq, Debug)]
@@ -32,12 +34,14 @@ impl Key {
     }
 }
 
-/// One frame, ready to draw: the picture, its hot spot and its size, both in logical pixels.
+/// One frame, ready to draw: the picture, its hot spot and its size, both in logical pixels,
+/// and the whole of its picture in the buffer's own units, which it's drawn from.
 #[derive(Clone)]
 pub struct Frame {
     pub buffer: MemoryRenderBuffer,
     pub hot: (f64, f64),
     pub size: (i32, i32),
+    pub src: Rectangle<f64, Logical>,
 }
 
 /// A cursor's frames, and how long each shows (0: still).
@@ -49,7 +53,21 @@ struct Loaded {
 
 fn frame(img: &Image) -> Frame {
     let buffer = MemoryRenderBuffer::from_slice(&img.pixels, Fourcc::Argb8888, (img.width as i32, img.height as i32), 1, Transform::Normal, None);
-    Frame { buffer, hot: (img.hot.0 as f64 / img.scale, img.hot.1 as f64 / img.scale), size: img.logical() }
+    // Drawn at its logical size from all of its pixels: left to Smithay, the part drawn would be
+    // the logical size in pixels, the top-left corner of a picture drawn for a scale past one.
+    let src = Rectangle::from_size((img.width as f64, img.height as f64).into());
+    Frame { buffer, hot: (img.hot.0 as f64 / img.scale, img.hot.1 as f64 / img.scale), size: img.logical(), src }
+}
+
+impl Frame {
+    /// What draws it with its top left at `loc`: at its logical size, from all of its pixels.
+    pub fn element<R>(&self, renderer: &mut R, loc: Point<f64, Physical>) -> Result<MemoryRenderBufferRenderElement<R>, R::Error>
+    where
+        R: Renderer + ImportMem,
+        R::TextureId: Send + Clone + 'static,
+    {
+        MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &self.buffer, None, Some(self.src), Some(self.size.into()), Kind::Cursor)
+    }
 }
 
 fn loaded(c: Cursor) -> Option<Loaded> {
@@ -109,5 +127,23 @@ impl Cursors {
         let step = now_ms / l.delay_ms as u64;
         let next = l.delay_ms - (now_ms % l.delay_ms as u64) as u32;
         Some((l.frames[(step % l.frames.len() as u64) as usize].clone(), Some(next)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drawn_whole_at_every_scale() {
+        let theme = Theme::rivet(Look::Modern, [0xe0, 0x5a, 0x2b]);
+        for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+            let img = theme.image("default", &[], 48, scale).unwrap();
+            let f = frame(&img);
+            // All of its pixels, onto 48 logical ones: as many of the display's as it has.
+            assert_eq!((f.src.loc.x, f.src.loc.y, f.src.size.w, f.src.size.h), (0.0, 0.0, img.width as f64, img.height as f64), "at {scale}");
+            assert_eq!(f.size, (48, 48), "at {scale}");
+            assert_eq!((f.size.0 as f64 * scale).round() as u32, img.width, "at {scale}");
+        }
     }
 }
