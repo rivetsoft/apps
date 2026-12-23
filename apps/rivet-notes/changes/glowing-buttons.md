@@ -1,0 +1,2 @@
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. Glowing buttons on the Appearance page turns it off for every Rivet app.
+- In Retro, an outlined Delete button no longer shows its shadow through it.

@@ -415,7 +415,7 @@ impl CalendarApp {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                if !read_only && ui.button(t!("button-delete")).clicked() {
+                if !read_only && ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-delete")), rivet_look::glow::Role::Danger)).clicked() {
                     act = Some(Do::Delete);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

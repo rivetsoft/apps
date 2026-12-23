@@ -314,7 +314,7 @@ impl FtpApp {
                 row(ui, t!("form-password"), &mut |ui| {
                     if form.has_saved && !form.forget {
                         ui.label(egui::RichText::new(t!("form-password-saved")).color(weak));
-                        if ui.button(t!("form-forget")).on_hover_text(t!("form-forget-tip")).clicked() {
+                        if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("form-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("form-forget-tip")).clicked() {
                             form.forget = true;
                         }
                     } else {
