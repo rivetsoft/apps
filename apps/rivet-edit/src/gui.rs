@@ -13,6 +13,7 @@ mod editing;
 mod folds;
 mod markdown;
 mod navigate;
+mod plugins;
 mod prefs;
 mod quick;
 #[cfg(test)]
@@ -195,6 +196,8 @@ pub struct EditApp {
     families: Option<Vec<String>>,
     /// A message to show next: what happened, or what went wrong (true).
     pub(crate) note: Option<(String, bool)>,
+    /// Plugins: their formatters and commands (docs/extensions.md).
+    pub(crate) plugins: plugins::Plugins,
     /// The notes on show, above the status bar: a done one goes after a while, a problem stays.
     pub(crate) lines: rivet_look::status::Lines,
     /// What later launches of Rivet Edit asked this window to open.
@@ -347,6 +350,7 @@ impl EditApp {
             prefs_page: std::env::var("RIVET_EDIT_PREFS").map(|p| prefs::Page::from_name(&p)).unwrap_or_default(),
             families: None,
             note: None,
+            plugins: plugins::Plugins::new(screenshot.is_some()),
             lines: rivet_look::status::Lines::new(),
             inbox: inbox.map(|i| {
                 let ctx = cc.egui_ctx.clone();
@@ -997,9 +1001,7 @@ impl EditApp {
             "open_folder" => self.ask_open(false, false),
             "open_in_new_window" => self.ask_open(false, true),
             "open_file" => self.ask_open(true, false),
-            "save" if has_tab => {
-                self.save(self.active);
-            }
+            "save" if has_tab => self.save_formatted(ctx),
             "save_as" if has_tab => self.save_as(self.active),
             "save_all" => self.save_all(),
             "quit" => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -1196,6 +1198,7 @@ impl eframe::App for EditApp {
         self.shortcuts(&ctx);
         self.lsp_tick();
         self.nav_tick(&ctx);
+        self.plugins_tick(&ctx);
         // A preview that's been edited is kept.
         for t in self.tabs.iter_mut().filter(|t| t.preview && t.dirty()) {
             t.preview = false;

@@ -12,7 +12,7 @@ pub fn cover_bgra(rgba: Vec<u8>, iw: u32, ih: u32, w: u32, h: u32) -> Option<Vec
     let src = fr::images::Image::from_vec_u8(iw, ih, rgba, fr::PixelType::U8x4).ok()?;
     let mut dst = fr::images::Image::new(w, h, fr::PixelType::U8x4);
     let how = fr::ResizeOptions::new().resize_alg(fr::ResizeAlg::Convolution(fr::FilterType::Bilinear)).fit_into_destination(Some((0.5, 0.5))).use_alpha(false);
-    fr::Resizer::new().resize(&src, &mut dst, &how).ok()?;
+    fr::Resizer::new().resize_typed(&src.typed_image::<fr::pixels::U8x4>()?, &mut dst.typed_image_mut::<fr::pixels::U8x4>()?, &how).ok()?;
     let mut out = dst.into_vec();
     for p in out.as_chunks_mut::<4>().0 {
         p.swap(0, 2);

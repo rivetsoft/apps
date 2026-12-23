@@ -694,6 +694,11 @@ impl RivetApp {
         if ui.button(t!("menu-compress")).clicked() {
             self.pending.push(Action::Compress(sel.clone()));
         }
+        for (id, action, title) in self.plugin_actions(sel) {
+            if ui.button(title).clicked() {
+                self.pending.push(Action::Plugin(id, action, sel.clone()));
+            }
+        }
         ui.separator();
         if ui.add(egui::Button::new(t!("menu-cut")).shortcut_text("Ctrl+X")).clicked() {
             self.pending.push(Action::Cut);

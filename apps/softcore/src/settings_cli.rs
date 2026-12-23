@@ -12,7 +12,7 @@ softcore settings set KEY VAL  Change one (checked first); the rest of the file 
 softcore settings unset KEY    Back to the default
 softcore settings describe     What each setting is, as JSON (type, range, default, label)
 
-Keys there are many of are named: bind.Mod+T, output.DP-5, env.NAME.
+Keys there are many of are named: bind.Mod+T, output.DP-5, input.DEVICE, env.NAME.
 ";
 
 fn kind_json(k: Kind) -> serde_json::Value {
@@ -43,6 +43,9 @@ fn valid(key: &str, value: &str) -> Result<(), String> {
     }
     if let Some(name) = key.strip_prefix("output.") {
         return parse_output(name, value).map(|_| ());
+    }
+    if let Some(name) = key.strip_prefix("input.") {
+        return softcore_settings::parse_input_rule(name, value).map(|_| ());
     }
     if key.starts_with("env.") {
         return Ok(());
@@ -75,7 +78,7 @@ pub fn run(args: &[String]) -> i32 {
                 }
             }
             if let Some(f) = &file {
-                for prefix in ["bind.", "chord.", "output.", "env.", "rule.", "layer.", "workspace.", "scratchpad."] {
+                for prefix in ["bind.", "chord.", "output.", "input.", "env.", "rule.", "layer.", "workspace.", "scratchpad."] {
                     for (k, v) in f.entries(prefix) {
                         println!("*{k}={v}");
                     }
@@ -109,7 +112,7 @@ pub fn run(args: &[String]) -> i32 {
         })),
         ["describe"] => {
             let all: Vec<_> = SETTINGS.iter().map(|s| json!({"key": s.key, "group": s.group.label(), "label": s.label, "help": s.help, "default": s.default, "kind": kind_json(s.kind)})).collect();
-            println!("{}", serde_json::to_string_pretty(&json!({"file": path, "settings": all, "keyed": ["bind.KEYS=ACTION", "bind.KEYS,KEYS=ACTION", "chord.KEYS=NAME", "output.NAME=mode=WxH@HZ scale=N position=X,Y scroll=horizontal|vertical|auto layout=scrolling|floating | off", "env.NAME=VALUE", "rule.NAME=app-id=GLOB title=GLOB floating|tiled workspace=NAME output=NAME width=N% maximized fullscreen focus=false scratchpad=NAME opacity=N border=off shadow=off blur=off title-bar=on|off", "layer.NAMESPACE=opacity=N blur shadow", "workspace.NAME=output=NAME scroll=horizontal|vertical|auto layout=scrolling|floating", "scratchpad.NAME=app-id=GLOB title=GLOB command=COMMAND size=N"], "lists": ["spawn"]})).unwrap_or_default());
+            println!("{}", serde_json::to_string_pretty(&json!({"file": path, "settings": all, "keyed": ["bind.KEYS=ACTION", "bind.KEYS,KEYS=ACTION", "chord.KEYS=NAME", "output.NAME=mode=WxH@HZ scale=N position=X,Y scroll=horizontal|vertical|auto layout=scrolling|floating | off", "env.NAME=VALUE", "rule.NAME=app-id=GLOB title=GLOB floating|tiled workspace=NAME output=NAME width=N% maximized fullscreen focus=false scratchpad=NAME opacity=N border=off shadow=off blur=off title-bar=on|off", "layer.NAMESPACE=opacity=N blur shadow", "input.DEVICE=output=NAME", "workspace.NAME=output=NAME scroll=horizontal|vertical|auto layout=scrolling|floating", "scratchpad.NAME=app-id=GLOB title=GLOB command=COMMAND size=N"], "lists": ["spawn"]})).unwrap_or_default());
             0
         }
         _ => {

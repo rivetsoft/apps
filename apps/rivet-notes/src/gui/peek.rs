@@ -125,6 +125,7 @@ impl NotesApp {
             }
             // ---- the open note and its neighbors
             self.graph_card(ui);
+            self.plugin_cards(ui);
             let Some(d) = self.doc.as_ref() else { return };
             // ---- the file
             card(ui, t!("peek-file"), |ui| {

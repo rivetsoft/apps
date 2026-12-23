@@ -1,0 +1,487 @@
+//! Fingers that move Softcore itself: three or four on a touchpad, three on a touchscreen.
+//! What is in view follows them one to one, and when they let go it keeps their speed and
+//! springs to its place.
+//!
+//! Along the strip the windows scroll. Up and down, three fingers move the workspaces and
+//! four open and close the overview (`gesture_up_down=overview` swaps the two).
+//!
+//! A touchscreen's other fingers are the apps': a finger on an app that doesn't take touch
+//! works as the pointer.
+
+use smithay::backend::input::{ButtonState, InputTime, TouchSlot};
+use smithay::input::touch::{DownEvent, MotionEvent, UpEvent};
+use smithay::reexports::wayland_server::Resource;
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size, Transform};
+
+use crate::state::State;
+use crate::ui::Panel;
+
+/// How far on a fling carries what is in view: where it would be after this many seconds
+/// at the fingers' speed.
+pub const FLING: f64 = 0.15;
+
+/// How long the fingers' last movements count towards their speed, in microseconds.
+const RECENT: u64 = 100_000;
+
+/// Fingers that were still for this long before they let go had stopped.
+const STILL: u64 = 60_000;
+
+/// How far the fingers go before it is clear which way they are going.
+const DECIDE: f64 = 8.0;
+
+/// How far fingers go up a touchpad to open the overview all the way.
+const OVERVIEW_PAD: f64 = 300.0;
+
+/// On a touchscreen, a part of the display's height.
+const OVERVIEW_SCREEN: f64 = 0.4;
+
+/// A finger on an app without touch has to move this far before it holds the button
+/// down: a finger that lands and lifts is a click, and one joined by two more is nothing.
+const DRAG: f64 = 6.0;
+
+/// The left button, as Linux numbers it.
+pub const BTN_LEFT: u32 = 0x110;
+
+/// How fast the fingers were going, from their last few movements.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fling {
+    /// When, and by how much.
+    moves: Vec<(u64, f64, f64)>,
+}
+
+impl Fling {
+    pub fn push(&mut self, at: u64, dx: f64, dy: f64) {
+        self.moves.push((at, dx, dy));
+        let keep = self.moves.iter().position(|m| at.saturating_sub(m.0) <= RECENT).unwrap_or(self.moves.len());
+        self.moves.drain(..keep);
+    }
+
+    /// Their speed a second when they let go at `at`: nothing if they had stopped.
+    pub fn speed(&self, at: u64) -> (f64, f64) {
+        let (Some(first), Some(last)) = (self.moves.first(), self.moves.last()) else { return (0.0, 0.0) };
+        let span = last.0.saturating_sub(first.0) as f64 / 1e6;
+        if at.saturating_sub(last.0) > STILL || span <= 0.0 {
+            return (0.0, 0.0);
+        }
+        // The first movement happened before its time: it is where the span starts.
+        let (dx, dy) = self.moves[1..].iter().fold((0.0, 0.0), |(x, y), m| (x + m.1, y + m.2));
+        (dx / span, dy / span)
+    }
+}
+
+/// Fingers moving Softcore, from down to up.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Swipe {
+    fingers: u32,
+    /// On a touchscreen, where they move in the display's own pixels.
+    screen: bool,
+    /// How far they have gone, in pixels on the screen.
+    moved: (f64, f64),
+    way: Way,
+    fling: Fling,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// Not far enough yet to say.
+    Unsure,
+    /// The strip or the workspaces, as the layout has it.
+    Layout,
+    /// The overview opens or closes: whether it was open, and how far is all the way.
+    Overview { from: bool, all: f64 },
+}
+
+/// What the fingers on the touchscreens are doing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Touches {
+    /// Each finger down, and where it is.
+    at: Vec<(TouchSlot, Point<f64, Logical>)>,
+    mode: Mode,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Mode {
+    /// The apps get them.
+    #[default]
+    Apps,
+    /// This finger works the pointer for an app without touch: where it landed, and whether
+    /// it holds the button down yet.
+    Pointer { slot: TouchSlot, from: Point<f64, Logical>, held: bool },
+    /// Softcore's, until every finger is up.
+    Softcore,
+    /// Nobody's, until every finger is up.
+    Done,
+}
+
+impl Touches {
+    fn place(&mut self, slot: TouchSlot, pos: Point<f64, Logical>) -> Option<Point<f64, Logical>> {
+        match self.at.iter_mut().find(|(s, _)| *s == slot) {
+            Some((_, p)) => Some(std::mem::replace(p, pos)),
+            None => {
+                self.at.push((slot, pos));
+                None
+            }
+        }
+    }
+
+    fn lift(&mut self, slot: TouchSlot) {
+        self.at.retain(|(s, _)| *s != slot);
+    }
+}
+
+/// A point on a display from where it is on a touchscreen or tablet (each from 0 to 1 across
+/// the panel as it is made), with the display turned and flipped as `transform` says.
+pub fn on_display(transform: Transform, at: (f64, f64), size: Size<i32, Logical>) -> Point<f64, Logical> {
+    let panel = transform.invert().transform_size(size).to_f64();
+    transform.transform_point_in(Point::from((at.0 * panel.w, at.1 * panel.h)), &panel)
+}
+
+impl State {
+    /// Whether fingers can be Softcore's now: not on the lock screen or in its own panels.
+    fn gestures_free(&self) -> bool {
+        !self.lock.locked && self.ui.panel == Panel::None && self.swipe.is_none()
+    }
+
+    /// Fingers down on a touchpad (`screen` false) or a touchscreen. True when they are
+    /// Softcore's.
+    pub fn swipe_begin(&mut self, fingers: u32, screen: bool) -> bool {
+        let on = if screen { self.config.touch_gestures } else { self.config.gestures };
+        if !on || !(3..=4).contains(&fingers) || !self.gestures_free() {
+            return false;
+        }
+        self.swipe = Some(Swipe { fingers, screen, moved: (0.0, 0.0), way: Way::Unsure, fling: Fling::default() });
+        true
+    }
+
+    /// The fingers moved by this much, at `time`.
+    pub fn swipe_update(&mut self, dx: f64, dy: f64, time: InputTime) {
+        let Some(mut sw) = self.swipe.take() else { return };
+        let gain = if sw.screen { 1.0 } else { self.config.gesture_speed };
+        let (dx, dy) = (dx * gain, dy * gain);
+        sw.fling.push(time.micros(), dx, dy);
+        sw.moved = (sw.moved.0 + dx, sw.moved.1 + dy);
+        match sw.way {
+            Way::Unsure if sw.moved.0.abs().max(sw.moved.1.abs()) < DECIDE => {}
+            Way::Unsure => {
+                let up_down = sw.moved.1.abs() > sw.moved.0.abs();
+                if up_down && (sw.fingers == 3) == self.config.gesture_up_down_overview {
+                    let all = if sw.screen { self.layout.mons.get(self.layout.active_mon).map_or(600.0, |m| m.size.1 as f64) * OVERVIEW_SCREEN } else { OVERVIEW_PAD };
+                    sw.way = Way::Overview { from: self.overview.on, all };
+                    self.overview.held = true;
+                    self.hold_overview(self.overview.on, all, sw.moved.1);
+                } else {
+                    sw.way = Way::Layout;
+                    self.layout.swipe_begin();
+                    self.layout.swipe_update(sw.moved.0, sw.moved.1);
+                }
+            }
+            Way::Layout => self.layout.swipe_update(dx, dy),
+            Way::Overview { from, all } => self.hold_overview(from, all, sw.moved.1),
+        }
+        self.swipe = Some(sw);
+        self.queue_redraw();
+    }
+
+    /// The overview as far open as the fingers have pulled it: up opens it, down closes it.
+    fn hold_overview(&mut self, from: bool, all: f64, moved: f64) {
+        let p = (from as u8 as f64 - moved / all).clamp(0.0, 1.0);
+        (self.overview.p, self.overview.speed) = (p, 0.0);
+    }
+
+    /// The fingers let go at `time` (or the touchpad took the swipe back: `cancelled`).
+    pub fn swipe_end(&mut self, time: InputTime, cancelled: bool) {
+        let Some(sw) = self.swipe.take() else { return };
+        let (vx, vy) = if cancelled { (0.0, 0.0) } else { sw.fling.speed(time.micros()) };
+        match sw.way {
+            Way::Unsure => {}
+            Way::Layout => self.layout.swipe_end_with(vx, vy),
+            Way::Overview { from, all } => {
+                self.overview.held = false;
+                let speed = -vy / all;
+                let on = if cancelled { from } else { self.overview.p + speed * FLING >= 0.5 };
+                self.set_overview(on);
+                if self.moves() {
+                    self.overview.speed = speed;
+                } else {
+                    (self.overview.p, self.overview.speed) = (on as u8 as f64, 0.0);
+                }
+            }
+        }
+        self.queue_redraw();
+    }
+
+    // ---- a touchscreen ----
+
+    /// Whether the app that drew this surface takes touch.
+    fn takes_touch(&self, surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) -> bool {
+        let (Some(touch), Some(client)) = (self.seat.get_touch(), surface.client()) else { return false };
+        touch.client_touch(&client).next().is_some()
+    }
+
+    pub fn touch_down(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        self.touches.place(slot, pos);
+        let fingers = self.touches.at.len();
+        let mode = self.touches.mode;
+        match mode {
+            Mode::Softcore | Mode::Done => return,
+            // The third finger: these are Softcore's, and the apps hear the others were taken.
+            _ if fingers == 3 && self.swipe_begin(3, true) => {
+                match mode {
+                    Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
+                    Mode::Apps => touch.cancel(self),
+                    _ => {}
+                }
+                self.touches.mode = Mode::Softcore;
+                return;
+            }
+            Mode::Pointer { .. } => return,
+            Mode::Apps => {}
+        }
+        if fingers == 1 && !self.lock.locked {
+            // A finger put down gives the keyboard to what it lands on, as a click does.
+            self.touched(pos);
+        }
+        let under = self.surface_under(pos);
+        if fingers == 1 && self.config.touch_clicks && under.as_ref().is_none_or(|(s, _)| !self.takes_touch(s)) {
+            self.touches.mode = Mode::Pointer { slot, from: pos, held: false };
+            self.pointer_moved(pos, time);
+            return;
+        }
+        touch.down(self, under, &DownEvent { slot, location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+    }
+
+    pub fn touch_motion(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        let was = self.touches.place(slot, pos);
+        match self.touches.mode {
+            Mode::Softcore => {
+                // The middle of the fingers moves by a share of this one's movement.
+                if let Some(was) = was {
+                    let n = self.touches.at.len() as f64;
+                    self.swipe_update((pos.x - was.x) / n, (pos.y - was.y) / n, time);
+                }
+            }
+            Mode::Pointer { slot: s, from, held } if s == slot => {
+                if !held {
+                    let gone = pos - from;
+                    if gone.x.hypot(gone.y) < DRAG {
+                        return;
+                    }
+                    // Pressed where it landed, then dragged from there.
+                    self.touches.mode = Mode::Pointer { slot, from, held: true };
+                    self.pointer_moved(from, time);
+                    self.pointer_button(BTN_LEFT, ButtonState::Pressed, time);
+                }
+                self.pointer_moved(pos, time);
+            }
+            Mode::Pointer { .. } | Mode::Done => {}
+            Mode::Apps => {
+                let under = self.surface_under(pos);
+                touch.motion(self, under, &MotionEvent { slot, location: pos, time });
+            }
+        }
+    }
+
+    pub fn touch_up(&mut self, slot: TouchSlot, time: InputTime) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        self.touches.lift(slot);
+        let none_left = self.touches.at.is_empty();
+        match self.touches.mode {
+            Mode::Softcore => {
+                if none_left {
+                    self.swipe_end(time, false);
+                }
+            }
+            Mode::Pointer { slot: s, from, held } if s == slot => {
+                if !held {
+                    // A tap: a click where it landed.
+                    self.pointer_moved(from, time);
+                    self.pointer_button(BTN_LEFT, ButtonState::Pressed, time);
+                }
+                self.pointer_button(BTN_LEFT, ButtonState::Released, time);
+                self.touches.mode = Mode::Done;
+            }
+            Mode::Pointer { .. } | Mode::Done => {}
+            Mode::Apps => touch.up(self, &UpEvent { slot, serial: SERIAL_COUNTER.next_serial(), time }),
+        }
+        if none_left {
+            self.touches.mode = Mode::Apps;
+        }
+    }
+
+    pub fn touch_frame(&mut self) {
+        if self.touches.mode == Mode::Apps
+            && let Some(touch) = self.seat.get_touch()
+        {
+            touch.frame(self);
+        }
+    }
+
+    /// The touchscreen took every finger back.
+    pub fn touch_cancel(&mut self, time: InputTime) {
+        match self.touches.mode {
+            Mode::Apps => {
+                if let Some(touch) = self.seat.get_touch() {
+                    touch.cancel(self);
+                }
+            }
+            Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
+            Mode::Softcore => self.swipe_end(time, true),
+            Mode::Pointer { .. } | Mode::Done => {}
+        }
+        self.touches = Touches::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smithay::output::{Mode as OutputMode, Output, PhysicalProperties, Subpixel};
+    use smithay::reexports::calloop::EventLoop;
+    use smithay::reexports::wayland_server::Display;
+
+    /// A Softcore with no screen but one display, 1200x600, its sockets in a folder of its own.
+    fn softcore(config: crate::config::Config) -> (EventLoop<'static, State>, State) {
+        let dir = std::env::temp_dir().join(format!("softcore-gestures-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Safety: the only test that sets it, and to the same folder each time.
+        unsafe { std::env::set_var("XDG_RUNTIME_DIR", &dir) };
+        let event_loop = EventLoop::try_new().unwrap();
+        let mut state = State::new(Display::new().unwrap(), event_loop.handle(), event_loop.get_signal(), true, config);
+        let output = Output::new("eDP-1".into(), PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "".into(), model: "".into(), serial_number: "".into() });
+        output.change_current_state(Some(OutputMode { size: (1200, 600).into(), refresh: 60_000 }), Some(Transform::Normal), None, None);
+        state.add_output(output);
+        state.seat.add_touch();
+        (event_loop, state)
+    }
+
+    fn at(ms: u64) -> InputTime {
+        InputTime::from_micros(ms * 1000)
+    }
+
+    fn slot(n: u32) -> TouchSlot {
+        TouchSlot::from(Some(n))
+    }
+
+    #[test]
+    fn fingers_on_softcore_itself() {
+        let (_lp, mut s) = softcore(Default::default());
+        for id in 1..=6 {
+            s.layout.add_window(id, false, None);
+        }
+        s.layout.focus_column_edge(false);
+        s.layout.finish_animations();
+        let view = |s: &State| s.layout.mons[0].wss[0].view;
+
+        // A tap where no app is works the pointer, and leaves nothing held.
+        s.touch_down(slot(0), (300.0, 200.0).into(), at(0));
+        s.touch_up(slot(0), at(40));
+        assert_eq!((s.pointer_pos, s.touches.clone()), (Point::from((300.0, 200.0)), Touches::default()));
+
+        // Three fingers on the screen move the strip with the middle of them, pixel for pixel.
+        for (i, x) in [200.0, 300.0, 400.0].into_iter().enumerate() {
+            s.touch_down(slot(i as u32), (x, 300.0).into(), at(100));
+        }
+        assert!(s.swipe.is_some());
+        for step in 1..=10u64 {
+            for (i, x) in [200.0, 300.0, 400.0].into_iter().enumerate() {
+                s.touch_motion(slot(i as u32), (x - 30.0 * step as f64, 300.0).into(), at(100 + step * 10));
+            }
+        }
+        assert!((view(&s) - 300.0).abs() < 1e-6, "{}", view(&s));
+        // Let go still: the strip stays.
+        for i in 0..3 {
+            s.touch_up(slot(i), at(400));
+        }
+        assert!(s.swipe.is_none() && s.layout.mons[0].wss[0].view_to == 300.0);
+        // Two fingers are the apps'.
+        s.touch_down(slot(0), (200.0, 300.0).into(), at(500));
+        s.touch_down(slot(1), (300.0, 300.0).into(), at(500));
+        assert!(s.swipe.is_none());
+        s.touch_cancel(at(510));
+
+        // Four on the touchpad pull the overview open as far as they go, and a flick up opens it.
+        assert!(s.swipe_begin(4, false));
+        s.swipe_update(0.0, -50.0, at(1000));
+        s.swipe_update(0.0, -100.0, at(1010));
+        assert!((s.overview.p - 0.5).abs() < 1e-9 && s.overview.held && !s.overview.on, "{}", s.overview.p);
+        s.advance();
+        assert!((s.overview.p - 0.5).abs() < 1e-9, "the spring leaves it where the fingers hold it");
+        s.swipe_update(0.0, -20.0, at(1020));
+        s.swipe_end(at(1025), false);
+        assert!(s.overview.on && !s.overview.held && s.overview.speed > 0.0);
+        // Four down, slowly, not far enough: it stays open.
+        assert!(s.swipe_begin(4, false));
+        s.swipe_update(0.0, 60.0, at(2000));
+        s.swipe_end(at(2500), false);
+        assert!(s.overview.on);
+        // Swapped: three fingers down shut it.
+        s.config.gesture_up_down_overview = true;
+        assert!(s.swipe_begin(3, false));
+        s.swipe_update(0.0, 200.0, at(3000));
+        s.swipe_end(at(3010), false);
+        assert!(!s.overview.on);
+
+        // Two, five, turned off, or on the lock screen: not Softcore's.
+        assert!(!s.swipe_begin(2, false) && !s.swipe_begin(5, false));
+        s.config.gestures = false;
+        assert!(!s.swipe_begin(3, false));
+        s.config.touch_gestures = false;
+        for i in 0..3 {
+            s.touch_down(slot(i), (100.0 * i as f64, 300.0).into(), at(4000));
+        }
+        assert!(s.swipe.is_none());
+        s.touch_cancel(at(4010));
+        s.config.touch_gestures = true;
+        s.lock.locked = true;
+        assert!(!s.swipe_begin(3, true));
+    }
+
+    #[test]
+    fn a_fling_is_the_speed_of_the_last_movements() {
+        let mut f = Fling::default();
+        // 10 px every 10 ms to the left: 1000 px a second.
+        for i in 0..20u64 {
+            f.push(i * 10_000, -10.0, 0.0);
+        }
+        let (vx, vy) = f.speed(190_000 + 5_000);
+        assert!((vx + 1000.0).abs() < 1.0 && vy == 0.0, "{vx}");
+        // Only the last tenth of a second counts: a fast start and a slow end is slow.
+        let mut f = Fling::default();
+        for i in 0..10u64 {
+            f.push(i * 10_000, 100.0, 0.0);
+        }
+        for i in 10..30u64 {
+            f.push(i * 10_000, 1.0, 0.0);
+        }
+        assert!((f.speed(290_000).0 - 100.0).abs() < 1.0);
+        // Fingers that stopped before letting go don't fling.
+        assert_eq!(f.speed(290_000 + STILL + 1), (0.0, 0.0));
+        assert_eq!(Fling::default().speed(5), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_touchscreen_finds_its_corner_however_the_display_is_turned() {
+        // A panel made 1920x1080; turned, the display is 1080x1920 to the windows.
+        let wide = Size::from((1920, 1080));
+        let tall = Size::from((1080, 1920));
+        assert_eq!(on_display(Transform::Normal, (0.25, 0.5), wide), Point::from((480.0, 540.0)));
+        assert_eq!(on_display(Transform::_180, (0.0, 0.0), wide), Point::from((1920.0, 1080.0)));
+        assert_eq!(on_display(Transform::Flipped, (0.0, 0.0), wide), Point::from((1920.0, 0.0)));
+        // A quarter turn: the panel's corners go to the display's corners, each its own, and
+        // the middle stays the middle.
+        for t in [Transform::_90, Transform::_270, Transform::Flipped90, Transform::Flipped270] {
+            let corners: Vec<Point<f64, Logical>> = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)].into_iter().map(|c| on_display(t, c, tall)).collect();
+            for c in &corners {
+                assert!((c.x == 0.0 || c.x == 1080.0) && (c.y == 0.0 || c.y == 1920.0), "{t:?} {c:?}");
+            }
+            assert_eq!(corners.iter().map(|c| (c.x as i32, c.y as i32)).collect::<std::collections::HashSet<_>>().len(), 4);
+            assert_eq!(on_display(t, (0.5, 0.5), tall), Point::from((540.0, 960.0)));
+        }
+        // Along the panel's long side is along the turned display's long side.
+        let a = on_display(Transform::_90, (0.0, 0.5), tall);
+        let b = on_display(Transform::_90, (1.0, 0.5), tall);
+        assert_eq!(((a.x - b.x).abs(), (a.y - b.y).abs()), (0.0, 1920.0));
+    }
+}
