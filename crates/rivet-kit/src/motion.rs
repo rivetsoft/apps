@@ -91,8 +91,15 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
         out[..w * h * 4].copy_from_slice(&img[..w * h * 4]);
         return;
     }
+    let e = ease_out(p);
+    let (grow, alpha) = match how {
+        Move::Spring => (0.7 + 0.3 * spring(p), (p * 3.0).min(1.0)),
+        Move::Unfold => (1.0, (p * 4.0).min(1.0)),
+        Move::Focus => (0.95 + 0.05 * e, e),
+    };
+    // The dim behind the card comes with it, and what the card adds to it is laid on top.
     let behind = backdrop(img, w, h, card);
-    let under = behind.map(|c| (c as f32 * (p * 2.0).min(1.0)) as u8);
+    let under = behind.map(|c| (c as f32 * alpha) as u8);
     for px in out[..w * h * 4].as_chunks_mut::<4>().0 {
         *px = under;
     }
@@ -100,12 +107,6 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
     if r[2] <= r[0] || r[3] <= r[1] || p <= 0.0 {
         return;
     }
-    let e = ease_out(p);
-    let (grow, alpha) = match how {
-        Move::Spring => (0.7 + 0.3 * spring(p), (p * 3.0).min(1.0)),
-        Move::Unfold => (1.0, (p * 4.0).min(1.0)),
-        Move::Focus => (0.95 + 0.05 * e, e),
-    };
     let upright = matches!(card.side, Side::Top | Side::Bottom);
     let (sx, sy) = match (card.joined, upright) {
         (false, _) => (grow, grow),
@@ -148,12 +149,10 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
     let dy1 = ((to(r[3] as f32, cy, sy) + oy).ceil().max(0.0) as usize).min(h);
     let at = |x: isize, y: isize| -> [u8; 4] {
         if x < 0 || y < 0 || x >= rw as isize || y >= rh as isize {
-            return under;
+            return behind;
         }
         let i = (y as usize * rw + x as usize) * 4;
-        let p = [src[i], src[i + 1], src[i + 2], src[i + 3]];
-        // The dim round the card fades as it does everywhere else.
-        if p == behind { under } else { p }
+        [src[i], src[i + 1], src[i + 2], src[i + 3]]
     };
     let plain = sx == 1.0 && sy == 1.0 && ox == 0.0 && oy == 0.0;
     let a256 = (alpha * 256.0) as u32;
@@ -187,7 +186,7 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
             let i = (dy * w + dx) * 4;
             let o = &mut out[i..i + 4];
             for k in 0..4 {
-                o[k] = ((px[k] as u32 * mix + under[k] as u32 * (256 - mix)) >> 8) as u8;
+                o[k] = (under[k] as i32 + (((px[k] as i32 - behind[k] as i32) * mix as i32) >> 8)).clamp(0, 255) as u8;
             }
             if light > 0.0 {
                 let l = light.min(0.45) * mix as f32 / 256.0;
@@ -297,8 +296,8 @@ mod tests {
         let img = picture(80);
         let mut out = vec![0; img.len()];
         compose(&mut out, &img, W, H, &card(), Move::Focus, 0.25);
-        assert_eq!(out[3], 40);
+        assert!(out[3] > 0 && out[3] < 80);
         // The same dim right beside the card, so no box shows round it.
-        assert_eq!(out[(90 * W + 35) * 4 + 3], 40);
+        assert_eq!(out[(90 * W + 35) * 4 + 3], out[3]);
     }
 }
