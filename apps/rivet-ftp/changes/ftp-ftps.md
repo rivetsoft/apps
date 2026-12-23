@@ -1,2 +1,2 @@
 - Connect to FTP and FTPS servers, with the same two panes, queue and saved connections as SFTP. FTPS can be explicit or implicit, and FTP and FTPS can use passive or active mode.
-- Retry on an FTP or FTPS file that stopped partway carries on from where it got to.
+- Retrying an FTP or FTPS file transfer that stopped partway picks up where it left off.

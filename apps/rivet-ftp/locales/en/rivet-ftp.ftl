@@ -391,7 +391,7 @@ form-tls-implicit-tip = TLS from the start, usually on port 990
 # FTP and FTPS: which side opens the data connections (the usual FTP terms).
 form-mode = Mode
 form-mode-passive = Passive
-form-mode-passive-tip = This computer opens each data connection. Works through most routers.
+form-mode-passive-tip = This computer opens each data connection, which works through most routers
 form-mode-active = Active
 form-mode-active-tip = The server connects back to this computer for data
 form-address = Address
@@ -824,8 +824,8 @@ ftp-no-tls = The server wouldn't encrypt the connection: { $error }
 ftp-tls-untrusted = The server's certificate couldn't be trusted: { $error }
 ftp-tls-failed = Couldn't set up a secure connection: { $error }
 ftp-no-authorities = This computer has no certificate authorities. Install ca-certificates.
-ftp-not-ftp = That server didn't answer like an FTP server.
-ftp-data = Couldn't move the data: { $error }
+ftp-not-ftp = The server didn't answer like an FTP server.
+ftp-data = Couldn't transfer the data: { $error }
 # $got and $total are byte counts.
 ftp-short = The transfer stopped early: { $got } of { $total } bytes arrived.
 ftp-bad-name = FTP can't send a name with a line break in it.
