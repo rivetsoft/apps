@@ -89,4 +89,5 @@ mpv-turned-off = RIVET_CINEMA_NO_MPV está definido.
 mpv-player-only = El reproductor mpv está instalado, pero no libmpv, su biblioteca.
 mpv-not-found = No se encontró libmpv en este ordenador.
 mpv-wont-open = { $name } está instalado pero no se pudo abrir. { $error }
+mpv-wont-start = libmpv está instalado, pero mpv no se ha iniciado.
 mpv-too-old = Esta libmpv es demasiado antigua para Rivet Cinema: no tiene { $name }.
