@@ -149,8 +149,10 @@ What the others offer and Softcore doesn't yet, with what it holds back:
 - **xdg-foreign v2**: portal dialogs (file choosers, screen sharing) sitting on top of the app
   that opened them.
 - **wp-security-context-v1**: a narrower connection for Flatpak apps. Being added separately.
+- **wp-color-management-v1**: programs saying what their colors mean (HDR, wide gamut). Being
+  added separately.
 - **ext-transient-seat**, **wp-alpha-modifier**, **wp-fifo** and **wp-commit-timing**,
-  **wp-color-management**, **xdg-toplevel-tag**, **xdg-system-bell**, **xdg-dialog**, **wl_fixes**,
+  **xdg-toplevel-tag**, **xdg-system-bell**, **xdg-dialog**, **wl_fixes**,
   **wp-drm-lease** (VR headsets), **wlr-export-dmabuf** (the old wlrobs OBS plugin) and
   **text-input v1**.
 - Compositor IPC: tools with modules for one compositor's own socket (Sway's, Hyprland's,
