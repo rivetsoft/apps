@@ -1405,7 +1405,7 @@ impl RivetApp {
                         let installed = desktop::is_installed();
                         row(ui, t!("system-launcher"), None, Some(installed), if installed { t!("system-added") } else { t!("system-not-added") }, &mut |ui| {
                             if installed {
-                                if ui.button(t!("button-remove")).clicked() {
+                                if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-remove")), rivet_look::glow::Role::Danger)).clicked() {
                                     system_msg = Some(desktop::uninstall().map(|_| t!("system-launcher-removed").to_string()).unwrap_or_else(|e| e));
                                 }
                                 if ui.button(t!("system-update")).on_hover_text(t!("system-update-tip")).clicked() {
@@ -1448,7 +1448,7 @@ impl RivetApp {
                             };
                             row(ui, name, Some(shown), ok, status, &mut |ui| match &state {
                                 desktop::LinkState::ThisBuild => {
-                                    if ui.button(t!("button-remove")).clicked() {
+                                    if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-remove")), rivet_look::glow::Role::Danger)).clicked() {
                                         link_result = Some(desktop::unlink_command(spot).map(|_| t!("system-unlinked", path = spot.path().display().to_string())));
                                     }
                                 }

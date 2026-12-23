@@ -115,8 +115,22 @@ pub fn switch_row_with(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &
     .inner
 }
 
+/// `button` marked with what it does, so it glows in that color under the pointer
+/// ([`crate::glow`]): Primary is [`primary`], filled in the accent; Danger and Confirm keep
+/// the button as it looks and only pick its glow.
+pub fn with_role<'a>(ui: &egui::Ui, button: egui::Button<'a>, role: crate::glow::Role) -> egui::Button<'a> {
+    use crate::glow::Role;
+    use egui::class::HasClasses as _;
+    match role {
+        Role::Plain => button,
+        Role::Primary => primary(ui, button),
+        Role::Confirm => button.with_class(crate::glow::CONFIRM),
+        Role::Danger => button.with_class(crate::glow::DANGER),
+    }
+}
+
 /// A button for an action that removes or deletes something: outlined in the theme's danger
-/// color, with a faint tint on hover, so it reads as a warning without shouting.
+/// color, with a faint tint and a red glow on hover, so it reads as a warning without shouting.
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let danger = crate::theme::status(ui.ctx()).danger;
     let label = crate::palette::mix(ui.visuals().text_color(), danger, 0.6);
@@ -128,7 +142,7 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         w.hovered.bg_stroke = Stroke::new(1.0, danger);
         w.active.weak_bg_fill = danger.gamma_multiply(0.24);
         w.active.bg_stroke = Stroke::new(1.0, danger);
-        ui.add(egui::Button::new(egui::RichText::new(text).color(label)).corner_radius(crate::theme::r_sm()))
+        ui.add(with_role(ui, egui::Button::new(egui::RichText::new(text).color(label)), crate::glow::Role::Danger).corner_radius(crate::theme::r_sm()))
     })
     .inner
 }

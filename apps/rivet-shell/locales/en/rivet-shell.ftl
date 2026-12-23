@@ -1078,6 +1078,10 @@ settings-glass-draws-the-shell-and-every-rivet-app-on-see = Glass draws the shel
 settings-glass = Glass
 settings-tint = Tint
 settings-reduce-transparency = Reduce transparency
+# Switch in Settings > Appearance > Style: buttons light up under the mouse pointer.
+settings-glowing-buttons = Glowing buttons
+# Small line under it. Delete and Remove are button names: use the apps' own words for them.
+settings-glowing-buttons-about = Main buttons glow in your accent when you point at them, and Delete and Remove glow red.
 settings-retro-draws-the-shell-and-every-rivet-app-with-q = Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.
 settings-retro-draws-the-shell-and-every-rivet-app-with-i = Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.
 settings-other-theme-colors = Other theme colors

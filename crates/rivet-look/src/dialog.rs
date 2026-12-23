@@ -281,8 +281,9 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
 
 /// The action of a question that loses nothing: filled with the accent.
 fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    use egui::class::HasClasses as _;
     let accent = ui.visuals().selection.bg_fill;
-    ui.add(egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button()))
+    ui.add(egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button()).with_class(crate::theme::PRIMARY))
 }
 
 #[cfg(test)]
