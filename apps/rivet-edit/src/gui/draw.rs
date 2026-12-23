@@ -1102,7 +1102,7 @@ impl EditApp {
             Prompt::CloseTerminal(term) => {
                 let running = self.term.tabs.iter().find(|t| t.id == term).and_then(|t| t.session.foreground()).unwrap_or_else(|| t!("terminal-a-program").to_string());
                 let title = t!("ask-close-terminal-title", what = running.as_str());
-                match dialog::confirm(ctx, id, &Question::danger(&title, keys::CLOSE_TERMINAL.words()).line(t!("ask-close-terminal-line"))) {
+                match dialog::confirm(ctx, id, &Question::danger(&title, keys::CLOSE_TERMINAL.words()).line(t!("ask-close-terminal-line")).letters()) {
                     Some(Answer::Yes) => {
                         let ctx = ctx.clone();
                         act = Some(Box::new(move |a: &mut EditApp| a.close_terminal(&ctx, term, true)))
@@ -1115,7 +1115,7 @@ impl EditApp {
                 // The program may have finished while the question was up.
                 let running = self.terminal_running().unwrap_or_else(|| t!("terminal-a-program").to_string());
                 let title = t!("ask-quit-running-title", what = running.as_str());
-                match dialog::confirm(ctx, id, &Question::danger(&title, t!("ask-quit-anyway")).line(t!("ask-quit-running-line"))) {
+                match dialog::confirm(ctx, id, &Question::danger(&title, t!("ask-quit-anyway")).line(t!("ask-quit-running-line")).letters()) {
                     Some(Answer::Yes) => {
                         act = Some(Box::new(|a: &mut EditApp| {
                             a.allow_close = true;

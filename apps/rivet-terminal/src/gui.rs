@@ -1304,7 +1304,7 @@ impl TermApp {
             Prompt::Quit { what } if self.others.is_empty() => (t!("quit-title", what = what.as_str()), t!("quit-line"), crate::keys::QUIT.words()),
             Prompt::Quit { what } => (t!("quit-title", what = what.as_str()), t!("quit-line-all"), crate::keys::QUIT.words()),
         };
-        let q = dialog::Question::danger(&title, yes).line(sub);
+        let q = dialog::Question::danger(&title, yes).line(sub).letters();
         let answer = dialog::confirm(ctx, ("rivet-term-prompt", self.w.vp), &q).map(|a| a == dialog::Answer::Yes);
         match answer {
             Some(true) => {

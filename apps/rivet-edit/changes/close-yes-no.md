@@ -1,0 +1,1 @@
+- **Y or N.** When closing a terminal or quitting would stop a running program, Y now goes ahead and N keeps it.

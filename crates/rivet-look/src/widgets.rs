@@ -132,6 +132,11 @@ pub fn with_role<'a>(ui: &egui::Ui, button: egui::Button<'a>, role: crate::glow:
 /// A button for an action that removes or deletes something: outlined in the theme's danger
 /// color, with a faint tint and a red glow on hover, so it reads as a warning without shouting.
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    danger_button_hinted(ui, text, None)
+}
+
+/// `danger_button` with the key that presses it beside its words.
+pub(crate) fn danger_button_hinted(ui: &mut egui::Ui, text: &str, key: Option<&str>) -> egui::Response {
     let danger = crate::theme::status(ui.ctx()).danger;
     let label = crate::palette::mix(ui.visuals().text_color(), danger, 0.6);
     ui.scope(|ui| {
@@ -142,7 +147,11 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         w.hovered.bg_stroke = Stroke::new(1.0, danger);
         w.active.weak_bg_fill = danger.gamma_multiply(0.24);
         w.active.bg_stroke = Stroke::new(1.0, danger);
-        ui.add(with_role(ui, egui::Button::new(egui::RichText::new(text).color(label)), crate::glow::Role::Danger).corner_radius(crate::theme::r_sm()))
+        let mut button = egui::Button::new(egui::RichText::new(text).color(label));
+        if let Some(k) = key {
+            button = button.shortcut_text(egui::RichText::new(k).color(label));
+        }
+        ui.add(with_role(ui, button, crate::glow::Role::Danger).corner_radius(crate::theme::r_sm()))
     })
     .inner
 }
