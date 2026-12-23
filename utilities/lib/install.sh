@@ -34,7 +34,12 @@ else
 fi
 DESKTOP=apps/rivet-files/data/rivet-files.desktop
 [ -f "$DESKTOP" ] || DESKTOP=rivet-files.desktop
-install -Dm755 "$SRC" "$BIN/rivet-files"
+# install -D isn't in FreeBSD's install, so the folders are made first.
+put() {
+    mkdir -p "$(dirname "$3")"
+    install -m "$1" "$2" "$3"
+}
+put 755 "$SRC" "$BIN/rivet-files"
 # An install from before keeps `rivet` as a link to the new program, so a Rivet Manager or
 # rivetctl from before the rename finds the version it installed. The next one removes it.
 if [ -f "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ] && old_files; then
@@ -44,7 +49,7 @@ mkdir -p "$APPS"
 # Logo at every standard size (apps/rivet-files/data/icons in a checkout, icons/ in a release download).
 ICONS=apps/rivet-files/data/icons
 [ -d "$ICONS" ] || ICONS=icons
-(cd "$ICONS" && find hicolor -type f) | while read -r f; do install -Dm644 "$ICONS/$f" "$ICON_HOME/$f"; done
+(cd "$ICONS" && find hicolor -type f) | while read -r f; do put 644 "$ICONS/$f" "$ICON_HOME/$f"; done
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$ICON_HOME/hicolor" 2>/dev/null || true
 sed "s|^Exec=rivet-files|Exec=\"$BIN/rivet-files\"|" "$DESKTOP" > "$APPS/rivet-files.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" 2>/dev/null || true

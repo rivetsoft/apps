@@ -20,6 +20,8 @@ date-weekday = { $weekday }, { $month } { $day }
 date-weekday-year = { $weekday }, { $month } { $day }, { $year }
 # The last day of a repeat: "Mar 31, 2027".
 date-year = { $month } { $day }, { $year }
+# Between the names in a list, before list-and: ", " in "Monday, Wednesday and Friday".
+list-separator = {", "}
 # Names joined: "Monday, Wednesday and Friday". $rest is all but the last, joined with commas.
 list-and = { $rest } and { $last }
 

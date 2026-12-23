@@ -14,5 +14,5 @@ mod files;
 mod usage;
 
 pub use cache::ByteCache;
-pub use files::shared_file;
+pub use files::{mapped_file, shared_file};
 pub use usage::{Usage, heap};

@@ -108,7 +108,7 @@ pub fn and_list(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => t!("list-and", rest = rest.join(", "), last = last.as_str()),
+        [rest @ .., last] => t!("list-and", rest = rest.join(&*t!("list-separator")), last = last.as_str()),
     }
 }
 

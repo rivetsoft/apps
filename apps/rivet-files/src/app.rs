@@ -469,13 +469,13 @@ pub(crate) fn arrow_label(ui: &mut egui::Ui, color: Color32) {
     ui.painter().line_segment([c + Vec2::new(1.5, 4.0), c + Vec2::new(5.5, 0.0)], st);
 }
 
-/// A monospace font found on the system: (family, file, its bytes).
-type MonoFont = Option<(String, PathBuf, Arc<Vec<u8>>)>;
+/// A monospace font found on the system: (family, file, its face).
+type MonoFont = Option<(String, PathBuf, Arc<egui::FontData>)>;
 
 fn load_mono(choice: &str) -> MonoFont {
     let (name, path) = crate::fonts::resolve_mono(choice)?;
-    let bytes = rivet_kit::mem::shared_file(&path)?;
-    Some((name, path, bytes))
+    let face = crate::fonts::data(&path)?;
+    Some((name, path, face))
 }
 
 /// The pixel size icons are rendered at: the next of a few fixed steps, so dragging the zoom
@@ -900,8 +900,8 @@ impl RivetApp {
         };
         let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, p, _)| (n.clone(), p.clone()));
         let mut mono_face = None;
-        if let Some((name, _, bytes)) = &mono {
-            mono_face = Some(Arc::new(egui::FontData::from_blob(bytes.clone(), 0)));
+        if let Some((name, _, face)) = &mono {
+            mono_face = Some(face.clone());
             self.mono_name = name.clone();
         }
         // Nerd Font glyphs for terminal mode's icons: from the monospace font if it has them.

@@ -301,12 +301,6 @@ impl CalendarApp {
                 };
                 let problem = self.notices.iter().find(|n| n.account == a.id && !n.working);
                 ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(egui::RichText::new(&name).strong());
-                        let about: Vec<String> = [kind.to_string(), who].into_iter().filter(|s| !s.is_empty() && *s != name).chain([t!("calendars-count", count = count)]).collect();
-                        ui.label(egui::RichText::new(about.join(" · ")).small().color(v.weak_text_color()));
-                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(t!("remove")).role(Role::Button, t!("remove-named", name = name.as_str())).clicked() {
                             remove = Some((a.id.clone(), name.clone()));
@@ -314,6 +308,12 @@ impl CalendarApp {
                         if problem.is_some_and(|n| n.fix == Some(Fix::SignIn)) && ui.button(t!("fix-sign-in")).clicked() {
                             sign_in = Some(a.id.clone());
                         }
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate());
+                            let about: Vec<String> = [kind.to_string(), who].into_iter().filter(|s| !s.is_empty() && *s != name).chain([t!("calendars-count", count = count)]).collect();
+                            ui.add(egui::Label::new(egui::RichText::new(about.join(" · ")).small().color(v.weak_text_color())).truncate());
+                        });
                     });
                 });
                 if let Some(n) = problem {

@@ -27,7 +27,7 @@ use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentResource, FluentValue};
 
 pub use fluent_bundle::FluentArgs;
-pub use lang::{LANGS, lang, pick};
+pub use lang::{LANGS, cjk, lang, pick};
 
 /// A catalog's messages in every language Rivet has, embedded from \`locales/LANG/NAME.ftl\`
 /// beside the crate's Cargo.toml. A crate holds one, as \`I18N\` at its root.
@@ -44,6 +44,8 @@ macro_rules! catalog {
                 ("de", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/de/", $name, ".ftl"))),
                 ("fr", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/fr/", $name, ".ftl"))),
                 ("pt-BR", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/pt-BR/", $name, ".ftl"))),
+                ("ja", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/ja/", $name, ".ftl"))),
+                ("zh-CN", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/zh-CN/", $name, ".ftl"))),
             ],
         );
     };

@@ -1,1 +1,1 @@
-- Rivet Terminal speaks Spanish, German, French and Brazilian Portuguese, following your system's language. The translations are machine-drafted and not yet reviewed by a native speaker.
+- Rivet Terminal speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese, following your system's language. The translations are machine-drafted and not yet reviewed by a native speaker.

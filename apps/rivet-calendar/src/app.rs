@@ -151,6 +151,14 @@ impl Launch {
 }
 
 /// The first day of the week `day` is in.
+/// One letter for each weekday, Monday first, for the small month: each short name's first
+/// letter, or its last where every name starts the same ("周一" to "周日").
+fn weekday_initials() -> Vec<String> {
+    let names: Vec<String> = (0..7).map(|i| rivet_cal::face::weekday_name(i, false)).collect();
+    let same_start = names.iter().all(|n| n.chars().next() == names[0].chars().next());
+    names.iter().map(|n| if same_start { n.chars().last() } else { n.chars().next() }.map(String::from).unwrap_or_default()).collect()
+}
+
 fn week_of(day: NaiveDate, monday_first: bool) -> NaiveDate {
     let back = if monday_first { day.weekday().num_days_from_monday() } else { day.weekday().num_days_from_sunday() };
     day - Duration::days(back as i64)
@@ -876,7 +884,7 @@ impl CalendarApp {
             if stamp != self.accounts_seen.0 {
                 let gone = rivet_cal::caldav::let_go_of_removed(&self.root);
                 if !gone.is_empty() {
-                    self.note = Some(t!("removed", names = gone.join(", ")));
+                    self.note = Some(t!("removed", names = rivet_cal::face::and_list(&gone)));
                     self.store.reload();
                 }
             }
@@ -1860,10 +1868,11 @@ impl CalendarApp {
         let first = week_of(self.mini, self.s.monday_first);
         let busy: std::collections::HashSet<NaiveDate> = self.occurrences(first, first + Duration::days(42)).iter().flat_map(|o| o.days().collect::<Vec<_>>()).collect();
         let (head, _) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::hover());
+        let initials = weekday_initials();
         for i in 0..7 {
             let d = first + Duration::days(i);
-            let name = rivet_cal::face::weekday_name(d.weekday().num_days_from_monday() as usize, false);
-            ui.painter().text(Pos2::new(head.left() + cell * (i as f32 + 0.5), head.center().y), Align2::CENTER_CENTER, name.chars().next().map(String::from).unwrap_or_default(), ui_font(10.5), v.weak_text_color());
+            let name = &initials[d.weekday().num_days_from_monday() as usize];
+            ui.painter().text(Pos2::new(head.left() + cell * (i as f32 + 0.5), head.center().y), Align2::CENTER_CENTER, name, ui_font(10.5), v.weak_text_color());
         }
         let today = Local::now().date_naive();
         for row in 0..6 {
