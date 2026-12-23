@@ -1,1 +1,0 @@
-- Screen sharing records properly: each frame now carries its own time, so recorders no longer keep only the first frame and drop the rest as repeats. The manual's `gst-launch-1.0` line now says it reads video, which WirePlumber needs before it connects the recorder to the stream.

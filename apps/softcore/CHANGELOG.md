@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0
+
+HDR, swipes that follow your fingers, and a warm welcome for the bar you brought from home.
+
+- A game that asks to tear now tears on Intel graphics too, with `output.NAME=tearing=on`. Before, Intel's driver turned down every torn frame, so each one waited for the refresh. The pointer also stays on its own plane while a game tears, so the game's frames still go to the screen as they are.
+- **HDR.** `output.NAME=hdr=on` shows a display in HDR when the display and the GPU can. Windows that aren't HDR keep their look, with their white as bright as `sdr_white` says (203 nits unless you say otherwise; a display or a window rule can set its own). HDR video and games are shown as they ask, rolled off gently above the display's peak, and a full-screen HDR game keeps direct scanout, and tearing where it's on. When the display or the GPU's driver can't, the display stays SDR and `softcore msg outputs` says why. Not yet checked on a real HDR display.
+- **Color profiles.** `output.NAME=icc=FILE` applies a display's ICC profile to everything on it, in the display hardware's own color tables, so full-screen games get it too, at no cost to drawing. Softcore takes the profile off when it quits or you switch to another TTY with Softcore's keys, and clears one an earlier session left behind. Not yet checked on a calibrated panel.
+- Programs can say what their colors mean (wp-color-management-v1), so HDR and wide-gamut pictures are converted to suit each display, SDR ones included.
+- A second `output.NAME=` line for the same display now changes only what it names. Rivet Shell's Displays page no longer turns off VRR or tearing set in the settings file.
+- Screen sharing records properly: each frame now carries its own time, so recorders no longer keep only the first frame and drop the rest as repeats. The manual's `gst-launch-1.0` line now says it reads video, which WirePlumber needs before it connects the recorder to the stream.
+- **Touchpad gestures.** Three fingers on the touchpad swipe the strip sideways and the workspaces up and down, and four open and close the overview. Everything moves with the swipe and settles into place when you lift your fingers; a fast swipe goes further than a slow one.
+- **Touchscreens.** Three fingers on the screen do the same, the apps get every other touch, and a tap on an app that doesn't take touch is a click. Each touchscreen and pen tablet follows its own display, turned or not (`input.NAME=output=DISPLAY` picks which).
+- **Pens click in any app.** In an app that doesn't take pens, the tip and the pen's buttons click.
+- **New Gestures settings:** turn them off, swap what three and four fingers do up and down, or set how far things move.
+- Gestures, touchscreens and pens aren't checked on real hardware yet.
+- **Freeze apps in the background.** `freeze_background=true` pauses an app once none of its windows has been in sight for a while (`freeze_after`, two minutes by default), and it wakes the moment one shows. Apps playing sound, media players, full-screen windows, busy apps and the desktop itself keep running. Off by default; a window rule's `freeze=on` or `freeze=off` decides for one app.
+- **Sandboxed apps stay in their box.** Softcore speaks wp-security-context-v1, so a Flatpak app's windows work as before, but it isn't offered the protocols that would let it read the screen or the clipboard, type into other windows, list them, or draw over the desktop. `softcore msg windows` names a window's sandbox.
+- **Bring your own bar, and your own tools.** Softcore now speaks the protocols the common standalone Wayland tools look for, so waybar, wlr-randr, kanshi, wf-recorder, hyprlock and friends work without Rivet Shell. `docs/softcore-compat.md` lists what was checked and how it went.
+- Display tools (wlr-output-management): wlr-randr and kanshi see every display, on or off, and can change its mode, position, rotation, scale and variable refresh rate. What a tool applies lasts until Softcore stops, and stays in place when the settings file is read again; it is never written to the file. The display's other settings in the file, such as its color profile or HDR, still change when you edit them. Changing a monitor's variable refresh rate this way isn't checked on real hardware yet.
+- Taskbars (wlr-foreign-toplevel-management): waybar's `wlr/taskbar` and other taskbars on this protocol list the open windows and can focus, close, fullscreen, maximize and minimize them. A minimized window goes to the scratchpad and comes back floating.
+- Screen capture the older way (wlr-screencopy): hyprlock, wf-recorder, and grim and wayvnc builds from before ext-image-copy-capture can capture a display or part of one. When drawing on a GPU, the copy can go straight into a GPU buffer (dmabuf), which is what hyprlock's `path = screenshot` background asks for by default.
+- Clipboard managers can use the newer ext-data-control protocol as well as the wlr one.
+- **Night light.** wlsunset, gammastep and other night light programs that use wlr-gamma-control work on Softcore. Their tint goes into the display's own color tables under its color profile, so a profiled display stays calibrated while it warms up. A display showing HDR takes no tint. The tint comes off when the program quits, and while you're on another TTY you switched to with Softcore's keys.
+- **Displays really turn off.** `power-off-monitors`, which Rivet Shell's idle settings use, now turns displays off instead of drawing them black. wlopm and wayvnc can turn single displays off and on (wlr-output-power-management), and `softcore msg outputs` says whether each display is on. Any key or pointer movement still wakes them all.
+
 ## 0.4.2
 
 Columns that overshoot a little and settle, windows that open with a bounce, and colors that fade instead of jumping.
