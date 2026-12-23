@@ -939,9 +939,9 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 
 ## Freezing apps in the background
 
-`freeze_background=true` pauses an app once none of its windows has been in sight for
+`freeze_background=true` (off by default) pauses an app once none of its windows has been in sight for
 `freeze_after` seconds (120 by default), so a browser or a chat app on another workspace
-stops using the processor and the battery. It goes on the moment one of its windows shows,
+stops using the processor and the battery. It wakes the moment one of its windows shows,
 takes the focus, is picked in the window switcher or is shared. With the setting off, a
 window rule's `freeze=on` freezes just the apps it fits; with it on, `freeze=off` keeps an
 app running:
@@ -974,8 +974,8 @@ one left frozen.
 
 ## Sandboxed apps
 
-Flatpak and other sandboxes give each app a Wayland socket of its own, made through
-wp-security-context-v1. Every client that comes in through one is sandboxed, and is never
+Recent versions of Flatpak, and other sandboxes that support it, give each app a Wayland
+socket of its own, made through wp-security-context-v1. Every client that comes in through one is sandboxed, and is never
 offered the protocols that would let it reach past its own windows:
 
 | Not offered to sandboxed apps | Because it |
@@ -993,7 +993,7 @@ offered the protocols that would let it reach past its own windows:
 Everything else an app needs is there: windows, input while it has the focus, copy and paste
 and drag and drop, GPU buffers, idle inhibit, xdg-activation, pointer constraints and
 relative pointer for games, text-input, tablets and keyboard-shortcuts-inhibit. Screenshots
-and screen sharing go through the portal, which asks first. `softcore msg windows` names a
+and screen sharing go through the portal, where you pick what the app gets or are asked first. `softcore msg windows` names a
 sandboxed window's sandbox (`sandbox`). The list is kept in `src/sandbox.rs`, and its check
 fails when a new global isn't on one side or the other.
 
