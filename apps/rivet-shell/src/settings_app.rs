@@ -1032,6 +1032,7 @@ impl SettingsApp {
         self.icons_section(ui);
         self.look_section(ui);
         self.borders_section(ui);
+        self.motion_section(ui);
         self.window_look_section(ui);
     }
 

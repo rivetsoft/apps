@@ -295,6 +295,51 @@ impl Transition {
     }
 }
 
+/// How popups and notification cards come and go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PopupMotion {
+    /// At once.
+    #[default]
+    None,
+    /// Grows from what opened it, like a spring.
+    Spring,
+    /// Unfolds from the bar.
+    Unfold,
+    /// Comes into focus.
+    Focus,
+}
+
+impl PopupMotion {
+    pub const ALL: [PopupMotion; 4] = [PopupMotion::None, PopupMotion::Spring, PopupMotion::Unfold, PopupMotion::Focus];
+    pub fn name(self) -> &'static str {
+        match self {
+            PopupMotion::None => "none",
+            PopupMotion::Spring => "spring",
+            PopupMotion::Unfold => "unfold",
+            PopupMotion::Focus => "focus",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            PopupMotion::None => t!("config-none"),
+            PopupMotion::Spring => t!("config-spring"),
+            PopupMotion::Unfold => t!("config-unfold"),
+            PopupMotion::Focus => t!("config-soft-focus"),
+        }
+    }
+    pub fn from(v: &str) -> PopupMotion {
+        PopupMotion::ALL.into_iter().find(|m| m.name() == v).unwrap_or_default()
+    }
+    pub fn moves(self) -> Option<rivet_kit::motion::Move> {
+        match self {
+            PopupMotion::None => None,
+            PopupMotion::Spring => Some(rivet_kit::motion::Move::Spring),
+            PopupMotion::Unfold => Some(rivet_kit::motion::Move::Unfold),
+            PopupMotion::Focus => Some(rivet_kit::motion::Move::Focus),
+        }
+    }
+}
+
 /// How the power menu shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum PowerStyle {
@@ -1033,6 +1078,12 @@ pub struct Settings {
     pub border_panels: bool,
     pub border_popups: bool,
     pub border_windows: bool,
+    /// A soft light following the pointer along the panels, and a slow sweep along them now and
+    /// then.
+    pub bar_light: bool,
+    pub bar_sweep: bool,
+    /// How popups and notification cards open and close.
+    pub popup_motion: PopupMotion,
     /// The dock's own look, over Appearance's.
     pub dock_look: crate::style::Style,
     // ---- widgets
@@ -1200,6 +1251,9 @@ impl Default for Settings {
             border_panels: false,
             border_popups: true,
             border_windows: true,
+            bar_light: false,
+            bar_sweep: false,
+            popup_motion: PopupMotion::None,
             dock_look: crate::style::Style::default(),
             widgets: default_widgets(),
             widget_side: Side::Left,
@@ -1538,6 +1592,9 @@ impl Settings {
                 "settings_view" => self.settings_simple = v == "simple",
                 "border_panels" => self.border_panels = b,
                 "border_popups" => self.border_popups = b,
+                "bar_light" => self.bar_light = b,
+                "bar_sweep" => self.bar_sweep = b,
+                "popup_motion" => self.popup_motion = PopupMotion::from(v),
                 "border_windows" => self.border_windows = b,
                 "dock_hide" => {
                     self.dock_hide = match v {
@@ -1711,6 +1768,7 @@ impl Settings {
         t.push_str(&format!("dock_places={}\nblur={}\n", self.dock_places, self.blur));
         t.push_str(&format!("settings_view={}\n", if self.settings_simple { "simple" } else { "advanced" }));
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
+        t.push_str(&format!("bar_light={}\nbar_sweep={}\npopup_motion={}\n", self.bar_light, self.bar_sweep, self.popup_motion.name()));
         t.push_str(&format!("launch_rows={}\nlaunch_cols={}\n", self.launch_rows, self.launch_cols));
         t.push_str(&format!("launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_source={}\n", self.launch_view.name(), self.launch_place.name(), self.launch_size.name(), self.launch_icon, self.launch_calc, self.launch_dim, self.launch_favorites, self.launch_favorite_apps.join(","), self.launch_source));
         t.push_str(&format!("plugins={}\n", self.plugins.join(",")));
@@ -1955,7 +2013,7 @@ mod tests {
 
     #[test]
     fn round_trips() {
-        let mut s = Settings { wallpaper: "/p/a b.jpg".into(), dock_hide: DockHide::Smart, dock_places: false, blur: false, border_panels: true, border_popups: false, border_windows: false, widget_side: Side::Right, color_mode: Mode::Light, ws_style: WsStyle::Dots, ws_names: false, ws_hide_empty: true, ws_scroll: false, ai_providers: vec!["claude".into()], ai_bar: "codex".into(), ai_left: true, ai_pins: vec!["claude:5-hour".into(), "claude:Weekly · Fable".into()], ai_hermes: false, vol_show: Show::Icon, vol_scroll: false, bright_show: Show::Text, bright_scroll: false, batt_show: Show::Icon, batt_hide_full: true, ..Settings::default() };
+        let mut s = Settings { wallpaper: "/p/a b.jpg".into(), dock_hide: DockHide::Smart, dock_places: false, blur: false, border_panels: true, border_popups: false, border_windows: false, bar_light: true, bar_sweep: true, popup_motion: PopupMotion::Unfold, widget_side: Side::Right, color_mode: Mode::Light, ws_style: WsStyle::Dots, ws_names: false, ws_hide_empty: true, ws_scroll: false, ai_providers: vec!["claude".into()], ai_bar: "codex".into(), ai_left: true, ai_pins: vec!["claude:5-hour".into(), "claude:Weekly · Fable".into()], ai_hermes: false, vol_show: Show::Icon, vol_scroll: false, bright_show: Show::Text, bright_scroll: false, batt_show: Show::Icon, batt_hide_full: true, ..Settings::default() };
         s.dock_apps = vec!["a".into(), "b.desktop".into()];
         s.widgets = vec![Placed { at: Some((0.25, 0.5)), ..Placed::new(WidgetKind::System, Board::Desktop) }, Placed { output: "DP-2".into(), at: Some((1.0, 0.0)), size: Some((0.25, 0.5)), ..Placed::new(WidgetKind::Weather, Board::Hud) }];
         (s.hud_corner, s.hud_grid, s.desktop_grid) = (Corner::BottomRight, false, true);
