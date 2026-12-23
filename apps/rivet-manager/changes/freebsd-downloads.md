@@ -1,1 +1,0 @@
-- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), Rivet Manager installs most Rivet apps ready-built from their releases. An app with no download yet is still built from source.

@@ -1,1 +1,0 @@
-- The default accent is now Rivet Shell's orange, so Softcore's own panels and Retro's cursor shadow match the rest of a new desktop.

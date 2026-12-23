@@ -1,2 +1,0 @@
-- **Rivet Manager speaks Japanese and Simplified Chinese too.** The translations are machine-drafted, not yet reviewed by a native speaker.
-- The Doctor names your system's CJK font package when your language is Chinese, Japanese or Korean and no font for it is installed.

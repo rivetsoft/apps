@@ -1,1 +1,0 @@
-- **Plugins.** `rivetctl plugin` lists, installs, updates, removes and turns on or off the plugins for Rivet Notes, Edit and Files, from the same list as Rivet Manager's Plugins view. Its MCP server gets `list_plugins`, `install_plugin`, `turn_plugin` and `remove_plugin`; the last three ask before they change anything, like the others.

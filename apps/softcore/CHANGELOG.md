@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0
+
+Windows that can wobble, melt or burn if you ask them to, cursors of its own, and a pile of protocols you'll only notice once a game needs one.
+
+- **Border styles.** Borders can be more than a line now: `border_style` picks solid (as before), gradient, turning (a gradient that slowly goes around the window), glow or double for the focused window, and `border_style_inactive` for the others. A window rule's `border-style` and `border-style-inactive` set them for the windows it fits. A gradient with no second color makes one from the accent, so it follows the desktop's colors. All of it is off by default, and a plain border draws exactly as before.
+- **A light around the border.** `border_sweep=focus` sends a light around a window's border once as it takes the focus; `loop` keeps it going around. A rule's `sweep` sets it per window. A looping light and a turning gradient take a break on battery, under full-screen windows, while the session is locked or the displays are off, and after five minutes away. Nothing moves while `animations` is off or the desktop asks for less motion. Drawn in software, borders stay plain.
+- **Wobbly floating windows.** `wobbly=subtle` makes a floating window you drag bend a little behind the pointer and settle like jelly when you stop; `wobbly=bouncy` bends it further. Its border, title bar and shadow bend with it. Off until set, and it stays still while animations are off or the desktop asks for less motion.
+- **Window effects.** `open_effect`, `close_effect` and `minimize_effect` pick how a window opens, closes and goes to the scratchpad: `fade`, `vaporize` (it breaks into specks that drift off), `melt` (it melts into a puddle) or `burn` (an edge of fire eats across it). Opening and coming back from the scratchpad play it backwards. Window rules set them per app with `open-effect`, `close-effect` and `minimize-effect`. The quick fade stays the default; full-screen windows, software drawing and less motion always use it.
+- **Rivet's own cursors.** The pointer now matches the desktop's style in apps that let Softcore draw it (GTK 4, Qt 6, Firefox, Chromium and the Rivet apps): Modern's dark arrow with a white edge, Retro's pixel-sharp paper arrow with an ink outline and a solid shadow in the accent, and Glass's see-through one. Change the style and the cursor changes with it.
+- **Sharp at any scale.** Cursors are drawn for each display's exact scale, 1.5× included, so they stay crisp on HiDPI screens instead of being stretched. The busy cursor spins.
+- A shape your cursor theme doesn't have now comes from the desktop's Xcursor theme.
+- `cursor_theme` takes `rivet-modern`, `rivet-retro`, `rivet-glass`, a plugin's theme or an Xcursor theme's name. Leave it empty to follow the style. `system` uses the desktop's Xcursor theme, which is what empty used to mean.
+- Plugins can add cursor themes made of SVG files (docs/cursors.md); for now they're installed by copying their folder.
+- **The same cursor everywhere.** `softcore install` now also installs Rivet's three cursor themes as ordinary Xcursor and hyprcursor themes, and the programs Softcore starts are told which one is in use, so GTK 3 and X11 programs started after it show the same cursor as the rest (Retro's shadow in Rivet's default orange rather than your accent, unless you install it with `rivet-cursors install --accent`, below). `cursor_theme=system` and `env.XCURSOR_THEME` still have the last word.
+- New `rivet-cursors` program: installs Rivet's cursor themes, and plugins', for other desktops too (GNOME, KDE Plasma, niri, Hyprland, Sway). Retro keeps its whole pixels in both formats. It comes in the Arch repository's `rivet-cursors` package, or from source (`cargo install --path crates/rivet-cursor`). Not yet checked on a real desktop.
+- **A game keeps the display.** Another program's new window, other than a dialog for it, opens behind a full-screen window without the focus, instead of taking the full screen away; a rule's `focus=true` still brings it forward. The same program's new windows, such as a game's own dialogs, still end full screen.
+- **Killed programs still close with an effect.** A program killed outright closes with its close effect, or the usual fade, from its last frame, instead of vanishing.
+- **Full-screen windows open at the usual pace.** A window that opens full screen uses the usual quick fade, even when an open effect is set.
+- **Games keep vsync without frame callbacks.** Softcore speaks wp-fifo and wp-commit-timing, which Mesa's Vulkan uses for FIFO, so a game's frames wait for the refresh, and one out of sight keeps going at about a frame a second instead of stopping.
+- **Portal dialogs belong to their app.** xdg-foreign, versions 1 and 2: a file chooser or sharing question from the portal opens as the asking app's dialog, on top of it, with the focus, Flatpak apps included.
+- **Modal dialogs keep the keyboard.** A dialog marked modal (xdg-dialog) takes the focus whenever its parent would.
+- **VR headsets can be leased.** On displays of its own, Softcore offers a headset to SteamVR or Monado through wp-drm-lease instead of using it as a display. Not offered to sandboxed apps, and not yet checked with a real headset.
+- **Window rules can match a tag.** `tag=` in a rule matches the tag a program gives a window (xdg-toplevel-tag); `softcore msg windows` shows `tag` and `parent_id`.
+- **The bell marks a window urgent.** A window that rings the bell (xdg-system-bell) without the focus is urgent, and so is its workspace, until it gets the focus.
+- **Smaller protocols.** wp-alpha-modifier and wl_fixes are offered.
+- The default accent is now Rivet Shell's orange, so Softcore's own panels and Retro's cursor shadow match the rest of a new desktop.
+- `softcore msg outputs` reports each display's SDR white setting (`sdr_white_setting`), so Rivet Shell's Displays page shows a display's own SDR white.
+
 ## 0.5.0
 
 HDR, swipes that follow your fingers, and a warm welcome for the bar you brought from home.

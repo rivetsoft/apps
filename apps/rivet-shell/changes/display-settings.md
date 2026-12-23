@@ -1,4 +1,0 @@
-- **Night Light on a schedule.** Set the warmth and have it come on by hand, at set times or from sunset to sunrise. The shell tints the screens itself, so there's nothing else to install.
-- **HDR and color profiles on Softcore.** Each screen on the Displays page gets an HDR switch, SDR white and a color profile, where your hardware can do it. HDR isn't checked on a real HDR display yet.
-- **Screens off, now.** A button on the Displays page turns every screen off on Softcore and niri.
-- **Variable refresh rate that sticks.** The switch on the Displays page now takes effect on Softcore, and a display set to use it in full screen only stays that way.

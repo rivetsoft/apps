@@ -1,1 +1,0 @@
-- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), rivetctl installs most Rivet apps ready-built from their releases. `rivetctl build` still builds the ones with no download yet.

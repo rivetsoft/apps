@@ -1,1 +1,0 @@
-- `rivet-shell --help` is now in Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.

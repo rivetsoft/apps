@@ -1,1 +1,0 @@
-- **Plugins.** A new Plugins view lists the plugins for Rivet Notes, Edit and Files, the ones you have and the ones in the plugin list, with Install, Update, Remove and each one's switch. One install reaches every app a plugin adds to, and each stays off until you turn it on.

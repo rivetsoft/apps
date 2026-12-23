@@ -1,1 +1,0 @@
-- `rivetctl channel` names apps on a per-app channel by their names ("Rivet Notes follows alpha instead."), as `rivetctl channel notes alpha` does, instead of by their ids.
