@@ -114,7 +114,7 @@ pub struct Formatter {
 }
 
 /// A Files action on chosen files: `action.ID=APPS|Title|TYPES`. TYPES are file name
-/// extensions, `folder`, or `*` for anything. Choosing it calls `action` with the paths.
+/// extensions, `*` for any file, or `folder`. Choosing it calls `action` with the paths.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Action {
     pub id: String,
@@ -127,7 +127,8 @@ impl Action {
     /// True when it's offered for this path.
     pub fn fits(&self, path: &Path) -> bool {
         let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase);
-        self.types.iter().any(|t| t == "*" || (t == "folder" && path.is_dir()) || (!path.is_dir() && ext.as_deref() == Some(t.as_str())))
+        let dir = path.is_dir();
+        self.types.iter().any(|t| if dir { t == "folder" } else { t == "*" || ext.as_deref() == Some(t.as_str()) })
     }
 }
 
