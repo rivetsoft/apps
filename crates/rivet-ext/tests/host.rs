@@ -93,7 +93,7 @@ fn a_plugin_that_stops_fails_its_calls_and_is_paused() {
         errors.push(h.command("crash", "go", &Context::default()).wait().unwrap_err());
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert!(errors[0] == "The plugin stopped", "{errors:?}");
+    assert!(errors[0] == rivet_ext::I18N.text("plugin-stopped"), "{errors:?}");
     assert!(errors.last().unwrap().contains("keeps stopping"), "{errors:?}");
     let _ = std::fs::remove_dir_all(&t);
 }

@@ -6,6 +6,7 @@
 //! with it: its open calls fail, and the next call starts it again (at most [RESTARTS] times a
 //! minute).
 
+use rivet_i18n::t;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -49,8 +50,8 @@ impl Ticket {
         match self.rx.try_recv() {
             Ok(a) => Some(a),
             Err(TryRecvError::Empty) if Instant::now() < self.deadline => None,
-            Err(TryRecvError::Empty) => Some(Err(format!("The plugin took longer than {} seconds", self.limit.as_secs().max(1)))),
-            Err(TryRecvError::Disconnected) => Some(Err("The plugin stopped".into())),
+            Err(TryRecvError::Empty) => Some(Err(t!("plugin-too-long", seconds = self.limit.as_secs().max(1)))),
+            Err(TryRecvError::Disconnected) => Some(Err(t!("plugin-stopped").into())),
         }
     }
 
@@ -80,12 +81,12 @@ pub struct Process {
 impl Process {
     /// Starts `argv` in `dir` with `env` added, and sends it `initialize` with `init`.
     pub fn start(argv: &[String], dir: &Path, env: &[(String, String)], init: Value) -> Result<Process, String> {
-        let prog = argv.first().ok_or("The plugin has no program")?;
+        let prog = argv.first().ok_or(t!("plugin-no-program"))?;
         let local = dir.join(prog);
-        let path = if prog.contains('/') || local.is_file() { local } else { crate::manifest::which(prog).ok_or_else(|| format!("{prog} isn't installed"))? };
-        let mut child = Command::new(&path).args(&argv[1..]).current_dir(dir).envs(env.iter().cloned()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| format!("Couldn't start {prog}: {e}"))?;
-        let stdin = child.stdin.take().ok_or("No input")?;
-        let stdout = child.stdout.take().ok_or("No output")?;
+        let path = if prog.contains('/') || local.is_file() { local } else { crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str()))? };
+        let mut child = Command::new(&path).args(&argv[1..]).current_dir(dir).envs(env.iter().cloned()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| t!("cant-start", program = prog.as_str(), error = e.to_string()))?;
+        let stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
+        let stdout = child.stdout.take().ok_or(t!("no-pipe"))?;
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let (note_tx, notes) = channel();
         let w = waiting.clone();
@@ -107,7 +108,7 @@ impl Process {
         self.next += 1;
         match self.waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             Some(w) => w.insert(id, tx),
-            None => return Ticket::ready(Err("The plugin stopped".into())),
+            None => return Ticket::ready(Err(t!("plugin-stopped").into())),
         };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         if writeln!(self.stdin, "{msg}").and_then(|_| self.stdin.flush()).is_err()
@@ -162,7 +163,7 @@ fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<(St
             (Some(id), None) => {
                 let Some(tx) = waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|w| w.remove(&id)) else { continue };
                 let a = match (v.get("result"), v.get("error")) {
-                    (_, Some(e)) => Err(e.get("message").and_then(Value::as_str).unwrap_or("The plugin couldn't do that").to_string()),
+                    (_, Some(e)) => Err(e.get("message").and_then(Value::as_str).unwrap_or(t!("plugin-failed")).to_string()),
                     (Some(r), None) => Ok(r.clone()),
                     (None, None) => Ok(Value::Null),
                 };
