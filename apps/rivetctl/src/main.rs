@@ -7,6 +7,7 @@ mod apps;
 mod build;
 mod doctor;
 mod mcp;
+mod plugins;
 mod tui;
 
 use std::process::ExitCode;
@@ -38,6 +39,8 @@ Usage:
   rivetctl doctor                   What the installed apps do without here, and how to
                                     install it, and where the catalog of apps came from
   rivetctl catalog [refresh]        Where the catalog of apps came from, or fetch it now
+  rivetctl plugin [COMMAND]         Plugins for Rivet Notes, Edit and Files: list, available,
+                                    install, update, remove, on and off (rivetctl plugin help)
   rivetctl mcp                      Serve the Model Context Protocol on standard input and
                                     output, for AI assistants
   rivetctl -h, --help               This help
@@ -52,7 +55,7 @@ Apps go in ~/.local/bin and your app launcher, for you alone, from
 https://github.com/rivetsoft/apps/releases. Installing Softcore, the compositor, also adds it
 to the login screen, which sudo asks your password for. Rivet Manager sees everything rivetctl does.";
 
-fn fail(msg: impl std::fmt::Display) -> ExitCode {
+pub fn fail(msg: impl std::fmt::Display) -> ExitCode {
     eprintln!("rivetctl: {msg}");
     ExitCode::FAILURE
 }
@@ -81,12 +84,12 @@ fn clear_progress() {
     }
 }
 
-struct Opts {
-    json: bool,
-    held: bool,
-    all: bool,
-    channel: Option<String>,
-    words: Vec<String>,
+pub struct Opts {
+    pub json: bool,
+    pub held: bool,
+    pub all: bool,
+    pub channel: Option<String>,
+    pub words: Vec<String>,
 }
 
 fn parse(args: Vec<String>) -> Result<Opts, String> {
@@ -122,7 +125,7 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
     Ok(o)
 }
 
-fn print_json(v: &Value) {
+pub fn print_json(v: &Value) {
     println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
 }
 
@@ -686,6 +689,7 @@ fn main() -> ExitCode {
         Some("doctor") => return cli_doctor(&o),
         Some("catalog") => return cli_catalog(&o),
         Some("mcp") => return mcp::serve(),
+        Some("plugin" | "plugins") => return plugins::cli(&o),
         Some(other) => return fail(format!("unknown command {other} (see rivetctl --help)")),
         None if std::env::args().any(|a| a == "--help") => println!("{HELP}"),
         None if std::env::args().any(|a| a == "--version") => {

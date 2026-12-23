@@ -9,6 +9,7 @@ use serde_json::json;
 pub fn tools() -> Vec<Tool> {
     let app = json!({ "type": "string", "description": "The app: files, notes, edit, terminal, ftp, fetch… (list_apps has every id)" });
     let held = json!({ "type": "boolean", "description": "Include the apps held back from release", "default": false });
+    let plugin = json!({ "type": "string", "description": "The plugin's id, such as case (list_plugins has every id)" });
     let confirm = json!({ "type": "boolean", "description": "true to go ahead. Without it, nothing changes and the answer says what would happen" });
     vec![
         Tool::reads("list_apps", "List the Rivet apps", "Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false })).open_world(),
@@ -61,6 +62,30 @@ pub fn tools() -> Vec<Tool> {
             json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "required": ["app"], "additionalProperties": false }),
         )
         .idempotent(),
+        Tool::reads(
+            "list_plugins",
+            "List plugins",
+            "The plugins for Rivet Notes, Rivet Edit and Rivet Files: the ones installed or that come with an app, and the ones in the plugin list, with the apps each adds to, its version, whether it is on and whether there is an update.",
+            json!({ "type": "object", "properties": {}, "additionalProperties": false }),
+        )
+        .open_world(),
+        Tool::changes(
+            "install_plugin",
+            "Install a plugin",
+            "Install a plugin from the plugin list, or update it if it is installed. It stays off until turned on with turn_plugin. Needs confirm: true to change anything.",
+            json!({ "type": "object", "properties": { "plugin": plugin, "confirm": confirm }, "required": ["plugin"], "additionalProperties": false }),
+        )
+        .idempotent()
+        .open_world(),
+        Tool::changes(
+            "turn_plugin",
+            "Turn a plugin on or off",
+            "Turn an installed plugin on or off, in every app it adds to. A plugin that is on runs as the person and sees what its permissions name. Needs confirm: true to change anything.",
+            json!({ "type": "object", "properties": { "plugin": plugin, "on": { "type": "boolean", "description": "true to turn it on, false to turn it off" }, "confirm": confirm }, "required": ["plugin", "on"], "additionalProperties": false }),
+        )
+        .idempotent(),
+        Tool::destroys("remove_plugin", "Remove a plugin", "Remove a plugin the person installed. Its settings stay. Needs confirm: true to change anything.", json!({ "type": "object", "properties": { "plugin": plugin, "confirm": confirm }, "required": ["plugin"], "additionalProperties": false }))
+            .idempotent(),
         Tool::reads(
             "doctor",
             "Check this computer",
