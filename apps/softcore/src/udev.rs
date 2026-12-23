@@ -58,6 +58,16 @@ struct Screen {
     /// refresh, when the display can't flip it at once.
     torn: u64,
     pace: Pace,
+    /// Its connector, for its HDR properties.
+    connector: connector::Handle,
+    /// What it shows in color: SDR or HDR, and how windows' colors are turned into that.
+    color: crate::color::render::OutputColor,
+    /// What its connector and CRTC can do with color.
+    caps: crate::color::display::Caps,
+    /// The color steps set on it.
+    applied: crate::color::display::Applied,
+    status: crate::color::display::Status,
+    profile: Option<crate::color::icc::Profile>,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -234,8 +244,10 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                     if let Err(e) = u.manager.lock().activate(false) {
                         tracing::warn!("couldn't take the display back: {e}");
                     }
-                    for s in u.screens.values_mut() {
+                    for (crtc, s) in u.screens.iter_mut() {
                         s.pending = false;
+                        // The gamma ramp is the hardware's, and another program may have changed it.
+                        crate::color::display::restore_legacy(u.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref());
                     }
                 });
                 state.queue_redraw();
@@ -391,7 +403,8 @@ impl Udev {
 
     /// A display stops being used: unplugged, or turned off in the settings.
     fn gone(&mut self, state: &mut State, crtc: crtc::Handle) {
-        if let Some(s) = self.screens.remove(&crtc) {
+        if let Some(mut s) = self.screens.remove(&crtc) {
+            s.applied.drop_blobs(self.manager.device());
             state.dh.remove_global::<State>(s.global);
             state.remove_output(&s.output);
         }
@@ -421,6 +434,10 @@ impl Udev {
                 self.gone(state, crtc);
                 self.connected(state, connector, crtc);
             }
+        }
+        let crtcs: Vec<crtc::Handle> = self.screens.keys().copied().collect();
+        for crtc in crtcs {
+            self.apply_color(state, crtc);
         }
         state.queue_redraw();
     }
@@ -484,7 +501,135 @@ impl Udev {
                 VrrSupport::NotSupported => "not supported",
             }
         );
-        self.screens.insert(crtc, Screen { output, global, surface, pending: false, vrr, feedback, direct: false, fullscreen: false, tearing: false, torn: 0, pace: Pace::new(mode.refresh) });
+        let caps = crate::color::display::probe(self.manager.device(), connector.handle(), crtc);
+        let screen = Screen {
+            output,
+            global,
+            surface,
+            pending: false,
+            vrr,
+            feedback,
+            direct: false,
+            fullscreen: false,
+            tearing: false,
+            torn: 0,
+            pace: Pace::new(mode.refresh),
+            connector: connector.handle(),
+            color: crate::color::render::OutputColor::sdr(),
+            caps,
+            applied: Default::default(),
+            status: Default::default(),
+            profile: None,
+        };
+        self.screens.insert(crtc, screen);
+        self.apply_color(state, crtc);
+    }
+
+    /// Set a display's HDR and color profile as the settings say, when they changed.
+    fn apply_color(&mut self, state: &mut State, crtc: crtc::Handle) {
+        use crate::color::display::{self, DEEP, Want};
+        let Some(s) = self.screens.get_mut(&crtc) else { return };
+        let name = s.output.name();
+        let rule = state.config.outputs.iter().find(|r| r.name == name);
+        let want = Want { hdr: rule.and_then(|r| r.hdr).unwrap_or(false), icc: rule.and_then(|r| r.icc.clone()).map(std::path::PathBuf::from), sdr_white: rule.and_then(|r| r.sdr_white).unwrap_or(state.config.sdr_white) };
+        if s.applied.want.as_ref() == Some(&want) {
+            return;
+        }
+        let dev = self.manager.device();
+        let atomic = s.surface.with_compositor(|c| c.surface().has_property(smithay::backend::drm::PropertyOwner::Crtc, "MODE_ID"));
+        s.status.hdr_supported = display::hdr_supported(&s.caps, atomic);
+        s.status.hdr_why = None;
+        let deep = s.surface.with_compositor(|c| DEEP.contains(&c.format()));
+        let mut hdr = false;
+        if want.hdr {
+            match s.status.hdr_supported.clone() {
+                Err(why) => s.status.hdr_why = Some(why),
+                Ok(()) => match s.surface.with_compositor(|c| display::set_hdr(dev, c.surface(), s.connector, &s.caps, &mut s.applied, true, want.sdr_white)) {
+                    Err(why) => s.status.hdr_why = Some(format!("the GPU's driver refused HDR: {why}")),
+                    Ok(()) => {
+                        let allocator = self.manager.allocator().clone();
+                        let formats = self.renderer.egl_context().dmabuf_render_formats().clone();
+                        let set = DEEP.iter().find(|code| {
+                            let modifiers: Vec<_> = formats.iter().filter(|f| f.code == **code).map(|f| f.modifier).collect();
+                            !modifiers.is_empty() && s.surface.with_compositor(|c| c.set_format(allocator.clone(), **code, modifiers)).is_ok()
+                        });
+                        if set.is_some() {
+                            hdr = true;
+                        } else {
+                            s.status.hdr_why = Some("the GPU can't show 10-bit frames on this display".into());
+                            let _ = s.surface.with_compositor(|c| display::set_hdr(dev, c.surface(), s.connector, &s.caps, &mut s.applied, false, want.sdr_white));
+                        }
+                    }
+                },
+            }
+            if let Some(why) = &s.status.hdr_why {
+                tracing::warn!("{name}: HDR is off: {why}");
+            }
+        }
+        if !hdr {
+            let _ = s.surface.with_compositor(|c| display::set_hdr(dev, c.surface(), s.connector, &s.caps, &mut s.applied, false, want.sdr_white));
+            if deep {
+                let allocator = self.manager.allocator().clone();
+                let formats = self.renderer.egl_context().dmabuf_render_formats().clone();
+                for code in [Fourcc::Abgr8888, Fourcc::Argb8888] {
+                    let modifiers: Vec<_> = formats.iter().filter(|f| f.code == code).map(|f| f.modifier).collect();
+                    if !modifiers.is_empty() && s.surface.with_compositor(|c| c.set_format(allocator.clone(), code, modifiers)).is_ok() {
+                        break;
+                    }
+                }
+            }
+        }
+        s.status.hdr = hdr;
+        s.status.format = Some(s.surface.with_compositor(|c| c.format()));
+
+        // The color profile: in the display hardware's tables, for SDR. HDR is BT.2100 and the
+        // display maps it itself.
+        s.status.icc = want.icc.as_ref().map(|p| p.display().to_string());
+        s.status.icc_applied = None;
+        s.status.icc_why = None;
+        s.status.icc_name = None;
+        s.profile = None;
+        if let Some(path) = want.icc.as_ref().filter(|_| !hdr) {
+            match display::read_profile(path) {
+                Ok((profile, found)) => {
+                    s.status.icc_name = Some(profile.description.clone()).filter(|d| !d.is_empty());
+                    s.profile = Some(profile);
+                    tracing::info!("{name}: color profile {}", found.display());
+                }
+                Err(why) => s.status.icc_why = Some(why),
+            }
+        } else if want.icc.is_some() {
+            s.status.icc_why = Some("not used while the display shows HDR".into());
+        }
+        let profile = s.profile.as_ref();
+        match s.surface.with_compositor(|c| display::set_profile(dev, c.surface(), crtc, &s.caps, &mut s.applied, profile)) {
+            Ok(c) => s.status.icc_applied = profile.map(|_| c),
+            Err(why) => s.status.icc_why = Some(why),
+        }
+        if let Some(why) = &s.status.icc_why {
+            tracing::warn!("{name}: the color profile isn't applied: {why}");
+        }
+
+        s.color = if hdr {
+            let edid = s.caps.edid.clone().unwrap_or_default();
+            let peak = edid.max_luminance.unwrap_or(1000.0);
+            let black = edid.min_luminance.unwrap_or(0.005);
+            s.status.range = Some((black, peak));
+            crate::color::render::OutputColor::hdr(want.sdr_white, edid.primaries, (black, peak), edid.max_fall)
+        } else {
+            s.status.range = None;
+            crate::color::render::OutputColor::sdr()
+        };
+        tracing::info!("{name}: {}", if hdr { "HDR (BT.2100 PQ)" } else { "SDR" });
+        crate::color::protocol::set_output_description(state, &s.output, s.color.description.clone());
+        s.applied.want = Some(want);
+        state.queue_redraw();
+    }
+
+    /// What a display is doing with color, for `softcore msg outputs`.
+    pub fn color(&self, name: &str) -> Option<serde_json::Value> {
+        let s = self.screens.values().find(|s| s.output.name() == name)?;
+        Some(s.status.json())
     }
 
     pub fn draw(&mut self, state: &mut State) {
@@ -522,6 +667,8 @@ impl Udev {
             }
             let started = Instant::now();
             let (elements, clear) = render::elements(state, &mut self.renderer, &screen.output, true, true);
+            let whole = state.fullscreen_window(&screen.output).and_then(|id| state.wins.get(&id)).and_then(|w| w.window.toplevel()).map(|t| t.wl_surface().clone());
+            let (elements, clear) = crate::color::render::prepare(state, &mut self.renderer, &mut screen.color, &screen.output, elements, clear, whole.as_ref());
             let mode = if tearing { PresentationMode::Async } else { PresentationMode::VSync };
             let (is_empty, states, direct) = match screen.surface.render_frame(&mut self.renderer, &elements, clear, flags, mode) {
                 Ok(frame) => {

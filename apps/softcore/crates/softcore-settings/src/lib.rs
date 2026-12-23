@@ -493,6 +493,12 @@ pub struct OutputRule {
     pub vrr: Option<Vrr>,
     /// Whether a game that asks to tear (tearing-control) may, while it has the whole display.
     pub tearing: bool,
+    /// HDR: shown in BT.2100 PQ, when the display and the GPU can. None: off.
+    pub hdr: Option<bool>,
+    /// A color profile (ICC) made for this display, applied to everything on it.
+    pub icc: Option<String>,
+    /// How bright SDR white is on it while it shows HDR, in cd/m². None: as `sdr_white` says.
+    pub sdr_white: Option<f64>,
 }
 
 /// When a display's refresh rate follows what is drawn (VRR, FreeSync, Adaptive-Sync).
@@ -526,9 +532,17 @@ impl Vrr {
 
 /// A display's line: its name, and what follows it.
 pub fn parse_output(name: &str, value: &str) -> Result<OutputRule, String> {
-    let parts = value.split_whitespace();
-    let mut r = OutputRule { name: name.to_string(), ..Default::default() };
-    for p in parts {
+    parse_output_onto(None, name, value)
+}
+
+/// A display's line read over an earlier one for the same display: what it names is changed,
+/// the rest is kept. A line says whether the display is on, so one without `off` turns it on.
+pub fn parse_output_onto(before: Option<OutputRule>, name: &str, value: &str) -> Result<OutputRule, String> {
+    let mut r = before.unwrap_or_default();
+    r.name = name.to_string();
+    r.off = false;
+    let words = rules::words(value).map_err(|e| format!("output.{name}={value}: {e}"))?;
+    for p in words.iter().map(String::as_str) {
         let bad = || format!("output.{name}={value}: couldn't read {p:?}");
         match p.split_once('=') {
             None if p == "off" => r.off = true,
@@ -566,6 +580,11 @@ pub fn parse_output(name: &str, value: &str) -> Result<OutputRule, String> {
             Some(("vrr", v)) => r.vrr = Some(Vrr::parse(v).ok_or_else(bad)?),
             Some(("tearing", "on" | "true")) => r.tearing = true,
             Some(("tearing", "off" | "false")) => r.tearing = false,
+            Some(("hdr", "on" | "true")) => r.hdr = Some(true),
+            Some(("hdr", "off" | "false")) => r.hdr = Some(false),
+            Some(("icc", "")) => r.icc = None,
+            Some(("icc", path)) => r.icc = Some(path.to_string()),
+            Some(("sdr-white", v)) => r.sdr_white = Some(v.parse::<f64>().ok().filter(|v| (80.0..=600.0).contains(v)).ok_or_else(bad)?),
             _ => return Err(bad()),
         }
     }
@@ -772,6 +791,32 @@ mod tests {
         let tearing = |n: &str| c.outputs.iter().find(|o| o.name == n).map(|o| o.tearing);
         assert_eq!((tearing("DP-1"), tearing("DP-2"), tearing("DP-3"), tearing("DP-4")), (Some(true), Some(false), Some(false), None));
         assert_eq!(c.errors.len(), 1);
+    }
+
+    #[test]
+    fn a_display_has_hdr_a_color_profile_and_its_own_sdr_white() {
+        let c = Config::from_text("output.DP-1=hdr=on sdr-white=240 icc=\"/home/me/My Profiles/u27.icc\"\noutput.DP-2=hdr=off icc=~/dell.icc\noutput.DP-3=scale=2\noutput.DP-4=sdr-white=5000\nsdr_white=180\n");
+        let o = |n: &str| c.outputs.iter().find(|o| o.name == n).cloned();
+        let one = o("DP-1").unwrap();
+        assert_eq!((one.hdr, one.sdr_white, one.icc.as_deref()), (Some(true), Some(240.0), Some("/home/me/My Profiles/u27.icc")));
+        let two = o("DP-2").unwrap();
+        assert_eq!((two.hdr, two.icc.as_deref()), (Some(false), Some("~/dell.icc")));
+        let three = o("DP-3").unwrap();
+        assert_eq!((three.hdr, three.icc, three.sdr_white), (None, None, None));
+        assert!(o("DP-4").is_none() && c.errors.len() == 1);
+        assert_eq!((c.sdr_white, Config::from_text("").sdr_white), (180.0, 203.0));
+    }
+
+    #[test]
+    fn a_later_line_for_a_display_keeps_what_it_doesnt_name() {
+        // Rivet Shell's Displays page writes resolution and place; HDR and VRR set by hand stay.
+        let c = Config::from_text("output.DP-1=hdr=on vrr=on tearing=on icc=/p.icc scale=2\noutput.DP-1=mode=2560x1440@144 scale=1.5 position=0,0 transform=normal\noutput.DP-1=sdr-white=9\n");
+        let o = c.outputs.iter().find(|o| o.name == "DP-1").unwrap();
+        assert_eq!((o.hdr, o.vrr, o.tearing, o.icc.as_deref(), o.scale, o.mode), (Some(true), Some(Vrr::On), true, Some("/p.icc"), Some(1.5), Some((2560, 1440, Some(144000)))));
+        // A line says whether the display is on.
+        let c = Config::from_text("output.DP-1=off\noutput.DP-1=scale=1\noutput.DP-2=scale=1\noutput.DP-2=off\n");
+        let off = |n: &str| c.outputs.iter().find(|o| o.name == n).map(|o| o.off);
+        assert_eq!((off("DP-1"), off("DP-2"), c.outputs.len()), (Some(false), Some(true), 2));
     }
 
     #[test]

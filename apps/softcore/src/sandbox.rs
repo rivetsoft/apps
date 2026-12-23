@@ -63,6 +63,7 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ("wp_presentation", "when a frame reached the screen"),
     ("wp_content_type_manager_v1", "saying a surface is a video or a game"),
     ("wp_tearing_control_manager_v1", "a game asking for frames at once"),
+    ("wp_color_manager_v1", "saying what its own colors mean, and reading its display's, as wl_output tells its size"),
     ("ext_background_effect_manager_v1", "blur behind its own surfaces"),
     ("zwp_pointer_constraints_v1", "a game holding the pointer in its window"),
     ("zwp_relative_pointer_manager_v1", "how the pointer moves, for games"),

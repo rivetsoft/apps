@@ -6,6 +6,7 @@ mod backend;
 mod blur;
 mod capture;
 mod chord;
+mod color;
 mod cast;
 mod config;
 mod cursor;
