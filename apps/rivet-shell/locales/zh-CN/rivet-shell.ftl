@@ -853,6 +853,8 @@ ui-move-left = 左移
 ui-move-right = 右移
 ui-unpin-from-dock = 从程序坞取消固定
 ui-pin-to-dock = 固定到程序坞
+# The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
+clock-weekday-month-day = %b%-d日 %a
 ui-now = 刚刚
 ui-minutes-short = { $minutes } 分钟
 ui-hours-short = { $hours } 小时

@@ -1165,7 +1165,15 @@ pub fn weekday_day_month(d: &impl Datelike) -> String {
 /// A time in the person's clock format (strftime), with the day's and month's names in their
 /// language: chrono writes %a, %A, %b, %B and %h in English only.
 pub fn clock_text(now: &DateTime<Local>, fmt: &str) -> String {
+    clock_in(now, fmt, t!("clock-weekday-month-day"))
+}
+
+/// `clock_text` with the language's order of the weekday, month and day (`%a %b %-d` in
+/// English), put in place of the English order in `fmt`.
+fn clock_in(now: &DateTime<Local>, fmt: &str, weekday_month_day: &str) -> String {
     use rivet_i18n::fmt::{month_name, weekday_name};
+    let fmt = fmt.replace("%a %b %-d", weekday_month_day);
+    let fmt = fmt.as_str();
     let (day, month) = (now.weekday().number_from_monday(), now.month());
     let mut out = String::new();
     let mut rest = fmt;
@@ -2083,6 +2091,19 @@ fn dock_menu(ui: &mut egui::Ui, app: &str, pinned: bool, m: &mut Model) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The stock clock and its presets read in the language's order; a pattern of the person's
+    /// own is left as it is.
+    #[test]
+    fn clock_follows_the_languages_order() {
+        use chrono::TimeZone;
+        let now = Local.with_ymd_and_hms(2026, 12, 23, 3, 51, 0).unwrap();
+        assert_eq!(clock_in(&now, "%a %b %-d  %H:%M", "%a %b %-d"), "Wed Dec 23  03:51");
+        assert_eq!(clock_in(&now, "%a %b %-d  %H:%M", "%a %-d. %b"), "Wed 23. Dec  03:51");
+        assert_eq!(clock_in(&now, "%a %b %-d  %-I:%M %p", "%b%-d日(%a)"), "Dec23日(Wed)  3:51 AM");
+        assert_eq!(clock_in(&now, "%b %-d %a", "%a %-d. %b"), "Dec 23 Wed");
+        assert_eq!(clock_text(&now, "%a %b %-d  %H:%M"), "Wed Dec 23  03:51");
+    }
 
     /// A see-through Retro surface over a plain background, measured: the rows that look like the
     /// surface are its own rows and no others, so what is centred on it (a panel's items) looks

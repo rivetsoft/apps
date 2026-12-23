@@ -904,6 +904,8 @@ ui-move-right = Move Right
 ui-unpin-from-dock = Unpin from Dock
 ui-pin-to-dock = Pin to Dock
 # How long ago a notification or a copy came: under a minute, then minutes, then hours.
+# The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
+clock-weekday-month-day = %a %b %-d
 ui-now = now
 ui-minutes-short = { $minutes } min
 ui-hours-short = { $hours } h

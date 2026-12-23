@@ -853,6 +853,8 @@ ui-move-left = 左へ移動
 ui-move-right = 右へ移動
 ui-unpin-from-dock = ドックのピン留めを外す
 ui-pin-to-dock = ドックにピン留め
+# The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
+clock-weekday-month-day = %b%-d日(%a)
 ui-now = たった今
 ui-minutes-short = { $minutes }分
 ui-hours-short = { $hours }時間

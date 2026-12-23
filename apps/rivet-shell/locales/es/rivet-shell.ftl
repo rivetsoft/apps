@@ -892,6 +892,8 @@ ui-move-left = Mover a la izquierda
 ui-move-right = Mover a la derecha
 ui-unpin-from-dock = Desfijar del dock
 ui-pin-to-dock = Fijar en el dock
+# The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
+clock-weekday-month-day = %a %-d %b
 ui-now = ahora
 ui-minutes-short = { $minutes } min
 ui-hours-short = { $hours } h
