@@ -21,6 +21,7 @@
 //! Ctrl+C, Ctrl+X and Ctrl+V reach an app as copy, cut and paste, not as keys, so an action on
 //! them never sees them; those stay with the widgets that handle the clipboard.
 
+pub mod layout;
 mod page;
 
 use std::collections::BTreeSet;
@@ -178,11 +179,19 @@ impl Chord {
     /// The key as it was pressed: letters and symbols by what was typed, digits and keys that
     /// typed no Latin letter by their place. None for a modifier on its own.
     pub fn pressed(key: Key, physical: Option<Key>, mods: Modifiers) -> Option<Chord> {
+        Chord::pressed_on(layout::current().as_deref(), key, physical, mods)
+    }
+
+    /// [pressed](Chord::pressed), with the keyboard's layout: a symbol egui could only name by
+    /// its place is the layout's symbol for the key.
+    pub fn pressed_on(layout: Option<&layout::Layout>, key: Key, physical: Option<Key>, mods: Modifiers) -> Option<Chord> {
         if is_modifier(key) {
             return None;
         }
+        let base = base(layout, key, physical, mods);
         let key = match physical {
             Some(p) if digit(p).is_some() => p,
+            Some(p) if p == key && base.is_some() => base.unwrap_or(key),
             Some(p) if !is_letter(key) && is_letter(p) => p,
             _ => key,
         };
@@ -191,8 +200,10 @@ impl Chord {
     }
 
     /// Whether this is the key `key` (typed) at `physical` (its place) with `mods` held, as
-    /// tried in `pass`.
-    fn matches(&self, key: Key, physical: Option<Key>, mods: Modifiers, pass: Pass) -> bool {
+    /// tried in `pass`. `base` is what the layout calls the key without Shift, when Shift is
+    /// held and the layout is known: then the key's place is never read, nor what egui made of
+    /// the key when that's only its place.
+    fn matches(&self, key: Key, physical: Option<Key>, base: Option<Key>, mods: Modifiers, pass: Pass) -> bool {
         let Code::Key(want) = self.code else { return false };
         let (ctrl, alt, shift) = held(mods);
         let exact = self.ctrl == ctrl && self.alt == alt && self.shift == shift;
@@ -201,12 +212,14 @@ impl Chord {
             let at = physical.filter(|p| digit(*p).is_some()).or(Some(key).filter(|k| digit(*k).is_some()));
             return pass == Pass::Digit && exact && at == Some(want);
         }
+        let typed = base.is_none() || Some(key) != physical || base == Some(key);
         match pass {
             Pass::Digit => false,
-            Pass::Typed => exact && key == want,
-            Pass::TypedAnyShift => any_shift && key == want,
-            Pass::Place => !is_letter(key) && exact && physical == Some(want),
-            Pass::PlaceAnyShift => !is_letter(key) && any_shift && physical == Some(want),
+            Pass::Base => exact && base == Some(want),
+            Pass::Typed => typed && exact && key == want,
+            Pass::TypedAnyShift => typed && any_shift && key == want,
+            Pass::Place => base.is_none() && !is_letter(key) && exact && physical == Some(want),
+            Pass::PlaceAnyShift => base.is_none() && !is_letter(key) && any_shift && physical == Some(want),
         }
     }
 
@@ -278,18 +291,25 @@ pub fn list_text(chords: &[Chord]) -> String {
 }
 
 /// The order a press is tried in against every action: digits by place first (AZERTY's 6 key
-/// types "-", and is Ctrl+6 where an action has Ctrl+6), then what was typed before the key's
-/// place, each exactly before a symbol with or without Shift.
+/// types "-", and is Ctrl+6 where an action has Ctrl+6), then with Shift held the layout's
+/// symbol for the key without Shift, then what was typed before the key's place, each exactly
+/// before a symbol with or without Shift.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pass {
     Digit,
+    Base,
     Typed,
     TypedAnyShift,
     Place,
     PlaceAnyShift,
 }
 
-const PASSES: [Pass; 5] = [Pass::Digit, Pass::Typed, Pass::TypedAnyShift, Pass::Place, Pass::PlaceAnyShift];
+const PASSES: [Pass; 6] = [Pass::Digit, Pass::Base, Pass::Typed, Pass::TypedAnyShift, Pass::Place, Pass::PlaceAnyShift];
+
+/// What `layout` calls the key without Shift, while Shift is held.
+fn base(layout: Option<&layout::Layout>, key: Key, physical: Option<Key>, mods: Modifiers) -> Option<Key> {
+    layout.filter(|_| mods.shift).and_then(|l| l.base(key, physical))
+}
 
 fn held(m: Modifiers) -> (bool, bool, bool) {
     (m.ctrl || m.command, m.alt, m.shift)
@@ -630,9 +650,10 @@ impl Keymap {
         if page::listening(ctx) {
             return Vec::new();
         }
+        let layout = layout::current();
         ctx.input_mut(|i| {
             let mods = i.modifiers;
-            self.take_from_where(&mut i.events, mods, active, keep)
+            self.take_from_on(layout.as_deref(), &mut i.events, mods, active, keep)
         })
     }
 
@@ -643,11 +664,20 @@ impl Keymap {
 
     /// [take_where](Keymap::take_where), on a list of events.
     pub fn take_from_where(&self, events: &mut Vec<Event>, mods: Modifiers, active: impl Fn(Scope) -> bool, keep: impl Fn(&Action, &Chord) -> bool) -> Vec<&'static str> {
+        self.take_from_on(None, events, mods, active, keep)
+    }
+
+    /// [take_from_where](Keymap::take_from_where), reading symbol keys by `layout` (the
+    /// keyboard's, [layout::current]) where Shift is held.
+    pub fn take_from_on(&self, layout: Option<&layout::Layout>, events: &mut Vec<Event>, mods: Modifiers, active: impl Fn(Scope) -> bool, keep: impl Fn(&Action, &Chord) -> bool) -> Vec<&'static str> {
         let mut hits = Vec::new();
         let mut i = 0;
         while i < events.len() {
             let hit = match &events[i] {
-                Event::Key { key, physical_key, pressed: true, modifiers, .. } => self.find(&active, &keep, |c, pass| c.matches(*key, *physical_key, *modifiers, pass)),
+                Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+                    let base = base(layout, *key, *physical_key, *modifiers);
+                    self.find(&active, &keep, |c, pass| c.matches(*key, *physical_key, base, *modifiers, pass))
+                }
                 Event::Text(t) if !mods.ctrl && !mods.command && !mods.alt => {
                     let mut chars = t.chars();
                     match (chars.next(), chars.next()) {
@@ -688,7 +718,7 @@ pub fn take(i: &mut egui::InputState, mods: Modifiers, key: Key) -> bool {
     let chord = Chord { ctrl, alt, shift, code: Code::Key(key) };
     let one = Keymap { actions: vec![Action::new("key", "", "", "")], defaults: vec![vec![chord]], now: vec![vec![chord]], touched: BTreeSet::new(), ctrl_needs_shift: false };
     let held = i.modifiers;
-    !one.take_from(&mut i.events, held, |_| true).is_empty()
+    !one.take_from_on(layout::current().as_deref(), &mut i.events, held, |_| true, |_, _| true).is_empty()
 }
 
 /// What Quick Actions (Ctrl+Shift+P) did this frame.

@@ -355,3 +355,45 @@ fn take_where_leaves_the_keys_it_turns_down_in_the_input() {
     out.textures_delta.clear();
     assert!(!out.viewport_output.values().any(|v| v.commands.contains(&egui::ViewportCommand::Close)));
 }
+
+/// Ctrl+Shift and a key, as `layout` and egui report it: egui's key is what Shift typed when
+/// it has a name for it, else the key's US place.
+fn on(layout: &str, variant: &str, typed: Key, place: Key, keys: &str) -> Option<String> {
+    let layout = super::layout::Layout::from_names(layout, variant).expect("the layout compiles (libxkbcommon and xkeyboard-config)");
+    let a = Action::new("it", "It", "", "");
+    let map = Keymap { actions: vec![a], defaults: vec![parse_list(keys).unwrap()], now: vec![parse_list(keys).unwrap()], touched: BTreeSet::new(), ctrl_needs_shift: false };
+    let mut events = vec![Event::Key { key: typed, physical_key: Some(place), pressed: true, repeat: false, modifiers: CS }];
+    let hit = !map.take_from_on(Some(&layout), &mut events, Modifiers::NONE, |_| true, |_, _| true).is_empty();
+    let recorded = Chord::pressed_on(Some(&layout), typed, Some(place), CS).map(|c| c.to_string());
+    hit.then_some(recorded.unwrap_or_default())
+}
+
+#[test]
+fn ctrl_shift_reads_the_layouts_symbol_without_shift() {
+    // US: Shift makes "}" of the ] key and egui names it; Ctrl+Shift+] is that key.
+    assert_eq!(on("us", "", Key::CloseCurlyBracket, Key::CloseBracket, "Ctrl+Shift+]").as_deref(), Some("Ctrl+Shift+}"));
+    assert_eq!(on("us", "", Key::Period, Key::Period, "Ctrl+Shift+.").as_deref(), Some("Ctrl+Shift+."));
+    assert_eq!(on("us", "", Key::Questionmark, Key::Slash, "Ctrl+Shift+?").as_deref(), Some("Ctrl+Shift+?"));
+    // German: the + key sits at US ], and Shift makes "*", which egui can't name.
+    assert_eq!(on("de", "", Key::CloseBracket, Key::CloseBracket, "Ctrl+Shift++").as_deref(), Some("Ctrl+Shift++"));
+    assert_eq!(on("de", "", Key::CloseBracket, Key::CloseBracket, "Ctrl+Shift+]"), None);
+    // German: - at US /, Shift "_".
+    assert_eq!(on("de", "", Key::Slash, Key::Slash, "Ctrl+Shift+-").as_deref(), Some("Ctrl+Shift+-"));
+    // French: - at US 6, Shift "6".
+    assert_eq!(on("fr", "", Key::Num6, Key::Num6, "Ctrl+Shift+-").as_deref(), Some("Ctrl+Shift+6"));
+    // Russian: . at US /, Shift ",".
+    assert_eq!(on("ru", "", Key::Comma, Key::Slash, "Ctrl+Shift+.").as_deref(), Some("Ctrl+Shift+,"));
+    assert_eq!(on("ru", "", Key::Comma, Key::Slash, "Ctrl+Shift+,").as_deref(), Some("Ctrl+Shift+,"));
+    // Russian letters aren't Latin: the US place, as before.
+    assert_eq!(on("ru", "", Key::C, Key::C, "Ctrl+Shift+C").as_deref(), Some("Ctrl+Shift+C"));
+    // With US beside it, the Latin letter that layout has there.
+    assert_eq!(on("us,ru", "", Key::C, Key::C, "Ctrl+Shift+C").as_deref(), Some("Ctrl+Shift+C"));
+    // Dvorak: - at US ', Shift "_"; , at US W, Shift "<".
+    assert_eq!(on("us", "dvorak", Key::Quote, Key::Quote, "Ctrl+Shift+-").as_deref(), Some("Ctrl+Shift+-"));
+    assert_eq!(on("us", "dvorak", Key::W, Key::W, "Ctrl+Shift+,").as_deref(), Some("Ctrl+Shift+,"));
+    assert_eq!(on("us", "dvorak", Key::W, Key::W, "Ctrl+Shift+W"), None);
+    // Two layouts, German in use: Shift's "*" has no name, so the key is German's +.
+    assert_eq!(on("us,de", "", Key::CloseBracket, Key::CloseBracket, "Ctrl+Shift++").as_deref(), Some("Ctrl+Shift++"));
+    // AZERTY's letters, as before.
+    assert_eq!(on("fr", "", Key::A, Key::Q, "Ctrl+Shift+A").as_deref(), Some("Ctrl+Shift+A"));
+}

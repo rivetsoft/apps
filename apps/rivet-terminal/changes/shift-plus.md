@@ -1,1 +1,1 @@
-- **Bigger text on a plus key.** Ctrl+Shift with a plus key now makes text bigger. On Dvorak it went to the next pane instead.
+- **Shortcuts on your layout.** Ctrl+Shift with a symbol key now does what the symbol on the key says: Ctrl+Shift with German's + key makes text bigger, Russian's . key moves the tab right, and Dvorak's , key moves it left instead of closing the pane.
