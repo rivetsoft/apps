@@ -56,3 +56,44 @@ cant-format = { $program } couldn't format this file
 formatter-said = { $program }: { $why }
 # $program is the formatter's name.
 not-text = { $program } printed something that isn't text
+
+## Installing plugins from the plugin list (Rivet Shell's Settings and rivet-shell plugin, Rivet
+## Manager's Plugins view, rivetctl plugin). Some are shown after "Couldn't install X:" and so
+## start in lowercase, as Rivet Shell's always have.
+
+# Who a list's plugins are for, used in no-release. Rivet Shell's list says "Rivet Shell".
+the-apps = the Rivet apps
+# Under a plugin that was taken back from the list. $reason is the list's own sentence, in English.
+revoked-hint = Turned off: { $reason }
+list-unreadable = the plugin list isn't readable just now
+revoked-unreadable = the list of revoked plugins isn't readable just now
+# $path is a file. $error is the system's reason, in English.
+cant-read = couldn't read { $path }: { $error }
+no-list = Couldn't get the plugin list. Check your connection and try again.
+# $name is the plugin's name. $app is the-apps, or "Rivet Shell".
+no-release = { $name } has no release for this version of { $app }
+not-matching = The download doesn't match the plugin list, so nothing was installed. Try again later.
+# $source is what was typed: a file, a folder or an address.
+not-a-source = { $source } isn't a file, a folder or an address
+download-failed = The download failed. Check your connection and try again.
+# curl is a program's name.
+install-curl = Install curl to download plugins.
+# $program is a program's name, such as tar. $error is the system's reason, in English.
+cant-run = couldn't run { $program }: { $error }
+not-a-plugin = That file isn't a plugin: it should be a .tar.gz with a plugin.conf in it.
+# $id is the name it would be installed as.
+bad-id = "{ $id }" can't be a plugin's folder name: use small letters, digits and dashes.
+no-conf = That folder has no plugin.conf in it.
+# $name is the plugin's name.
+needs-newer = { $name } needs a newer version of this app.
+adds-nothing = Its plugin.conf doesn't add anything to the apps, so it can't be installed.
+link-outside = That plugin has a link to somewhere outside its own folder, so it wasn't installed.
+not-a-file = That plugin has something in it that isn't a file or a folder, so it wasn't installed.
+# $path is a folder. $error is the system's reason, in English.
+cant-make = couldn't make { $path }: { $error }
+cant-replace = couldn't replace { $path }: { $error }
+cant-place = couldn't put the plugin in { $path }: { $error }
+cant-copy = couldn't copy { $path }: { $error }
+cant-remove = couldn't remove { $path }: { $error }
+# $id is the plugin's id, as typed.
+not-here = no plugin called { $id } is installed

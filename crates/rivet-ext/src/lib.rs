@@ -17,6 +17,7 @@ pub mod manifest;
 pub mod places;
 pub mod rpc;
 pub mod state;
+pub mod store;
 #[cfg(feature = "ui")]
 pub mod ui;
 

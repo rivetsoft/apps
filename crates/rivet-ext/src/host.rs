@@ -11,6 +11,7 @@ use crate::manifest::{Action, Command, Formatter, Manifest, Panel, Permission, T
 use crate::places::{self, Included};
 use crate::rpc::{Process, Starts, Ticket};
 use crate::state::{self, State};
+use crate::store::Store;
 
 /// How long each kind of call may take.
 const PANEL: Duration = Duration::from_secs(5);
@@ -25,6 +26,8 @@ pub struct Plugin {
     pub on: bool,
     /// What it needs that isn't here (a program, a newer app); it isn't run until it is.
     pub needs: Option<String>,
+    /// Why the list took this version back, when it did: it isn't run, whatever its switch says.
+    pub revoked: Option<String>,
 }
 
 /// Where a call is made from: the open note or file, and what's chosen in it. The text goes to
@@ -160,19 +163,22 @@ impl Host {
         for id in on {
             h.state.turn(id, true);
         }
-        h.plugins = plugins.into_iter().filter(|m| m.for_app(app)).map(|m| Plugin { on: h.state.is_on(&m.id), needs: None, manifest: m }).collect();
+        h.plugins = plugins.into_iter().filter(|m| m.for_app(app)).map(|m| Plugin { on: h.state.is_on(&m.id), needs: None, revoked: None, manifest: m }).collect();
         h
     }
 
     fn stamps(&self) -> Vec<Option<SystemTime>> {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        self.state_path.iter().map(|p| mtime(p)).chain(self.dirs.iter().map(|d| mtime(d))).collect()
+        let kept = self.state_path.as_ref().map(|_| Store::apps().kept);
+        self.state_path.iter().chain(kept.iter()).map(|p| mtime(p)).chain(self.dirs.iter().map(|d| mtime(d))).collect()
     }
 
     fn scan(&mut self) {
         self.stamps = self.stamps();
         let app = self.app.clone();
-        self.plugins = places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), manifest: m }).collect();
+        let store = Store::apps();
+        let revoked = if self.state_path.is_some() { store.revoked() } else { Vec::new() };
+        self.plugins = places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), revoked: store.revoked_why(&m.id, &m.version, &m.dir, &revoked).map(String::from), manifest: m }).collect();
         let keep: Vec<String> = self.plugins.iter().filter(|p| p.on).map(|p| p.manifest.id.clone()).collect();
         self.running.retain(|id, _| keep.contains(id));
     }
@@ -235,7 +241,7 @@ impl Host {
 
     /// The plugins that are on and can run.
     fn active(&self) -> impl Iterator<Item = &Manifest> {
-        self.plugins.iter().filter(|p| p.on && p.needs.is_none()).map(|p| &p.manifest)
+        self.plugins.iter().filter(|p| p.on && p.needs.is_none() && p.revoked.is_none()).map(|p| &p.manifest)
     }
 
     fn mine<'a, T>(&'a self, pick: impl Fn(&'a Manifest) -> &'a [T], apps: impl Fn(&T) -> &[String]) -> Vec<(&'a Manifest, &'a T)> {

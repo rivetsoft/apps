@@ -139,6 +139,13 @@ pub struct Requires {
     pub name: String,
 }
 
+impl Requires {
+    /// Is its program here: beside this app's own, or on the PATH?
+    pub fn here(&self) -> bool {
+        program_here(&self.program)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Manifest {
     /// Its folder's name.

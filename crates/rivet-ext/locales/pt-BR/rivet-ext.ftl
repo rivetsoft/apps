@@ -38,3 +38,31 @@ formatter-too-long = { $seconds ->
 cant-format = { $program } não conseguiu formatar este arquivo
 formatter-said = { $program }: { $why }
 not-text = { $program } devolveu algo que não é texto
+
+## Installing plugins from the plugin list
+
+the-apps = os apps do Rivet
+revoked-hint = Desativado: { $reason }
+list-unreadable = a lista de plugins não pode ser lida agora
+revoked-unreadable = a lista de plugins revogados não pode ser lida agora
+cant-read = não foi possível ler { $path }: { $error }
+no-list = Não foi possível obter a lista de plugins. Verifique sua conexão e tente de novo.
+no-release = { $name } não tem uma versão para esta versão de { $app }
+not-matching = O download não corresponde à lista de plugins, então nada foi instalado. Tente mais tarde.
+not-a-source = { $source } não é um arquivo, uma pasta nem um endereço
+download-failed = O download falhou. Verifique sua conexão e tente de novo.
+install-curl = Instale o curl para baixar plugins.
+cant-run = não foi possível executar { $program }: { $error }
+not-a-plugin = Esse arquivo não é um plugin: deveria ser um .tar.gz com um plugin.conf dentro.
+bad-id = “{ $id }” não pode ser o nome da pasta de um plugin: use letras minúsculas, dígitos e hifens.
+no-conf = Essa pasta não tem um plugin.conf.
+needs-newer = { $name } precisa de uma versão mais recente deste aplicativo.
+adds-nothing = O plugin.conf dele não adiciona nada aos apps, então ele não pode ser instalado.
+link-outside = Esse plugin tem um link para um lugar fora da própria pasta, então não foi instalado.
+not-a-file = Esse plugin tem algo que não é um arquivo nem uma pasta, então não foi instalado.
+cant-make = não foi possível criar { $path }: { $error }
+cant-replace = não foi possível substituir { $path }: { $error }
+cant-place = não foi possível colocar o plugin em { $path }: { $error }
+cant-copy = não foi possível copiar { $path }: { $error }
+cant-remove = não foi possível remover { $path }: { $error }
+not-here = nenhum plugin chamado { $id } está instalado
