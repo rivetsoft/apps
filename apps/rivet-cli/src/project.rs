@@ -108,6 +108,9 @@ pub struct Release {
     pub min_client: BTreeMap<String, String>,
     /// The glibc the release program is linked for, when newer than the default 2.31.
     pub glibc: Option<String>,
+    /// Its release carries a FreeBSD download too (alpha), built by the Release workflow. Yes when
+    /// it runs on FreeBSD, unless this says no.
+    pub freebsd: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -311,6 +314,16 @@ impl Project {
         out
     }
 
+    /// Whether its releases carry a FreeBSD download (`freebsd` in its release table).
+    pub fn freebsd_download(&self) -> bool {
+        self.meta.release.freebsd.unwrap_or_else(|| self.meta.runs_on.iter().any(|o| o == "freebsd"))
+    }
+
+    /// The FreeBSD download's name for a version, when it has one: `rivet-notes-0.4.1-x86_64-freebsd.tar.gz`.
+    pub fn freebsd_download_at(&self, version: &str) -> Option<String> {
+        self.freebsd_download().then(|| format!("{}-{version}-x86_64-freebsd.tar.gz", self.meta.release.dist))
+    }
+
     /// The names the release scripts give it (utilities/lib/apps.sh's app_select), as shell
     /// assignments, so a script can take them from here.
     pub fn shell_vars(&self) -> Vec<(&'static str, String)> {
@@ -335,6 +348,7 @@ impl Project {
             ("BUNDLE", r.bundle.join(" ")),
             ("OLD_NAME", r.old_name.clone().unwrap_or_default()),
             ("LINK_GLIBC", r.glibc.clone().unwrap_or_default()),
+            ("NO_FREEBSD", flag(!self.freebsd_download())),
         ]
     }
 
@@ -359,6 +373,9 @@ impl Project {
             && !self.dir.join("data").join(desktop).is_file()
         {
             say(format!("no desktop file data/{desktop}"));
+        }
+        if r.freebsd == Some(true) && !m.runs_on.iter().any(|o| o == "freebsd") {
+            say("freebsd = true needs \"freebsd\" in runs-on".into());
         }
         if m.launcher && m.desktop.is_none() {
             say("launcher = true needs a desktop file".into());
@@ -398,7 +415,7 @@ impl Project {
             if !self.deps.iter().any(|d| d == "rivet-i18n") {
                 say("i18n = true needs rivet-i18n, which holds its words (docs/i18n.md)".into());
             }
-            for l in ["en", "es", "de", "fr", "pt-BR"] {
+            for l in ["en", "es", "de", "fr", "pt-BR", "ja", "zh-CN"] {
                 if !self.dir.join(format!("locales/{l}/{}.ftl", m.program)).is_file() {
                     say(format!("i18n = true but there's no locales/{l}/{}.ftl", m.program));
                 }

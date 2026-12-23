@@ -125,6 +125,11 @@ pub fn plan(ws: &Workspace, p: &Project) -> Result<()> {
     if let Some(old) = &r.old_name {
         println!("                  and {old}-{}-{}-linux.tar.gz under its old name", p.version, std::env::consts::ARCH);
     }
+    if ws.mode == Mode::Workspace
+        && let Some(f) = p.freebsd_download_at(&p.version)
+    {
+        println!("                  and {f} (alpha), built in a FreeBSD VM after the draft is made");
+    }
     println!();
     if r.channel == Channel::Unreleased {
         println!("{} isn't released yet (channel = \"unreleased\" in its Cargo.toml).", m.name);

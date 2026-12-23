@@ -19,7 +19,7 @@ case "${RIVET_APP:-files}" in
     *) exec sh ./utilities/lib/release-app.sh "$@" ;;
 esac
 . ./utilities/lib/apps.sh
-APP=apps/rivet-files   # Rivet Files: its version, changelog, desktop file and icons
+app_select files       # its version, changelog, desktop file and icons are in $APP
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' $APP/Cargo.toml | head -1)
 ARCH=$(uname -m)
@@ -64,8 +64,7 @@ ROOT=$(pwd)
 . ./utilities/lib/ensure-zigbuild.sh
 ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/rivet-files"
 BIN_GLIBC=$(objdump -T "$STAGE/rivet-files" | sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -Vu | tail -n 1)
-cp "$APP/data/rivet-files.desktop" "$APP/data/rivet-files.svg" utilities/lib/install.sh "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$STAGE/"
-cp -r "$APP/data/icons" "$STAGE/icons"
+stage_files "$STAGE"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 rm -rf "$STAGE"
 (cd dist && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
