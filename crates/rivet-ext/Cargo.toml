@@ -1,0 +1,18 @@
+[package]
+name = "rivet-ext"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Plugins for the Rivet apps: the manifest, where plugins live, which are on, and the program a plugin runs, spoken to in JSON-RPC over its standard input and output"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rivet-xdg = { path = "../rivet-xdg" }
+serde_json = "1"
+egui = { version = "0.37.0", default-features = false, optional = true }
+rivet-look = { path = "../rivet-look", optional = true }
+
+[features]
+# The Plugins page an app's Preferences shows, and a plugin panel's rows, drawn with rivet-look.
+ui = ["dep:egui", "dep:rivet-look"]

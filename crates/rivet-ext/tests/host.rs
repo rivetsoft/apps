@@ -1,0 +1,133 @@
+//! The host against real plugins: Notes' Readability (a program, in Python), Edit's Formatters
+//! (filters), and small ones written here.
+
+use std::path::{Path, PathBuf};
+
+use rivet_ext::host::formatted;
+use rivet_ext::{Context, Host, Outcome, Row};
+
+fn temp(name: &str) -> PathBuf {
+    let t = std::env::temp_dir().join(format!("rivet-ext-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&t);
+    std::fs::create_dir_all(&t).unwrap();
+    t
+}
+
+fn apps() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps")
+}
+
+fn python() -> bool {
+    rivet_ext::manifest::program_here("python3")
+}
+
+#[test]
+fn readability_panel_and_command() {
+    if !python() {
+        eprintln!("no python3: skipped");
+        return;
+    }
+    let t = temp("readability");
+    let state = t.join("settings");
+    let mut h = Host::with("notes", "0.8.0", vec![apps().join("rivet-notes/data/plugins")], Some(state.clone()));
+    assert_eq!(h.plugins().len(), 1);
+    assert!(!h.plugins()[0].on);
+    assert!(h.panels().is_empty(), "off until turned on");
+    h.set_on("readability", true);
+    assert_eq!(std::fs::read_to_string(&state).unwrap(), "plugin.readability=on\n");
+    let (m, p) = h.panels()[0];
+    assert_eq!((m.id.as_str(), p.id.as_str(), p.title.as_str()), ("readability", "readability", "Readability"));
+    let ctx = Context { text: Some("Short one. Another short one here. Budgets, budgets and budgets.".into()), ..Default::default() };
+    let rows = Row::list(&h.panel("readability", "readability", &ctx).wait().unwrap());
+    assert_eq!(rows[0].label, "Reading ease");
+    assert!(rows.iter().any(|r| r.label == "budgets" && r.sub == "3 times"), "{rows:?}");
+    let m = h.manifest("readability").unwrap().clone();
+    let out = Outcome::from(&h.command("readability", "copy-report", &ctx).wait().unwrap(), &m);
+    assert!(out.copy.unwrap().starts_with("Reading ease: "));
+    assert_eq!(out.message.as_deref(), Some("Copied the readability report"));
+    // The same process answers again; an unknown command is an error in words.
+    let e = h.command("readability", "nope", &ctx).wait().unwrap_err();
+    assert_eq!(e, "Readability can't do that");
+    // Not in Edit.
+    assert!(Host::with("edit", "0.5.0", vec![apps().join("rivet-notes/data/plugins")], None).plugins().is_empty());
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+fn plugin(root: &Path, id: &str, conf: &str, program: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let d = root.join(id);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("plugin.conf"), conf).unwrap();
+    std::fs::write(d.join("run.sh"), program).unwrap();
+    std::fs::set_permissions(d.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn text_only_with_read_and_changes_only_with_write() {
+    let t = temp("perms");
+    // Echoes the context back as the message, and asks to replace the text.
+    let prog = "#!/bin/sh\nwhile read -r line; do id=$(printf %s \"$line\" | sed -n 's/.*\"id\":\\([0-9]*\\).*/\\1/p'); ctx=$(printf %s \"$line\" | sed -n 's/.*\"context\":\\({[^}]*}\\).*/\\1/p' | sed 's/\"/\\\\\"/g'); [ -n \"$id\" ] && printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"message\":\"%s\",\"replace\":\"new\"}}\\n' \"$id\" \"$ctx\"; done\n";
+    plugin(&t, "blind", "program=./run.sh\ncommand.go=edit|Go", prog);
+    plugin(&t, "sees", "program=./run.sh\npermissions=read,write\ncommand.go=edit|Go", prog);
+    let mut h = Host::with("edit", "0.5.0", vec![t.clone()], None);
+    h.set_on("blind", true);
+    h.set_on("sees", true);
+    let ctx = Context { file: Some("/w/a.rs".into()), text: Some("secret".into()), ..Default::default() };
+    let blind = Outcome::from(&h.command("blind", "go", &ctx).wait().unwrap(), &h.manifest("blind").unwrap().clone());
+    assert!(!blind.message.as_deref().unwrap().contains("secret"), "{blind:?}");
+    assert_eq!(blind.replace, None);
+    let sees = Outcome::from(&h.command("sees", "go", &ctx).wait().unwrap(), &h.manifest("sees").unwrap().clone());
+    assert!(sees.message.as_deref().unwrap().contains("secret"), "{sees:?}");
+    assert_eq!(sees.replace.as_deref(), Some("new"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+#[test]
+fn a_plugin_that_stops_fails_its_calls_and_is_paused() {
+    let t = temp("crash");
+    plugin(&t, "crash", "program=./run.sh\ncommand.go=notes|Go", "#!/bin/sh\nread -r line\nexit 3\n");
+    let mut h = Host::with("notes", "0.8.0", vec![t.clone()], None);
+    h.set_on("crash", true);
+    let mut errors = Vec::new();
+    for _ in 0..7 {
+        errors.push(h.command("crash", "go", &Context::default()).wait().unwrap_err());
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(errors[0] == "The plugin stopped", "{errors:?}");
+    assert!(errors.last().unwrap().contains("keeps stopping"), "{errors:?}");
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+#[test]
+fn formatters_comes_with_edit_and_filters() {
+    let mut h = Host::with("edit", "0.5.0", vec![apps().join("rivet-edit/data/plugins")], None);
+    assert_eq!(h.plugins().len(), 1);
+    let m = &h.plugins()[0].manifest;
+    assert_eq!(m.id, "formatters");
+    assert!(m.dropped.is_empty(), "{:?}", m.dropped);
+    assert_eq!(m.formatters.len(), 8);
+    h.set_on("formatters", true);
+    // A rustup proxy without its component is on the PATH but can't format.
+    if !std::process::Command::new("rustfmt").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("no rustfmt: skipped");
+        return;
+    }
+    let (m, f) = h.formatter("rust").unwrap();
+    let (id, fid) = (m.id.clone(), f.id.clone());
+    let ctx = Context { text: Some("fn main(){let x=1;}".into()), file: Some(std::env::temp_dir().join("x.rs")), ..Default::default() };
+    let out = formatted(&h.format(&id, &fid, &ctx, (4, true)).wait().unwrap()).unwrap();
+    assert_eq!(out, "fn main() {\n    let x = 1;\n}\n");
+}
+
+#[test]
+fn a_program_formatter_answers_format() {
+    let t = temp("fmt");
+    let prog = "#!/bin/sh\nwhile read -r line; do id=$(printf %s \"$line\" | sed -n 's/.*\"id\":\\([0-9]*\\).*/\\1/p'); [ -n \"$id\" ] && printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"text\":\"tidy\\\\n\"}}\\n' \"$id\"; done\n";
+    plugin(&t, "tidy", "program=./run.sh\npermissions=read,write\nformatter.tidy=edit|markdown|", prog);
+    let mut h = Host::with("edit", "0.5.0", vec![t.clone()], None);
+    h.set_on("tidy", true);
+    assert!(h.formatter("rust").is_none());
+    let ctx = Context { text: Some("messy".into()), ..Default::default() };
+    assert_eq!(formatted(&h.format("tidy", "tidy", &ctx, (4, true)).wait().unwrap()).as_deref(), Some("tidy\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
