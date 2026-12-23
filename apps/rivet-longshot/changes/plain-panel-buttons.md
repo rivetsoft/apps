@@ -1,1 +1,0 @@
-- The Details button in the toolbar no longer stays highlighted while the details are open, so it looks like the other toolbar buttons.

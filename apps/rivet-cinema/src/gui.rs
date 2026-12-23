@@ -1528,8 +1528,8 @@ impl PlayApp {
         let video = self.view() == View::Video;
         let width = |ui: &egui::Ui, s: &str, size: f32| ui.painter().layout_no_wrap(s.to_string(), ui_font(size), v.text_color()).size().x;
         let gap = ui.spacing().item_spacing.x;
-        let heading = width(ui, t!("queue-title"), 15.0) + gap + width(ui, &t!("queue-files", count = n), 13.5) + gap;
-        let buttons = if n > 0 { width(ui, t!("queue-clear"), 13.5) + ui.spacing().button_padding.x * 2.0 + gap } else { 0.0 } + if video { 2.0 * (30.0 + gap) } else { 0.0 };
+        let heading = width(ui, t!("queue-title"), 15.0) + gap + width(ui, &t!("queue-files", count = n), 13.5);
+        let buttons = if n > 0 { gap + width(ui, t!("queue-clear"), 13.5) } else { 0.0 } + if video { 2.0 * (gap + 30.0) } else { 0.0 };
         let own_line = heading + buttons > ui.available_width();
         ui.horizontal(|ui| {
             if rivet_look::style::retro(ui.ctx()) {

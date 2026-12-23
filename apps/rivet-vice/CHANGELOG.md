@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0
+
+Unpacks in six more languages, and Extract Selected has stopped writing over your files.
+
+- **Rivet Vice speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Sizes are written your language's way**, in the list and the status bar.
+- The Size column is wide enough for a folder's file count, however long your language writes it.
+- **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
+- Extract Selected no longer writes over files already in the folder. As with extracting the whole archive, a name that's taken gets a number after it, so both are kept.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus and tooltips show the keys you chose.
+- **Quick Actions** (Ctrl+Shift+P) runs any action by its name, and F1 or Ctrl+? opens the Keyboard page.
+- Alt+Up goes up a folder beside Backspace, and the new Go menu shows it. Clear Selection (Esc) is in the Edit menu.
+- Keys no longer fire with an extra Shift or Alt held, and letters follow your keyboard layout.
+- Preferences' headings in the Retro style show their letters again, where they showed boxes.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- Files and folders inside an archive show Rivet's own icons, as Rivet Files does, instead of the desktop's icon theme.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- Tar archives open, and their files can be extracted one by one, where `tar` isn't GNU tar, as on FreeBSD. Before, opening one failed.
+
 ## 0.3.0
 
 Rivet Vice dresses like the rest of the family now: your accent, your style, light or dark.

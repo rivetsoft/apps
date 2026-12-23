@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0
+
+Looking good in six more languages, with keys of your own and a Glass style.
+
+- **Rivet Long Shot speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Dates, numbers and sizes in the details are written your language's way.** The date a picture changed now reads "Jun 21, 2026, 9:14 AM" in US English instead of "2026-06-21 09:14".
+- The bar that offers to save a turned picture is as wide as its words.
+- **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
+- The Details button in the toolbar no longer stays highlighted while the details are open, so it looks like the other toolbar buttons.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- Shift+R turns the picture left. Before, it turned it right.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the toolbar's tips and Quick Actions show the keys you chose.
+- **Quick Actions** (Ctrl+Shift+P) runs any action by its name, and F1 or Ctrl+? opens the Keyboard page.
+- The File menu has Save the Turned Picture (Ctrl+S) and Close Window (Ctrl+W), and the View menu First Picture (Home) and Last Picture (End).
+- Keys with Ctrl no longer fire when Shift is held too, and letters follow your keyboard layout.
+- Preferences' headings in the Retro style show their letters again, where they showed boxes.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- Preferences and About stay on top of the picture. "Slideshow paused", notices and the drop highlight used to draw over them.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+
 ## 0.2.0
 
 The first release, an alpha.

@@ -1,1 +1,0 @@
-- Preferences and About stay on top of the picture. "Slideshow paused", notices and the drop highlight used to draw over them.

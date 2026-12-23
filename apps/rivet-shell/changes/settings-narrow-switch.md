@@ -1,1 +1,0 @@
-- In a narrow Settings window, the Simple and Advanced switch gets a row of its own, so it no longer covers the Settings heading or a page's title.
