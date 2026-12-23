@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Sweep, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +85,15 @@ pub const SETTINGS: &[Setting] = &[
     s("border_active_to", Group::Windows, "Focused window's border runs to", "A second color makes the border a gradient from the first to this one. Empty: one color.", Kind::OptColor, ""),
     s("border_inactive_to", Group::Windows, "Other windows' border runs to", "Empty: one color.", Kind::OptColor, ""),
     s("border_angle", Group::Windows, "Border gradient angle", "The way a gradient runs, in degrees: 0 is upwards, 90 to the right, 180 downwards.", Kind::Int { min: 0, max: 360 }, "135"),
+    s(
+        "border_style",
+        Group::Windows,
+        "Focused window's border style",
+        "solid: one color, or a gradient when a second color is set. gradient: always a gradient. turning: a gradient that slowly turns. glow: a soft glow around it. double: a thin second line outside it.",
+        Kind::Choice(BorderStyle::NAMES),
+        "solid",
+    ),
+    s("border_style_inactive", Group::Windows, "Other windows' border style", "The same styles as the focused window's.", Kind::Choice(BorderStyle::NAMES), "solid"),
     s("retro_outline", Group::Windows, "Retro outline", "In the Retro style, an ink line round each window's border.", Kind::Bool, "true"),
     s("inactive_opacity", Group::Windows, "Unfocused windows' opacity", "1 is solid.", Kind::Float { min: 0.1, max: 1.0, step: 0.05 }, "1"),
     s("shadows", Group::Windows, "Shadows", "A soft shadow under each window.", Kind::Bool, "true"),
@@ -127,6 +136,7 @@ pub const SETTINGS: &[Setting] = &[
     s("animations", Group::Motion, "Animations", "Windows fade in and out and slide to their places. Off: everything is where it belongs at once.", Kind::Bool, "true"),
     s("animation_speed", Group::Motion, "Animation speed", "1 is usual, 2 twice as fast.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("spring", Group::Motion, "Spring", "Columns, workspaces and the overview go a little past their place and settle back.", Kind::Bool, "true"),
+    s("border_sweep", Group::Motion, "Light sweep", "A light runs around the focused window's border. focus: once, as a window takes the focus. loop: round and round, resting on battery, under full-screen windows and while you're away.", Kind::Choice(Sweep::NAMES), "off"),
     s("mod", Group::Keyboard, "The Mod key", "auto: Super on displays of its own, Alt in a window of another desktop.", Kind::Choice(&["auto", "super", "alt"]), "auto"),
     s("chord_panel", Group::Keyboard, "Show what can follow a chord's first keys", "A binding of several keys, one after another (bind.Mod+G,T=…), opens a list of what the next key can be. Off: the keys work the same with nothing shown.", Kind::Bool, "true"),
     s("chord_vim", Group::Keyboard, "H, J, K and L go about a chord's list", "Down, up, back a step and on, as in Vim, beside the arrow keys. A step of the chord on one of those letters still wins.", Kind::Bool, "false"),
@@ -211,6 +221,11 @@ pub struct Config {
     pub border_inactive_to: Option<[u8; 3]>,
     /// Degrees: 0 upwards, 90 to the right.
     pub border_angle: i32,
+    /// How the focused window's border is drawn, and the others'.
+    pub border_style: BorderStyle,
+    pub border_style_inactive: BorderStyle,
+    /// When a light runs round the focused window's border.
+    pub border_sweep: Sweep,
     /// In Retro, the ink outline round each window's border.
     pub retro_outline: bool,
     pub inactive_opacity: f32,
@@ -307,6 +322,9 @@ impl Default for Config {
             border_active_to: None,
             border_inactive_to: None,
             border_angle: 135,
+            border_style: BorderStyle::Solid,
+            border_style_inactive: BorderStyle::Solid,
+            border_sweep: Sweep::Off,
             retro_outline: true,
             inactive_opacity: 1.0,
             shadows: true,
@@ -547,6 +565,9 @@ impl Config {
             "border_active_to" => self.border_active_to = color(),
             "border_inactive_to" => self.border_inactive_to = color(),
             "border_angle" => self.border_angle = int().unwrap_or(135),
+            "border_style" => self.border_style = BorderStyle::parse(v).unwrap_or_default(),
+            "border_style_inactive" => self.border_style_inactive = BorderStyle::parse(v).unwrap_or_default(),
+            "border_sweep" => self.border_sweep = Sweep::parse(v).unwrap_or_default(),
             "retro_outline" => self.retro_outline = boolean(),
             "background" => self.background = color(),
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),
