@@ -129,6 +129,7 @@ pub fn demo_status() -> Status {
     let list = std::env::var("RIVET_SHELL_WS_LIST").ok().map(|l| l.split(',').map(|k| ws(k.trim_end_matches(['*', '~']), k.ends_with('*'), !k.ends_with('~'))).collect());
     let mut st = Status {
         workspaces: list.unwrap_or_else(|| vec![ws("1", false, true), ws("2", true, !away), ws("3", false, true), ws("4", false, false)]),
+        fullscreen: false,
         running: vec!["rivet-files".into(), "rivet-terminal".into()],
         window: "Rivet Files — Documents".into(),
         focus_app: "rivet-files".into(),
@@ -544,26 +545,26 @@ impl ShotApp {
         let attached = s.look.attach == Some(true);
         let popup = match std::env::var("RIVET_SHELL_POPUP").as_deref() {
             // RIVET_SHELL_SEL=N selects an entry; RIVET_SHELL_APP_MENU=1 opens its menu.
-            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: None }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("network") => Some(Popup { kind: PopupKind::Network { ask: std::env::var("RIVET_SHELL_ASK").ok().map(|a| (a, "secret".into())) }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("bluetooth") => Some(Popup { kind: PopupKind::Bluetooth, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("clipboard") => Some(Popup { kind: PopupKind::Clipboard { sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()) }, anchor_x: 980.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("notifications") => Some(Popup { kind: PopupKind::Notifications, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("softcore") => Some(Popup { kind: PopupKind::Softcore { drag: None }, anchor_x: 940.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("ai") => Some(Popup { kind: PopupKind::Ai, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("weather") => Some(Popup { kind: PopupKind::Weather, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("battery") => Some(Popup { kind: PopupKind::Battery, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("tray") => Some(Popup { kind: PopupKind::TrayMenu { key: ":1.chat/StatusNotifierItem".into(), path: Vec::new() }, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("panel-dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None }),
-            Ok("downloads") => Some(Popup { kind: PopupKind::Downloads, anchor_x: 200.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("trash") => Some(Popup { kind: PopupKind::TrashMenu { confirm: std::env::var("RIVET_SHELL_CONFIRM").is_ok() }, anchor_x: 240.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: None }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("network") => Some(Popup { kind: PopupKind::Network { ask: std::env::var("RIVET_SHELL_ASK").ok().map(|a| (a, "secret".into())) }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("bluetooth") => Some(Popup { kind: PopupKind::Bluetooth, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("clipboard") => Some(Popup { kind: PopupKind::Clipboard { sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()) }, anchor_x: 980.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("notifications") => Some(Popup { kind: PopupKind::Notifications, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("softcore") => Some(Popup { kind: PopupKind::Softcore { drag: None }, anchor_x: 940.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("ai") => Some(Popup { kind: PopupKind::Ai, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("weather") => Some(Popup { kind: PopupKind::Weather, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("battery") => Some(Popup { kind: PopupKind::Battery, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("tray") => Some(Popup { kind: PopupKind::TrayMenu { key: ":1.chat/StatusNotifierItem".into(), path: Vec::new() }, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("panel-dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None, card: None }),
+            Ok("downloads") => Some(Popup { kind: PopupKind::Downloads, anchor_x: 200.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("trash") => Some(Popup { kind: PopupKind::TrashMenu { confirm: std::env::var("RIVET_SHELL_CONFIRM").is_ok() }, anchor_x: 240.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             // RIVET_SHELL_POPUP=hud: the HUD; hud-edit: being arranged; widgets-edit: the
             // desktop's widgets being arranged (RIVET_SHELL_QUERY: typed on the HUD;
             // RIVET_SHELL_HUD_PICK=N: the app chosen with the arrow keys, counting from 0).
@@ -572,8 +573,8 @@ impl ShotApp {
             Ok("widgets-edit") => Some(Popup::at(PopupKind::WidgetEdit, 0.0, "")),
             // The app menu item (RIVET_SHELL_APPMENU), opened by the bar itself, under its button.
             Ok(p) if p.starts_with("appmenu") => None,
-            Ok("about") => Some(Popup { kind: PopupKind::About, anchor_x: f32::NAN, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
-            Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None }),
+            Ok("about") => Some(Popup { kind: PopupKind::About, anchor_x: f32::NAN, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             _ => None,
         };
         // Joined popups open from the first panel (a floating one along the top).
@@ -592,6 +593,8 @@ impl ShotApp {
         let notes = demo_notes();
         let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");
         let extra = Extra {
+            sweep: None,
+            light_moves: true,
             // RIVET_SHELL_CARDS=screenshot: a screenshot's card, with its Edit Image button.
             cards: if on("RIVET_SHELL_CARDS") {
                 notes[..2].to_vec()

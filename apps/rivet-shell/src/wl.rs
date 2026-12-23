@@ -46,6 +46,9 @@ use crate::idle::{self, Stage};
 #[path = "dnd.rs"]
 mod dnd;
 
+#[path = "motion.rs"]
+mod motion;
+
 use crate::config::{Board, DockHide, Edge, Settings, WidgetKind};
 
 /// A hidden dock's strip along the edge, in points.
@@ -169,6 +172,9 @@ struct Surf {
     blur_last: Vec<[i32; 4]>,
     /// What the frame on screen was drawn from, to skip drawing it again unchanged.
     shown: Option<u64>,
+    // ---- a popup's or the notification cards' way in
+    card: Option<motion::Card>,
+    opening: Option<motion::Opening>,
 }
 
 /// What a frame is drawn over: its wallpaper (by address), plain colour, whether it's the
@@ -210,6 +216,13 @@ pub struct Shell {
     layer_shell: LayerShell,
     shm: Shm,
     surfs: Vec<Surf>,
+    /// Popups and cards on their way out: only their last picture is left.
+    leaving: Vec<motion::Leaving>,
+    /// The notifications the cards show, so one joining them is known.
+    cards_ids: Vec<u32>,
+    /// The light sweeping along the panels, and when the next one comes.
+    sweep_at: Option<Instant>,
+    sweep_next: Instant,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     /// The event loop, where a held key's repeats are timed.
@@ -503,6 +516,10 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         user: sys::user_name(),
         spare: None,
         prewarmed: false,
+        leaving: Vec::new(),
+        cards_ids: Vec::new(),
+        sweep_at: None,
+        sweep_next: Instant::now() + Duration::from_secs(4),
         exit: false,
         ddm,
         data_device: None,
@@ -536,7 +553,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     shell.wallpaper_changed(false);
     loop {
         // Wake in time for the next animation step, else at least four times a second.
-        let wait = shell.surfs.iter().filter_map(|s| s.repaint_at).min().map(|t| t.saturating_duration_since(Instant::now())).unwrap_or(Duration::from_millis(250)).min(Duration::from_millis(250));
+        let wait = shell.surfs.iter().filter_map(|s| s.repaint_at).chain(shell.leaving.iter().filter_map(motion::Leaving::due)).min().map(|t| t.saturating_duration_since(Instant::now())).unwrap_or(Duration::from_millis(250)).min(Duration::from_millis(250));
         event_loop.dispatch(Some(wait), &mut shell).map_err(|e| e.to_string())?;
         shell.redraw();
         if shell.exit {
@@ -674,6 +691,14 @@ impl Shell {
             effect: None,
             blur_last: Vec::new(),
             shown: None,
+            card: None,
+            opening: match kind {
+                Kind::Popup => self.popup.as_ref().is_some_and(|p| motion::moves(&p.kind)),
+                Kind::Cards => true,
+                _ => false,
+            }
+            .then(|| self.motion().map(motion::Opening::new))
+            .flatten(),
             ctx,
             kit,
             tex,
@@ -756,21 +781,33 @@ impl Shell {
     fn sync_cards(&mut self) {
         let on_screen = self.notes.on_screen();
         if on_screen.is_empty() {
-            self.surfs.retain(|s| s.kind != Kind::Cards);
+            self.drop_cards();
             return;
         }
         let s = self.s.clone();
+        let ids: Vec<u32> = on_screen.iter().map(|n| n.id).collect();
+        // A card new to the screen comes in by itself; the others are drawn where they now are.
+        let new = on_screen.iter().position(|n| !self.cards_ids.contains(&n.id));
+        let how = self.motion();
+        let width = crate::cc::cards_width(&s);
         let mut have = false;
         for sf in self.surfs.iter_mut().filter(|x| x.kind == Kind::Cards) {
             have = true;
             shape_cards(&sf.layer, &s, &on_screen);
             sf.layer.commit();
+            if sf.opening.is_some() {
+                motion::finish(sf);
+            }
+            if let (Some(at), Some(how)) = (new, how) {
+                sf.opening = Some(motion::Opening::joining(how, crate::cc::card_place(&on_screen, width, at)));
+            }
             sf.dirty = true;
         }
         if !have {
             let c = self.new_surf(Kind::Cards, None, 0);
             self.surfs.push(c);
         }
+        self.cards_ids = ids;
     }
 
     /// Show the on-screen display for a moment.
@@ -1173,6 +1210,7 @@ impl Shell {
         }
         self.live.hold_focus(false);
         let closed = self.popup.take();
+        let closed_moves = closed.as_ref().is_some_and(|p| motion::moves(&p.kind));
         if closed.as_ref().is_some_and(|p| p.join.is_some()) {
             // The panel it was joined to gets its outline back.
             self.redraw_kinds(&[Kind::Panel]);
@@ -1185,8 +1223,9 @@ impl Shell {
         self.audio.want(false);
         self.softcore.want(false);
         if let Some(i) = self.surfs.iter().position(|s| s.kind == Kind::Popup) {
+            let moves = closed_moves.then(|| self.motion()).flatten();
             let s = self.surfs.remove(i);
-            self.spare = Some((s.ctx, s.kit, s.tex, s.start));
+            self.retire(s, moves);
         }
         if auth && let Some(a) = self.polkit.as_mut() {
             a.cancel();
@@ -1463,6 +1502,7 @@ impl Shell {
             // Each surface checks the colours as it draws (every 2 s): keep drawing for a moment.
             self.recolor_until = Some(now + Duration::from_secs(3));
         }
+        self.sweep(now);
         let recolor = self.recolor_until.is_some_and(|t| now < t);
         self.status_changed();
         let minute = chrono::Timelike::minute(&chrono::Local::now());
@@ -1752,7 +1792,7 @@ impl Shell {
         }
         // The notification cards on screen move, resize or take their new look.
         if (old.note_place, old.note_width, old.note_look) != (s.note_place, s.note_width, s.note_look) {
-            self.surfs.retain(|x| x.kind != Kind::Cards);
+            self.drop_cards();
             self.sync_cards();
         } else if look || old.look != s.look {
             self.redraw_kinds(&[Kind::Cards]);
@@ -1943,6 +1983,7 @@ impl Shell {
     /// Draw every surface that needs it.
     fn redraw(&mut self) {
         self.update_docks();
+        self.leave_frames();
         let now = Instant::now();
         for s in &mut self.surfs {
             if s.repaint_at.is_some_and(|t| now >= t) {
@@ -1957,6 +1998,14 @@ impl Shell {
         while i < self.surfs.len() {
             let s = &self.surfs[i];
             if s.dirty && s.configured && !s.waiting_frame {
+                if self.surfs[i].opening.as_ref().is_some_and(motion::Opening::settled) {
+                    if !motion::wants_now(&self.surfs[i].events) {
+                        self.open_frame(i);
+                        i += 1;
+                        continue;
+                    }
+                    motion::finish(&mut self.surfs[i]);
+                }
                 let n = self.surfs.len();
                 self.draw(i);
                 if self.surfs.len() != n {
@@ -2012,6 +2061,8 @@ impl Shell {
         // Dimming: darker over a second and a half.
         let dim = self.dim_at.map(|t| (t.elapsed().as_secs_f32() / 1.5).min(1.0)).unwrap_or(0.0);
         let extra = Extra {
+            sweep: None,
+            light_moves: false,
             notes: if matches!(kind, Kind::Panel | Kind::Popup) { self.notes.list.clone() } else { Vec::new() },
             cards: if kind == Kind::Cards { self.notes.on_screen() } else { Vec::new() },
             notifying: self.note_server.is_some(),
@@ -2038,6 +2089,8 @@ impl Shell {
             appmenu_want: self.appmenu_want,
         };
         let join_was = self.popup.as_ref().and_then(|p| p.join);
+        let sweep = self.sweep_at.map(|t| t.elapsed().as_secs_f32() / crate::barlight::SWEEP).filter(|t| *t < 1.0);
+        let extra = Extra { sweep: sweep.filter(|_| kind == Kind::Panel), light_moves: self.animates(), ..extra };
         let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, .. } = self;
         // Glass: the shell's surfaces show what's behind them, blurred where the compositor can and
         // blur is on, and nearly solid where not.
@@ -2054,6 +2107,11 @@ impl Shell {
         let editing = kind == Kind::Popup && popup.as_ref().is_some_and(|p| p.kind == PopupKind::WidgetEdit);
         let surf = &mut surfs[i];
         surf.dirty = false;
+        if surf.opening.is_some() {
+            // Each frame on the way in is a whole one.
+            surf.shown = None;
+            surf.marks_over = None;
+        }
         if kind == Kind::Popup {
             // An app menu leaves its panel's strip to the panel, so pointing at another menu
             // there opens that one, as in a menu bar; elsewhere a click outside closes it.
@@ -2166,7 +2224,8 @@ impl Shell {
         // What's see-through was drawn in these shapes: the compositor blurs behind them, and
         // nothing else of the surface (a panel's surface spans its edge, its bar may not).
         let glass = ui::take_glass(&surf.ctx);
-        let want: Vec<[i32; 4]> = if settings.blur && *blur_cap && kind != Kind::Background { glass.iter().flat_map(|(r, c, shown)| ui::glass_rects(*r, *c, *shown)).collect() } else { Vec::new() };
+        // None on the way in: it would blur behind where the card isn't yet.
+        let want: Vec<[i32; 4]> = if settings.blur && *blur_cap && kind != Kind::Background && surf.opening.is_none() { glass.iter().flat_map(|(r, c, shown)| ui::glass_rects(*r, *c, *shown)).collect() } else { Vec::new() };
         if want != surf.blur_last
             && let Some(mgr) = blur_mgr.as_ref()
         {
@@ -2342,6 +2401,23 @@ impl Shell {
                 }
                 (rows, t_r0, None)
             };
+            let mut rows = rows;
+            if let Some(opening) = surf.opening.as_mut() {
+                surf.card = match kind {
+                    Kind::Popup => popup.as_ref().and_then(|p| motion::popup_card(p, pw, scale, surf.kit.accent(settings))),
+                    _ => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings), opening.part)),
+                };
+                if let Some(card) = surf.card {
+                    opening.present(canvas, &surf.last, pw, ph, &card);
+                    rows = Some((0, ph as usize - 1));
+                }
+            } else {
+                surf.card = match kind {
+                    Kind::Popup => popup.as_ref().and_then(|p| motion::popup_card(p, pw, scale, surf.kit.accent(settings))),
+                    Kind::Cards => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings), None)),
+                    _ => None,
+                };
+            }
             let ws = surf.layer.wl_surface();
             if std::env::var_os("RIVET_SHELL_TIMING").is_some() {
                 eprintln!(
@@ -2380,7 +2456,7 @@ impl Shell {
         // Animations and hover effects ask to be drawn again soon.
         let delay = out.viewport_output.get(&ViewportId::ROOT).map(|v| v.repaint_delay).unwrap_or(Duration::MAX);
         surf.repaint_at = (delay < Duration::from_secs(1)).then(|| Instant::now() + delay.max(Duration::from_millis(16)));
-        if wall_moving {
+        if wall_moving || sweep.is_some() && kind == Kind::Panel || surf.opening.is_some() {
             surf.repaint_at = Some(Instant::now() + Duration::from_millis(16));
         }
         if kind == Kind::Dim && dim < 1.0 {
@@ -2768,6 +2844,8 @@ impl CompositorHandler for Shell {
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, _: u32) {
         if let Some(i) = self.index_of(surface) {
             self.surfs[i].waiting_frame = false;
+        } else {
+            self.leaving_frame_done(surface);
         }
     }
     fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, output: &wl_output::WlOutput) {
@@ -2800,6 +2878,7 @@ impl OutputHandler for Shell {
     }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
         self.surfs.retain(|s| s.output.as_ref() != Some(&output));
+        self.leaving.clear();
     }
 }
 
@@ -2819,6 +2898,7 @@ impl LayerShellHandler for Shell {
             }
         }
         self.surfs.retain(|s| &s.layer != layer);
+        self.leaving.retain(|l| !l.is(layer));
     }
     fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface, cfg: LayerSurfaceConfigure, _: u32) {
         if let Some(s) = self.surfs.iter_mut().find(|s| &s.layer == layer) {

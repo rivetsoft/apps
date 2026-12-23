@@ -745,6 +745,10 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
     if !cfg.islands {
         crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, border, open);
     }
+    let light = crate::barlight::Light::new(ui.ctx(), idx, bar, m.s.bar_light, m.extra.sweep, m.extra.light_moves);
+    if let Some(l) = light.filter(|_| !cfg.islands) {
+        l.under(&ui.painter().with_clip_rect(clip), bar, radius, cfg.vertical(), accent);
+    }
     if joined && cfg.lead > 0.0 {
         fillets(ui.painter(), bar, cfg.edge, cfg.lead, v.panel_fill.gamma_multiply(look.opacity));
     }
@@ -766,6 +770,13 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let halo = 1.0 - look.opacity / style::OPACITY_MIN;
         let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, player_icon, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
         let need = layout(ui, &mut b, &cfg, bar).ceil();
+        if let Some(l) = light {
+            let p = ui.painter().with_clip_rect(clip);
+            match islands_drawn(ui.ctx(), idx).filter(|_| cfg.islands) {
+                Some(isles) => isles.iter().for_each(|r| l.over(&p, *r, bar, style::radius(&look), cfg.edge, accent)),
+                None => l.over(&p, bar, bar, radius, cfg.edge, accent),
+            }
+        }
         acts.append(&mut b.acts);
         // A Fit panel as long as its items: measured here, placed by whoever runs the panels.
         if cfg.fits() && cfg.fitted.is_none_or(|f| (f.0 - need).abs() >= 0.5) {

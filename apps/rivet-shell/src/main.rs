@@ -11,6 +11,7 @@ mod audio;
 mod auth_pop;
 mod auth;
 mod bar;
+mod barlight;
 mod battery_pop;
 mod board;
 mod browser;

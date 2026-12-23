@@ -7,6 +7,7 @@ pub mod backdrop;
 pub mod glass;
 pub mod gui_libs;
 pub mod headless;
+pub mod motion;
 pub mod scale;
 pub mod soft;
 pub mod wldrop;

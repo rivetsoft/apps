@@ -159,6 +159,9 @@ pub struct Popup {
     /// Where along that panel it's joined just now (screen points), once drawn: the panel
     /// leaves its outline and shadow out there, so the two are one shape.
     pub join: Option<(f32, f32)>,
+    /// Where its card was last drawn (screen points), and whether that is under or over a bar,
+    /// or beside one.
+    pub card: Option<(Rect, Edge)>,
 }
 
 impl Popup {
@@ -174,7 +177,7 @@ impl Popup {
         Popup::at(PopupKind::Launcher { query: String::new(), sel: 0 }, 0.0, output)
     }
     pub fn at(kind: PopupKind, anchor_x: f32, output: &str) -> Popup {
-        Popup { kind, anchor_x, output: output.to_string(), focus: true, from: None, attach: None, panel: None, join: None }
+        Popup { kind, anchor_x, output: output.to_string(), focus: true, from: None, attach: None, panel: None, join: None, card: None }
     }
     /// Whether it needs the keyboard (the launcher's search; Esc for the others).
     pub fn wants_keyboard(&self) -> bool {
@@ -195,6 +198,10 @@ pub enum OsdKind {
 /// What the shell itself keeps (not read from the computer): notifications and its toggles.
 #[derive(Clone, Debug, Default)]
 pub struct Extra {
+    /// How far a light sweep along the panels has come, 0 to 1.
+    pub sweep: Option<f32>,
+    /// The panels' light follows the pointer, and fades rather than switching.
+    pub light_moves: bool,
     /// The history, newest first.
     pub notes: Vec<Note>,
     /// The cards on screen, newest first.
@@ -1682,6 +1689,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             }
         }
     };
+    let side = if beside || pop.from.is_some() { edge } else if rect.center().y > full.center().y { Edge::Bottom } else { Edge::Top };
+    pop.card = Some((rect, side));
     // Outside the card: close.
     let back = ui.interact(full, egui::Id::unique("popup-back"), Sense::CLICK).role(Role::Button, t!("ui-close"));
     let outside = ui.input(|i| i.pointer.interact_pos().is_some_and(|p| !rect.contains(p)));

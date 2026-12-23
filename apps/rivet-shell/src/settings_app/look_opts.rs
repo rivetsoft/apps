@@ -316,6 +316,27 @@ impl SettingsApp {
         }
     }
 
+    /// The light on the panels, and how popups come and go.
+    pub(super) fn motion_section(&mut self, ui: &mut egui::Ui) {
+        section(ui, "Light and motion", &mut |ui| {
+            super::controls::switch(ui, &mut self.s.bar_light, t!("set-look-opts-light-that-follows-the-pointer"));
+            hint(ui, t!("set-look-opts-on-the-panels"));
+            if self.s.bar_light {
+                ui.add_space(6.0);
+                super::controls::switch(ui, &mut self.s.bar_sweep, t!("set-look-opts-a-sweep-now-and-then"));
+                hint(ui, t!("set-look-opts-rests-on-battery-and-in-full-screen"));
+            }
+            ui.add_space(10.0);
+            rivet_look::prefs::grid(ui, "shell-popup-motion", |ui| {
+                ui.label(t!("set-look-opts-popups-open"));
+                let options = crate::config::PopupMotion::ALL.map(|m| (m, m.label()));
+                super::panel_editor::segmented(ui, &mut self.s.popup_motion, &options);
+                ui.end_row();
+            });
+            hint(ui, t!("set-look-opts-still-with-animations-off"));
+        });
+    }
+
     pub(super) fn dock_look_section(&mut self, ui: &mut egui::Ui) {
         let colors = Roles::new(&self.look, &self.s);
         let parent = self.s.base_look();

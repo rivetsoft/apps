@@ -51,6 +51,25 @@ pub fn chosen(state: &State, rule: &WindowRule, moment: Moment) -> WindowEffect 
     }
 }
 
+/// Whether a window drawn like this plays its effect: not with the whole display (a game) or
+/// zoomed, where the usual fade stays.
+pub fn plays(fullscreen: bool, zoom: f64) -> bool {
+    !fullscreen && zoom == 1.0
+}
+
+/// How far an appearing window gets in `dt` seconds: at its effect's pace while it plays
+/// one, else at the usual fade's.
+pub fn open_step(effect: Option<WindowEffect>, animations: bool, dt: f64, speed: f64) -> f64 {
+    if !animations {
+        return 1.0;
+    }
+    let d = match effect {
+        Some(e) if e != WindowEffect::Default => duration(e),
+        _ => crate::render::OPEN,
+    };
+    dt * speed / d
+}
+
 /// A playing effect's own: its id and frame count for the damage tracker, a seed so no two
 /// windows break up the same, and the picture it draws from.
 pub struct Playing {
@@ -149,6 +168,22 @@ pub fn mesh(fx: &mut Playing, gone: f32, texture: GlesTexture, at: Rect, scale: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_that_falls_back_opens_at_the_usual_pace() {
+        let usual = open_step(None, true, 0.01, 1.0);
+        assert!((usual - 0.01 / crate::render::OPEN).abs() < 1e-9);
+        assert!(open_step(Some(WindowEffect::Burn), true, 0.01, 1.0) < usual);
+        assert!(!plays(true, 1.0));
+        assert!(!plays(false, 1.5));
+        assert!(plays(false, 1.0));
+        let mut appear = Some(WindowEffect::Vaporize);
+        if !plays(true, 1.0) {
+            appear = None;
+        }
+        assert_eq!(open_step(appear, true, 0.01, 1.0), usual);
+        assert_eq!(open_step(Some(WindowEffect::Melt), false, 0.01, 1.0), 1.0);
+    }
 
     #[test]
     fn every_effect_but_the_usual_takes_a_moment() {
