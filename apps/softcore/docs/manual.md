@@ -923,8 +923,10 @@ display, or the first one.
 ## What clients get
 
 xdg-shell with server-side decorations, layer-shell, session lock, the clipboard, primary
-selection and data-control, drag and drop, idle notify and idle inhibit, xdg-activation,
-foreign-toplevel-list, ext-workspace (see below), screen capture (ext-image-copy-capture, of displays and of windows),
+selection and data-control (ext and wlr), drag and drop, idle notify and idle inhibit, xdg-activation,
+foreign-toplevel-list and wlr-foreign-toplevel-management, ext-workspace (see below), display
+configuration (wlr-output-management), screen capture (ext-image-copy-capture, of displays and of
+windows, and wlr-screencopy, of displays),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
 cursor-shape, single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
@@ -935,6 +937,19 @@ A bar or dock that isn't Rivet's can list and switch workspaces through ext-work
 Each display is a group, and its workspaces are named by their place in the stack (1, 2, …),
 the empty last one included. A client can ask for a workspace to be shown; making, removing
 and moving workspaces aren't offered, as Softcore makes and drops them itself.
+
+A taskbar lists the open windows through wlr-foreign-toplevel-management, and can focus, close,
+fullscreen and maximize them. Minimizing puts a window in the scratchpad; bringing it back shows
+it floating on the workspace in view.
+
+wlr-randr, kanshi and other display tools see every display, on or off, and can change its mode,
+position, rotation, scale and variable refresh rate. What they apply lasts until Softcore stops,
+and is kept when the settings file is read again, but is never written to it. A mode the display
+doesn't have, or a configuration that would turn every display off, is refused.
+
+`docs/softcore-compat.md` at the top of the repository lists the standalone tools that were
+checked (bars, launchers, lockers, idle daemons, screenshots, recording, clipboard managers,
+display tools) and how they did.
 
 ## What isn't built yet
 
