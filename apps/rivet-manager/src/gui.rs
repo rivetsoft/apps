@@ -1469,6 +1469,7 @@ impl ManagerApp {
                         prefs::card(ui, t!("settings-source"), |ui| {
                             ui.checkbox(&mut self.s.build_from_source, t!("settings-build-source"));
                             hint(ui, t!("settings-build-hint"));
+                            self.build_files(ui);
                         });
                     }
                     prefs::card(ui, t!("settings-versions"), |ui| {
@@ -1527,6 +1528,9 @@ impl ManagerApp {
         }
         if self.s != before {
             self.s.save();
+            if before.build_from_source && !self.s.build_from_source {
+                self.clean_if_unused();
+            }
             if self.s.channel != before.channel {
                 self.refresh_rows();
             }

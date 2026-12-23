@@ -52,6 +52,11 @@ pub struct Building {
     /// The window was asked to close while building: ask first, then wait for the builds to stop.
     close_ask: bool,
     closing: bool,
+    /// How much room the build files take, once looked at; and the look, or their removal, under way.
+    size: Option<u64>,
+    size_rx: Option<Receiver<Result<u64, String>>>,
+    /// Why they couldn't be removed.
+    clean_error: Option<String>,
 }
 
 impl Building {
@@ -76,6 +81,22 @@ impl Building {
 
     fn running(&self) -> bool {
         self.runs.values().any(|r| r.ended.is_none())
+    }
+
+    /// Look at how much room the build files take (`clean`: remove them first), off the thread
+    /// that draws.
+    fn measure(&mut self, ctx: &egui::Context, clean: bool) {
+        if self.size_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let cleaned = if clean { build::clean() } else { Ok(()) };
+            let _ = tx.send(cleaned.map(|()| build::disk_use()));
+            ctx.request_repaint();
+        });
+        self.size_rx = Some(rx);
     }
 }
 
@@ -150,6 +171,54 @@ impl ManagerApp {
         self.notes.entry(id).or_insert_with(|| (t!("note-downloads", app = title.as_str()), false));
     }
 
+    /// The Building card's line about the build files: how much room they take and a button
+    /// that removes them.
+    pub(super) fn build_files(&mut self, ui: &mut egui::Ui) {
+        if let Some(rx) = &self.building.size_rx
+            && let Ok(r) = rx.try_recv()
+        {
+            self.building.size_rx = None;
+            match r {
+                Ok(n) => {
+                    self.building.size = Some(n);
+                    self.building.clean_error = None;
+                }
+                Err(e) => self.building.clean_error = Some(e),
+            }
+        }
+        if self.building.size.is_none() && self.building.clean_error.is_none() {
+            if self.shot.is_some() {
+                self.building.size = std::env::var("RIVET_MANAGER_BUILD_FILES").ok().and_then(|n| n.parse().ok()).or(Some(0));
+            } else {
+                self.building.measure(ui.ctx(), false);
+            }
+        }
+        let busy = self.building.size_rx.is_some() || self.building.running();
+        if let Some(n) = self.building.size.filter(|n| *n > 0) {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(t!("settings-build-files", size = crate::install::size(n)));
+                if ui.add_enabled(!busy, egui::Button::new(t!("settings-build-remove")).corner_radius(r_button())).clicked() && self.shot.is_none() {
+                    self.building.measure(ui.ctx(), true);
+                }
+                if self.building.size_rx.is_some() {
+                    widgets::spinner(ui);
+                }
+            });
+        }
+        if let Some(e) = &self.building.clean_error {
+            ui.label(RichText::new(e).small().color(status(ui.ctx()).danger));
+        }
+    }
+
+    /// Once nothing is set to build from source, its files go: they can take gigabytes.
+    pub(super) fn clean_if_unused(&mut self) {
+        if self.shot.is_some() || self.building.running() || build::any_wanted() {
+            return;
+        }
+        self.building.measure(&self.ctx.clone(), true);
+    }
+
     fn set_builds(&mut self, id: &str, source: bool) {
         // Following the switch for every app needs no answer of its own.
         let answer = (source != self.s.build_from_source).then_some(source);
@@ -161,6 +230,9 @@ impl ManagerApp {
             && let Err(e) = build::set_own(id, answer)
         {
             self.notes.insert(id.to_string(), (e, true));
+        }
+        if !source {
+            self.clean_if_unused();
         }
     }
 
@@ -206,7 +278,9 @@ impl ManagerApp {
         let title = t!("build-title", app = row.entry.title.as_str());
         let line = t!("build-line", version = version);
         let q = Question::new(&title, t!("build-start")).line(&line);
-        let ready = ask.needs.as_ref().is_some_and(|n| n.iter().all(|n| n.here));
+        // git and Rust or nothing builds; a library or compiler this check misses (found
+        // another way) shouldn't stop a build that would work.
+        let ready = ask.needs.as_ref().is_some_and(|n| n.iter().filter(|n| matches!(n.name.as_str(), "git" | "Rust")).all(|n| n.here));
         let answer = dialog::form(ctx, "manager-build-ask", &q, ready, |ui| {
             ui.add_space(12.0);
             match &ask.needs {
@@ -374,16 +448,11 @@ fn needs_list(ui: &mut egui::Ui, needs: &[BuildNeed]) {
                 ui.label(RichText::new(word).color(color));
             });
         });
-        let help = match &n.command {
-            Some(c) => Some(c.clone()),
-            None if !n.here && n.name == "Rust" => Some("rustup.rs".to_string()),
-            None => None,
-        };
-        if let Some(c) = help {
+        if let Some(c) = &n.command {
             ui.horizontal(|ui| {
-                ui.add(egui::Label::new(RichText::new(&c).monospace().small()).wrap());
+                ui.add(egui::Label::new(RichText::new(c.as_str()).monospace().small()).wrap());
                 if ui.small_button(t!("build-copy")).clicked() {
-                    ui.ctx().copy_text(c.clone());
+                    ui.ctx().copy_text(c.to_string());
                 }
             });
         }

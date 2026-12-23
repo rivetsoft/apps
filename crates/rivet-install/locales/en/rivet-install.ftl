@@ -465,3 +465,11 @@ build-no-ref = { $reference } isn't a branch, tag or commit of { $repo }
 # $commit is a short commit id.
 build-failed = { $app } didn't build from { $reference } ({ $commit })
 build-session-files = it built, but { $app } couldn't put the session's files in place
+# Another build (Rivet Manager's or rivetctl's) has the shared source folder.
+build-busy = another build is using the source right now; try again when it's done
+# In a terminal, where cargo's output is printed above this line.
+build-failed-above = { $app } didn't build from { $reference } ({ $commit }); the lines above say why
+build-doesnt-start = it built, but { $path } doesn't start
+# $got and $want are versions, such as 0.7.0.
+build-wrong-version = it built, but the program says it's { $got } rather than { $want }
+build-needs-newer-rust = building from source needs Rust { $version } or newer: update it, then try again

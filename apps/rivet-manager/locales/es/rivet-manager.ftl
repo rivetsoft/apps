@@ -442,4 +442,6 @@ build-close-no = Seguir compilando
 settings-source = Compilación
 settings-build-source = Compilar las aplicaciones desde el código
 settings-build-hint = Tarda más que descargar y necesita Rust, un compilador de C y git.
+settings-build-files = Los archivos de compilación ocupan { $size }
+settings-build-remove = Eliminar
 tray-building = Compilando { $app }…

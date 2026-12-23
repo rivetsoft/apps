@@ -1514,7 +1514,12 @@ pub fn build_needs(id: &str) -> Vec<BuildNeed> {
     let missing = |name: &str| pretend.as_ref().map(|m| m.split(',').any(|x| x.trim() == name));
     let mut out = vec![
         need("git", missing("git").map_or_else(|| program("git"), |m| !m), pkg(Some("git"), Some("git"), Some("git"), Some("git")).bsd("git")),
-        need("Rust", missing("rust").map_or_else(crate::build::rust_is_new_enough, |m| !m), NONE),
+        {
+            let here = missing("rust").map_or_else(crate::build::rust_is_new_enough, |m| !m);
+            // rustup's own command: distributions' Rust is often older than the apps need.
+            let command = (!here).then(|| if program("rustup") { "rustup default stable".to_string() } else { "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh".to_string() });
+            BuildNeed { name: "Rust".into(), here, command }
+        },
         need("C compiler", missing("cc").map_or_else(|| program("cc"), |m| !m), C_COMPILER),
     ];
     let libs = app_libs(id);

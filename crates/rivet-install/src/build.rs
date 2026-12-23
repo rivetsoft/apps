@@ -35,6 +35,44 @@ pub fn log_path(id: &str) -> PathBuf {
     crate::paths::cache().join("logs").join(format!("{id}.log"))
 }
 
+/// How much room the source and its compiled files take, in bytes.
+pub fn disk_use() -> u64 {
+    fn walk(p: &Path) -> u64 {
+        let Ok(m) = p.symlink_metadata() else { return 0 };
+        if !m.is_dir() {
+            return std::os::unix::fs::MetadataExt::blocks(&m) * 512;
+        }
+        std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| walk(&e.path())).sum()
+    }
+    walk(&source_dir())
+}
+
+/// Take away the source and everything compiled from it (installed programs stay). Refused
+/// while a build has them.
+pub fn clean() -> Result<(), String> {
+    let _source = install::lock("source").map_err(|_| t!("build-busy").to_string())?;
+    let dir = source_dir();
+    match std::fs::remove_dir_all(&dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(t!("error-remove", path = dir.display().to_string(), error = e.to_string())),
+        _ => Ok(()),
+    }
+}
+
+/// Whether any app is set to build from source.
+pub fn any_wanted() -> bool {
+    own().values().any(|s| *s) || std::fs::read_to_string(crate::channel::settings_path()).is_ok_and(|t| every_app_in(&t))
+}
+
+/// A program a stopped installer was copying in, half there.
+fn remove_half_copies(e: &Entry) {
+    let head = format!(".{}.rivet-new-", e.bin);
+    for f in std::fs::read_dir(local::bin_home()).into_iter().flatten().flatten() {
+        if f.file_name().to_string_lossy().starts_with(&head) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
 /// The clone rivetctl 0.5 and older kept for itself, moved here once so it isn't fetched again.
 fn adopt_old_source(dir: &Path) {
     let old = rivet_xdg::places::cache_home().join("rivetctl/source");
@@ -110,9 +148,7 @@ pub fn jobs() -> usize {
         return n;
     }
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let memory = std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok()));
+    let memory = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok()));
     jobs_for(cpus, memory)
 }
 
@@ -166,6 +202,8 @@ pub struct Cancel(Arc<Stop>);
 #[derive(Default)]
 struct Stop {
     asked: AtomicBool,
+    /// A build holds the app's lock and may have changed what's installed.
+    active: AtomicBool,
     /// The process group running now.
     group: Mutex<Option<i32>>,
 }
@@ -183,6 +221,11 @@ impl Cancel {
 
     pub fn asked(&self) -> bool {
         self.0.asked.load(Ordering::SeqCst)
+    }
+
+    /// Whether a build is under way, so stopping it has something to put back.
+    pub fn active(&self) -> bool {
+        self.0.active.load(Ordering::SeqCst)
     }
 
     fn running(&self, pid: Option<i32>) {
@@ -211,39 +254,46 @@ fn lines(r: impl std::io::Read, mut each: impl FnMut(String)) {
     }
 }
 
+/// The program, and through `KILL_GROUP` everything it starts, stops when the thread that
+/// started it ends, however it ends: a window closed by force or a killed rivetctl doesn't
+/// leave cargo compiling, or an installer copying, on its own.
+fn end_with_parent(cmd: &mut Command) {
+    // SAFETY: prctl and getppid are async-signal-safe, so fine between fork and exec.
+    let parent = unsafe { libc::getpid() };
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(cmd, move || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0, 0, 0);
+            // The parent ended before that took effect.
+            if libc::getppid() != parent {
+                libc::raise(libc::SIGTERM);
+            }
+            Ok(())
+        });
+    }
+}
+
+/// A shell that runs its arguments and, told to stop (by `Cancel`, or because the thread that
+/// started it ended), stops its whole process group: cargo and the compilers it runs too.
+const KILL_GROUP: &str = r#"trap 'trap - TERM INT HUP; kill 0' TERM INT HUP; "$@" & wait $!"#;
+
 /// `cmd` in a process group of its own, which `cancel` stops, with both its streams to `log` a
 /// line at a time. Whether it worked.
-fn stream(
-    cmd: &mut Command,
-    log: &mut dyn FnMut(&str),
-    cancel: Option<&Cancel>,
-) -> Result<bool, String> {
+fn stream(cmd: &mut Command, log: &mut dyn FnMut(&str), cancel: Option<&Cancel>) -> Result<bool, String> {
     use std::os::unix::process::CommandExt;
-    let mut child = cmd
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|err| t!("build-start", error = err.to_string()))?;
+    end_with_parent(cmd);
+    let mut child = cmd.process_group(0).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|err| t!("build-start", error = err.to_string()))?;
     if let Some(c) = cancel {
         c.running(Some(child.id() as i32));
     }
     let (tx, rx) = std::sync::mpsc::channel::<String>();
-    let readers: Vec<_> = [
-        child
-            .stdout
-            .take()
-            .map(|o| Box::new(o) as Box<dyn std::io::Read + Send>),
-        child.stderr.take().map(|o| Box::new(o) as _),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|r| {
-        let tx = tx.clone();
-        std::thread::spawn(move || lines(r, |l| drop(tx.send(l))))
-    })
-    .collect();
+    let readers: Vec<_> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|o| Box::new(o) as _)]
+        .into_iter()
+        .flatten()
+        .map(|r| {
+            let tx = tx.clone();
+            std::thread::spawn(move || lines(r, |l| drop(tx.send(l))))
+        })
+        .collect();
     drop(tx);
     for l in rx {
         log(&l);
@@ -263,36 +313,20 @@ pub fn cancelled_message() -> String {
     t!("build-cancelled").into()
 }
 
+/// Whether `program --version` runs and says it worked (rustup's cargo without a toolchain
+/// runs, and fails).
 fn have(program: &str) -> bool {
-    Command::new(program)
-        .env("PATH", tool_path())
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok()
+    Command::new(program).env("PATH", tool_path()).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 /// `git -C DIR ARGS`, its output, or what went wrong.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("couldn't run git: {e}"))?;
+    let out = Command::new("git").arg("-C").arg(dir).args(args).stdin(Stdio::null()).output().map_err(|e| format!("couldn't run git: {e}"))?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
     }
     let err = String::from_utf8_lossy(&out.stderr);
-    Err(err
-        .lines()
-        .rfind(|l| !l.trim().is_empty())
-        .unwrap_or("git failed")
-        .trim()
-        .to_string())
+    Err(err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("git failed").trim().to_string())
 }
 
 /// "fetch@main" → ("fetch", "main"); no ref is main.
@@ -305,37 +339,19 @@ pub fn split(spec: &str) -> (&str, &str) {
 }
 
 /// The clone, up to date, with `reference` checked out: its commit.
-fn checkout(
-    dir: &Path,
-    reference: &str,
-    log: &mut dyn FnMut(&str),
-    cancel: Option<&Cancel>,
-) -> Result<String, String> {
+fn checkout(dir: &Path, reference: &str, log: &mut dyn FnMut(&str), cancel: Option<&Cancel>) -> Result<String, String> {
     adopt_old_source(dir);
     if !dir.join(".git").is_dir() {
         let url = format!("https://github.com/{}.git", releases::repo());
         log(&format!("Getting the source from {url}…"));
         if let Some(p) = dir.parent() {
-            std::fs::create_dir_all(p)
-                .map_err(|e| format!("couldn't make {}: {e}", p.display()))?;
+            std::fs::create_dir_all(p).map_err(|e| format!("couldn't make {}: {e}", p.display()))?;
         }
         let mut clone = Command::new("git");
-        clone
-            .args([
-                "clone",
-                "--quiet",
-                "--filter=blob:none",
-                "--no-checkout",
-                &url,
-            ])
-            .arg(dir);
+        clone.args(["clone", "--quiet", "--filter=blob:none", "--no-checkout", &url]).arg(dir);
         let ok = match cancel {
             Some(_) => stream(&mut clone, log, cancel)?,
-            None => clone
-                .stdin(Stdio::null())
-                .status()
-                .map_err(|e| format!("couldn't run git: {e}"))?
-                .success(),
+            None => clone.stdin(Stdio::null()).status().map_err(|e| format!("couldn't run git: {e}"))?.success(),
         };
         if !ok {
             let _ = std::fs::remove_dir_all(dir);
@@ -349,18 +365,7 @@ fn checkout(
     if !stream(&mut fetch, log, cancel)? {
         return Err(if cancel.is_some_and(Cancel::asked) { cancelled_message() } else { t!("build-no-source", url = releases::repo()) });
     }
-    let resolve = |r: &str| {
-        git(
-            dir,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("{r}^{{commit}}"),
-            ],
-        )
-        .ok()
-    };
+    let resolve = |r: &str| git(dir, &["rev-parse", "--verify", "--quiet", &format!("{r}^{{commit}}")]).ok();
     let commit = resolve(&format!("origin/{reference}"))
         .or_else(|| resolve(&format!("refs/tags/{reference}")))
         .or_else(|| resolve(reference))
@@ -370,22 +375,14 @@ fn checkout(
             resolve("FETCH_HEAD")
         })
         .ok_or_else(|| t!("build-no-ref", reference = reference, repo = releases::repo()))?;
-    git(
-        dir,
-        &["checkout", "--quiet", "--force", "--detach", &commit],
-    )?;
+    git(dir, &["checkout", "--quiet", "--force", "--detach", &commit])?;
     Ok(commit)
 }
 
 /// Build `e` at `reference` and install it. Its output goes to `log` line by line when given,
 /// else straight to this terminal. `cancel` stops it, and what was installed is put back. The
 /// program's version and the commit when it worked.
-pub fn build(
-    e: &Entry,
-    reference: &str,
-    log: Option<&mut dyn FnMut(&str)>,
-    cancel: Option<&Cancel>,
-) -> Result<(String, String), String> {
+pub fn build(e: &Entry, reference: &str, log: Option<&mut dyn FnMut(&str)>, cancel: Option<&Cancel>) -> Result<(String, String), String> {
     let (v, commit) = run(e, &Want::Reference(reference), log, cancel)?;
     Ok((v.to_string(), commit))
 }
@@ -393,14 +390,7 @@ pub fn build(
 /// Build the release `r` of `e` from its tag (an edge build from its commit) and install it,
 /// picked from a list that saw `saw` installed, as [`install::update`] does for a download.
 /// `set` hears each stage and `line` each line of output, which [`log_path`] keeps too.
-pub fn release(
-    e: &Entry,
-    r: &Release,
-    saw: Option<&Version>,
-    set: &dyn Fn(Stage),
-    cancel: &Cancel,
-    line: &mut dyn FnMut(&str),
-) -> Result<Version, String> {
+pub fn release(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage), cancel: &Cancel, line: &mut dyn FnMut(&str)) -> Result<Version, String> {
     let version = catalog::release_version(e, r).ok_or(t!("error-not-this-apps-release"))?;
     let path = log_path(&e.id);
     if let Some(d) = path.parent() {
@@ -427,10 +417,15 @@ pub fn release(
     };
     let want = Want::Release { tag: &r.tag, version, saw };
     let started = std::cell::Cell::new(false);
-    let out = run(e, &want, Some(&mut |l: &str| {
-        started.set(true);
-        log(l);
-    }), Some(cancel));
+    let out = run(
+        e,
+        &want,
+        Some(&mut |l: &str| {
+            started.set(true);
+            log(l);
+        }),
+        Some(cancel),
+    );
     if let Err(err) = &out
         && started.get()
     {
@@ -442,22 +437,11 @@ pub fn release(
 /// Install or update the way the person chose: built from source when [`wanted`], else
 /// downloaded.
 pub fn or_download(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage), cancel: &Cancel) -> Result<Version, String> {
-    if wanted(&e.id) {
-        release(e, r, saw, set, cancel, &mut |_| {})
-    } else {
-        install::update(e, r, saw, set)
-    }
+    if wanted(&e.id) { release(e, r, saw, set, cancel, &mut |_| {}) } else { install::update(e, r, saw, set) }
 }
 
 /// [`install::start`], built from source: on a thread of its own, with `line` hearing the output.
-pub fn start(
-    e: &Entry,
-    r: &Release,
-    saw: Option<&Version>,
-    cancel: Cancel,
-    mut line: impl FnMut(&str) + Send + 'static,
-    wake: impl Fn() + Send + 'static,
-) -> install::Progress {
+pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, cancel: Cancel, mut line: impl FnMut(&str) + Send + 'static, wake: impl Fn() + Send + 'static) -> install::Progress {
     let p: install::Progress = Arc::new(Mutex::new(Stage::Building { done: 0, total: 0 }));
     let (e, r, saw, p2) = (e.clone(), r.clone(), saw.cloned(), p.clone());
     std::thread::Builder::new()
@@ -486,14 +470,16 @@ pub fn start(
 /// The line a build says while another one has the source.
 const WAITING: &str = "Waiting for another build to finish…";
 
-/// Stop `cancel`'s build when the terminal asks the program to stop (Ctrl+C, a closed
-/// terminal), so what was installed is put back and cargo doesn't run on by itself.
+/// Ctrl+C or a closed terminal while a build is under way stops that build, so what was
+/// installed is put back and cargo stops too; a second one, or one while nothing builds, ends
+/// the program as usual.
 pub fn cancel_on_signals(cancel: &Cancel) {
     static ASKED: AtomicBool = AtomicBool::new(false);
     extern "C" fn asked(_: libc::c_int) {
         ASKED.store(true, Ordering::SeqCst);
     }
-    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+    const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
+    for signal in SIGNALS {
         // SAFETY: the handler only stores to an atomic.
         unsafe { libc::signal(signal, asked as extern "C" fn(libc::c_int) as libc::sighandler_t) };
     }
@@ -501,6 +487,13 @@ pub fn cancel_on_signals(cancel: &Cancel) {
     std::thread::spawn(move || {
         while !ASKED.load(Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if !cancel.active() {
+            std::process::exit(130);
+        }
+        for signal in SIGNALS {
+            // SAFETY: back to what the signal did before.
+            unsafe { libc::signal(signal, libc::SIG_DFL) };
         }
         cancel.cancel();
     });
@@ -514,19 +507,18 @@ enum Want<'a> {
     Release { tag: &'a str, version: Version, saw: Option<&'a Version> },
 }
 
-fn run(
-    e: &Entry,
-    want: &Want,
-    log: Option<&mut dyn FnMut(&str)>,
-    cancel: Option<&Cancel>,
-) -> Result<(Version, String), String> {
+fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option<&Cancel>) -> Result<(Version, String), String> {
     if let Some(v) = &e.needs_client {
         return Err(t!("error-needs-client", app = e.title.as_str(), program = crate::host().title, version = v.to_string()));
     }
-    for (p, missing) in [("git", t!("build-needs-git")), ("cargo", t!("build-needs-rust"))] {
-        if !have(p) {
-            return Err(missing.into());
-        }
+    if !have("git") {
+        return Err(t!("build-needs-git").into());
+    }
+    if !have("cargo") {
+        return Err(t!("build-needs-rust").into());
+    }
+    if !rust_is_new_enough() {
+        return Err(t!("build-needs-newer-rust", version = RUST));
     }
     let mut quiet = |_: &str| {};
     let (log, to_terminal): (&mut dyn FnMut(&str), bool) = match log {
@@ -561,6 +553,19 @@ fn run(
             }
         }
     };
+    // Set while this build may change what's installed, for `cancel_on_signals`.
+    struct Active<'a>(Option<&'a Cancel>);
+    impl Drop for Active<'_> {
+        fn drop(&mut self) {
+            if let Some(c) = self.0 {
+                c.0.active.store(false, Ordering::SeqCst);
+            }
+        }
+    }
+    if let Some(c) = cancel {
+        c.0.active.store(true, Ordering::SeqCst);
+    }
+    let _active = Active(cancel);
     let dir = source_dir();
     // An edge build is named by its commit: its release's tag moves every night.
     let (reference, edge) = match want {
@@ -583,16 +588,17 @@ fn run(
     }
     let want_version = match want {
         Want::Release { version, .. } => Some(version.clone()),
-        Want::Reference(_) => std::fs::read_to_string(&manifest)
-            .ok()
-            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("version = ")).and_then(|v| Version::parse(v.trim().trim_matches('"')))),
+        Want::Reference(_) => std::fs::read_to_string(&manifest).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("version = ")).and_then(|v| Version::parse(v.trim().trim_matches('"')))),
     };
     let backup = install::Backup::take(e)?;
-    say(
-        log,
-        &format!("Building {} from {reference} ({short})…", e.title),
-    );
+    say(log, &format!("Building {} from {reference} ({short})…", e.title));
     let mut cmd = Command::new("sh");
+    if to_terminal {
+        // In the terminal's own process group, so Ctrl+C stops it with rivetctl, as before.
+        end_with_parent(&mut cmd);
+    } else {
+        cmd.args(["-c", KILL_GROUP, "sh", "sh"]);
+    }
     cmd.arg("utilities/rivet-dev")
         .args(["install", &e.id])
         .current_dir(&dir)
@@ -611,33 +617,27 @@ fn run(
         });
     }
     let ok = if to_terminal {
-        cmd.status()
-            .map_err(|err| t!("build-start", error = err.to_string()))?
-            .success()
+        cmd.status().map_err(|err| t!("build-start", error = err.to_string()))?.success()
     } else {
         // cargo's progress line, with how many crates of how many, though nobody's terminal
         // is on the other end.
-        cmd.env("CARGO_TERM_PROGRESS_WHEN", "always")
-            .env("CARGO_TERM_PROGRESS_WIDTH", "100")
-            .env("CARGO_TERM_COLOR", "never");
+        cmd.env("CARGO_TERM_PROGRESS_WHEN", "always").env("CARGO_TERM_PROGRESS_WIDTH", "100").env("CARGO_TERM_COLOR", "never");
         stream(&mut cmd, log, cancel)?
     };
     let cancelled = cancel.is_some_and(Cancel::asked);
     let bin = local::bin_home().join(&e.bin);
     // A commit from before Rivet Files' program was renamed builds `rivet`.
-    let bin = if bin.is_file() {
-        bin
-    } else {
-        local::old_program(e).unwrap_or(bin)
-    };
+    let bin = if bin.is_file() { bin } else { local::old_program(e).unwrap_or(bin) };
     let checked = if cancelled {
         Err(cancelled_message())
+    } else if !ok && to_terminal {
+        Err(t!("build-failed-above", app = e.title.as_str(), reference = reference.as_str(), commit = short.as_str()))
     } else if !ok {
         Err(t!("build-failed", app = e.title.as_str(), reference = reference.as_str(), commit = short.as_str()))
     } else {
         match (local::version_of(&bin), want_version) {
-            (None, _) => Err(t!("error-doesnt-start", path = bin.display().to_string())),
-            (Some(v), Some(w)) if v != w => Err(t!("error-wrong-version", got = v.to_string(), want = w.to_string())),
+            (None, _) => Err(t!("build-doesnt-start", path = bin.display().to_string())),
+            (Some(v), Some(w)) if v != w => Err(t!("build-wrong-version", got = v.to_string(), want = w.to_string())),
             (Some(v), _) => Ok(v),
         }
     };
@@ -670,6 +670,7 @@ fn run(
             Ok((v, commit))
         }
         Err(err) => {
+            remove_half_copies(e);
             say(log, "Putting back what was installed before…");
             Err(backup.restore(e, err))
         }
@@ -741,6 +742,45 @@ mod tests {
         let _ = std::fs::remove_file(&p);
     }
 
+    /// Stopping the shell that runs a build stops everything it started, though cargo isn't
+    /// its own child.
+    #[test]
+    fn stopping_the_build_shell_stops_its_grandchildren() {
+        let mark = std::env::temp_dir().join(format!("rivet-kill-group-{}", std::process::id()));
+        let _ = std::fs::remove_file(&mark);
+        let cancel = Cancel::default();
+        let c = cancel.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            c.cancel();
+        });
+        let script = format!("sh -c 'sleep 2; touch {}' ; true", mark.display());
+        let ok = stream(Command::new("sh").args(["-c", KILL_GROUP, "sh", "sh", "-c", &script]), &mut |_| {}, Some(&cancel)).unwrap();
+        t.join().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        assert!(!ok);
+        assert!(!mark.exists(), "the grandchild ran on");
+    }
+
+    /// The build files can be measured and removed, and not while a build has them.
+    #[test]
+    fn build_files_are_measured_and_removed() {
+        let cache = std::env::temp_dir().join(format!("rivet-build-clean-{}", std::process::id()));
+        if !crate::in_its_own_process("build::tests::build_files_are_measured_and_removed", &[("XDG_CACHE_HOME", cache.as_os_str())]) {
+            let _ = std::fs::remove_dir_all(&cache);
+            return;
+        }
+        let dir = source_dir();
+        std::fs::create_dir_all(dir.join("target/release")).unwrap();
+        std::fs::write(dir.join("target/release/x"), vec![1u8; 64 * 1024]).unwrap();
+        assert!(disk_use() >= 64 * 1024);
+        let busy = install::lock("source").unwrap();
+        assert!(clean().is_err() && dir.exists());
+        drop(busy);
+        clean().unwrap();
+        assert!(!dir.exists() && disk_use() == 0);
+    }
+
     #[test]
     fn lines_end_at_carriage_returns() {
         let mut got = Vec::new();
@@ -758,12 +798,7 @@ mod tests {
         });
         let start = std::time::Instant::now();
         let mut said = Vec::new();
-        let ok = stream(
-            Command::new("sh").args(["-c", "echo started; sleep 30 & wait"]),
-            &mut |l| said.push(l.to_string()),
-            Some(&cancel),
-        )
-        .unwrap();
+        let ok = stream(Command::new("sh").args(["-c", "echo started; sleep 30 & wait"]), &mut |l| said.push(l.to_string()), Some(&cancel)).unwrap();
         t.join().unwrap();
         assert!(!ok && cancel.asked());
         assert!(start.elapsed() < std::time::Duration::from_secs(10));

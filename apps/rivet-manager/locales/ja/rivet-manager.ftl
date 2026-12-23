@@ -430,4 +430,6 @@ build-close-no = ビルドを続ける
 settings-source = ビルド
 settings-build-source = アプリをソースからビルドする
 settings-build-hint = ダウンロードより時間がかかり、Rust、Cコンパイラー、gitが必要です。
+settings-build-files = ビルドファイル：{ $size }
+settings-build-remove = 削除
 tray-building = { $app }をビルドしています…

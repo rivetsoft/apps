@@ -442,4 +442,6 @@ build-close-no = Weiterbauen
 settings-source = Bauen
 settings-build-source = Apps aus dem Quellcode bauen
 settings-build-hint = Dauert länger als Herunterladen und braucht Rust, einen C-Compiler und git.
+settings-build-files = Bau-Dateien belegen { $size }
+settings-build-remove = Entfernen
 tray-building = { $app } wird gebaut…

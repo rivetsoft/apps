@@ -430,4 +430,6 @@ build-close-no = 继续构建
 settings-source = 构建
 settings-build-source = 从源代码构建应用
 settings-build-hint = 比下载耗时更长，并且需要 Rust、C 编译器和 git。
+settings-build-files = 构建文件占用 { $size }
+settings-build-remove = 删除
 tray-building = 正在构建 { $app }…

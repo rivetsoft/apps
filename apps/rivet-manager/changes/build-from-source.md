@@ -1,1 +1,1 @@
-- Build an app from source instead of downloading it: pick Build from Source on its card, or turn it on for every app under Settings → Updates. It lists what the build needs first, shows progress you can cancel, and updates build from the new release's tag.
+- Build an app from source instead of downloading it: pick Build from Source on its card, or turn on Build apps from source under Settings → Updates. It lists what the build needs first, shows progress you can cancel, and builds each update from the new release's tag.

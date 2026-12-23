@@ -556,5 +556,9 @@ build-close-no = Keep Building
 settings-source = Building
 settings-build-source = Build apps from source
 settings-build-hint = Takes longer than downloading, and needs Rust, a C compiler and git.
+# On the Building card. $size is how much disk space the source and compiled files take, such as "2.1 GB".
+settings-build-files = Build files take { $size }
+# A button beside settings-build-files that deletes those files. Installed apps stay.
+settings-build-remove = Remove
 # The tray's menu and tooltip while it builds an update.
 tray-building = Building { $app }…

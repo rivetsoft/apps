@@ -56,9 +56,10 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 
 ## Building from source
 
-Any app can be built on your computer instead of downloaded. Choose **Build from Source…** in a
-card's "…" menu, or turn on **Build apps from source** under Settings → Updates to do it for
-every app; a card's **Download Instead** turns it back off for that one.
+Any app in Rivet Manager's list can be built on your computer instead of downloaded. Choose
+**Build from Source…** in a card's "…" menu, or turn on **Build apps from source** under
+Settings → Updates to build them all; a card's **Download Instead** turns it back off for that
+one.
 
 Before a build, Rivet Manager lists what it needs (git, Rust, a C compiler and the app's system
 libraries) with the command that installs anything missing. The build runs the same installer
@@ -68,6 +69,10 @@ are processors (`CARGO_BUILD_JOBS` overrides that) at a low priority. A canceled
 build leaves the installed version in place, and the next one reuses what was compiled. One
 build runs at a time; others wait. Updates, including the tray's Install Updates, build from
 the new release.
+
+What was compiled stays in the cache folder for the next build, and can take a few gigabytes.
+The Building card in Settings shows how much room it takes, with a button that removes it.
+Rivet Manager removes it by itself once no app is set to build from source.
 
 ## Burrow Bubble
 
@@ -117,7 +122,7 @@ rivet-manager remove ftp
 ```
 
 It needs `curl`, `tar` and `sha256sum`, which nearly every Linux system has. Building from source
-also needs git, Rust and a C compiler.
+also needs git, Rust, a C compiler and the app's system libraries.
 
 ## When something goes wrong
 
