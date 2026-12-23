@@ -1,0 +1,197 @@
+//! A plugin's program: started when the app first needs it, kept running, and spoken to in
+//! JSON-RPC 2.0, one message per line, over its standard input and output, as language servers
+//! and MCP servers are. The app sends `initialize` first, then a request for each thing it
+//! needs; each answer arrives on a thread of its own and waits in a [Ticket] until the app's next
+//! frame takes it. Nothing a plugin does can hold up a frame, and one that crashes takes nothing
+//! with it: its open calls fail, and the next call starts it again (at most [RESTARTS] times a
+//! minute).
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+/// The most a plugin is started again in a minute before the app stops trying.
+pub const RESTARTS: usize = 5;
+
+/// The longest line a plugin may print; a longer one is skipped.
+const LINE_LIMIT: u64 = 16 << 20;
+
+/// What a call comes back with: its result, or why there's none, in words for a person.
+pub type Answer = Result<Value, String>;
+
+/// A call's answer, still to come. [Ticket::take] it once a frame.
+pub struct Ticket {
+    rx: Receiver<Answer>,
+    deadline: Instant,
+    limit: Duration,
+}
+
+impl Ticket {
+    /// One whose answer is already here.
+    pub fn ready(a: Answer) -> Ticket {
+        let (tx, rx) = channel();
+        let _ = tx.send(a);
+        Ticket { rx, deadline: Instant::now() + Duration::from_secs(1), limit: Duration::from_secs(1) }
+    }
+
+    pub(crate) fn new(rx: Receiver<Answer>, limit: Duration) -> Ticket {
+        Ticket { rx, deadline: Instant::now() + limit, limit }
+    }
+
+    /// The answer, once there is one; an error once it took longer than its limit.
+    pub fn take(&mut self) -> Option<Answer> {
+        match self.rx.try_recv() {
+            Ok(a) => Some(a),
+            Err(TryRecvError::Empty) if Instant::now() < self.deadline => None,
+            Err(TryRecvError::Empty) => Some(Err(format!("It took longer than {} seconds", self.limit.as_secs().max(1)))),
+            Err(TryRecvError::Disconnected) => Some(Err("The plugin stopped".into())),
+        }
+    }
+
+    /// Waits for the answer, for a command line or a test.
+    pub fn wait(mut self) -> Answer {
+        loop {
+            if let Some(a) = self.take() {
+                return a;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// The calls waiting for an answer; None once the program stopped, so no call waits on it.
+type Waiting = Arc<Mutex<Option<HashMap<u64, Sender<Answer>>>>>;
+
+/// A running plugin program.
+pub struct Process {
+    child: Child,
+    stdin: ChildStdin,
+    waiting: Waiting,
+    next: u64,
+    notes: Receiver<(String, Value)>,
+}
+
+impl Process {
+    /// Starts `argv` in `dir` with `env` added, and sends it `initialize` with `init`.
+    pub fn start(argv: &[String], dir: &Path, env: &[(String, String)], init: Value) -> Result<Process, String> {
+        let prog = argv.first().ok_or("The plugin has no program")?;
+        let local = dir.join(prog);
+        let path = if prog.contains('/') || local.is_file() { local } else { crate::manifest::which(prog).ok_or_else(|| format!("{prog} isn't installed"))? };
+        let mut child = Command::new(&path).args(&argv[1..]).current_dir(dir).envs(env.iter().cloned()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| format!("Couldn't start {prog}: {e}"))?;
+        let stdin = child.stdin.take().ok_or("No input")?;
+        let stdout = child.stdout.take().ok_or("No output")?;
+        let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
+        let (note_tx, notes) = channel();
+        let w = waiting.clone();
+        std::thread::Builder::new().name("rivet-ext plugin".into()).spawn(move || read(stdout, &w, &note_tx)).map_err(|e| e.to_string())?;
+        let mut p = Process { child, stdin, waiting, next: 0, notes };
+        drop(p.call("initialize", init, Duration::from_secs(10)));
+        Ok(p)
+    }
+
+    /// True while its program runs.
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Sends a request; its answer comes in the ticket, or an error after `limit`.
+    pub fn call(&mut self, method: &str, params: Value, limit: Duration) -> Ticket {
+        let (tx, rx) = channel();
+        let id = self.next;
+        self.next += 1;
+        match self.waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            Some(w) => w.insert(id, tx),
+            None => return Ticket::ready(Err("The plugin stopped".into())),
+        };
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        if writeln!(self.stdin, "{msg}").and_then(|_| self.stdin.flush()).is_err()
+            && let Some(w) = self.waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
+        {
+            w.remove(&id);
+        }
+        Ticket::new(rx, limit)
+    }
+
+    /// Sends a notification, which has no answer.
+    pub fn notify(&mut self, method: &str, params: Value) {
+        let _ = writeln!(self.stdin, "{}", json!({"jsonrpc": "2.0", "method": method, "params": params})).and_then(|_| self.stdin.flush());
+    }
+
+    /// Notifications the plugin sent: (method, params).
+    pub fn notes(&self) -> Vec<(String, Value)> {
+        self.notes.try_iter().collect()
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.notify("exit", Value::Null);
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Reads what the plugin prints: answers go to the calls waiting for them, notifications to
+/// `notes`. When it stops, every call still waiting fails.
+fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<(String, Value)>) {
+    let mut r = BufReader::new(stdout);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match r.by_ref().take(LINE_LIMIT).read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        if !buf.ends_with(b"\n") && buf.len() as u64 >= LINE_LIMIT {
+            // Too long: skip the rest of the line.
+            let mut skip = Vec::new();
+            if r.read_until(b'\n', &mut skip).is_err() {
+                break;
+            }
+            continue;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&buf) else { continue };
+        let method = v.get("method").and_then(Value::as_str);
+        match (v.get("id").and_then(Value::as_u64), method) {
+            (Some(id), None) => {
+                let Some(tx) = waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|w| w.remove(&id)) else { continue };
+                let a = match (v.get("result"), v.get("error")) {
+                    (_, Some(e)) => Err(e.get("message").and_then(Value::as_str).unwrap_or("The plugin couldn't do that").to_string()),
+                    (Some(r), None) => Ok(r.clone()),
+                    (None, None) => Ok(Value::Null),
+                };
+                let _ = tx.send(a);
+            }
+            (None, Some(m)) => {
+                let _ = notes.send((m.to_string(), v.get("params").cloned().unwrap_or(Value::Null)));
+            }
+            _ => {}
+        }
+    }
+    *waiting.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// When a plugin was last started, to stop one that keeps crashing.
+#[derive(Default)]
+pub struct Starts(VecDeque<Instant>);
+
+impl Starts {
+    /// True when it may be started again now, counting this start.
+    pub fn allow(&mut self) -> bool {
+        let now = Instant::now();
+        while self.0.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
+            self.0.pop_front();
+        }
+        if self.0.len() >= RESTARTS {
+            return false;
+        }
+        self.0.push_back(now);
+        true
+    }
+}

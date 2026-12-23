@@ -73,10 +73,11 @@ app, or `--workspace` for everything.
 | `rivet-tools` | App tools for AI assistants with no interface: an app declares each tool once (`Tool`: name, title, description, schema, and whether it reads, changes or destroys), and `App::serve` is its `PROGRAM mcp` (MCP over stdio, the same protocol code and errors everywhere). The person's AI Tools switches in the app's settings file (`Switches`: `ai_tools`, `ai_tools_ask`, `ai_tools_off`), asking before a change through MCP elicitation, the controller's side that lists and calls apps' tools (`client`, used by rivetctl and computer-mcp) and the apps with tools (`known`, held to `tools = true` in their metadata). Design in `docs/app-tools.md`. |
 | `rivet-spell` | Spell checking with no interface: the system's own Hunspell dictionaries (`.aff` and `.dic`, the ones Firefox and LibreOffice use) found in `$DICPATH`, `~/.local/share/hunspell` and the system's `hunspell` and `myspell` folders (`dicts`), the system language (`LC_ALL`, `LC_MESSAGES`, `LANG`) and the closest dictionary to it, the words in text worth checking, skipping addresses, paths and words with digits or capitals inside (`words`), checking and suggestions through spellbook (`Speller`), the person's own words in Enchant's `~/.config/enchant/LANG.dic`, so GTK apps and Rivet's share them (`personal`), and a checker on a thread of its own for a window (`Checker`). The app says which parts of its text aren't prose. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
+| `rivet-ext` | Plugins for the apps, with no interface (its `ui` feature draws the Plugins page and a panel's rows with `rivet-look`): `plugin.conf` read as a manifest of what a plugin adds to each app (commands, panels, Notes templates, Edit formatters, Files actions), the shared folders (`~/.local/share/rivet-plugins`) and the plugins an app comes with, which are on (`~/.config/rivet-plugins/settings`, one switch for every app), and the plugin's program, kept running and spoken to in JSON-RPC over stdio, or a formatter's filter. Design in `docs/extensions.md`. |
 
 Each app has its own `README.md`, `CHANGELOG.md`, `data/` (its `.desktop` file, its Retro icon `PROGRAM.svg` and Modern icon `PROGRAM-modern.svg`, picked by `rivet_look::app_icon`) and a
 `[package.metadata.rivet]` table in its Cargo.toml that says what it is (`docs/cli.md`).
-Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`.
+Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`; the apps' plugins, which share its `plugin.conf`, are in `docs/extensions.md`.
 
 ## What the apps share, and how
 
@@ -116,6 +117,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-md` | Notes (its reading view and Peek), Burrow Bubble (the pages of notes shared by link) |
 | `rivet-spell` | Notes (its editor; meant for Mail's compose window and Edit's comments and Markdown next) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
+| `rivet-ext` | meant for Notes and Edit first, then Files, Manager, rivetctl and Shell (docs/extensions.md) |
 | `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail, Calc (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |

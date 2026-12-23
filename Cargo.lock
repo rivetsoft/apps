@@ -4182,6 +4182,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-ext"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "rivet-look",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-fetch"
 version = "0.1.1"
 dependencies = [
