@@ -1,11 +1,15 @@
 //! Night light: warmer colors on every display that takes a gamma ramp (wlr-gamma-control),
 //! by hand, between two times, or from sunset to sunrise at the person's place. One program
-//! holds a display's ramp at a time, so while another night light program runs the screens are
-//! left to it, and a display that refuses (one showing HDR) is asked again now and then.
+//! holds a display's ramp at a time, so while another night light program runs, or (on
+//! Softcore, which says who holds each ramp) another program holds one, every screen is left
+//! to it and the shell asks again once it's gone. A display that refuses for another reason
+//! (one showing HDR) is asked again now and then. The ramps are given back before the computer
+//! sleeps and taken again as it wakes; the compositor takes them off when the shell quits.
 
 use std::io::Write;
 use std::os::fd::{AsFd, FromRawFd};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -23,6 +27,8 @@ const DAY: u32 = 6500;
 const FADE_MIN: f32 = 30.0;
 /// How soon a display that refused is asked again.
 const RETRY: Duration = Duration::from_secs(30);
+/// How often the running programs are looked through for another night light.
+const LOOK: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Schedule {
@@ -177,10 +183,59 @@ pub struct Tile {
     pub blocked: Option<Blocked>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Blocked {
-    Program(&'static str),
+    /// Another program has the screens.
+    Program(String),
+    /// A screen refused, as one showing HDR does.
     Display,
+}
+
+/// The program, other than this one, that Softcore says holds a display's ramp, from
+/// `softcore msg -j outputs`.
+fn holder_in(outputs: &str, me: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(outputs).ok()?;
+    v.as_object()?.values().filter_map(|o| o.get("gamma")?.get("program")?.as_str()).find(|p| !p.is_empty() && *p != me).map(String::from)
+}
+
+fn my_name() -> String {
+    std::fs::read_to_string("/proc/self/comm").map(|c| c.trim_end().to_string()).unwrap_or_else(|_| "rivet-shell".into())
+}
+
+/// Asks Softcore on a thread who holds the ramps, so a frame never waits for it.
+#[derive(Default)]
+struct Holder {
+    name: Arc<Mutex<Option<String>>>,
+    asking: Arc<AtomicBool>,
+    asked: Option<Instant>,
+}
+
+impl Holder {
+    fn ask(&mut self) {
+        if crate::sys::Compositor::detect() != crate::sys::Compositor::Softcore || self.asking.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.asked = Some(Instant::now());
+        let (name, asking) = (self.name.clone(), self.asking.clone());
+        std::thread::spawn(move || {
+            let found = crate::softcore::ask(&["msg", "-j", "outputs"]).ok().and_then(|j| holder_in(&j, &my_name()));
+            if let Ok(mut n) = name.lock() {
+                *n = found;
+            }
+            asking.store(false, Ordering::Release);
+        });
+    }
+
+    fn get(&self) -> Option<String> {
+        self.name.lock().ok().and_then(|n| n.clone())
+    }
+
+    fn forget(&mut self) {
+        if let Ok(mut n) = self.name.lock() {
+            *n = None;
+        }
+        self.asked = None;
+    }
 }
 
 pub struct Night {
@@ -190,9 +245,14 @@ pub struct Night {
     /// The toggle used against the schedule: what was chosen, and what the schedule said
     /// then. It holds until the schedule changes its mind.
     over: Option<(bool, bool)>,
+    /// Another night light program found running, and when the programs were last looked at.
     other: Option<&'static str>,
     looked: Option<Instant>,
+    /// Another program Softcore says holds a ramp.
+    holder: Holder,
     kelvin: Option<u32>,
+    /// The computer is going to sleep: the ramps are given back until it wakes.
+    asleep: bool,
 }
 
 /// What the schedule is made of: a change to it forgets the toggle.
@@ -208,7 +268,7 @@ fn now() -> (f32, f64) {
 
 impl Night {
     pub fn new(manager: Option<ZwlrGammaControlManagerV1>) -> Night {
-        Night { manager, controls: Vec::new(), refused: Vec::new(), over: None, other: None, looked: None, kelvin: None }
+        Night { manager, controls: Vec::new(), refused: Vec::new(), over: None, other: None, looked: None, holder: Holder::default(), kelvin: None, asleep: false }
     }
 
     /// How warm it should be now, from 0 to 1.
@@ -228,6 +288,7 @@ impl Night {
     pub fn toggle(&mut self, s: &mut Settings, on: bool) -> bool {
         self.refused.clear();
         self.looked = None;
+        self.holder.forget();
         if s.night_schedule == Schedule::Manual {
             self.over = None;
             s.night_on = on;
@@ -252,7 +313,8 @@ impl Night {
         self.manager.as_ref()?;
         let on = self.strength(s) > 0.0;
         let tinted = self.controls.iter().any(|c| c.sent.is_some());
-        let blocked = match self.other {
+        let other = self.other.map(String::from).or_else(|| self.holder.get());
+        let blocked = match other {
             _ if !on || tinted => None,
             Some(name) => Some(Blocked::Program(name)),
             None => (!self.refused.is_empty()).then_some(Blocked::Display),
@@ -264,8 +326,21 @@ impl Night {
     pub fn tick(&mut self, s: &Settings, outputs: impl Iterator<Item = WlOutput>, qh: &QueueHandle<Shell>) {
         let Some(manager) = self.manager.clone() else { return };
         let strength = self.strength(s);
-        if strength <= 0.0 {
+        if strength <= 0.0 || self.asleep {
             self.release();
+            return;
+        }
+        // Another night light: every screen is left to it, even ones it hasn't taken yet, and
+        // the shell asks again once it has gone.
+        if self.looked.is_none_or(|at| at.elapsed() >= LOOK) {
+            self.looked = Some(Instant::now());
+            self.other = other_program();
+            if self.holder.get().is_some() && self.holder.asked.is_none_or(|at| at.elapsed() >= RETRY) {
+                self.holder.ask();
+            }
+        }
+        if self.other.is_some() || self.holder.get().is_some() {
+            self.drop_controls();
             return;
         }
         // In steps too small to see, so a fade doesn't send a table for every tick.
@@ -282,16 +357,9 @@ impl Night {
         });
         self.refused.retain(|(o, at)| outputs.contains(o) && at.elapsed() < RETRY);
         let wanting: Vec<&WlOutput> = outputs.iter().filter(|o| !self.controls.iter().any(|c| c.output == **o) && !self.refused.iter().any(|r| r.0 == **o)).collect();
-        if !wanting.is_empty() && self.looked.is_none_or(|at| at.elapsed() >= Duration::from_secs(5)) {
-            self.looked = Some(Instant::now());
-            self.other = other_program();
-            if self.other.is_none() {
-                for output in wanting {
-                    let obj = manager.get_gamma_control(output, qh, ());
-                    self.controls.push(Control { output: output.clone(), obj, size: None, sent: None });
-                }
-                self.looked = None;
-            }
+        for output in wanting {
+            let obj = manager.get_gamma_control(output, qh, ());
+            self.controls.push(Control { output: output.clone(), obj, size: None, sent: None });
         }
         for c in &mut self.controls {
             if let Some(size) = c.size
@@ -303,14 +371,27 @@ impl Night {
         }
     }
 
-    /// Give every display back.
-    fn release(&mut self) {
-        for c in self.controls.drain(..) {
-            c.obj.destroy();
+    /// The computer is going to sleep (true) or has woken.
+    pub fn sleep(&mut self, going: bool) {
+        self.asleep = going;
+        if going {
+            self.release();
         }
+    }
+
+    /// Give every display back, and forget what stood in the way.
+    pub fn release(&mut self) {
+        self.drop_controls();
         self.refused.clear();
         self.other = None;
         self.looked = None;
+        self.holder.forget();
+    }
+
+    fn drop_controls(&mut self) {
+        for c in self.controls.drain(..) {
+            c.obj.destroy();
+        }
     }
 
     fn event(&mut self, obj: &ZwlrGammaControlV1, event: zwlr_gamma_control_v1::Event) {
@@ -329,6 +410,8 @@ impl Night {
                 let c = self.controls.remove(i);
                 c.obj.destroy();
                 self.refused.push((c.output, Instant::now()));
+                // Held by another program, or a screen that can't (HDR): Softcore says which.
+                self.holder.ask();
             }
             _ => {}
         }
@@ -360,6 +443,14 @@ mod tests {
         let at = |i: usize| u16::from_ne_bytes([t[2 * i], t[2 * i + 1]]);
         assert_eq!((at(0), at(255)), (0, 65535));
         assert!(at(511) < 65535 && at(767) < at(511));
+    }
+
+    #[test]
+    fn the_program_holding_a_ramp_is_found() {
+        let j = r#"{"DP-1":{"gamma":{"program":"rivet-shell","set":true}},"DP-2":{"gamma":null},"HDMI-A-1":{"gamma":{"program":"wlsunset","set":true}}}"#;
+        assert_eq!(holder_in(j, "rivet-shell").as_deref(), Some("wlsunset"));
+        assert_eq!(holder_in(j, "wlsunset").as_deref(), Some("rivet-shell"));
+        assert_eq!(holder_in(r#"{"DP-1":{"gamma":null}}"#, "rivet-shell"), None);
     }
 
     #[test]

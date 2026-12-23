@@ -35,8 +35,10 @@ pub struct Display {
     /// Turned clockwise: 0, 90, 180 or 270; and mirrored.
     pub rotate: u32,
     pub flip: bool,
-    /// Variable refresh rate.
+    /// Variable refresh rate, and (Softcore's `vrr=fullscreen`) only while a window has the
+    /// whole screen, which the switch keeps.
     pub vrr: bool,
+    pub vrr_full: bool,
     /// Softcore's color settings, each written only once it was chosen here, so what the
     /// person typed into Softcore's own file keeps working. An empty profile is none.
     pub hdr: Option<bool>,
@@ -54,12 +56,15 @@ pub struct Color {
     pub icc: Option<String>,
     /// Why the profile isn't used.
     pub icc_why: Option<String>,
+    /// White's brightness in nits while it shows HDR, as set for it.
+    pub sdr_white: u32,
 }
 
 impl Display {
     pub fn text(&self) -> String {
         let mode = self.mode.map(|m| format!("{}x{}@{}", m.w, m.h, m.mhz)).unwrap_or_default();
-        let mut t = format!("on={};mode={mode};scale={};pos={},{};rotate={};flip={};vrr={}", self.on, self.scale, self.pos.0, self.pos.1, self.rotate, self.flip, self.vrr);
+        let vrr = if self.vrr && self.vrr_full { "fullscreen".to_string() } else { self.vrr.to_string() };
+        let mut t = format!("on={};mode={mode};scale={};pos={},{};rotate={};flip={};vrr={vrr}", self.on, self.scale, self.pos.0, self.pos.1, self.rotate, self.flip);
         if let Some(hdr) = self.hdr {
             t.push_str(&format!(";hdr={hdr}"));
         }
@@ -74,7 +79,7 @@ impl Display {
     }
 
     pub fn parse(name: &str, v: &str) -> Display {
-        let mut d = Display { name: name.to_string(), on: true, mode: None, scale: 1.0, pos: (0, 0), rotate: 0, flip: false, vrr: false, hdr: None, sdr_white: None, icc: None };
+        let mut d = Display { name: name.to_string(), on: true, mode: None, scale: 1.0, pos: (0, 0), rotate: 0, flip: false, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None };
         let (v, icc) = v.split_once(";icc=").map(|(v, p)| (v, Some(p.to_string()))).unwrap_or((v, None));
         d.icc = icc;
         for part in v.split(';') {
@@ -87,7 +92,7 @@ impl Display {
                 "pos" => d.pos = val.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))).unwrap_or((0, 0)),
                 "rotate" => d.rotate = val.parse::<u32>().ok().filter(|r| [0, 90, 180, 270].contains(r)).unwrap_or(0),
                 "flip" => d.flip = val == "true",
-                "vrr" => d.vrr = val == "true",
+                "vrr" => (d.vrr, d.vrr_full) = (val == "true" || val == "fullscreen", val == "fullscreen"),
                 "hdr" => d.hdr = Some(val == "true"),
                 "sdr-white" => d.sdr_white = val.parse::<u32>().ok().map(|w| w.clamp(80, 600)),
                 _ => {}
@@ -130,6 +135,8 @@ pub struct Output {
     pub vrr_supported: bool,
     /// None: the compositor says nothing of color (only Softcore does).
     pub color: Option<Color>,
+    /// The program holding its gamma ramp, where the compositor says (Softcore).
+    pub gamma_by: Option<String>,
     /// How it's set now.
     pub now: Display,
 }
@@ -190,7 +197,12 @@ fn from_niri(text: &str) -> Result<Vec<Output>, String> {
                 pos: logical.map(|l| (num(l, "x") as i32, num(l, "y") as i32)).unwrap_or((0, 0)),
                 rotate,
                 flip,
-                vrr: o.get("vrr_enabled").and_then(|x| x.as_bool()).unwrap_or(false),
+                // Softcore says what's set as well as what's on now; the setting is what's kept.
+                vrr: match o.get("vrr_setting").and_then(|x| x.as_str()) {
+                    Some(set) => set != "off",
+                    None => o.get("vrr_enabled").and_then(|x| x.as_bool()).unwrap_or(false),
+                },
+                vrr_full: o.get("vrr_setting").and_then(|x| x.as_str()) == Some("fullscreen"),
                 hdr: None,
                 sdr_white: None,
                 icc: None,
@@ -198,9 +210,12 @@ fn from_niri(text: &str) -> Result<Vec<Output>, String> {
             let color = o.get("color").filter(|c| c.get("hdr_supported").is_some()).map(|c| {
                 let flag = |k: &str| c.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
                 let words = |k: &str| c.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(String::from);
-                Color { hdr_supported: flag("hdr_supported"), hdr: flag("hdr"), hdr_why: words("hdr_why"), icc: words("icc"), icc_why: words("icc_why") }
+                // What white is set to on this screen (a Softcore that doesn't say: its default).
+                let sdr_white = o.get("sdr_white_setting").and_then(|x| x.as_f64()).map_or(203, |w| w.round() as u32);
+                Color { hdr_supported: flag("hdr_supported"), hdr: flag("hdr"), hdr_why: words("hdr_why"), icc: words("icc"), icc_why: words("icc_why"), sdr_white }
             });
-            Some(Output { color, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), modes, preferred, vrr_supported: o.get("vrr_supported").and_then(|x| x.as_bool()).unwrap_or(false), now })
+            let gamma_by = o.get("gamma").and_then(|g| g.get("program")).and_then(|p| p.as_str()).filter(|p| !p.is_empty()).map(String::from);
+            Some(Output { color, gamma_by, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), modes, preferred, vrr_supported: o.get("vrr_supported").and_then(|x| x.as_bool()).unwrap_or(false), now })
         })
         .collect())
 }
@@ -228,8 +243,8 @@ fn from_hyprland(text: &str) -> Result<Vec<Output>, String> {
             let on = o.get("disabled").and_then(|d| d.as_bool()) != Some(true) && current.w > 0;
             // The nearest listed mode to the one running (Hyprland rounds the rate).
             let mode = modes.iter().copied().filter(|m| (m.w, m.h) == (current.w, current.h)).min_by_key(|m| m.mhz.abs_diff(current.mhz));
-            let now = Display { name: name.clone(), on, mode: mode.filter(|_| on), scale: (num(o, "scale") as f32).max(0.25), pos: (num(o, "x") as i32, num(o, "y") as i32), rotate: (t % 4) * 90, flip: t >= 4, vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false), hdr: None, sdr_white: None, icc: None };
-            Output { color: None, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), preferred: modes[0], modes, vrr_supported: true, now }
+            let now = Display { name: name.clone(), on, mode: mode.filter(|_| on), scale: (num(o, "scale") as f32).max(0.25), pos: (num(o, "x") as i32, num(o, "y") as i32), rotate: (t % 4) * 90, flip: t >= 4, vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false), vrr_full: false, hdr: None, sdr_white: None, icc: None };
+            Output { color: None, gamma_by: None, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), preferred: modes[0], modes, vrr_supported: true, now }
         })
         .collect())
 }
@@ -290,13 +305,18 @@ pub fn render(format: Format, displays: &[Display]) -> String {
                     continue;
                 }
                 let mode = d.mode.map(|m| format!("mode={}x{}@{:.3} ", m.w, m.h, m.hz())).unwrap_or_default();
+                let vrr = match (d.vrr, d.vrr_full) {
+                    (false, _) => "off",
+                    (true, false) => "on",
+                    (true, true) => "fullscreen",
+                };
                 let turn = match (d.flip, d.rotate) {
                     (false, 0) => "normal".to_string(),
                     (false, r) => r.to_string(),
                     (true, 0) => "flipped".to_string(),
                     (true, r) => format!("flipped-{r}"),
                 };
-                t.push_str(&format!("output.{}={mode}scale={} position={},{} transform={turn}", d.name, trim_num(d.scale), d.pos.0, d.pos.1));
+                t.push_str(&format!("output.{}={mode}scale={} position={},{} transform={turn} vrr={vrr}", d.name, trim_num(d.scale), d.pos.0, d.pos.1));
                 if let Some(hdr) = d.hdr {
                     t.push_str(if hdr { " hdr=on" } else { " hdr=off" });
                 }
@@ -348,17 +368,25 @@ mod tests {
 
     #[test]
     fn softcores_color_settings_are_read_and_written() {
-        let json = r#"{"DP-1":{"name":"DP-1","modes":[{"width":2560,"height":1440,"refresh_rate":60000,"is_preferred":true}],"current_mode":0,"logical":{"x":0,"y":0,"scale":1.0,"transform":"Normal"},"color":{"hdr":false,"hdr_supported":false,"hdr_why":"the display doesn't take PQ","icc":null}}}"#;
+        let json = r#"{"DP-1":{"name":"DP-1","modes":[{"width":2560,"height":1440,"refresh_rate":60000,"is_preferred":true}],"current_mode":0,"logical":{"x":0,"y":0,"scale":1.0,"transform":"Normal"},"vrr_supported":true,"vrr_enabled":false,"vrr_setting":"fullscreen","sdr_white_setting":180.0,"gamma":{"program":"wlsunset"},"color":{"hdr":false,"hdr_supported":false,"hdr_why":"the display doesn't take PQ","icc":null}}}"#;
         let o = from_niri(json).unwrap();
-        assert_eq!(o[0].color, Some(Color { hdr_why: Some("the display doesn't take PQ".into()), ..Color::default() }));
+        assert_eq!(o[0].color, Some(Color { hdr_why: Some("the display doesn't take PQ".into()), sdr_white: 180, ..Color::default() }));
+        assert_eq!(o[0].gamma_by.as_deref(), Some("wlsunset"));
+        // The setting, not whether it's on now: full screen only, kept as the switch is on.
+        assert!(o[0].now.vrr && o[0].now.vrr_full);
         // Nothing chosen here, nothing written about color.
         let mut d = o[0].now.clone();
-        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal\n"));
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal vrr=fullscreen\n"));
+        assert_eq!(Display::parse("DP-1", &d.text()), d);
+        d.vrr = false;
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal vrr=off\n"));
+        (d.vrr, d.vrr_full) = (true, false);
         (d.hdr, d.sdr_white, d.icc) = (Some(true), Some(240), Some("/home/me/My Profiles/a;b.icc".into()));
-        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal hdr=on sdr-white=240 icc=\"/home/me/My Profiles/a;b.icc\"\n"));
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal vrr=on hdr=on sdr-white=240 icc=\"/home/me/My Profiles/a;b.icc\"\n"));
         assert_eq!(Display::parse("DP-1", &d.text()), d);
         // A change made from the compositor's account of the screen keeps them.
         let mut again = o[0].now.clone();
+        (again.vrr, again.vrr_full) = (d.vrr, d.vrr_full);
         again.keep_color(std::slice::from_ref(&d));
         assert_eq!(again, d);
         // Cleared is said, so a profile named in Softcore's own file goes too.
@@ -388,10 +416,10 @@ mod tests {
 
     #[test]
     fn writes_softcore() {
-        let d = |name: &str, on: bool, mode: Option<Mode>, rotate: u32, flip: bool| Display { name: name.into(), on, mode, scale: 1.5, pos: (2560, 0), rotate, flip, vrr: false, hdr: None, sdr_white: None, icc: None };
+        let d = |name: &str, on: bool, mode: Option<Mode>, rotate: u32, flip: bool| Display { name: name.into(), on, mode, scale: 1.5, pos: (2560, 0), rotate, flip, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None };
         let t = render(Format::Softcore, &[d("DP-5", true, Some(Mode { w: 2560, h: 1440, mhz: 59951 }), 0, false), d("HDMI-A-1", true, None, 90, true), d("eDP-1", false, None, 0, false)]);
-        assert!(t.contains("output.DP-5=mode=2560x1440@59.951 scale=1.5 position=2560,0 transform=normal\n"), "{t}");
-        assert!(t.contains("output.HDMI-A-1=scale=1.5 position=2560,0 transform=flipped-90\n") && t.contains("output.eDP-1=off\n"), "{t}");
+        assert!(t.contains("output.DP-5=mode=2560x1440@59.951 scale=1.5 position=2560,0 transform=normal vrr=off\n"), "{t}");
+        assert!(t.contains("output.HDMI-A-1=scale=1.5 position=2560,0 transform=flipped-90 vrr=off\n") && t.contains("output.eDP-1=off\n"), "{t}");
     }
 
     #[test]

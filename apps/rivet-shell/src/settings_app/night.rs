@@ -38,14 +38,16 @@ impl SettingsApp {
         // Looked for now and then, not every frame.
         let now = ui.input(|i| i.time);
         let key = egui::Id::unique("night-other");
-        let other = match ui.data(|d| d.get_temp::<(f64, Option<&'static str>)>(key)) {
-            Some((at, other)) if now - at < 3.0 => other,
+        let found = match ui.data(|d| d.get_temp::<(f64, Option<&'static str>)>(key)) {
+            Some((at, found)) if now - at < 3.0 => found,
             _ => {
-                let other = if self.shot.is_some() { None } else { night::other_program() };
-                ui.data_mut(|d| d.insert_temp(key, (now, other)));
-                other
+                let found = if self.shot.is_some() { None } else { night::other_program() };
+                ui.data_mut(|d| d.insert_temp(key, (now, found)));
+                found
             }
         };
+        // Or a program Softcore says holds a screen's ramp (the shell's own is the shell's).
+        let other = found.map(String::from).or_else(|| self.disp.gamma_holder());
         let mut choose_place = false;
         section(ui, "Night Light", &mut |ui| {
             let s = &mut self.s;
@@ -81,8 +83,8 @@ impl SettingsApp {
                     }
                 }
             });
-            match other {
-                Some(name) => hint(ui, &t!("set-night-other-program", program = name)),
+            match &other {
+                Some(name) => hint(ui, &t!("set-night-other-program", program = name.as_str())),
                 None => hint(ui, t!("settings-turn-night-light-on-in-quick-settings")),
             }
         });

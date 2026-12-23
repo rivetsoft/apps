@@ -55,12 +55,12 @@ pub struct State {
 fn demo() -> Vec<Output> {
     let color = |name: &str| {
         (Compositor::detect() == Compositor::Softcore).then(|| match name {
-            "DP-1" => Color { hdr_supported: true, hdr: true, ..Color::default() },
-            _ => Color { hdr_why: Some("the display doesn't take HDR".into()), icc: Some("/home/rivet/.local/share/icc/studio-panel.icc".into()), ..Color::default() },
+            "DP-1" => Color { hdr_supported: true, hdr: true, sdr_white: 203, ..Color::default() },
+            _ => Color { sdr_white: 203, hdr_why: Some("the display doesn't take HDR".into()), icc: Some("/home/rivet/.local/share/icc/studio-panel.icc".into()), ..Color::default() },
         })
     };
     let modes = |w, h, rates: &[u32]| rates.iter().map(|&mhz| Mode { w, h, mhz }).collect::<Vec<_>>();
-    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output { name: name.into(), what: what.into(), preferred: modes[0], vrr_supported: name == "DP-1", color: color(name), now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false, hdr: None, sdr_white: None, icc: None }, modes };
+    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output { name: name.into(), what: what.into(), preferred: modes[0], vrr_supported: name == "DP-1", color: color(name), gamma_by: None, now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None }, modes };
     let mut a = modes(2560, 1440, &[143973, 119998, 59951]);
     a.extend(modes(1920, 1080, &[120000, 60000]));
     vec![out("DP-1", "Dell Inc. AW2725DM", a, 1.0, 0, true), out("DP-2", "LG Electronics LG ULTRAFINE", modes(3840, 2160, &[59996, 30000]), 1.25, 2560, true), out("eDP-1", "BOE 0x0A59", modes(1920, 1200, &[60003, 48003]), 1.0, 5632, false)]
@@ -294,7 +294,6 @@ impl SettingsApp {
         let out = st.outputs.iter().find(|o| o.name == st.draft[sel].name).cloned();
         let lit = st.draft.iter().filter(|d| d.on).count();
         let before = st.draft[sel].clone();
-        let white = if out.as_ref().is_some_and(|o| o.color.is_some()) { softcore_white(&ctx, shot) } else { 203 };
         let picking = self.file_picker.busy();
         let mut pick = false;
         let title = out.as_ref().map(|o| o.what.clone()).filter(|w| !w.is_empty()).map(|w| format!("{} · {w}", before.name)).unwrap_or_else(|| before.name.clone());
@@ -368,7 +367,7 @@ impl SettingsApp {
                         ui.end_row();
                     }
                     if hdr {
-                        let mut nits = d.sdr_white.unwrap_or(white);
+                        let mut nits = d.sdr_white.unwrap_or(c.sdr_white);
                         ui.label(t!("set-displays-sdr-white"));
                         let slid = ui.add(egui::Slider::new(&mut nits, 80..=600).suffix(" nits")).on_hover_text(t!("set-displays-sdr-white-help"));
                         if slid.changed() {
@@ -517,16 +516,11 @@ impl SettingsApp {
     }
 }
 
-/// Softcore's own `sdr_white`, for a screen without one of its own. Asked once a window.
-fn softcore_white(ctx: &egui::Context, shot: bool) -> u32 {
-    let key = egui::Id::unique("softcore-sdr-white");
-    if let Some(white) = ctx.data(|d| d.get_temp::<u32>(key)) {
-        return white;
+impl State {
+    /// A program other than the shell holding a screen's gamma ramp, as last read.
+    pub(super) fn gamma_holder(&self) -> Option<String> {
+        self.outputs.iter().filter_map(|o| o.gamma_by.clone()).find(|p| p != "rivet-shell")
     }
-    let read = (!shot).then(|| crate::softcore::read().ok()).flatten();
-    let white = read.and_then(|s| s.values.get("sdr_white").and_then(|v| v.text.parse().ok())).unwrap_or(203);
-    ctx.data_mut(|d| d.insert_temp(key, white));
-    white
 }
 
 /// Why the chosen profile isn't in use, when Softcore says.

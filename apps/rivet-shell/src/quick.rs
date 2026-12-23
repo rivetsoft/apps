@@ -60,8 +60,8 @@ fn toggles(m: &Model) -> Vec<Toggle> {
     }
     if let Some(night) = &ex.night {
         use crate::night::Blocked;
-        let sub = match night.blocked {
-            Some(Blocked::Program(name)) => t!("quick-night-light-other", program = name),
+        let sub = match &night.blocked {
+            Some(Blocked::Program(name)) => t!("quick-night-light-other", program = name.as_str()),
             Some(Blocked::Display) => t!("quick-night-light-cant").into(),
             None if night.on => format!("{} K", night.kelvin),
             None => t!("quick-off").into(),

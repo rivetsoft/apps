@@ -1,0 +1,1 @@
+- `softcore msg outputs` says what white is set to on each display while it shows HDR (`sdr_white_setting`), so Rivet Shell's Displays page shows a display's own SDR white.

@@ -92,6 +92,8 @@ pub enum Msg {
     Revoked,
     /// A plugin that moved to the list was installed from it: start it again.
     PluginsMoved,
+    /// The computer is about to sleep (true), or has woken.
+    Sleep(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1246,6 +1248,11 @@ impl Shell {
     fn on_msg(&mut self, m: Msg) {
         match m {
             Msg::Wake => self.status_changed(),
+            Msg::Sleep(going) => {
+                self.night.sleep(going);
+                self.night_tick();
+                let _ = self.conn.flush();
+            }
             Msg::Paste(text) => {
                 if let Some(s) = self.surfs.iter_mut().find(|s| s.kind == Kind::Popup) {
                     s.events.push(egui::Event::Paste(text));
@@ -1422,7 +1429,11 @@ impl Shell {
                         self.s_mtime = crate::config::mtime();
                         self.wallpaper_changed(true);
                     }
-                    ("quit", _) => self.exit = true,
+                    ("quit", _) => {
+                        self.night.release();
+                        let _ = self.conn.flush();
+                        self.exit = true;
+                    }
                     _ => eprintln!("rivet-shell: unknown command {line:?}"),
                 }
             }

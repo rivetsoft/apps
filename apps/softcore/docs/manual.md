@@ -605,7 +605,8 @@ rule.films=app-id=mpv sdr-white=300
 `hdr=on` shows a display in HDR (BT.2100 PQ), when the display and the GPU can. Windows that
 aren't HDR look as they did, with their white at `sdr_white` nits (cd/m²): 203 unless you say
 otherwise, the level BT.2408 suggests. A display's `sdr-white` sets it for that display, and a
-window rule's `sdr-white` for those windows. HDR video and games are shown as they ask, and
+window rule's `sdr-white` for those windows. `softcore msg outputs` says what each display's is
+(`sdr_white_setting`). HDR video and games are shown as they ask, and
 anything brighter than the display can go is rolled off gently to the peak the display
 reports. A window with the whole display that draws in HDR still goes to the screen as it
 is, so games keep direct scanout, and tearing where it's on.
