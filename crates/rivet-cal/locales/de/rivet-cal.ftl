@@ -12,6 +12,7 @@ month-year = { $month } { $year }
 date-weekday = { $weekday }, { $day }. { $month }
 date-weekday-year = { $weekday }, { $day }. { $month } { $year }
 date-year = { $day }. { $month } { $year }
+list-separator = {", "}
 list-and = { $rest } und { $last }
 
 ## When an event is, in its details.
