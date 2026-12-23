@@ -1,1 +1,0 @@
-- On a computer with no sound device (or none it can open), Rivet Cinema plays video without sound instead of stopping with "audio output initialization failed".

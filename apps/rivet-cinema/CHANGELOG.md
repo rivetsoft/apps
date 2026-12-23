@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- On a computer with no sound device (or none it can open), Rivet Cinema plays video without sound instead of stopping with "audio output initialization failed".
+- When the keyboard moves to the video, its outline sits just inside it with a card's corners, instead of a huge rounded ring in Glass.
+- **Rivet Cinema speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them. Tracks' languages, speeds and the subtitle delay are written your language's way too.
+- The queue's heading keeps its buttons on a line of their own when its words leave no room.
+
 ## 0.1.0
 
 The first release, an alpha. Not there yet: streams and web addresses, a queue kept between
