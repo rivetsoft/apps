@@ -12,6 +12,10 @@ name: Release
 # rehearsal. Softcore has a job of its own (softcore, below), which a pull request that changes
 # how its release is made rehearses too. So does the FreeBSD download (freebsd, below), which
 # builds after the draft is made and is added to it; a pull request rehearses it with Notes.
+#
+# Run by hand with "backfill" instead of an app, it builds only FreeBSD downloads, each from a
+# release's own tag, and adds them to those releases, already published: "latest" for each app's
+# newest release that has none yet, or tags separated by spaces. No tag or version is made.
 
 on:
   push:
@@ -23,12 +27,18 @@ on:
       - utilities/lib/release-softcore.sh
       - utilities/lib/freebsd-release.sh
       - utilities/lib/freebsd-attach.sh
+      - utilities/lib/freebsd-backfill.sh
       - apps/softcore/install.sh
   workflow_dispatch:
     inputs:
       app:
         description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, cli, manager)"
-        required: true
+        required: false
+        default: ""
+      backfill:
+        description: "Instead: FreeBSD downloads for published releases, built from their tags (latest, or tags separated by spaces)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -40,7 +50,7 @@ concurrency:
 jobs:
   release:
     name: Build and draft the release
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v')) || (github.event_name == 'workflow_dispatch' && inputs.app != 'softcore')
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v')) || (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && inputs.app != '' && inputs.app != 'softcore')
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -160,41 +170,94 @@ jobs:
             dist/*.sha256
             dist/notes-*.md
 
-  # The app's FreeBSD download (alpha): the archive alone, built, installed and asked its version
-  # in a FreeBSD VM (utilities/lib/freebsd-release.sh), then added to the draft. Apps with
-  # NO_FREEBSD=1 in utilities/lib/apps.sh have none. A failure here leaves the Linux release as it
-  # is: rerun the job, even after the release is published.
-  freebsd:
-    name: Build the FreeBSD download
+  # Which FreeBSD downloads to build: the tagged app's, the app's asked for (a rehearsal), Notes'
+  # on a pull request, or each published release's a backfill names (freebsd-backfill.sh).
+  freebsd-plan:
+    name: Which FreeBSD downloads
     needs: release
     if: >-
       !cancelled() && (
       (github.event_name == 'push' && needs.release.result == 'success') ||
-      (github.event_name == 'workflow_dispatch' && needs.release.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && needs.release.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.backfill != '') ||
       github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List them
+        id: plan
+        env:
+          APP: ${{ inputs.app || 'notes' }}
+          BACKFILL: ${{ inputs.backfill }}
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          if [ -n "$BACKFILL" ]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | sh utilities/lib/freebsd-backfill.sh $BACKFILL > plan.txt
+          else
+            if [ "$GITHUB_EVENT_NAME" = push ]; then APP=$(app_of_tag "$GITHUB_REF_NAME"); fi
+            app_select "$APP"
+            [ -n "$NO_FREEBSD" ] || echo "$APP_ID -" > plan.txt
+            # A pull request also shows what a backfill of each app's newest release would build.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              echo "A backfill of the newest releases would build:"
+              gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | sh utilities/lib/freebsd-backfill.sh latest
+            fi
+          fi
+          touch plan.txt
+          echo "FreeBSD downloads to build:"; cat plan.txt
+          echo "builds=$(python3 -c 'import json, sys; print(json.dumps([dict(zip(("app", "tag"), l.split())) for l in sys.stdin if l.strip()]))' < plan.txt)" >> "$GITHUB_OUTPUT"
+
+  # The app's FreeBSD download (alpha): the archive alone, built, installed and asked its version
+  # in a FreeBSD VM (utilities/lib/freebsd-release.sh), then added to the draft, or to the published
+  # release a backfill names. Apps with NO_FREEBSD=1 in utilities/lib/apps.sh have none. A failure
+  # here leaves the Linux release as it is: rerun the job, even after the release is published.
+  freebsd:
+    name: FreeBSD download of ${{ matrix.app }}${{ matrix.tag != '-' && format(' ({0})', matrix.tag) || '' }}
+    needs: freebsd-plan
+    if: needs.freebsd-plan.outputs.builds != '[]' && needs.freebsd-plan.outputs.builds != ''
     # GitHub's own runner: the VM needs KVM and all of the machine (freebsd.yml).
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.freebsd-plan.outputs.builds) }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ matrix.tag != '-' && '0' || '1' }}
 
-      - name: Which app
-        id: app
+      # A backfill builds the release's own code, with this commit's release scripts (a tag from
+      # before the FreeBSD downloads has none, and its Rivet Files installer needs GNU install).
+      - name: Check out the release's tag
+        if: matrix.tag != '-'
         env:
-          APP: ${{ inputs.app || 'notes' }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -eu
+          git checkout -q "refs/tags/$TAG"
+          git checkout -q "$GITHUB_SHA" -- utilities/lib/apps.sh utilities/lib/freebsd-release.sh utilities/lib/freebsd-attach.sh utilities/lib/install.sh utilities/lib/install-app.sh
+          git log -1 --format='Building %h (%s), with the release scripts of '"$GITHUB_SHA"
+
+      - name: Which version
+        id: app
         run: |
           set -eu
           . utilities/lib/apps.sh
-          if [ "$GITHUB_EVENT_NAME" = push ]; then APP=$(app_of_tag "$GITHUB_REF_NAME"); fi
-          app_select "$APP"
-          echo "id=$APP_ID" >> "$GITHUB_OUTPUT"
+          app_select ${{ matrix.app }}
           echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
-          echo "build=$([ -n "$NO_FREEBSD" ] || echo yes)" >> "$GITHUB_OUTPUT"
 
       - name: Build it in FreeBSD 15, and try installing it
-        if: steps.app.outputs.build == 'yes'
         uses: vmactions/freebsd-vm@v1
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
@@ -210,17 +273,16 @@ jobs:
           run: |
             . "$HOME/.cargo/env"
             export CARGO_TARGET_DIR=/root/target
-            sh utilities/lib/freebsd-release.sh ${{ steps.app.outputs.id }}
+            sh utilities/lib/freebsd-release.sh ${{ matrix.app }}
 
-      - name: Add it to the draft release
-        if: github.event_name == 'push' && steps.app.outputs.build == 'yes'
-        run: sh utilities/lib/freebsd-attach.sh ${{ steps.app.outputs.id }}
+      - name: Add it to the release
+        if: github.event_name == 'push' || matrix.tag != '-'
+        run: sh utilities/lib/freebsd-attach.sh ${{ matrix.app }}
 
       - name: Keep the download with the run
-        if: steps.app.outputs.build == 'yes'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.app.outputs.id }}-${{ steps.app.outputs.version }}-freebsd
+          name: ${{ matrix.app }}-${{ steps.app.outputs.version }}-freebsd
           path: |
             dist/*-freebsd.tar.gz
             dist/*-freebsd.tar.gz.sha256
@@ -231,7 +293,7 @@ jobs:
   # pipewire crate's bindings). utilities/lib/release-softcore.sh builds it.
   softcore:
     name: Build and draft Softcore's release
-    if: (github.event_name == 'push' && startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.app == 'softcore') || github.event_name == 'pull_request'
+    if: (github.event_name == 'push' && startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && inputs.app == 'softcore') || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
