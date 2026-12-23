@@ -725,10 +725,10 @@ A window shown from the scratchpad is a floating window, and all of this goes fo
 
 `wobbly=subtle` makes a floating window you move with the pointer bend a little behind it:
 the part you hold follows the pointer and the far side lags, then it settles back like
-jelly when you stop or let go. `wobbly=bouncy` bends it further and lets it swing longer.
+jelly when you stop or let go. `wobbly=bouncy` bends it further and takes longer to settle.
 It's `off` until set. Its border, title bar and shadow bend with it. Nothing bends while
 `animations` is off or the desktop asks for less motion, and drawn in software it moves
-flat. Resizing, keys and windows of the columns never bend.
+flat. Resizing, keys and windows in the columns never bend.
 
 ### Snapping
 
