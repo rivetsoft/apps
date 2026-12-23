@@ -13,7 +13,7 @@
 //! What follows the `=` is words with spaces between; one that holds a space goes in
 //! quotes. A word that names a program or a title may use `*` for anything.
 
-use crate::{Scroll, WindowLayout};
+use crate::{BorderStyle, Scroll, Sweep, WindowEffect, WindowLayout};
 
 /// A workspace, by where it is in its display's stack (from 0) or by its name.
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +106,15 @@ pub struct WindowRule {
     pub border: Option<bool>,
     pub shadow: Option<bool>,
     pub blur: Option<bool>,
+    /// How its border is drawn with the focus, and without.
+    pub border_style: Option<BorderStyle>,
+    pub border_style_inactive: Option<BorderStyle>,
+    /// When a light runs round its border while it has the focus.
+    pub sweep: Option<Sweep>,
+    /// How it opens, closes and is minimized.
+    pub open_effect: Option<WindowEffect>,
+    pub close_effect: Option<WindowEffect>,
+    pub minimize_effect: Option<WindowEffect>,
     /// Softcore's title bar over it, whatever the title_bars setting says.
     pub title_bar: Option<bool>,
     /// How bright its SDR white is on a display showing HDR, in cd/m².
@@ -120,7 +129,7 @@ impl WindowRule {
         macro_rules! over {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar, sdr_white, freeze);
+        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, border_style, border_style_inactive, sweep, open_effect, close_effect, minimize_effect, title_bar, sdr_white, freeze);
     }
 }
 
@@ -247,6 +256,12 @@ pub fn parse_window_rule(name: &str, value: &str) -> Result<WindowRule, String> 
             "border" => r.border = Some(on()?),
             "shadow" => r.shadow = Some(on()?),
             "blur" => r.blur = Some(on()?),
+            "border-style" => r.border_style = Some(v.and_then(BorderStyle::parse).ok_or_else(bad)?),
+            "border-style-inactive" => r.border_style_inactive = Some(v.and_then(BorderStyle::parse).ok_or_else(bad)?),
+            "sweep" => r.sweep = Some(v.and_then(Sweep::parse).ok_or_else(bad)?),
+            "open-effect" => r.open_effect = Some(v.and_then(WindowEffect::parse).ok_or_else(bad)?),
+            "close-effect" => r.close_effect = Some(v.and_then(WindowEffect::parse).ok_or_else(bad)?),
+            "minimize-effect" => r.minimize_effect = Some(v.and_then(WindowEffect::parse).ok_or_else(bad)?),
             "title-bar" => r.title_bar = Some(on()?),
             "sdr-white" => r.sdr_white = Some(v.and_then(|v| v.parse::<f64>().ok()).filter(|v| (80.0..=600.0).contains(v)).ok_or_else(bad)?),
             "freeze" => r.freeze = Some(on()?),

@@ -70,6 +70,13 @@ fn list_icon(icon: f32) -> f32 {
     (icon * 0.67).round().max(18.0)
 }
 
+/// The apps the launcher and the apps widget leave out, by their desktop IDs: each hidden entry
+/// found as the dock's pins and the favorites are (`find_app`), so an entry for an app that's
+/// gone hides nothing.
+pub(crate) fn hidden<'a>(s: &Settings, apps: &'a [DesktopApp]) -> Vec<&'a str> {
+    s.launch_hidden_apps.iter().filter_map(|h| find_app(apps, h)).map(|a| a.id.as_str()).collect()
+}
+
 /// Something the launcher lists: an app, or an entry a plugin gave.
 enum Entry<'a> {
     App(&'a DesktopApp),
@@ -233,6 +240,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         }
         return;
     }
+    let hide = hidden(m.s, m.apps);
     // The apps: best matches first when searching, else by name.
     let mut ranked: Vec<(i32, Entry)> = Vec::new();
     let typed = query.trim().to_string();
@@ -276,7 +284,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         },
         None => {
             // The apps: best matches first when searching, else by name.
-            ranked.extend(m.apps.iter().filter_map(|a| quick::fuzzy_score(&a.name, query).map(|s| (s, Entry::App(a)))));
+            ranked.extend(m.apps.iter().filter(|a| !hide.contains(&a.id.as_str())).filter_map(|a| quick::fuzzy_score(&a.name, query).map(|s| (s, Entry::App(a)))));
             // What plugins add, once something is typed: entries whose name matches, and after
             // everything else the ones that take the words typed (New Note “words”).
             if !typed.is_empty() {
@@ -300,7 +308,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     // Favourites: a row of their own above the rest while nothing is typed, which Left and
     // Right move along. Selection counts them first, then the entries below.
     let faving = m.s.launch_favorites;
-    let all_favs: Vec<&DesktopApp> = if faving { m.s.launch_favorite_apps.iter().filter_map(|id| find_app(m.apps, id)).collect() } else { Vec::new() };
+    let all_favs: Vec<&DesktopApp> = if faving { m.s.launch_favorite_apps.iter().filter_map(|id| find_app(m.apps, id)).filter(|a| !hide.contains(&a.id.as_str())).collect() } else { Vec::new() };
     let fav_row = faving && command.is_none() && typed.is_empty();
     let favs: &[&DesktopApp] = if fav_row { &all_favs } else { &[] };
     let nf = favs.len();
@@ -699,8 +707,8 @@ struct Menu {
     item: Option<usize>,
 }
 
-/// What an app's menu offers: the favorites, when the launcher has them, and the dock, with
-/// the same pins as the dock's own menu.
+/// What an app's menu offers: the favorites, when the launcher has them, the dock, with the
+/// same pins as the dock's own menu, and hiding it from the launcher.
 fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'static str, Act)> {
     let id = app.id.trim_end_matches(".desktop").to_string();
     let mut items = Vec::new();
@@ -709,6 +717,7 @@ fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'st
     }
     let pinned = m.s.dock_apps.iter().any(|d| find_app(m.apps, d).is_some_and(|a| a.id == app.id));
     items.push(if pinned { (t!("launcher-unpin-from-dock"), Act::Unpin(id)) } else { (t!("launcher-pin-to-dock"), Act::Pin(id)) });
+    items.push((t!("launcher-hide-from-launcher"), Act::Hide(app.id.trim_end_matches(".desktop").to_string())));
     items
 }
 
@@ -773,4 +782,20 @@ fn cursor_to_end(ctx: &egui::Context, id: egui::Id, chars: usize) {
     st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(chars))));
     st.store(ctx, id);
     ctx.request_repaint();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_entries_find_their_apps() {
+        let app = |id: &str| DesktopApp { id: id.into(), name: id.into(), exec: id.into(), icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false };
+        let apps = [app("htop.desktop"), app("org.example.htop.desktop"), app("org.gnome.Calculator.desktop"), app("org.mozilla.firefox.desktop"), app("vim.desktop")];
+        let s = Settings { launch_hidden_apps: vec!["htop".into(), "org.gnome.calculator.desktop".into(), "firefox".into(), "gone-app".into()], ..Settings::default() };
+        let ids = hidden(&s, &apps);
+        assert_eq!(ids, ["htop.desktop", "org.gnome.Calculator.desktop", "org.mozilla.firefox.desktop"], "with or without .desktop, any case, a short name as the dock's pins take it");
+        assert!(!ids.contains(&"org.example.htop.desktop"), "the exact match wins over a namesake");
+        assert!(!ids.contains(&"vim.desktop"));
+    }
 }

@@ -112,6 +112,8 @@ impl Component {
         for p in &self.props {
             let mut line = p.name.clone();
             for (k, v) in &p.params {
+                // A parameter can't hold a quote or a line break.
+                let v = v.replace(['"', '\r', '\n'], "");
                 let quote = v.contains([':', ';', ',']);
                 line.push_str(&if quote { format!(";{k}=\"{v}\"") } else { format!(";{k}={v}") });
             }
@@ -193,7 +195,8 @@ pub fn parse(text: &str) -> Vec<Component> {
 /// The logical lines: a line starting with a space or tab goes on the one before.
 fn unfold(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for raw in text.split('\n') {
+    // Windows programs begin a file with a byte order mark.
+    for raw in text.trim_start_matches('\u{feff}').split('\n') {
         let raw = raw.strip_suffix('\r').unwrap_or(raw);
         match raw.strip_prefix([' ', '\t']) {
             Some(rest) if !out.is_empty() => out.last_mut().unwrap().push_str(rest),
@@ -317,6 +320,16 @@ mod tests {
         assert_eq!(ev.text("SUMMARY"), "Lunch, then a walk");
         assert_eq!(ev.prop("DTSTART").unwrap().param("tzid"), Some("Europe/Paris"));
         assert_eq!(ev.subs("VALARM").count(), 1);
+    }
+
+    #[test]
+    fn a_file_with_a_byte_order_mark_is_read_and_names_cannot_break_a_line() {
+        let top = parse("\u{feff}BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+        assert_eq!(top[0].subs("VEVENT").count(), 1);
+        let mut c = Component::new("VEVENT");
+        c.props.push(Prop::new("ATTENDEE", "mailto:a@example.org").with_param("CN", "Ada \"Countess\"\nX-EVIL:1"));
+        let back = parse(&c.write()).remove(0);
+        assert_eq!((back.props.len(), back.prop("ATTENDEE").unwrap().value.as_str()), (1, "mailto:a@example.org"));
     }
 
     #[test]

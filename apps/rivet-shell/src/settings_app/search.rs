@@ -152,6 +152,7 @@ pub const INDEX: &[Entry] = &[
     adv(Page::Launcher, "Text", "Launcher font", "typeface family text lettering own"),
     e(Page::Launcher, "Layout", "Launcher size", "small medium large width height bigger"),
     e(Page::Launcher, "Layout", "Launcher icon size", "apps icons bigger smaller"),
+    e(Page::Launcher, "Hidden apps", "Hidden apps", "hide show remove visible launcher"),
     e(Page::Launcher, "As you type", "Answer sums in the launcher", "calculator calc math"),
     e(Page::Launcher, "Behind the launcher", "Dim the screen behind the launcher", "darken overlay background"),
     e(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),

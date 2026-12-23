@@ -232,12 +232,13 @@ pub fn merge(base: Option<&str>, here: &str, there: &str, device: &str, day: &st
 fn copy_of(here: &str, device: &str, day: &str) -> Option<(String, String)> {
     let mut cal = ics::parse(here).into_iter().find(|c| c.name == "VCALENDAR")?;
     let uid = crate::event::new_uid();
-    let device = if device.trim().is_empty() { "this computer" } else { device.trim() };
+    let device = if device.trim().is_empty() { rivet_i18n::t!("conflict-device") } else { device.trim() };
     for ev in cal.subs.iter_mut().filter(|c| c.name == "VEVENT") {
         let of = ev.text("UID");
         let summary = ev.text("SUMMARY");
         ev.set(Prop::new("UID", uid.clone()));
-        ev.set_text("SUMMARY", &format!("{} (conflict, {device}, {day})", if summary.is_empty() { "Event" } else { &summary }));
+        let title = if summary.is_empty() { rivet_i18n::t!("conflict-untitled") } else { summary.as_str() };
+        ev.set_text("SUMMARY", &rivet_i18n::t!("conflict-title", title = title, device = device, day = day));
         ev.set(Prop::new("X-RIVET-CONFLICT-OF", of));
         for p in ev.props.iter_mut().filter(|p| matches!(p.name.as_str(), "ATTENDEE" | "ORGANIZER")) {
             p.name = format!("X-RIVET-{}", p.name);

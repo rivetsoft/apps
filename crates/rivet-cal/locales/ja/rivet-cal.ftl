@@ -110,3 +110,13 @@ microsoft-no-calendar = Microsoftにそのカレンダーはもうありませ�
 microsoft-no-calendars = Microsoftにこのアカウントのカレンダーはありません。
 outlook-cant-repeat = Outlookではその方法で予定を繰り返せません。繰り返し方を変えるか、自分のカレンダーで作成してください。
 event-no-start = ここにある予定に開始日時がありません。
+
+## Accounts, subscriptions and conflict copies.
+
+added-already = { $account } はすでに追加されています。
+no-client-id-add = このビルドには { $provider } のクライアントIDがありません。ご自身のものを使ってください。
+bubble-already-there = Burrow Bubble のアカウントは、もともとサーバーにあります。
+subscription-name = 購読
+conflict-title = { $title } (競合、{ $device }、{ $day })
+conflict-untitled = 予定
+conflict-device = このコンピューター

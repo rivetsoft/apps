@@ -266,8 +266,16 @@ impl CalendarApp {
             ui.checkbox(&mut self.s.show_sidebar, t!("show-sidebar"));
             ui.checkbox(&mut self.s.show_menubar, t!("show-menu-bar"));
         });
+        prefs::card(ui, t!("reminders"), |ui| {
+            ui.checkbox(&mut self.s.reminders, t!("show-reminders"));
+            hint(ui, t!("show-reminders-hint"));
+        });
         if self.s != before {
             self.s.save();
+        }
+        if self.s.reminders != before.reminders && self.shot.is_none() {
+            let on = self.s.reminders;
+            std::thread::spawn(move || crate::reminders::keep(on));
         }
     }
 
@@ -302,7 +310,7 @@ impl CalendarApp {
                 let problem = self.notices.iter().find(|n| n.account == a.id && !n.working);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(t!("remove")).role(Role::Button, t!("remove-named", name = name.as_str())).clicked() {
+                        if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("remove")), rivet_look::glow::Role::Danger)).role(Role::Button, t!("remove-named", name = name.as_str())).clicked() {
                             remove = Some((a.id.clone(), name.clone()));
                         }
                         if problem.is_some_and(|n| n.fix == Some(Fix::SignIn)) && ui.button(t!("fix-sign-in")).clicked() {

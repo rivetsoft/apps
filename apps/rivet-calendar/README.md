@@ -21,6 +21,11 @@ Your events show on Rivet Shell's panel calendar too.
 - **Repeating events.** Every day, weekday, week, month or year from the editor; a rule made in
   another program is kept as it is and said in words ("Monthly on the third Thursday"). Change
   or delete one occurrence, or all of them.
+- **Reminders.** An event's reminders show as notifications, even with the window closed, with
+  Snooze (10 minutes) and Dismiss; clicking one opens its event. The editor's Remind list sets
+  one. Each reminder shows once, however many calendars have its event. Opening the window starts
+  `rivet-calendar reminders` with your session (as a systemd user service where there is one), and
+  turning reminders off on Preferences' General page stops it.
 - **Subscriptions.** Subscribe to a feed (holidays, a shared calendar, any `webcal://` link)
   from + beside Calendars, or by opening the link with Rivet Calendar. It's kept as a calendar
   folder like the others, read-only, and read again every 6 hours. Opening an `.ics` file adds
@@ -60,6 +65,7 @@ rivet-calendar account add https://dav.example.org me   # a CalDAV account (pass
 rivet-calendar account add google          # a Google account, signing in in the browser
 rivet-calendar account add microsoft --client-id ID   # …Microsoft, as your own app
 rivet-calendar sync                         # sync every server calendar now
+rivet-calendar reminders                    # show reminders, with no window (the window starts it)
 rivet-calendar mcp                          # tools for AI assistants, no window
 rivet-calendar --date 2026-12-24            # the window on a day
 utilities/rivet-dev install calendar        # into ~/.local/bin and the app launcher

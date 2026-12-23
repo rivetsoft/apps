@@ -25,6 +25,7 @@ help-account-sign-in =
 help-accounts = Die Konten
 help-account-remove = Eines entfernen (seine Kalender hier kommen in den Papierkorb)
 help-sync = Alle Kalender auf einem Server jetzt synchronisieren
+help-reminders = Erinnerungen an Termine als Benachrichtigungen zeigen, ohne Fenster (das Fenster startet dies)
 help-shell-plugin = Als Calendar-Plugin von Rivet Shell laufen (die Shell startet das)
 help-mcp =
     Die Kalender KI-Assistenten als Werkzeuge anbieten, über
@@ -116,8 +117,10 @@ key-earlier-or-later = Früher oder später
 key-move-between-days-in-the-month = Zwischen den Tagen im Monat wechseln
 key-open-the-day-s-event-or-make-one = Den Termin des Tages öffnen oder einen anlegen
 key-close-the-event-or-a-dialog = Den Termin oder einen Dialog schließen
+key-delete-the-open-event = Den geöffneten Termin löschen
 keys-left-right = Links / Rechts
 keys-arrows = Pfeiltasten
+keys-delete = Entf
 keys-left = Links
 keys-right = Rechts
 
@@ -186,7 +189,26 @@ field-all-day = Ganztägig
 field-starts = Beginn
 field-ends = Ende
 field-calendar = Kalender
+calendar-all-only = Um die Serie in einen anderen Kalender zu verschieben, wähle „Alle“.
 field-repeats = Wiederholung
+field-remind = Erinnern
+remind-none = Keine
+remind-at-start = Zu Beginn
+remind-minutes = { $n ->
+    [one] { $n } Minute vorher
+   *[other] { $n } Minuten vorher
+}
+remind-hours = { $n ->
+    [one] { $n } Stunde vorher
+   *[other] { $n } Stunden vorher
+}
+remind-days = { $n ->
+    [one] { $n } Tag vorher
+   *[other] { $n } Tage vorher
+}
+remind-on-the-day = Am Tag um { $time }
+remind-day-before = Am Vortag um { $time }
+remind-custom = Eigene
 field-place = Ort
 field-invite = Einladen
 field-notes = Notizen
@@ -366,6 +388,12 @@ weeks-start-on = Wochen beginnen am
 times = Uhrzeiten
 show-sidebar = Seitenleiste anzeigen
 show-menu-bar = Menüleiste anzeigen
+reminders = Erinnerungen
+show-reminders = Erinnerungen zeigen
+show-reminders-hint = Sie erscheinen als Benachrichtigungen, auch wenn Kalender geschlossen ist.
+reminder-open = Öffnen
+reminder-snooze = In 10 Minuten erinnern
+reminder-dismiss = Schließen
 your-accounts = Deine Konten
 no-accounts = Noch keine Konten. Füge unten eines hinzu, um seine Kalender zu synchronisieren.
 user-at = { $user } bei { $server }

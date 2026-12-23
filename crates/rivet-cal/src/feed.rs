@@ -94,10 +94,12 @@ pub fn title(text: &str) -> (Option<String>, Option<[u8; 3]>) {
 /// the time zones and calendar properties around them.
 pub fn split(text: &str) -> BTreeMap<String, Component> {
     let mut out = BTreeMap::new();
-    let Some(cal) = ics::parse(text).into_iter().find(|c| c.name == "VCALENDAR") else { return out };
-    let zones: Vec<Component> = cal.subs("VTIMEZONE").cloned().collect();
+    // Some programs put several calendars one after another in a file.
+    let cals: Vec<Component> = ics::parse(text).into_iter().filter(|c| c.name == "VCALENDAR").collect();
+    let Some(cal) = cals.first() else { return out };
+    let zones: Vec<Component> = cals.iter().flat_map(|c| c.subs("VTIMEZONE").cloned()).collect();
     let mut groups: BTreeMap<String, Vec<Component>> = BTreeMap::new();
-    for ev in cal.subs.iter().filter(|c| c.name == "VEVENT") {
+    for ev in cals.iter().flat_map(|c| c.subs.iter()).filter(|c| c.name == "VEVENT") {
         let uid = ev.text("UID");
         // No UID (some feeds leave it out): one from what it is, so it's the same next time.
         let uid = if uid.trim().is_empty() {
@@ -186,7 +188,7 @@ pub fn refresh_due(root: &Path) -> bool {
 pub fn subscribe(root: &Path, url: &str, name: &str, color: [u8; 3]) -> Result<PathBuf, String> {
     let text = download(url)?;
     let (own, own_color) = title(&text);
-    let name = if name.trim().is_empty() { own.unwrap_or_else(|| "Subscription".into()) } else { name.trim().to_string() };
+    let name = if name.trim().is_empty() { own.unwrap_or_else(|| rivet_i18n::t!("subscription-name").into()) } else { name.trim().to_string() };
     let mut store = crate::Store::open(root);
     let dir = store.create_calendar(&name, own_color.filter(|_| color == [0, 0, 0]).unwrap_or(color)).map_err(|e| rivet_i18n::t!("cant-make-calendar", error = e.to_string()))?;
     let saved = (|| -> std::io::Result<()> {
@@ -236,6 +238,11 @@ mod tests {
         assert_eq!(std::fs::metadata(&b).unwrap().modified().unwrap(), b_before);
         let _ = before;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn calendars_one_after_another_are_all_read() {
+        assert_eq!(split(&format!("{FEED}{}", FEED.replace("UID:a\r\n", "UID:z\r\n"))).len(), 4);
     }
 
     #[test]

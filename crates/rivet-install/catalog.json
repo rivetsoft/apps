@@ -109,7 +109,7 @@
     {
       "id": "ftp",
       "title": "Rivet FTP",
-      "blurb": "Copy files to and from servers over SFTP, side by side",
+      "blurb": "Copy files to and from servers over SFTP, FTP and FTPS, side by side",
       "kind": "app",
       "bin": "rivet-ftp",
       "dist": "rivet-ftp",

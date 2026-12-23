@@ -25,6 +25,7 @@ help-account-sign-in =
 help-accounts = As contas
 help-account-remove = Remover uma (os calendários dela aqui vão para a Lixeira)
 help-sync = Sincronizar agora todos os calendários em um servidor
+help-reminders = Mostrar os lembretes dos eventos como notificações, sem janela (a janela inicia isto)
 help-shell-plugin = Rodar como o plugin Calendar do Rivet Shell (o shell inicia isto)
 help-mcp =
     Oferecer os calendários a assistentes de IA como ferramentas,
@@ -116,8 +117,10 @@ key-earlier-or-later = Antes ou depois
 key-move-between-days-in-the-month = Mover-se entre os dias do mês
 key-open-the-day-s-event-or-make-one = Abrir o evento do dia ou criar um
 key-close-the-event-or-a-dialog = Fechar o evento ou uma caixa de diálogo
+key-delete-the-open-event = Excluir o evento aberto
 keys-left-right = Esquerda / Direita
 keys-arrows = Setas
+keys-delete = Delete
 keys-left = Esquerda
 keys-right = Direita
 
@@ -186,7 +189,26 @@ field-all-day = Dia inteiro
 field-starts = Início
 field-ends = Fim
 field-calendar = Calendário
+calendar-all-only = Para mover a série para outro calendário, escolha “Todos”.
 field-repeats = Repete
+field-remind = Lembrar
+remind-none = Nenhum
+remind-at-start = Ao começar
+remind-minutes = { $n ->
+    [one] { $n } minuto antes
+   *[other] { $n } minutos antes
+}
+remind-hours = { $n ->
+    [one] { $n } hora antes
+   *[other] { $n } horas antes
+}
+remind-days = { $n ->
+    [one] { $n } dia antes
+   *[other] { $n } dias antes
+}
+remind-on-the-day = No dia às { $time }
+remind-day-before = No dia anterior às { $time }
+remind-custom = Personalizado
 field-place = Local
 field-invite = Convidar
 field-notes = Notas
@@ -366,6 +388,12 @@ weeks-start-on = As semanas começam
 times = Horários
 show-sidebar = Mostrar a barra lateral
 show-menu-bar = Mostrar a barra de menus
+reminders = Lembretes
+show-reminders = Mostrar lembretes
+show-reminders-hint = Eles aparecem como notificações, mesmo com o Calendário fechado.
+reminder-open = Abrir
+reminder-snooze = Adiar 10 minutos
+reminder-dismiss = Dispensar
 your-accounts = Suas contas
 no-accounts = Nenhuma conta ainda. Adicione uma abaixo para sincronizar os calendários dela.
 user-at = { $user } em { $server }
