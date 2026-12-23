@@ -633,12 +633,40 @@ impl State {
         })
     }
 
+    /// Whether two windows are one program's: the same client, and for X11 programs (one
+    /// client, xwayland-satellite) the same app id as well.
+    fn same_app(a: &Window, b: &Window) -> bool {
+        let client = |w: &Window| w.toplevel().and_then(|t| smithay::reexports::wayland_server::Resource::client(t.wl_surface())).map(|c| c.id());
+        client(a).is_some() && client(a) == client(b) && Self::title_and_app_id(a).1 == Self::title_and_app_id(b).1
+    }
+
     pub fn title_and_app_id(window: &Window) -> (String, String) {
         let Some(top) = window.toplevel() else { return Default::default() };
         with_states(top.wl_surface(), |states| {
             let data = states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap();
             (data.title.clone().unwrap_or_default(), data.app_id.clone().unwrap_or_default())
         })
+    }
+
+    /// Its picture is needed after it has gone, to fade out with, and has to be taken while
+    /// there still is one: before a commit that takes the frame away, and before the surface
+    /// goes. Watched from the start, so this goes before Smithay's own hook, which lets the
+    /// frame go when the surface does (a program killed outright).
+    pub fn watch(surface: &WlSurface) {
+        if !with_states(surface, |s| s.data_map.insert_if_missing(|| Watched)) {
+            return;
+        }
+        add_pre_commit_hook::<State, _>(surface, |state, _, surface| {
+            let leaving = with_states(surface, |s| matches!(s.cached_state.get::<SurfaceAttributes>().pending().buffer, Some(BufferAssignment::Removed)));
+            if leaving && let Some(id) = state.win_for_surface(surface) {
+                crate::render::remember(state, id);
+            }
+        });
+        add_destruction_hook::<State, _>(surface, |state, surface| {
+            if let Some(id) = state.win_for_surface(surface) {
+                crate::render::remember(state, id);
+            }
+        });
     }
 
     /// A window has drawn its first frame: into the layout it goes.
@@ -652,29 +680,14 @@ impl State {
         // A dialog or a window of one size floats wherever it is; the rest go as their rule,
         // else their workspace, says.
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
-        if let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone())
-            && with_states(&surface, |s| s.data_map.insert_if_missing(|| Watched))
-        {
-            // Its picture is needed after it has gone, to fade out with, and has to be taken
-            // while there still is one: before a commit that takes the frame away, and
-            // before the surface goes.
-            add_pre_commit_hook::<State, _>(&surface, |state, _, surface| {
-                let leaving = with_states(surface, |s| matches!(s.cached_state.get::<SurfaceAttributes>().pending().buffer, Some(BufferAssignment::Removed)));
-                if leaving && let Some(id) = state.win_for_surface(surface) {
-                    crate::render::remember(state, id);
-                }
-            });
-            add_destruction_hook::<State, _>(&surface, |state, surface| {
-                if let Some(id) = state.win_for_surface(surface) {
-                    crate::render::remember(state, id);
-                }
-            });
-        }
         self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
         if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
             w.appear = Some(crate::effects::Playing::new(effect, id));
         }
+        // Another program's window doesn't take the focus, or the whole display, from a window
+        // that has it (a game): it opens behind, unless its rule says `focus=true`.
+        let focus = rule.focus.unwrap_or_else(|| self.layout.fullscreen_where(rule.output.as_deref(), rule.workspace.as_ref()).and_then(|f| self.wins.get(&f)).zip(self.wins.get(&id)).is_none_or(|(f, new)| Self::same_app(&f.window, &new.window)));
         if let Some(name) = &rule.scratchpad {
             // Put away as it opens; shown at once when it is what the scratchpad key is
             // waiting for.
@@ -685,13 +698,13 @@ impl State {
             }
         } else {
             self.layout.set_bar_rule(id, rule.title_bar);
-            let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus: rule.focus != Some(false) };
+            let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus };
             self.layout.open_window(id, open);
-            if rule.fullscreen == Some(true) || asked_fullscreen {
+            if focus && (rule.fullscreen == Some(true) || asked_fullscreen) {
                 self.layout.set_fullscreen(id, Some(true));
             }
         }
-        if rule.focus != Some(false) {
+        if focus {
             self.layer_focus = None;
         }
         self.queue_redraw();
@@ -895,13 +908,9 @@ impl State {
         let mut moving = self.layout.advance(dt);
         // Windows appearing, and going.
         let speed = self.config.animation_speed;
-        let (open, close) = if self.config.animations { (dt * speed / crate::render::OPEN, dt * speed / crate::render::CLOSE) } else { (1.0, 1.0) };
+        let close = if self.config.animations { dt * speed / crate::render::CLOSE } else { 1.0 };
         for w in self.wins.values_mut().filter(|w| w.shown < 1.0) {
-            let step = match &w.appear {
-                Some(fx) if self.config.animations => dt * speed / crate::effects::duration(fx.effect),
-                _ => open,
-            };
-            w.shown = (w.shown + step).min(1.0);
+            w.shown = (w.shown + crate::effects::open_step(w.appear.as_ref().map(|fx| fx.effect), self.config.animations, dt, speed)).min(1.0);
             if w.shown >= 1.0 {
                 w.appear = None;
             }

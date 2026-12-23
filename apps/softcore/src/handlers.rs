@@ -224,6 +224,7 @@ impl XdgShellHandler for State {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Softcore draws the border, and the title bar where the settings ask for one.
         surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
+        State::watch(surface.wl_surface());
         self.unmapped.push(Window::new_wayland_window(surface));
     }
 

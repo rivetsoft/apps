@@ -709,7 +709,11 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         let geo = win.window.geometry();
         let look = state.ui.look(&state.config);
         // Appearing: it fades in, growing a little; or as its effect says, drawn below.
-        let effect = win.appear.is_some() && win.shown < 1.0 && !t.fullscreen && t.zoom == 1.0;
+        // One with the whole display, or zoomed, opens with the usual fade, at its pace.
+        if !crate::effects::plays(t.fullscreen, t.zoom) {
+            win.appear = None;
+        }
+        let effect = win.appear.is_some() && win.shown < 1.0;
         let (shown, size) = if effect { (1.0, 1.0) } else { appearing(state, win.shown) };
         let rect = if size != 1.0 { scaled(t.rect, size) } else { t.rect };
         let colors = border_colors(state, &look, t);
@@ -747,7 +751,9 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
             fx.picture = slot;
             let gone = 1.0 - win.shown as f32;
             let drawn = pic.map(|(texture, pic)| crate::effects::mesh(&mut fx, gone, texture, pic, scale));
-            win.appear = Some(fx);
+            if drawn.is_some() {
+                win.appear = Some(fx);
+            }
             if let Some(e) = drawn {
                 out.push(Elem::Mesh(e));
                 state.wins.insert(t.id, win);
@@ -938,7 +944,7 @@ pub fn start_closing(state: &mut State, id: WinId, moment: crate::effects::Momen
         fx: crate::fx::Fx { sweep: None, ..state.wins.get(&id).map(|w| crate::fx::of(state, &rule, t.active, w.focused_at)).unwrap_or_default() },
     };
     // A window with the whole display (a game) just goes, faded as before.
-    let effect = if t.fullscreen || t.zoom != 1.0 { crate::config::WindowEffect::Default } else { crate::effects::chosen(state, &rule, moment) };
+    let effect = if !crate::effects::plays(t.fullscreen, t.zoom) { crate::config::WindowEffect::Default } else { crate::effects::chosen(state, &rule, moment) };
     let fx = (effect != crate::config::WindowEffect::Default).then(|| crate::effects::Playing::new(effect, id));
     let duration = if fx.is_some() { crate::effects::duration(effect) } else { CLOSE };
     state.closing.push(Closing { output: output.name(), rect: t.rect, texture, id: Id::new(), deco: Deco::default(), edges, t: 0.0, fx, duration });
@@ -986,7 +992,16 @@ fn snapshot(state: &State, renderer: &mut GlesRenderer, id: WinId, scale: f64) -
     let win = state.wins.get(&id)?;
     let surface = win.window.toplevel()?.wl_surface().clone();
     let mut elements = Vec::new();
-    surface_elements(renderer, &surface, Point::from((0, 0)) - win.window.geometry().loc, Scale::from(scale), 1.0, &mut elements);
+    let at = Point::from((0, 0)) - win.window.geometry().loc;
+    surface_elements(renderer, &surface, at, Scale::from(scale), 1.0, &mut elements);
+    // A surface on its way out has let go of its subsurfaces, and of itself as the tree's
+    // first, but still has its own frame: that, alone.
+    if elements.is_empty() && !smithay::utils::IsAlive::alive(&surface) {
+        let loc = at.to_physical_precise_round::<_, i32>(Scale::from(scale)).to_f64();
+        if let Ok(Some(e)) = with_states(&surface, |states| WaylandSurfaceRenderElement::from_surface(renderer, &surface, states, loc, 1.0, Kind::Unspecified)) {
+            elements.push(Elem::Surface(e));
+        }
+    }
     if elements.is_empty() {
         return None;
     }

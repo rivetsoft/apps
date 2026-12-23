@@ -365,11 +365,13 @@ nearest corner.
 ## Full screen
 
 Mod+Shift+F (`fullscreen-window`) gives the focused window the whole display, over the
-shell's panels, and a program can ask for the same (and for a display by name, which it
-then moves to). It grows from where the window stood and shrinks back there. One window a
-workspace has it at a time, and it ends when the focus goes to another window, by a key or
-a click, or when a new window opens on that workspace: the focus is never on something out
-of sight.
+shell's panels, and a program can ask for the same (and for a display by name, which it then
+moves to). It grows from where the window stood and shrinks back there. Only one window on a
+workspace can be full screen at a time, and full screen ends when the focus goes to another
+window, by a key or a click, or when the same program opens a new window on that workspace:
+the focus is never on something out of sight. Another program's new window opens behind it
+without the focus, so a game keeps the display, unless that window's rule says `focus=true`.
+Notifications and the launcher never end it.
 
 Mod+Ctrl+Shift+F (`toggle-windowed-fullscreen`, niri's name) tells the program it has the
 whole screen while the window stays in its place: a video or a game drops its own bars and
