@@ -191,10 +191,11 @@ void main() {
         float hot = 1.0 - smoothstep(0.0, 0.05, d);
         float scorch = 1.0 - smoothstep(0.0, 0.14, d);
         vec3 fire = mix(vec3(1.0, 0.28, 0.02), vec3(1.0, 0.85, 0.35), hot * hot);
-        vec3 rgb = c.rgb * (1.0 - 0.55 * scorch);
-        rgb = mix(rgb, fire * max(c.a, 0.6), hot);
-        float a = max(c.a, hot * 0.9 * step(0.0, d));
-        c = vec4(rgb, a) * left;
+        // Only what is there burns: the window, a little of its shadow, nothing past it.
+        float there = min(c.a * 2.5, 1.0);
+        vec3 rgb = c.rgb * (1.0 - 0.55 * scorch) * there;
+        rgb = mix(rgb, fire * there, hot * there);
+        c = vec4(rgb, max(c.a, hot * there)) * left;
     }
     gl_FragColor = c;
 }

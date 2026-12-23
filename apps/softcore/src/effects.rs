@@ -117,8 +117,8 @@ pub fn mesh(fx: &mut Playing, gone: f32, texture: GlesTexture, at: Rect, scale: 
         WindowEffect::Vaporize => {
             // Specks, each leaving a little after the one to its left, drifting up and away
             // as they shrink and fade.
-            let cols = 48usize;
-            let rows = ((cols as f32 * h / w.max(1.0)).round() as usize).clamp(8, 60);
+            let cols = 64usize;
+            let rows = ((cols as f32 * h / w.max(1.0)).round() as usize).clamp(8, 80);
             let mut out = Vec::with_capacity(cols * rows * 6);
             for r in 0..rows {
                 for c in 0..cols {
