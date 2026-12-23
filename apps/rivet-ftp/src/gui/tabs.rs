@@ -17,7 +17,7 @@ pub(super) struct ConnTab {
     browse: Option<Session>,
     transfer: Option<Session>,
     connecting: bool,
-    pending: HashMap<u64, String>,
+    pending: HashMap<u64, (String, Op)>,
     list_req: Option<u64>,
     local: Pane,
     remote: Pane,

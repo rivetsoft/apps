@@ -29,6 +29,15 @@ use crate::settings::Settings;
 use crate::sftp::Session;
 use rivet_i18n::t;
 
+/// A request to the server that reports back when it's done.
+#[derive(Clone, Debug)]
+enum Op {
+    Mkdir,
+    Rename,
+    Delete(String),
+    Chmod,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
     Local,
@@ -322,8 +331,8 @@ pub struct FtpApp {
     browse: Option<Session>,
     transfer: Option<Session>,
     connecting: bool,
-    /// Browse requests in flight: id → what it does (to report errors and refresh).
-    pending: HashMap<u64, String>,
+    /// Browse requests in flight: id → what to say when it's done, and what it does (to report errors and refresh).
+    pending: HashMap<u64, (String, Op)>,
     list_req: Option<u64>,
 
     queue: Vec<Job>,

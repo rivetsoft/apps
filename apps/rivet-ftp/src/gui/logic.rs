@@ -289,15 +289,19 @@ impl FtpApp {
                         continue;
                     }
                     match err {
-                        Some(e) => self.say(
-                            match what {
-                                Some(w) => t!("said-failed", what = w, error = first_line(&e)),
-                                None => t!("said-that-failed", error = first_line(&e)),
-                            },
-                            true,
-                        ),
+                        Some(e) => {
+                            let error = first_line(&e);
+                            let text = match what.map(|w| w.1) {
+                                Some(Op::Mkdir) => t!("said-cant-make-folder", error = error),
+                                Some(Op::Rename) => t!("said-cant-rename", error = error),
+                                Some(Op::Delete(name)) => t!("said-cant-delete", name = name, error = error),
+                                Some(Op::Chmod) => t!("said-cant-permissions", error = error),
+                                None => t!("said-that-failed", error = error),
+                            };
+                            self.say(text, true);
+                        }
                         None => {
-                            if let Some(w) = what {
+                            if let Some((w, _)) = what {
                                 self.say(w, false);
                             }
                         }
@@ -658,7 +662,7 @@ impl FtpApp {
                 let p = sftp::join(&self.remote.path, name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Mkdir(p));
-                    self.pending.insert(id, t!("said-made-folder", name = name));
+                    self.pending.insert(id, (t!("said-made-folder", name = name), Op::Mkdir));
                 }
             }
         }
@@ -688,7 +692,7 @@ impl FtpApp {
                 let (a, b) = (sftp::join(&self.remote.path, old), sftp::join(&self.remote.path, new));
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Rename(a, b));
-                    self.pending.insert(id, t!("said-renamed", name = new));
+                    self.pending.insert(id, (t!("said-renamed", name = new), Op::Rename));
                 }
             }
         }
@@ -705,7 +709,7 @@ impl FtpApp {
                 (true, _) => t!("said-deleted-many", count = n),
                 _ => t!("said-deleting", name = e.name.as_str()),
             };
-            self.pending.insert(id, what);
+            self.pending.insert(id, (what, Op::Delete(e.name.clone())));
         }
     }
 
@@ -836,7 +840,7 @@ impl FtpApp {
                 let path = sftp::join(&self.remote.path, &e.name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Chmod(path, mode, recursive && e.is_dir));
-                    self.pending.insert(id, t!("said-permissions", name = e.name.as_str()));
+                    self.pending.insert(id, (t!("said-permissions", name = e.name.as_str()), Op::Chmod));
                 }
             }
         }

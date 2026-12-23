@@ -47,7 +47,10 @@ cli-which = ¿qué conexión? (rivet-ftp { $command } NAME)
 cli-one-name = rivet-ftp { $command } acepta un solo nombre; pon entre comillas los nombres con espacios
 cli-sftp-no-command = sftp no acepta un comando; usa rivet-ftp ssh NAME COMMAND
 cli-cant-start = no se pudo iniciar { $command }: { $error }
-cli-ssh-config-kept = Rivet FTP guarda una configuración de ssh con tus { $count } conexiones SFTP en
+cli-ssh-config-kept = { $count ->
+    [one] Rivet FTP guarda una configuración de ssh con tu { $count } conexión SFTP en
+   *[other] Rivet FTP guarda una configuración de ssh con tus { $count } conexiones SFTP en
+}
 cli-ssh-config-add = Para llegar a ellas por su nombre desde ssh, scp, rsync y git, añade esta línea cerca del principio de ~/.ssh/config:
 cli-ssh-config-example = Luego, por ejemplo:  { $command }
 cli-unknown-command = comando desconocido "{ $command }" (consulta rivet-ftp --help)
@@ -120,7 +123,7 @@ state-connecting = Conectando…
 state-connected = Conectado
 state-not-connected = Sin conexión
 state-at = { $state }: { $address }
-tip-refresh = Actualizar
+tip-refresh = Recargar
 tip-up = Subir una carpeta
 tip-with-keys = { $tip } ({ $keys })
 filter-local = Filtrar esta carpeta
@@ -464,7 +467,7 @@ said-connecting = Conectando con { $target }…
 said-connected = Conectado a { $target }.
 said-connected-no-keyring = Conectado, pero no se pudo guardar en el llavero: { $error }
 said-disconnected = Desconectado de { $name }.
-said-failed = { $what }: error: { $error }
+said-cant-delete = No se pudo eliminar "{ $name }": { $error }
 said-that-failed = Falló: { $error }
 said-cant-read = No se pudo leer esta carpeta. Pulsa F5 para intentarlo de nuevo.
 said-connect-first = Conéctate primero a un servidor.
@@ -474,17 +477,17 @@ said-skipped = { $count ->
 }
 said-bad-folder-name = El nombre de una carpeta no puede estar vacío ni contener /.
 said-cant-make-folder = No se pudo crear la carpeta: { $error }
-said-made-folder = Se creó la carpeta "{ $name }"
+said-made-folder = Se creó la carpeta "{ $name }".
 said-exists = "{ $name }" ya existe allí.
 said-cant-rename = No se pudo renombrar: { $error }
-said-renamed = Se renombró a "{ $name }"
-said-deleted-one = Se eliminó "{ $name }"
+said-renamed = Se renombró a "{ $name }".
+said-deleted-one = Se eliminó "{ $name }".
 said-deleted-many = { $count ->
-    [one] Se eliminó { $count } elemento
-   *[other] Se eliminaron { $count } elementos
+    [one] Se eliminó { $count } elemento.
+   *[other] Se eliminaron { $count } elementos.
 }
-said-deleting = Eliminando "{ $name }"
-said-permissions = Se cambiaron los permisos de "{ $name }"
+said-deleting = Eliminando "{ $name }"…
+said-permissions = Se cambiaron los permisos de "{ $name }".
 said-cant-permissions = No se pudieron cambiar los permisos: { $error }
 said-no-editor = Ninguna app abre "{ $name }". Elige una con Abrir con o configura un editor en Preferencias.
 said-cant-make-copy = No se pudo crear una carpeta para la copia: { $error }
@@ -575,7 +578,7 @@ prefs-keys-how-2 = Rivet FTP nunca envía una clave privada a ningún sitio.
 
 ## The actions keys can do: in the menus, Quick Actions and on the Keyboard page. Menu items are Title Case in English; use your language's convention.
 
-action-new_folder = Crear una carpeta nueva
+action-new_folder = Crear una carpeta nueva…
 action-preview = Vista previa
 action-open_in_editor = Abrir en el editor
 action-new_connection = Conexión nueva…

@@ -55,7 +55,10 @@ cli-sftp-no-command = sftp takes no command; use rivet-ftp ssh NAME COMMAND
 # $command is ssh or sftp.
 cli-cant-start = couldn't start { $command }: { $error }
 # Then the file's path, on a line of its own. $count is how many SFTP connections there are.
-cli-ssh-config-kept = Rivet FTP keeps an ssh config with your { $count } SFTP connection(s) at
+cli-ssh-config-kept = { $count ->
+    [one] Rivet FTP keeps an ssh config with your { $count } SFTP connection at
+   *[other] Rivet FTP keeps an ssh config with your { $count } SFTP connections at
+}
 # Then the Include line, on a line of its own.
 cli-ssh-config-add = To reach them by name from ssh, scp, rsync and git, add this line near the top of ~/.ssh/config:
 # $command is like "ssh work-site".
@@ -130,8 +133,8 @@ cat-name =
         [one] { $count } connection
        *[other] { $count } connections
     }
-cat-tip-open = Click to fold up · right-click for more
-cat-tip-closed = Click to open · right-click for more
+cat-tip-open = Click to collapse · right-click for more
+cat-tip-closed = Click to expand · right-click for more
 # A saved connection, right-clicked; also its button.
 conn-connect = Connect
 conn-connect-tab = Connect in New Tab
@@ -161,7 +164,7 @@ state-connected = Connected
 state-not-connected = Not connected
 # $state is Connecting…, Connected or Not connected; $address is like sftp://me@example.com.
 state-at = { $state }: { $address }
-tip-refresh = Refresh
+tip-refresh = Reload
 tip-up = Up a folder
 # A tooltip and the keys that do the same.
 tip-with-keys = { $tip } ({ $keys })
@@ -352,7 +355,7 @@ menu-close-tab-disconnect = Close Tab (Disconnect)
 menu-sort = Sort Items
 menu-sort-name = By Name
 menu-sort-size = By Size
-menu-sort-modified = By Modification Date
+menu-sort-modified = By Date Modified
 
 ## The connection editor.
 
@@ -570,8 +573,7 @@ said-connecting = Connecting to { $target }…
 said-connected = Connected to { $target }.
 said-connected-no-keyring = Connected, but couldn't save it in the keyring: { $error }
 said-disconnected = Disconnected from { $name }.
-# $what is what was being done, like: Renamed to "notes.txt".
-said-failed = { $what } failed: { $error }
+said-cant-delete = Couldn't delete "{ $name }": { $error }
 said-that-failed = That failed: { $error }
 said-cant-read = Couldn't read this folder. Press F5 to try again.
 said-connect-first = Connect to a server first.
@@ -581,17 +583,17 @@ said-skipped = { $count ->
 }
 said-bad-folder-name = A folder name can't be empty or contain /.
 said-cant-make-folder = Couldn't make the folder: { $error }
-said-made-folder = Made the folder "{ $name }"
+said-made-folder = Made the folder "{ $name }".
 said-exists = "{ $name }" already exists there.
 said-cant-rename = Couldn't rename: { $error }
-said-renamed = Renamed to "{ $name }"
-said-deleted-one = Deleted "{ $name }"
+said-renamed = Renamed to "{ $name }".
+said-deleted-one = Deleted "{ $name }".
 said-deleted-many = { $count ->
-    [one] Deleted { $count } item
-   *[other] Deleted { $count } items
+    [one] Deleted { $count } item.
+   *[other] Deleted { $count } items.
 }
-said-deleting = Deleting "{ $name }"
-said-permissions = Changed the permissions of "{ $name }"
+said-deleting = Deleting "{ $name }"…
+said-permissions = Changed the permissions of "{ $name }".
 said-cant-permissions = Couldn't change the permissions: { $error }
 # "Open With" is in the right-click menu.
 said-no-editor = No app opens "{ $name }". Choose one with Open With, or set an editor in Preferences.
@@ -626,7 +628,7 @@ prefs-show-queue = Transfers under the panes
 prefs-show-hidden = Hidden files
 prefs-menubar = Menu bar
 prefs-show-menubar = Show the menu bar
-prefs-menubar-hint = Hidden, its menus fold into the toolbar's menu button (Ctrl+M).
+prefs-menubar-hint = When it's hidden, its menus move to the toolbar's menu button (Ctrl+M).
 prefs-toolbar = Toolbar
 # "Quick Connect" is the address field's name in the list above.
 prefs-toolbar-hint = Buttons before Quick Connect sit on its left, the rest on its right.
@@ -693,7 +695,7 @@ prefs-keys-how-2 = Rivet FTP never sends a private key anywhere.
 
 ## The actions keys can do: in the menus, Quick Actions and on the Keyboard page. Menu items are Title Case in English; use your language's convention.
 
-action-new_folder = Create New Folder
+action-new_folder = Create New Folder…
 # Shows the selected file without opening an app.
 action-preview = Preview
 # Opens a file from the server in an editor; each save goes back to the server.
