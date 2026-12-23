@@ -202,7 +202,6 @@ const BLUETOOTHCTL: Packages = pkg(
     Some("bluez"),
 );
 const POWER_PROFILES: Packages = same("power-profiles-daemon");
-const GAMMASTEP: Packages = same("gammastep").bsd("gammastep");
 const ZIP: Packages = same("zip").bsd("zip");
 const SEVEN_ZIP: Packages = same("7zip").bsd("7-zip");
 const XZ: Packages = pkg(Some("xz"), Some("xz-utils"), Some("xz"), Some("xz"));
@@ -623,13 +622,6 @@ pub const NEEDS: &[Need] = &[
         prog(&["powerprofilesctl"]),
         "Power modes",
         POWER_PROFILES,
-    ),
-    need(
-        "shell",
-        "gammastep",
-        prog(&["gammastep", "hyprsunset", "wlsunset"]),
-        "Night Light",
-        GAMMASTEP,
     ),
 ];
 

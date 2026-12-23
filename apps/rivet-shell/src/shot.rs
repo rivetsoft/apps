@@ -606,7 +606,7 @@ impl ShotApp {
             notes,
             notifying: true,
             dnd: false,
-            night: Some(true),
+            night: Some(crate::night::Tile { on: true, kelvin: 4000, blocked: None }),
             awake: Some(false),
             osd: match std::env::var("RIVET_SHELL_OSD").as_deref() {
                 Ok("1") => Some((OsdKind::Volume, 45, false)),

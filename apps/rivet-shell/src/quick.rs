@@ -58,8 +58,15 @@ fn toggles(m: &Model) -> Vec<Toggle> {
     if let Some((key, name, on)) = crate::vpn::chosen(&st.vpns, &m.s.quick_vpn) {
         t.push(Toggle { title: "VPN", sub: if on && !name.is_empty() { name } else if on { t!("quick-on").into() } else { t!("quick-off").into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
     }
-    if let Some(on) = ex.night {
-        t.push(Toggle { title: t!("quick-night-light"), sub: if on { format!("{} K", m.s.night_kelvin) } else { t!("quick-off").into() }, on, glyph: glyph::moon, act: Act::NightLight(!on) });
+    if let Some(night) = &ex.night {
+        use crate::night::Blocked;
+        let sub = match &night.blocked {
+            Some(Blocked::Program(name)) => t!("quick-night-light-other", program = name.as_str()),
+            Some(Blocked::Display) => t!("quick-night-light-cant").into(),
+            None if night.on => format!("{} K", night.kelvin),
+            None => t!("quick-off").into(),
+        };
+        t.push(Toggle { title: t!("quick-night-light"), sub, on: night.on, glyph: glyph::moon, act: Act::NightLight(!night.on) });
     }
     if ex.notifying {
         t.push(Toggle { title: t!("quick-do-not-disturb"), sub: if ex.dnd { t!("quick-on") } else { t!("quick-off") }.into(), on: ex.dnd, glyph: |p, c, col, _| glyph::bell(p, c, col, true), act: Act::Dnd(!ex.dnd) });

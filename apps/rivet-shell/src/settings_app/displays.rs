@@ -19,7 +19,7 @@ use super::panel_editor::segmented;
 use super::{SettingsApp, hint, section};
 use crate::comp;
 use crate::config::{NO_SAVE, Settings};
-use crate::displays::{self, Display, Mode, Output};
+use crate::displays::{self, Color, Display, Mode, Output};
 use crate::sys::Compositor;
 
 /// How long a change waits to be kept.
@@ -50,10 +50,17 @@ pub struct State {
     msg: Option<Result<String, String>>,
 }
 
-/// Screens for checks (three, the last one scaled).
+/// Screens for checks (three, the last one scaled). On Softcore the first shows HDR and the
+/// second can't, and has a color profile.
 fn demo() -> Vec<Output> {
+    let color = |name: &str| {
+        (Compositor::detect() == Compositor::Softcore).then(|| match name {
+            "DP-1" => Color { hdr_supported: true, hdr: true, sdr_white: 203, ..Color::default() },
+            _ => Color { sdr_white: 203, hdr_why: Some("the display doesn't take HDR".into()), icc: Some("/home/rivet/.local/share/icc/studio-panel.icc".into()), ..Color::default() },
+        })
+    };
     let modes = |w, h, rates: &[u32]| rates.iter().map(|&mhz| Mode { w, h, mhz }).collect::<Vec<_>>();
-    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output { name: name.into(), what: what.into(), preferred: modes[0], vrr_supported: name == "DP-1", now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false }, modes };
+    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output { name: name.into(), what: what.into(), preferred: modes[0], vrr_supported: name == "DP-1", color: color(name), gamma_by: None, now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None }, modes };
     let mut a = modes(2560, 1440, &[143973, 119998, 59951]);
     a.extend(modes(1920, 1080, &[120000, 60000]));
     vec![out("DP-1", "Dell Inc. AW2725DM", a, 1.0, 0, true), out("DP-2", "LG Electronics LG ULTRAFINE", modes(3840, 2160, &[59996, 30000]), 1.25, 2560, true), out("eDP-1", "BOE 0x0A59", modes(1920, 1200, &[60003, 48003]), 1.0, 5632, false)]
@@ -101,6 +108,14 @@ fn write(s: &Settings) -> Result<(), String> {
 
 impl SettingsApp {
     pub(super) fn displays_page(&mut self, ui: &mut egui::Ui, accent: Color32) {
+        self.screens_cards(ui, accent);
+        ui.add_space(14.0);
+        self.screens_off_row(ui);
+        self.night_section(ui);
+    }
+
+    /// The screens, where they sit and how each is set.
+    fn screens_cards(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
         let comp = Compositor::detect();
@@ -122,11 +137,17 @@ impl SettingsApp {
                     st.err = None;
                     if outs != st.outputs || st.draft.is_empty() {
                         st.draft = outs.iter().map(|o| Display { mode: o.now.mode.or(Some(o.preferred)), ..o.now.clone() }).collect();
+                        // The compositor says what is in use; what was chosen here is in the settings.
+                        st.draft.iter_mut().for_each(|d| d.keep_color(&self.s.displays));
                         st.outputs = outs;
                         st.view = None;
                     }
                 }
                 Err(e) => st.err = Some(e),
+            }
+            // Checks: RIVET_SHELL_SCREEN=2 shows the second screen's settings.
+            if let Some(n) = std::env::var("RIVET_SHELL_SCREEN").ok().filter(|_| shot).and_then(|n| n.parse::<usize>().ok()) {
+                st.sel = n.saturating_sub(1);
             }
             st.sel = st.sel.min(st.draft.len().saturating_sub(1));
         }
@@ -273,6 +294,8 @@ impl SettingsApp {
         let out = st.outputs.iter().find(|o| o.name == st.draft[sel].name).cloned();
         let lit = st.draft.iter().filter(|d| d.on).count();
         let before = st.draft[sel].clone();
+        let picking = self.file_picker.busy();
+        let mut pick = false;
         let title = out.as_ref().map(|o| o.what.clone()).filter(|w| !w.is_empty()).map(|w| format!("{} · {w}", before.name)).unwrap_or_else(|| before.name.clone());
         section(ui, &title, &mut |ui| {
             let d = &mut st.draft[sel];
@@ -281,6 +304,7 @@ impl SettingsApp {
             let Some(o) = out.as_ref().filter(|_| d.on) else { return };
             super::controls::rule(ui);
             let mode = d.mode.unwrap_or(o.preferred);
+            let profile_why = out_color_why(o, d);
             rivet_look::prefs::grid(ui, "display-opts", |ui| {
                 ui.label(t!("set-displays-resolution"));
                 let mut sizes: Vec<(u32, u32)> = o.modes.iter().map(|m| (m.w, m.h)).collect();
@@ -329,8 +353,56 @@ impl SettingsApp {
                     super::controls::switch(ui, &mut d.vrr, t!("set-displays-variable-refresh-rate")).on_hover_text(t!("set-displays-matches-the-screen-to-the-apps-frame-rate-freesy"));
                     ui.end_row();
                 }
+                if let Some(c) = &o.color {
+                    let mut hdr = c.hdr_supported && d.hdr.unwrap_or(c.hdr);
+                    ui.label(t!("set-displays-hdr"));
+                    let turned = ui.add_enabled_ui(c.hdr_supported, |ui| super::controls::switch(ui, &mut hdr, t!("set-displays-show-hdr"))).inner;
+                    if turned.changed() {
+                        d.hdr = Some(hdr);
+                    }
+                    ui.end_row();
+                    if let Some(why) = c.hdr_why.as_deref() {
+                        ui.label("");
+                        hint(ui, &t!("set-displays-hdr-unavailable", why = why));
+                        ui.end_row();
+                    }
+                    if hdr {
+                        let mut nits = d.sdr_white.unwrap_or(c.sdr_white);
+                        ui.label(t!("set-displays-sdr-white"));
+                        let slid = ui.add(egui::Slider::new(&mut nits, 80..=600).suffix(" nits")).on_hover_text(t!("set-displays-sdr-white-help"));
+                        if slid.changed() {
+                            d.sdr_white = Some(nits);
+                        }
+                        slid.accessible_name(t!("set-displays-sdr-white"));
+                        ui.end_row();
+                    }
+                    let path = d.icc.clone().or_else(|| c.icc.clone()).unwrap_or_default();
+                    ui.label(t!("set-displays-color-profile"));
+                    ui.horizontal(|ui| {
+                        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
+                        ui.label(name.clone().unwrap_or_else(|| t!("set-displays-no-profile").into())).on_hover_text(&path);
+                        if super::controls::button_if(ui, !picking, super::controls::Icon::Folder, t!("set-displays-choose-profile")).clicked() {
+                            pick = true;
+                        }
+                        if name.is_some() && super::controls::button(ui, super::controls::Icon::Reset, t!("set-displays-clear-profile")).clicked() {
+                            d.icc = Some(String::new());
+                        }
+                    });
+                    ui.end_row();
+                    if let Some(why) = &profile_why {
+                        ui.label("");
+                        hint(ui, why);
+                        ui.end_row();
+                    }
+                }
             });
         });
+        if pick && !shot {
+            let name = st.draft[sel].name.clone();
+            let filter = rivet_xdg::portal::Filter::new(t!("set-displays-color-profiles")).exts(&["icc", "icm"]);
+            let folder = rivet_xdg::places::data_home().join("icc");
+            self.file_picker.ask(super::Want::Profile(name), rivet_xdg::portal::Ask::open(t!("set-displays-color-profile")).filter(filter).in_folder(Some(&folder)));
+        }
         if st.draft[sel] != before {
             st.edited = true;
             // The screens after it keep their places beside it as its size changes.
@@ -441,6 +513,57 @@ impl SettingsApp {
             }
             None => hint(ui, &t!("set-displays-keep-within", n = KEEP_FOR.as_secs())),
         }
+    }
+}
+
+impl State {
+    /// A program other than the shell holding a screen's gamma ramp, as last read.
+    pub(super) fn gamma_holder(&self) -> Option<String> {
+        self.outputs.iter().filter_map(|o| o.gamma_by.clone()).find(|p| p != "rivet-shell")
+    }
+}
+
+/// Why the chosen profile isn't in use, when Softcore says.
+fn out_color_why(o: &Output, d: &Display) -> Option<String> {
+    let c = o.color.as_ref()?;
+    // Softcore speaks of the profile it has, not one just chosen or cleared.
+    if d.icc.as_ref().is_some_and(|p| Some(p) != c.icc.as_ref()) {
+        return None;
+    }
+    c.icc_why.as_ref().map(|why| t!("set-displays-profile-unused", why = why.as_str()))
+}
+
+impl SettingsApp {
+    /// A color profile picked for a screen.
+    pub(super) fn chose_profile(&mut self, name: &str, path: &std::path::Path) {
+        let path = path.to_string_lossy().into_owned();
+        if !displays::writable(&path) {
+            self.disp.msg = Some(Err(t!("set-displays-profile-path").into()));
+            return;
+        }
+        if let Some(d) = self.disp.draft.iter_mut().find(|d| d.name == name) {
+            d.icc = Some(path);
+            self.disp.edited = true;
+        }
+    }
+
+    /// Turn every screen off now, where a key or the pointer brings them back.
+    fn screens_off_row(&mut self, ui: &mut egui::Ui) {
+        let comp = Compositor::detect();
+        if !matches!(comp, Compositor::Softcore | Compositor::Niri) {
+            return;
+        }
+        ui.horizontal(|ui| {
+            if super::controls::button(ui, super::controls::Icon::Off, t!("set-displays-turn-off")).clicked() && self.shot.is_none() {
+                // Once the hand is off the mouse, or letting go would wake them.
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(1));
+                    crate::idle::screens(comp, false, &[]);
+                });
+            }
+            hint(ui, t!("set-displays-turn-off-help"));
+        });
+        ui.add_space(14.0);
     }
 }
 

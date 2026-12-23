@@ -1001,6 +1001,12 @@ pub struct Settings {
     pub launch_source: bool,
     /// Night light's warmth, in kelvin.
     pub night_kelvin: u32,
+    /// Its toggle, when nothing schedules it.
+    pub night_on: bool,
+    pub night_schedule: crate::night::Schedule,
+    /// The set times it runs between, in minutes from midnight.
+    pub night_from: u32,
+    pub night_to: u32,
     // ---- the compositor's window look (comp.rs): set by an included overrides file
     pub comp_on: bool,
     pub comp_gaps_in: u32,
@@ -1210,6 +1216,10 @@ impl Default for Settings {
             launch_hidden_apps: Vec::new(),
             launch_source: true,
             night_kelvin: 4000,
+            night_on: false,
+            night_schedule: crate::night::Schedule::Manual,
+            night_from: 20 * 60,
+            night_to: 7 * 60,
             comp_on: false,
             comp_gaps_in: 6,
             comp_gaps_out: 12,
@@ -1593,6 +1603,10 @@ impl Settings {
                 "launch_favorite_apps" => self.launch_favorite_apps = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "launch_hidden_apps" => self.launch_hidden_apps = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "night_kelvin" => self.night_kelvin = v.parse::<u32>().unwrap_or(4000).clamp(2500, 6000),
+                "night_on" => self.night_on = b,
+                "night_schedule" => self.night_schedule = crate::night::Schedule::parse(v),
+                "night_from" => self.night_from = v.parse::<u32>().unwrap_or(20 * 60).min(1439),
+                "night_to" => self.night_to = v.parse::<u32>().unwrap_or(7 * 60).min(1439),
                 "dock_open_apps" => self.dock_open_apps = b,
                 "dock_places" => self.dock_places = b,
                 "blur" => self.blur = b,
@@ -1712,6 +1726,7 @@ impl Settings {
         for d in &self.displays {
             t.push_str(&format!("display.{}={}\n", one(&d.name), d.text()));
         }
+        t.push_str(&format!("night_on={}\nnight_schedule={}\nnight_from={}\nnight_to={}\n", self.night_on, self.night_schedule.name(), self.night_from, self.night_to));
         t.push_str(&format!("power_style={}\npower_confirm={}\npower_hide={}\n", self.power_style.name(), self.power_confirm, self.power_hide.join(",")));
         t.push_str(&format!("tray_color={}\ntray_passive={}\n", self.tray_color.name(), self.tray_passive));
         t.push_str(&format!("color_use={}\nsecondary={}\ntertiary={}\n", self.color_use, rgb_text(self.secondary), rgb_text(self.tertiary)));
@@ -2026,6 +2041,7 @@ mod tests {
         (s.hud_corner, s.hud_grid, s.desktop_grid) = (Corner::BottomRight, false, true);
         (s.weather_place, s.weather_at, s.weather_units) = ("Portland, Oregon".into(), Some((45.5234, -122.6762)), crate::weather::Units::Imperial);
         s.secondary = Some([0x35, 0x84, 0xe4]);
+        (s.night_on, s.night_schedule, s.night_from, s.night_to) = (true, crate::night::Schedule::Times, 1290, 375);
         (s.wallpaper_screens, s.wall_transition, s.wall_transition_ms, s.matugen_screen, s.matugen_contrast) = (vec![("DP-2".into(), "/p/two.png".into())], Transition::Grow, 900, "DP-2".into(), 0.5);
         assert_eq!((s.wallpaper_on("DP-2"), s.wallpaper_on("DP-1"), s.matugen_picture()), ("/p/two.png", "/p/a b.jpg", "/p/two.png"));
         (s.power_style, s.power_confirm, s.power_hide) = (PowerStyle::Grid, false, vec!["suspend".into(), "logout".into()]);

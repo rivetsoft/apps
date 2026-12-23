@@ -409,6 +409,7 @@ pub fn outputs(state: &State) -> Value {
                 "torn_frames": scanout.map_or(0, |s| s.4),
                 "frames": state.backend.as_ref().and_then(|b| b.frames(&o.name())).unwrap_or(0),
                 "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
+                "sdr_white_setting": state.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.sdr_white).unwrap_or(state.config.sdr_white),
                 "color": color,
                 "power": if state.display_on(o) { "on" } else { "off" },
                 "gamma": crate::gamma::json(state, &o.name()),
@@ -425,6 +426,9 @@ pub fn outputs(state: &State) -> Value {
                 "name": o.name, "make": o.make, "model": o.model, "serial": "Unknown", "physical_size": [0, 0],
                 "modes": o.modes.iter().map(|(w, h, hz, own)| json!({"width": w, "height": h, "refresh_rate": hz, "is_preferred": own})).collect::<Vec<_>>(),
                 "current_mode": null, "vrr_supported": false, "vrr_enabled": false, "logical": null,
+                // Its settings, so a display turned on again keeps them.
+                "vrr_setting": state.config.outputs.iter().find(|r| r.name == o.name).and_then(|r| r.vrr).unwrap_or_default().name(),
+                "sdr_white_setting": state.config.outputs.iter().find(|r| r.name == o.name).and_then(|r| r.sdr_white).unwrap_or(state.config.sdr_white),
             }),
         );
     }

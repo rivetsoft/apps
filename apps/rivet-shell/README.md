@@ -34,6 +34,9 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
 - **Quick settings**: volume and brightness sliders; Wi-Fi, Bluetooth, Night Light, Do Not
   Disturb, Keep Awake, power mode, microphone and dark style; what's playing with its buttons;
   and the notification history.
+- **Night Light**: warmer colors by hand, between set times, or from sunset to sunrise at your
+  place. It leaves a screen showing HDR alone, and all of them while wlsunset, gammastep,
+  hyprsunset or redshift runs.
 - **Notifications**: the shell is the desktop's notification service (cards in the corner, with
   the apps' buttons; urgent ones stay until closed), unless another one (mako, dunst) runs.
 - **Password prompt**: when an app needs administrator rights (installing software, `pkexec`),
@@ -118,9 +121,9 @@ rivet-shell --install-service     # --remove-service takes it out again
 
 It needs a compositor with the wlr layer-shell protocol (niri, Hyprland, Sway, river, labwc,
 Wayfire, COSMIC; not GNOME). Volume uses `wpctl` (PipeWire), brightness `brightnessctl`, Wi-Fi
-`nmcli`, Bluetooth `bluetoothctl`, music any MPRIS player (through `playerctl` when there's no session bus), power modes `powerprofilesctl`, Night Light
-`gammastep`, `hyprsunset` or `wlsunset`, power `loginctl` and `systemctl`; anything missing
-simply doesn't show. Stop another shell or bar
+`nmcli`, Bluetooth `bluetoothctl`, music any MPRIS player (through `playerctl` when there's no session bus), power modes `powerprofilesctl`, power `loginctl` and `systemctl`; anything missing
+simply doesn't show. Night Light needs nothing extra installed, just a compositor with
+wlr-gamma-control (Softcore, niri, Hyprland, Sway). Stop another shell or bar
 (Noctalia, Waybar…) first, or both will be on screen.
 
 ## How it's made

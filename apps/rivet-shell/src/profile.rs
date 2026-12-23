@@ -125,7 +125,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
     ),
     ("Wallpaper", &["wallpaper", "wall_transition", "wall_transition_ms"]),
     ("Lock screen", &["lock_blur", "lock_power", "lock_modern", "lock_retro", "lock_date", "lock_user", "lock_battery", "lock_media", "lock_dim", "lock_note"]),
-    ("Notifications", &["notifications", "note_place", "note_width", "note_secs", "note_max", "note_look", "osd", "osd_keys", "osd_place", "osd_size", "osd_secs", "osd_color", "night_kelvin", "clip_on", "clip_length", "clip_keep", "after_screenshot", "ask_passwords"]),
+    ("Notifications", &["notifications", "note_place", "note_width", "note_secs", "note_max", "note_look", "osd", "osd_keys", "osd_place", "osd_size", "osd_secs", "osd_color", "night_kelvin", "night_on", "night_schedule", "night_from", "night_to", "clip_on", "clip_length", "clip_keep", "after_screenshot", "ask_passwords"]),
     ("Plugins", &["plugins", "plugin."]),
 ];
 

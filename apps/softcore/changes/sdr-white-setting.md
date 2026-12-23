@@ -1,0 +1,1 @@
+- `softcore msg outputs` reports each display's SDR white setting (`sdr_white_setting`), so Rivet Shell's Displays page shows a display's own SDR white.

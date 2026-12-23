@@ -315,7 +315,6 @@ doctor-gives-shell-brightnessctl = Bildschirmhelligkeit
 doctor-gives-shell-networkmanager = WLAN und Netzwerkeinstellungen
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = Energiemodi
-doctor-gives-shell-gammastep = Nachtlicht
 
 ## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
 

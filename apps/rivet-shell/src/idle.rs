@@ -194,6 +194,8 @@ fn logind(tx: &Sender<Msg>, lock_on_sleep: &AtomicBool, own_locker: &AtomicBool)
             }
             "PrepareForSleep" => {
                 let going: bool = m.body().deserialize().unwrap_or(false);
+                // Night light gives the screens back first, and takes them again on waking.
+                let _ = tx.send(Msg::Sleep(going));
                 if going {
                     if lock_on_sleep.load(Ordering::Relaxed) {
                         let _ = tx.send(Msg::Ipc("lock".into()));
@@ -203,6 +205,9 @@ fn logind(tx: &Sender<Msg>, lock_on_sleep: &AtomicBool, own_locker: &AtomicBool)
                             std::thread::sleep(Duration::from_millis(50));
                         }
                         // A moment more for the locked screens to reach the display.
+                        std::thread::sleep(Duration::from_millis(150));
+                    } else {
+                        // For night light to give the screens back.
                         std::thread::sleep(Duration::from_millis(150));
                     }
                     held = None;

@@ -331,7 +331,11 @@ fn focused_display(change: impl FnOnce(&mut Display)) -> Result<Vec<Display>, St
     let mut s = Settings::load();
     let old = s.displays.clone();
     let mut all: Vec<Display> = old.iter().filter(|d| !outs.iter().any(|o| o.name == d.name)).cloned().collect();
-    all.extend(outs.iter().map(|o| o.now.clone()));
+    all.extend(outs.iter().map(|o| {
+        let mut d = o.now.clone();
+        d.keep_color(&old);
+        d
+    }));
     let d = all.iter_mut().find(|d| d.name == name).ok_or(t!("softcore-live-the-focused-display-wasnt-found"))?;
     change(d);
     all.sort_by(|a, b| a.name.cmp(&b.name));
