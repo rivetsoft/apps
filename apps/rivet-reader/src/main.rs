@@ -8,28 +8,49 @@ mod prefs;
 mod settings;
 mod view;
 
+rivet_i18n::catalog!("rivet-reader");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Crash reports, kept on this computer and shown once on the next start.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Reader", id: "reader", state: "rivet-reader", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
-const HELP: &str = "Rivet Reader: read PDFs and comic books, scrolling or a page at a time
-
-Usage:
-  rivet-reader                    Open with no document: open one, or drop one in
-  rivet-reader FILE               Open a PDF, a comic (cbz, cbr, cb7) or a picture
-  rivet-reader --install-desktop-entry
-                                Add Rivet Reader to the app launcher (for this user)
-  rivet-reader -h, --help         This help
-  rivet-reader -V, --version      The version
-
-A file opens on the page it was left at.";
+/// `rivet-reader --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-reader", t!("help-open-empty")),
+        ("rivet-reader FILE", t!("help-open-file")),
+        ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-reader -h, --help", t!("help-help")),
+        ("rivet-reader -V, --version", t!("help-version")),
+    ];
+    let (col, under) = (34, 32);
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the lines under it.
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-resume"));
+    out
+}
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-reader.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-reader.svg");
@@ -38,7 +59,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -51,6 +72,7 @@ fn path_of(arg: &str) -> PathBuf {
 }
 
 fn main() -> ExitCode {
+    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
@@ -64,7 +86,7 @@ fn main() -> ExitCode {
     for a in &args {
         match a.as_str() {
             "-h" | "--help" | "help" => {
-                println!("{HELP}");
+                println!("{}", help());
                 return ExitCode::SUCCESS;
             }
             "-V" | "--version" | "version" => {
@@ -74,7 +96,7 @@ fn main() -> ExitCode {
             "--install-desktop-entry" => {
                 return match install_desktop_entry() {
                     Ok(p) => {
-                        println!("Added {}", p.display());
+                        println!("{}", t!("cli-added", path = p.display().to_string()));
                         ExitCode::SUCCESS
                     }
                     Err(e) => {
@@ -84,7 +106,7 @@ fn main() -> ExitCode {
                 };
             }
             other if other.starts_with('-') && other.len() > 1 => {
-                eprintln!("rivet-reader: unknown option {other} (see --help)");
+                eprintln!("rivet-reader: {}", t!("error-unknown-option", option = other));
                 return ExitCode::FAILURE;
             }
             other => file = Some(path_of(other)),
@@ -120,8 +142,16 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-reader: couldn't open the window: {e}");
+            eprintln!("rivet-reader: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

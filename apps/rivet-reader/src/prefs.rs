@@ -30,11 +30,16 @@ impl Page {
         }
     }
 
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        prefs::standard_page(self.label())
+    }
+
     fn about(self) -> &'static str {
         match self {
-            Page::General => "How Rivet Reader shows documents",
-            Page::Appearance => "Colors, style and text size",
-            Page::Keyboard => "Keys and what they do",
+            Page::General => crate::t!("prefs-general-about"),
+            Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -78,7 +83,7 @@ impl DocsApp {
             return;
         }
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.symbol(ctx, p.icons(), 16.0)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
         let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
@@ -87,18 +92,18 @@ impl DocsApp {
         let s = &mut self.settings;
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), page != Page::About, |ui| match page {
             Page::General => {
-                card(ui, "Pages", |ui| {
-                    ui.label("Dark pages");
-                    widgets::segmented(ui, &mut s.dark_pages, &[(DarkPages::Auto, "With the Desktop"), (DarkPages::On, "Always"), (DarkPages::Off, "Never")]);
+                card(ui, crate::t!("prefs-pages"), |ui| {
+                    ui.label(crate::t!("prefs-dark-pages"));
+                    widgets::segmented(ui, &mut s.dark_pages, &[(DarkPages::Auto, crate::t!("dark-with-desktop")), (DarkPages::On, crate::t!("dark-always")), (DarkPages::Off, crate::t!("dark-never"))]);
                     ui.add_space(6.0);
                     let mut single = !s.continuous;
-                    if ui.checkbox(&mut single, "Show one page at a time").changed() {
+                    if ui.checkbox(&mut single, crate::t!("prefs-single")).changed() {
                         s.continuous = !single;
                     }
                 });
-                card(ui, "Window", |ui| {
-                    ui.checkbox(&mut s.show_menubar, "Show the menu bar");
-                    ui.checkbox(&mut s.show_statusbar, "Show the status bar");
+                card(ui, crate::t!("prefs-window"), |ui| {
+                    ui.checkbox(&mut s.show_menubar, crate::t!("prefs-menubar"));
+                    ui.checkbox(&mut s.show_statusbar, crate::t!("prefs-statusbar"));
                 });
             }
             Page::Appearance => {
@@ -107,7 +112,7 @@ impl DocsApp {
             Page::Keyboard => {
                 rivet_look::keys::page(ui, "reader-keys", &mut s.keys, crate::keys::FIXED);
             }
-            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Reader", env!("CARGO_PKG_VERSION"), "Read PDFs and comics."),
+            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Reader", env!("CARGO_PKG_VERSION"), crate::t!("about-line")),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {
