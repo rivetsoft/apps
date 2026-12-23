@@ -2,25 +2,27 @@
 
 ## 0.8.0
 
-- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
-- With super todos off, Ctrl+Shift+T no longer switches folders and tags.
+Notes catches your typos now, and the graph stops wobbling when you poke it. Plus keys you can change, and Glass.
+
+- **Spell check.** Misspelled words get a wavy underline as you type, checked with the dictionaries already on your computer (the ones Firefox and LibreOffice use) in your system's language. Right-click one for suggestions, Add to Dictionary or Ignore. Code, link addresses, wiki links, tags and frontmatter are left alone. Words you add are shared with other apps that use Enchant, such as GTK apps. Preferences → Editor → Spelling turns it off or picks another language.
+- **A calmer graph.** Dragging a dot in the Graph view is calm now: the dot follows the pointer, stays where you drop it, and only its neighbors ease after it before everything comes to rest in about half a second. The rest of the graph no longer shuffles around or keeps moving for seconds, the view no longer zooms out from under the pointer while you drag, and a graph at rest stops redrawing.
+- **Every journal bullet has a menu.** Every bullet now has its own menu and can be selected and zoomed into, not only the ones with bullets under them. On the line you're typing on, click its list mark to select it, or right-click it for the menu. Tasks and signifiers do the same from their box: right-click for the menu, Ctrl+click to zoom in. A plain click on a task's box still ticks it.
+- **A block's right-click menu is a menu again.** Right-clicking a bullet's list mark (or Shift+F10 on it) shows flat rows like the text's own menu, instead of a stack of outlined buttons.
+- **Menu rows stay on one line.** A long row such as Copy Bullet Link widens the menu instead of wrapping under its shortcut.
+- **Tab in a note draws no frame.** Pressing Tab or Shift+Tab while writing no longer outlines the whole note.
 - **Your own keys.** Preferences' Keyboard page lists every action with its keys, the formatting keys among them, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions and the tips show the keys you chose.
 - **Shift+F9 switches between folders and tags**, beside F9 for the sidebar. It was Ctrl+T, which is New Tab in the other apps.
 - F5 reloads the vault, as the View menu always said, and Ctrl+Q closes the window.
 - F1 or Ctrl+? opens the Keyboard page, and the Help menu has Quick Actions and Keyboard Shortcuts.
 - Keys with Ctrl no longer fire when Shift or Alt is held too, letters follow your keyboard layout, and the list keys (Ctrl+Shift+7, 8 and 9) work on keyboards where Shift and a digit type a symbol.
+- With super todos off, Ctrl+Shift+T no longer switches folders and tags.
 - **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
-- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
-- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
 - **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
 - Preferences stays on top of the notices along the bottom of the window, which used to draw over it.
 - **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
-- **Spell check.** Misspelled words get a wavy underline as you type, checked with the dictionaries already on your computer (the ones Firefox and LibreOffice use) in your system's language. Right-click one for suggestions, Add to Dictionary or Ignore. Code, link addresses, wiki links, tags and frontmatter are left alone. Words you add are shared with other apps that use Enchant, such as GTK apps. Preferences → Editor → Spelling turns it off or picks another language.
-- Dragging a dot in the Graph view is calm now: the dot follows the pointer, stays where you drop it, and only its neighbors ease after it before everything comes to rest in about half a second. The rest of the graph no longer shuffles around or keeps moving for seconds, the view no longer zooms out from under the pointer while you drag, and a graph at rest stops redrawing.
-- Journal blocks: every bullet now has its own menu and can be selected and zoomed into, not only the ones with bullets under them. On the line you're typing on, click its list mark to select it, or right-click it for the menu. Tasks and signifiers do the same from their box: right-click for the menu, Ctrl+click to zoom in. A plain click on a task's box still ticks it.
-- **A block's right-click menu is a menu again.** Right-clicking a bullet's list mark (or Shift+F10 on it) shows flat rows like the text's own menu, instead of a stack of outlined buttons.
-- **Menu rows stay on one line.** A long row such as Copy Bullet Link widens the menu instead of wrapping under its shortcut.
-- **Tab in a note draws no frame.** Pressing Tab or Shift+Tab while writing no longer outlines the whole note.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
 
 ## 0.7.1
 
