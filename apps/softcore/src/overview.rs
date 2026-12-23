@@ -20,6 +20,8 @@ pub struct Overview {
     pub p: f64,
     /// How fast `p` is changing, a second.
     pub speed: f64,
+    /// Fingers hold `p` where they put it.
+    pub held: bool,
     /// The click that picked something: the button's letting go is not for whatever is under
     /// the pointer by then.
     pub eat_release: bool,
