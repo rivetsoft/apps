@@ -47,8 +47,8 @@ ai-pop-take-off-the-panel = Von der Leiste nehmen
 ai-pop-no-sessions-in-the-last-7-days = Keine Sitzungen in den letzten 7 Tagen.
 ai-pop-no-limits-to-show = Keine Limits anzuzeigen.
 ai-pop-reading = Wird gelesen…
-ai-pop-limit-resets = { $limit }  ·  setzt sich { $when } zurück
-ai-pop-percent-used = { $percent } % verbraucht
+ai-pop-limit-resets = { $limit }  ·  Reset { $when }
+ai-pop-percent-used = { $percent } % genutzt
 ai-pop-percent-left = { $percent } % übrig
 
 ## The App Menu item and the Rivet menu

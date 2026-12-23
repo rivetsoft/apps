@@ -47,7 +47,7 @@ ai-pop-take-off-the-panel = Retirer du panneau
 ai-pop-no-sessions-in-the-last-7-days = Aucune session ces 7 derniers jours.
 ai-pop-no-limits-to-show = Aucune limite à afficher.
 ai-pop-reading = Lecture…
-ai-pop-limit-resets = { $limit }  ·  se réinitialise { $when }
+ai-pop-limit-resets = { $limit }  ·  réinit. { $when }
 ai-pop-percent-used = { $percent } % utilisés
 ai-pop-percent-left = { $percent } % restants
 
