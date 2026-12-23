@@ -893,7 +893,8 @@ impl ViceApp {
         let full_w = ui.available_width();
         // Size, Type (or, while finding, Folder) and Date Modified share what Name's 160 points
         // leave, narrowing to 60% and then leaving out Type, Size and the date in that order.
-        let mut widths: [f32; 3] = [90.0, if found { 220.0 } else { 150.0 }, 150.0];
+        let files_w = ui.painter().layout_no_wrap(t!("files", count = 888), ui_font(13.0), Color32::WHITE).size().x + 20.0;
+        let mut widths: [f32; 3] = [files_w.max(90.0), if found { 220.0 } else { 150.0 }, 150.0];
         let room = (full_w - 16.0 - 160.0).max(0.0);
         for i in [1, 0, 2] {
             if widths.iter().sum::<f32>() * 0.6 <= room {
