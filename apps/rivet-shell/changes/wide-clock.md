@@ -1,1 +1,1 @@
-- **A wider date keeps your items.** When a panel is nearly full, the center now comes closer to a side before anything is left out, so Weather no longer vanishes because the date got a little longer.
+- **A wider date keeps your items.** When a panel runs out of room, the center moves over, then comes closer to the side, and then the clock shows just the time, so Weather and the rest stay on the panel whatever date or clock format you pick.

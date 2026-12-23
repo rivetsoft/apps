@@ -47,6 +47,8 @@ const MENU_PAD: f32 = 9.0;
 const ZONE_GAP: f32 = 14.0;
 /// The narrowest a squeezed item (window title, what's playing) gets before it's left out.
 const MIN_FLEX: f32 = 70.0;
+/// The narrowest the clock gets: room for the time alone ("12:59 PM").
+const MIN_CLOCK: f32 = 96.0;
 /// Down a side panel: a symbol with its number under it, and the smaller text used there.
 const STACK: f32 = 40.0;
 const SMALL: f32 = 10.5;
@@ -183,7 +185,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
             }
             (b.text_w(st.window.clone()).min(360.0) + PAD * 2.0, true)
         }
-        "clock" => (b.p.layout_no_wrap(crate::ui::clock_text(&now(), &s.clock_format), ui_font(13.5), b.fg()).size().x + 22.0, false),
+        "clock" => (b.p.layout_no_wrap(crate::ui::clock_text(&now(), &s.clock_format), ui_font(13.5), b.fg()).size().x + 22.0, true),
         "media" => {
             let md = shown_media(b)?;
             let text = media_text(b, md);
@@ -663,6 +665,17 @@ fn center_on(room: f32, lw: f32, cw: f32, rw: f32, lead: f32) -> f32 {
     lo - (lo - hi) * side(lw) / (side(lw) + side(rw))
 }
 
+/// The clock's text in `room`: all of it, else the time alone (what follows the format's last
+/// double space), else that shortened.
+fn clock_galley(p: &egui::Painter, text: &str, fg: Color32, room: f32) -> std::sync::Arc<egui::Galley> {
+    let g = p.layout_no_wrap(text.to_string(), ui_font(13.5), fg);
+    if g.size().x <= room + 0.5 {
+        return g;
+    }
+    let time = text.rsplit_once("  ").map_or(text, |(_, t)| t.trim());
+    one_line(p, time, ui_font(13.5), fg, room)
+}
+
 /// Fit a zone's items into `room`: squeezable ones shrink first, then items are left out
 /// (from the end away from `keep_start`'s side).
 fn fit(items: &mut Vec<(String, f32, bool)>, room: f32, keep_start: bool, gap: f32) {
@@ -672,7 +685,8 @@ fn fit(items: &mut Vec<(String, f32, bool)>, room: f32, keep_start: bool, gap: f
         if over <= 0.0 {
             break;
         }
-        let cut = (it.1 - MIN_FLEX).max(0.0).min(over);
+        let least = if it.0 == "clock" { MIN_CLOCK } else { MIN_FLEX };
+        let cut = (it.1 - least).max(0.0).min(over);
         it.1 -= cut;
         over -= cut;
     }
@@ -1629,7 +1643,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "clock" => {
             let now = now();
             let resp = b.button(ui, r, id);
-            let g = p.layout_no_wrap(crate::ui::clock_text(&now, &b.m.s.clock_format), ui_font(13.5), fg);
+            let g = clock_galley(&p, &crate::ui::clock_text(&now, &b.m.s.clock_format), fg, r.width() - 22.0);
             p.galley(r.center() - g.size() / 2.0, g, fg);
             if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
                 let a = b.popup(PopupKind::Calendar { month: 0, day: None }, b.at(r));
@@ -2094,42 +2108,27 @@ mod tests {
             format!("edge=top;floating=true;screen=;left={left};center=plugin:notes,plugin:mail,plugin:bookmarks,plugin:ftp;right=;length={length};along=start;fuse={fuse};group=clock+weather;group=plugin:notes+plugin:mail+plugin:bookmarks+plugin:ftp;group=workspaces")
         };
         let switching: Vec<_> = [&[("1", true)][..], &[("1", false), ("2", true)], &[("1", false), ("2", true), ("3", false)], &[("1", true)]].iter().map(|ws| crate::sys::Status { workspaces: workspaces(ws), ..Default::default() }).collect();
-        // Clocks from narrow to wide: the day, the month and the digits all change its width.
+        // Clocks from narrow to wide: the day, the month and the digits all change its width,
+        // up to Settings' widest format on its widest day (Wednesday, September 30).
         let at = |month, day, hour, minute| at_time(chrono::NaiveDate::from_ymd_opt(2026, month, day).unwrap().and_hms_opt(hour, minute, 0).unwrap());
-        let times = [clock_time(), at(1, 2, 11, 11), at(12, 13, 5, 16), at(12, 9, 23, 59), at(9, 30, 20, 0), at(5, 20, 20, 8)];
+        let times = [clock_time(), at(12, 13, 5, 16), at(9, 30, 23, 58)];
         for style in WsStyle::ALL {
             for fuse in [true, false] {
                 for left in ["workspaces,clock,weather", "clock,weather,workspaces"] {
                     for length in ["25", "30", "fit"] {
                         let panels = vec![PanelCfg::parse("edge=top;floating=true;screen=;left=;center=window-title;right=;length=40;along=center"), PanelCfg::parse(&line(left, length, fuse)), PanelCfg::parse("edge=top;floating=true;screen=;left=;center=;right=power;length=25;along=end")];
-                        for time in times {
-                        let mut s = Settings { panels: panels.clone(), ws_style: style, ws_hide_empty: true, ws_scroll: true, ..Settings::default() };
-                        let case = format!("{style:?}, fuse {fuse}, {left}, length {length}, {}", time.format("%a %b %-d %H:%M"));
-                        let ids = ["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"];
-                        // How wide each zone's items are on this computer's font, with room to spare.
-                        let mut roomy = Settings { panels: vec![panels[0].clone(), PanelCfg::parse(&line(left, "100", fuse)), panels[2].clone()], ..s.clone() };
-                        let roomy = drawn_at(time, &mut roomy, 1, &switching, &ids);
-                        for (k, f) in drawn_at(time, &mut s, 1, &switching, &ids).iter().enumerate() {
-                            let bar = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0)));
-                            // A quarter of 1920 points is a little short of three Pills, the clock
-                            // and the weather beside the center: there the last of them is left out.
-                            // With other clocks, what can be left out depends on the font: nothing,
-                            // while the zones fit as close together as items are.
-                            let short = if time == clock_time() {
-                                usize::from(length == "25" && style == WsStyle::Pills && k == 2)
-                            } else {
-                                let all: Vec<Rect> = roomy[k].iter().map(|r| r.unwrap_or_else(|| panic!("{case}, frame {k}: left out with room to spare"))).collect();
-                                let side = all[..3].iter().fold(all[0], |a, r| a.union(*r)).width();
-                                let center = all[4].right() - all[3].left();
-                                // Each zone's two group ends, and the room at the bar's ends.
-                                let around = 2.0 * 2.0 * (ISLAND_IN + GAP) + 12.0;
-                                if side + GAP + center + around <= bar.width() { 0 } else { 2 }
-                            };
-                            assert!(f[3].is_some() && f[4].is_some() && f.iter().filter(|r| r.is_none()).count() <= short, "{case}, frame {k}: left out: {f:?}");
-                            let center = f[3].unwrap().left();
-                            assert!(f[..3].iter().flatten().all(|r| r.right() + ZONE_GAP <= center + 0.5), "{case}, frame {k}: the left side runs into the center: {f:?}");
-                            assert!(f[4].unwrap().right() <= bar.right(), "{case}, frame {k}: past the panel's end: {f:?}");
-                        }
+                        for format in crate::config::CLOCK_PRESETS {
+                            for time in times {
+                                let mut s = Settings { panels: panels.clone(), ws_style: style, ws_hide_empty: true, ws_scroll: true, clock_format: format.into(), ..Settings::default() };
+                                let case = format!("{style:?}, fuse {fuse}, {left}, length {length}, {}", crate::ui::clock_text(&time, format));
+                                for (k, f) in drawn_at(time, &mut s, 1, &switching, &["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"]).iter().enumerate() {
+                                    let bar = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0)));
+                                    assert!(f.iter().all(Option::is_some), "{case}, frame {k}: left out: {f:?}");
+                                    let center = f[3].unwrap().left();
+                                    assert!(f[..3].iter().flatten().all(|r| r.right() + GAP <= center + 0.5), "{case}, frame {k}: the left side runs into the center: {f:?}");
+                                    assert!(f[4].unwrap().right() <= bar.right(), "{case}, frame {k}: past the panel's end: {f:?}");
+                                }
+                            }
                         }
                     }
                 }
@@ -2159,25 +2158,27 @@ mod tests {
         ws.iter().map(|(id, w)| (id.to_string(), *w, false)).collect()
     }
 
-    /// Whatever the clock's width, the center moves over (and then comes closer to the side)
-    /// rather than leaving an item out, while the items still fit at all. Widths as measured in
+    /// Whatever the clock's width, the center moves over, then comes closer to the side, then
+    /// the clock gives up its date, rather than leaving an item out. Widths as measured in
     /// STE-453, so no font is involved.
     #[test]
-    fn a_wider_clock_closes_the_room_between_zones_before_losing_an_item() {
+    fn a_wider_clock_keeps_every_item() {
         let (room, center) = (465.0, [("notes", 80.0), ("mail", 81.0)]);
         let cw = 80.0 + GAP + 81.0;
         let mut closest = ZONE_GAP;
-        for clock in 110..=200 {
-            let left = [("workspaces", 80.0), ("clock", clock as f32), ("weather", 30.0)];
-            let lw = 80.0 + clock as f32 + 30.0 + 2.0 * GAP;
-            let mut zones = [items(&left), items(&center), Vec::new()];
+        for clock in 110..=400 {
+            let mut left = items(&[("workspaces", 80.0), ("clock", clock as f32), ("weather", 30.0)]);
+            left[1].2 = true;
+            let mut zones = [left, items(&center), Vec::new()];
             let from = arrange(&mut zones, "", 0.0, room, GAP);
-            assert_eq!(zones[0].len() == 3, lw + GAP + cw <= room, "clock {clock}: {zones:?}");
-            if zones[0].len() == 3 {
-                let between = from[1] - lw;
-                assert!((GAP..).contains(&between), "clock {clock}: {between}");
-                closest = between.min(closest);
-            }
+            assert_eq!(zones[0].len(), 3, "clock {clock}: {zones:?}");
+            let shown = zones[0][1].1;
+            let lw = 80.0 + shown + 30.0 + 2.0 * GAP;
+            let fits = 80.0 + clock as f32 + 30.0 + 2.0 * GAP + GAP + cw <= room;
+            assert!(if fits { shown == clock as f32 } else { shown >= MIN_CLOCK && shown < clock as f32 }, "clock {clock}: shown {shown}");
+            let between = from[1] - lw;
+            assert!((GAP..).contains(&between), "clock {clock}: {between}");
+            closest = between.min(closest);
             assert!(from[1] + cw <= room, "clock {clock}: past the end");
         }
         assert_eq!(closest, GAP);
