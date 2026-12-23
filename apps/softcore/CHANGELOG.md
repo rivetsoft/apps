@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+- Rivet Calc opens floating. A window rule with `tiled` puts it in a column instead.
+- **A little spring.** Columns, workspaces and the overview go a little past their place and settle back, at any refresh rate. `spring=false` has them ease in instead.
+- Windows close quicker, and a new one opens with a small bounce.
+- When the wallpaper or theme changes, window borders fade to the new colors instead of jumping.
+- When the desktop asks for less motion (GTK's `gtk-enable-animations` off), nothing slides, grows or zooms; windows still fade in and out.
+- Title bars and Softcore's own panels (the keys panel, the chord panel, Leave Softcore?, the window switcher, the screenshot bar and the sharing picker) fade to new colors along with the borders.
+- A panel that was open when the theme changed could keep the old colors. It now changes with everything else.
+
 ## 0.4.1
 
 Game night: frames on time, variable refresh rate, every key for the game, and tearing if you ask for it.
