@@ -88,15 +88,15 @@ fn edit_bench() {
     // Opening: the first frame lays the file out.
     let first = step(&mut app, vec![Event::PointerMoved(center)]);
     report.push(format!("{:<32} {:>8.2} ms", "first frame (open)", first.as_secs_f64() * 1000.0));
-    report.push(Stats((0..60).map(|_| step(&mut app, vec![Event::PointerMoved(center)])).collect()).line("next 60 frames, still"));
+    report.push(Stats((0..60).map(|_| step(&mut app, vec![Event::PointerMoved(center)])).collect()).line("next 60 frames, still")); // check-app: allow (benchmark report, test only)
     let heap = || rivet_kit::mem::heap().map(|h| format!("{:.0} MB", h.used as f64 / 1e6)).unwrap_or_default();
     report.push(format!("{:<32} {}", "heap in use, opened", heap()));
     // Scrolling: a wheel turn a frame, down through the file.
     let wheel = |dy: f32| Event::MouseWheel { unit: MouseWheelUnit::Point, delta: Vec2::new(0.0, dy), phase: TouchPhase::Move, source: MouseWheelSource::Wheel, modifiers: Modifiers::NONE };
-    report.push(Stats((0..240).map(|_| step(&mut app, vec![Event::PointerMoved(center), wheel(-900.0)])).collect()).line("scrolling, 900 pt a frame"));
+    report.push(Stats((0..240).map(|_| step(&mut app, vec![Event::PointerMoved(center), wheel(-900.0)])).collect()).line("scrolling, 900 pt a frame")); // check-app: allow (benchmark report, test only)
     // Jumping to the middle, then typing there.
     app.goto = Some(lines() / 2);
-    report.push(Stats((0..3).map(|_| step(&mut app, Vec::new())).collect()).line("go to the middle line"));
+    report.push(Stats((0..3).map(|_| step(&mut app, Vec::new())).collect()).line("go to the middle line")); // check-app: allow (benchmark report, test only)
     for _ in 0..30 {
         step(&mut app, Vec::new());
     }
@@ -104,14 +104,14 @@ fn edit_bench() {
     // The edits must reach the text, or there's nothing measured.
     let size = |app: &EditApp| app.tabs.first().map(|t| (t.text.char_count(), t.text.line_count())).unwrap_or_default();
     let (chars, lines_before) = size(&app);
-    report.push(Stats((0..120).map(|i| step(&mut app, vec![Event::Text(["a", "b", "c", " "][i % 4].into())])).collect()).line("typing, a character a frame"));
+    report.push(Stats((0..120).map(|i| step(&mut app, vec![Event::Text(["a", "b", "c", " "][i % 4].into())])).collect()).line("typing, a character a frame")); // check-app: allow (benchmark report, test only)
     assert_eq!(size(&app).0, chars + 120, "typing reached the text");
-    report.push(Stats((0..30).map(|_| step(&mut app, vec![key(Key::Enter)])).collect()).line("Enter, one a frame"));
+    report.push(Stats((0..30).map(|_| step(&mut app, vec![key(Key::Enter)])).collect()).line("Enter, one a frame")); // check-app: allow (benchmark report, test only)
     assert_eq!(size(&app).1, lines_before + 30, "Enter reached the text");
     let typed = size(&app).0;
-    report.push(Stats((0..60).map(|_| step(&mut app, vec![key(Key::Backspace)])).collect()).line("Backspace, one a frame"));
+    report.push(Stats((0..60).map(|_| step(&mut app, vec![key(Key::Backspace)])).collect()).line("Backspace, one a frame")); // check-app: allow (benchmark report, test only)
     assert_eq!(size(&app).0, typed - 60, "Backspace reached the text");
-    report.push(Stats((0..60).map(|_| step(&mut app, vec![Event::PointerMoved(center)])).collect()).line("60 frames after, still"));
+    report.push(Stats((0..60).map(|_| step(&mut app, vec![Event::PointerMoved(center)])).collect()).line("60 frames after, still")); // check-app: allow (benchmark report, test only)
     report.push(format!("{:<32} {}", "heap in use, at the end", heap()));
     let (lines, bytes) = app.tabs.first().map(|t| (t.text.line_count(), t.text.len())).unwrap_or_default();
     println!("\nRivet Edit, {lines} lines of Rust ({:.1} MB)", bytes as f64 / 1e6);

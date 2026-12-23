@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::templates;
+use rivet_i18n::t;
 
 /// What a template picked in the quick panel is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +65,7 @@ impl NotesApp {
             return;
         }
         let Ok(text) = std::fs::read_to_string(template) else {
-            self.note_msg = Some(("Couldn't read the template. It may have been moved or deleted.".into(), true));
+            self.note_msg = Some((t!("template-read-failed").into(), true));
             return;
         };
         let rel = template.strip_prefix(&v).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -77,7 +78,7 @@ impl NotesApp {
                 self.open_note(&path);
                 self.caret_at = Some((path, caret.unwrap_or(0)));
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't make the note. Check that you can write to this folder. ({e})"), true)),
+            Err(e) => self.note_msg = Some((t!("template-new-failed", error = e.to_string()), true)),
         }
     }
 
@@ -85,7 +86,7 @@ impl NotesApp {
     /// properties added to the note's.
     pub(super) fn insert_template(&mut self, ctx: &egui::Context, template: &Path) {
         let Ok(text) = std::fs::read_to_string(template) else {
-            self.note_msg = Some(("Couldn't read the template. It may have been moved or deleted.".into(), true));
+            self.note_msg = Some((t!("template-read-failed").into(), true));
             return;
         };
         let Some(d) = self.doc.as_mut() else { return };

@@ -239,7 +239,7 @@ pub fn create(dir: &Path, template: &str, name: &str, now: NaiveDateTime) -> std
     let path = vault::note_file(dir, &title);
     let mut add = Frontmatter::default();
     add.set("title", Value::Text(title.clone()));
-    add.set("created", Value::Text(now.format("%Y-%m-%d %H:%M").to_string()));
+    add.set("created", Value::Text(now.format("%Y-%m-%d %H:%M").to_string())); // check-app: allow (ISO 8601, as the files and their names have it)
     add.set("tags", Value::List(Vec::new()));
     let made = make(template, &title, now, &add, true);
     write_new(&path, &made.text)?;

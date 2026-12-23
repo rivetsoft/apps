@@ -22,14 +22,14 @@ impl PropType {
 
     pub fn label(self) -> &'static str {
         match self {
-            PropType::Text => "Text",
-            PropType::Number => "Number",
-            PropType::Checkbox => "Checkbox",
-            PropType::Date => "Date",
-            PropType::List => "List",
-            PropType::Tags => "Tags",
-            PropType::Link => "Link",
-            PropType::Raw => "As written",
+            PropType::Text => rivet_i18n::t!("prop-type-text"),
+            PropType::Number => rivet_i18n::t!("prop-type-number"),
+            PropType::Checkbox => rivet_i18n::t!("prop-type-checkbox"),
+            PropType::Date => rivet_i18n::t!("prop-type-date"),
+            PropType::List => rivet_i18n::t!("prop-type-list"),
+            PropType::Tags => rivet_i18n::t!("prop-type-tags"),
+            PropType::Link => rivet_i18n::t!("prop-type-link"),
+            PropType::Raw => rivet_i18n::t!("prop-type-raw"),
         }
     }
 
@@ -118,11 +118,11 @@ pub fn parse_date(t: &str) -> Option<chrono::NaiveDate> {
 pub fn with_date(t: &str, d: chrono::NaiveDate) -> String {
     let t = t.trim();
     let rest = if parse_date(t).is_some() { &t[10..] } else { "" };
-    format!("{}{rest}", d.format("%Y-%m-%d"))
+    format!("{}{rest}", d.format("%Y-%m-%d")) // check-app: allow (ISO 8601, as the files and their names have it)
 }
 
 pub fn today() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
+    chrono::Local::now().format("%Y-%m-%d").to_string() // check-app: allow (ISO 8601, as the files and their names have it)
 }
 
 pub fn is_url(t: &str) -> bool {

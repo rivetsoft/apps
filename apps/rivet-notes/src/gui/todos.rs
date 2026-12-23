@@ -5,6 +5,7 @@
 use chrono::{Datelike, NaiveDate};
 use eframe::egui::text::CCursor;
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::theme::{r_md, r_sm, r_xs, status};
 use rivet_look::{fonts, palette};
@@ -71,13 +72,13 @@ fn today() -> NaiveDate {
 pub(super) fn due_label(d: NaiveDate) -> String {
     let t = today();
     match (d - t).num_days() {
-        0 => "Today".into(),
-        1 => "Tomorrow".into(),
-        -1 => "Yesterday".into(),
-        n if n < -1 => format!("{} days late", -n),
-        n if (2..7).contains(&n) => d.format("%A").to_string(),
-        _ if d.year() == t.year() => d.format("%-d %b").to_string(),
-        _ => d.format("%-d %b %Y").to_string(),
+        0 => t!("todos-today").into(),
+        1 => t!("due-tomorrow").into(),
+        -1 => t!("due-yesterday").into(),
+        n if n < -1 => t!("due-late", count = -n),
+        n if (2..7).contains(&n) => rivet_i18n::fmt::weekday_name(d.weekday().number_from_monday(), true),
+        _ if d.year() == t.year() => crate::when::day_month(d),
+        _ => crate::when::day_month_year(d),
     }
 }
 
@@ -164,7 +165,7 @@ fn view_switch(ui: &mut egui::Ui, board: &mut bool, list_icon: &Option<egui::Tex
     let (rect, _) = ui.allocate_exact_size(Vec2::new(2.0 * 32.0 + 6.0, 32.0), Sense::hover());
     ui.painter().rect_filled(rect, r_md(), palette::mix(v.extreme_bg_color, v.text_color(), 0.06));
     // Right to left: board is drawn second, on the right.
-    for (k, (icon, name, is_board)) in [(list_icon, "List", false), (board_icon, "Board", true)].into_iter().enumerate() {
+    for (k, (icon, name, is_board)) in [(list_icon, t!("todos-list"), false), (board_icon, t!("todos-board"), true)].into_iter().enumerate() {
         let r = Rect::from_min_size(Pos2::new(rect.left() + 3.0 + k as f32 * 32.0, rect.top() + 3.0), Vec2::new(32.0, 26.0));
         let resp = ui.interact(r, egui::Id::unique(("todo-view", k)), Sense::click());
         let on = *board == is_board;
@@ -221,7 +222,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
     ui.add_space(10.0);
     if none_at_all {
         ui.add_space(20.0);
-        ui.vertical_centered(|ui| ui.label(egui::RichText::new(format!("No todos yet. Tag a todo with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into()))).color(weak)));
+        ui.vertical_centered(|ui| ui.label(egui::RichText::new(t!("todos-none", tag = triggers.first().cloned().unwrap_or_else(|| "task".into()))).color(weak)));
         return None;
     }
     let col_bg = palette::mix(v.extreme_bg_color, v.text_color(), 0.035);
@@ -245,8 +246,8 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
                 mini_state(ui.painter(), r, k, weak, v.selection.bg_fill);
-                ui.label(egui::RichText::new(["To do", "In progress", "Done"][k]).font(fonts::ui_font(13.0)).strong().color(v.text_color()));
-                ui.label(egui::RichText::new(items.len().to_string()).font(fonts::ui_font(12.0)).color(weak));
+                ui.label(egui::RichText::new([t!("todos-to-do"), t!("todos-in-progress"), t!("todos-done")][k]).font(fonts::ui_font(13.0)).strong().color(v.text_color()));
+                ui.label(egui::RichText::new(rivet_i18n::fmt::integer(items.len() as i64)).font(fonts::ui_font(12.0)).color(weak));
             });
             inner.add_space(6.0);
             egui::ScrollArea::vertical().id_salt(("board-col", k)).auto_shrink([false, false]).show(&mut inner, |ui| {
@@ -259,7 +260,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = 4.0;
                         let fg = if it.done { weak } else { v.text_color() };
-                        let mut t = egui::RichText::new(if it.title.is_empty() { "(no text)".to_string() } else { it.title.clone() }).font(fonts::ui_font(13.5)).color(fg);
+                        let mut t = egui::RichText::new(if it.title.is_empty() { t!("todos-no-text").to_string() } else { it.title.clone() }).font(fonts::ui_font(13.5)).color(fg);
                         if it.done {
                             t = t.strikethrough();
                         }
@@ -319,21 +320,21 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
                         }
                     }
                     let resp = ui.interact(fr.response.rect, id, Sense::click_and_drag());
-                    let resp = resp.role(Role::Button, if it.title.is_empty() { "Todo" } else { it.title.as_str() }).described("Opens its note. Left and Right move it a column, Space ticks it");
+                    let resp = resp.role(Role::Button, if it.title.is_empty() { t!("todos-todo") } else { it.title.as_str() }).described(t!("todos-card-described"));
                     if resp.hovered() && dragging.is_none() {
                         ui.painter().rect_stroke(fr.response.rect, r_md(), Stroke::new(1.0, v.selection.bg_fill.gamma_multiply(0.6)), egui::StrokeKind::Inside);
                     }
                     if resp.drag_started() {
                         egui::DragAndDrop::set_payload(&ctx, CardDrag(path.clone(), it.clone()));
                     }
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Click to open its note · drag to another column");
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(t!("todos-card-tip"));
                     if resp.clicked() {
                         act = Some(BoardAct::Open(path.clone()));
                     }
                 }
                 if items.is_empty() {
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new("Nothing here").font(fonts::ui_font(12.0)).color(weak.gamma_multiply(0.7)));
+                    ui.label(egui::RichText::new(t!("todos-nothing-here")).font(fonts::ui_font(12.0)).color(weak.gamma_multiply(0.7)));
                 }
             });
         }
@@ -354,7 +355,7 @@ fn board_view(ui: &mut egui::Ui, rows: &[&(PathBuf, String, Item)], triggers: &[
 
 /// The page's search box: a rounded field with a magnifier.
 fn search_box(ui: &mut egui::Ui, query: &mut String) {
-    rivet_look::search::SearchBox::new(query, "todo-search", "Search todos").width(210.0).show(ui);
+    rivet_look::search::SearchBox::new(query, "todo-search", t!("todos-search")).width(210.0).show(ui);
 }
 
 /// One choice out of a few, as a single rounded control.
@@ -568,27 +569,27 @@ impl NotesApp {
                 ui.horizontal(|ui| {
                     let (br, bresp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
                     state_box(ui.painter(), br, &it, &v, bresp.hovered());
-                    if bresp.role(Role::CheckBox, "Done").toggled(it.done).on_hover_text(if it.done { "Mark not done" } else { "Mark done" }).clicked() {
+                    if bresp.role(Role::CheckBox, t!("todos-done")).toggled(it.done).on_hover_text(if it.done { t!("todos-mark-not-done") } else { t!("todos-mark-done") }).clicked() {
                         change = Some(Box::new(|i: &mut Item| {
                             i.done = !i.done;
                             i.doing = false;
                         }));
                     }
                     ui.add_space(4.0);
-                    let title = if it.title.is_empty() { "Todo".to_string() } else { it.title.clone() };
+                    let title = if it.title.is_empty() { t!("todos-todo").to_string() } else { it.title.clone() };
                     let tw = ui.available_width() - 26.0;
                     ui.allocate_ui(Vec2::new(tw, 20.0), |ui| {
                         ui.add(egui::Label::new(egui::RichText::new(title).font(fonts::ui_font(14.5)).strong().color(v.strong_text_color())).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, "Close").on_hover_text("Close (Esc)").clicked() {
+                        if ui.add(egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, t!("todos-close")).on_hover_text(t!("todos-close-tip")).clicked() {
                             close = true;
                         }
                     });
                 });
                 ui.add_space(2.0);
                 // ---- progress
-                caption(ui, Caption::Progress, "PROGRESS");
+                caption(ui, Caption::Progress, &t!("todos-progress").to_uppercase());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let cur = if it.done {
@@ -598,7 +599,7 @@ impl NotesApp {
                     } else {
                         0
                     };
-                    for (k, label) in ["To do", "In progress", "Done"].into_iter().enumerate() {
+                    for (k, label) in [t!("todos-to-do"), t!("todos-in-progress"), t!("todos-done")].into_iter().enumerate() {
                         let resp = ui.add(egui::Button::new(format!("       {label}")).selected(cur == k).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
                         let col = if cur == k { v.selection.stroke.color } else { v.text_color() };
                         let fill = if cur == k { v.selection.stroke.color.gamma_multiply(0.85) } else { v.selection.bg_fill };
@@ -612,26 +613,26 @@ impl NotesApp {
                     }
                 });
                 // ---- due date
-                caption(ui, Caption::Due, "DUE");
+                caption(ui, Caption::Due, &t!("peek-due").to_uppercase());
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                     if let Some(d) = it.due {
                         let (pr, _) = ui.allocate_exact_size(Vec2::new(0.0, 24.0), Sense::hover());
                         let pill = due_pill(ui.painter(), Pos2::new(pr.left(), pr.center().y), d, it.done, 14.0);
-                        ui.allocate_exact_size(Vec2::new(pill.width(), 24.0), Sense::hover()).1.on_hover_text(d.format("%A %-d %B %Y").to_string());
-                        if ui.add(egui::Button::new(egui::RichText::new("×").color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, "Remove Due Date").on_hover_text("No due date").clicked() {
+                        ui.allocate_exact_size(Vec2::new(pill.width(), 24.0), Sense::hover()).1.on_hover_text(crate::when::full(d));
+                        if ui.add(egui::Button::new(egui::RichText::new("×").color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, t!("todos-remove-due")).on_hover_text(t!("todos-remove-due-tip")).clicked() {
                             change = Some(Box::new(|i: &mut Item| i.due = None));
                         }
                         ui.end_row();
                     }
                     let t = today();
-                    for (label, d) in [("Today", t), ("Tomorrow", t + chrono::Days::new(1)), ("Next week", t + chrono::Days::new(7))] {
+                    for (label, d) in [(t!("todos-today"), t), (t!("due-tomorrow"), t + chrono::Days::new(1)), (t!("due-next-week"), t + chrono::Days::new(7))] {
                         if ui.add(egui::Button::new(label).selected(it.due == Some(d)).corner_radius(r_sm())).clicked() {
                             change = Some(Box::new(move |i: &mut Item| i.due = Some(d)));
                         }
                     }
-                    let shown = it.due.map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
-                    let btn = egui::Button::new("    Date…").corner_radius(r_sm());
+                    let shown = it.due.map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default(); // check-app: allow (ISO 8601, as the files and their names have it)
+                    let btn = egui::Button::new(format!("    {}", t!("todos-date"))).corner_radius(r_sm());
                     let (resp, _) = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                         if let Some(day) = super::props::calendar(ui, &shown) {
                             change = Some(Box::new(move |i: &mut Item| i.due = Some(day)));
@@ -641,7 +642,7 @@ impl NotesApp {
                     calendar(ui.painter(), Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), 10.0, v.text_color());
                 });
                 // ---- priority: flags
-                caption(ui, Caption::Priority, "PRIORITY");
+                caption(ui, Caption::Priority, &t!("todos-priority").to_uppercase());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     for p in Priority::ALL {
@@ -659,17 +660,17 @@ impl NotesApp {
                     }
                 });
                 // ---- tags (the todo tag itself stays out of sight)
-                caption(ui, Caption::Tags, "TAGS");
+                caption(ui, Caption::Tags, &t!("todos-tags").to_uppercase());
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                     for t in it.tags.iter().filter(|t| !triggers.contains(&t.to_lowercase())) {
                         let b = egui::Button::new(egui::RichText::new(format!("#{t}  ×")).size(12.5)).fill(palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35)).corner_radius(r_xs());
-                        if ui.add(b).role(Role::Button, format!("Remove tag {t}")).on_hover_text("Remove this tag").clicked() {
+                        if ui.add(b).role(Role::Button, t!("todos-remove-tag", tag = t.as_str())).on_hover_text(t!("todos-remove-tag-tip")).clicked() {
                             let t = t.clone();
                             change = Some(Box::new(move |i: &mut Item| i.tags.retain(|x| *x != t)));
                         }
                     }
-                    let r = ui.add(egui::TextEdit::singleline(&mut pop.tag_input).hint_text("add tag").desired_width(100.0)).accessible_name("Add tag");
+                    let r = ui.add(egui::TextEdit::singleline(&mut pop.tag_input).hint_text(t!("todos-add-tag-hint")).desired_width(100.0)).accessible_name(t!("todos-add-tag"));
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         let add: Vec<String> = pop.tag_input.split([',', ' ']).map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect();
                         pop.tag_input.clear();
@@ -690,20 +691,20 @@ impl NotesApp {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let down = ui.add(egui::Button::new("     Make Plain Todo").frame_when_inactive(false).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
+                    let down = ui.add(egui::Button::new(format!("     {}", t!("todos-make-plain"))).frame_when_inactive(false).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0)));
                     // A down arrow.
                     let c = Pos2::new(down.rect.left() + 13.0, down.rect.center().y);
                     let st = Stroke::new(1.4, weak);
                     ui.painter().line_segment([c + Vec2::new(0.0, -5.0), c + Vec2::new(0.0, 5.0)], st);
                     ui.painter().line_segment([c + Vec2::new(-4.0, 1.0), c + Vec2::new(0.0, 5.0)], st);
                     ui.painter().line_segment([c + Vec2::new(4.0, 1.0), c + Vec2::new(0.0, 5.0)], st);
-                    if down.role(Role::Button, "Make Plain Todo").described("Drops its todo tag, due date and priority").on_hover_text("Make it a plain todo again: drops its todo tag, due date and priority").clicked() {
+                    if down.role(Role::Button, t!("todos-make-plain")).described(t!("todos-make-plain-described")).on_hover_text(t!("todos-make-plain-tip")).clicked() {
                         let triggers = triggers.clone();
                         change = Some(Box::new(move |i: &mut Item| tasks::downgrade(i, &triggers)));
                         close = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new("Edit Text").corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text("Put the cursor at the end of the todo's line").clicked() {
+                        if ui.add(egui::Button::new(t!("todos-edit-text")).corner_radius(r_sm()).min_size(Vec2::new(0.0, 26.0))).on_hover_text(t!("todos-edit-text-tip")).clicked() {
                             edit_text = true;
                             close = true;
                         }
@@ -758,7 +759,7 @@ impl NotesApp {
         let Ok(text) = std::fs::read_to_string(path) else { return };
         // Only when the line is still the one shown.
         if tasks::line_of(&text, it.line).map(|l| l.trim_end_matches('\r')) != Some(it.raw.as_str()) {
-            self.note_msg = Some(("That todo changed; showing it again.".into(), true));
+            self.note_msg = Some((t!("todos-changed").into(), true));
             self.rescan();
             return;
         }
@@ -806,9 +807,9 @@ impl NotesApp {
         let open_n = all.iter().filter(|(_, _, i)| !i.done).count();
         let tv = &mut self.todo_view;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Todos").size(25.0 * fonts::scale()).strong().color(v.strong_text_color()));
+            ui.label(egui::RichText::new(t!("peek-todos")).size(25.0 * fonts::scale()).strong().color(v.strong_text_color()));
             ui.add_space(4.0);
-            ui.label(egui::RichText::new(format!("{open_n} open")).color(weak));
+            ui.label(egui::RichText::new(t!("todos-open-count", count = open_n)).color(weak));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 view_switch(ui, &mut board, &list_icon, &board_icon);
                 ui.add_space(8.0);
@@ -820,12 +821,12 @@ impl NotesApp {
         ui.horizontal(|ui| {
             // On the board, progress is the columns.
             if !board {
-                segmented(ui, &mut tv.show, &[(Show::Open, "Open"), (Show::Doing, "In progress"), (Show::Done, "Done"), (Show::All, "All")]);
+                segmented(ui, &mut tv.show, &[(Show::Open, t!("todos-open")), (Show::Doing, t!("todos-in-progress")), (Show::Done, t!("todos-done")), (Show::All, t!("todos-all"))]);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                dropdown(ui, "todo-sort", &mut tv.sort, &[(Sort::Due, "By due date"), (Sort::Priority, "By priority"), (Sort::Note, "By note")]);
-                dropdown(ui, "todo-when", &mut tv.when, &[(When::Any, "Any time"), (When::Overdue, "Overdue"), (When::Today, "Due today"), (When::Week, "Next 7 days"), (When::NoDate, "No date")]);
+                dropdown(ui, "todo-sort", &mut tv.sort, &[(Sort::Due, t!("todos-by-due")), (Sort::Priority, t!("todos-by-priority")), (Sort::Note, t!("todos-by-note"))]);
+                dropdown(ui, "todo-when", &mut tv.when, &[(When::Any, t!("todos-any-time")), (When::Overdue, t!("todos-overdue")), (When::Today, t!("todos-due-today")), (When::Week, t!("todos-next-7-days")), (When::NoDate, t!("todos-no-date"))]);
             });
         });
         // ---- tags
@@ -837,7 +838,7 @@ impl NotesApp {
                     let on = tv.tag.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(t));
                     let (fg, fill) = if on { (v.selection.stroke.color, v.selection.bg_fill) } else { (weak, palette::mix(v.extreme_bg_color, v.text_color(), 0.06)) };
                     let b = egui::Button::new(egui::RichText::new(format!("#{t}")).font(fonts::ui_font(12.0)).color(fg)).fill(fill).corner_radius(rivet_look::theme::r_md()).min_size(Vec2::new(0.0, 22.0));
-                    if ui.add(b).role(Role::Button, format!("Tag {t}")).toggled(on).on_hover_text(if on { "Show every tag" } else { "Only this tag" }).clicked() {
+                    if ui.add(b).role(Role::Button, t!("todos-tag", tag = t.as_str())).toggled(on).on_hover_text(if on { t!("todos-every-tag") } else { t!("todos-only-tag") }).clicked() {
                         tv.tag = if on { None } else { Some(t.clone()) };
                     }
                 }
@@ -897,7 +898,7 @@ impl NotesApp {
         if rows.is_empty() {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                let msg = if all.is_empty() { format!("No todos yet. Tag a todo with #{} to add it here", triggers.first().cloned().unwrap_or_else(|| "task".into())) } else { "Nothing matches".to_string() };
+                let msg = if all.is_empty() { t!("todos-none", tag = triggers.first().cloned().unwrap_or_else(|| "task".into())) } else { t!("todos-nothing-matches").to_string() };
                 ui.label(egui::RichText::new(msg).color(weak));
             });
         }
@@ -905,19 +906,21 @@ impl NotesApp {
         let sort = tv.sort;
         let group = |note: &str, it: &Item| -> String {
             if it.done && sort != Sort::Note {
-                return "Done".into();
+                return t!("todos-done").into();
             }
             match sort {
                 Sort::Due => match it.due {
-                    Some(d) if d < t0 => "Overdue".into(),
-                    Some(d) if d == t0 => "Today".into(),
-                    Some(d) if d <= t0 + chrono::Days::new(7) => "Next 7 days".into(),
-                    Some(_) => "Later".into(),
-                    None => "No date".into(),
+                    Some(d) if d < t0 => t!("todos-overdue").into(),
+                    Some(d) if d == t0 => t!("todos-today").into(),
+                    Some(d) if d <= t0 + chrono::Days::new(7) => t!("todos-next-7-days").into(),
+                    Some(_) => t!("todos-later").into(),
+                    None => t!("todos-no-date").into(),
                 },
                 Sort::Priority => match it.priority {
-                    Priority::None => "No priority".into(),
-                    p => format!("{} priority", p.label()),
+                    Priority::None => t!("todos-no-priority").into(),
+                    Priority::Low => t!("todos-low-priority").into(),
+                    Priority::Medium => t!("todos-medium-priority").into(),
+                    Priority::High => t!("todos-high-priority").into(),
                 },
                 Sort::Note => note.to_string(),
             }
@@ -932,9 +935,9 @@ impl NotesApp {
                     let count = rows[k..].iter().take_while(|r| group(&r.1, &r.2) == g).count();
                     ui.add_space(if last_group.is_none() { 8.0 } else { 18.0 });
                     ui.horizontal(|ui| {
-                        let col = if g == "Overdue" { status(&ctx).danger } else { weak };
+                        let col = if g == t!("todos-overdue") { status(&ctx).danger } else { weak };
                         ui.label(egui::RichText::new(g.to_uppercase()).font(fonts::ui_font(11.0)).strong().color(col));
-                        ui.label(egui::RichText::new(count.to_string()).font(fonts::ui_font(11.0)).color(weak.gamma_multiply(0.7)));
+                        ui.label(egui::RichText::new(rivet_i18n::fmt::integer(count as i64)).font(fonts::ui_font(11.0)).color(weak.gamma_multiply(0.7)));
                     });
                     ui.add_space(4.0);
                     last_group = Some(g);
@@ -970,7 +973,7 @@ impl NotesApp {
                     rx -= probe.width() + 6.0;
                 }
                 if it.doing && !it.done {
-                    let g = p.layout_no_wrap("In progress".into(), fonts::ui_font(11.5), v.selection.bg_fill);
+                    let g = p.layout_no_wrap(t!("todos-in-progress").into(), fonts::ui_font(11.5), v.selection.bg_fill);
                     let pr = Rect::from_min_size(Pos2::new(rx - g.size().x - 14.0, rect.center().y - g.size().y / 2.0 - 3.0), g.size() + Vec2::new(14.0, 6.0));
                     p.rect_filled(pr, pr.height() / 2.0, v.selection.bg_fill.gamma_multiply(0.15));
                     p.galley(pr.min + Vec2::new(7.0, 3.0), g, v.selection.bg_fill);
@@ -980,7 +983,7 @@ impl NotesApp {
                 let x = rect.left() + 36.0;
                 let maxw = (rx - x - 10.0).max(40.0);
                 let fg = if it.done { weak } else { v.text_color() };
-                let mut job = egui::text::LayoutJob::simple_singleline(if it.title.is_empty() { "(no text)".into() } else { it.title.clone() }, fonts::ui_font(14.0), fg);
+                let mut job = egui::text::LayoutJob::simple_singleline(if it.title.is_empty() { t!("todos-no-text").into() } else { it.title.clone() }, fonts::ui_font(14.0), fg);
                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                 if it.done
                     && let Some(s) = job.sections.first_mut()
@@ -1000,7 +1003,10 @@ impl NotesApp {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                 let g = p.layout_job(job);
                 p.galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
-                let resp = resp.role(Role::Button, if it.title.is_empty() { "Todo" } else { it.title.as_str() }).described(format!("{}{note}. Space ticks it", if it.done { "Done. " } else { "" })).on_hover_text(format!("Open {note}"));
+                let resp = resp
+                    .role(Role::Button, if it.title.is_empty() { t!("todos-todo") } else { it.title.as_str() })
+                    .described(if it.done { t!("todos-row-described-done", note = note.as_str()) } else { t!("todos-row-described", note = note.as_str()) })
+                    .on_hover_text(t!("todos-row-tip", note = note.as_str()));
                 if resp.clicked() {
                     if on_box {
                         toggle = Some((path.clone(), it.clone()));

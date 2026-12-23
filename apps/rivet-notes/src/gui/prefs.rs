@@ -1,6 +1,7 @@
 //! Preferences, on the shared layout like Rivet Shell's Settings: a sidebar of pages on the
 //! left, the page's settings on cards on the right.
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 
 use eframe::egui::{self, Pos2, Rect, Vec2};
@@ -40,34 +41,45 @@ impl Page {
             Page::About => "About",
         }
     }
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        match self {
+            Page::Editor => t!("page-editor"),
+            Page::Sidebar => t!("page-sidebar"),
+            Page::Vaults => t!("page-vaults"),
+            Page::Modules => t!("page-modules"),
+            Page::Plugins => t!("page-plugins"),
+            p => prefs::standard_page(p.label()),
+        }
+    }
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::Appearance => "Light or dark, the accent, icons and the note's width",
-            Page::Editor => "Live or source editing, fonts, spelling and attachments",
-            Page::Sidebar => "How folders and tags share the sidebar",
-            Page::Vaults => "Your vaults, and vaults shared with you",
-            Page::Modules => "Super todos, journal blocks, daily notes and templates",
-            Page::Cloud => "Your Burrow, and what syncs with it",
-            Page::Tools => "What AI assistants can use, and when they ask",
-            Page::Plugins => "What plugins add to Notes, and which are on",
-            Page::Keyboard => "Keys and what they do",
+            Page::Appearance => t!("page-appearance-about"),
+            Page::Editor => t!("page-editor-about"),
+            Page::Sidebar => t!("page-sidebar-about"),
+            Page::Vaults => t!("page-vaults-about"),
+            Page::Modules => t!("page-modules-about"),
+            Page::Cloud => t!("page-cloud-about"),
+            Page::Tools => t!("page-tools-about"),
+            Page::Plugins => t!("page-plugins-about"),
+            Page::Keyboard => t!("page-keyboard-about"),
             Page::About => "",
         }
     }
     /// More words the sidebar's search finds the page by.
     fn keywords(self) -> &'static str {
         match self {
-            Page::Appearance => "theme dark light colors menu bar headings",
-            Page::Editor => "markdown font spacing properties frontmatter save zen focus dim spelling spell check dictionary language",
-            Page::Sidebar => "folders tags panels",
-            Page::Vaults => "folders open add shared",
-            Page::Modules => "todo daily journal templates",
-            Page::Cloud => "sync server pair",
-            Page::Tools => "ai assistant agent tools claude codex",
-            Page::Plugins => "plugins extensions add-ons panels templates commands",
-            Page::Keyboard => "shortcuts keys",
-            Page::About => "version",
+            Page::Appearance => t!("page-appearance-keywords"),
+            Page::Editor => t!("page-editor-keywords"),
+            Page::Sidebar => t!("page-sidebar-keywords"),
+            Page::Vaults => t!("page-vaults-keywords"),
+            Page::Modules => t!("page-modules-keywords"),
+            Page::Cloud => t!("page-cloud-keywords"),
+            Page::Tools => t!("page-tools-keywords"),
+            Page::Plugins => t!("page-plugins-keywords"),
+            Page::Keyboard => t!("page-keyboard-keywords"),
+            Page::About => t!("page-about-keywords"),
         }
     }
     fn icons(self) -> &'static [&'static str] {
@@ -91,6 +103,9 @@ impl Page {
         Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or(Page::Appearance)
     }
 }
+
+/// The todo tags field's example: a tag, as it's typed.
+const TAG_HINT: &str = "#task"; // check-app: allow (a tag, as it's typed)
 
 impl NotesApp {
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
@@ -133,7 +148,7 @@ impl NotesApp {
         if let Some(q) = std::env::var("RIVET_NOTES_PREFS_SEARCH").ok().filter(|_| self.shot.is_some()) {
             prefs::set_search(ctx, &win, &q);
         }
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).keywords(p.keywords()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).keywords(p.keywords()).apart(*p == Page::About)).collect();
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -150,80 +165,80 @@ impl NotesApp {
             match page_now {
                 Page::Appearance => {
                     prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
-                    section(ui, "Icons", &mut |ui| {
+                    section(ui, t!("prefs-icons"), &mut |ui| {
                         grid(ui, "notes-icons", &mut |ui| {
-                            ui.label("Icon set");
+                            ui.label(t!("prefs-icon-set"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.builtin_icons, true, "Rivet's own").on_hover_text("Rivet's icon kit, colored from your theme");
-                                ui.selectable_value(&mut self.s.builtin_icons, false, "Desktop icon theme");
+                                ui.selectable_value(&mut self.s.builtin_icons, true, t!("prefs-icons-rivet")).on_hover_text(t!("prefs-icons-rivet-tip"));
+                                ui.selectable_value(&mut self.s.builtin_icons, false, t!("prefs-icons-desktop"));
                             });
                             ui.end_row();
                         });
                     });
-                    section(ui, "Default note width", &mut |ui| {
+                    section(ui, t!("prefs-note-width"), &mut |ui| {
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut self.s.centered, false, "Full width").on_hover_text("The text uses the whole window");
-                            ui.selectable_value(&mut self.s.centered, true, "Centered").on_hover_text("The text keeps to a readable column in the middle");
+                            ui.selectable_value(&mut self.s.centered, false, t!("peek-full-width")).on_hover_text(t!("prefs-full-width-tip"));
+                            ui.selectable_value(&mut self.s.centered, true, t!("peek-centered")).on_hover_text(t!("prefs-centered-tip"));
                         });
                         ui.add_space(4.0);
-                        hint(ui, "A width chosen in Peek is kept for that note.");
+                        hint(ui, t!("prefs-width-hint"));
                     });
-                    section(ui, "Headings", &mut |ui| {
-                        ui.checkbox(&mut self.s.colored_headings, "Colored headings");
-                        hint(ui, "Each level gets a color from your theme, in live mode and the reading view.");
+                    section(ui, t!("prefs-headings"), &mut |ui| {
+                        ui.checkbox(&mut self.s.colored_headings, t!("prefs-colored-headings"));
+                        hint(ui, t!("prefs-colored-headings-hint"));
                     });
-                    section(ui, "Window", &mut |ui| {
-                        ui.checkbox(&mut self.s.show_menubar, "Menu bar");
-                        ui.checkbox(&mut self.s.show_statusbar, "Status bar");
-                        ui.checkbox(&mut self.s.show_sidebar, "Sidebar");
-                        ui.checkbox(&mut self.s.show_peek, "Peek");
-                        ui.checkbox(&mut self.s.show_breadcrumbs, "Breadcrumbs above the note's title");
+                    section(ui, t!("prefs-window"), &mut |ui| {
+                        ui.checkbox(&mut self.s.show_menubar, t!("prefs-menu-bar"));
+                        ui.checkbox(&mut self.s.show_statusbar, t!("prefs-status-bar"));
+                        ui.checkbox(&mut self.s.show_sidebar, t!("toolbar-sidebar"));
+                        ui.checkbox(&mut self.s.show_peek, t!("qa-peek"));
+                        ui.checkbox(&mut self.s.show_breadcrumbs, t!("prefs-breadcrumbs"));
                     });
                 }
                 Page::Editor => {
                     let (fams, monos) = fonts_lists.clone().unwrap_or_default();
                     let desktop = fonts::desktop_font_cached().map(|(f, _)| f).unwrap_or_else(|| "Sans".into());
                     let system_mono = fonts::system_mono_name();
-                    section(ui, "Editing mode", &mut |ui| {
+                    section(ui, t!("prefs-editing-mode"), &mut |ui| {
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut self.s.live_mode, false, "Source").on_hover_text("Markdown as written, with colors");
-                            ui.selectable_value(&mut self.s.live_mode, true, "Live").on_hover_text("Rendered, except the line you're editing");
+                            ui.selectable_value(&mut self.s.live_mode, false, t!("prefs-source")).on_hover_text(t!("prefs-source-tip"));
+                            ui.selectable_value(&mut self.s.live_mode, true, t!("note-mode-live")).on_hover_text(t!("prefs-live-tip"));
                         });
                         ui.add_space(4.0);
-                        hint(ui, "Live: you still write Markdown, but each line shows rendered once you leave it.");
+                        hint(ui, t!("prefs-live-hint"));
                     });
-                    section(ui, "Attachments", &mut |ui| {
+                    section(ui, t!("prefs-attachments"), &mut |ui| {
                         grid(ui, "attach-grid", &mut |ui| {
-                            ui.label("Folder");
-                            ui.add(egui::TextEdit::singleline(&mut self.s.attachments_folder).hint_text("Top of the vault").desired_width(220.0)).accessible_name("Attachments folder");
+                            ui.label(t!("peek-folder"));
+                            ui.add(egui::TextEdit::singleline(&mut self.s.attachments_folder).hint_text(t!("top-of-vault")).desired_width(220.0)).accessible_name(t!("prefs-attachments-folder"));
                             ui.end_row();
                         });
                         ui.add_space(4.0);
-                        hint(ui, "Files dropped on a note are copied here and linked where the cursor is; pictures show in the note.");
+                        hint(ui, t!("prefs-attachments-hint"));
                     });
-                    section(ui, "Fonts", &mut |ui| {
+                    section(ui, t!("prefs-fonts"), &mut |ui| {
                         grid(ui, "notes-fonts", &mut |ui| {
-                            ui.label("Interface");
-                            font_pick(ui, "f-ui", &mut self.s.ui_font, &format!("Like the desktop ({desktop})"), &fams);
+                            ui.label(t!("prefs-font-interface"));
+                            font_pick(ui, "f-ui", &mut self.s.ui_font, &t!("prefs-font-desktop", name = desktop.as_str()), &fams);
                             ui.end_row();
-                            ui.label("Editor");
-                            font_pick(ui, "f-ed", &mut self.s.editor_font, "Same as the interface", &fams);
+                            ui.label(t!("prefs-font-editor"));
+                            font_pick(ui, "f-ed", &mut self.s.editor_font, t!("prefs-font-same"), &fams);
                             ui.end_row();
-                            ui.label("Monospace");
-                            font_pick(ui, "f-mono", &mut self.s.mono_font, &format!("System ({system_mono})"), &monos);
+                            ui.label(t!("prefs-font-mono"));
+                            font_pick(ui, "f-mono", &mut self.s.mono_font, &t!("prefs-font-system", name = system_mono.as_str()), &monos);
                             ui.end_row();
-                            ui.label("Line spacing");
+                            ui.label(t!("prefs-line-spacing"));
                             ui.horizontal(|ui| {
-                                for (ls, label) in [(1.35, "Compact"), (1.6, "Comfortable"), (1.85, "Roomy")] {
+                                for (ls, label) in [(1.35, t!("prefs-compact")), (1.6, t!("prefs-comfortable")), (1.85, t!("prefs-roomy"))] {
                                     if ui.selectable_label((self.s.line_spacing - ls).abs() < 0.01, label).clicked() {
                                         self.s.line_spacing = ls;
                                     }
                                 }
                             });
                             ui.end_row();
-                            ui.label("Editor size");
+                            ui.label(t!("prefs-editor-size"));
                             ui.horizontal(|ui| {
-                                for (pt, label) in [(13.0, "Small"), (15.0, "Medium"), (17.0, "Large"), (20.0, "Larger")] {
+                                for (pt, label) in [(13.0, t!("prefs-small")), (15.0, t!("prefs-medium")), (17.0, t!("prefs-large")), (20.0, t!("prefs-larger"))] {
                                     if ui.selectable_label(self.s.editor_size == pt, label).clicked() {
                                         self.s.editor_size = pt;
                                     }
@@ -236,31 +251,31 @@ impl NotesApp {
                         egui::Frame::NONE.fill(v.extreme_bg_color).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             let size = self.s.editor_size * fonts::scale();
-                            ui.label(egui::RichText::new("Notes are written in this font.").font(egui::FontId::new(size, rivet_look::live::editor_family()))); // check-app: allow (the note font the person picked; ui_font is the interface font)
-                            ui.label(egui::RichText::new("let code = \"in this one\";").font(egui::FontId::monospace(size * 0.92)).color(weak));
+                            ui.label(egui::RichText::new(t!("prefs-font-sample")).font(egui::FontId::new(size, rivet_look::live::editor_family()))); // check-app: allow (the note font the person picked; ui_font is the interface font)
+                            ui.label(egui::RichText::new(t!("prefs-font-sample-code")).font(egui::FontId::monospace(size * 0.92)).color(weak));
                         });
                         ui.add_space(6.0);
-                        hint(ui, "Monospace is for code blocks, `inline code` and other embedded text.");
+                        hint(ui, t!("prefs-mono-hint"));
                     });
-                    section(ui, "Notes", &mut |ui| {
-                        ui.checkbox(&mut self.s.show_properties, "Show properties (the frontmatter) above the text");
-                        hint(ui, "Notes save a second after you stop typing.");
+                    section(ui, t!("peek-notes"), &mut |ui| {
+                        ui.checkbox(&mut self.s.show_properties, t!("prefs-show-properties"));
+                        hint(ui, t!("prefs-autosave"));
                     });
-                    section(ui, "Spelling", &mut |ui| {
+                    section(ui, t!("prefs-spelling"), &mut |ui| {
                         if spell_dicts.is_empty() {
-                            ui.add_enabled(false, egui::Checkbox::new(&mut false, "Underline misspelled words"));
-                            hint(ui, "Install a Hunspell dictionary for your language to check spelling.");
+                            ui.add_enabled(false, egui::Checkbox::new(&mut false, t!("prefs-spell-check")));
+                            hint(ui, t!("prefs-spell-none"));
                             return;
                         }
-                        ui.checkbox(&mut self.s.spell_check, "Underline misspelled words");
+                        ui.checkbox(&mut self.s.spell_check, t!("prefs-spell-check"));
                         ui.add_space(6.0);
                         let system = rivet_spell::dicts::pick(&spell_dicts, None);
                         let system_label = match &system {
-                            Some(d) => format!("Like the system: {}", d.name()),
-                            None => "Like the system".to_string(),
+                            Some(d) => t!("prefs-spell-system-named", name = d.name()),
+                            None => t!("prefs-spell-system").to_string(),
                         };
                         grid(ui, "notes-spelling", &mut |ui| {
-                            ui.label("Language");
+                            ui.label(t!("prefs-spell-language"));
                             let shown = if self.s.spell_lang.is_empty() { system_label.clone() } else { rivet_spell::dicts::name(&self.s.spell_lang) };
                             ui.add_enabled_ui(self.s.spell_check, |ui| {
                                 egui::ComboBox::from_id_salt("notes-spell-lang").selected_text(shown).width(260.0).show_ui(ui, |ui| {
@@ -275,77 +290,77 @@ impl NotesApp {
                         });
                         if system.is_none() && self.s.spell_lang.is_empty() {
                             ui.add_space(4.0);
-                            hint(ui, "There's no dictionary for the system's language. Pick one to check spelling.");
+                            hint(ui, t!("prefs-spell-no-system"));
                         } else {
                             ui.add_space(4.0);
-                            hint(ui, "Right-click an underlined word for suggestions.");
+                            hint(ui, t!("prefs-spell-hint"));
                         }
                     });
-                    section(ui, "Zen mode", &mut |ui| {
-                        ui.checkbox(&mut self.s.zen_dim, "Dim all but the paragraph you're writing");
+                    section(ui, t!("prefs-zen"), &mut |ui| {
+                        ui.checkbox(&mut self.s.zen_dim, t!("prefs-zen-dim"));
                         let zen = self.s.keys.shown(&crate::keys::ZEN);
-                        hint(ui, &if zen.is_empty() { "Zen mode shows only the note. Esc leaves it.".to_string() } else { format!("Zen mode ({zen}) shows only the note. Esc or {zen} leaves it.") });
+                        hint(ui, &if zen.is_empty() { t!("prefs-zen-hint").to_string() } else { t!("prefs-zen-hint-keys", keys = zen.as_str()) });
                     });
                 }
                 Page::Sidebar => {
-                    section(ui, "Panels", &mut |ui| {
+                    section(ui, t!("prefs-panels"), &mut |ui| {
                         use crate::layout::Layout;
                         let stacked = self.s.layout.is_stacked();
                         let shown = self.s.layout.slots[0].shown();
                         let tabs_tip = match self.s.keys.shown(&crate::keys::SWITCH_PANELS) {
-                            k if k.is_empty() => "Folders and tags share the sidebar".to_string(),
-                            k => format!("Folders and tags share the sidebar ({k} switches)"),
+                            k if k.is_empty() => t!("prefs-tabs-tip").to_string(),
+                            k => t!("prefs-tabs-tip-keys", keys = k),
                         };
                         ui.horizontal(|ui| {
-                            if ui.selectable_label(!stacked, "Tabs").on_hover_text(tabs_tip).clicked() && stacked {
+                            if ui.selectable_label(!stacked, t!("side-tabs")).on_hover_text(tabs_tip).clicked() && stacked {
                                 self.s.layout = Layout { split: self.s.layout.split, ..Layout::tabs(shown) };
                             }
-                            if ui.selectable_label(stacked, "Stacked").on_hover_text("Tags below folders").clicked() && !stacked {
+                            if ui.selectable_label(stacked, t!("side-stacked")).on_hover_text(t!("prefs-stacked-tip")).clicked() && !stacked {
                                 self.s.layout = Layout { split: self.s.layout.split, ..Layout::stacked() };
                             }
                         });
                     });
                 }
                 Page::Modules => {
-                    section(ui, "Super todos", &mut |ui| {
-                        ui.checkbox(&mut self.s.super_todos, egui::RichText::new("Super todos").strong());
+                    section(ui, t!("prefs-super-todos"), &mut |ui| {
+                        ui.checkbox(&mut self.s.super_todos, egui::RichText::new(t!("prefs-super-todos")).strong());
                         ui.add_space(2.0);
-                        hint(ui, "A todo with a todo tag gets a due date, priority and tags, and shows on the Todos page.");
+                        hint(ui, t!("prefs-super-todos-hint"));
                         ui.add_space(10.0);
                         ui.add_enabled_ui(self.s.super_todos, |ui| {
                             grid(ui, "todo-grid", &mut |ui| {
-                                ui.label("Todo tags");
+                                ui.label(t!("peek-todo-tags"));
                                 let mut text = self.s.todo_tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(", ");
-                                if ui.add(egui::TextEdit::singleline(&mut text).hint_text("#task").desired_width(240.0)).accessible_name("Todo tags").changed() {
+                                if ui.add(egui::TextEdit::singleline(&mut text).hint_text(TAG_HINT).desired_width(240.0)).accessible_name(t!("peek-todo-tags")).changed() {
                                     self.s.todo_tags = text.split([',', ' ']).map(|t| t.trim().trim_start_matches('#').to_string()).filter(|t| !t.is_empty()).collect();
                                 }
                                 ui.end_row();
                             });
                         });
                     });
-                    section(ui, "Journal blocks", &mut |ui| {
+                    section(ui, t!("prefs-journal"), &mut |ui| {
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut self.s.journal_blocks, egui::RichText::new("Journal blocks").strong());
+                            ui.checkbox(&mut self.s.journal_blocks, egui::RichText::new(t!("prefs-journal")).strong());
                             rivet_look::widgets::tag(ui, "Alpha", ui.visuals().selection.bg_fill);
                         });
                         ui.add_space(2.0);
-                        hint(ui, "Bullets you can fold, move, select and zoom into. Your lists stay plain Markdown either way.");
+                        hint(ui, t!("prefs-journal-hint"));
                     });
-                    section(ui, "Daily notes", &mut |ui| {
-                        ui.checkbox(&mut self.s.daily_notes, egui::RichText::new("Daily notes").strong());
+                    section(ui, t!("prefs-daily"), &mut |ui| {
+                        ui.checkbox(&mut self.s.daily_notes, egui::RichText::new(t!("prefs-daily")).strong());
                         ui.add_space(2.0);
-                        hint(ui, "A note for each day, named by its date. Ctrl+D (or the + button) opens today's, making it if needed.");
+                        hint(ui, t!("prefs-daily-hint"));
                         ui.add_space(10.0);
                         ui.add_enabled_ui(self.s.daily_notes, |ui| {
                             grid(ui, "daily-grid", &mut |ui| {
-                                ui.label("Folder");
+                                ui.label(t!("peek-folder"));
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
-                                    ui.add(egui::TextEdit::singleline(&mut self.s.daily_folder).hint_text("Top of the vault").desired_width(200.0)).accessible_name("Daily notes folder");
-                                    let btn = egui::Button::new("Choose…").corner_radius(rivet_look::theme::r_sm());
+                                    ui.add(egui::TextEdit::singleline(&mut self.s.daily_folder).hint_text(t!("top-of-vault")).desired_width(200.0)).accessible_name(t!("prefs-daily-folder"));
+                                    let btn = egui::Button::new(t!("prefs-choose")).corner_radius(rivet_look::theme::r_sm());
                                     egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                                         ui.set_min_width(200.0);
-                                        if ui.button("Top of the vault").clicked() {
+                                        if ui.button(t!("top-of-vault")).clicked() {
                                             self.s.daily_folder.clear();
                                             ui.close();
                                         }
@@ -365,15 +380,15 @@ impl NotesApp {
                                 ui.end_row();
                                 ui.label("");
                                 let f = self.s.daily_folder.trim_matches('/');
-                                let name = format!("{}.md", chrono::Local::now().format("%Y-%m-%d"));
+                                let name = format!("{}.md", chrono::Local::now().format("%Y-%m-%d")); // check-app: allow (ISO 8601, as the files and their names have it)
                                 let shown = if f.is_empty() { name } else { format!("{f}/{name}") };
                                 let fresh = !f.is_empty() && !vault_folders.iter().any(|x| x == f);
-                                ui.label(egui::RichText::new(format!("Today's note: {shown}{}", if fresh { " (the folder is made when needed)" } else { "" })).small().color(weak));
+                                ui.label(egui::RichText::new(if fresh { t!("prefs-daily-today-fresh", path = shown) } else { t!("prefs-daily-today", path = shown) }).small().color(weak));
                                 ui.end_row();
-                                ui.label("Template");
-                                let chosen = if self.s.daily_template.is_empty() { "None".to_string() } else { self.s.daily_template.clone() };
+                                ui.label(t!("prefs-daily-template"));
+                                let chosen = if self.s.daily_template.is_empty() { t!("prefs-none").to_string() } else { self.s.daily_template.clone() };
                                 egui::ComboBox::from_id_salt("daily-template").selected_text(chosen).width(200.0).show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut self.s.daily_template, String::new(), "None");
+                                    ui.selectable_value(&mut self.s.daily_template, String::new(), t!("prefs-none"));
                                     for n in &template_names {
                                         ui.selectable_value(&mut self.s.daily_template, n.clone(), n.as_str());
                                     }
@@ -382,15 +397,15 @@ impl NotesApp {
                             });
                         });
                     });
-                    section(ui, "Templates", &mut |ui| {
-                        hint(ui, "Notes in this folder are templates. They stay out of search, tags and the Todos page.");
+                    section(ui, t!("prefs-templates"), &mut |ui| {
+                        hint(ui, t!("prefs-templates-hint"));
                         ui.add_space(10.0);
                         grid(ui, "templates-grid", &mut |ui| {
-                            ui.label("Folder");
+                            ui.label(t!("peek-folder"));
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                ui.add(egui::TextEdit::singleline(&mut self.s.templates_folder).hint_text(crate::templates::FOLDER).desired_width(200.0)).accessible_name("Templates folder");
-                                let btn = egui::Button::new("Choose…").corner_radius(rivet_look::theme::r_sm());
+                                ui.add(egui::TextEdit::singleline(&mut self.s.templates_folder).hint_text(crate::templates::FOLDER).desired_width(200.0)).accessible_name(t!("prefs-templates-folder"));
+                                let btn = egui::Button::new(t!("prefs-choose")).corner_radius(rivet_look::theme::r_sm());
                                 egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
                                     ui.set_min_width(200.0);
                                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
@@ -407,9 +422,8 @@ impl NotesApp {
                             ui.label("");
                             let count = template_names.len();
                             let said = match count {
-                                0 => "No templates yet. Add a note to this folder to make one.".to_string(),
-                                1 => "1 template. Ctrl+Alt+N makes a note from one.".to_string(),
-                                n => format!("{n} templates. Ctrl+Alt+N makes a note from one."),
+                                0 => t!("prefs-templates-none").to_string(),
+                                n => t!("prefs-templates-count", count = n),
                             };
                             ui.label(egui::RichText::new(said).small().color(weak));
                             ui.end_row();
@@ -419,9 +433,9 @@ impl NotesApp {
                 Page::Vaults => {
                     let vaults = self.s.vaults.clone();
                     let current = self.vault.clone();
-                    section(ui, "Your vaults", &mut |ui| {
+                    section(ui, t!("prefs-your-vaults"), &mut |ui| {
                         if vaults.is_empty() {
-                            ui.label(egui::RichText::new("None yet.").color(weak));
+                            ui.label(egui::RichText::new(t!("prefs-none-yet")).color(weak));
                         }
                         for (i, p) in vaults.iter().enumerate() {
                             if i > 0 {
@@ -444,11 +458,11 @@ impl NotesApp {
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if ui.button("Forget").on_hover_text("Take it off this list (the folder stays as it is)").clicked() {
+                                    if ui.button(t!("prefs-forget")).on_hover_text(t!("prefs-forget-tip")).clicked() {
                                         forget = Some(p.clone());
                                     }
                                     let here = current.as_ref() == Some(p);
-                                    if ui.add_enabled(!here && p.is_dir(), egui::Button::new(if here { "Open" } else { "Switch" })).clicked() {
+                                    if ui.add_enabled(!here && p.is_dir(), egui::Button::new(if here { t!("prefs-vault-open") } else { t!("prefs-vault-switch") })).clicked() {
                                         open_vault = Some(p.clone());
                                     }
                                 });
@@ -462,33 +476,33 @@ impl NotesApp {
                         }
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            if ui.button("Open Folder as Vault…").clicked() {
+                            if ui.button(t!("menu-open-vault")).clicked() {
                                 ask_vault = true;
                             }
-                            if can_add_memories && ui.button("Add Rivet Memories").on_hover_text("Where Riveting keeps what each Rivet and room remembers").clicked() {
+                            if can_add_memories && ui.button(t!("prefs-add-memories")).on_hover_text(t!("prefs-add-memories-tip")).clicked() {
                                 add_memories = true;
                             }
                         });
                     });
                     let list = if cloud.server.as_ref().is_some_and(Option::is_some) { cloud.shared.clone().unwrap_or_default() } else { Vec::new() };
                     if !list.is_empty() {
-                        section(ui, "Shared with me", &mut |ui| {
+                        section(ui, t!("prefs-shared"), &mut |ui| {
                             for sv in &list {
                                 ui.horizontal(|ui| {
                                     ui.vertical(|ui| {
                                         ui.spacing_mut().item_spacing.y = 1.0;
                                         ui.label(&sv.name);
-                                        ui.label(egui::RichText::new(format!("Shared by {}, {}", sv.by, if sv.read_only { "to read" } else { "to read and change" })).small().color(weak));
+                                        ui.label(egui::RichText::new(if sv.read_only { t!("prefs-shared-read", name = sv.by.as_str()) } else { t!("prefs-shared-change", name = sv.by.as_str()) }).small().color(weak));
                                     });
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match cloud.added(&sv.share) {
                                         Some(p) => {
                                             let here = self.vault.as_ref() == Some(p);
-                                            if ui.add_enabled(!here, egui::Button::new(if here { "Open" } else { "Switch" })).clicked() {
+                                            if ui.add_enabled(!here, egui::Button::new(if here { t!("prefs-vault-open") } else { t!("prefs-vault-switch") })).clicked() {
                                                 open_vault = Some(p.clone());
                                             }
                                         }
                                         None => {
-                                            if ui.add_enabled(cloud.turning.is_none(), egui::Button::new("Add to Notes")).on_hover_text("Keeps a copy on this computer, synced with the server").clicked() {
+                                            if ui.add_enabled(cloud.turning.is_none(), egui::Button::new(t!("prefs-add-shared"))).on_hover_text(t!("prefs-add-shared-tip")).clicked() {
                                                 add_shared = Some(sv.clone());
                                             }
                                         }
@@ -503,13 +517,7 @@ impl NotesApp {
                     // The vaults AI access lists: those that sync and are this person's own.
                     let items: Vec<(String, String)> = vaults.iter().filter(|p| cloud.syncs(p) && cloud.share_line(p).is_none()).map(|p| (crate::vault::vault_name(p), cloud.vault_id(p))).collect();
                     let ai = vaults.iter().any(|p| cloud.syncs(p)).then_some(burrow_bubble_client::ui::page::Ai { shared: &cloud.ai, app: "notes", items: &items });
-                    let app = burrow_bubble_client::ui::page::App {
-                        id: "rivet-notes",
-                        why: "Pair this computer with your Burrow to keep your vaults the same on every device.",
-                        settings: Some("Keeps Notes' look, fonts and editor choices the same on every paired computer."),
-                        status: cloud_status.clone(),
-                        ai,
-                    };
+                    let app = burrow_bubble_client::ui::page::App { id: "rivet-notes", why: t!("cloud-why"), settings: Some(t!("cloud-settings")), status: cloud_status.clone(), ai };
                     let mut page = std::mem::take(&mut cloud.page);
                     let did = page.show(
                         ui,
@@ -517,12 +525,12 @@ impl NotesApp {
                         &app,
                         Some(&mut |ui, _| {
                             let mut all = cloud.vaults_on();
-                            if ui.checkbox(&mut all, "Sync vaults").changed()
+                            if ui.checkbox(&mut all, t!("cloud-sync-vaults")).changed()
                                 && let Err(e) = cloud.turn_vaults(all)
                             {
                                 settings_error = Some(e);
                             }
-                            hint(ui, if all { "Keeps each vault turned on here the same on every paired device." } else { "No vault syncs while this is off. Each vault keeps its own switch for when it's on again." });
+                            hint(ui, if all { t!("cloud-sync-vaults-on") } else { t!("cloud-sync-vaults-off") });
                             if all {
                                 let busy = cloud.turning.is_some();
                                 ui.indent("cloud-vaults", |ui| {
@@ -553,7 +561,7 @@ impl NotesApp {
                     rivet_look::keys::page(ui, "notes", &mut self.s.keys, &fixed);
                 }
                 Page::About => {
-                    prefs::about(ui, about_icon.as_ref(), "Rivet Notes", env!("CARGO_PKG_VERSION"), "Markdown notes in plain folders, with links, tags and todos.");
+                    prefs::about(ui, about_icon.as_ref(), "Rivet Notes", env!("CARGO_PKG_VERSION"), t!("about-line"));
                 }
             }
         });
@@ -587,14 +595,14 @@ impl NotesApp {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let ctx = ctx.clone();
                 std::thread::spawn(move || {
-                    let r = burrow_bubble_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Burrow Bubble server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::turn_on(&p, &s));
+                    let r = burrow_bubble_client::Server::saved().ok_or_else(|| t!("cloud-not-paired-again").to_string()).and_then(|s| crate::cloud::turn_on(&p, &s));
                     let _ = tx.send(r);
                     ctx.request_repaint();
                 });
                 self.cloud.turning = Some(rx);
             } else {
                 self.note_msg = Some(match crate::cloud::turn_off(&p) {
-                    Ok(()) => (format!("{name} stopped syncing. Its notes stay here and on the server."), false),
+                    Ok(()) => (t!("cloud-stopped", name = name), false),
                     Err(e) => (e, true),
                 });
                 self.cloud.look_again();
@@ -610,7 +618,7 @@ impl NotesApp {
             let (tx, rx) = std::sync::mpsc::channel();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                let r = burrow_bubble_client::Server::saved().ok_or_else(|| "This computer isn't paired with a Burrow Bubble server any more. Pair it again.".to_string()).and_then(|s| crate::cloud::add_shared(&p, &sv, &s));
+                let r = burrow_bubble_client::Server::saved().ok_or_else(|| t!("cloud-not-paired-again").to_string()).and_then(|s| crate::cloud::add_shared(&p, &sv, &s));
                 let _ = tx.send(r);
                 ctx.request_repaint();
             });

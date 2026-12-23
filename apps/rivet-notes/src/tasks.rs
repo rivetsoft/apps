@@ -19,10 +19,10 @@ impl Priority {
 
     pub fn label(self) -> &'static str {
         match self {
-            Priority::None => "None",
-            Priority::Low => "Low",
-            Priority::Medium => "Medium",
-            Priority::High => "High",
+            Priority::None => rivet_i18n::t!("priority-none"),
+            Priority::Low => rivet_i18n::t!("priority-low"),
+            Priority::Medium => rivet_i18n::t!("priority-medium"),
+            Priority::High => rivet_i18n::t!("priority-high"),
         }
     }
 
@@ -86,11 +86,7 @@ fn task_mark(line: &str) -> Option<(usize, usize, bool)> {
     let indent = line.len() - line.trim_start().len();
     let t = &line[indent..];
     let b = t.as_bytes();
-    if b.len() >= 5 && matches!(b[0], b'-' | b'*' | b'+') && b[1] == b' ' && b[2] == b'[' && matches!(b[3], b' ' | b'x' | b'X' | b'/') && b[4] == b']' && (b.len() == 5 || b[5] == b' ') {
-        Some((indent, if b.len() > 5 { 6 } else { 5 }, b[3] != b' '))
-    } else {
-        None
-    }
+    if b.len() >= 5 && matches!(b[0], b'-' | b'*' | b'+') && b[1] == b' ' && b[2] == b'[' && matches!(b[3], b' ' | b'x' | b'X' | b'/') && b[4] == b']' && (b.len() == 5 || b[5] == b' ') { Some((indent, if b.len() > 5 { 6 } else { 5 }, b[3] != b' ')) } else { None }
 }
 
 /// Read one line as a task.
@@ -153,7 +149,7 @@ pub fn write_line(line: &str, mark: char, tags: &[String], due: Option<NaiveDate
         s.push_str(&format!(" #{t}"));
     }
     if let Some(d) = due {
-        s.push_str(&format!(" due:{}", d.format("%Y-%m-%d")));
+        s.push_str(&format!(" due:{}", d.format("%Y-%m-%d"))); // check-app: allow (ISO 8601, as the files and their names have it)
     }
     if let Some(w) = priority.word() {
         s.push_str(&format!(" priority:{w}"));

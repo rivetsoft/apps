@@ -2,6 +2,7 @@
 //! server's API (/api/v1/note-links), so the link, how long it works and turning it off are the
 //! same as in the web app. Each request runs on a thread, with the server read from the keyring.
 
+use rivet_i18n::t;
 use std::sync::mpsc::{Receiver, channel};
 
 use eframe::egui::{self, Key, Vec2};
@@ -9,7 +10,7 @@ use rivet_look::theme::{r_sm, status};
 use serde_json::{Value, json};
 
 /// How long a link can work, as the server takes it (days; 0 is until it's turned off).
-const DAYS: [(i64, &str); 4] = [(0, "Never"), (1, "In 1 day"), (7, "In 7 days"), (30, "In 30 days")];
+const DAYS: [i64; 4] = [0, 1, 7, 30];
 
 #[derive(Clone, Debug, PartialEq)]
 struct Link {
@@ -80,7 +81,7 @@ impl SharePanel {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let r = (|| {
-                let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with Burrow Bubble any more. Pair it in Preferences.")?;
+                let server = burrow_bubble_client::Server::saved().ok_or(t!("share-not-paired"))?;
                 let one = format!("/api/v1/note-links/{}", enc(&id));
                 match ask {
                     Ask::Look => None,
@@ -121,28 +122,28 @@ impl SharePanel {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
             let busy = self.busy.is_some();
-            ui.label(egui::RichText::new("Share Note").heading().color(v.strong_text_color()));
+            ui.label(egui::RichText::new(t!("share-title")).heading().color(v.strong_text_color()));
             ui.add_space(2.0);
             ui.add(egui::Label::new(egui::RichText::new(&self.title).color(weak)).truncate());
             ui.add_space(16.0);
             if !self.loaded {
                 ui.horizontal(|ui| {
                     rivet_look::widgets::spinner(ui);
-                    ui.label(egui::RichText::new("Asking Burrow Bubble…").color(weak));
+                    ui.label(egui::RichText::new(t!("share-asking")).color(weak));
                 });
             } else {
                 let mut on = self.link.is_some();
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 48.0);
-                        ui.label(egui::RichText::new("Share by link").color(v.strong_text_color()));
-                        ui.label(egui::RichText::new("Anyone with the link can read it").small().color(weak));
+                        ui.label(egui::RichText::new(t!("share-by-link")).color(v.strong_text_color()));
+                        ui.label(egui::RichText::new(t!("share-by-link-line")).small().color(weak));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let here = !on && !self.outside;
-                        let mut switch = rivet_look::widgets::switch(ui, &mut on, !busy && !here, "Share by link");
+                        let mut switch = rivet_look::widgets::switch(ui, &mut on, !busy && !here, t!("share-by-link"));
                         if here {
-                            switch = switch.on_hover_text("Only this computer can open this server's address");
+                            switch = switch.on_hover_text(t!("share-here-only"));
                         }
                         if switch.clicked() {
                             self.ask(if on { Ask::Make } else { Ask::Stop }, ctx);
@@ -153,10 +154,10 @@ impl SharePanel {
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         let copied = self.copied.is_some_and(|t| now - t < 2.0);
-                        let label = if copied { "Copied" } else { "Copy Link" };
+                        let label = if copied { t!("share-copied") } else { t!("share-copy-link") };
                         let w = ui.available_width() - 110.0;
                         let mut url = link.url.clone();
-                        ui.add(egui::TextEdit::singleline(&mut url).desired_width(w).font(egui::TextStyle::Monospace).min_size(Vec2::new(0.0, 30.0)).align(egui::Align2::LEFT_CENTER)).accessible_name("Link");
+                        ui.add(egui::TextEdit::singleline(&mut url).desired_width(w).font(egui::TextStyle::Monospace).min_size(Vec2::new(0.0, 30.0)).align(egui::Align2::LEFT_CENTER)).accessible_name(t!("prop-type-link"));
                         let b = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new(label).color(v.selection.stroke.color).strong())).corner_radius(r_sm()).min_size(Vec2::new(100.0, 30.0));
                         if ui.add(b).clicked() {
                             ctx.copy_text(link.url.clone());
@@ -166,15 +167,16 @@ impl SharePanel {
                     });
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        ui.label("Link expires");
+                        ui.label(t!("share-expires"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let shown = match link.expires {
-                                None => "Never".to_string(),
-                                Some(at) => chrono::DateTime::from_timestamp(at, 0).map(|d| d.with_timezone(&chrono::Local).format("On %B %-d, %-I:%M %p").to_string()).unwrap_or_default(),
+                                None => t!("share-never").to_string(),
+                                Some(at) => chrono::DateTime::from_timestamp(at, 0).map(|d| d.with_timezone(&chrono::Local)).map(|d| t!("share-expires-on", date = crate::when::day_month(d.date_naive()), time = rivet_i18n::fmt::time(&d))).unwrap_or_default(),
                             };
                             ui.add_enabled_ui(!busy, |ui| {
                                 egui::ComboBox::from_id_salt("share-days").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                                    for (d, label) in DAYS {
+                                    for d in DAYS {
+                                        let label = if d == 0 { t!("share-never").to_string() } else { t!("share-in-days", count = d) };
                                         if ui.selectable_label(d == 0 && link.expires.is_none(), label).clicked() {
                                             self.ask(Ask::Days(d), ctx);
                                         }
@@ -185,7 +187,7 @@ impl SharePanel {
                     });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(!busy, egui::Button::new("New Link").corner_radius(r_sm())).on_hover_text("The old link stops working").clicked() {
+                        if ui.add_enabled(!busy, egui::Button::new(t!("share-new-link")).corner_radius(r_sm())).on_hover_text(t!("share-new-link-tip")).clicked() {
                             self.ask(Ask::Regenerate, ctx);
                         }
                     });
@@ -197,7 +199,7 @@ impl SharePanel {
             }
             ui.add_space(20.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new("Done").corner_radius(r_sm()).min_size(Vec2::new(72.0, 30.0))).clicked() {
+                if ui.add(egui::Button::new(t!("share-done")).corner_radius(r_sm()).min_size(Vec2::new(72.0, 30.0))).clicked() {
                     open = false;
                 }
                 if busy && self.loaded {

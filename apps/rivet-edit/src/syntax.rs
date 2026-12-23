@@ -117,7 +117,7 @@ fn looks_like_cpp(text: &str) -> bool {
 /// What the status bar calls a tab's language.
 pub fn shown_name(name: &str, text: &str, pick: Pick) -> &'static str {
     match pick {
-        Pick::Plain => "Plain Text",
+        Pick::Plain => rivet_i18n::t!("quick-lang-plain"),
         Pick::Lang(l) => l.name(),
         Pick::Auto => match detect(name, text) {
             Some(l) => l.name(),
@@ -419,11 +419,7 @@ fn push(j: &mut LayoutJob, text: &str, r: Range<usize>, color: Color32, font: &F
 }
 
 fn section(r: Range<usize>, color: Color32, font: &FontId) -> eframe::egui::text::LayoutSection {
-    eframe::egui::text::LayoutSection {
-        leading_space: 0.0,
-        byte_range: eframe::egui::text::ByteIndex(r.start)..eframe::egui::text::ByteIndex(r.end),
-        format: eframe::egui::TextFormat { font_id: font.clone(), color, ..Default::default() },
-    }
+    eframe::egui::text::LayoutSection { leading_space: 0.0, byte_range: eframe::egui::text::ByteIndex(r.start)..eframe::egui::text::ByteIndex(r.end), format: eframe::egui::TextFormat { font_id: font.clone(), color, ..Default::default() } }
 }
 
 /// The language shown in the status bar.
@@ -442,9 +438,9 @@ pub fn language_name(name: &str) -> &'static str {
         "lua" => "Lua",
         "sql" => "SQL",
         "xml" | "svg" => "XML",
-        "ini" | "conf" | "cfg" => "Config",
-        "txt" | "" => "Plain text",
-        _ => "Text",
+        "ini" | "conf" | "cfg" => rivet_i18n::t!("lang-config"),
+        "txt" | "" => rivet_i18n::t!("lang-plain"),
+        _ => rivet_i18n::t!("lang-text"),
     }
 }
 
@@ -490,8 +486,14 @@ mod tests {
     fn colors_from_the_tree_match_the_highlighter() {
         let c = colors();
         let samples = [
-            (Lang::Rust, "//! Doc.\nuse std::collections::HashMap;\n#[derive(Debug)]\npub struct A<'a> { x: &'a str, n: u32 }\nimpl A<'_> {\n    pub fn f(&self) -> Option<u32> { let s = \"hi\\n\"; println!(\"{s}\"); Some(self.n + 1) } // end\n}\nconst B: f64 = 1.5e3;\nmacro_rules! m { () => {} }\n"),
-            (Lang::Cpp, "// The word counter.\n#include <iostream>\n#include <map>\nnamespace hello {\ntemplate <class T>\nclass Counter {\npublic:\n    void add(const std::string& word) {\n        if (word.empty()) { return; }\n        counts_[word] += 1;\n    }\nprivate:\n    std::map<std::string, int> counts_;\n};\n}  // namespace hello\nint main() { hello::Counter<int> c; return 0; }\n"),
+            (
+                Lang::Rust,
+                "//! Doc.\nuse std::collections::HashMap;\n#[derive(Debug)]\npub struct A<'a> { x: &'a str, n: u32 }\nimpl A<'_> {\n    pub fn f(&self) -> Option<u32> { let s = \"hi\\n\"; println!(\"{s}\"); Some(self.n + 1) } // end\n}\nconst B: f64 = 1.5e3;\nmacro_rules! m { () => {} }\n",
+            ),
+            (
+                Lang::Cpp,
+                "// The word counter.\n#include <iostream>\n#include <map>\nnamespace hello {\ntemplate <class T>\nclass Counter {\npublic:\n    void add(const std::string& word) {\n        if (word.empty()) { return; }\n        counts_[word] += 1;\n    }\nprivate:\n    std::map<std::string, int> counts_;\n};\n}  // namespace hello\nint main() { hello::Counter<int> c; return 0; }\n",
+            ),
             (Lang::C, "#include <stdio.h>\n/* block */\nstruct node { int v; struct node *next; };\nstatic int f(int a) { return a ? 1 : 0x1f; }\n#define N 10\nint main(void) { printf(\"%d\\n\", f(N)); }\n"),
             (Lang::Python, "import os\n@dec\nclass A(B):\n    def f(self, x=1):\n        '''doc'''\n        return f\"{x}\" if x else None  # hi\n"),
             (Lang::JavaScript, "import x from 'y';\nexport function f(a) { const b = `t${a}`; return <div class=\"q\">{b}</div>; } // c\n"),
@@ -563,4 +565,3 @@ mod tests {
         assert_eq!(detect("list.h", "#pragma once\nnamespace rivet {\nclass List;\n}\n"), Some(Lang::Cpp));
     }
 }
-

@@ -6,13 +6,14 @@
 //! in for each thing that happens. The vault is the one chosen in the shell's Settings, Plugins
 //! (`RIVET_SET_VAULT`), else the vault Rivet Notes had open last.
 
+use rivet_i18n::t;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, SystemTime};
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
 use crate::settings::Settings;
@@ -63,22 +64,22 @@ fn open_tasks<'a>(notes: &'a [Note], triggers: &[String], all: bool) -> Vec<Task
 fn ago(t: Option<SystemTime>) -> String {
     let secs = t.and_then(|t| t.elapsed().ok()).map(|d| d.as_secs()).unwrap_or(0);
     match secs {
-        0..60 => "just now".into(),
-        60..3600 => format!("{} min ago", secs / 60),
-        3600..86_400 => format!("{} h ago", secs / 3600),
-        86_400..172_800 => "yesterday".into(),
-        _ => format!("{} days ago", secs / 86_400),
+        0..60 => t!("shell-just-now").into(),
+        60..3600 => t!("shell-minutes-ago", count = secs / 60),
+        3600..86_400 => t!("shell-hours-ago", count = secs / 3600),
+        86_400..172_800 => t!("shell-yesterday").into(),
+        _ => t!("shell-days-ago", count = secs / 86_400),
     }
 }
 
 fn due_words(d: NaiveDate, today: NaiveDate) -> String {
     match (d - today).num_days() {
-        0 => "Today".into(),
-        1 => "Tomorrow".into(),
-        -1 => "Yesterday".into(),
-        n if n < 0 => format!("{} days late", -n),
-        n if n < 7 => d.format("%A").to_string(),
-        _ => d.format("%-d %b").to_string(),
+        0 => t!("todos-today").into(),
+        1 => t!("due-tomorrow").into(),
+        -1 => t!("due-yesterday").into(),
+        n if n < 0 => t!("due-late", count = -n),
+        n if n < 7 => rivet_i18n::fmt::weekday_name(d.weekday().number_from_monday(), true),
+        _ => crate::when::day_month(d),
     }
 }
 
@@ -86,8 +87,8 @@ fn due_words(d: NaiveDate, today: NaiveDate) -> String {
 fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, today: NaiveDate) -> Value {
     let Some(dir) = dir else {
         return json!({
-            "icon": "rivet-notes", "text": "", "badge": false, "state": "normal", "tooltip": "No vault chosen",
-            "menu": [{"id": "settings", "label": "Choose a vault…", "sub": "Opens Settings; it's under Plugins, Notes"}],
+            "icon": "rivet-notes", "text": "", "badge": false, "state": "normal", "tooltip": t!("shell-no-vault"),
+            "menu": [{"id": "settings", "label": t!("shell-choose-vault"), "sub": t!("shell-choose-vault-sub")}],
             "launcher": [],
         });
     };
@@ -95,7 +96,7 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
     let tasks = open_tasks(notes, triggers, all);
     let due_now = tasks.iter().filter(|t| t.item.due.is_some_and(|d| d <= today)).count();
     let mut menu: Vec<Value> = Vec::new();
-    menu.push(json!({"heading": true, "label": if tasks.is_empty() { "Todos".to_string() } else { format!("Todos · {}", tasks.len()) }}));
+    menu.push(json!({"heading": true, "label": if tasks.is_empty() { t!("peek-todos").to_string() } else { t!("shell-todos-count", count = tasks.len()) }}));
     for t in tasks.iter().take(TASKS) {
         let mut sub = Vec::new();
         if let Some(d) = t.item.due {
@@ -110,11 +111,11 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
         menu.push(json!({"id": format!("note:{}", t.note.rel), "label": t.item.title, "sub": sub.join(" · "), "mark": t.item.mark().to_string(), "state": state}));
     }
     if tasks.is_empty() {
-        menu.push(json!({"label": "No open todos", "quiet": true}));
+        menu.push(json!({"label": t!("shell-no-todos"), "quiet": true}));
     } else if tasks.len() > TASKS {
-        menu.push(json!({"id": "open", "label": format!("{} more in Notes…", tasks.len() - TASKS), "quiet": true}));
+        menu.push(json!({"id": "open", "label": t!("shell-more", count = tasks.len() - TASKS), "quiet": true}));
     }
-    menu.push(json!({"heading": true, "label": "Latest notes"}));
+    menu.push(json!({"heading": true, "label": t!("shell-latest")}));
     let mut latest: Vec<&Note> = notes.iter().collect();
     latest.sort_by_key(|n| std::cmp::Reverse(n.modified));
     for n in latest.iter().take(NOTES) {
@@ -122,18 +123,17 @@ fn status(dir: Option<&Path>, notes: &[Note], triggers: &[String], all: bool, to
         menu.push(json!({"id": format!("note:{}", n.rel), "label": n.title, "sub": sub}));
     }
     if notes.is_empty() {
-        menu.push(json!({"label": "No notes yet", "quiet": true}));
+        menu.push(json!({"label": t!("empty-title"), "quiet": true}));
     }
     menu.push(json!({"heading": true, "label": ""}));
-    menu.push(json!({"id": "new", "label": "New Note", "icon": "list-add-symbolic"}));
-    menu.push(json!({"id": "open", "label": format!("Open {name}"), "icon": "rivet-notes"}));
+    menu.push(json!({"id": "new", "label": t!("toolbar-new-note"), "icon": "list-add-symbolic"}));
+    menu.push(json!({"id": "open", "label": t!("shell-open", name = name.as_str()), "icon": "rivet-notes"}));
     let tooltip = match due_now {
         0 => name.clone(),
-        1 => format!("{name} · 1 todo due"),
-        n => format!("{name} · {n} todos due"),
+        n => t!("shell-tooltip-due", name = name.as_str(), count = n),
     };
     // In the launcher: New Note for anything typed, and under `@notes` every note by name.
-    let mut launcher = vec![json!({"id": "new", "label": "New Note", "sub": format!("In {name}"), "icon": "rivet-notes", "query": true})];
+    let mut launcher = vec![json!({"id": "new", "label": t!("toolbar-new-note"), "sub": t!("shell-in", name = name.as_str()), "icon": "rivet-notes", "query": true})];
     launcher.extend(latest.iter().take(FIND).map(|n| json!({"id": format!("note:{}", n.rel), "label": n.title, "sub": if n.folder().is_empty() { ago(n.modified) } else { format!("{} · {}", n.folder(), ago(n.modified)) }, "icon": "rivet-notes", "scoped": true})));
     json!({
         "icon": "rivet-notes",
@@ -164,7 +164,7 @@ fn notice(notes: &[Note], triggers: &[String], all: bool, today: NaiveDate) -> O
         let _ = std::fs::create_dir_all(d);
     }
     let _ = std::fs::write(&stamp, now);
-    let summary = if due.len() == 1 { "1 todo is due today".to_string() } else { format!("{} todos are due today", due.len()) };
+    let summary = t!("shell-due-today", count = due.len());
     Some(json!({"summary": summary, "body": due.iter().take(5).map(|t| format!("• {t}")).collect::<Vec<_>>().join("\n")}))
 }
 
@@ -198,9 +198,9 @@ fn handle(ev: &Value, dir: Option<&Path>) -> Option<Value> {
     match id {
         "new" => {
             let title = s("query").trim();
-            match vault::create_note(dir, if title.is_empty() { "Untitled" } else { title }) {
+            match vault::create_note(dir, if title.is_empty() { t!("untitled") } else { title }) {
                 Ok(p) => open(dir, p.strip_prefix(dir).ok().and_then(Path::to_str)),
-                Err(e) => return Some(json!({"notify": {"summary": "Couldn't make the note", "body": e.to_string()}})),
+                Err(e) => return Some(json!({"notify": {"summary": t!("shell-new-failed"), "body": e.to_string()}})),
             }
         }
         "open" => open(dir, None),

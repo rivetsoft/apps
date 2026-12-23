@@ -102,7 +102,7 @@ impl EditApp {
                 None => waiting = true,
                 Some(answer) => {
                     let f = self.plugins.format.take().expect("formatting");
-                    self.formatted(f, answer.and_then(|v| formatted(&v).ok_or_else(|| "The formatter gave back no text".to_string())));
+                    self.formatted(f, answer.and_then(|v| formatted(&v).ok_or_else(|| t!("plugin-format-no-text").to_string())));
                 }
             }
         }
@@ -137,17 +137,17 @@ impl EditApp {
         match answer {
             Ok(new) if self.tabs[i].text.generation() != f.generation => {
                 let _ = new;
-                why = Some("The file changed while formatting. Try again.".to_string());
+                why = Some(t!("plugin-format-file-changed").to_string());
             }
             Ok(new) => {
                 let t = &mut self.tabs[i];
                 if new == *t.text {
-                    self.note = Some(("Already formatted".into(), false));
+                    self.note = Some((t!("plugin-format-already").into(), false));
                 } else {
                     t.text.set(new);
                     t.sels.clear();
                     t.preview = false;
-                    self.note = Some(("Formatted".into(), false));
+                    self.note = Some((t!("plugin-format-done").into(), false));
                 }
             }
             Err(e) => why = Some(e),
@@ -156,7 +156,7 @@ impl EditApp {
             if self.save(i)
                 && let Some(w) = &why
             {
-                self.note = Some((format!("Saved without formatting. {w}"), true));
+                self.note = Some((t!("plugin-format-saved-without", reason = w.as_str()), true));
             }
         } else if let Some(w) = why {
             self.note = Some((w, true));

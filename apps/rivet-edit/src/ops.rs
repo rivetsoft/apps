@@ -422,7 +422,13 @@ pub fn duplicate_lines(chars: &mut Vec<char>, sels: &mut Vec<Sel>, down: bool) {
         for (an, hd) in lcs.iter_mut() {
             let line = hd.0;
             let (before, own) = shift.iter().fold((0, 0), |(before, own), &(a, b, add)| {
-                if line > b { (add + (b - a + 1), own) } else if (a..=b).contains(&line) { (add, b - a + 1) } else { (before, own) }
+                if line > b {
+                    (add + (b - a + 1), own)
+                } else if (a..=b).contains(&line) {
+                    (add, b - a + 1)
+                } else {
+                    (before, own)
+                }
             });
             let d = before + if down { own } else { 0 };
             an.0 += d;
@@ -506,7 +512,7 @@ impl Indent {
 
     /// The status bar's words for it.
     pub fn label(self) -> String {
-        if self.tabs { format!("Tab Size: {}", self.width) } else { format!("Spaces: {}", self.width) }
+        if self.tabs { rivet_i18n::t!("quick-tab-size", width = self.width) } else { rivet_i18n::t!("quick-spaces", width = self.width) }
     }
 }
 

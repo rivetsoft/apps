@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
+use rivet_i18n::t;
 use rivet_spell::{Checker, Dict, Status};
 
 /// What the menu on a misspelled word picked.
@@ -214,10 +215,10 @@ impl Spelling {
         let mut act = None;
         match list {
             None => {
-                m.item("Looking for Suggestions…", "", false);
+                m.item(t!("spell-looking"), "", false);
             }
             Some(l) if l.is_empty() => {
-                m.item("No Suggestions", "", false);
+                m.item(t!("spell-none"), "", false);
             }
             Some(l) => {
                 for s in l {
@@ -228,10 +229,10 @@ impl Spelling {
             }
         }
         m.separator();
-        if m.item("Add to Dictionary", "", true) {
+        if m.item(t!("spell-add"), "", true) {
             act = Some(Act::Add(w.clone()));
         }
-        if m.item("Ignore", "", true) {
+        if m.item(t!("spell-ignore"), "", true) {
             act = Some(Act::Ignore(w.clone()));
         }
         m.separator();

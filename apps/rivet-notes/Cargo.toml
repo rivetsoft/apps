@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
@@ -45,6 +46,7 @@ aliases = ["rivet-notes"]
 system-deps = ["xkbcommon"]
 screenshots = "notes-screenshots"
 keys-exceptions = ["back", "forward"]
+i18n = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).

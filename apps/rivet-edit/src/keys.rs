@@ -106,6 +106,8 @@ pub const SWITCH_BRANCH: Action = Action::new("switch_branch", "Switch Branch…
 pub const FETCH: Action = Action::new("fetch", "Fetch", GIT, "");
 pub const PULL: Action = Action::new("pull", "Pull", GIT, "");
 pub const PUSH: Action = Action::new("push", "Push", GIT, "");
+/// Push, in the menu, for a branch the server doesn't have yet. It runs Push.
+pub const PUBLISH_BRANCH: Action = Action::new("publish_branch", "Publish Branch", GIT, "");
 
 pub const QUICK_ACTIONS: Action = standard::QUICK_ACTIONS;
 pub const PREFERENCES: Action = standard::PREFERENCES;

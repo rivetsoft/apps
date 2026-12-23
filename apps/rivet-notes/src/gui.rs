@@ -33,6 +33,7 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
 
 use crate::keys;
+use rivet_i18n::t;
 use crate::settings::{Browse, Settings};
 use crate::vault::{self, Frontmatter, Note, Value};
 
@@ -643,13 +644,13 @@ impl NotesApp {
             return;
         }
         let start = self.vault.as_ref().and_then(|v| v.parent()).map(Path::to_path_buf).unwrap_or_else(rivet_xdg::places::home);
-        self.chooser.ask((), rivet_look::chooser::Ask::folder("Open Folder as Vault").in_folder(Some(&start)));
+        self.chooser.ask((), rivet_look::chooser::Ask::folder(t!("vault-open-title")).in_folder(Some(&start)));
     }
 
     fn open_vault(&mut self, p: PathBuf) {
         let p = std::fs::canonicalize(&p).unwrap_or(p);
         if !p.is_dir() {
-            self.note_msg = Some((format!("There's no folder {}", p.display()), true));
+            self.note_msg = Some((t!("msg-no-folder", path = p.display().to_string()), true));
             return;
         }
         if !self.save_now() {
@@ -683,14 +684,14 @@ impl NotesApp {
     }
 
     fn vault_name(&self) -> String {
-        self.vault.as_deref().map(vault::vault_name).unwrap_or_else(|| "No vault".into())
+        self.vault.as_deref().map(vault::vault_name).unwrap_or_else(|| t!("no-vault").into())
     }
 
     /// Asks once whether to add Riveting's memory folder as a vault. Either answer is kept; the
     /// Vaults page in Preferences can add it later.
     fn ask_memories(&mut self, ctx: &egui::Context) {
         let Some(dir) = self.memories_offer.clone() else { return };
-        let q = rivet_look::dialog::Question::new("Add Rivet memories as a vault?", "Add Vault").line("Each Rivet's and each room's memory is a note in it.").no("Don't Add");
+        let q = rivet_look::dialog::Question::new(t!("memories-ask-title"), t!("memories-ask-add")).line(t!("memories-ask-line")).no(t!("memories-ask-no"));
         let answer = rivet_look::dialog::confirm(ctx, "rivet-memories-offer", &q).map(|a| a == rivet_look::dialog::Answer::Yes);
         let Some(add) = answer else { return };
         self.memories_offer = None;
@@ -726,11 +727,11 @@ impl NotesApp {
                 return;
             }
             self.cloud.kick();
-            (Some(vault::rivet_memories_synced()), "Your Rivets run on Burrow Bubble now, so Rivet memories shows their memories from there.")
+            (Some(vault::rivet_memories_synced()), t!("memories-now-server"))
         } else {
             let _ = crate::cloud::turn_off(&was);
             let here = vault::rivet_memories();
-            if here.is_dir() { (Some(here), "Your Rivets run on this computer again, so Rivet memories shows their memories here.") } else { (None, "Your Rivets no longer run on Burrow Bubble, so Rivet memories stopped syncing. Its notes stay on this computer.") }
+            if here.is_dir() { (Some(here), t!("memories-now-here")) } else { (None, t!("memories-stopped")) }
         };
         self.note_msg = Some((said.into(), false));
         let Some(now) = now else {
@@ -766,7 +767,7 @@ impl NotesApp {
             self.s.vaults.push(dir);
         }
         self.s.save();
-        self.note_msg = Some((format!("{} is in your vaults now. Switch to it from File → Switch Vault.", vault::RIVET_MEMORIES), false));
+        self.note_msg = Some((t!("memories-added", name = vault::RIVET_MEMORIES), false));
     }
 
     // ---------------------------------------------------------------- notes
@@ -783,7 +784,7 @@ impl NotesApp {
             return;
         }
         let Ok(text) = std::fs::read_to_string(p) else {
-            self.note_msg = Some((format!("Couldn't open {}", p.display()), true));
+            self.note_msg = Some((t!("msg-open-failed", path = p.display().to_string()), true));
             return;
         };
         let before = self.place();
@@ -847,10 +848,10 @@ impl NotesApp {
                 d.disk = mtime(&d.path);
                 let (now, said) = match saved {
                     vault::Saved::Written => (text, None),
-                    vault::Saved::Merged(t) => (t, Some("Merged the changes made to this note elsewhere.".to_string())),
+                    vault::Saved::Merged(t) => (t, Some(t!("msg-merged").to_string())),
                     vault::Saved::Copied(t, copy) => {
                         let name = copy.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                        (t, Some(format!("This note changed elsewhere too, so your version is in \"{name}\".")))
+                        (t, Some(t!("msg-copied", name = name)))
                     }
                 };
                 if said.is_some() {
@@ -859,7 +860,7 @@ impl NotesApp {
                 }
                 d.read = now;
                 self.cloud.kick();
-                d.saved_at = Some(chrono::Local::now().format("%H:%M").to_string());
+                d.saved_at = Some(rivet_i18n::fmt::time(&chrono::Local::now()));
                 // Its title and tags may have changed.
                 if let (Some(v), Some(n)) = (&self.vault, self.notes.iter_mut().find(|n| n.path == d.path))
                     && let Some(fresh) = vault::read_note(v, &d.path)
@@ -875,7 +876,7 @@ impl NotesApp {
                 true
             }
             Err(e) => {
-                self.note_msg = Some((format!("Couldn't save: {e}"), true));
+                self.note_msg = Some((t!("msg-save-failed", error = e.to_string()), true));
                 false
             }
         }
@@ -919,7 +920,7 @@ impl NotesApp {
         self.open_note(&path);
         self.reveal_folder(&folder);
         if made {
-            self.note_msg = Some((format!("Made today's note, {}.", chrono::Local::now().format("%A %-d %B")), false));
+            self.note_msg = Some((t!("msg-daily-made", date = crate::when::weekday_day_month(chrono::Local::now().date_naive())), false));
         }
     }
 
@@ -929,20 +930,20 @@ impl NotesApp {
         let folder = self.s.daily_folder.trim_matches('/').to_string();
         let dir = v.join(&folder);
         let today = chrono::Local::now();
-        let path = dir.join(format!("{}.md", today.format("%Y-%m-%d")));
+        let path = dir.join(format!("{}.md", today.format("%Y-%m-%d"))); // check-app: allow (ISO 8601, as the files and their names have it)
         if path.exists() || !make {
             return Some(path);
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.note_msg = Some((format!("Couldn't make the daily notes folder. Check that you can write where it goes. ({e})"), true));
+            self.note_msg = Some((t!("msg-daily-folder-failed", error = e.to_string()), true));
             return None;
         }
         let mut fm = Frontmatter::default();
-        fm.set("created", Value::Text(today.format("%Y-%m-%d %H:%M").to_string()));
+        fm.set("created", Value::Text(today.format("%Y-%m-%d %H:%M").to_string())); // check-app: allow (ISO 8601, as the files and their names have it)
         fm.set("tags", Value::List(vec!["daily".into()]));
         let (text, caret) = match self.daily_template() {
             Some(t) => {
-                let stem = today.format("%Y-%m-%d").to_string();
+                let stem = today.format("%Y-%m-%d").to_string(); // check-app: allow (ISO 8601, as the files and their names have it)
                 let made = crate::templates::make(&t, &stem, today.naive_local(), &fm, false);
                 (made.text, made.caret)
             }
@@ -957,7 +958,7 @@ impl NotesApp {
                 Some(path)
             }
             Err(e) => {
-                self.note_msg = Some((format!("Couldn't make today's note. Check that you can write to the daily notes folder. ({e})"), true));
+                self.note_msg = Some((t!("msg-daily-failed", error = e.to_string()), true));
                 None
             }
         }
@@ -1028,7 +1029,7 @@ impl NotesApp {
                 self.rescan();
                 self.open_note(&path);
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't make the note: {e}"), true)),
+            Err(e) => self.note_msg = Some((t!("msg-new-failed", error = e.to_string()), true)),
         }
     }
 
@@ -1042,7 +1043,7 @@ impl NotesApp {
         let new_name = if is_dir || name.ends_with(".md") || name.ends_with(".markdown") { name.to_string() } else { format!("{name}.md") };
         let to = path.with_file_name(new_name);
         if to.exists() {
-            self.note_msg = Some((format!("\"{}\" already exists there.", name), true));
+            self.note_msg = Some((t!("msg-exists", name = name), true));
             return;
         }
         self.save_now();
@@ -1077,7 +1078,7 @@ impl NotesApp {
                 }
                 self.rescan();
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't rename: {e}"), true)),
+            Err(e) => self.note_msg = Some((t!("msg-rename-failed", error = e.to_string()), true)),
         }
     }
 
@@ -1092,7 +1093,7 @@ impl NotesApp {
             return;
         }
         if to.exists() {
-            self.note_msg = Some((format!("There's already a \"{}\" in {}.", name.to_string_lossy(), if folder.is_empty() { "the top of the vault" } else { folder }), true));
+            self.note_msg = Some((if folder.is_empty() { t!("msg-taken-top", name = name.to_string_lossy().into_owned()) } else { t!("msg-taken", name = name.to_string_lossy().into_owned(), folder = folder) }, true));
             return;
         }
         self.save_now();
@@ -1113,11 +1114,11 @@ impl NotesApp {
                 self.current_folder = folder.to_string();
                 // Show where it went.
                 self.s.collapsed.retain(|k| k != folder);
-                let shown = if folder.is_empty() { "the top of the vault".to_string() } else { format!("\"{folder}\"") };
-                self.note_msg = Some((format!("Moved \"{}\" to {shown}.", name.to_string_lossy()), false));
+                let name = name.to_string_lossy().into_owned();
+                self.note_msg = Some((if folder.is_empty() { t!("msg-moved-top", name = name) } else { t!("msg-moved", name = name, folder = folder) }, false));
                 self.rescan();
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't move it: {e}"), true)),
+            Err(e) => self.note_msg = Some((t!("msg-move-failed", error = e.to_string()), true)),
         }
     }
 
@@ -1126,13 +1127,13 @@ impl NotesApp {
         self.save_now();
         let Some(dir) = path.parent() else { return };
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let to = vault::note_file(dir, &format!("{stem} copy"));
+        let to = vault::note_file(dir, &t!("duplicate-name", name = stem));
         match std::fs::copy(path, &to) {
             Ok(_) => {
                 self.rescan();
                 self.open_note(&to);
             }
-            Err(e) => self.note_msg = Some((format!("Couldn't duplicate: {e}"), true)),
+            Err(e) => self.note_msg = Some((t!("msg-duplicate-failed", error = e.to_string()), true)),
         }
     }
 
@@ -1147,9 +1148,9 @@ impl NotesApp {
         }
         let ok = std::process::Command::new("gio").arg("trash").arg(path).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
         if ok {
-            self.note_msg = Some((format!("Moved \"{}\" to the Trash.", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()), false));
+            self.note_msg = Some((t!("msg-trashed", name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), false));
         } else {
-            self.note_msg = Some(("Couldn't move it to the Trash (gio is needed).".into(), true));
+            self.note_msg = Some((t!("msg-trash-failed").into(), true));
         }
         self.rescan();
     }
@@ -1357,14 +1358,14 @@ impl NotesApp {
     /// app menu (rivet-menu).
     pub(super) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_vault = self.vault.is_some();
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             if m.action(&self.s.keys, &keys::NEW_NOTE, has_vault) {
                 self.prompt = Some(Prompt::NewNote { folder: self.current_folder.clone(), title: String::new() });
             }
             if m.action(&self.s.keys, &keys::FROM_TEMPLATE, has_vault) {
                 self.toggle_quick(quick::QuickKind::Template(templates::Use::New));
             }
-            if self.s.super_todos && m.item("Todos", "", has_vault) {
+            if self.s.super_todos && m.item(t!("menu-todos"), "", has_vault) {
                 self.save_now();
                 self.todo_page = true;
             }
@@ -1375,11 +1376,11 @@ impl NotesApp {
                 self.prompt = Some(Prompt::NewFolder { parent: self.current_folder.clone(), name: String::new() });
             }
             m.separator();
-            m.menu("Switch Vault", |m| self.vault_list(m));
-            if m.item("Open Folder as Vault…", "", true) {
+            m.menu(t!("menu-switch-vault"), |m| self.vault_list(m));
+            if m.item(t!("menu-open-vault"), "", true) {
                 self.ask_vault();
             }
-            if m.item("Show Vault Folder", "", has_vault)
+            if m.item(t!("menu-show-vault-folder"), "", has_vault)
                 && let Some(v) = &self.vault
             {
                 let _ = rivet_xdg::launch::open_url(&v.to_string_lossy());
@@ -1392,7 +1393,7 @@ impl NotesApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             let open = self.doc.as_ref().map(|d| d.path.clone());
             if m.action(&self.s.keys, &keys::RENAME, open.is_some())
                 && let Some(p) = open.clone()
@@ -1417,10 +1418,10 @@ impl NotesApp {
                 self.prefs_open = true;
             }
         });
-        m.menu("Format", |m| self.format_items(m));
-        m.menu("View", |m| {
+        m.menu(t!("menu-format"), |m| self.format_items(m));
+        m.menu(t!("menu-view"), |m| {
             use crate::layout::Layout;
-            for (label, preset) in [("By Folder", Layout::tabs(Browse::Folders)), ("By Tag", Layout::tabs(Browse::Tags)), ("Tags Below Folders", Layout::stacked())] {
+            for (label, preset) in [(t!("menu-by-folder"), Layout::tabs(Browse::Folders)), (t!("menu-by-tag"), Layout::tabs(Browse::Tags)), (t!("menu-tags-below"), Layout::stacked())] {
                 let on = self.s.layout.slots == preset.slots;
                 if m.radio(label, "", on) {
                     let split = self.s.layout.split;
@@ -1429,12 +1430,12 @@ impl NotesApp {
                 }
             }
             if let Some(ui) = m.ui() {
-                ui.label(egui::RichText::new("Or drag a panel's title in the sidebar").small().weak());
+                ui.label(egui::RichText::new(t!("menu-drag-hint")).small().weak());
             }
             m.separator();
             let mut changed = false;
             for (on, label, keys) in
-                [(&mut self.s.show_properties, "Properties", String::new()), (&mut self.s.show_sidebar, "Sidebar", self.s.keys.shown(&keys::SIDEBAR)), (&mut self.s.show_peek, "Peek", self.s.keys.shown(&keys::PEEK)), (&mut self.s.live_mode, "Live Mode", String::new()), (&mut self.s.show_breadcrumbs, "Breadcrumbs", String::new()), (&mut self.s.centered, "Center Notes by Default", String::new())]
+                [(&mut self.s.show_properties, t!("menu-properties"), String::new()), (&mut self.s.show_sidebar, keys::SIDEBAR.words(), self.s.keys.shown(&keys::SIDEBAR)), (&mut self.s.show_peek, keys::PEEK.words(), self.s.keys.shown(&keys::PEEK)), (&mut self.s.live_mode, t!("menu-live-mode"), String::new()), (&mut self.s.show_breadcrumbs, t!("menu-breadcrumbs"), String::new()), (&mut self.s.centered, t!("menu-center-notes"), String::new())]
             {
                 if m.check(label, &keys, *on) {
                     *on = !*on;
@@ -1446,7 +1447,7 @@ impl NotesApp {
                 self.s.show_menubar = !self.s.show_menubar;
                 changed = true;
             }
-            if m.check("Status Bar", "", self.s.show_statusbar) {
+            if m.check(t!("menu-status-bar"), "", self.s.show_statusbar) {
                 self.s.show_statusbar = !self.s.show_statusbar;
                 changed = true;
             }
@@ -1460,7 +1461,7 @@ impl NotesApp {
             if m.action(&self.s.keys, &keys::FORWARD, !self.forward.is_empty()) {
                 self.go(ctx, false);
             }
-            if m.item("Zoom Out", "Esc", self.doc.as_ref().is_some_and(|d| d.zoom.is_some())) {
+            if m.item(t!("menu-zoom-out"), "Esc", self.doc.as_ref().is_some_and(|d| d.zoom.is_some())) {
                 self.zoom_out(ctx, false);
             }
             m.separator();
@@ -1477,7 +1478,7 @@ impl NotesApp {
                 self.rescan();
             }
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             if m.action(&self.s.keys, &keys::QUICK_ACTIONS, true) {
                 self.toggle_quick(quick::QuickKind::Actions);
             }
@@ -1486,7 +1487,7 @@ impl NotesApp {
                 self.prefs_open = true;
             }
             m.separator();
-            if m.item("About Rivet Notes", "", true) {
+            if m.item(t!("menu-about"), "", true) {
                 self.about_open = true;
                 self.prefs_open = true;
             }
@@ -1518,7 +1519,7 @@ impl NotesApp {
         let current = self.vault.clone();
         let vaults = self.s.vaults.clone();
         if vaults.is_empty() {
-            m.note("No vaults yet");
+            m.note(t!("menu-no-vaults"));
         }
         for v in vaults {
             let name = v.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| v.display().to_string());
@@ -1530,7 +1531,7 @@ impl NotesApp {
             }
         }
         m.separator();
-        if m.item("Open Folder as Vault…", "", true) {
+        if m.item(t!("menu-open-vault"), "", true) {
             self.ask_vault();
         }
     }
@@ -1689,7 +1690,8 @@ impl eframe::App for NotesApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.save_now() && !self.close_refused {
             self.close_refused = true;
             if let Some((t, _)) = &mut self.note_msg {
-                t.push_str(" Close again to quit without saving it.");
+                t.push(' ');
+                t.push_str(t!("msg-close-again"));
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }

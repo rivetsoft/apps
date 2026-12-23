@@ -76,11 +76,7 @@ impl Frontmatter {
 }
 
 fn quote(t: &str) -> String {
-    let needs = t.starts_with(['[', '{', '"', '\'', '#', '&', '*', '!', '|', '>', '%', '@', '`', '-', '?', ' '])
-        || t.contains(": ")
-        || t.contains(" #")
-        || t.ends_with(':')
-        || t.ends_with(' ');
+    let needs = t.starts_with(['[', '{', '"', '\'', '#', '&', '*', '!', '|', '>', '%', '@', '`', '-', '?', ' ']) || t.contains(": ") || t.contains(" #") || t.ends_with(':') || t.ends_with(' ');
     if needs { format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"")) } else { t.to_string() }
 }
 
@@ -482,7 +478,7 @@ pub fn save(path: &Path, read: &str, disk: Option<SystemTime>, text: &str, devic
             None => {
                 let dir = path.parent().unwrap_or(Path::new("."));
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let copy = dir.join(rivet_merge::copy::name(&name, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), &|n| dir.join(n).exists()));
+                let copy = dir.join(rivet_merge::copy::name(&name, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), &|n| dir.join(n).exists())); // check-app: allow (ISO 8601, as the files and their names have it)
                 std::fs::write(&copy, text)?;
                 return Ok(Saved::Copied(theirs, copy));
             }
@@ -500,7 +496,7 @@ pub fn note_file(dir: &Path, title: &str) -> PathBuf {
     // A name starting with a dot is a hidden file: Notes and sync would never see it.
     base = base.trim_start_matches(['.', ' ']).to_string();
     if base.is_empty() {
-        base = "Untitled".into();
+        base = rivet_i18n::t!("untitled").into();
     }
     let mut p = dir.join(format!("{base}.md"));
     let mut n = 2;
@@ -518,7 +514,7 @@ pub fn create_note(dir: &Path, title: &str) -> std::io::Result<PathBuf> {
     let path = note_file(dir, title);
     let mut fm = Frontmatter::default();
     fm.set("title", Value::Text(title.trim().to_string()));
-    fm.set("created", Value::Text(chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()));
+    fm.set("created", Value::Text(chrono::Local::now().format("%Y-%m-%d %H:%M").to_string())); // check-app: allow (ISO 8601, as the files and their names have it)
     fm.set("tags", Value::List(Vec::new()));
     std::fs::write(&path, join(Some(&fm), "\n"))?;
     Ok(path)

@@ -143,15 +143,15 @@ pub fn name(lang: &str) -> String {
         Some((l, c)) => (l, Some(c)),
         None => (code, None),
     };
-    let Some(language) = LANGUAGES.iter().find(|(c, _)| *c == l).map(|(_, n)| *n) else { return lang.to_string() };
+    let Some(language) = LANGUAGES.iter().find(|(c, _)| *c == l).map(|(c, n)| crate::I18N.get(&format!("lang-{c}")).unwrap_or(n)) else { return lang.to_string() };
     let mut inside: Vec<String> = Vec::new();
     if let Some(c) = country {
-        inside.push(COUNTRIES.iter().find(|(k, _)| *k == c).map(|(_, n)| n.to_string()).unwrap_or_else(|| c.to_string()));
+        inside.push(COUNTRIES.iter().find(|(k, _)| *k == c).map(|(k, n)| crate::I18N.get(&format!("country-{k}")).unwrap_or(n).to_string()).unwrap_or_else(|| c.to_string()));
     }
     if let Some(v) = variant {
         inside.push(v.replace(['_', '-'], " "));
     }
-    if inside.is_empty() { language.to_string() } else { format!("{language} ({})", inside.join(", ")) }
+    if inside.is_empty() { language.to_string() } else { rivet_i18n::t!("spell-dict-name", language = language, detail = inside.join(", ")) }
 }
 
 const LANGUAGES: &[(&str, &str)] = &[
@@ -290,6 +290,17 @@ const COUNTRIES: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_name_has_words() {
+        let missing: Vec<String> = LANGUAGES.iter().map(|(c, _)| format!("lang-{c}")).chain(COUNTRIES.iter().map(|(c, _)| format!("country-{c}"))).filter(|id| crate::I18N.english(id).is_none()).collect();
+        assert_eq!(missing, Vec::<String>::new());
+    }
 
     fn d(lang: &str) -> Dict {
         Dict { lang: lang.into(), aff: PathBuf::new(), dic: PathBuf::new() }

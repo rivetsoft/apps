@@ -4,6 +4,7 @@
 //! Template (Ctrl+Shift+I) list the vault's templates in it.
 
 use eframe::egui;
+use rivet_i18n::t;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score, legend};
 use rivet_look::theme::Mode;
 
@@ -77,43 +78,43 @@ impl NotesApp {
                 out.push(Action { group, label: label.to_string(), keys, state, cmd });
             }
         };
-        add("Note", "New Note", key(&crate::keys::NEW_NOTE), None, Cmd::NewNote, has_vault);
-        add("Note", "New Folder", key(&crate::keys::NEW_FOLDER), None, Cmd::NewFolder, has_vault);
-        add("Note", "New Note from Template…", key(&crate::keys::FROM_TEMPLATE), None, Cmd::FromTemplate, has_vault);
-        add("Note", "Insert Template…", key(&crate::keys::INSERT_TEMPLATE), None, Cmd::InsertTemplate, has_doc);
-        add("Note", "Daily Note", key(&crate::keys::DAILY_NOTE), None, Cmd::DailyNote, has_vault && self.s.daily_notes);
-        add("Todos", "Todos Page", String::new(), None, Cmd::Todos, has_vault && self.s.super_todos);
-        add("Todos", "Make Super Todo", key(&crate::keys::SUPER_TODO), None, Cmd::SuperTodo, has_doc && self.s.super_todos);
-        add("View", "Reading View", key(&crate::keys::READING_VIEW), None, Cmd::Reading, has_doc);
-        add("View", "Graph", key(&crate::keys::GRAPH), None, Cmd::Graph(false), has_vault);
-        add("View", "Graph of This Note", String::new(), None, Cmd::Graph(true), has_doc);
-        add("View", "Switch Folders and Tags", key(&crate::keys::SWITCH_PANELS), None, Cmd::SwitchPanels, true);
-        add("View", "Sidebar", key(&crate::keys::SIDEBAR), Some(self.s.show_sidebar), Cmd::Sidebar, true);
-        add("View", "Peek", key(&crate::keys::PEEK), Some(self.s.show_peek), Cmd::Peek, true);
-        add("View", "Properties", String::new(), Some(self.s.show_properties), Cmd::Properties, true);
-        add("View", "Breadcrumbs", String::new(), Some(self.s.show_breadcrumbs), Cmd::Breadcrumbs, true);
-        add("View", "Menu Bar", key(&crate::keys::MENU_BAR), Some(self.s.show_menubar), Cmd::Menubar, true);
-        add("View", "Status Bar", String::new(), Some(self.s.show_statusbar), Cmd::Statusbar, true);
-        add("Editor", "Live Mode", String::new(), Some(self.s.live_mode), Cmd::LiveMode, true);
-        add("Editor", "Colored Headings", String::new(), Some(self.s.colored_headings), Cmd::ColoredHeadings, true);
-        add("View", "Center Notes by Default", String::new(), Some(self.s.centered), Cmd::Centered, true);
-        add("View", "Zen Mode", key(&crate::keys::ZEN), Some(self.zen.is_some()), Cmd::Zen, true);
-        add("Editor", "Dim Other Paragraphs in Zen Mode", String::new(), Some(self.s.zen_dim), Cmd::ZenDim, true);
-        add("Theme", "Follow System", String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
-        add("Theme", "Light", String::new(), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
-        add("Theme", "Dark", String::new(), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
-        add("App", "Preferences", key(&crate::keys::PREFERENCES), None, Cmd::Preferences, true);
-        add("App", "Keyboard Shortcuts", key(&crate::keys::KEYBOARD_SHORTCUTS), None, Cmd::Keys, true);
-        add("Vault", "Reload Vault", key(&crate::keys::RELOAD), None, Cmd::Reload, has_vault);
-        add("Vault", "Open Folder as Vault…", String::new(), None, Cmd::OpenVault, true);
+        add(t!("qa-group-note"), t!("qa-new-note"), key(&crate::keys::NEW_NOTE), None, Cmd::NewNote, has_vault);
+        add(t!("qa-group-note"), t!("qa-new-folder"), key(&crate::keys::NEW_FOLDER), None, Cmd::NewFolder, has_vault);
+        add(t!("qa-group-note"), t!("qa-new-from-template"), key(&crate::keys::FROM_TEMPLATE), None, Cmd::FromTemplate, has_vault);
+        add(t!("qa-group-note"), t!("qa-insert-template"), key(&crate::keys::INSERT_TEMPLATE), None, Cmd::InsertTemplate, has_doc);
+        add(t!("qa-group-note"), t!("qa-daily-note"), key(&crate::keys::DAILY_NOTE), None, Cmd::DailyNote, has_vault && self.s.daily_notes);
+        add(t!("qa-group-todos"), t!("qa-todos-page"), String::new(), None, Cmd::Todos, has_vault && self.s.super_todos);
+        add(t!("qa-group-todos"), t!("qa-super-todo"), key(&crate::keys::SUPER_TODO), None, Cmd::SuperTodo, has_doc && self.s.super_todos);
+        add(t!("qa-group-view"), t!("qa-reading-view"), key(&crate::keys::READING_VIEW), None, Cmd::Reading, has_doc);
+        add(t!("qa-group-view"), t!("qa-graph"), key(&crate::keys::GRAPH), None, Cmd::Graph(false), has_vault);
+        add(t!("qa-group-view"), t!("qa-graph-note"), String::new(), None, Cmd::Graph(true), has_doc);
+        add(t!("qa-group-view"), t!("qa-switch-panels"), key(&crate::keys::SWITCH_PANELS), None, Cmd::SwitchPanels, true);
+        add(t!("qa-group-view"), t!("qa-sidebar"), key(&crate::keys::SIDEBAR), Some(self.s.show_sidebar), Cmd::Sidebar, true);
+        add(t!("qa-group-view"), t!("qa-peek"), key(&crate::keys::PEEK), Some(self.s.show_peek), Cmd::Peek, true);
+        add(t!("qa-group-view"), t!("menu-properties"), String::new(), Some(self.s.show_properties), Cmd::Properties, true);
+        add(t!("qa-group-view"), t!("menu-breadcrumbs"), String::new(), Some(self.s.show_breadcrumbs), Cmd::Breadcrumbs, true);
+        add(t!("qa-group-view"), t!("qa-menu-bar"), key(&crate::keys::MENU_BAR), Some(self.s.show_menubar), Cmd::Menubar, true);
+        add(t!("qa-group-view"), t!("menu-status-bar"), String::new(), Some(self.s.show_statusbar), Cmd::Statusbar, true);
+        add(t!("qa-group-editor"), t!("menu-live-mode"), String::new(), Some(self.s.live_mode), Cmd::LiveMode, true);
+        add(t!("qa-group-editor"), t!("qa-colored-headings"), String::new(), Some(self.s.colored_headings), Cmd::ColoredHeadings, true);
+        add(t!("qa-group-view"), t!("menu-center-notes"), String::new(), Some(self.s.centered), Cmd::Centered, true);
+        add(t!("qa-group-view"), t!("qa-zen"), key(&crate::keys::ZEN), Some(self.zen.is_some()), Cmd::Zen, true);
+        add(t!("qa-group-editor"), t!("qa-zen-dim"), String::new(), Some(self.s.zen_dim), Cmd::ZenDim, true);
+        add(t!("qa-group-theme"), t!("qa-follow-system"), String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
+        add(t!("qa-group-theme"), t!("qa-light"), String::new(), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light), true);
+        add(t!("qa-group-theme"), t!("qa-dark"), String::new(), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark), true);
+        add(t!("qa-group-app"), t!("qa-preferences"), key(&crate::keys::PREFERENCES), None, Cmd::Preferences, true);
+        add(t!("qa-group-app"), t!("qa-keyboard"), key(&crate::keys::KEYBOARD_SHORTCUTS), None, Cmd::Keys, true);
+        add(t!("qa-group-vault"), t!("qa-reload"), key(&crate::keys::RELOAD), None, Cmd::Reload, has_vault);
+        add(t!("qa-group-vault"), t!("menu-open-vault"), String::new(), None, Cmd::OpenVault, true);
         for p in &self.s.vaults {
             if Some(p) != self.vault.as_ref() {
                 let name = crate::vault::vault_name(p);
-                out.push(Action { group: "Vault", label: format!("Switch to {name}"), keys: String::new(), state: None, cmd: Cmd::SwitchVault(p.clone()) });
+                out.push(Action { group: t!("qa-group-vault"), label: t!("qa-switch-to", name = name), keys: String::new(), state: None, cmd: Cmd::SwitchVault(p.clone()) });
             }
         }
         for (id, command, title) in self.plugin_commands() {
-            out.push(Action { group: "Plugin", label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
+            out.push(Action { group: t!("qa-group-plugin"), label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
         }
         out
     }
@@ -147,12 +148,12 @@ impl NotesApp {
                 let rows: Vec<QuickRow> = scored
                     .iter()
                     .map(|(_, n)| {
-                        let folder = if n.folder().is_empty() { "Top of the vault".to_string() } else { n.folder().replace('/', " › ") };
+                        let folder = if n.folder().is_empty() { t!("top-of-vault").to_string() } else { n.folder().replace('/', " › ") };
                         let tags = n.tags.iter().take(4).map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ");
                         QuickRow::Item { icon: icon.clone(), name: n.title.clone(), sub: if tags.is_empty() { folder } else { format!("{folder}   ·   {tags}") } }
                     })
                     .collect();
-                let text = QuickText { hint: "Go to a note…", empty: "No matching notes", legend: &legend(&[("Up/Down", "choose"), ("Enter", "open"), ("Esc", "close")]), none: "" };
+                let text = QuickText { hint: t!("quick-open-hint"), empty: t!("quick-open-none"), legend: &legend(&[("Up/Down", t!("legend-choose")), ("Enter", t!("legend-open")), ("Esc", t!("legend-close"))]), none: "" };
                 match panel.show(ctx, "notes-quick-open", &rows, &text, search.as_ref()) {
                     Some(QuickEvent::Pick(i)) => {
                         if let Some(p) = paths.get(i) {
@@ -174,10 +175,10 @@ impl NotesApp {
                 }
                 let folder = self.s.templates_folder.trim_matches('/').replace('/', " › ");
                 let rows: Vec<QuickRow> = ranked.iter().map(|(_, (name, _))| QuickRow::Item { icon: icon.clone(), name: name.clone(), sub: folder.clone() }).collect();
-                let none = if self.template_list().is_empty() { format!("No templates yet. Notes in the {} folder are templates.", self.s.templates_folder.trim_matches('/')) } else { String::new() };
+                let none = if self.template_list().is_empty() { t!("quick-no-templates", folder = self.s.templates_folder.trim_matches('/')) } else { String::new() };
                 let text = match using {
-                    super::templates::Use::New => QuickText { hint: "New note from a template…", empty: "No matching templates", legend: &legend(&[("Up/Down", "choose"), ("Enter", "create"), ("Esc", "close")]), none: &none },
-                    super::templates::Use::Insert => QuickText { hint: "Insert a template…", empty: "No matching templates", legend: &legend(&[("Up/Down", "choose"), ("Enter", "insert"), ("Esc", "close")]), none: &none },
+                    super::templates::Use::New => QuickText { hint: t!("quick-template-new-hint"), empty: t!("quick-template-none"), legend: &legend(&[("Up/Down", t!("legend-choose")), ("Enter", t!("legend-create")), ("Esc", t!("legend-close"))]), none: &none },
+                    super::templates::Use::Insert => QuickText { hint: t!("quick-template-insert-hint"), empty: t!("quick-template-none"), legend: &legend(&[("Up/Down", t!("legend-choose")), ("Enter", t!("legend-insert")), ("Esc", t!("legend-close"))]), none: &none },
                 };
                 match panel.show(ctx, "notes-quick-templates", &rows, &text, search.as_ref()) {
                     Some(QuickEvent::Pick(i)) => {
@@ -207,7 +208,7 @@ impl NotesApp {
                     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
                 }
                 let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: a.group.to_string(), label: a.label.clone(), keys: a.keys.to_string(), state: a.state }).collect();
-                let text = QuickText { hint: "Type a command or option…", empty: "No matching commands", legend: &legend(&[("Up/Down", "choose"), ("Enter", "run"), ("Esc", "close")]), none: "" };
+                let text = QuickText { hint: t!("quick-actions-hint"), empty: t!("quick-actions-none"), legend: &legend(&[("Up/Down", t!("legend-choose")), ("Enter", t!("legend-run")), ("Esc", t!("legend-close"))]), none: "" };
                 match panel.show(ctx, "notes-quick-actions", &rows, &text, search.as_ref()) {
                     Some(QuickEvent::Pick(i)) => match ranked.get(i) {
                         // On / off options keep the list open, to flip several in a row.
