@@ -53,6 +53,28 @@ The one-time recompile took 75 s for Files and Shell together. A step through co
 debugger may show some variables as optimized out; for one crate you are debugging, set
 `[profile.dev.package.NAME] opt-level = 0` locally.
 
+Debuginfo stays in the object files beside each binary (`split-debuginfo = "unpacked"`), so
+the link after an edit doesn't copy it; gdb and backtraces find it there. Dependencies keep line
+numbers only (backtraces still point into them) and build in 4 codegen units. For a
+dependency you are stepping through, set `[profile.dev.package.NAME] debug = true` locally.
+Measured on a 4-core machine (`CARGO_BUILD_JOBS=4`, December 2026):
+
+| | before | after |
+| --- | ---: | ---: |
+| Clean build, Rivet Files | 7 m 42 s | 5 m 22 s |
+| Clean build, Rivet Shell | 8 m 30 s | 6 m 9 s |
+| Clean build, `--workspace` | 19 m 30 s | 14 m 49 s |
+| Rebuild after editing `rivet-files` | 2.7–3.3 s | 1.3 s |
+| Rebuild after editing `rivet-shell` | 3.7–4.6 s | 2.2 s |
+| `--workspace` after editing `rivet-look` | 65–82 s | 18–20 s |
+
+What didn't help there: mold (rustc already links with its own lld), and fewer codegen units
+for our own crates (they build incrementally). sccache helps a clean build only when the target
+folder is at the same path as before (a `cargo clean`: Files 5 m 39 s → 2 m 8 s); between
+checkouts in different folders it finds nothing unless `SCCACHE_BASEDIRS` names both. To use
+it, install it and set `RUSTC_WRAPPER=sccache` in your own `~/.cargo/config.toml` (`[build]
+rustc-wrapper = "sccache"`), not in the repository's.
+
 Release downloads (the archive Rivet Manager installs, and the AppImage) are built with the
 `dist` profile (fat LTO, one codegen unit: 13–20% smaller, about 30% longer to build) by
 `utilities/rivet-dev release` and `appimage`. Builds from source (`cargo build --release`,
