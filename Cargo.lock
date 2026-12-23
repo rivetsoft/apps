@@ -4101,6 +4101,7 @@ dependencies = [
  "base64",
  "chrono",
  "rivet-accounts",
+ "rivet-i18n",
  "rivet-xdg",
  "serde_json",
 ]
