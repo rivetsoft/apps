@@ -868,11 +868,17 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
     if let Some((idx, w, r)) = bar {
         let here = !m.output.is_empty();
         let on = if w.output.is_empty() { t!("board-on-every-display").to_string() } else { t!("board-only-on", display = w.output.as_str()) };
-        let mut labels = vec![on, t!("board-remove").to_string()];
-        if w.size.is_some() {
-            labels.insert(1, t!("board-its-own-size").to_string());
+        #[derive(Clone, Copy)]
+        enum Chip {
+            Displays,
+            OwnSize,
+            Remove,
         }
-        let width: f32 = labels.iter().map(|l| chip_width(ui, l) + 6.0).sum::<f32>() + 6.0;
+        let mut labels = vec![(Chip::Displays, on), (Chip::Remove, t!("board-remove").to_string())];
+        if w.size.is_some() {
+            labels.insert(1, (Chip::OwnSize, t!("board-its-own-size").to_string()));
+        }
+        let width: f32 = labels.iter().map(|(_, l)| chip_width(ui, l) + 6.0).sum::<f32>() + 6.0;
         // Under it; over it at the screen's foot; inside its top when it's as tall as the
         // screen (clear of the bar along the top either way).
         let y = if r.bottom() + 46.0 <= full.bottom() {
@@ -885,21 +891,21 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
         let back = Rect::from_min_size(Pos2::new(r.left().clamp(full.left() + 4.0, (full.right() - width - 4.0).max(full.left() + 4.0)), y), Vec2::new(width, 40.0));
         card(&p, back, &v, 0.98, 20.0);
         let mut x = back.left() + 6.0;
-        for l in labels {
+        for (what, l) in labels {
             let (cr, clicked) = chip(ui, Pos2::new(x, back.top() + 6.0), &l, egui::Id::unique(("board-chip", idx, &l)), None);
             x = cr.right() + 6.0;
             if !clicked {
                 continue;
             }
-            match l.as_str() {
-                l if l == t!("board-remove") => {
+            match what {
+                Chip::Remove => {
                     picked = None;
                     m.acts.push(Act::WidgetRemove(idx));
                 }
-                l if l == t!("board-its-own-size") => m.acts.push(Act::WidgetPut(idx, Placed { size: None, ..w.clone() })),
+                Chip::OwnSize => m.acts.push(Act::WidgetPut(idx, Placed { size: None, ..w.clone() })),
                 // Every display, or the one this is being edited on (when it's known).
-                _ if w.output.is_empty() && here => m.acts.push(Act::WidgetPut(idx, Placed { output: m.output.to_string(), ..w.clone() })),
-                _ => m.acts.push(Act::WidgetPut(idx, Placed { output: String::new(), ..w.clone() })),
+                Chip::Displays if w.output.is_empty() && here => m.acts.push(Act::WidgetPut(idx, Placed { output: m.output.to_string(), ..w.clone() })),
+                Chip::Displays => m.acts.push(Act::WidgetPut(idx, Placed { output: String::new(), ..w.clone() })),
             }
         }
     }
