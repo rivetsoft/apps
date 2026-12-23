@@ -484,6 +484,7 @@ launcher-remove-from-favorites-2 = Aus Favoriten entfernen
 launcher-add-to-favorites-2 = Zu Favoriten hinzufügen
 launcher-unpin-from-dock = Vom Dock lösen
 launcher-pin-to-dock = Ans Dock anheften
+launcher-hide-from-launcher = Im Starter ausblenden
 launcher-pinned-when = Angeheftet · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D oder Rechtsklick
 launcher-clipboard-history = Verlauf der Zwischenablage
@@ -1549,6 +1550,12 @@ set-launcher-dim-the-screen = Bildschirm abdunkeln
 set-launcher-only-when-the-launcher-opens-in-the-middle = Nur wenn sich der App-Starter in der Mitte öffnet.
 set-launcher-bind-this-in-your-compositors-settings = Belege dies in den Einstellungen deines Compositors.
 set-launcher-open-the-launcher = App-Starter öffnen
+set-launcher-show = Einblenden
+set-launcher-show-app = { $name } einblenden
+set-launcher-find-an-app-to-hide = App zum Ausblenden suchen…
+set-launcher-hide = Ausblenden…
+set-launcher-hide-an-app = Eine App ausblenden
+set-launcher-or-right-click-an-app-in-the-launcher = Oder im Starter mit rechts auf eine App klicken.
 
 ## Settings: panel and dock look
 
@@ -2189,6 +2196,7 @@ section-lock-screen = Sperrbildschirm
 section-passwords = Passwörter
 section-layout = Layout
 section-favorites = Favoriten
+section-hidden-apps = Ausgeblendete Apps
 section-as-you-type = Beim Tippen
 section-behind-the-launcher = Hinter dem App-Starter
 section-panels-and-dock = Leisten und Dock
@@ -2450,6 +2458,8 @@ find-dock-look = Aussehen des Docks
 find-dock-look-words = ecken radius deckkraft hintergrund tönung hervorhebung umriss farbe primär sekundär tertiär
 find-pinned-apps = Angeheftete Apps
 find-pinned-apps-words = favoriten hinzufügen entfernen anordnen anheften lösen
+find-hidden-apps = Ausgeblendete Apps
+find-hidden-apps-words = ausblenden einblenden verstecken entfernen sichtbar starter
 find-launcher-as-a-grid-or-a-list = App-Starter als Raster oder Liste
 find-launcher-as-a-grid-or-a-list-words = apps menü ansicht zeilen symbole kacheln
 find-launcher-in-the-middle-or-from-the-panel = App-Starter in der Mitte oder an der Leiste

@@ -484,6 +484,7 @@ launcher-remove-from-favorites-2 = Remover dos favoritos
 launcher-add-to-favorites-2 = Adicionar aos favoritos
 launcher-unpin-from-dock = Desafixar do dock
 launcher-pin-to-dock = Fixar no dock
+launcher-hide-from-launcher = Ocultar do lançador
 launcher-pinned-when = Fixada · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D ou clique com o botão direito
 launcher-clipboard-history = Histórico da área de transferência
@@ -1549,6 +1550,12 @@ set-launcher-dim-the-screen = Escurecer a tela
 set-launcher-only-when-the-launcher-opens-in-the-middle = Só quando o inicializador abre no meio.
 set-launcher-bind-this-in-your-compositors-settings = Associe isto nas configurações do seu compositor.
 set-launcher-open-the-launcher = Abrir o inicializador
+set-launcher-show = Mostrar
+set-launcher-show-app = Mostrar { $name }
+set-launcher-find-an-app-to-hide = Procurar um app para ocultar…
+set-launcher-hide = Ocultar…
+set-launcher-hide-an-app = Ocultar um app
+set-launcher-or-right-click-an-app-in-the-launcher = Ou clique com o botão direito em um app no lançador.
 
 ## Settings: panel and dock look
 
@@ -2189,6 +2196,7 @@ section-lock-screen = Tela de bloqueio
 section-passwords = Senhas
 section-layout = Layout
 section-favorites = Favoritos
+section-hidden-apps = Apps ocultos
 section-as-you-type = Enquanto você digita
 section-behind-the-launcher = Atrás do inicializador
 section-panels-and-dock = Painéis e dock
@@ -2450,6 +2458,8 @@ find-dock-look = Aparência do dock
 find-dock-look-words = cantos raio opacidade fundo tom destaque contorno cor principal secundária terciária
 find-pinned-apps = Apps fixados
 find-pinned-apps-words = favoritos adicionar remover reordenar fixar desafixar
+find-hidden-apps = Apps ocultos
+find-hidden-apps-words = ocultar mostrar esconder remover visível lançador
 find-launcher-as-a-grid-or-a-list = Inicializador em grade ou lista
 find-launcher-as-a-grid-or-a-list-words = apps menu visualização linhas ícones blocos
 find-launcher-in-the-middle-or-from-the-panel = Inicializador no meio ou a partir do painel

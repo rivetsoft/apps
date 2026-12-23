@@ -1,0 +1,1 @@
+- Right-click an app in the launcher and choose Hide from Launcher to leave it out of the apps and search. Shell Settings, Launcher, Hidden apps lists what's hidden, with Show to bring it back.

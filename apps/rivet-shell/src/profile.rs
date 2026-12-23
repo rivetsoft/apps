@@ -77,7 +77,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
     ),
     ("Dock", &["dock", "dock_apps", "dock_icon", "dock_reserve", "dock_running", "dock_open_apps", "dock_places", "dock_hide", "dock_look"]),
     ("Widgets", &["widget_count", "widget.", "widget_side", "hud_corner", "hud_grid", "desktop_grid", "weather_place", "weather_at", "weather_units"]),
-    ("Launcher", &["launch_view", "launch_place", "launch_size", "launch_icon", "launch_rows", "launch_cols", "launch_calc", "launch_dim", "launch_favorites", "launch_favorite_apps", "launch_source", "launcher_font"]),
+    ("Launcher", &["launch_view", "launch_place", "launch_size", "launch_icon", "launch_rows", "launch_cols", "launch_calc", "launch_dim", "launch_favorites", "launch_favorite_apps", "launch_hidden_apps", "launch_source", "launcher_font"]),
     (
         "Look",
         &[
@@ -573,6 +573,7 @@ mod tests {
             accent: [0x35, 0x84, 0xe4],
             dock_apps: vec!["org.rivet.Files.desktop".into(), "firefox.desktop".into()],
             launch_favorite_apps: vec!["rivet-edit.desktop".into()],
+            launch_hidden_apps: vec!["htop.desktop".into()],
             ..Settings::default()
         };
         s.panels.push(crate::panels::PanelCfg { screen: "HDMI-A-1".into(), ..crate::panels::PanelCfg::new_bottom() });
@@ -605,7 +606,7 @@ mod tests {
         let dir = tmp("in-out");
         let p = Profile::capture(&desk(&dir), "Desk", "minicachy", &["DP-1".into(), "HDMI-A-1".into()], (Style::Retro, Strength::Loud, Glass::default()), 1_766_000_000);
         let ks = keys(&p.settings);
-        for k in ["accent", "dock_apps", "panel.0", "panel.1", "widget.0", "launch_favorite_apps", "plugins", "plugin.notes.vault", "lock_modern"] {
+        for k in ["accent", "dock_apps", "panel.0", "panel.1", "widget.0", "launch_favorite_apps", "launch_hidden_apps", "plugins", "plugin.notes.vault", "lock_modern"] {
             assert!(ks.iter().any(|x| x == k), "{k} goes in");
         }
         for k in ["wallpaper_dir", "wallpaper.HDMI-A-1", "display.DP-1", "hook.lock", "lock_cmd", "picture_editor", "quick_vpn", "idle_lock", "wallpaper"] {

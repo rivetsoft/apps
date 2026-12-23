@@ -451,6 +451,7 @@ launcher-remove-from-favorites-2 = お気に入りから削除
 launcher-add-to-favorites-2 = お気に入りに追加
 launcher-unpin-from-dock = ドックのピン留めを外す
 launcher-pin-to-dock = ドックにピン留め
+launcher-hide-from-launcher = ランチャーで非表示
 launcher-pinned-when = ピン留め · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+Dまたは右クリック
 launcher-clipboard-history = クリップボードの履歴
@@ -1495,6 +1496,12 @@ set-launcher-dim-the-screen = 画面を暗くする
 set-launcher-only-when-the-launcher-opens-in-the-middle = ランチャーが画面中央に開くときのみ。
 set-launcher-bind-this-in-your-compositors-settings = コンポジターの設定でこれをキーに割り当ててください。
 set-launcher-open-the-launcher = ランチャーを開く
+set-launcher-show = 表示
+set-launcher-show-app = { $name }を表示
+set-launcher-find-an-app-to-hide = 非表示にするアプリを検索…
+set-launcher-hide = 非表示…
+set-launcher-hide-an-app = アプリを非表示
+set-launcher-or-right-click-an-app-in-the-launcher = ランチャーでアプリを右クリックしても非表示にできます。
 
 ## Settings: panel and dock look
 
@@ -2126,6 +2133,7 @@ section-lock-screen = ロック画面
 section-passwords = パスワード
 section-layout = レイアウト
 section-favorites = お気に入り
+section-hidden-apps = 非表示のアプリ
 section-as-you-type = 入力中
 section-behind-the-launcher = ランチャーの背後
 section-panels-and-dock = パネルとドック
@@ -2387,6 +2395,8 @@ find-dock-look = ドックの見た目
 find-dock-look-words = 角 半径 不透明度 背景 色合い ハイライト 輪郭 色 プライマリ セカンダリ ターシャリ
 find-pinned-apps = ピン留めしたアプリ
 find-pinned-apps-words = お気に入り 追加 削除 並べ替え ピン留め ピン留め解除
+find-hidden-apps = 非表示のアプリ
+find-hidden-apps-words = 非表示 表示 隠す 削除 ランチャー
 find-launcher-as-a-grid-or-a-list = ランチャーをグリッドかリストで
 find-launcher-as-a-grid-or-a-list-words = アプリ メニュー 表示 行 アイコン タイル 一覧
 find-launcher-in-the-middle-or-from-the-panel = ランチャーを中央かパネルから

@@ -2,13 +2,16 @@
 //! what else it does as you type.
 
 use rivet_i18n::t;
-use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
+use rivet_xdg::launch::DesktopApp;
 
 use super::panel_editor::segmented;
 use super::{SettingsApp, hint, section};
 use crate::config::{LaunchPlace, LaunchSize, LaunchView};
+use crate::ui::find_app;
 
 /// A small drawing of the launcher as it's set: the search field over tiles or rows.
 fn sketch(ui: &mut egui::Ui, view: LaunchView, size: LaunchSize, icon: u32, dim: bool) {
@@ -127,6 +130,7 @@ impl SettingsApp {
             super::controls::switch(ui, &mut self.s.launch_favorites, t!("set-launcher-show-favorites-above-the-apps"));
             hint(ui, t!("set-launcher-in-the-launcher-press-ctrl-d-on-an-app-right-cli"));
         });
+        self.hidden_apps_section(ui);
         section(ui, "As you type", &mut |ui| {
             let s = &mut self.s;
             super::controls::switch(ui, &mut s.launch_calc, t!("set-launcher-answer-sums"));
@@ -144,5 +148,65 @@ impl SettingsApp {
             ui.add_space(6.0);
             super::controls::command(ui, t!("set-launcher-open-the-launcher"), "rivet-shell msg launcher");
         });
+    }
+
+    /// The apps the launcher leaves out, each with Show, and a picker to hide more.
+    fn hidden_apps_section(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let listed: Vec<(String, Option<DesktopApp>)> = self.s.launch_hidden_apps.iter().map(|id| (id.clone(), find_app(&self.apps, id).cloned())).collect();
+        let icons: Vec<Option<egui::TextureHandle>> = listed.iter().map(|(_, a)| a.as_ref().and_then(|a| self.app_texture(&ctx, a, 24.0))).collect();
+        let want = self.hide_filter.to_lowercase();
+        let candidates: Vec<(String, String)> = self.apps.iter().filter(|a| !crate::launcher::hidden(&self.s, a) && a.name.to_lowercase().contains(&want)).take(200).map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone())).collect();
+        let mut show: Option<usize> = None;
+        let mut hide: Option<String> = None;
+        section(ui, "Hidden apps", &mut |ui| {
+            for (i, (id, a)) in listed.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
+                    if let Some(t) = &icons[i] {
+                        ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                    }
+                    let name = match a {
+                        Some(a) => a.name.clone(),
+                        None => t!("settings-not-installed", name = id.as_str()),
+                    };
+                    match a {
+                        Some(_) => ui.label(&name),
+                        None => ui.label(egui::RichText::new(&name).color(ui.visuals().weak_text_color())),
+                    };
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(t!("set-launcher-show")).role(Role::Button, t!("set-launcher-show-app", name = name.as_str())).clicked() {
+                            show = Some(i);
+                        }
+                    });
+                });
+            }
+            if !listed.is_empty() {
+                ui.add_space(10.0);
+            }
+            ui.horizontal(|ui| {
+                rivet_look::search::SearchBox::new(&mut self.hide_filter, "shell-launcher-hide-filter", t!("set-launcher-find-an-app-to-hide")).width(200.0).show(ui);
+                egui::ComboBox::from_id_salt("shell-launcher-hide")
+                    .selected_text(t!("set-launcher-hide"))
+                    .width(220.0)
+                    .height(360.0)
+                    .show_ui(ui, |ui| {
+                        for (id, name) in &candidates {
+                            if ui.selectable_label(false, name).clicked() {
+                                hide = Some(id.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("set-launcher-hide-an-app"));
+            });
+            hint(ui, t!("set-launcher-or-right-click-an-app-in-the-launcher"));
+        });
+        if let Some(i) = show {
+            self.s.launch_hidden_apps.remove(i);
+        }
+        if let Some(id) = hide {
+            self.s.launch_hidden_apps.push(id);
+        }
     }
 }

@@ -490,6 +490,7 @@ launcher-remove-from-favorites-2 = Remove from Favorites
 launcher-add-to-favorites-2 = Add to Favorites
 launcher-unpin-from-dock = Unpin from Dock
 launcher-pin-to-dock = Pin to Dock
+launcher-hide-from-launcher = Hide from Launcher
 launcher-pinned-when = Pinned · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D or right-click
 launcher-clipboard-history = Clipboard History
@@ -1577,6 +1578,12 @@ set-launcher-dim-the-screen = Dim the screen
 set-launcher-only-when-the-launcher-opens-in-the-middle = Only when the launcher opens in the middle.
 set-launcher-bind-this-in-your-compositors-settings = Bind this in your compositor's settings.
 set-launcher-open-the-launcher = Open the launcher
+set-launcher-show = Show
+set-launcher-show-app = Show { $name }
+set-launcher-find-an-app-to-hide = Find an app to hide…
+set-launcher-hide = Hide…
+set-launcher-hide-an-app = Hide an app
+set-launcher-or-right-click-an-app-in-the-launcher = Or right-click an app in the launcher.
 
 ## Settings: panel and dock look
 
@@ -2229,6 +2236,7 @@ section-lock-screen = Lock screen
 section-passwords = Passwords
 section-layout = Layout
 section-favorites = Favorites
+section-hidden-apps = Hidden apps
 section-as-you-type = As you type
 section-behind-the-launcher = Behind the launcher
 section-panels-and-dock = Panels and dock
@@ -2492,6 +2500,8 @@ find-dock-look = Dock look
 find-dock-look-words = corners radius opacity background tint highlight outline colour primary secondary tertiary
 find-pinned-apps = Pinned apps
 find-pinned-apps-words = favourites favorites add remove reorder pin unpin
+find-hidden-apps = Hidden apps
+find-hidden-apps-words = hide show remove visible launcher
 find-launcher-as-a-grid-or-a-list = Launcher as a grid or a list
 find-launcher-as-a-grid-or-a-list-words = apps menu view rows icons tiles
 find-launcher-in-the-middle-or-from-the-panel = Launcher in the middle or from the panel
