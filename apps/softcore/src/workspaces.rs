@@ -42,7 +42,8 @@ struct Ws {
     group: Option<String>,
     idx: Option<u32>,
     name: String,
-    active: Option<bool>,
+    /// Shown, and urgent, as last told.
+    active: Option<ext_workspace_handle_v1::State>,
 }
 
 pub struct Global;
@@ -126,16 +127,22 @@ pub fn refresh(state: &mut State) {
     if state.workspaces.managers.is_empty() {
         return;
     }
-    // Each display with its workspaces: id, place in the stack, showing or not.
+    // Each display with its workspaces: id, place in the stack, showing or not and urgent.
     #[allow(clippy::type_complexity)]
-    let want: Vec<(String, Option<Output>, Vec<(u64, u32, bool, Option<String>)>)> = state
+    let want: Vec<(String, Option<Output>, Vec<(u64, u32, ext_workspace_handle_v1::State, Option<String>)>)> = state
         .layout
         .mons
         .iter()
         .filter(|m| !m.orphan)
         .map(|m| {
             let output = state.outputs.iter().find(|o| o.name() == m.name).cloned();
-            (m.name.clone(), output, m.wss.iter().enumerate().map(|(wi, ws)| (ws.id, wi as u32, wi == m.active, ws.name.clone())).collect())
+            let flags = |wi: usize, ws: &crate::layout::Workspace| {
+                let mut s = ext_workspace_handle_v1::State::empty();
+                s.set(ext_workspace_handle_v1::State::Active, wi == m.active);
+                s.set(ext_workspace_handle_v1::State::Urgent, ws.windows().any(|id| state.is_urgent(id)));
+                s
+            };
+            (m.name.clone(), output, m.wss.iter().enumerate().map(|(wi, ws)| (ws.id, wi as u32, flags(wi, ws), ws.name.clone())).collect())
         })
         .collect();
     let dh = state.dh.clone();
@@ -191,7 +198,7 @@ pub fn refresh(state: &mut State) {
                     changed = true;
                 }
                 if ws.active != Some(active) {
-                    ws.obj.state(if active { ext_workspace_handle_v1::State::Active } else { ext_workspace_handle_v1::State::empty() });
+                    ws.obj.state(active);
                     ws.active = Some(active);
                     changed = true;
                 }

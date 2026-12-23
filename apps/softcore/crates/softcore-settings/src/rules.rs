@@ -47,15 +47,22 @@ impl WorkspaceRef {
 pub struct Match {
     pub app_id: Option<String>,
     pub title: Option<String>,
+    /// The kind of window its program says it is (xdg-toplevel-tag), such as `main` or
+    /// `settings`. A window without one doesn't fit.
+    pub tag: Option<String>,
 }
 
 impl Match {
     pub fn fits(&self, app_id: &str, title: &str) -> bool {
-        self.app_id.as_deref().is_none_or(|p| glob(p, app_id)) && self.title.as_deref().is_none_or(|p| glob(p, title))
+        self.fits_tagged(app_id, title, None)
+    }
+
+    pub fn fits_tagged(&self, app_id: &str, title: &str, tag: Option<&str>) -> bool {
+        self.app_id.as_deref().is_none_or(|p| glob(p, app_id)) && self.title.as_deref().is_none_or(|p| glob(p, title)) && self.tag.as_deref().is_none_or(|p| tag.is_some_and(|t| glob(p, t)))
     }
 
     pub fn is_empty(&self) -> bool {
-        self.app_id.is_none() && self.title.is_none()
+        self.app_id.is_none() && self.title.is_none() && self.tag.is_none()
     }
 }
 
@@ -243,6 +250,7 @@ pub fn parse_window_rule(name: &str, value: &str) -> Result<WindowRule, String> 
         match k {
             "app-id" => r.matches.app_id = Some(text()?),
             "title" => r.matches.title = Some(text()?),
+            "tag" => r.matches.tag = Some(text()?),
             "floating" => r.floating = Some(on()?),
             "tiled" => r.floating = Some(!on()?),
             "workspace" => r.workspace = Some(v.and_then(WorkspaceRef::parse).ok_or_else(bad)?),
@@ -301,6 +309,7 @@ pub fn parse_scratchpad_rule(name: &str, value: &str) -> Result<ScratchpadRule, 
         match k {
             "app-id" => r.matches.app_id = Some(text()?),
             "title" => r.matches.title = Some(text()?),
+            "tag" => r.matches.tag = Some(text()?),
             "command" => r.command = Some(text()?),
             "size" => r.size = Some(v.and_then(|v| part(v, 0.1, 1.0)).ok_or_else(bad)?),
             _ => return Err(bad()),
@@ -358,6 +367,9 @@ mod tests {
         assert_eq!(parse_window_rule("n", "freeze=off").map(|r| r.freeze), Ok(Some(false)));
         assert!(parse_window_rule("n", "freeze=later").is_err());
         assert!(r.matches.fits("com.discordapp.Discord", "general - Discord") && !r.matches.fits("mpv", "general - Discord"));
+        let t = parse_window_rule("prefs", "app-id=org.example tag=settings floating").unwrap();
+        assert!(t.matches.fits_tagged("org.example", "Preferences", Some("settings")));
+        assert!(!t.matches.fits_tagged("org.example", "Preferences", Some("main")) && !t.matches.fits("org.example", "Preferences"));
         assert_eq!(parse_window_rule("n", "workspace=3 tiled").map(|r| (r.workspace, r.floating)), Ok((Some(WorkspaceRef::Index(2)), Some(false))));
         assert_eq!(parse_window_rule("hdr", "app-id=mpv sdr-white=300").map(|r| r.sdr_white), Ok(Some(300.0)));
         assert!(parse_window_rule("n", "sdr-white=20").is_err() && parse_window_rule("n", "sdr-white").is_err());
