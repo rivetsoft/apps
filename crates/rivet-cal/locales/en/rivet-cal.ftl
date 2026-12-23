@@ -65,8 +65,8 @@ nth = { $n }{ $suffix }
 # The last one of the month, as in "the last Friday".
 nth-last = last
 nth-second-last = second to last
-# $n is 3 or more.
-nth-from-last = { $n }th from last
+# $n is 3 or more; $nth is from nth.
+nth-from-last = { $nth } from last
 # A day of the month: "the 18th". $n is the number; $nth from nth.
 on-day = { $n ->
    *[other] the { $nth }
@@ -109,7 +109,7 @@ account-gone = Its account is gone: add it again.
 that-account-gone = That account is gone: add it again.
 syncing-already = It's being synced already.
 unpaired = This computer isn't paired with a Burrow Bubble server.
-unpaired-any-more = This computer isn't paired with that Burrow Bubble server any more. Pair it again to sync.
+unpaired-any-more = This computer isn't paired with that Burrow Bubble server anymore. Pair it again to sync.
 already-an-account = That Burrow Bubble server is already one of your accounts.
 sign-in-no-provider = This sign-in has no provider.
 password-account = This account signs in with a password, not in the browser.
@@ -155,7 +155,7 @@ microsoft-silent = Microsoft didn't answer.
 # $message is Microsoft's own words.
 microsoft-answered = Microsoft answered { $status }: { $message }
 microsoft-answered-plain = Microsoft answered { $status }.
-microsoft-no-calendar = Microsoft has no such calendar any more.
+microsoft-no-calendar = Microsoft has no such calendar anymore.
 microsoft-no-calendars = Microsoft has no calendars for this account.
 outlook-cant-repeat = Outlook can't repeat an event that way: change how it repeats, or make it in a calendar of your own.
 event-no-start = An event here has no start.

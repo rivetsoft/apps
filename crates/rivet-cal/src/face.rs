@@ -117,7 +117,7 @@ fn nth(n: i32) -> String {
     match n {
         -1 => t!("nth-last").into(),
         -2 => t!("nth-second-last").into(),
-        n if n < 0 => t!("nth-from-last", n = -n),
+        n if n < 0 => t!("nth-from-last", n = -n, nth = nth(-n)),
         n => {
             let suffix = match (n % 10, n % 100) {
                 (_, 11..=13) => "th",
