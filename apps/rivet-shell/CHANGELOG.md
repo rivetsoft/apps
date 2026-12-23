@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.1
+## 0.9.0
 
 Your panels, pop-ups and Settings, now in six more languages.
 
