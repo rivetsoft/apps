@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Sweep, Theme, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +138,9 @@ pub const SETTINGS: &[Setting] = &[
     s("spring", Group::Motion, "Spring", "Columns, workspaces and the overview go a little past their place and settle back.", Kind::Bool, "true"),
     s("border_sweep", Group::Motion, "Light sweep", "A light runs around the focused window's border. focus: once, as a window takes the focus. loop: round and round, resting on battery, under full-screen windows and while you're away.", Kind::Choice(Sweep::NAMES), "off"),
     s("wobbly", Group::Motion, "Wobbly floating windows", "A floating window you drag bends behind the pointer and settles like jelly. subtle: a little. bouncy: more.", Kind::Choice(Wobbly::NAMES), "off"),
+    s("open_effect", Group::Motion, "Opening windows", "default: a quick fade as it grows into place. fade: a slower, softer fade. vaporize: it gathers from specks. melt: it rises up from a puddle. burn: it burns in.", Kind::Choice(WindowEffect::NAMES), "default"),
+    s("close_effect", Group::Motion, "Closing windows", "default: a quick fade as it shrinks. fade: a slower, softer fade. vaporize: it breaks into specks that drift off. melt: it sags and drips away. burn: an edge of fire eats across it.", Kind::Choice(WindowEffect::NAMES), "default"),
+    s("minimize_effect", Group::Motion, "Minimizing windows", "The same effects, as a window is put away in the scratchpad, and backwards as it comes back.", Kind::Choice(WindowEffect::NAMES), "default"),
     s("mod", Group::Keyboard, "The Mod key", "auto: Super on displays of its own, Alt in a window of another desktop.", Kind::Choice(&["auto", "super", "alt"]), "auto"),
     s("chord_panel", Group::Keyboard, "Show what can follow a chord's first keys", "A binding of several keys, one after another (bind.Mod+G,T=…), opens a list of what the next key can be. Off: the keys work the same with nothing shown.", Kind::Bool, "true"),
     s("chord_vim", Group::Keyboard, "H, J, K and L go about a chord's list", "Down, up, back a step and on, as in Vim, beside the arrow keys. A step of the chord on one of those letters still wins.", Kind::Bool, "false"),
@@ -229,6 +232,10 @@ pub struct Config {
     pub border_sweep: Sweep,
     /// How much a dragged floating window bends.
     pub wobbly: Wobbly,
+    /// How windows open, close and are minimized.
+    pub open_effect: WindowEffect,
+    pub close_effect: WindowEffect,
+    pub minimize_effect: WindowEffect,
     /// In Retro, the ink outline round each window's border.
     pub retro_outline: bool,
     pub inactive_opacity: f32,
@@ -329,6 +336,9 @@ impl Default for Config {
             border_style_inactive: BorderStyle::Solid,
             border_sweep: Sweep::Off,
             wobbly: Wobbly::Off,
+            open_effect: WindowEffect::Default,
+            close_effect: WindowEffect::Default,
+            minimize_effect: WindowEffect::Default,
             retro_outline: true,
             inactive_opacity: 1.0,
             shadows: true,
@@ -573,6 +583,9 @@ impl Config {
             "border_style_inactive" => self.border_style_inactive = BorderStyle::parse(v).unwrap_or_default(),
             "border_sweep" => self.border_sweep = Sweep::parse(v).unwrap_or_default(),
             "wobbly" => self.wobbly = Wobbly::parse(v).unwrap_or_default(),
+            "open_effect" => self.open_effect = WindowEffect::parse(v).unwrap_or_default(),
+            "close_effect" => self.close_effect = WindowEffect::parse(v).unwrap_or_default(),
+            "minimize_effect" => self.minimize_effect = WindowEffect::parse(v).unwrap_or_default(),
             "retro_outline" => self.retro_outline = boolean(),
             "background" => self.background = color(),
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),

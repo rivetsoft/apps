@@ -39,7 +39,7 @@ smithay::backend::renderer::element::render_elements! {
     Piece=crate::blur::Piece,
     Color=crate::color::render::ColorElement,
     Encode=crate::color::render::Encode,
-    Jelly=crate::wobbly::JellyElement,
+    Mesh=crate::mesh::MeshElement,
 }
 
 /// A ring with round outer corners, and inner corners rounded by the same centre: drawn over
@@ -708,8 +708,9 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
     if let Some(surface) = win.window.toplevel().map(|t| t.wl_surface().clone()) {
         let geo = win.window.geometry();
         let look = state.ui.look(&state.config);
-        // Appearing: it fades in, growing a little.
-        let (shown, size) = appearing(state, win.shown);
+        // Appearing: it fades in, growing a little; or as its effect says, drawn below.
+        let effect = win.appear.is_some() && win.shown < 1.0 && !t.fullscreen && t.zoom == 1.0;
+        let (shown, size) = if effect { (1.0, 1.0) } else { appearing(state, win.shown) };
         let rect = if size != 1.0 { scaled(t.rect, size) } else { t.rect };
         let colors = border_colors(state, &look, t);
         let edges = Edges {
@@ -738,15 +739,37 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         // and shadow go round both.
         let bar = if t.rect.w > 0 { (t.bar as f64 * t.zoom * rect.w as f64 / t.rect.w as f64).round() as i32 } else { 0 };
         let outer = Rect::new(rect.x, rect.y - bar, rect.w, rect.h + bar);
+        // Opening with an effect: drawn into a picture with its border, bar and shadow, and
+        // that drawn on a mesh, backwards from gone to whole.
+        if effect && let Some(mut fx) = win.appear.take() {
+            let mut slot = fx.picture.take();
+            let pic = window_picture(state, renderer, &mut win, t, &edges, &mut slot, &surface, rect, outer, bar, scale, alpha);
+            fx.picture = slot;
+            let gone = 1.0 - win.shown as f32;
+            let drawn = pic.map(|(texture, pic)| crate::effects::mesh(&mut fx, gone, texture, pic, scale));
+            win.appear = Some(fx);
+            if let Some(e) = drawn {
+                out.push(Elem::Mesh(e));
+                state.wins.insert(t.id, win);
+                return;
+            }
+        }
         // Bending as it's dragged: drawn into a picture with its border, bar and shadow, and
         // that drawn on a mesh.
         if grow.is_none()
             && let Some(mut jelly) = state.jelly.take()
         {
-            let bent = (jelly.id == t.id).then(|| jelly_element(state, renderer, &mut win, t, &edges, &mut jelly, &surface, rect, outer, bar, scale, alpha)).flatten();
+            let bent = if jelly.id == t.id {
+                let mut slot = jelly.picture.take();
+                let pic = window_picture(state, renderer, &mut win, t, &edges, &mut slot, &surface, rect, outer, bar, scale, alpha);
+                jelly.picture = slot;
+                pic.map(|(texture, pic)| crate::wobbly::mesh(&jelly, texture, pic, scale))
+            } else {
+                None
+            };
             state.jelly = Some(jelly);
             if let Some(e) = bent {
-                out.push(Elem::Jelly(e));
+                out.push(Elem::Mesh(e));
                 state.wins.insert(t.id, win);
                 return;
             }
@@ -812,10 +835,8 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
 /// A window bending as it's dragged: it, its border, title bar and shadow drawn into a
 /// picture, with room round them for a glow, and the picture on the jelly's mesh.
 #[allow(clippy::too_many_arguments)]
-fn jelly_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::state::Win, t: &Tile, edges: &Edges, jelly: &mut crate::wobbly::Jelly, surface: &WlSurface, rect: Rect, outer: Rect, bar: i32, scale: Scale<f64>, alpha: f32) -> Option<crate::wobbly::JellyElement> {
-    let c = &state.config;
-    let m = c.layout.border.max(0) + 34.max(c.shadow_size + c.shadow_offset.abs() + 2);
-    let pic = Rect::new(outer.x - m, outer.y - m, outer.w + 2 * m, outer.h + 2 * m);
+fn window_picture(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::state::Win, t: &Tile, edges: &Edges, slot: &mut Option<GlesTexture>, surface: &WlSurface, rect: Rect, outer: Rect, bar: i32, scale: Scale<f64>, alpha: f32) -> Option<(GlesTexture, Rect)> {
+    let pic = picture_area(state, outer);
     let local = |r: Rect| Rect::new(r.x - pic.x, r.y - pic.y, r.w, r.h);
     let mut parts = Vec::new();
     parts.extend(edges.border(state, &mut win.deco, local(outer)));
@@ -825,18 +846,31 @@ fn jelly_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate
     let geo = win.window.geometry();
     surface_elements(renderer, surface, Point::<i32, Logical>::from((rect.x - pic.x, rect.y - pic.y)) - geo.loc, scale, alpha, &mut parts);
     parts.extend(edges.shadow(state, &mut win.deco, local(outer)));
+    Some((render_picture(renderer, &parts, pic, scale, slot)?, pic))
+}
+
+/// The part of the display a window's picture covers: the window with room round it for its
+/// glow and shadow.
+fn picture_area(state: &State, outer: Rect) -> Rect {
+    let c = &state.config;
+    let m = c.layout.border.max(0) + 34.max(c.shadow_size + c.shadow_offset.abs() + 2);
+    Rect::new(outer.x - m, outer.y - m, outer.w + 2 * m, outer.h + 2 * m)
+}
+
+/// `parts`, placed from `pic`'s corner, drawn into a picture of `pic`'s size: the one in
+/// `slot` while it is that size, else a new one, kept there for the next frame.
+fn render_picture(renderer: &mut GlesRenderer, parts: &[Elem], pic: Rect, scale: Scale<f64>, slot: &mut Option<GlesTexture>) -> Option<GlesTexture> {
     let size: smithay::utils::Size<i32, Physical> = smithay::utils::Size::<i32, Logical>::from((pic.w, pic.h)).to_physical_precise_round(scale);
-    // The picture from the frame before, while the size is the same.
-    let mut texture = match jelly.picture.take().filter(|t| t.size().w == size.w && t.size().h == size.h) {
+    let mut texture = match slot.take().filter(|t| t.size().w == size.w && t.size().h == size.h) {
         Some(t) => t,
         None => renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).ok()?,
     };
     {
         let mut fb = renderer.bind(&mut texture).ok()?;
-        OutputDamageTracker::new(size, scale, Transform::Normal).render_output(renderer, &mut fb, 0, &parts, [0.0, 0.0, 0.0, 0.0]).ok()?;
+        OutputDamageTracker::new(size, scale, Transform::Normal).render_output(renderer, &mut fb, 0, parts, [0.0, 0.0, 0.0, 0.0]).ok()?;
     }
-    jelly.picture = Some(texture.clone());
-    Some(crate::wobbly::JellyElement::new(jelly, texture, pic, scale, 1.0))
+    *slot = Some(texture.clone());
+    Some(texture)
 }
 
 /// A window's title bar, drawn at `at`: painted again only when what it shows changed.
@@ -875,10 +909,13 @@ pub struct Closing {
     edges: Edges,
     /// From 0 to 1, when it is gone.
     pub t: f64,
+    /// Its effect, when it has one past the usual fade, and how long it takes in seconds.
+    fx: Option<crate::effects::Playing>,
+    pub duration: f64,
 }
 
 /// Keep a picture of a window that is about to leave, so it can fade out.
-pub fn start_closing(state: &mut State, id: WinId) {
+pub fn start_closing(state: &mut State, id: WinId, moment: crate::effects::Moment) {
     if !state.config.animations {
         return;
     }
@@ -900,7 +937,11 @@ pub fn start_closing(state: &mut State, id: WinId) {
         ink: look.ink,
         fx: crate::fx::Fx { sweep: None, ..state.wins.get(&id).map(|w| crate::fx::of(state, &rule, t.active, w.focused_at)).unwrap_or_default() },
     };
-    state.closing.push(Closing { output: output.name(), rect: t.rect, texture, id: Id::new(), deco: Deco::default(), edges, t: 0.0 });
+    // A window with the whole display (a game) just goes, faded as before.
+    let effect = if t.fullscreen || t.zoom != 1.0 { crate::config::WindowEffect::Default } else { crate::effects::chosen(state, &rule, moment) };
+    let fx = (effect != crate::config::WindowEffect::Default).then(|| crate::effects::Playing::new(effect, id));
+    let duration = if fx.is_some() { crate::effects::duration(effect) } else { CLOSE };
+    state.closing.push(Closing { output: output.name(), rect: t.rect, texture, id: Id::new(), deco: Deco::default(), edges, t: 0.0, fx, duration });
 }
 
 /// Windows about to change size on their way somewhere: keep how each looks now, to show
@@ -961,6 +1002,28 @@ fn closing_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Out
     let mut closing = std::mem::take(&mut state.closing);
     let name = output.name();
     for c in closing.iter_mut().rev().filter(|c| c.output == name) {
+        // With an effect: its last frame, border and shadow drawn once into a picture, and
+        // that drawn on a mesh, from whole to gone.
+        if let Some(fx) = c.fx.as_mut() {
+            if fx.picture.is_none() {
+                let pic = picture_area(state, c.rect);
+                let local = Rect::new(c.rect.x - pic.x, c.rect.y - pic.y, c.rect.w, c.rect.h);
+                let mut parts = c.edges.border(state, &mut c.deco, local);
+                let loc = Point::<i32, Logical>::from((local.x, local.y)).to_f64().to_physical(scale);
+                parts.push(Elem::Texture(TextureRenderElement::from_static_texture(c.id.clone(), renderer.context_id(), loc, c.texture.clone(), 1, Transform::Normal, Some(1.0), None, Some((local.w, local.h).into()), None, Kind::Unspecified)));
+                parts.extend(c.edges.shadow(state, &mut c.deco, local));
+                let mut slot = None;
+                if render_picture(renderer, &parts, pic, scale, &mut slot).is_none() {
+                    c.fx = None;
+                    continue;
+                }
+                fx.picture = slot;
+            }
+            if let Some(texture) = fx.picture.clone() {
+                out.push(Elem::Mesh(crate::effects::mesh(fx, c.t as f32, texture, picture_area(state, c.rect), scale)));
+            }
+            continue;
+        }
         let gone = ease(c.t);
         let rect = if state.moves() { scaled(c.rect, 1.0 - (1.0 - SMALL) * gone) } else { c.rect };
         c.edges.alpha = 1.0 - gone as f32;
