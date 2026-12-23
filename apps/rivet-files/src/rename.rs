@@ -2,6 +2,7 @@
 //! a preview of the new names with problems flagged, and applying them safely (two passes,
 //! so names can swap or shift without clobbering each other).
 
+use rivet_i18n::t;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -21,12 +22,12 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Mode::Insert => "Insert / Overwrite",
-            Mode::DateTime => "Date / Time",
-            Mode::Number => "Numbering",
-            Mode::Remove => "Remove Characters",
-            Mode::Replace => "Search & Replace",
-            Mode::Case => "Uppercase / Lowercase",
+            Mode::Insert => t!("bulk-mode-insert"),
+            Mode::DateTime => t!("bulk-mode-date"),
+            Mode::Number => t!("bulk-mode-number"),
+            Mode::Remove => t!("bulk-mode-remove"),
+            Mode::Replace => t!("bulk-mode-replace"),
+            Mode::Case => t!("bulk-mode-case"),
         }
     }
 }
@@ -291,11 +292,11 @@ pub fn plan(items: &[(PathBuf, bool, Option<SystemTime>)], r: &Rules) -> Vec<Pla
             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let new = new_name(&name, *is_dir, r, i, *modified);
             let problem = if new.trim().is_empty() {
-                Some("Empty name".to_string())
+                Some(t!("bulk-problem-empty").to_string())
             } else if new.contains('/') {
-                Some("Names can't contain “/”".to_string())
+                Some(t!("bulk-problem-slash").to_string())
             } else if new == "." || new == ".." {
-                Some("Not a valid name".to_string())
+                Some(t!("bulk-problem-invalid").to_string())
             } else {
                 None
             };
@@ -310,7 +311,7 @@ pub fn plan(items: &[(PathBuf, bool, Option<SystemTime>)], r: &Rules) -> Vec<Pla
     }
     for pl in out.iter_mut() {
         if pl.problem.is_none() && seen.get(&pl.to).copied().unwrap_or(0) > 1 {
-            pl.problem = Some("Same name as another item".into());
+            pl.problem = Some(t!("bulk-problem-same").into());
         }
         flag_taken(pl, &sources);
     }
@@ -327,7 +328,7 @@ fn flag_taken(pl: &mut Planned, sources: &HashSet<&Path>) {
     let Ok(there) = pl.to.symlink_metadata() else { return };
     let same = pl.from.symlink_metadata().is_ok_and(|m| m.dev() == there.dev() && m.ino() == there.ino());
     if !same {
-        pl.problem = Some("A file with this name already exists".into());
+        pl.problem = Some(t!("bulk-problem-exists").into());
     }
 }
 
@@ -399,7 +400,7 @@ pub fn apply(plan: &[Planned]) -> Result<Renamed, (Renamed, String)> {
                 if rename_new(tmp, &p.from).is_ok() {
                     failed.push(format!("{}: {e}", p.from.display()));
                 } else {
-                    failed.push(format!("{}: {e} (kept as {})", p.from.display(), tmp.display()));
+                    failed.push(t!("bulk-kept-as", path = p.from.display().to_string(), error = e.to_string(), temp = tmp.display().to_string()));
                 }
             }
         }

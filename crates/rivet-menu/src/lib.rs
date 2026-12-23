@@ -332,12 +332,12 @@ impl<'a> Menus<'a> {
     /// `keys`, so a key the person changed shows in the window and on the panel at once.
     /// True when it was chosen; the app runs the action as it does for the key.
     pub fn action(&mut self, keys: &Keymap, action: &Action, enabled: bool) -> bool {
-        self.item(action.label, &keys.shown(action), enabled)
+        self.item(action.words(), &keys.shown(action), enabled)
     }
 
     /// [Menus::action] as a row with a checkbox (a setting the action flips).
     pub fn action_check(&mut self, keys: &Keymap, action: &Action, on: bool) -> bool {
-        self.check(action.label, &keys.shown(action), on)
+        self.check(action.words(), &keys.shown(action), on)
     }
 
     pub fn separator(&mut self) {

@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use rivet_i18n::t;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetPlace {
     pub name: String,
@@ -95,7 +97,7 @@ fn gio_list(uri: &str, timeout: Duration) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("gio is not available: {e}"))?;
+        .map_err(|e| t!("net-error-no-gio", error = e.to_string()))?;
     let start = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -107,7 +109,7 @@ fn gio_list(uri: &str, timeout: Duration) -> Result<String, String> {
         }
         if start.elapsed() > timeout {
             let _ = child.kill();
-            return Err("The network did not answer in time.".into());
+            return Err(t!("net-error-network-timeout").into());
         }
         std::thread::sleep(Duration::from_millis(30));
     }
@@ -169,7 +171,7 @@ pub fn pretty_mount_name(raw: &str) -> String {
     let field = |k: &str| rest.split(',').find_map(|kv| kv.strip_prefix(&format!("{k}=")).map(|s| s.to_string()));
     let server = field("server").or_else(|| field("host")).unwrap_or_default();
     match (kind, field("share")) {
-        (_, Some(share)) => format!("{share} on {server}"),
+        (_, Some(share)) => t!("net-share-on", share = share, server = server),
         ("sftp", _) => format!("{server} (SFTP)"),
         ("ftp", _) => format!("{server} (FTP)"),
         ("dav" | "davs", _) => format!("{server} (WebDAV)"),
@@ -219,7 +221,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| MountError::Failed(format!("gio is not available: {e}")))?;
+        .map_err(|e| MountError::Failed(t!("net-error-no-gio", error = e.to_string())))?;
     let mut stdin = child.stdin.take();
     let mut stdout = child.stdout.take().unwrap();
     // Read prompts on a helper thread so we can time out.
@@ -258,7 +260,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
             if answered > 6 {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(MountError::Failed("The server keeps asking for a login. Check the user name and password.".into()));
+                return Err(MountError::Failed(t!("net-error-login-loop").into()));
             }
             if let Some(s) = stdin.as_mut() {
                 let _ = s.write_all(format!("{answer}\n").as_bytes());
@@ -275,7 +277,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
             }
             let msg = err.lines().last().unwrap_or("").trim().to_string();
             let msg = msg.split(": ").skip(1).collect::<Vec<_>>().join(": ");
-            let msg = if msg.is_empty() { "Could not connect.".to_string() } else { msg };
+            let msg = if msg.is_empty() { t!("net-error-connect").to_string() } else { msg };
             // Already connected counts as success.
             if msg.to_lowercase().contains("already mounted") {
                 return Ok(());
@@ -288,7 +290,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
         if start.elapsed() > Duration::from_secs(25) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(MountError::Failed("The server did not answer in time.".into()));
+            return Err(MountError::Failed(t!("net-error-server-timeout").into()));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -304,7 +306,7 @@ pub fn unmount_folder(folder: &std::path::Path) -> Result<(), String> {
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
-    if ok { Ok(()) } else { Err("Could not disconnect (is something still using it?)".into()) }
+    if ok { Ok(()) } else { Err(t!("net-error-disconnect").into()) }
 }
 
 #[cfg(test)]

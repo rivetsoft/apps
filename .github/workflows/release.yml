@@ -10,7 +10,8 @@ name: Release
 # Run by hand (Actions → Release → Run workflow) with an app name, it builds that app's downloads
 # from the branch chosen and keeps them as the run's artifacts, with no tag and no release: a
 # rehearsal. Softcore has a job of its own (softcore, below), which a pull request that changes
-# how its release is made rehearses too.
+# how its release is made rehearses too. So does the FreeBSD download (freebsd, below), which
+# builds after the draft is made and is added to it; a pull request rehearses it with Notes.
 
 on:
   push:
@@ -20,6 +21,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - utilities/lib/release-softcore.sh
+      - utilities/lib/freebsd-release.sh
+      - utilities/lib/freebsd-attach.sh
       - apps/softcore/install.sh
   workflow_dispatch:
     inputs:
@@ -156,6 +159,72 @@ jobs:
             dist/*.AppImage
             dist/*.sha256
             dist/notes-*.md
+
+  # The app's FreeBSD download (alpha): the archive alone, built, installed and asked its version
+  # in a FreeBSD VM (utilities/lib/freebsd-release.sh), then added to the draft. Apps with
+  # NO_FREEBSD=1 in utilities/lib/apps.sh have none. A failure here leaves the Linux release as it
+  # is: rerun the job, even after the release is published.
+  freebsd:
+    name: Build the FreeBSD download
+    needs: release
+    if: >-
+      !cancelled() && (
+      (github.event_name == 'push' && needs.release.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && needs.release.result == 'success') ||
+      github.event_name == 'pull_request')
+    # GitHub's own runner: the VM needs KVM and all of the machine (freebsd.yml).
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which app
+        id: app
+        env:
+          APP: ${{ inputs.app || 'notes' }}
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          if [ "$GITHUB_EVENT_NAME" = push ]; then APP=$(app_of_tag "$GITHUB_REF_NAME"); fi
+          app_select "$APP"
+          echo "id=$APP_ID" >> "$GITHUB_OUTPUT"
+          echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
+          echo "build=$([ -n "$NO_FREEBSD" ] || echo yes)" >> "$GITHUB_OUTPUT"
+
+      - name: Build it in FreeBSD 15, and try installing it
+        if: steps.app.outputs.build == 'yes'
+        uses: vmactions/freebsd-vm@v1
+        env:
+          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
+          RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
+        with:
+          release: "15"
+          mem: 14336
+          cpu: 4
+          envs: "RIVET_GOOGLE_CLIENT_ID RIVET_GOOGLE_CLIENT_SECRET"
+          prepare: |
+            pkg install -y curl pkgconf wayland libxkbcommon
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          run: |
+            . "$HOME/.cargo/env"
+            export CARGO_TARGET_DIR=/root/target
+            sh utilities/lib/freebsd-release.sh ${{ steps.app.outputs.id }}
+
+      - name: Add it to the draft release
+        if: github.event_name == 'push' && steps.app.outputs.build == 'yes'
+        run: sh utilities/lib/freebsd-attach.sh ${{ steps.app.outputs.id }}
+
+      - name: Keep the download with the run
+        if: steps.app.outputs.build == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.app.outputs.id }}-${{ steps.app.outputs.version }}-freebsd
+          path: |
+            dist/*-freebsd.tar.gz
+            dist/*-freebsd.tar.gz.sha256
+          if-no-files-found: error
 
   # Softcore's download: the archive alone, built against Ubuntu 24.04's glibc (2.39) and
   # libraries, so it runs there and on anything newer (Ubuntu 22.04's PipeWire is too old for the

@@ -254,7 +254,7 @@ impl MimeDb {
                     }
         }
         let d = desc.unwrap_or_else(|| match mime {
-            "inode/directory" => "Folder".into(),
+            "inode/directory" => rivet_i18n::t!("folder").into(),
             _ => mime.to_string(),
         });
         self.comments.lock().unwrap_or_else(|e| e.into_inner()).insert(mime.to_string(), d.clone());

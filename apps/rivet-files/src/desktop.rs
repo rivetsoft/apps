@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::places;
+use rivet_i18n::t;
 
 pub const DESKTOP_ID: &str = "rivet-files.desktop";
 
@@ -68,8 +69,8 @@ pub fn is_installed() -> bool {
 
 /// Write the launcher entry pointing at the program that is running now.
 pub fn install() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = this_build().ok_or("Could not find this program's own location.")?;
+    rivet_xdg::install::refuse_dev(t!("desktop-dev-launcher"))?;
+    let exe = this_build().ok_or(t!("desktop-error-no-exe"))?;
     let p = entry_path();
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -120,7 +121,7 @@ pub fn set_default_file_manager() -> Result<(), String> {
     if ok || write_mimeapps_default() {
         Ok(())
     } else {
-        Err("Could not update the default applications list.".into())
+        Err(t!("desktop-error-default").into())
     }
 }
 
@@ -226,9 +227,9 @@ pub fn link_command(spot: LinkSpot) -> String {
 /// every rebuild is picked up automatically.
 pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
     if link_state(spot) == LinkState::NotALink {
-        return Err(format!("{} is a real program file (probably from a package), so it was left alone.", spot.path().display()));
+        return Err(t!("desktop-error-real-file", path = spot.path().display().to_string()));
     }
-    let exe = this_build().ok_or("Could not find this program's own location.")?;
+    let exe = this_build().ok_or(t!("desktop-error-no-exe"))?;
     let dest = spot.path();
     match spot {
         LinkSpot::User => {
@@ -237,7 +238,7 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
             }
             let _ = std::fs::remove_file(&dest);
             std::os::unix::fs::symlink(&exe, &dest).map_err(|e| e.to_string())?;
-            Ok(format!("The rivet-files command now opens this build ({}).", dest.display()))
+            Ok(t!("desktop-linked", path = dest.display().to_string()))
         }
         LinkSpot::System => {
             // pkexec asks for the administrator password with the desktop's own dialog.
@@ -251,12 +252,9 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
                 .map(|s| s.success())
                 .unwrap_or(false);
             if ok {
-                Ok(format!("The rivet-files command now opens this build for everyone ({}).", dest.display()))
+                Ok(t!("desktop-linked-everyone", path = dest.display().to_string()))
             } else {
-                Err(format!(
-                    "The password prompt was canceled or isn't available. You can run this in a terminal instead (it's on your clipboard):\n\n{}",
-                    link_command(spot)
-                ))
+                Err(t!("desktop-error-password-command", command = link_command(spot)))
             }
         }
     }
@@ -265,12 +263,12 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
 pub fn unlink_command(spot: LinkSpot) -> Result<(), String> {
     match link_state(spot) {
         LinkState::Missing => Ok(()),
-        LinkState::NotALink => Err("That is a real program file, so it was left alone.".into()),
+        LinkState::NotALink => Err(t!("desktop-error-real-file-short").into()),
         _ => match spot {
             LinkSpot::User => std::fs::remove_file(spot.path()).map_err(|e| e.to_string()),
             LinkSpot::System => {
                 let ok = Command::new("pkexec").arg("rm").arg(spot.path()).status().map(|s| s.success()).unwrap_or(false);
-                if ok { Ok(()) } else { Err("The password prompt was canceled or isn't available.".into()) }
+                if ok { Ok(()) } else { Err(t!("desktop-error-password").into()) }
             }
         },
     }

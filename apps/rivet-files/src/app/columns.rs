@@ -13,6 +13,7 @@ use super::{paint_tex, r_sm, Action, DragFiles, RivetApp};
 use crate::model::{Entry, Location, Tab};
 use rivet_look::a11y::{Access, Role};
 use crate::settings::ViewMode;
+use rivet_i18n::t;
 
 /// Width of a column (the last one takes whatever room is left).
 const COL_W: f32 = 240.0;
@@ -253,7 +254,7 @@ impl RivetApp {
             let item_rects: Vec<(usize, Rect)> = (0..n).map(|vi| (vi, Rect::from_min_size(rect.min + Vec2::new(0.0, 4.0 + vi as f32 * row_h), Vec2::new(width, row_h)))).collect();
             self.background(ui, ctx, rect, &bg_resp, &item_rects);
             if n == 0 {
-                let msg = if self.tab().filter.is_empty() { "Folder is empty" } else { "No items match the filter" };
+                let msg = if self.tab().filter.is_empty() { t!("empty-folder") } else { t!("empty-filter") };
                 Self::column_note(ui, rect, msg);
             }
             for (vi, row) in item_rects {
@@ -303,9 +304,9 @@ impl RivetApp {
                 self.pending.push(Action::Transfer(p.0.clone(), dir.to_path_buf(), m.ctrl));
             }
             if let Some(err) = &listing.error {
-                Self::column_note(ui, rect, if err.contains("permission") { "No permission" } else { "Can't be read" });
+                Self::column_note(ui, rect, if err.contains("permission") { t!("column-no-permission") } else { t!("column-unreadable") });
             } else if n == 0 {
-                Self::column_note(ui, rect, "Folder is empty");
+                Self::column_note(ui, rect, t!("empty-folder"));
             }
             let clip = ui.clip_rect();
             // The item on the way here stays in view in a long parent folder.

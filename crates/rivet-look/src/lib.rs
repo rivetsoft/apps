@@ -7,6 +7,8 @@
 
 use rivet_xdg::places;
 
+rivet_i18n::catalog!("rivet-look");
+
 pub mod a11y;
 pub mod access_surface;
 pub mod app_icon;
@@ -46,3 +48,11 @@ pub mod theme;
 pub mod toolbar;
 pub mod widgets;
 pub mod windows;
+
+#[cfg(test)]
+mod words {
+    #[test]
+    fn every_language_has_every_word() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

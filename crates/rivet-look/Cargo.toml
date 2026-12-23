@@ -13,6 +13,8 @@ app-icons = []
 
 [dependencies]
 rivet-mem = { path = "../rivet-mem" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../rivet-i18n" }
 rivet-tools = { path = "../rivet-tools" }
 rivet-xdg = { path = "../rivet-xdg", features = ["portal"] }
 # Softcore's bindings, so the Keyboard page can mark keys Softcore takes (keys.rs). No dependencies of its own.

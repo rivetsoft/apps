@@ -1,6 +1,7 @@
 //! Quick Actions (Ctrl+Shift+P): every menu command and view option in one searchable list.
 
 use rivet_look::a11y::{Access, Role};
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
 use super::chrome::fuzzy_score;
@@ -111,71 +112,71 @@ impl RivetApp {
         };
         // View options first: they're what this list is mostly for.
         // Options for a hidden panel are left out, and pick-one choices (view, sort key, theme) list only the ones you can switch to.
-        add(Cmd::Icons, "View", "Icon View", key(&keys::ICONS), None, s.view != ViewMode::Icons);
-        add(Cmd::List, "View", "List View", key(&keys::LIST), None, s.view != ViewMode::List);
-        add(Cmd::Compact, "View", "Compact View", key(&keys::COMPACT), None, s.view != ViewMode::Compact);
-        add(Cmd::Columns, "View", "Column View", key(&keys::COLUMNS), None, s.view != ViewMode::Columns);
-        add(Cmd::Hidden, "View", "Show Hidden Files", key(&keys::HIDDEN_FILES), Some(s.show_hidden), true);
-        add(Cmd::Thumbnails, "View", "Picture Thumbnails", String::new(), Some(s.show_thumbnails), true);
-        add(Cmd::Sidebar, "View", "Sidebar", key(&keys::SIDEBAR), Some(s.show_sidebar), true);
-        add(Cmd::FolderTree, "View", "Folder Tree in the Sidebar", String::new(), Some(s.sidebar_tree), s.show_sidebar);
-        add(Cmd::Peek, "View", "Peek", key(&keys::PEEK), Some(s.show_peek), true);
-        add(Cmd::Statusbar, "View", "Status Bar", key(&keys::STATUS_BAR), Some(s.show_statusbar), true);
-        add(Cmd::Menubar, "View", "Menu Bar", key(&keys::MENU_BAR), Some(s.show_menubar), true);
-        add(Cmd::Split, "View", "Split View", key(&keys::SPLIT_VIEW), Some(self.split.is_some()), true);
-        add(Cmd::OtherPane, "View", "Other Pane", key(&keys::OTHER_PANE), None, self.split.is_some());
-        add(Cmd::Zen, "View", "Zen Mode", key(&keys::ZEN), Some(s.zen), true);
-        add(Cmd::TerminalMode, "View", "Terminal Mode", key(&keys::TERMINAL_MODE), Some(s.terminal), true);
-        add(Cmd::Filters, "View", "Filters", key(&keys::FILTERS), None, true);
-        add(Cmd::Reload, "View", "Reload", key(&keys::RELOAD), None, true);
-        add(Cmd::ZoomIn, "View", "Zoom In", key(&keys::ZOOM_IN), None, true);
-        add(Cmd::ZoomOut, "View", "Zoom Out", key(&keys::ZOOM_OUT), None, true);
-        add(Cmd::ZoomReset, "View", "Usual Size", key(&keys::ZOOM_RESET), None, true);
-        for (k, l) in [(SortKey::Name, "Sort by Name"), (SortKey::Size, "Sort by Size"), (SortKey::Type, "Sort by Type"), (SortKey::Modified, "Sort by Modification Date")] {
-            add(Cmd::Sort(k), "Sort", l, String::new(), None, s.sort != k);
+        add(Cmd::Icons, t!("qa-group-view"), t!("qa-icon-view"), key(&keys::ICONS), None, s.view != ViewMode::Icons);
+        add(Cmd::List, t!("qa-group-view"), t!("qa-list-view"), key(&keys::LIST), None, s.view != ViewMode::List);
+        add(Cmd::Compact, t!("qa-group-view"), t!("qa-compact-view"), key(&keys::COMPACT), None, s.view != ViewMode::Compact);
+        add(Cmd::Columns, t!("qa-group-view"), t!("qa-column-view"), key(&keys::COLUMNS), None, s.view != ViewMode::Columns);
+        add(Cmd::Hidden, t!("qa-group-view"), t!("qa-show-hidden-files"), key(&keys::HIDDEN_FILES), Some(s.show_hidden), true);
+        add(Cmd::Thumbnails, t!("qa-group-view"), t!("qa-picture-thumbnails"), String::new(), Some(s.show_thumbnails), true);
+        add(Cmd::Sidebar, t!("qa-group-view"), t!("qa-sidebar"), key(&keys::SIDEBAR), Some(s.show_sidebar), true);
+        add(Cmd::FolderTree, t!("qa-group-view"), t!("qa-folder-tree-in-the-sidebar"), String::new(), Some(s.sidebar_tree), s.show_sidebar);
+        add(Cmd::Peek, t!("qa-group-view"), t!("qa-peek"), key(&keys::PEEK), Some(s.show_peek), true);
+        add(Cmd::Statusbar, t!("qa-group-view"), t!("qa-status-bar"), key(&keys::STATUS_BAR), Some(s.show_statusbar), true);
+        add(Cmd::Menubar, t!("qa-group-view"), t!("qa-menu-bar"), key(&keys::MENU_BAR), Some(s.show_menubar), true);
+        add(Cmd::Split, t!("qa-group-view"), t!("qa-split-view"), key(&keys::SPLIT_VIEW), Some(self.split.is_some()), true);
+        add(Cmd::OtherPane, t!("qa-group-view"), t!("qa-other-pane"), key(&keys::OTHER_PANE), None, self.split.is_some());
+        add(Cmd::Zen, t!("qa-group-view"), t!("qa-zen-mode"), key(&keys::ZEN), Some(s.zen), true);
+        add(Cmd::TerminalMode, t!("qa-group-view"), t!("qa-terminal-mode"), key(&keys::TERMINAL_MODE), Some(s.terminal), true);
+        add(Cmd::Filters, t!("qa-group-view"), t!("qa-filters"), key(&keys::FILTERS), None, true);
+        add(Cmd::Reload, t!("qa-group-view"), t!("qa-reload"), key(&keys::RELOAD), None, true);
+        add(Cmd::ZoomIn, t!("qa-group-view"), t!("qa-zoom-in"), key(&keys::ZOOM_IN), None, true);
+        add(Cmd::ZoomOut, t!("qa-group-view"), t!("qa-zoom-out"), key(&keys::ZOOM_OUT), None, true);
+        add(Cmd::ZoomReset, t!("qa-group-view"), t!("qa-usual-size"), key(&keys::ZOOM_RESET), None, true);
+        for (k, l) in [(SortKey::Name, t!("qa-sort-by-name")), (SortKey::Size, t!("qa-sort-by-size")), (SortKey::Type, t!("qa-sort-by-type")), (SortKey::Modified, t!("qa-sort-by-modification-date"))] {
+            add(Cmd::Sort(k), t!("qa-group-sort"), l, String::new(), None, s.sort != k);
         }
-        add(Cmd::Reversed, "Sort", "Reversed Order", String::new(), Some(s.sort_desc), true);
-        add(Cmd::FoldersFirst, "Sort", "Folders First", String::new(), Some(s.folders_first), true);
-        add(Cmd::SidebarRight, "Layout", "Sidebar on the Right", String::new(), Some(s.sidebar_right), s.show_sidebar);
-        add(Cmd::PeekLeft, "Layout", "Peek on the Left", String::new(), Some(s.peek_left), s.show_peek);
-        add(Cmd::ToolbarBottom, "Layout", "Toolbar at the Bottom", String::new(), Some(s.toolbar_bottom), true);
-        add(Cmd::StatusTop, "Layout", "Status Bar at the Top", String::new(), Some(s.statusbar_top), s.show_statusbar);
-        add(Cmd::AppTitleBar, "Layout", "App Title Bar", String::new(), Some(!s.decorations), true);
-        add(Cmd::Theme(ThemeChoice::System), "Theme", "Follow System", String::new(), None, s.theme != ThemeChoice::System);
-        add(Cmd::Theme(ThemeChoice::Light), "Theme", "Light", String::new(), None, s.theme != ThemeChoice::Light);
-        add(Cmd::Theme(ThemeChoice::Dark), "Theme", "Dark", String::new(), None, s.theme != ThemeChoice::Dark);
-        add(Cmd::Preferences, "Rivet", "Preferences", key(&keys::PREFERENCES), None, true);
-        add(Cmd::QuickOpen, "Go", "Quick Open", key(&keys::QUICK_OPEN), None, true);
-        add(Cmd::Back, "Go", "Back", key(&keys::BACK), None, !self.tab().back.is_empty());
-        add(Cmd::Forward, "Go", "Forward", key(&keys::FORWARD), None, !self.tab().forward.is_empty());
-        add(Cmd::Parent, "Go", "Open Parent", key(&keys::UP), None, true);
-        add(Cmd::Home, "Go", "Home", key(&keys::HOME), None, true);
-        add(Cmd::FileSystem, "Go", "File System", String::new(), None, true);
-        add(Cmd::Recent, "Go", "Recent", String::new(), None, true);
-        add(Cmd::TrashFolder, "Go", "Trash", String::new(), None, true);
-        add(Cmd::Network, "Go", "Network", String::new(), None, true);
-        add(Cmd::Connect, "Go", "Connect to Server", String::new(), None, true);
-        add(Cmd::Location, "Go", "Type a Location", key(&keys::LOCATION), None, true);
-        add(Cmd::Search, "Go", "Search for Files", key(&keys::SEARCH), None, true);
-        add(Cmd::NewFolder, "File", "Create New Folder", key(&keys::NEW_FOLDER), None, in_dir);
-        add(Cmd::NewDocument, "File", "Create New Document", key(&keys::NEW_DOCUMENT), None, in_dir);
-        add(Cmd::NewWindow, "File", "New Window", key(&keys::NEW_WINDOW), None, true);
-        add(Cmd::NewTab, "File", "New Tab", key(&keys::NEW_TAB), None, true);
-        add(Cmd::CloseTab, "File", "Close Tab", key(&keys::CLOSE_TAB), None, self.tabs.len() > 1);
-        add(Cmd::Terminal, "File", "Open in Terminal", key(&keys::OPEN_IN_TERMINAL), None, in_dir);
-        add(Cmd::Properties, "File", "Properties", key(&keys::PROPERTIES), None, true);
-        add(Cmd::Bookmark, "File", "Add to Bookmarks", key(&keys::ADD_BOOKMARK), None, in_dir);
-        add(Cmd::Undo, "Edit", "Undo", key(&keys::UNDO), None, self.history.next_undo().is_some());
-        add(Cmd::Redo, "Edit", "Redo", key(&keys::REDO), None, self.history.next_redo().is_some());
-        add(Cmd::SelectAll, "Edit", "Select All", key(&keys::SELECT_ALL), None, true);
-        add(Cmd::CopyLocation, "Edit", "Copy Location", key(&keys::COPY_LOCATION), None, true);
+        add(Cmd::Reversed, t!("qa-group-sort"), t!("qa-reversed-order"), String::new(), Some(s.sort_desc), true);
+        add(Cmd::FoldersFirst, t!("qa-group-sort"), t!("qa-folders-first"), String::new(), Some(s.folders_first), true);
+        add(Cmd::SidebarRight, t!("qa-group-layout"), t!("qa-sidebar-on-the-right"), String::new(), Some(s.sidebar_right), s.show_sidebar);
+        add(Cmd::PeekLeft, t!("qa-group-layout"), t!("qa-peek-on-the-left"), String::new(), Some(s.peek_left), s.show_peek);
+        add(Cmd::ToolbarBottom, t!("qa-group-layout"), t!("qa-toolbar-at-the-bottom"), String::new(), Some(s.toolbar_bottom), true);
+        add(Cmd::StatusTop, t!("qa-group-layout"), t!("qa-status-bar-at-the-top"), String::new(), Some(s.statusbar_top), s.show_statusbar);
+        add(Cmd::AppTitleBar, t!("qa-group-layout"), t!("qa-app-title-bar"), String::new(), Some(!s.decorations), true);
+        add(Cmd::Theme(ThemeChoice::System), t!("qa-group-theme"), t!("qa-follow-system"), String::new(), None, s.theme != ThemeChoice::System);
+        add(Cmd::Theme(ThemeChoice::Light), t!("qa-group-theme"), t!("qa-light"), String::new(), None, s.theme != ThemeChoice::Light);
+        add(Cmd::Theme(ThemeChoice::Dark), t!("qa-group-theme"), t!("qa-dark"), String::new(), None, s.theme != ThemeChoice::Dark);
+        add(Cmd::Preferences, t!("qa-group-rivet"), t!("qa-preferences"), key(&keys::PREFERENCES), None, true);
+        add(Cmd::QuickOpen, t!("qa-group-go"), t!("qa-quick-open"), key(&keys::QUICK_OPEN), None, true);
+        add(Cmd::Back, t!("qa-group-go"), t!("qa-back"), key(&keys::BACK), None, !self.tab().back.is_empty());
+        add(Cmd::Forward, t!("qa-group-go"), t!("qa-forward"), key(&keys::FORWARD), None, !self.tab().forward.is_empty());
+        add(Cmd::Parent, t!("qa-group-go"), t!("qa-open-parent"), key(&keys::UP), None, true);
+        add(Cmd::Home, t!("qa-group-go"), t!("qa-home"), key(&keys::HOME), None, true);
+        add(Cmd::FileSystem, t!("qa-group-go"), t!("qa-file-system"), String::new(), None, true);
+        add(Cmd::Recent, t!("qa-group-go"), t!("qa-recent"), String::new(), None, true);
+        add(Cmd::TrashFolder, t!("qa-group-go"), t!("qa-trash"), String::new(), None, true);
+        add(Cmd::Network, t!("qa-group-go"), t!("qa-network"), String::new(), None, true);
+        add(Cmd::Connect, t!("qa-group-go"), t!("qa-connect-to-server"), String::new(), None, true);
+        add(Cmd::Location, t!("qa-group-go"), t!("qa-type-a-location"), key(&keys::LOCATION), None, true);
+        add(Cmd::Search, t!("qa-group-go"), t!("qa-search-for-files"), key(&keys::SEARCH), None, true);
+        add(Cmd::NewFolder, t!("qa-group-file"), t!("qa-create-new-folder"), key(&keys::NEW_FOLDER), None, in_dir);
+        add(Cmd::NewDocument, t!("qa-group-file"), t!("qa-create-new-document"), key(&keys::NEW_DOCUMENT), None, in_dir);
+        add(Cmd::NewWindow, t!("qa-group-file"), t!("qa-new-window"), key(&keys::NEW_WINDOW), None, true);
+        add(Cmd::NewTab, t!("qa-group-file"), t!("qa-new-tab"), key(&keys::NEW_TAB), None, true);
+        add(Cmd::CloseTab, t!("qa-group-file"), t!("qa-close-tab"), key(&keys::CLOSE_TAB), None, self.tabs.len() > 1);
+        add(Cmd::Terminal, t!("qa-group-file"), t!("qa-open-in-terminal"), key(&keys::OPEN_IN_TERMINAL), None, in_dir);
+        add(Cmd::Properties, t!("qa-group-file"), t!("qa-properties"), key(&keys::PROPERTIES), None, true);
+        add(Cmd::Bookmark, t!("qa-group-file"), t!("qa-add-to-bookmarks"), key(&keys::ADD_BOOKMARK), None, in_dir);
+        add(Cmd::Undo, t!("qa-group-edit"), t!("qa-undo"), key(&keys::UNDO), None, self.history.next_undo().is_some());
+        add(Cmd::Redo, t!("qa-group-edit"), t!("qa-redo"), key(&keys::REDO), None, self.history.next_redo().is_some());
+        add(Cmd::SelectAll, t!("qa-group-edit"), t!("qa-select-all"), key(&keys::SELECT_ALL), None, true);
+        add(Cmd::CopyLocation, t!("qa-group-edit"), t!("qa-copy-location"), key(&keys::COPY_LOCATION), None, true);
         let bulk = sel.len() > 1 && s.bulk_rename;
-        add(Cmd::Rename, "Edit", if bulk { "Bulk Rename" } else { "Rename" }, key(&keys::RENAME), None, !in_trash && (sel.len() == 1 || bulk));
-        add(Cmd::Trash, "Edit", "Move to Trash", key(&keys::TRASH), None, !sel.is_empty() && !in_trash);
-        add(Cmd::EmptyTrash, "Edit", "Empty Trash", String::new(), None, !self.trash_empty);
-        add(Cmd::Shortcuts, "Help", "Keyboard Shortcuts", key(&keys::KEYBOARD_SHORTCUTS), None, true);
-        add(Cmd::About, "Help", "About Rivet Files", String::new(), None, true);
-        add(Cmd::CloseWindow, "File", "Close Window", key(&keys::CLOSE_WINDOW), None, true);
+        add(Cmd::Rename, t!("qa-group-edit"), if bulk { t!("qa-bulk-rename") } else { t!("qa-rename") }, key(&keys::RENAME), None, !in_trash && (sel.len() == 1 || bulk));
+        add(Cmd::Trash, t!("qa-group-edit"), t!("qa-move-to-trash"), key(&keys::TRASH), None, !sel.is_empty() && !in_trash);
+        add(Cmd::EmptyTrash, t!("qa-group-edit"), t!("qa-empty-trash"), String::new(), None, !self.trash_empty);
+        add(Cmd::Shortcuts, t!("qa-group-help"), t!("qa-keyboard-shortcuts"), key(&keys::KEYBOARD_SHORTCUTS), None, true);
+        add(Cmd::About, t!("qa-group-help"), t!("qa-about-rivet-files"), String::new(), None, true);
+        add(Cmd::CloseWindow, t!("qa-group-file"), t!("qa-close-window"), key(&keys::CLOSE_WINDOW), None, true);
         v
     }
 
@@ -354,7 +355,7 @@ impl RivetApp {
         let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
-            self.palette_field(ui, ctx, &mut qa.query, &mut qa.focus, "Type a command or option…");
+            self.palette_field(ui, ctx, &mut qa.query, &mut qa.focus, t!("qa-hint"));
             if !rows.is_empty() {
                 ui.add_space(4.0);
                 let (sep, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
@@ -418,14 +419,14 @@ impl RivetApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
-                    ui.label(egui::RichText::new("No matching commands").color(v.weak_text_color()));
+                    ui.label(egui::RichText::new(t!("qa-none")).color(v.weak_text_color()));
                 });
                 ui.add_space(4.0);
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("Up/Down choose   ·   Enter run   ·   Esc close").size(11.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(t!("qa-footer")).size(11.5).color(v.weak_text_color()));
             });
         });
         if qa.query != before {

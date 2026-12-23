@@ -3,6 +3,10 @@
 //!
 //! Usage: `rivet-files --help`.
 
+rivet_i18n::catalog!("rivet-files");
+
+use rivet_i18n::t;
+
 mod app;
 // Shared with the other Rivet apps (crates/).
 use rivet_xdg::{launch, mime, places};
@@ -52,6 +56,7 @@ pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLoc
 
 fn main() -> eframe::Result {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     STARTED.get_or_init(std::time::Instant::now);
     // A bug that stops Rivet leaves a report on this computer (shown on the next start).
     crash::install();
@@ -87,15 +92,15 @@ fn main() -> eframe::Result {
             // Make Rivet the desktop's file picker, or stop (same as Preferences → System).
             "--file-picker" => {
                 let r = match args.next().as_deref() {
-                    Some("on") => portal_setup::enable().map(|_| "Rivet is now the file picker.".to_string()),
-                    Some("off") => portal_setup::disable().map(|_| "Rivet is no longer the file picker.".to_string()),
+                    Some("on") => portal_setup::enable().map(|_| t!("cli-picker-on").to_string()),
+                    Some("off") => portal_setup::disable().map(|_| t!("cli-picker-off").to_string()),
                     Some("status") | None => Ok(match portal_setup::status() {
-                        portal_setup::Status::On => "File picker: Rivet".into(),
-                        portal_setup::Status::Off(Some(o)) => format!("File picker: {o}"),
-                        portal_setup::Status::Off(None) => "File picker: another app".into(),
-                        portal_setup::Status::Unavailable(why) => format!("File picker: unavailable ({why})"),
+                        portal_setup::Status::On => t!("cli-picker-status", app = "Rivet"),
+                        portal_setup::Status::Off(Some(o)) => t!("cli-picker-status", app = o.as_str()),
+                        portal_setup::Status::Off(None) => t!("cli-picker-status-other").into(),
+                        portal_setup::Status::Unavailable(why) => t!("cli-picker-status-unavailable", why = why.as_str()),
                     }),
-                    Some(other) => Err(format!("Unknown choice “{other}”: use on, off or status")),
+                    Some(other) => Err(t!("cli-picker-unknown", choice = other)),
                 };
                 match r {
                     Ok(msg) => println!("{msg}"),
@@ -139,8 +144,8 @@ fn main() -> eframe::Result {
             }
             "--install-desktop-entry" => {
                 match desktop::install() {
-                    Ok(p) => println!("Installed {}", p.display()),
-                    Err(e) => eprintln!("Could not install the desktop entry: {e}"),
+                    Ok(p) => println!("{}", t!("cli-installed", path = p.display().to_string())),
+                    Err(e) => eprintln!("{}", t!("cli-install-failed", error = e.to_string())),
                 }
                 return Ok(());
             }
@@ -383,4 +388,12 @@ fn main() -> eframe::Result {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 }

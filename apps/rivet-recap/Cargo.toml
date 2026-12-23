@@ -56,6 +56,8 @@ short = "Record meetings on this computer and keep notes as they happen"
 channel = "alpha"
 tag = "rivet-recap-v"
 dist = "rivet-recap"
+# No FreeBSD download: its speech engine doesn't build there.
+freebsd = false
 held = true
 
 [[package.metadata.rivet.scene]]

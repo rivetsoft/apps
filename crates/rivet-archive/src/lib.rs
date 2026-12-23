@@ -4,6 +4,9 @@
 //! the same things. Everything here runs a program and waits: call it from a thread, and set
 //! the stop flag to end it early (it then fails with "Cancelled").
 
+rivet_i18n::catalog!("rivet-archive");
+
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,11 +40,11 @@ impl Format {
     /// A short hint shown under the choice.
     pub fn hint(self) -> &'static str {
         match self {
-            Format::Zip => "Opens almost anywhere, including Windows and macOS",
-            Format::TarGz => "The common Linux format, fast",
-            Format::TarXz => "Smaller files, slower to make",
-            Format::TarZst => "Small and very fast",
-            Format::SevenZ => "Smallest files, needs 7-Zip to open",
+            Format::Zip => t!("hint-zip"),
+            Format::TarGz => t!("hint-tar-gz"),
+            Format::TarXz => t!("hint-tar-xz"),
+            Format::TarZst => t!("hint-tar-zst"),
+            Format::SevenZ => t!("hint-7z"),
         }
     }
 
@@ -93,9 +96,9 @@ pub(crate) fn read_as(name: &str) -> Option<&'static str> {
 /// What to say when no installed tool opens this kind of archive.
 pub(crate) fn missing_tool(ext: &str) -> String {
     match ext {
-        ".rar" => "Opening a RAR archive needs unrar or 7-Zip".into(),
-        ".7z" => "Opening a 7z archive needs 7-Zip".into(),
-        _ => "No tool to open this kind of archive is installed (try installing 7-Zip)".into(),
+        ".rar" => t!("needs-unrar").into(),
+        ".7z" => t!("needs-7zip").into(),
+        _ => t!("no-tool").into(),
     }
 }
 
@@ -134,14 +137,14 @@ pub fn suggest_name(paths: &[PathBuf]) -> String {
             .and_then(|p| p.parent())
             .and_then(|d| d.file_name())
             .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "Archive".into()),
+            .unwrap_or_else(|| t!("archive-name").into()),
     }
 }
 
 /// Run a tool, stopping it if the operation is cancelled. Errors carry the tool's message.
 pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start the archive tool: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| t!("tool-wont-start", error = e.to_string()))?;
     let stderr = child.stderr.take();
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
@@ -157,7 +160,7 @@ pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
             if status.success() {
                 return Ok(());
             }
-            let line = msg.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("The archive tool failed").to_string();
+            let line = msg.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or(t!("tool-failed")).to_string();
             return Err(line);
         }
         if cancel.load(Ordering::Relaxed) {
@@ -171,7 +174,7 @@ pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
 
 /// Make `archive` from `sources` (all in one folder).
 pub fn compress(sources: &[PathBuf], archive: &Path, format: Format, cancel: &AtomicBool) -> Result<(), String> {
-    let dir = sources.first().and_then(|p| p.parent()).ok_or("Nothing to compress")?;
+    let dir = sources.first().and_then(|p| p.parent()).ok_or(t!("nothing-to-compress"))?;
     let names: Vec<String> = sources.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).collect();
     let mut cmd;
     match format {
@@ -234,7 +237,7 @@ pub fn free_name_in(existing: &[String], folder: &str, name: &str, dir: bool) ->
 /// is taken gets a number after it. Returns the paths added, as they are in the archive.
 pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String], cancel: &AtomicBool) -> Result<Vec<String>, String> {
     if !can_add(archive) {
-        return Err("Rivet can't add to this kind of archive yet".into());
+        return Err(t!("cant-add").into());
     }
     let archive = std::path::absolute(archive).map_err(|e| e.to_string())?;
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
@@ -248,7 +251,7 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
         let mut added = Vec::new();
         for src in sources {
             let src = std::path::absolute(src).map_err(|e| e.to_string())?;
-            let name = src.file_name().map(|n| n.to_string_lossy().to_string()).ok_or("Nothing to add")?;
+            let name = src.file_name().map(|n| n.to_string_lossy().to_string()).ok_or(t!("nothing-to-add"))?;
             let name = free_name_in(&taken, folder, &name, src.is_dir());
             std::os::unix::fs::symlink(&src, inner.join(&name)).map_err(|e| e.to_string())?;
             let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
@@ -287,9 +290,9 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
 /// folder, for something that would land on one that is (`free_name` is the plain one).
 pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&Path, &Path) -> PathBuf) -> Result<PathBuf, String> {
     let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let ext = read_as(&name).ok_or("This is not an archive Rivet knows")?;
+    let ext = read_as(&name).ok_or(t!("not-an-archive"))?;
     let tmp = scratch_in(into);
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("Could not write here: {e}"))?;
+    std::fs::create_dir_all(&tmp).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
     let result = (|| {
         let single_stream = matches!(ext, ".gz" | ".xz" | ".bz2" | ".zst" | ".lz" | ".lzma");
         if single_stream {
@@ -305,8 +308,8 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
             let file = std::fs::File::create(&out).map_err(|e| e.to_string())?;
             let mut cmd = Command::new(tool);
             cmd.arg("-dc").arg(archive).stdout(file).stdin(Stdio::null()).stderr(Stdio::piped());
-            let status = cmd.status().map_err(|e| format!("Could not start {tool}: {e}"))?;
-            return if status.success() { Ok(()) } else { Err(format!("{tool} could not read the file")) };
+            let status = cmd.status().map_err(|e| t!("program-wont-start", program = tool, error = e.to_string()))?;
+            return if status.success() { Ok(()) } else { Err(t!("program-cant-read", program = tool)) };
         }
         let is_tar = ext.starts_with(".tar") || matches!(ext, ".tgz" | ".txz" | ".tbz" | ".tbz2" | ".tzst");
         let mut cmd;
@@ -378,6 +381,11 @@ pub fn free_name(dir: &Path, src: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 
     #[test]
     fn names() {

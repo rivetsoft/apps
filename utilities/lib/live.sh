@@ -41,8 +41,13 @@ for a in $LIST; do
     # The archive and the AppImage with their sums; Softcore and Rivet Greeter have no AppImage.
     files=4
     [ -n "$COMPOSITOR$SYSTEM" ] && files=2
+    # And the FreeBSD archive with its sum, which the workflow adds after the draft is made.
+    freebsd=$files
+    [ -n "$NO_FREEBSD" ] || freebsd=$((files + 2))
     case "$state" in
-        "true $files") ;;
+        "true $freebsd") ;;
+        "true $files")
+            echo "$TAG has no FreeBSD download yet (still building, or its build failed): publishing without it." >&2 ;;
         "false "*)
             [ -n "$ALL" ] || echo "$TAG is already published."
             continue ;;

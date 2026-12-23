@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild notes from utilities/lib/arch.sh: change it there.
 pkgname=rivet-notes
-pkgver=0.7.1
+pkgver=0.8.0
 pkgrel=1
 pkgdesc='Markdown notes in plain folders, with links, tags and todos'
 arch=('x86_64' 'aarch64')
@@ -10,10 +10,10 @@ license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
 makedepends=('cargo')
 options=('!lto')
-_tag=rivet-notes-v0.7.1
-_dir=apps-rivet-notes-v0.7.1
+_tag=rivet-notes-v0.8.0
+_dir=apps-rivet-notes-v0.8.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('4569c2948ef0ceb6605cb3cb968cf71b551e0b2eb2533688b47f607ab9f7b355')
+sha256sums=('9e37d4dc0b19b268c4d00165a6501290224c610effa0a80de65d9726a874374d')
 
 prepare() {
   cd "$_dir"
