@@ -259,11 +259,18 @@ pub fn set_hdr<D: ControlDevice>(dev: &D, surface: &DrmSurface, connector: conne
     }
 }
 
-/// Put a profile into the display hardware, or take it out (`None`). Says how much of it is
-/// applied, or why none of it is.
-pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::Handle, caps: &Caps, applied: &mut Applied, profile: Option<&Profile>) -> Result<Correction, String> {
+/// The entries in each gamma ramp a program may set on this display (wlr-gamma-control): the
+/// atomic gamma table's, else the legacy ramp's. None when it has neither.
+pub fn gamma_size(surface: &DrmSurface, caps: &Caps) -> Option<usize> {
+    if caps.gamma_size >= 2 && surface.has_property(PropertyOwner::Crtc, "GAMMA_LUT") { Some(caps.gamma_size) } else { (caps.legacy_gamma >= 2).then_some(caps.legacy_gamma) }
+}
+
+/// Put a profile and a program's gamma ramp into the display hardware, or take them out
+/// (both `None`). Says how much of the profile is applied (`Correction::None` with no
+/// profile), or why nothing could be.
+pub fn set_tables<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::Handle, caps: &Caps, applied: &mut Applied, profile: Option<&Profile>, ramp: Option<&kms::Ramp>) -> Result<Correction, String> {
     let crtc_owner = PropertyOwner::Crtc;
-    let Some(profile) = profile else {
+    if profile.is_none() && ramp.is_none() {
         // Held at 0 rather than left alone, so every full commit (the first, and the one after
         // the TTY comes back) takes off whatever tables another program left.
         for name in TABLES {
@@ -286,7 +293,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
     let atomic = surface.has_property(crtc_owner, "GAMMA_LUT");
     if atomic && caps.gamma_size > 0 {
         let kcaps = kms::Caps { gamma_size: caps.gamma_size, degamma_size: if surface.has_property(crtc_owner, "DEGAMMA_LUT") { caps.degamma_size } else { 0 }, ctm: caps.ctm && surface.has_property(crtc_owner, "CTM") };
-        let plan = kms::plan(profile, &kcaps);
+        let plan = kms::plan_with(profile, &kcaps, ramp);
         let mut made = Vec::new();
         let mut mk = |data: Option<Vec<u8>>| -> Result<u64, String> {
             match data {
@@ -310,7 +317,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
         }
         tables.push(("GAMMA_LUT", gamma));
         let result = tables.iter().try_for_each(|(name, value)| set(surface, crtc_owner, name, Some(*value)));
-        if let Correction::None(why) = plan.what {
+        if let (Correction::None(why), None) = (&plan.what, &plan.gamma) {
             return Err(why.to_string());
         }
         match result {
@@ -333,10 +340,12 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
         }
     }
     if caps.legacy_gamma >= 2 {
-        let [r, g, b] = kms::legacy_ramp(profile, caps.legacy_gamma).ok_or("the profile has nothing for a gamma ramp")?;
+        let p = kms::plan_with(profile, &kms::Caps { gamma_size: caps.legacy_gamma, degamma_size: 0, ctm: false }, ramp);
+        let gamma = p.gamma.ok_or("the profile has nothing for a gamma ramp")?;
+        let [r, g, b] = [0, 1, 2].map(|c| gamma.iter().map(|e| e[c]).collect::<Vec<u16>>());
         dev.set_gamma(crtc, &r, &g, &b).map_err(|e| format!("the GPU's driver refused the gamma ramp: {e}"))?;
         applied.legacy = true;
-        return Ok(if profile.trc.is_some() { Correction::Curves } else { Correction::Calibration });
+        return Ok(p.what);
     }
     Err("the GPU's driver has no gamma table for this display".into())
 }
@@ -349,13 +358,13 @@ fn identity_ramp(n: usize) -> Vec<u16> {
     (0..n).map(|i| (i * 0xffff / (n - 1)) as u16).collect()
 }
 
-/// Set the legacy gamma ramp again, after another program had the display: the profile's,
-/// or a straight one when the driver has only the legacy ramp and there is no profile. The
-/// atomic tables need nothing here: smithay's state is reset when the TTY comes back, so the
-/// next frame is a full commit that sets them again.
-pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
-    if let (true, Some(profile)) = (applied.legacy, profile)
-        && let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma)
+/// Set the legacy gamma ramp again, after another program had the display: the profile's and
+/// the night light's, or a straight one when the driver has only the legacy ramp and there
+/// is neither. The atomic tables need nothing here: smithay's state is reset when the TTY
+/// comes back, so the next frame is a full commit that sets them again.
+pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>, ramp: Option<&kms::Ramp>) {
+    if applied.legacy
+        && let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma, ramp)
     {
         let _ = dev.set_gamma(crtc, &r, &g, &b);
     } else if caps.gamma_size == 0 && caps.legacy_gamma >= 2 {
@@ -382,10 +391,10 @@ pub fn take_off<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, appl
 
 /// Set the tables `take_off` took off again, when the display stayed Softcore's: a TTY switch
 /// that didn't happen.
-pub fn put_back<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
+pub fn put_back<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>, ramp: Option<&kms::Ramp>) {
     use smithay::reexports::drm::control::AtomicCommitFlags;
     use smithay::reexports::drm::control::atomic::AtomicModeReq;
-    restore_legacy(dev, crtc, caps, applied, profile);
+    restore_legacy(dev, crtc, caps, applied, profile, ramp);
     if !applied.luts {
         return;
     }

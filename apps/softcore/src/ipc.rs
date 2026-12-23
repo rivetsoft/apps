@@ -407,6 +407,8 @@ pub fn outputs(state: &State) -> Value {
                 "torn_frames": scanout.map_or(0, |s| s.4),
                 "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
                 "color": color,
+                "power": if state.display_on(o) { "on" } else { "off" },
+                "gamma": crate::gamma::json(state, &o.name()),
                 "image_description": crate::color::protocol::json(&crate::color::protocol::output_description(state, o)),
                 "logical": {"x": geo.loc.x, "y": geo.loc.y, "width": geo.size.w, "height": geo.size.h, "scale": o.current_scale().fractional_scale(), "transform": transform},
             }),

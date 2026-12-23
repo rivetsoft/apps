@@ -35,6 +35,8 @@ pub const PRIVILEGED: &[(&str, &str)] = &[
     ("zwlr_output_manager_v1", "changes every display's mode, place and scale, or turns it off"),
     ("zwlr_foreign_toplevel_manager_v1", "lists every window, and focuses, closes or fullscreens it"),
     ("zwlr_screencopy_manager_v1", "copies the screen"),
+    ("zwlr_gamma_control_manager_v1", "tints or darkens every display, and could make it unreadable"),
+    ("zwlr_output_power_manager_v1", "turns displays off"),
 ];
 
 /// What a sandboxed client may bind: what an ordinary app needs to show windows, take input
