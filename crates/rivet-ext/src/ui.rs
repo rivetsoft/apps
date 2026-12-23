@@ -18,7 +18,7 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
     let status = rivet_look::theme::status(ui.ctx());
     let mut turn: Option<(String, bool)> = None;
     let mut set: Option<(String, String, String)> = None;
-    rivet_look::prefs::card(ui, "Plugins", |ui| {
+    rivet_look::prefs::card(ui, "Installed", |ui| {
         if host.plugins().is_empty() {
             ui.label(egui::RichText::new(format!("No plugins for {app} yet")).color(weak));
         }
@@ -127,9 +127,11 @@ pub fn rows(ui: &mut egui::Ui, rows: &[Row]) -> Option<String> {
                 let w = ui.available_width();
                 let sub = egui::RichText::new(&r.sub).font(fonts::ui_font(12.0)).color(sub_color);
                 let sub_w = if r.sub.is_empty() { 0.0 } else { ui.fonts_mut(|f| f.layout_no_wrap(r.sub.clone(), fonts::ui_font(12.0), sub_color).size().x) + 8.0 };
-                ui.add_sized(Vec2::new((w - sub_w).max(40.0), 18.0), egui::Label::new(egui::RichText::new(&r.label).font(fonts::ui_font(12.5)).color(label_color)).truncate());
+                ui.allocate_ui_with_layout(Vec2::new((w - sub_w).max(40.0), 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(&r.label).font(fonts::ui_font(12.5)).color(label_color)).truncate());
+                });
                 if !r.sub.is_empty() {
-                    ui.label(sub);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(sub));
                 }
             })
             .response;

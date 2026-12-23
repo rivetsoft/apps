@@ -4467,6 +4467,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "eframe",
+ "rivet-ext",
  "rivet-kit",
  "rivet-look",
  "rivet-md",

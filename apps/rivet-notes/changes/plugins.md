@@ -1,0 +1,2 @@
+- Plugins: turn them on in Preferences, Plugins. A plugin can add a card to Peek, commands to Quick Actions, and templates to New from Template and Insert Template.
+- Readability comes with Notes and stays off until you turn it on: a card in Peek with how easy the open note is to read, its long sentences and the words it leans on. It needs Python 3.
