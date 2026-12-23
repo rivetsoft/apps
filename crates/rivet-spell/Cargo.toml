@@ -8,5 +8,6 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+rivet-i18n = { path = "../rivet-i18n" }
 # Reads Hunspell's .aff and .dic files and checks and suggests words, in Rust (MPL-2.0).
 spellbook = "0.4.2"
