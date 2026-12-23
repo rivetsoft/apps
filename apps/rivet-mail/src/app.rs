@@ -530,7 +530,7 @@ impl MailApp {
                 if scene == "send-failed" {
                     let e = "The mail server won't send to sam@example.org: 550 5.1.1 <sam@example.org>: Recipient address rejected: mailbox unavailable";
                     if let Some(c) = self.composer.as_mut() {
-                        c.problem = Some((composer::send_problem(e), e.into()));
+                        c.problem = Some((composer::send_problem(&e.into()), e.into()));
                         c.retry = true;
                         c.kept_at = None;
                     }
@@ -1097,7 +1097,7 @@ impl MailApp {
                 Reply::SyncFailed { id, problem } => {
                     if let Some(i) = self.accounts.iter().position(|a| a.id == id) {
                         self.syncing[i] = false;
-                        if problem == sync::BUSY {
+                        if problem.message == sync::BUSY {
                             // Another program is syncing it (Rivet Shell's plugin): read what it
                             // brought down and look again in half a minute.
                             self.synced_at[i] = ctx.input(|inp| inp.time) - self.s.check_minutes as f64 * 60.0 + 30.0;

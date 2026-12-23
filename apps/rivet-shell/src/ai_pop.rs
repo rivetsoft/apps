@@ -44,9 +44,11 @@ pub fn logo(ui: &egui::Ui, p: &egui::Painter, id: &str, r: Rect, col: egui::Colo
     }
 }
 
-const HEAD: f32 = 46.0;
+const HEAD: f32 = 52.0;
 const PHEAD: f32 = 30.0;
 const WROW: f32 = 36.0;
+/// A limit's row with when it resets on its own line under the bar.
+const WROW_RESET: f32 = 50.0;
 const LINE: f32 = 24.0;
 const GAP: f32 = 8.0;
 
@@ -55,10 +57,14 @@ fn order(q: &crate::ai::Quotas) -> (Vec<&Provider>, Vec<&Provider>) {
     q.providers.iter().partition(|p| !matches!(p.state, State::Missing(_)))
 }
 
+fn row(reset: i64) -> f32 {
+    if reset > 0 { WROW_RESET } else { WROW }
+}
+
 fn block(p: &Provider) -> f32 {
     PHEAD
         + match &p.state {
-            State::Ok => p.windows.len() as f32 * WROW + if p.balance.is_some() { LINE } else { 0.0 } + p.facts.len().div_ceil(2) as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
+            State::Ok => p.windows.iter().map(|w| row(w.reset)).sum::<f32>() + if p.balance.is_some() { LINE } else { 0.0 } + p.facts.len().div_ceil(2) as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
             _ => LINE,
         }
         + GAP
@@ -94,11 +100,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
     };
     if q.claude_busy {
-        p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 33.0), 3.5, accent);
+        p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 40.0), 3.5, accent);
     }
     let sx = if q.claude_busy { 14.0 } else { 2.0 };
-    let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - 60.0);
-    p.galley(Pos2::new(r.left() + sx, r.top() + 26.0), g, v.weak_text_color());
+    let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - sx - 2.0);
+    p.galley(Pos2::new(r.left() + sx, r.top() + 33.0), g, v.weak_text_color());
     let tool = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 18.0), Vec2::splat(30.0));
     if tool_button(ui, tool, "ai-refresh", t!("ai-pop-refresh-now"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::AiRefresh);
@@ -114,103 +120,112 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         return;
     }
     let sc = rivet_look::theme::status(ui.ctx());
-    let line = |ui: &mut egui::Ui, text: &str, col: egui::Color32| {
-        let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE), Sense::hover());
-        let g = one_line(ui.painter(), text, ui_font(12.0), col, w - 4.0);
-        ui.painter().galley(Pos2::new(r.left() + 2.0, r.center().y - g.size().y / 2.0), g, col);
-    };
-    for pv in &shown {
-        // Name and plan; when it was read, on the right.
-        let (r, _) = ui.allocate_exact_size(Vec2::new(w, PHEAD), Sense::hover());
-        logo(ui, &p, pv.id, Rect::from_center_size(Pos2::new(r.left() + 10.0, r.center().y), Vec2::splat(16.0)), v.strong_text_color());
-        let g = p.layout_no_wrap(name(pv.id).to_string(), ui_font(13.5), v.strong_text_color());
-        let nw = g.size().x + 24.0;
-        p.galley(Pos2::new(r.left() + 26.0, r.center().y - g.size().y / 2.0), g, v.strong_text_color());
-        if !pv.plan.is_empty() {
-            let pg = p.layout_no_wrap(pv.plan.clone(), ui_font(11.0), v.text_color());
-            let pr = Rect::from_min_size(Pos2::new(r.left() + nw + 10.0, r.center().y - 9.0), Vec2::new(pg.size().x + 12.0, 18.0));
-            p.rect_filled(pr, pr.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.09));
-            p.galley(pr.center() - pg.size() / 2.0, pg, v.text_color());
-        }
-        if pv.state == State::Ok && pv.at > 0 {
-            p.text(Pos2::new(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, ago(pv.at), ui_font(11.5), v.weak_text_color());
-        }
-        match &pv.state {
-            State::Ok => {
-                for win in &pv.windows {
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, WROW), Sense::hover());
-                    let y = r.top() + 9.0;
-                    // Pin to the panel: on the right, shown while pinned or while the row is pointed at.
-                    let key = pin_key(pv.id, &win.name);
-                    let pinned = m.s.ai_pins.contains(&key);
-                    let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.center().y - 1.0), Vec2::splat(22.0));
-                    let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, t!("ai-pop-pin-to-the-panel")).toggled(pinned);
-                    if presp.hovered() {
-                        p.rect_filled(pr, rivet_look::theme::r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
-                    }
-                    if pinned || ui.rect_contains_pointer(r) {
-                        glyph::pin(
-                            &p,
-                            pr.center(),
-                            if pinned {
-                                accent
-                            } else if presp.hovered() {
-                                v.text_color()
-                            } else {
-                                v.weak_text_color()
-                            },
-                            pinned,
-                        );
-                    }
-                    if presp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if pinned { t!("ai-pop-take-off-the-panel") } else { t!("ai-pop-pin-to-the-panel") }).clicked() {
-                        m.acts.push(Act::AiPin(key));
-                    }
-                    let r = Rect::from_min_max(r.min, Pos2::new(r.right() - 28.0, r.bottom()));
-                    let w = r.width() + 2.0;
-                    let label = if win.reset > 0 { t!("ai-pop-limit-resets", limit = crate::ai::label(&win.name), when = until(win.reset)) } else { crate::ai::label(&win.name) };
-                    let shown_pct = if left { 100.0 - win.used } else { win.used };
-                    let figure = if left { t!("ai-pop-percent-left", percent = format!("{shown_pct:.0}")) } else { t!("ai-pop-percent-used", percent = format!("{shown_pct:.0}")) };
-                    let fig_w = p.layout_no_wrap(figure.clone(), ui_font(12.0), v.text_color()).size().x;
-                    let g = one_line(&p, &label, ui_font(12.0), v.text_color(), (w - fig_w - 16.0).max(40.0));
-                    p.galley(Pos2::new(r.left() + 2.0, y - g.size().y / 2.0), g, v.text_color());
-                    let col = if win.used >= 90.0 {
-                        sc.danger
-                    } else if win.used >= 75.0 {
-                        sc.warning
-                    } else {
-                        accent
-                    };
-                    p.text(Pos2::new(r.right() - 2.0, y), Align2::RIGHT_CENTER, figure, ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
-                    let bar = Rect::from_min_size(Pos2::new(r.left() + 2.0, r.top() + 20.0), Vec2::new(w - 4.0, 6.0));
-                    p.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.12));
-                    let frac = (shown_pct / 100.0).clamp(0.0, 1.0);
-                    if frac > 0.0 {
-                        p.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), 3.0, col);
-                    }
-                }
-                if let Some(b) = &pv.balance {
-                    line(ui, b.as_str(), v.text_color());
-                }
-                // Figures that aren't limits, two to a row: the label faint, the value after it.
-                for pair in pv.facts.chunks(2) {
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE), Sense::hover());
-                    for (i, (k, val)) in pair.iter().enumerate() {
-                        let x = r.left() + 2.0 + i as f32 * (w / 2.0);
-                        let kg = p.layout_no_wrap(k.clone(), ui_font(12.0), v.weak_text_color());
-                        let kw = kg.size().x;
-                        p.galley(Pos2::new(x, r.center().y - kg.size().y / 2.0), kg, v.weak_text_color());
-                        let vg = one_line(&p, val, ui_font(12.0), v.text_color(), w / 2.0 - kw - 14.0);
-                        p.galley(Pos2::new(x + kw + 6.0, r.center().y - vg.size().y / 2.0), vg, v.text_color());
-                    }
-                }
-                if pv.windows.is_empty() && pv.balance.is_none() && pv.facts.is_empty() {
-                    line(ui, if pv.id == crate::ai::HERMES.0 { t!("ai-pop-no-sessions-in-the-last-7-days") } else { t!("ai-pop-no-limits-to-show") }, v.weak_text_color());
-                }
+    // On a short screen the popup is cut to fit, and the providers scroll under the title.
+    egui::ScrollArea::vertical().id_salt("ai-list").auto_shrink([false, true]).max_height(ui.available_height()).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let p = ui.painter().clone();
+        let line = |ui: &mut egui::Ui, text: &str, col: egui::Color32| {
+            let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE), Sense::hover());
+            let g = one_line(ui.painter(), text, ui_font(12.0), col, w - 4.0);
+            ui.painter().galley(Pos2::new(r.left() + 2.0, r.center().y - g.size().y / 2.0), g, col);
+        };
+        for pv in &shown {
+            // Name and plan; when it was read, on the right.
+            let (r, _) = ui.allocate_exact_size(Vec2::new(w, PHEAD), Sense::hover());
+            logo(ui, &p, pv.id, Rect::from_center_size(Pos2::new(r.left() + 10.0, r.center().y), Vec2::splat(16.0)), v.strong_text_color());
+            let g = p.layout_no_wrap(name(pv.id).to_string(), ui_font(13.5), v.strong_text_color());
+            let nw = g.size().x + 24.0;
+            p.galley(Pos2::new(r.left() + 26.0, r.center().y - g.size().y / 2.0), g, v.strong_text_color());
+            if !pv.plan.is_empty() {
+                let pg = p.layout_no_wrap(pv.plan.clone(), ui_font(11.0), v.text_color());
+                let pr = Rect::from_min_size(Pos2::new(r.left() + nw + 10.0, r.center().y - 9.0), Vec2::new(pg.size().x + 12.0, 18.0));
+                p.rect_filled(pr, pr.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.09));
+                p.galley(pr.center() - pg.size() / 2.0, pg, v.text_color());
             }
-            State::Error(e) => line(ui, e.as_str(), sc.danger),
-            State::Unknown => line(ui, t!("ai-pop-reading"), v.weak_text_color()),
-            State::Missing(_) => {}
+            if pv.state == State::Ok && pv.at > 0 {
+                p.text(Pos2::new(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, ago(pv.at), ui_font(11.5), v.weak_text_color());
+            }
+            match &pv.state {
+                State::Ok => {
+                    for win in &pv.windows {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(w, row(win.reset)), Sense::hover());
+                        let y = r.top() + 9.0;
+                        // Pin to the panel: on the right, shown while pinned or while the row is pointed at.
+                        let key = pin_key(pv.id, &win.name);
+                        let pinned = m.s.ai_pins.contains(&key);
+                        let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.top() + 17.0), Vec2::splat(22.0));
+                        let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, t!("ai-pop-pin-to-the-panel")).toggled(pinned);
+                        if presp.hovered() {
+                            p.rect_filled(pr, rivet_look::theme::r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
+                        }
+                        if pinned || ui.rect_contains_pointer(r) {
+                            glyph::pin(
+                                &p,
+                                pr.center(),
+                                if pinned {
+                                    accent
+                                } else if presp.hovered() {
+                                    v.text_color()
+                                } else {
+                                    v.weak_text_color()
+                                },
+                                pinned,
+                            );
+                        }
+                        if presp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if pinned { t!("ai-pop-take-off-the-panel") } else { t!("ai-pop-pin-to-the-panel") }).clicked() {
+                            m.acts.push(Act::AiPin(key));
+                        }
+                        let r = Rect::from_min_max(r.min, Pos2::new(r.right() - 28.0, r.bottom()));
+                        let w = r.width() + 2.0;
+                        let label = crate::ai::label(&win.name);
+                        let shown_pct = if left { 100.0 - win.used } else { win.used };
+                        let figure = if left { t!("ai-pop-percent-left", percent = format!("{shown_pct:.0}")) } else { t!("ai-pop-percent-used", percent = format!("{shown_pct:.0}")) };
+                        let fig_w = p.layout_no_wrap(figure.clone(), ui_font(12.0), v.text_color()).size().x;
+                        let g = one_line(&p, &label, ui_font(12.0), v.text_color(), (w - fig_w - 16.0).max(40.0));
+                        p.galley(Pos2::new(r.left() + 2.0, y - g.size().y / 2.0), g, v.text_color());
+                        let col = if win.used >= 90.0 {
+                            sc.danger
+                        } else if win.used >= 75.0 {
+                            sc.warning
+                        } else {
+                            accent
+                        };
+                        p.text(Pos2::new(r.right() - 2.0, y), Align2::RIGHT_CENTER, figure, ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
+                        let bar = Rect::from_min_size(Pos2::new(r.left() + 2.0, r.top() + 20.0), Vec2::new(w - 4.0, 6.0));
+                        p.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.12));
+                        let frac = (shown_pct / 100.0).clamp(0.0, 1.0);
+                        if frac > 0.0 {
+                            p.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), 3.0, col);
+                        }
+                        if win.reset > 0 {
+                            let g = one_line(&p, &t!("ai-pop-resets", when = until(win.reset)), ui_font(11.5), v.weak_text_color(), w - 4.0);
+                            p.galley(Pos2::new(r.left() + 2.0, r.top() + 37.0 - g.size().y / 2.0), g, v.weak_text_color());
+                        }
+                    }
+                    if let Some(b) = &pv.balance {
+                        line(ui, b.as_str(), v.text_color());
+                    }
+                    // Figures that aren't limits, two to a row: the label faint, the value after it.
+                    for pair in pv.facts.chunks(2) {
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE), Sense::hover());
+                        for (i, (k, val)) in pair.iter().enumerate() {
+                            let x = r.left() + 2.0 + i as f32 * (w / 2.0);
+                            let kg = p.layout_no_wrap(k.clone(), ui_font(12.0), v.weak_text_color());
+                            let kw = kg.size().x;
+                            p.galley(Pos2::new(x, r.center().y - kg.size().y / 2.0), kg, v.weak_text_color());
+                            let vg = one_line(&p, val, ui_font(12.0), v.text_color(), w / 2.0 - kw - 14.0);
+                            p.galley(Pos2::new(x + kw + 6.0, r.center().y - vg.size().y / 2.0), vg, v.text_color());
+                        }
+                    }
+                    if pv.windows.is_empty() && pv.balance.is_none() && pv.facts.is_empty() {
+                        line(ui, if pv.id == crate::ai::HERMES.0 { t!("ai-pop-no-sessions-in-the-last-7-days") } else { t!("ai-pop-no-limits-to-show") }, v.weak_text_color());
+                    }
+                }
+                State::Error(e) => line(ui, e.as_str(), sc.danger),
+                State::Unknown => line(ui, t!("ai-pop-reading"), v.weak_text_color()),
+                State::Missing(_) => {}
+            }
+            ui.add_space(GAP);
         }
-        ui.add_space(GAP);
-    }
+    });
 }

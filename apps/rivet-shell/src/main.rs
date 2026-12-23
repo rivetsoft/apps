@@ -2,6 +2,7 @@
 //! settings, in the Rivet apps' look.
 
 mod access;
+use rivet_i18n::t;
 use rivet_usage as ai;
 mod ai_pop;
 mod appmenu;
@@ -76,47 +77,44 @@ pub fn word(id: &str, english: &'static str) -> &'static str {
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Shell: a panel, dock, launcher, widgets and wallpaper for Wayland desktops
+/// Where the descriptions start in `--help`.
+const HELP_COLUMN: usize = 36;
 
-Usage:
-  rivet-shell                       Start the shell in this Wayland session
-  rivet-shell settings              The settings window
-  rivet-shell colors PICTURE        Make the desktop's colors from a picture with matugen
-  rivet-shell palette [NAME|none]   Use a built-in palette for the colors instead (no name:
-                                    list them)
-  rivet-shell plugin list|available|install NAME|remove NAME
-                                    Plugins from other people: the ones installed, the ones
-                                    shared, and adding or removing one. install also takes a
-                                    .tar.gz, a plugin's folder or an address
-  rivet-shell ai                    AI plan usage, as the panel's AI item reads it
-  rivet-shell lock                  Lock the screen (the shell does this itself when idle
-                                    and before sleep); --preview shows it without locking
-  rivet-shell greeter               The login screen for greetd: runs rivet-greeter with the
-                                    same words when it's installed, else shows it from here;
-                                    sudo rivet-shell greeter --setup makes its shared folder
-  rivet-shell msg COMMAND           Tell the running shell: launcher, control-center, calendar,
-                                    power, network, bluetooth, battery, ai, weather, sound, media,
-                                    clipboard (each opens or closes it); clipboard N (copies
-                                    the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
-                                    mic mute, brightness up|down|N, media play-pause|next|previous|raise,
-                                    dnd, night-light, keep-awake (each turns it on or off);
-                                    subpanel NAME (opens or closes that sub panel; add open,
-                                    close or stay); lock, unlock, settings,
-                                    wallpaper PATH|random|next|previous, reload, quit
-  rivet-shell --install-desktop-entry
-                                    Add Rivet Shell Settings to the app launcher (for this user)
-  rivet-shell --install-service     Start the shell with your session as a systemd service
-                                    (for this user); --remove-service takes it out again
-  rivet-shell -h, --help            This help
-  rivet-shell -V, --version         The version
-
-Start it from your compositor (niri: spawn-at-startup \"rivet-shell\"; Hyprland 0.57 and
-later, in hyprland.lua: hl.on(\"hyprland.start\", function() hl.exec_cmd(\"rivet-shell\") end);
-Hyprland before 0.57, in hyprland.conf: exec-once = rivet-shell; Sway: exec rivet-shell), or as a service with --install-service where the
-compositor starts systemd's graphical session (niri-session, uwsm). Bind a key to
-`rivet-shell msg launcher`, and one to `rivet-shell msg hud` for the HUD. It works on niri,
-Hyprland, Sway, river, labwc, Wayfire and COSMIC, not GNOME, and needs matugen for colors
-from the wallpaper.";
+/// `--help`. The commands are typed as they are in every language; what each does comes from the
+/// catalog, in a column beside them (under a command too long to sit beside it).
+fn help() -> String {
+    let commands: [(&str, &str); 13] = [
+        ("rivet-shell", t!("cli-help-start")),
+        ("rivet-shell settings", t!("cli-help-settings")),
+        ("rivet-shell colors PICTURE", t!("cli-help-colors")),
+        ("rivet-shell palette [NAME|none]", t!("cli-help-palette")),
+        ("rivet-shell plugin list|available|install NAME|remove NAME", t!("cli-help-plugin")),
+        ("rivet-shell ai", t!("cli-help-ai")),
+        ("rivet-shell lock", t!("cli-help-lock")),
+        ("rivet-shell greeter", t!("cli-help-greeter")),
+        ("rivet-shell msg COMMAND", t!("cli-help-msg")),
+        ("rivet-shell --install-desktop-entry", t!("cli-help-desktop-entry")),
+        ("rivet-shell --install-service", t!("cli-help-service")),
+        ("rivet-shell -h, --help", t!("cli-help-help")),
+        ("rivet-shell -V, --version", t!("cli-help-version")),
+    ];
+    let mut out = format!("{}\n\n{}\n", t!("cli-help-about"), t!("cli-help-usage"));
+    for (command, about) in commands {
+        let mut left = format!("  {command}");
+        if left.len() >= HELP_COLUMN {
+            out.push_str(&left);
+            out.push('\n');
+            left.clear();
+        }
+        for line in about.lines() {
+            out.push_str(&format!("{left:<HELP_COLUMN$}{line}\n"));
+            left.clear();
+        }
+    }
+    out.push('\n');
+    out.push_str(&t!("cli-help-after", niri = r#"spawn-at-startup "rivet-shell""#, lua = r#"hl.on("hyprland.start", function() hl.exec_cmd("rivet-shell") end)"#, conf = "exec-once = rivet-shell", sway = "exec rivet-shell"));
+    out
+}
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
@@ -291,7 +289,7 @@ fn main() -> ExitCode {
     }
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             ExitCode::SUCCESS
         }
         Some("-V" | "--version" | "version") => {
@@ -393,7 +391,7 @@ fn main() -> ExitCode {
         Some("msg") => {
             let line = args[1..].join(" ");
             if line.is_empty() {
-                eprintln!("rivet-shell: msg what? (launcher, settings, wallpaper PATH, reload, quit)");
+                eprintln!("rivet-shell: {}", t!("cli-msg-what", commands = "launcher, settings, wallpaper PATH, reload, quit"));
                 return ExitCode::FAILURE;
             }
             match ipc::send(&line) {
@@ -405,7 +403,7 @@ fn main() -> ExitCode {
             }
         }
         Some(other) => {
-            eprintln!("rivet-shell: unknown command {other} (see --help)");
+            eprintln!("rivet-shell: {}", t!("cli-unknown-command", command = other.to_string()));
             ExitCode::FAILURE
         }
         None if screenshot.is_some() => {
@@ -496,5 +494,63 @@ mod i18n_tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+
+    /// English `--help` is what scripts have always read: under C, POSIX or no locale it stays
+    /// as it was before it was translated, to the byte.
+    #[test]
+    fn english_help_is_unchanged() {
+        assert_eq!(format!("{}\n", super::help()), include_str!("../tests/help-en.txt"));
+    }
+
+    /// The `msg` commands in `--help` are typed as they are, so no translation may change one.
+    #[test]
+    fn help_keeps_the_commands_in_every_language() {
+        let words = [
+            "launcher",
+            "control-center",
+            "calendar",
+            "power",
+            "network",
+            "bluetooth",
+            "battery",
+            "ai",
+            "weather",
+            "sound",
+            "media",
+            "clipboard",
+            "clipboard N",
+            "clipboard clear",
+            "volume up|down|mute|N",
+            "mic mute",
+            "brightness up|down|N",
+            "media play-pause|next|previous|raise",
+            "dnd",
+            "night-light",
+            "keep-awake",
+            "subpanel NAME",
+            "open",
+            "close",
+            "stay",
+            "lock",
+            "unlock",
+            "settings",
+            "wallpaper PATH|random|next|previous",
+            "reload",
+            "quit",
+        ];
+        for (lang, text) in [
+            ("en", include_str!("../locales/en/rivet-shell.ftl")),
+            ("es", include_str!("../locales/es/rivet-shell.ftl")),
+            ("de", include_str!("../locales/de/rivet-shell.ftl")),
+            ("fr", include_str!("../locales/fr/rivet-shell.ftl")),
+            ("pt-BR", include_str!("../locales/pt-BR/rivet-shell.ftl")),
+            ("ja", include_str!("../locales/ja/rivet-shell.ftl")),
+            ("zh-CN", include_str!("../locales/zh-CN/rivet-shell.ftl")),
+        ] {
+            let msg = text.split("\ncli-help-msg =").nth(1).and_then(|t| t.split("\ncli-help-desktop-entry").next()).unwrap_or_default();
+            let missing: Vec<&str> = words.into_iter().filter(|w| !msg.contains(w)).collect();
+            assert_eq!(missing, Vec::<&str>::new(), "{lang}");
+        }
     }
 }

@@ -1,0 +1,1 @@
+- When Google's or Microsoft's sign-in server is busy, Mail tries again at the next check instead of asking you to sign in again.
