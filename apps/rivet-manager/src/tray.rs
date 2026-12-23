@@ -19,6 +19,7 @@ use zbus::zvariant::Value;
 use rivet_i18n::t;
 
 use crate::settings::Settings;
+use rivet_install::build::{self, Cancel};
 use crate::state::{self, Row};
 use crate::{local, releases};
 
@@ -160,7 +161,7 @@ fn told_file() -> PathBuf {
 /// version, the channels and the programs.
 pub fn stamp(rows: &[Row]) -> Vec<Option<SystemTime>> {
     let changed = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    let mut out = vec![releases::cache_stamp(), changed(rivet_install::pin::path()), changed(rivet_install::channel::own_path()), changed(crate::settings::path())];
+    let mut out = vec![releases::cache_stamp(), changed(rivet_install::pin::path()), changed(rivet_install::channel::own_path()), changed(crate::settings::path()), changed(rivet_install::build::own_path())];
     out.extend(rows.iter().map(|r| std::fs::metadata(local::bin_home().join(&r.entry.bin)).and_then(|m| m.modified()).ok()));
     out
 }
@@ -220,6 +221,8 @@ pub fn run() -> ExitCode {
         }
     };
 
+    let cancel = Cancel::default();
+    let mut worker: Option<std::thread::JoinHandle<()>> = None;
     let mut rows: Vec<Row> = Vec::new();
     let mut seen = stamp(&rows);
     let mut settings_seen = std::fs::metadata(crate::settings::path()).and_then(|m| m.modified()).ok();
@@ -237,7 +240,11 @@ pub fn run() -> ExitCode {
         let cmd = rx.recv_timeout(wait).ok();
         match cmd {
             Some(Cmd::Open) => open_window(),
-            Some(Cmd::Quit) => break,
+            Some(Cmd::Quit) => {
+                // A build stops and puts back what was installed; a download finishes first.
+                cancel.cancel();
+                break;
+            }
             Some(Cmd::Check) => next_check = Instant::now(),
             Some(Cmd::Checked(r)) => {
                 if let Ok(mut g) = st.lock() {
@@ -288,8 +295,8 @@ pub fn run() -> ExitCode {
                 let busy = st.lock().map(|g| g.busy.is_some()).unwrap_or(true);
                 let todo: Vec<Row> = state::updates(&rows).into_iter().cloned().collect();
                 if !busy && !todo.is_empty() {
-                    let tx = tx.clone();
-                    std::thread::spawn(move || update_all(todo, tx));
+                    let (tx, cancel) = (tx.clone(), cancel.clone());
+                    worker = Some(std::thread::spawn(move || update_all(todo, tx, cancel)));
                 }
             }
             None => {}
@@ -338,6 +345,9 @@ pub fn run() -> ExitCode {
         }
     }
     drop(tray);
+    if let Some(w) = worker {
+        let _ = w.join();
+    }
     // Removed rather than updated: nothing to start again, so it stays gone.
     if restart && let Some(exe) = local::this_exe().filter(|p| p.is_file()) {
         use std::os::unix::process::CommandExt;
@@ -349,13 +359,17 @@ pub fn run() -> ExitCode {
 }
 
 /// Install every update in turn, saying which one it's on.
-fn update_all(todo: Vec<Row>, tx: Sender<Cmd>) {
+fn update_all(todo: Vec<Row>, tx: Sender<Cmd>, cancel: Cancel) {
     let (mut ok, mut failed) = (Vec::new(), Vec::new());
     for r in &todo {
         let Some((rel, v)) = r.update() else { continue };
-        let _ = tx.send(Cmd::Busy(Some(t!("tray-updating", app = r.entry.title.as_str()))));
+        if cancel.asked() {
+            break;
+        }
+        let busy = if build::wanted(&r.entry.id) { t!("tray-building", app = r.entry.title.as_str()) } else { t!("tray-updating", app = r.entry.title.as_str()) };
+        let _ = tx.send(Cmd::Busy(Some(busy)));
         let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
-        match crate::install::update(&r.entry, rel, saw, &|_| {}).and_then(|_| crate::install::list_on_login(&r.entry, &|_| {})) {
+        match build::or_download(&r.entry, rel, saw, &|_| {}, &cancel).and_then(|_| crate::install::list_on_login(&r.entry, &|_| {})) {
             Ok(()) => ok.push(format!("{} {}", r.entry.title, v.short())),
             Err(e) => failed.push(format!("{}: {e}", r.entry.title)),
         }

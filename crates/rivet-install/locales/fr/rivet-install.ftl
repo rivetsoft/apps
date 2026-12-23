@@ -322,3 +322,17 @@ build-needs-tool-command = La compilation nécessite { $tool } : { $command }
 build-needs-tool = La compilation nécessite { $tool }. Installez-le depuis les paquets de votre système.
 build-needs-files-command = La compilation nécessite les fichiers de développement de { $library } : { $command }
 build-needs-files = La compilation nécessite les fichiers de développement de { $library }. Installez-les depuis les paquets de votre système.
+
+## Building from source
+
+stage-building = Compilation depuis les sources…
+stage-building-of = Compilation… { $done } sur { $total }
+stage-waiting = En attente d'une autre compilation…
+build-cancelled = la compilation a été annulée
+build-needs-git = compiler depuis les sources demande git : installez-le, puis réessayez
+build-needs-rust = compiler depuis les sources demande cargo, de Rust : installez-le depuis rustup.rs, puis réessayez
+build-start = impossible de lancer la compilation : { $error }
+build-no-source = impossible de récupérer les sources depuis { $url }
+build-no-ref = { $reference } n'est ni une branche, ni une étiquette, ni un commit de { $repo }
+build-failed = { $app } n'a pas pu être compilée depuis { $reference } ({ $commit })
+build-session-files = la compilation a réussi, mais { $app } n'a pas pu mettre en place les fichiers de la session

@@ -404,3 +404,42 @@ tool-remove_plugin-about = Remove um plugin que a pessoa instalou. As configura�
 ## Keyboard page groups of Rivet Manager's own.
 
 group-help = Ajuda
+
+## Building from source
+
+card-build-source = Compilar do código-fonte…
+card-download-instead = Baixar em vez disso
+card-builds = Compilado do código-fonte
+card-show-build = Mostrar
+note-downloads = { $app } será baixado a partir da próxima atualização
+note-build-failed = Não foi possível compilar { $app }: { $error }
+note-build-stopped = A compilação de { $app } foi interrompida
+build-title = Compilar { $app } do código-fonte
+build-line = A versão { $version } é compilada neste computador. Pode demorar um pouco.
+build-looking = Verificando o que é preciso…
+build-need-rust = Rust { $version } ou mais novo
+build-need-compiler = Compilador C
+build-found = Encontrado
+build-missing = Faltando
+build-copy = Copiar
+build-keep = Compilar também as atualizações
+build-start = Compilar
+build-meta = { $count ->
+    [one] Versão { $version } · { $time } · um crate por vez
+   *[other] Versão { $version } · { $time } · { $count } crates por vez
+}
+build-back = Voltar aos aplicativos
+build-stop = Cancelar compilação
+build-done = { $app } { $version } foi compilado e instalado
+build-stopped = Compilação interrompida. O que já foi compilado fica guardado para a próxima vez.
+build-couldnt = Não foi possível compilar { $app }
+build-again = Tentar novamente
+build-log = Abrir registro
+build-close-title = Parar a compilação e fechar?
+build-close-line = Fechar o Rivet Manager interrompe a compilação.
+build-close-yes = Parar e fechar
+build-close-no = Continuar compilando
+settings-source = Compilação
+settings-build-source = Compilar os aplicativos do código-fonte
+settings-build-hint = Demora mais que baixar e precisa do Rust, de um compilador C e do git.
+tray-building = Compilando { $app }…

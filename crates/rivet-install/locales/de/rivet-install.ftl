@@ -325,3 +325,17 @@ build-needs-tool-command = Zum Bauen ist { $tool } nötig: { $command }
 build-needs-tool = Zum Bauen ist { $tool } nötig. Installiere es über die Pakete deines Systems.
 build-needs-files-command = Zum Bauen sind die Entwicklerdateien von { $library } nötig: { $command }
 build-needs-files = Zum Bauen sind die Entwicklerdateien von { $library } nötig. Installiere sie über die Pakete deines Systems.
+
+## Building from source
+
+stage-building = Wird aus dem Quellcode gebaut…
+stage-building-of = Wird gebaut… { $done } von { $total }
+stage-waiting = Wartet auf einen anderen Bau…
+build-cancelled = der Bau wurde abgebrochen
+build-needs-git = zum Bauen aus dem Quellcode wird git gebraucht: installiere es und versuche es erneut
+build-needs-rust = zum Bauen aus dem Quellcode wird Rusts cargo gebraucht: installiere es von rustup.rs und versuche es erneut
+build-start = der Bau ließ sich nicht starten: { $error }
+build-no-source = der Quellcode ließ sich nicht von { $url } holen
+build-no-ref = { $reference } ist weder Branch noch Tag noch Commit von { $repo }
+build-failed = { $app } ließ sich nicht aus { $reference } ({ $commit }) bauen
+build-session-files = es wurde gebaut, aber { $app } konnte die Dateien der Sitzung nicht ablegen

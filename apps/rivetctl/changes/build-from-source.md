@@ -1,0 +1,2 @@
+- Apps set to build from source in Rivet Manager are built from source by rivetctl install and update too.
+- A build compiles half as many crates at once as there are processors, so the computer stays usable.

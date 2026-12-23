@@ -89,14 +89,15 @@ step.
 
 ## Building from source
 
-`rivetctl build APP[@REF]` keeps a copy of the source in `~/.cache/rivetctl/source`, checks out
-the branch, tag or commit (`main` when there's none), and runs that commit's own installer, the
-one `utilities/rivet-dev install` runs. Rivet Reader's PDFium comes with it. It needs git and
-Rust's cargo.
+`rivetctl build APP[@REF]` keeps a copy of the source in `~/.cache/rivet-manager/source`, shared
+with Rivet Manager, checks out the branch, tag or commit (`main` when there's none), and runs
+that commit's own installer, the one `utilities/rivet-dev install` runs. Rivet Reader's PDFium
+comes with it. It needs git and Rust's cargo. An app set to build from source in Rivet Manager
+is built by `rivetctl install` and `rivetctl update` too, from the release's tag.
 
 In the full-screen list, b (or Build from Source in the m menu) does the same for the selected
 app from `main`, or for every app marked with Space, one after another. Esc stops it and puts
-back what was installed. Each app's last build log is kept in `~/.cache/rivetctl/logs`.
+back what was installed. Each app's last build log is kept in `~/.cache/rivet-manager/logs`.
 
 ## For AI assistants
 

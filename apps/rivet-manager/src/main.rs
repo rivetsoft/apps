@@ -251,7 +251,14 @@ fn cli_install(names: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let mut failed = false;
+    let cancel = rivet_install::build::Cancel::default();
+    if todo.iter().any(|r| rivet_install::build::wanted(&r.entry.id)) {
+        rivet_install::build::cancel_on_signals(&cancel);
+    }
     for r in todo {
+        if cancel.asked() {
+            break;
+        }
         if r.installed.as_ref().is_some_and(|i| !i.ours) && r.install_copy().is_none() {
             eprintln!("{}", t!("cli-not-updated-here", app = r.entry.title.as_str(), why = r.installed.as_ref().map(|i| i.left_alone()).unwrap_or_default()));
             continue;
@@ -281,7 +288,14 @@ fn cli_install(names: &[String]) -> ExitCode {
         }
         println!("{}", t!("cli-installing", app = r.entry.title.as_str(), version = v.label()));
         let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
-        match install::update(&r.entry, rel, saw, &|_| {})
+        let said = std::cell::Cell::new(None);
+        let show = |s: install::Stage| {
+            // A build takes minutes: say each new step once.
+            if matches!(s, install::Stage::Building { .. } | install::Stage::Waiting) && said.replace(Some(std::mem::discriminant(&s))) != Some(std::mem::discriminant(&s)) {
+                println!("{}", s.label());
+            }
+        };
+        match rivet_install::build::or_download(&r.entry, rel, saw, &show, &cancel)
             .and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v))
         {
             Ok(v) => println!("{}", t!("cli-installed", app = r.entry.title.as_str(), version = v.label())),

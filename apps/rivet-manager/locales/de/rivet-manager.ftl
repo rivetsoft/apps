@@ -404,3 +404,42 @@ tool-remove_plugin-about = Entfernt ein Plugin, das die Person installiert hat. 
 ## Keyboard page groups of Rivet Manager's own.
 
 group-help = Hilfe
+
+## Building from source
+
+card-build-source = Aus dem Quellcode bauen…
+card-download-instead = Stattdessen herunterladen
+card-builds = Wird aus dem Quellcode gebaut
+card-show-build = Anzeigen
+note-downloads = { $app } wird ab dem nächsten Update heruntergeladen
+note-build-failed = { $app } konnte nicht gebaut werden: { $error }
+note-build-stopped = Der Bau von { $app } wurde angehalten
+build-title = { $app } aus dem Quellcode bauen
+build-line = Version { $version } wird auf diesem Rechner kompiliert. Das kann dauern.
+build-looking = Voraussetzungen werden geprüft…
+build-need-rust = Rust { $version } oder neuer
+build-need-compiler = C-Compiler
+build-found = Vorhanden
+build-missing = Fehlt
+build-copy = Kopieren
+build-keep = Auch Updates aus dem Quellcode bauen
+build-start = Bauen
+build-meta = { $count ->
+    [one] Version { $version } · { $time } · ein Crate zur Zeit
+   *[other] Version { $version } · { $time } · { $count } Crates gleichzeitig
+}
+build-back = Zurück zu den Apps
+build-stop = Bau abbrechen
+build-done = { $app } { $version } ist gebaut und installiert
+build-stopped = Bau angehalten. Bereits Kompiliertes bleibt fürs nächste Mal erhalten.
+build-couldnt = { $app } konnte nicht gebaut werden
+build-again = Erneut versuchen
+build-log = Protokoll öffnen
+build-close-title = Bau anhalten und schließen?
+build-close-line = Wird Rivet Manager geschlossen, hält der Bau an.
+build-close-yes = Anhalten und schließen
+build-close-no = Weiterbauen
+settings-source = Bauen
+settings-build-source = Apps aus dem Quellcode bauen
+settings-build-hint = Dauert länger als Herunterladen und braucht Rust, einen C-Compiler und git.
+tray-building = { $app } wird gebaut…

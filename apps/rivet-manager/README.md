@@ -54,6 +54,21 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 
 ![Rivet Manager's Settings on the Updates page: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 
+## Building from source
+
+Any app can be built on your computer instead of downloaded. Choose **Build from Source…** in a
+card's "…" menu, or turn on **Build apps from source** under Settings → Updates to do it for
+every app; a card's **Download Instead** turns it back off for that one.
+
+Before a build, Rivet Manager lists what it needs (git, Rust, a C compiler and the app's system
+libraries) with the command that installs anything missing. The build runs the same installer
+as `rivetctl build`, at the release's tag (an Edge build at its commit), and shows cargo's
+progress and output with a button to cancel. It compiles half as many crates at once as there
+are processors (`CARGO_BUILD_JOBS` overrides that) at a low priority. A canceled or failed
+build leaves the installed version in place, and the next one reuses what was compiled. One
+build runs at a time; others wait. Updates, including the tray's Install Updates, build from
+the new release.
+
 ## Burrow Bubble
 
 The Burrow Bubble page is the one place to see and change how this computer syncs with a
@@ -101,7 +116,8 @@ rivet-manager update         # install every update
 rivet-manager remove ftp
 ```
 
-It needs `curl`, `tar` and `sha256sum`, which nearly every Linux system has.
+It needs `curl`, `tar` and `sha256sum`, which nearly every Linux system has. Building from source
+also needs git, Rust and a C compiler.
 
 ## When something goes wrong
 
@@ -145,6 +161,8 @@ releases into `~/.local/bin` like the others, and the tray's sign-in entry follo
 | The last releases list | `~/.cache/rivet-manager/releases.json` |
 | Softcore's login screen entry | `/usr/share/wayland-sessions/softcore.desktop`, `/usr/local/bin/softcore-session` |
 | Downloads in progress | `~/.cache/rivet-manager/downloads` |
+| Source and compiled files for builds, and each app's last build log | `~/.cache/rivet-manager/source`, `~/.cache/rivet-manager/logs` |
+| Which apps build from source | `build_from_source` in the settings, and `~/.config/rivet-manager/builds` |
 | Programs it installs | `~/.local/bin` (or `$XDG_BIN_HOME`) |
 
 For testing: `RIVET_WELCOME_REPO=owner/name` looks at another repository's releases,

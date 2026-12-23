@@ -32,6 +32,7 @@ use crate::session;
 use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
+mod building;
 mod cloud;
 mod plugins;
 mod intro;
@@ -263,6 +264,13 @@ enum Act {
     LetUpdate(usize),
     /// Take away the program from before the app was renamed (Rivet Welcome).
     RemoveBefore(usize),
+    /// Ask before building it from source.
+    AskBuild(usize),
+    /// Download it from now on rather than build it.
+    Download(usize),
+    /// Show how its build is going, or how it went.
+    ShowBuild(usize),
+    CancelBuild(usize),
 }
 
 pub struct ManagerApp {
@@ -315,6 +323,8 @@ pub struct ManagerApp {
     /// What's typed in the search box, and which apps show.
     search: String,
     filter: Filter,
+    /// Builds from source: the question before one, and each one's progress.
+    building: building::Building,
 }
 
 impl ManagerApp {
@@ -371,6 +381,7 @@ impl ManagerApp {
             intro: if demo { std::env::var("RIVET_MANAGER_INTRO").ok().and_then(|n| n.parse::<usize>().ok()).map(|n| n.saturating_sub(1)) } else { None },
             appmenu: if demo { AppMenu::inert() } else { AppMenu::start() },
             quick: None,
+            building: Default::default(),
             search: std::env::var("RIVET_MANAGER_SEARCH").ok().filter(|_| demo).unwrap_or_default(),
             filter: match std::env::var("RIVET_MANAGER_FILTER").ok().filter(|_| demo).as_deref() {
                 Some("installed") => Filter::Installed,
@@ -406,6 +417,7 @@ impl ManagerApp {
             if let Ok(id) = std::env::var("RIVET_MANAGER_JOB") {
                 app.jobs.insert(id, Arc::new(std::sync::Mutex::new(Stage::Downloading { got: 3_900_000, total: 9_000_000 })));
             }
+            app.sample_build();
             return app;
         }
         if let Some((list, when)) = releases::load_cached() {
@@ -449,6 +461,7 @@ impl ManagerApp {
         if self.shot.is_some() {
             return;
         }
+        self.building.own = rivet_install::build::own();
         let (tx, rx) = channel();
         let (list, ctx, channel) = (self.releases.clone(), self.ctx.clone(), self.s.channel);
         std::thread::spawn(move || {
@@ -497,6 +510,7 @@ impl ManagerApp {
         if !done.is_empty() && self.shot.is_none() {
             for (id, stage) in done {
                 self.jobs.remove(&id);
+                self.build_finished(&id, &stage);
                 let title = self.rows.iter().find(|r| r.entry.id == id).map(|r| r.entry.title.clone()).unwrap_or_default();
                 match stage {
                     Stage::Done(v) => {
@@ -508,7 +522,11 @@ impl ManagerApp {
                         self.notes.insert(id, (format!("{e}."), true));
                     }
                     Stage::Failed(e) => {
-                        self.notes.insert(id, (t!("note-install-failed", app = title.as_str(), error = e), true));
+                        let note = if self.building.has(&id) { t!("note-build-failed", app = title.as_str(), error = e) } else { t!("note-install-failed", app = title.as_str(), error = e) };
+                        self.notes.insert(id, (note, true));
+                    }
+                    Stage::Cancelled => {
+                        self.notes.insert(id, (t!("note-build-stopped", app = title.as_str()), false));
                     }
                     _ => {}
                 }
@@ -572,6 +590,10 @@ impl ManagerApp {
 
     fn start_install(&mut self, i: usize) {
         let Some(row) = self.rows.get(i) else { return };
+        if self.builds(&row.entry.id) {
+            self.start_build(i);
+            return;
+        }
         let Some((rel, _)) = row.update().or_else(|| row.installable()).or_else(|| row.install_copy()) else {
             return;
         };
@@ -583,6 +605,7 @@ impl ManagerApp {
         let saw = row.installed.as_ref().and_then(|i| i.version.as_ref());
         let p = install::start(&row.entry, rel, saw, move || ctx.request_repaint());
         self.notes.remove(&id);
+        self.building.forget(&id);
         self.jobs.insert(id, p);
     }
 
@@ -595,7 +618,17 @@ impl ManagerApp {
 
     fn act(&mut self, a: Act) {
         match a {
+            // Clicked, so a build says what it needs first. Update All doesn't ask.
+            Act::Install(i) if self.rows.get(i).is_some_and(|r| self.builds(&r.entry.id)) => self.ask_build(i),
             Act::Install(i) => self.start_install(i),
+            Act::AskBuild(i) => self.ask_build(i),
+            Act::Download(i) => self.download_instead(i),
+            Act::ShowBuild(i) => self.building.shown = self.rows.get(i).map(|r| r.entry.id.clone()),
+            Act::CancelBuild(i) => {
+                if let Some(r) = self.rows.get(i) {
+                    self.building.cancel(&r.entry.id);
+                }
+            }
             Act::Open(i) => {
                 if let Some(r) = self.rows.get(i)
                     && let Some(inst) = &r.installed
@@ -713,7 +746,7 @@ impl ManagerApp {
 
     /// The keys, while no question or Quick Actions is up.
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.confirm_remove.is_some() || self.quick.is_some() {
+        if self.confirm_remove.is_some() || self.quick.is_some() || self.building.asking() {
             return;
         }
         let hits = self.s.keys.take(ctx, |s| s == Scope::Window || !ctx.egui_wants_keyboard_input());
@@ -859,9 +892,12 @@ impl ManagerApp {
                     }
                 });
             }
+            if view != self.view {
+                self.building.shown = None;
+            }
             self.view = view;
             ui.add_space(toolbar::GROUP_GAP + 8.0);
-            if self.view == View::Apps {
+            if self.view == View::Apps && self.building.shown.is_none() {
                 let sw = ui.available_width().min(420.0);
                 rivet_look::search::SearchBox::new(&mut self.search, "manager-search", t!("search-apps")).width(sw).show(ui);
             }
@@ -1084,6 +1120,17 @@ impl ManagerApp {
                 act = Some(Act::Notes(i));
                 ui.close();
             }
+            if crate::catalog::builds_here() && row.latest.is_some() && (ours || row.installed.is_none()) {
+                if self.builds(&row.entry.id) {
+                    if ui.button(t!("card-download-instead")).clicked() {
+                        act = Some(Act::Download(i));
+                        ui.close();
+                    }
+                } else if ui.button(t!("card-build-source")).clicked() {
+                    act = Some(Act::AskBuild(i));
+                    ui.close();
+                }
+            }
             if row.install_copy().is_some() && ui.button(t!("card-install-here")).clicked() {
                 act = Some(Act::Install(i));
                 ui.close();
@@ -1175,13 +1222,22 @@ impl ManagerApp {
                         (t!("card-newer").to_string(), weak)
                     } else if latest.is_none() && !crate::catalog::builds_here() {
                         (t!("card-built-here").to_string(), weak)
+                    } else if self.builds(&row.entry.id) {
+                        (t!("card-builds").to_string(), weak)
                     } else {
                         (String::new(), weak)
                     }
                 }
                 (None, Some((r, ver))) => {
-                    let size = crate::catalog::archive(&row.entry, r).map(|(a, _)| install::size(a.size)).unwrap_or_default();
-                    if ver.edge().is_some() { (size, weak) } else { (t!("card-released", day = short_day(releases::day(&r.published)), size = size), weak) }
+                    // A build's download is its source, not this archive.
+                    let size = if self.builds(&row.entry.id) { String::new() } else { crate::catalog::archive(&row.entry, r).map(|(a, _)| install::size(a.size)).unwrap_or_default() };
+                    if self.builds(&row.entry.id) {
+                        (t!("card-builds").to_string(), weak)
+                    } else if ver.edge().is_some() {
+                        (size, weak)
+                    } else {
+                        (t!("card-released", day = short_day(releases::day(&r.published)), size = size), weak)
+                    }
                 }
                 (None, None) if !crate::catalog::builds_here() => (t!("card-no-download").to_string(), weak),
                 (None, None) => (t!("card-not-released").to_string(), weak),
@@ -1199,6 +1255,12 @@ impl ManagerApp {
         if let Some(stage) = &job {
             slots.push(Slot::Progress(stage.label(), stage.fraction()));
             acts.push(None);
+            if self.building.has(&row.entry.id) {
+                slots.push(Slot::Button(t!("card-show-build").into(), true));
+                acts.push(Some(Act::ShowBuild(i)));
+                slots.push(Slot::Button(t!("card-cancel").into(), true));
+                acts.push(Some(Act::CancelBuild(i)));
+            }
         } else if busy {
             slots.push(Slot::Button(t!("card-working").into(), false));
             acts.push(None);
@@ -1316,6 +1378,11 @@ impl ManagerApp {
         });
         let row = |id: &str| self.rows.iter().position(|r| r.entry.id == id);
         match todo {
+            Some(Action::Reinstall(id)) if self.builds(&id) => {
+                if let Some(i) = row(&id) {
+                    self.start_build(i);
+                }
+            }
             Some(Action::Reinstall(id)) => {
                 if let Some(r) = row(&id).map(|i| self.rows[i].clone())
                     && let Some((rel, _)) = r.latest.as_ref()
@@ -1398,6 +1465,12 @@ impl ManagerApp {
                             });
                         });
                     });
+                    if crate::catalog::builds_here() {
+                        prefs::card(ui, t!("settings-source"), |ui| {
+                            ui.checkbox(&mut self.s.build_from_source, t!("settings-build-source"));
+                            hint(ui, t!("settings-build-hint"));
+                        });
+                    }
                     prefs::card(ui, t!("settings-versions"), |ui| {
                         widgets::segmented(ui, &mut self.s.channel, &[(Channel::Stable, t!("channel-stable")), (Channel::Pre, t!("channel-alpha")), (Channel::Edge, t!("channel-edge"))]);
                         ui.add_space(4.0);
@@ -1893,6 +1966,7 @@ impl eframe::App for ManagerApp {
             ctx.request_repaint_after(std::time::Duration::from_secs(30));
         }
         self.quick_actions(&ctx);
+        self.build_dialogs(&ctx);
         let v = ctx.global_style().visuals.clone();
         if let Some(mut at) = self.intro {
             let frame = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::same(18));
@@ -1918,6 +1992,7 @@ impl eframe::App for ManagerApp {
             main.show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 match self.view {
+                    View::Apps if self.building.shown.is_some() => self.build_view(ui),
                     View::Apps => self.apps_view(ui),
                     View::Doctor => self.doctor_view(ui),
                     View::Cloud => self.cloud.show(ui),

@@ -38,6 +38,15 @@ pub enum Stage {
     },
     Checking,
     Installing,
+    /// Compiling from source: crates built, of how many (0 of 0 before cargo has said).
+    Building {
+        done: u32,
+        total: u32,
+    },
+    /// Another build has the source: this one starts after it.
+    Waiting,
+    /// A build the person stopped; what was installed is still there.
+    Cancelled,
     /// The installer failed: the previous version is going back.
     RollingBack,
     /// A compositor: adding it to the login screen, which asks for a password.
@@ -52,7 +61,7 @@ impl Stage {
     pub fn finished(&self) -> bool {
         matches!(
             self,
-            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_)
+            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) | Stage::Cancelled
         )
     }
 
@@ -65,10 +74,12 @@ impl Stage {
                 0.85 * (*got as f32 / *total as f32).min(1.0)
             }
             Stage::Downloading { .. } | Stage::Retrying { .. } => 0.0,
+            Stage::Building { done, total } if *total > 0 => 0.92 * (*done as f32 / *total as f32).min(1.0),
+            Stage::Building { .. } | Stage::Waiting => 0.0,
             Stage::Checking => 0.88,
             Stage::Installing => 0.94,
             Stage::RollingBack | Stage::Listing => 0.97,
-            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) => 1.0,
+            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) | Stage::Cancelled => 1.0,
         }
     }
 
@@ -79,6 +90,10 @@ impl Stage {
             }
             Stage::Downloading { .. } => t!("stage-downloading").into(),
             Stage::Retrying { attempt, of, .. } => t!("stage-retrying", attempt = *attempt, of = *of),
+            Stage::Building { done, total } if *total > 0 => t!("stage-building-of", done = *done, total = *total),
+            Stage::Building { .. } => t!("stage-building").into(),
+            Stage::Waiting => t!("stage-waiting").into(),
+            Stage::Cancelled => t!("build-cancelled").into(),
             Stage::Checking => t!("stage-checking").into(),
             Stage::Installing => t!("stage-installing").into(),
             Stage::RollingBack => t!("stage-rolling-back").into(),
@@ -197,7 +212,7 @@ pub fn update(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage)
 
 /// What's installed now, against what the list saw: Some(version) when the release wanted is
 /// installed already.
-fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Option<Version>, String> {
+pub(crate) fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> Result<Option<Version>, String> {
     let now = local::detect(e);
     if now.is_some()
         && let Some(p) = crate::pin::all().get(&e.id).filter(|p| *p != want)

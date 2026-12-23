@@ -1295,7 +1295,7 @@ Page Down scroll back, and End follows it again. Esc or q stops the build: cargo
 started are stopped, and the app that was installed before stays as it was.
 
 When a build fails, the screen shows cargo's error and keeps the whole log in
-`~/.cache/rivetctl/logs/APP.log`; l opens it in your pager. When the build stopped because the
+`~/.cache/rivet-manager/logs/APP.log`; l opens it in your pager. When the build stopped because the
 computer lacks something to build with (a library's development files, a C compiler or
 pkg-config), one line names it with the command that installs it on your system (dnf, rpm-ostree,
 apt, pacman or zypper). Building needs git and Rust's cargo (from rustup.rs) too, and says so when

@@ -30,7 +30,7 @@ use rivet_install::install::Stage;
 use rivet_install::state::Row;
 
 use crate::apps::{self, Done, World};
-use crate::build;
+use rivet_install::build;
 
 enum Msg {
     World(World),
@@ -80,16 +80,8 @@ const LOG_LINES: usize = 5000;
 impl Progress {
     fn take(&mut self, line: &str) {
         let t = line.trim();
-        if let Some(rest) = t.strip_prefix("Building [") {
-            // "Building [====>   ] 120/381: serde, libc"
-            if let Some((n, of)) = rest
-                .split_once("] ")
-                .and_then(|(_, r)| r.split(':').next())
-                .and_then(|r| r.trim().split_once('/'))
-                && let (Ok(n), Ok(of)) = (n.parse(), of.parse())
-            {
-                self.count = Some((n, of));
-            }
+        if t.starts_with("Building [") {
+            self.count = build::crate_count(t).or(self.count);
             return;
         }
         if t.starts_with("Downloading ") && t.ends_with("crates") || t == "Downloading 1 crate" {
@@ -1383,6 +1375,18 @@ pub fn run(held: bool) -> ExitCode {
     let mut term = ratatui::init();
     let out = event_loop(&mut term, &mut ui, &rx);
     ratatui::restore();
+    // The same for an app being installed that builds from source.
+    let compiling: Vec<&String> = ui.jobs.iter().filter(|(_, j)| j.lock().is_ok_and(|s| matches!(*s, Stage::Building { .. } | Stage::Waiting))).map(|(id, _)| id).collect();
+    if !compiling.is_empty() {
+        apps::stop().cancel();
+        eprintln!("rivetctl: stopping the build and putting back what was installed…");
+        let mut left = compiling.len();
+        while left > 0 && let Ok(m) = rx.recv_timeout(Duration::from_secs(60)) {
+            if matches!(&m, Msg::Finished(id, _) if compiling.contains(&id)) {
+                left -= 1;
+            }
+        }
+    }
     // Quit in the middle of a build: stop it, and wait for what was installed to be put back.
     if let Some(b) = &ui.building
         && b.failed.is_none()
@@ -1597,7 +1601,7 @@ mod tests {
         assert!(u.key(KeyCode::Esc, KeyModifiers::NONE));
         assert!(u.building.as_ref().unwrap().cancel.asked());
         assert!(screen(&u).contains("Stopping the build"));
-        u.take(Msg::Built(0, Err(build::CANCELLED.into())));
+        u.take(Msg::Built(0, Err(build::cancelled_message())));
         assert!(u.building.is_none() && u.note.starts_with("Stopped building Rivet Fetch."));
     }
 

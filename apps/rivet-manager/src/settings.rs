@@ -26,6 +26,8 @@ pub struct Settings {
     /// Look again every this many hours while signed in (0: only when the tray starts).
     pub check_hours: u32,
     pub channel: Channel,
+    /// Build apps from source rather than download them (each app can say otherwise).
+    pub build_from_source: bool,
     /// The introduction was seen (finished or skipped), so it doesn't open again on its own.
     pub intro_seen: bool,
     /// Each action's keys, the person's changes kept as `keys.ID=` lines.
@@ -70,6 +72,7 @@ impl Settings {
             check_hours: f.value("check_hours", 6),
             // With Rivet Manager 0.4.0's switch, before there were channels.
             channel: rivet_install::channel::from_settings(text),
+            build_from_source: rivet_install::build::every_app_in(text),
             intro_seen: f.flag("intro_seen", false),
             keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &f),
         }
@@ -85,6 +88,7 @@ impl Settings {
         f.set("notify", self.notify);
         f.set("check_hours", self.check_hours);
         f.set("channel", self.channel.key());
+        f.set("build_from_source", self.build_from_source);
         f.set("intro_seen", self.intro_seen);
         self.keys.store(&mut f);
         if let Err(e) = f.write(&p) {

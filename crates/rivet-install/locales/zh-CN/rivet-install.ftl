@@ -292,3 +292,17 @@ build-needs-tool-command = 构建需要 { $tool }：{ $command }
 build-needs-tool = 构建需要 { $tool }。请从系统软件包中安装。
 build-needs-files-command = 构建需要 { $library } 的开发文件：{ $command }
 build-needs-files = 构建需要 { $library } 的开发文件。请从系统软件包中安装。
+
+## Building from source
+
+stage-building = 正在从源代码构建…
+stage-building-of = 正在构建… { $done }/{ $total }
+stage-waiting = 正在等待另一个构建…
+build-cancelled = 构建已取消
+build-needs-git = 从源代码构建需要 git：请安装后重试
+build-needs-rust = 从源代码构建需要 Rust 的 cargo：请从 rustup.rs 安装后重试
+build-start = 无法开始构建：{ $error }
+build-no-source = 无法从 { $url } 获取源代码
+build-no-ref = { $reference } 不是 { $repo } 的分支、标签或提交
+build-failed = { $app } 无法从 { $reference }（{ $commit }）构建
+build-session-files = 构建成功，但 { $app } 无法放置会话文件
