@@ -237,6 +237,22 @@ fn caps(ui: &mut egui::Ui, keys: &[String], waiting: bool) {
 
 const ROW_H: f32 = 30.0;
 
+/// A row for an action's words and its keys. When the two don't fit side by side (long words in
+/// another language, several keys), the keys go on a second line. Gives the whole row, then
+/// where the words and the keys go.
+fn row_rects(ui: &mut egui::Ui, words: &str, keys: &[String]) -> (egui::Rect, egui::Rect, egui::Rect) {
+    let width = ui.available_width();
+    let measure = |text: &str, style: egui::TextStyle| ui.painter().layout_no_wrap(text.to_string(), style.resolve(ui.style()), egui::Color32::PLACEHOLDER).size().x;
+    let caps: f32 = keys.iter().map(|k| measure(k, egui::TextStyle::Monospace) + 22.0).sum();
+    let tall = !keys.is_empty() && measure(words, egui::TextStyle::Body) + caps + 12.0 > width;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, if tall { ROW_H * 1.8 } else { ROW_H }), Sense::hover());
+    if !tall {
+        return (rect, rect, rect);
+    }
+    let (top, bottom) = rect.split_top_bottom_at_y(rect.top() + ROW_H * 0.8);
+    (rect, top, bottom)
+}
+
 /// An action's words on the page: its menu row's, without the dots that say a menu row asks
 /// for more.
 fn words(a: &Action) -> &'static str {
@@ -246,8 +262,8 @@ fn words(a: &Action) -> &'static str {
 /// One action: its words, its keys and what can be done to them.
 fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut State) {
     let rid = sid.with(("row", a.id));
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
     let keys: Vec<String> = map.keys(a).iter().map(Chord::to_string).collect();
+    let (rect, top, bottom) = row_rects(ui, words(a), &keys);
     let waiting = st.listening.as_ref().is_some_and(|(id, _)| id == a.id);
     let adding = st.listening.as_ref().is_some_and(|(id, add)| id == a.id && *add);
     let resp = ui.interact(rect, rid, Sense::click()).role(Role::Button, format!("{}, {}", words(a), if keys.is_empty() { t!("keys-no-key").to_string() } else { keys.join(", ") }));
@@ -275,7 +291,12 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
     });
     let changed = map.changed(a);
     let mut reset = false;
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(Layout::right_to_left(Align::Center)), |ui| {
+    if top != rect {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(top).layout(Layout::left_to_right(Align::Center)), |ui| {
+            ui.add(egui::Label::new(words(a)).truncate().selectable(false));
+        });
+    }
+    ui.scope_builder(egui::UiBuilder::new().max_rect(bottom).layout(Layout::right_to_left(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let shown: Vec<String> = if waiting && !adding { Vec::new() } else { keys.clone() };
         caps(ui, &shown, waiting);
@@ -286,9 +307,11 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
         if changed && ui.small_button(t!("keys-reset")).clicked() {
             reset = true;
         }
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            ui.add(egui::Label::new(words(a)).truncate().selectable(false));
-        });
+        if top == rect {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(words(a)).truncate().selectable(false));
+            });
+        }
     });
     if reset {
         map.reset(a);
@@ -336,13 +359,21 @@ fn row(ui: &mut egui::Ui, sid: egui::Id, map: &mut Keymap, a: &Action, st: &mut 
 
 /// A row that can't be changed.
 fn fixed_row(ui: &mut egui::Ui, f: &Fixed) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::hover());
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(Layout::right_to_left(Align::Center)), |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        caps(ui, &[f.keys_words().to_string()], false);
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+    let keys = [f.keys_words().to_string()];
+    let (rect, top, bottom) = row_rects(ui, f.words(), &keys);
+    if top != rect {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(top).layout(Layout::left_to_right(Align::Center)), |ui| {
             ui.add(egui::Label::new(f.words()).truncate().selectable(false));
         });
+    }
+    ui.scope_builder(egui::UiBuilder::new().max_rect(bottom).layout(Layout::right_to_left(Align::Center)), |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        caps(ui, &keys, false);
+        if top == rect {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(f.words()).truncate().selectable(false));
+            });
+        }
     });
 }
 

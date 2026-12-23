@@ -451,25 +451,26 @@ fn sign_in_of(a: &Account) -> Option<signins::SignIn> {
 /// How an account's requests sign in: its password, or a current token from the shared sign-in.
 pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
-        return Err("Burrow Bubble address books don't sync yet.".into());
+        return Err(rivet_i18n::t!("bubble-not-yet").into());
     }
     if !a.shared.is_empty() {
-        let pass = rivet_accounts::passwords::password(&a.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+        let pass = rivet_accounts::passwords::password(&a.shared).ok_or(rivet_i18n::t!("password-missing"))?;
         return Ok(Login { user: a.user.clone(), pass, ..Default::default() });
     }
     let Some(p) = a.provider else {
-        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or(rivet_i18n::t!("password-missing-remove"))?, token: String::new(), reach: None });
     };
-    let s = sign_in_of(a).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let s = sign_in_of(a).ok_or(rivet_i18n::t!("not-signed-in"))?;
     if !s.covers(Service::Contacts) {
-        return Err(format!("{} hasn't let Rivet Contacts see this account's contacts: remove the account and add it again.", p.name()));
+        return Err(rivet_i18n::t!("no-contacts-grant", provider = p.name()));
     }
     Ok(Login { token: signins::access(&s, Service::Contacts)?, ..Default::default() })
 }
 
-/// Whether a sync error means the account has to be signed in to again.
+/// Whether a sync error means the account has to be signed in to again: one of the sign-ins
+/// turned down here, in the person's language, or one rivet-accounts turned down (in English).
 pub fn needs_sign_in(err: &str) -> bool {
-    err.contains("didn't take") || err.contains("signed this account out") || err.contains("isn't signed in")
+    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("google-sign-in-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w)) || ["signed this account out", "isn't signed in"].iter().any(|w| err.contains(w))
 }
 
 /// Sync one address book folder with its account, signed in as `login`.
@@ -484,8 +485,8 @@ pub(crate) fn sync_with(dir: &Path, a: &Account, login: &Login, l: &mut Link) ->
 
 /// Sync one address book folder with its server. What was done before an error is kept.
 pub fn sync(dir: &Path) -> Result<Synced, String> {
-    let mut l = link(dir).ok_or("This address book isn't on a server.")?;
-    let acct = accounts::accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+    let mut l = link(dir).ok_or(rivet_i18n::t!("not-on-server"))?;
+    let acct = accounts::accounts().into_iter().find(|a| a.id == l.account).ok_or(rivet_i18n::t!("account-gone"))?;
     let login = login_for(&acct)?;
     let result = sync_with(dir, &acct, &login, &mut l);
     if result.as_ref().is_err_and(|e| needs_sign_in(e))
@@ -493,7 +494,7 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
     {
         signins::forget(&s, Service::Contacts);
     }
-    save_link(dir, &l).map_err(|e| format!("Couldn't keep what was synced: {e}"))?;
+    save_link(dir, &l).map_err(|e| rivet_i18n::t!("cant-keep-synced", error = e.to_string()))?;
     result
 }
 
@@ -547,11 +548,11 @@ fn make_account(root: &Path, mut acct: Account, found: &[(String, String)], keep
     keep(&id)?;
     acct.id = id.clone();
     list.push(acct);
-    accounts::save(&list).map_err(|e| format!("Couldn't save the account: {e}"))?;
+    accounts::save(&list).map_err(|e| rivet_i18n::t!("cant-save-account", error = e.to_string()))?;
     let mut store = crate::Store::open(root);
     let mut dirs = Vec::new();
     for (url, name) in found {
-        let book = store.create_book(name, None).map_err(|e| format!("Couldn't make the address book: {e}"))?;
+        let book = store.create_book(name, None).map_err(|e| rivet_i18n::t!("cant-make-book", error = e.to_string()))?;
         let dir = root.join(book);
         save_link(&dir, &Link { account: id.clone(), url: url.clone(), items: HashMap::new() }).map_err(|e| e.to_string())?;
         dirs.push(dir);
@@ -575,9 +576,9 @@ pub fn add_carddav(root: &Path, url: &str, user: &str, pass: &str, name: &str) -
 /// Mail already keeps for it. When that grant doesn't reach contacts yet, the browser opens to
 /// add them to it: the same sign-in, grown, never a second one.
 pub fn add_signed_in(root: &Path, s: &signins::SignIn, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
-    let p = s.provider.ok_or("This sign-in has no provider.")?;
+    let p = s.provider.ok_or(rivet_i18n::t!("sign-in-no-provider"))?;
     if accounts::accounts().iter().any(|a| a.provider == Some(p) && a.user.eq_ignore_ascii_case(&s.user)) {
-        return Err(format!("{} is added already.", s.user));
+        return Err(rivet_i18n::t!("added-already", user = s.user.as_str()));
     }
     let s = signins::grow(s, Service::Contacts, cancel)?;
     let url = match p {
@@ -592,11 +593,11 @@ pub fn add_signed_in(root: &Path, s: &signins::SignIn, cancel: &std::sync::atomi
 /// its address books at its CardDAV address and make a folder for each.
 pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccount, name: &str) -> Result<Vec<PathBuf>, String> {
     if accounts::accounts().iter().any(|a| a.shared == shared.id) {
-        return Err(format!("{} is added already.", shared.user));
+        return Err(rivet_i18n::t!("added-already", user = shared.user.as_str()));
     }
     let url = shared.carddav.trim();
     let url = if url.contains("://") { url.to_string() } else { format!("https://{url}") };
-    let pass = rivet_accounts::passwords::password(&shared.id).ok_or("Its password isn't in the keyring: add the account again.")?;
+    let pass = rivet_accounts::passwords::password(&shared.id).ok_or(rivet_i18n::t!("password-missing"))?;
     let found = crate::carddav::discover(&url, &Login { user: shared.user.clone(), pass, ..Default::default() })?;
     let name = if name.trim().is_empty() { shared.user.clone() } else { name.trim().to_string() };
     let acct = Account { url, user: shared.user.clone(), name, shared: shared.id.clone(), ..Default::default() };

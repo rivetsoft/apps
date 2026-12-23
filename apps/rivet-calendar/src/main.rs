@@ -7,49 +7,61 @@ mod notices;
 mod settings;
 mod shell;
 
+rivet_i18n::catalog!("rivet-calendar");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use chrono::NaiveDate;
 
-const HELP: &str = "Rivet Calendar: your events by day, week or month, from plain folders or online accounts
-
-Usage:
-  rivet-calendar                    Open the window on today
-  rivet-calendar --date 2026-11-24  …on that day
-  rivet-calendar --date DAY --event UID
-                                    …with that event open
-  rivet-calendar webcal://ADDRESS   Open the window, asking to subscribe to that feed
-  rivet-calendar FILE.ics           Open the window, asking which calendar to add its events to
-  rivet-calendar list [DAYS]        Print the events of the next DAYS days (7 if not given)
-  rivet-calendar subscribe URL [NAME]
-                                    Subscribe to a calendar feed (webcal:// or https://)
-  rivet-calendar refresh            Read every subscribed feed again now
-  rivet-calendar account add URL USER [NAME]
-                                    Add a CalDAV account (the password is read from input)
-  rivet-calendar account add google|microsoft [NAME] [--client-id ID]
-                                    Add a Google or Microsoft account, signing in in the
-                                    browser; with your own client ID (a Google client
-                                    secret is then read from input)
-  rivet-calendar account [list]     The accounts
-  rivet-calendar account remove ID  Remove one (its calendars here go to the Trash)
-  rivet-calendar sync               Sync every calendar on a server now
-  rivet-calendar shell-plugin       Run as Rivet Shell's Calendar plugin (the shell starts this)
-  rivet-calendar mcp                Serve the calendars to AI assistants as tools, over standard
-                                    input and output (MCP)
-  rivet-calendar --install-desktop-entry
-                                    Add Rivet Calendar to the app launcher (for this user)
-  rivet-calendar -h, --help         This help
-  rivet-calendar -V, --version      The version
-
-Each calendar is a folder of .ics files in ~/.local/share/rivet-calendar (the layout
-vdirsyncer and khal use), with its name and color in displayname and color.
-Subscriptions are read again every 6 hours while the window or the panel's plugin runs.";
+/// `rivet-calendar --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-calendar", t!("help-open")),
+        ("rivet-calendar --date 2026-11-24", t!("help-date")),
+        ("rivet-calendar --date DAY --event UID", t!("help-event")),
+        ("rivet-calendar webcal://ADDRESS", t!("help-webcal")),
+        ("rivet-calendar FILE.ics", t!("help-file")),
+        ("rivet-calendar list [DAYS]", t!("help-list")),
+        ("rivet-calendar subscribe URL [NAME]", t!("help-subscribe")),
+        ("rivet-calendar refresh", t!("help-refresh")),
+        ("rivet-calendar account add URL USER [NAME]", t!("help-account-add")),
+        ("rivet-calendar account add google|microsoft [NAME] [--client-id ID]", t!("help-account-sign-in")),
+        ("rivet-calendar account [list]", t!("help-accounts")),
+        ("rivet-calendar account remove ID", t!("help-account-remove")),
+        ("rivet-calendar sync", t!("help-sync")),
+        ("rivet-calendar shell-plugin", t!("help-shell-plugin")),
+        ("rivet-calendar mcp", t!("help-mcp")),
+        ("rivet-calendar --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-calendar -h, --help", t!("help-help")),
+        ("rivet-calendar -V, --version", t!("help-version")),
+    ];
+    let (col, under) = (36, 36);
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the lines under it.
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-folders"));
+    out
+}
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-calendar.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-calendar.svg");
@@ -58,7 +70,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -74,9 +86,9 @@ fn list(days: i64) -> ExitCode {
         let Some(ev) = store.event(&o) else { continue };
         if last != Some(o.start.date()) {
             last = Some(o.start.date());
-            println!("{}", o.start.format("%A %-d %B"));
+            println!("{}", rivet_cal::face::day_words(o.start.date(), rivet_cal::face::DayWords::Long));
         }
-        let when = if o.all_day { "all day".to_string() } else { format!("{}-{}", app::clock(o.start.time(), s.clock_24), app::clock(o.end.time(), s.clock_24)) };
+        let when = if o.all_day { t!("cli-all-day").to_string() } else { format!("{}-{}", app::clock(o.start.time(), s.clock_24), app::clock(o.end.time(), s.clock_24)) };
         println!("  {when:<13} {}  ({})", ev.summary, store.calendars[o.cal].name);
     }
     ExitCode::SUCCESS
@@ -88,7 +100,7 @@ fn first_sync(dirs: &[PathBuf]) -> ExitCode {
     for d in dirs {
         let name = std::fs::read_to_string(d.join("displayname")).unwrap_or_default();
         match rivet_cal::caldav::sync(d) {
-            Ok(s) => println!("{}: {} events", name.trim(), s.down),
+            Ok(s) => println!("{}: {}", name.trim(), t!("events-count", count = s.down)),
             Err(e) => {
                 failed = true;
                 eprintln!("{}: {e}", name.trim());
@@ -102,6 +114,7 @@ fn first_sync(dirs: &[PathBuf]) -> ExitCode {
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Calendar", id: "calendar", state: "rivet-calendar", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 fn main() -> ExitCode {
+    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -119,7 +132,7 @@ fn main() -> ExitCode {
         Some("mcp") => return mcp::serve(),
         Some("list") => return list(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(7)),
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
@@ -129,7 +142,7 @@ fn main() -> ExitCode {
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    println!("{}", t!("cli-added", path = p.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -140,13 +153,13 @@ fn main() -> ExitCode {
         }
         Some("subscribe") => {
             let Some(url) = args.get(1) else {
-                eprintln!("rivet-calendar: subscribe to what? (rivet-calendar subscribe URL [NAME])");
+                eprintln!("rivet-calendar: {}", t!("cli-subscribe-what"));
                 return ExitCode::FAILURE;
             };
             let root = settings::Settings::load().root();
             return match rivet_cal::feed::subscribe(&root, url, &args[2..].join(" "), app::COLORS[1]) {
                 Ok(dir) => {
-                    println!("Subscribed: {}", dir.display());
+                    println!("{}", t!("cli-subscribed", path = dir.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -161,17 +174,17 @@ fn main() -> ExitCode {
                 let mut secret = String::new();
                 if p.wants_secret() {
                     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-                        eprint!("Client secret: ");
+                        eprint!("{}: ", t!("cli-client-secret"));
                     }
                     let _ = std::io::stdin().read_line(&mut secret);
                 }
                 rivet_cal::oauth::Client { id, secret: secret.trim().to_string(), ..Default::default() }
             });
-            eprintln!("Sign in to {} in the browser that opens.", p.name());
+            eprintln!("{}", t!("cli-sign-in", provider = p.name()));
             let stop = std::sync::atomic::AtomicBool::new(false);
             return match rivet_cal::caldav::add_signed_in(&settings::Settings::load().root(), p, own, &args[3..].join(" "), &stop) {
                 Ok(dirs) => {
-                    println!("Added {} calendar{}", dirs.len(), if dirs.len() == 1 { "" } else { "s" });
+                    println!("{}", t!("added-calendars", count = dirs.len()));
                     first_sync(&dirs)
                 }
                 Err(e) => {
@@ -182,19 +195,19 @@ fn main() -> ExitCode {
         }
         Some("account") if args.get(1).map(String::as_str) == Some("add") => {
             let (Some(url), Some(user)) = (args.get(2), args.get(3)) else {
-                eprintln!("rivet-calendar: account add URL USER [NAME] (the password is read from input)");
+                eprintln!("rivet-calendar: {}", t!("cli-account-add-usage"));
                 return ExitCode::FAILURE;
             };
             // The password from input (a line typed, or piped in): never on the command line.
             let mut pass = String::new();
             if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-                eprint!("Password for {user}: ");
+                eprint!("{}: ", t!("cli-password-for", user = user.as_str()));
             }
             let _ = std::io::stdin().read_line(&mut pass);
             let root = settings::Settings::load().root();
             return match rivet_cal::caldav::add_account(&root, url, user, pass.trim_end_matches(['\r', '\n']), &args[4..].join(" ")) {
                 Ok(dirs) => {
-                    println!("Added {} calendar{}", dirs.len(), if dirs.len() == 1 { "" } else { "s" });
+                    println!("{}", t!("added-calendars", count = dirs.len()));
                     first_sync(&dirs)
                 }
                 Err(e) => {
@@ -205,7 +218,7 @@ fn main() -> ExitCode {
         }
         Some("account") if args.get(1).map(String::as_str) == Some("remove") => {
             let Some(id) = args.get(2) else {
-                eprintln!("rivet-calendar: account remove ID (rivet-calendar account list)");
+                eprintln!("rivet-calendar: {}", t!("cli-account-remove-usage"));
                 return ExitCode::FAILURE;
             };
             return match rivet_cal::caldav::remove_account(&settings::Settings::load().root(), id) {
@@ -219,17 +232,18 @@ fn main() -> ExitCode {
         Some("account") => {
             for a in rivet_cal::caldav::accounts() {
                 match a.provider {
-                    Some(p) => println!("{}  {} ({} at {}{})", a.id, a.name, a.user, p.name(), if a.client.is_empty() { "" } else { ", own client ID" }),
-                    None => println!("{}  {} ({} at {})", a.id, a.name, a.user, a.url),
+                    Some(p) if a.client.is_empty() => println!("{}", t!("cli-account-signed-in", id = a.id.as_str(), name = a.name.as_str(), user = a.user.as_str(), provider = p.name())),
+                    Some(p) => println!("{}", t!("cli-account-own-client", id = a.id.as_str(), name = a.name.as_str(), user = a.user.as_str(), provider = p.name())),
+                    None => println!("{}", t!("cli-account-password", id = a.id.as_str(), name = a.name.as_str(), user = a.user.as_str(), url = a.url.as_str())),
                 }
             }
             return ExitCode::SUCCESS;
         }
         Some("sync") => {
             let (done, problems) = rivet_cal::caldav::sync_all(&settings::Settings::load().root());
-            println!("{} down, {} up, {} removed", done.down, done.up, done.removed);
+            println!("{}", t!("cli-synced", down = done.down, up = done.up, removed = done.removed));
             if done.merged + done.copies > 0 {
-                println!("{} changed in two places and merged, {} kept as conflict copies", done.merged, done.copies);
+                println!("{}", t!("cli-merged", merged = done.merged, copies = done.copies));
             }
             for p in &problems {
                 eprintln!("{p}");
@@ -241,7 +255,7 @@ fn main() -> ExitCode {
             let mut failed = false;
             for c in rivet_cal::Store::open(&root).calendars.iter().filter(|c| c.feed.is_some()) {
                 match rivet_cal::feed::refresh(&c.dir) {
-                    Ok(n) => println!("{}: {n} events", c.name),
+                    Ok(n) => println!("{}: {}", c.name, t!("events-count", count = n)),
                     Err(e) => {
                         failed = true;
                         eprintln!("{}: {e}", c.name);
@@ -289,8 +303,16 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-calendar: couldn't open the window: {e}");
+            eprintln!("rivet-calendar: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

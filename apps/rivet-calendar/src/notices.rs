@@ -21,14 +21,7 @@ pub struct Notice {
     pub fix: Option<Fix>,
 }
 
-/// A sign-in the server turned down, rather than the server being out of reach.
-fn sign_in_words(error: &str) -> bool {
-    ["didn't sign in", "signed this account out", "isn't signed in", "when signing in", "didn't take the sign-in", "isn't in the keyring"].iter().any(|w| error.contains(w))
-}
-
-fn calendars(n: usize) -> String {
-    if n == 1 { "1 calendar".into() } else { format!("{n} calendars") }
-}
+use crate::t;
 
 fn provider_name(provider: Option<Provider>, error: &str) -> &'static str {
     match provider {
@@ -65,18 +58,18 @@ pub fn from_sync(failures: &[SyncFailure], accounts: &[Account]) -> Vec<Notice> 
                         a.id.clone()
                     }
                 })
-                .unwrap_or_else(|| calendars_named.iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "Calendar".into()));
+                .unwrap_or_else(|| calendars_named.iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| t!("field-calendar").into()));
             let count = calendars_named.len();
-            let (text, fix) = if error.contains("client ID") {
-                (format!("This copy of Calendar can't sign in to {}. Remove the account and add it again with your own client ID.", provider_name(provider, &error)), None)
-            } else if provider.is_some() && (sign_in_words(&error) || error.contains("didn't take")) {
-                let name = provider_name(provider, &error);
-                let text = if count == 1 { format!("{name} didn't accept Calendar's sign-in. Sign in again to keep this calendar up to date.") } else { format!("{name} didn't accept Calendar's sign-in, so {count} calendars couldn't sync. Sign in again to keep them up to date.") };
-                (text, Some(Fix::SignIn))
-            } else if provider.is_none() && (sign_in_words(&error) || error.contains("didn't take")) {
-                ("Calendar couldn't sign in with this account's password. Remove the account and add it again.".into(), None)
+            // A sign-in turned down, rather than the server being out of reach (rivet-cal reads its own words).
+            let sign_in = rivet_cal::caldav::sign_in_failed(&error);
+            let (text, fix) = if rivet_cal::caldav::no_client(&error) {
+                (t!("notice-no-client", provider = provider_name(provider, &error)), None)
+            } else if provider.is_some() && sign_in {
+                (t!("notice-sign-in", provider = provider_name(provider, &error), count = count), Some(Fix::SignIn))
+            } else if provider.is_none() && sign_in {
+                (t!("notice-password").into(), None)
             } else {
-                (format!("{} couldn't sync. Calendar tries again in 5 minutes.", calendars(count)), Some(Fix::Retry))
+                (t!("notice-retry", count = count), Some(Fix::Retry))
             };
             Notice { account: id, who, working: false, text, detail: error, fix }
         })

@@ -26,6 +26,8 @@ use rivet_menu::{AppMenu, Menus, Placement};
 
 use crate::notices::{self, Fix, Notice};
 use crate::settings::{Settings, View};
+use crate::t;
+use rivet_cal::face::{DayWords, day_words};
 
 mod accounts;
 mod details;
@@ -43,7 +45,7 @@ const CHIP: f32 = 20.0;
 
 /// A time as the person likes it: `14:00` or `2:00 PM`.
 pub fn clock(t: NaiveTime, h24: bool) -> String {
-    if h24 { t.format("%H:%M").to_string() } else { t.format("%-I:%M %p").to_string() }
+    if h24 { t.format("%H:%M").to_string() } else { t.format("%-I:%M %p").to_string() } // check-app: allow (a time or a date as typed in the editor, or written in the file)
 }
 
 /// A time typed in: `9`, `9:30`, `0930`, `9am`, `2:30 pm`.
@@ -129,7 +131,7 @@ impl Launch {
     pub fn message(&self) -> rivet_xdg::instance::Message {
         let mut m = rivet_xdg::instance::Message::from_args(Vec::<String>::new());
         if let Some(d) = self.date {
-            m.push("date", d.format("%Y-%m-%d").to_string());
+            m.push("date", d.format("%Y-%m-%d").to_string()); // check-app: allow (a time or a date as typed in the editor, or written in the file)
         }
         if let Some(e) = &self.event {
             m.push("event", e.clone());
@@ -149,6 +151,14 @@ impl Launch {
 }
 
 /// The first day of the week `day` is in.
+/// One letter for each weekday, Monday first, for the small month: each short name's first
+/// letter, or its last where every name starts the same ("周一" to "周日").
+fn weekday_initials() -> Vec<String> {
+    let names: Vec<String> = (0..7).map(|i| rivet_cal::face::weekday_name(i, false)).collect();
+    let same_start = names.iter().all(|n| n.chars().next() == names[0].chars().next());
+    names.iter().map(|n| if same_start { n.chars().last() } else { n.chars().next() }.map(String::from).unwrap_or_default()).collect()
+}
+
 fn week_of(day: NaiveDate, monday_first: bool) -> NaiveDate {
     let back = if monday_first { day.weekday().num_days_from_monday() } else { day.weekday().num_days_from_sunday() };
     day - Duration::days(back as i64)
@@ -209,7 +219,16 @@ impl Repeat {
             Repeat::Yearly => "yearly",
             Repeat::Other(_) => "custom",
         };
-        rivet_cal::face::REPEATS.iter().find(|r| r.id == id).map(|r| r.label).unwrap_or("Custom").to_string()
+        match id {
+            "never" => t!("repeat-never"),
+            "daily" => t!("repeat-daily"),
+            "weekly" => t!("repeat-weekly"),
+            "weekdays" => t!("repeat-weekdays"),
+            "monthly" => t!("repeat-monthly"),
+            "yearly" => t!("repeat-yearly"),
+            _ => t!("repeat-custom"),
+        }
+        .to_string()
     }
 }
 
@@ -278,6 +297,16 @@ type OccKey = ((NaiveDate, NaiveDate, u64, Vec<String>), Vec<Occurrence>);
 const LOOK: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Something running on a thread (a feed being read), and what it'll say.
+/// What finishing a job leads to, besides its note: closing the account windows once an
+/// account was added, or clearing a sign-in notice once signed in again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Then {
+    #[default]
+    Nothing,
+    Added,
+    SignedIn,
+}
+
 enum Done {
     Note(Result<String, String>),
     /// What went wrong, whether anything changed, and how many changes to Burrow Bubble's
@@ -297,8 +326,9 @@ struct CloudSync {
 type Job = std::sync::mpsc::Receiver<Done>;
 
 /// The views, with the keys that show them.
-fn view_face(v: View) -> &'static rivet_cal::face::ViewFace {
-    rivet_cal::face::VIEWS.iter().find(|f| f.id == v.name()).unwrap_or(&rivet_cal::face::VIEWS[2])
+/// A view's name in the person's language: its action's.
+fn view_words(v: View) -> &'static str {
+    crate::keys::VIEWS.iter().find(|(w, _)| *w == v).map_or("", |(_, a)| a.words())
 }
 
 /// A line at the foot of the sidebar, and what it can do.
@@ -331,7 +361,7 @@ fn problems_named(problems: &[rivet_cal::caldav::SyncFailure]) -> Option<String>
     match names.as_slice() {
         [] => None,
         [one] => Some(one.to_string()),
-        [rest @ .., last] => Some(format!("{} and {last}", rest.join(", "))),
+        names => Some(rivet_cal::face::and_list(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>())),
     }
 }
 
@@ -352,7 +382,7 @@ impl Loader {
         std::thread::spawn(move || {
             let mut store = Store::open(&root);
             // The first time: a calendar to put things in.
-            if store.calendars.is_empty() && store.create_calendar("Personal", COLORS[0]).is_err() {
+            if store.calendars.is_empty() && store.create_calendar(t!("first-calendar"), COLORS[0]).is_err() {
                 store = Store::open(&root);
             }
             let mut watch = Watch::new(&root);
@@ -419,6 +449,8 @@ pub struct CalendarApp {
     import: Option<Import>,
     /// What's being done on a thread, and what it'll say when done.
     job: Option<(String, Job)>,
+    /// What the running job leads to (`run_then`).
+    then: Then,
     /// When subscriptions were last looked at to see which are due.
     feeds_checked: f64,
     /// A word from the last thing done ("Holidays: 24 events").
@@ -542,7 +574,7 @@ fn sample_root() -> PathBuf {
         add(&home, "Mum's birthday", day(-3), day(-2), Some("FREQ=YEARLY"), "");
         add(&home, "Bins out", day(3), day(4), Some("FREQ=WEEKLY"), "");
         // One invitation in two calendars, as a server puts it in each: shown once.
-        let t = |h: u32| (today + Duration::days(1)).and_hms_opt(h, 0, 0).unwrap().format("%Y%m%dT%H%M%S").to_string();
+        let t = |h: u32| (today + Duration::days(1)).and_hms_opt(h, 0, 0).unwrap().format("%Y%m%dT%H%M%S").to_string(); // check-app: allow (a time or a date as typed in the editor, or written in the file)
         let shared = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:offsite@example.org\r\nSUMMARY:Team offsite\r\nDTSTART:{}\r\nDTEND:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", t(11), t(13));
         for dir in [&work, &home] {
             let _ = std::fs::write(dir.join("offsite.ics"), &shared);
@@ -550,7 +582,7 @@ fn sample_root() -> PathBuf {
     }
     // A subscription, made from text (checks never download).
     if let Ok(dir) = store.create_calendar("Holidays", COLORS[3]) {
-        let d = |n: i64| (today + Duration::days(n)).format("%Y%m%d").to_string();
+        let d = |n: i64| (today + Duration::days(n)).format("%Y%m%d").to_string(); // check-app: allow (a time or a date as typed in the editor, or written in the file)
         let text = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:h1\r\nSUMMARY:Founders' Day\r\nDTSTART;VALUE=DATE:{}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:h2\r\nSUMMARY:Harvest Festival\r\nDTSTART;VALUE=DATE:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", d(2), d(13));
         let _ = std::fs::write(dir.join(".rivet-feed"), "url=webcal://example.org/holidays.ics\n");
         let _ = std::fs::write(dir.join(".read-only"), "");
@@ -565,7 +597,7 @@ fn sample_meetings(root: &std::path::Path, which: &str) -> Option<String> {
     let store = Store::open(root);
     let work = store.calendars.iter().find(|c| c.name == "Work")?.dir.clone();
     let today = Local::now().date_naive();
-    let t = |h: u32, m: u32| today.and_hms_opt(h, m, 0).map(|t| t.format("%Y%m%dT%H%M%S").to_string()).unwrap_or_default();
+    let t = |h: u32, m: u32| today.and_hms_opt(h, m, 0).map(|t| t.format("%Y%m%dT%H%M%S").to_string()).unwrap_or_default(); // check-app: allow (a time or a date as typed in the editor, or written in the file)
     let day = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][today.weekday().num_days_from_monday() as usize];
     let people = "ORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Jo Park;PARTSTAT=ACCEPTED:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;PARTSTAT=ACCEPTED:mailto:sam@example.com\r\nATTENDEE;CN=Kit Moreno;PARTSTAT=TENTATIVE:mailto:kit@example.com\r\nATTENDEE;CN=Ada Lin;PARTSTAT=DECLINED:mailto:ada@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:riley@example.org\r\nATTENDEE;CN=Mo Rahman;PARTSTAT=ACCEPTED;ROLE=OPT-PARTICIPANT:mailto:mo@example.com\r\nATTENDEE;CUTYPE=RESOURCE;CN=Studio B;PARTSTAT=ACCEPTED:mailto:studio-b@resource.example.com\r\n";
     let meet = "\\n\\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-\\nJoin with Google Meet: https://meet.google.com/abc-defg-hij\\nOr dial: (US) +1 234-567-8901 PIN: 123456789#\\nMore phone numbers: https://tel.meet/abc-defg-hij?pin=123456789\\n\\nLearn more about Meet at: https://support.google.com/a/users/answer/9282720\\n\\nPlease do not edit this section.\\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-";
@@ -663,6 +695,7 @@ impl CalendarApp {
             trash_ask: None,
             import: None,
             job: None,
+            then: Then::Nothing,
             // Subscriptions are looked at a little after starting (not before the first frame).
             feeds_checked: if checking { f64::INFINITY } else { -1e9 },
             note: None,
@@ -680,7 +713,7 @@ impl CalendarApp {
             view_menu: false,
             actions: None,
             quit: false,
-            sync_sample: if checking { burrow_bubble_client::status::Status::sample("your calendars") } else { None },
+            sync_sample: if checking { burrow_bubble_client::status::Status::sample(t!("sync-what")) } else { None },
             ai,
             sample_accounts: checking.then(Vec::new),
             sync_soon: None,
@@ -713,7 +746,7 @@ impl CalendarApp {
         }
         // Checks: RIVET_CALENDAR_PROBLEM=1 shows the bar a problem is told in.
         if checking && std::env::var_os("RIVET_CALENDAR_PROBLEM").is_some() {
-            app.fail("Couldn't save the calendar: the folder can only be read.".into());
+            app.fail(t!("cant-save-read-only").into());
         }
         // Checks: RIVET_CALENDAR_SUBSCRIBE=1 opens the subscribe dialog.
         if checking && std::env::var_os("RIVET_CALENDAR_SUBSCRIBE").is_some() {
@@ -774,7 +807,7 @@ impl CalendarApp {
                     link(&mut app, "Personal", "burrow-bubble", "https://cloud.example.org/dav/calendars/you/personal/");
                     link(&mut app, "Work", "burrow-bubble", "https://cloud.example.org/dav/calendars/you/work/");
                     app.ai = burrow_bubble_client::ai::Shared::sample(burrow_bubble_client::ai::Access::sample("calendar", true, &[("personal", true, false), ("work", false, false)]));
-                    app.sync_sample = app.sync_sample.take().or_else(|| Some(burrow_bubble_client::status::Status::sample_of("synced", "your calendars")));
+                    app.sync_sample = app.sync_sample.take().or_else(|| Some(burrow_bubble_client::status::Status::sample_of("synced", t!("sync-what"))));
                 }
                 _ => {}
             }
@@ -816,16 +849,16 @@ impl CalendarApp {
             Ok(text) => {
                 let count = rivet_cal::feed::split(&text).len();
                 let Some((cal, _)) = self.writable().into_iter().next() else {
-                    self.fail("Every calendar here can only be read. Make one with + beside Calendars, then open the file again.".into());
+                    self.fail(t!("import-all-read-only").into());
                     return;
                 };
                 if count == 0 {
-                    self.fail(format!("{} has no events in it.", file_label(&path)));
+                    self.fail(t!("no-events-in", file = file_label(&path)));
                     return;
                 }
                 self.import = Some(Import { file: file_label(&path), text, count, cal });
             }
-            Err(e) => self.fail(format!("Couldn't open {}: {e}.", file_label(&path))),
+            Err(e) => self.fail(t!("cant-open-file", file = file_label(&path), error = e.to_string())),
         }
     }
 
@@ -839,7 +872,7 @@ impl CalendarApp {
             let ctx = ctx.clone();
             std::thread::spawn(move || {
                 let changed = rivet_cal::feed::refresh_due(&root);
-                let _ = tx.send(Done::Note(Ok(if changed { "Subscriptions updated".into() } else { String::new() })));
+                let _ = tx.send(Done::Note(Ok(if changed { t!("subscriptions-updated").into() } else { String::new() })));
                 ctx.request_repaint();
             });
             self.job = Some((String::new(), rx));
@@ -851,7 +884,7 @@ impl CalendarApp {
             if stamp != self.accounts_seen.0 {
                 let gone = rivet_cal::caldav::let_go_of_removed(&self.root);
                 if !gone.is_empty() {
-                    self.note = Some(format!("Removed {}", gone.join(", ")));
+                    self.note = Some(t!("removed", names = rivet_cal::face::and_list(&gone)));
                     self.store.reload();
                 }
             }
@@ -892,8 +925,9 @@ impl CalendarApp {
             self.notices.retain(|n| !n.working);
             match r {
                 Done::Note(Ok(n)) => {
-                    let added = n.starts_with("Added");
-                    let signed_in = n.starts_with("Signed in");
+                    let then = std::mem::take(&mut self.then);
+                    let added = then == Then::Added;
+                    let signed_in = then == Then::SignedIn;
                     self.note = Some(n).filter(|n| !n.is_empty());
                     if self.cal_edit.as_ref().is_some_and(|c| c.feed.is_some() && c.dir.is_none()) {
                         self.cal_edit = None;
@@ -913,13 +947,14 @@ impl CalendarApp {
                     self.signing_in = None;
                 }
                 Done::Note(Err(e)) => {
+                    self.then = Then::Nothing;
                     self.signing_in = None;
                     if let Some(id) = self.signing_account.take() {
                         self.notices.retain(|n| n.account != id);
                         if e != "Signing in was stopped." {
                             let who = account_who(&id);
-                            let fix = (!e.contains("client ID")).then_some(Fix::SignIn);
-                            self.notices.push(Notice { account: id, who, working: false, text: "Calendar couldn't sign in. Try again.".into(), detail: e, fix });
+                            let fix = (!rivet_cal::caldav::no_client(&e)).then_some(Fix::SignIn);
+                            self.notices.push(Notice { account: id, who, working: false, text: t!("sign-in-failed").into(), detail: e, fix });
                         }
                     } else if let Some(st) = self.account_setup.as_mut() {
                         st.problem = Some(e).filter(|e| e != "Signing in was stopped.");
@@ -942,9 +977,8 @@ impl CalendarApp {
                     if problems.is_empty() {
                         // A copy made of this computer's version is said, as it's a second event to look at.
                         self.note = match done.copies {
-                            0 => (done != rivet_cal::caldav::Synced::default()).then(|| "Synced".into()),
-                            1 => Some("Synced. 1 event changed in two places: this computer's version is kept as a copy.".into()),
-                            n => Some(format!("Synced. {n} events changed in two places: this computer's versions are kept as copies.")),
+                            0 => (done != rivet_cal::caldav::Synced::default()).then(|| t!("synced").into()),
+                            n => Some(t!("synced-copies", count = n)),
                         };
                     } else {
                         self.note = None;
@@ -958,6 +992,12 @@ impl CalendarApp {
 
     /// Run `work` on a thread, saying `what` meanwhile.
     fn run(&mut self, ctx: &egui::Context, what: &str, work: impl FnOnce() -> Result<String, String> + Send + 'static) {
+        self.run_then(ctx, what, Then::Nothing, work);
+    }
+
+    /// Run `work` as `run` does, and do `then` once it worked.
+    fn run_then(&mut self, ctx: &egui::Context, what: &str, then: Then, work: impl FnOnce() -> Result<String, String> + Send + 'static) {
+        self.then = then;
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -983,8 +1023,8 @@ impl CalendarApp {
         self.signing_in = Some(flag.clone());
         self.signing_account = Some(id.clone());
         self.notices.retain(|n| n.account != id);
-        self.notices.insert(0, Notice { account: id.clone(), who: account_who(&id), working: true, text: "Finish signing in with your browser.".into(), detail: String::new(), fix: Some(Fix::Stop) });
-        self.run(ctx, "", move || rivet_cal::caldav::sign_in_again(&id, &flag).map(|()| "Signed in".into()));
+        self.notices.insert(0, Notice { account: id.clone(), who: account_who(&id), working: true, text: t!("sign-in-finish").into(), detail: String::new(), fix: Some(Fix::Stop) });
+        self.run_then(ctx, "", Then::SignedIn, move || rivet_cal::caldav::sign_in_again(&id, &flag).map(|()| t!("signed-in").into()));
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -1000,9 +1040,9 @@ impl CalendarApp {
                 text: n.text.clone(),
                 detail: n.detail.clone(),
                 fix: match n.fix {
-                    Some(Fix::SignIn) => "Sign In Again".into(),
-                    Some(Fix::Retry) => "Retry".into(),
-                    Some(Fix::Stop) => "Stop".into(),
+                    Some(Fix::SignIn) => t!("fix-sign-in").into(),
+                    Some(Fix::Retry) => t!("fix-retry").into(),
+                    Some(Fix::Stop) => t!("fix-stop").into(),
                     None => String::new(),
                 },
                 slot: String::new(),
@@ -1063,12 +1103,12 @@ impl CalendarApp {
             self.drops = true;
             rivet_kit::wldrop::start_for(frame, ctx);
         }
-        let files = rivet_kit::wldrop::show(ctx, ctx.content_rect(), "Drop to add events", "");
+        let files = rivet_kit::wldrop::show(ctx, ctx.content_rect(), t!("drop-add"), "");
         if let Some(p) = files.first() {
             if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ics") || x.eq_ignore_ascii_case("ical")) {
                 self.ask_import(&p.to_string_lossy());
             } else {
-                self.fail(format!("{} isn't a calendar file.", file_label(&p.to_string_lossy())));
+                self.fail(t!("not-calendar-file", file = file_label(&p.to_string_lossy())));
             }
         }
     }
@@ -1084,8 +1124,7 @@ impl CalendarApp {
             return None;
         }
         let names: Vec<&str> = std::iter::once(o.cal).chain(o.also.iter().copied()).filter_map(|c| self.store.calendars.get(c)).map(|c| c.name.as_str()).collect();
-        let (last, rest) = names.split_last()?;
-        Some(format!("In {} and {last}", rest.join(", ")))
+        (names.len() > 1).then(|| t!("in-calendars", names = rivet_cal::face::and_list(&names.iter().map(|n| n.to_string()).collect::<Vec<_>>())))
     }
 
     /// Stripes down the right of a filled shape, one in each other calendar's colour.
@@ -1158,7 +1197,7 @@ impl CalendarApp {
     /// The editor on a new event: at `start` (a whole day when there's no time).
     fn new_event(&mut self, day: NaiveDate, at: Option<NaiveTime>) {
         let Some((dir, _)) = self.writable().into_iter().next() else {
-            self.fail("Every calendar here can only be read. Make one with + beside Calendars.".into());
+            self.fail(t!("all-read-only").into());
             return;
         };
         let start = at.unwrap_or(NaiveTime::from_hms_opt(9, 0, 0).unwrap_or(NaiveTime::MIN));
@@ -1171,9 +1210,9 @@ impl CalendarApp {
             location: String::new(),
             notes: String::new(),
             all_day: at.is_none() && self.s.view == View::Month,
-            start_date: day.format("%Y-%m-%d").to_string(),
+            start_date: day.format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
             start_time: clock(start, h24),
-            end_date: day.format("%Y-%m-%d").to_string(),
+            end_date: day.format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
             end_time: clock(end, h24),
             cal: dir,
             repeat: Repeat::Never,
@@ -1202,9 +1241,9 @@ impl CalendarApp {
             location: ev.location.clone(),
             notes: ev.description.clone(),
             all_day: o.all_day,
-            start_date: o.start.date().format("%Y-%m-%d").to_string(),
+            start_date: o.start.date().format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
             start_time: clock(o.start.time(), h24),
-            end_date: last.format("%Y-%m-%d").to_string(),
+            end_date: last.format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
             end_time: clock(o.end.time(), h24),
             cal: cal.dir.clone(),
             repeat: Repeat::from_rule(master.flatten().as_deref().or(ev.rrule.as_deref())),
@@ -1218,26 +1257,26 @@ impl CalendarApp {
             was: Some((ev, cal.dir.clone(), o.original.clone())),
         });
         if let Some(name) = read_only {
-            self.fail(format!("“{}” can only be read: its events can't be changed here.", name));
+            self.fail(t!("calendar-read-only", name = name.as_str()));
         }
     }
 
     /// Save what the editor holds. Gives why it couldn't.
     fn save_editor(&mut self) -> Result<(), String> {
         let Some(ed) = &self.editor else { return Ok(()) };
-        let sd = parse_date(&ed.start_date).ok_or("The start date isn't one: write it as 2026-11-24.")?;
-        let ed_date = parse_date(&ed.end_date).ok_or("The end date isn't one: write it as 2026-11-24.")?;
+        let sd = parse_date(&ed.start_date).ok_or(t!("bad-start-date"))?;
+        let ed_date = parse_date(&ed.end_date).ok_or(t!("bad-end-date"))?;
         let (start, end) = if ed.all_day {
             if ed_date < sd {
-                return Err("It ends before it starts: pick a later end date.".into());
+                return Err(t!("ends-before-starts-date").into());
             }
             (When::Date(sd), When::Date(ed_date + Duration::days(1)))
         } else {
-            let st = parse_time(&ed.start_time).ok_or("The start time isn't one: write it as 9:30 or 14:00.")?;
-            let et = parse_time(&ed.end_time).ok_or("The end time isn't one: write it as 9:30 or 14:00.")?;
+            let st = parse_time(&ed.start_time).ok_or(t!("bad-start-time"))?;
+            let et = parse_time(&ed.end_time).ok_or(t!("bad-end-time"))?;
             let (s, e) = (sd.and_time(st), ed_date.and_time(et));
             if e < s {
-                return Err("It ends before it starts: pick a later end.".into());
+                return Err(t!("ends-before-starts").into());
             }
             (When::from_local(s), When::from_local(e))
         };
@@ -1245,7 +1284,7 @@ impl CalendarApp {
         let mut people = ed.invitees.clone();
         people.extend(parse_people(&ed.typing.text, true).0);
         if let Some(bad) = people.iter().find(|p| !rivet_look::people::is_address(&p.email)) {
-            return Err(format!("“{}” isn't an email address.", bad.email));
+            return Err(t!("bad-email", address = bad.email.as_str()));
         }
         let invitees: Vec<(String, String)> = people.iter().map(|p| (p.name.clone(), p.email.clone())).collect();
         let fill = |ev: &mut Event| {
@@ -1299,7 +1338,7 @@ impl CalendarApp {
                 }
             }
         };
-        result.map_err(|e| format!("Couldn't save the event: {e}"))
+        result.map_err(|e| t!("cant-save-event", error = e.to_string()))
     }
 
     fn delete_editor(&mut self, every: bool) -> Result<(), String> {
@@ -1312,7 +1351,7 @@ impl CalendarApp {
     fn delete_event(&mut self, ev: &Event, dir: &std::path::Path, original: &When, every: bool) -> Result<(), String> {
         let repeating = ev.rrule.is_some() || ev.recurrence_id.is_some();
         let r = if repeating && !every { self.store.delete_occurrence(dir, &ev.uid, ev.recurrence_id.as_ref().unwrap_or(original)) } else { self.store.delete(dir, &ev.uid) };
-        r.map_err(|e| format!("Couldn't delete the event: {e}"))
+        r.map_err(|e| t!("cant-delete-event", error = e.to_string()))
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
@@ -1379,7 +1418,7 @@ impl CalendarApp {
             "new_event" => self.new_event(self.day, None),
             "new_calendar" => self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: None }),
             "subscribe" => self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: Some(String::new()) }),
-            "import" if self.shot.is_none() => self.chooser.ask((), Ask::open("Import Events").filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home()))),
+            "import" if self.shot.is_none() => self.chooser.ask((), Ask::open(t!("picker-import")).filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home()))),
             "sync" if self.can_sync() => self.sync_soon = Some(0.0),
             "quit" => self.quit = true,
             "today" => {
@@ -1409,15 +1448,15 @@ impl CalendarApp {
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
         match self.s.keys.shown(a) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-with-keys", tip = text, keys = k),
         }
     }
 
     /// A tooltip's words with a key that can't change, and the action's key now beside it.
     fn tip_beside(&self, text: &str, fixed: &str, a: &rivet_look::keys::Action) -> String {
         match self.s.keys.shown(a) {
-            k if k.is_empty() => format!("{text} ({fixed})"),
-            k => format!("{text} ({fixed}, {k})"),
+            k if k.is_empty() => t!("tip-with-keys", tip = text, keys = fixed),
+            k => t!("tip-with-keys", tip = text, keys = format!("{fixed}, {k}")),
         }
     }
 
@@ -1592,25 +1631,25 @@ impl CalendarApp {
         }
         let c = &self.cloud_sync;
         let s = burrow_bubble_client::status::Status::for_pairing(true)?;
-        Some(burrow_bubble_client::status::Status { what: "your calendars".into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
+        Some(burrow_bubble_client::status::Status { what: t!("sync-what").into(), syncing: c.since, synced: c.synced, error: c.error.clone(), waiting: c.waiting, ..s })
     }
 
     /// What the toolbar's title says: the month, the week or the day shown. `short` is the form
     /// for a narrow window.
     fn title(&self, short: bool) -> String {
         match (self.s.view, short) {
-            (View::Month | View::Agenda, false) => self.day.format("%B %Y").to_string(),
-            (View::Month | View::Agenda, true) => self.day.format("%b %Y").to_string(),
-            (View::Day, false) => self.day.format("%A, %-d %B %Y").to_string(),
-            (View::Day, true) => self.day.format("%a %-d %b").to_string(),
+            (View::Month | View::Agenda, false) => day_words(self.day, DayWords::MonthYear),
+            (View::Month | View::Agenda, true) => day_words(self.day, DayWords::MonthShortOfYear),
+            (View::Day, false) => day_words(self.day, DayWords::Full),
+            (View::Day, true) => day_words(self.day, DayWords::Short),
             (View::Week, _) => {
                 let a = week_of(self.day, self.s.monday_first);
                 let b = a + Duration::days(6);
                 match (a.month() == b.month(), short) {
-                    (true, false) => format!("{}–{} {}", a.day(), b.day(), b.format("%B %Y")),
-                    (true, true) => format!("{}–{} {}", a.day(), b.day(), b.format("%b")),
-                    (false, false) => format!("{} – {}", a.format("%-d %b"), b.format("%-d %b %Y")),
-                    (false, true) => format!("{} – {}", a.format("%-d %b"), b.format("%-d %b")),
+                    (true, false) => t!("week-in-month", from = a.day(), to = b.day(), month = rivet_cal::face::month_name(b.month(), true), year = b.year().to_string()),
+                    (true, true) => t!("week-in-month-short", from = a.day(), to = b.day(), month = rivet_cal::face::month_name(b.month(), false)),
+                    (false, false) => t!("range", from = day_words(a, DayWords::MonthShort), to = day_words(b, DayWords::MonthShortYear)),
+                    (false, true) => t!("range", from = day_words(a, DayWords::MonthShort), to = day_words(b, DayWords::MonthShort)),
                 }
             }
         }
@@ -1629,8 +1668,8 @@ impl CalendarApp {
         let button_font = egui::TextStyle::Button.resolve(ui.style());
         let width = |t: &str, f: &egui::FontId| ui.painter().layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE).size().x;
         let pad = ui.spacing().button_padding.x;
-        let view = view_face(self.s.view).label;
-        let today_text = width("Today", &button_font) + 2.0 * pad;
+        let view = view_words(self.s.view);
+        let today_text = width(crate::keys::TODAY.words(), &button_font) + 2.0 * pad;
         let choice = width(view, &button_font) + 2.0 * pad + 12.0 + ui.spacing().item_spacing.x;
         let (long, short) = (self.title(false), self.title(true));
         let (long_w, short_w) = (width(&long, &font), width(&short, &font));
@@ -1650,16 +1689,16 @@ impl CalendarApp {
         let row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
             let on = self.s.show_sidebar;
-            if tb::icon_button(ui, Glyph::Sidebar, "", &self.tip(if on { "Hide the sidebar" } else { "Show the sidebar" }, &crate::keys::SIDEBAR), true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Sidebar, "", &self.tip(if on { t!("tip-hide-sidebar") } else { t!("tip-show-sidebar") }, &crate::keys::SIDEBAR), true, false, true, BUTTON).clicked() {
                 self.s.show_sidebar = !on;
                 self.s.save();
             }
             ui.add_space(GROUP_GAP - SPACING);
             let today = if today_icon {
                 let t = self.icons.symbolic(&ctx, "x-office-calendar-symbolic", 32);
-                tb::icon_button(ui, t.as_ref(), "Today", &self.tip("Today", &crate::keys::TODAY), true, false, true, BUTTON)
+                tb::icon_button(ui, t.as_ref(), crate::keys::TODAY.words(), &self.tip(crate::keys::TODAY.words(), &crate::keys::TODAY), true, false, true, BUTTON)
             } else {
-                let b = ui.add(egui::Button::new("Today").min_size(Vec2::new(0.0, BUTTON.y)));
+                let b = ui.add(egui::Button::new(crate::keys::TODAY.words()).min_size(Vec2::new(0.0, BUTTON.y)));
                 match self.s.keys.shown(&crate::keys::TODAY) {
                     k if k.is_empty() => b,
                     k => b.on_hover_text(k),
@@ -1669,23 +1708,23 @@ impl CalendarApp {
                 self.day = Local::now().date_naive();
                 self.mini = self.day.with_day(1).unwrap_or(self.day);
             }
-            if tb::icon_button(ui, Glyph::Back, "", &self.tip_beside("Previous", "Left", &crate::keys::EARLIER), true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Back, "", &self.tip_beside(t!("tip-previous"), t!("keys-left"), &crate::keys::EARLIER), true, false, true, BUTTON).clicked() {
                 self.step(-1);
             }
-            if tb::icon_button(ui, Glyph::Forward, "", &self.tip_beside("Next", "Right", &crate::keys::LATER), true, false, true, BUTTON).clicked() {
+            if tb::icon_button(ui, Glyph::Forward, "", &self.tip_beside(t!("tip-next"), t!("keys-right"), &crate::keys::LATER), true, false, true, BUTTON).clicked() {
                 self.step(1);
             }
             left_end = ui.min_rect().right();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = SPACING;
                 if hamburger {
-                    let menu = rivet_menu::hamburger(ui, "Menu", |m| self.menus(m));
+                    let menu = rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m));
                     if self.prefs.show_menu {
                         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&menu));
                     }
                     ui.add_space(GROUP_GAP - SPACING);
                 }
-                if tb::icon_button(ui, Glyph::Add, "", &self.tip("New Event", &crate::keys::NEW_EVENT), true, false, true, BUTTON).clicked() {
+                if tb::icon_button(ui, Glyph::Add, "", &self.tip(crate::keys::NEW_EVENT.words(), &crate::keys::NEW_EVENT), true, false, true, BUTTON).clicked() {
                     self.new_event(self.day, None);
                 }
                 ui.add_space(GROUP_GAP - SPACING);
@@ -1693,12 +1732,12 @@ impl CalendarApp {
                 let shown = self.s.view;
                 let mut pick = None;
                 let keys: Vec<String> = crate::keys::VIEWS.iter().map(|(_, a)| self.s.keys.shown(a)).filter(|k| !k.is_empty()).collect();
-                let view_tip = if keys.is_empty() { "View".to_string() } else { format!("View ({})", keys.join(", ")) };
+                let view_tip = if keys.is_empty() { t!("tip-view").to_string() } else { t!("tip-with-keys", tip = t!("tip-view"), keys = keys.join(", ")) };
                 let map = &self.s.keys;
                 let choice = tb::choice_button(ui, view, chevron.as_ref(), &view_tip, |ui| {
                     let mut m = Menus::popup(ui);
                     for (w, a) in crate::keys::VIEWS {
-                        if m.radio(view_face(w).label, &map.shown(&a), shown == w) {
+                        if m.radio(view_words(w), &map.shown(&a), shown == w) {
                             pick = Some(w);
                         }
                     }
@@ -1727,24 +1766,24 @@ impl CalendarApp {
     fn foot(&self) -> Option<Foot> {
         let busy = |text: String| Some(Foot { text, tip: String::new(), mark: Mark::Busy, news: true });
         if !self.loaded {
-            return busy("Reading your calendars…".into());
+            return busy(t!("reading").into());
         }
         if let Some((w, _)) = self.job.as_ref().filter(|(w, _)| !w.is_empty()) {
             return busy(w.clone());
         }
         if self.servers.since.is_some() {
-            return busy("Syncing…".into());
+            return busy(t!("syncing").into());
         }
         if let Some(n) = &self.note {
-            return Some(Foot { text: n.clone(), tip: "Click to dismiss".into(), mark: Mark::Note, news: true });
+            return Some(Foot { text: n.clone(), tip: t!("foot-dismiss").into(), mark: Mark::Note, news: true });
         }
         if let Some(e) = &self.servers.error {
-            return Some(Foot { text: "Couldn't sync".into(), tip: format!("Couldn't sync {e}. Click to try again."), mark: Mark::Problem, news: true });
+            return Some(Foot { text: t!("foot-cant-sync").into(), tip: t!("foot-cant-sync-tip", names = e.as_str()), mark: Mark::Problem, news: true });
         }
-        let synced = self.servers.synced.map(|t| format!("Synced {}", ago(t.elapsed().map_or(0, |a| a.as_secs()))));
+        let synced = self.servers.synced.map(|t| t!("foot-synced", ago = ago(t.elapsed().map_or(0, |a| a.as_secs()))));
         let has = self.store.calendars.iter().any(|c| c.account.is_some());
-        let text = synced.or_else(|| has.then(|| "Not synced yet".into()))?;
-        Some(Foot { text, tip: "Sync Now".into(), mark: Mark::Synced, news: false })
+        let text = synced.or_else(|| has.then(|| t!("foot-not-synced").into()))?;
+        Some(Foot { text, tip: crate::keys::SYNC.words().into(), mark: Mark::Synced, news: false })
     }
 
     /// The foot of the sidebar: syncing with the calendars' servers, how it went, and what was
@@ -1771,7 +1810,7 @@ impl CalendarApp {
                     if f.mark == Mark::Busy {
                         let (r, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
                         widgets::paint_spinner(ui, r.center(), false);
-                    } else if (can_sync || matches!(f.mark, Mark::Synced | Mark::Problem)) && toolbar::icon_button(ui, Glyph::Refresh, "", "Sync Now", can_sync, false, true, Vec2::splat(24.0)).clicked() {
+                    } else if (can_sync || matches!(f.mark, Mark::Synced | Mark::Problem)) && toolbar::icon_button(ui, Glyph::Refresh, "", crate::keys::SYNC.words(), can_sync, false, true, Vec2::splat(24.0)).clicked() {
                         sync = true;
                     }
                     let color = if f.mark == Mark::Problem { rivet_look::theme::status(&ctx).danger } else { v.weak_text_color() };
@@ -1811,14 +1850,14 @@ impl CalendarApp {
         let retro = rivet_look::style::retro(ui.ctx());
         // ---- the small month
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(self.mini.format("%B %Y").to_string()).font(ui_font(13.5)).color(v.strong_text_color()));
+            ui.label(egui::RichText::new(day_words(self.mini, DayWords::MonthYear)).font(ui_font(13.5)).color(v.strong_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let small = Vec2::new(24.0, 22.0);
-                if toolbar::icon_button(ui, Glyph::Forward, "", "Next month", true, false, true, small).clicked() {
+                if toolbar::icon_button(ui, Glyph::Forward, "", t!("next-month"), true, false, true, small).clicked() {
                     self.mini = add_months(self.mini, 1);
                 }
-                if toolbar::icon_button(ui, Glyph::Back, "", "Previous month", true, false, true, small).clicked() {
+                if toolbar::icon_button(ui, Glyph::Back, "", t!("previous-month"), true, false, true, small).clicked() {
                     self.mini = add_months(self.mini, -1);
                 }
             });
@@ -1829,10 +1868,11 @@ impl CalendarApp {
         let first = week_of(self.mini, self.s.monday_first);
         let busy: std::collections::HashSet<NaiveDate> = self.occurrences(first, first + Duration::days(42)).iter().flat_map(|o| o.days().collect::<Vec<_>>()).collect();
         let (head, _) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::hover());
+        let initials = weekday_initials();
         for i in 0..7 {
             let d = first + Duration::days(i);
-            let name = d.format("%a").to_string();
-            ui.painter().text(Pos2::new(head.left() + cell * (i as f32 + 0.5), head.center().y), Align2::CENTER_CENTER, &name[..1], ui_font(10.5), v.weak_text_color());
+            let name = &initials[d.weekday().num_days_from_monday() as usize];
+            ui.painter().text(Pos2::new(head.left() + cell * (i as f32 + 0.5), head.center().y), Align2::CENTER_CENTER, name, ui_font(10.5), v.weak_text_color());
         }
         let today = Local::now().date_naive();
         for row in 0..6 {
@@ -1840,7 +1880,7 @@ impl CalendarApp {
             for col in 0..7 {
                 let d = first + Duration::days(row * 7 + col);
                 let r = Rect::from_center_size(Pos2::new(line.left() + cell * (col as f32 + 0.5), line.center().y), Vec2::splat(24.0));
-                let resp = ui.interact(r, egui::Id::unique(("mini", d)), Sense::click()).role(Role::Button, d.format("%A %-d %B %Y").to_string()).selected(d == self.day);
+                let resp = ui.interact(r, egui::Id::unique(("mini", d)), Sense::click()).role(Role::Button, day_words(d, DayWords::Full)).selected(d == self.day);
                 let p = ui.painter();
                 if d == today {
                     day_mark(p, r.center(), 11.0, accent, &v, retro, true);
@@ -1871,9 +1911,9 @@ impl CalendarApp {
         ui.add_space(14.0);
         // ---- the calendars
         ui.horizontal(|ui| {
-            sidebar::heading(ui, "Calendars");
+            sidebar::heading(ui, t!("calendars"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let plus = toolbar::icon_button(ui, Glyph::Add, "", "New Calendar or Subscription", true, false, true, Vec2::new(24.0, 22.0));
+                let plus = toolbar::icon_button(ui, Glyph::Add, "", t!("tip-new-calendar"), true, false, true, Vec2::new(24.0, 22.0));
                 // A shortcut to what the menu's File menu adds.
                 egui::Popup::menu(&plus).show(|ui| self.add_items(&mut Menus::popup(ui)));
             });
@@ -1901,7 +1941,7 @@ impl CalendarApp {
             let bx = Rect::from_center_size(Pos2::new(r.left() + 20.0, r.center().y), Vec2::splat(16.0));
             widgets::paint_check(ui.painter(), &v, bx, shown, Some(c));
             // A subscription says so; another calendar that can't be written too.
-            let name = if cal.feed.is_some() || !cal.read_only { cal.name.clone() } else { format!("{} (read only)", cal.name) };
+            let name = if cal.feed.is_some() || !cal.read_only { cal.name.clone() } else { t!("calendar-read-only-name", name = cal.name.as_str()) };
             let marks = if cal.feed.is_some() || cal.ai_off { 22.0 } else { 0.0 };
             let g = one_line(ui.painter(), &name, ui_font(14.0), if shown { v.text_color() } else { v.weak_text_color() }, r.right() - bx.right() - 20.0 - marks);
             ui.painter().galley(Pos2::new(bx.right() + 10.0, r.center().y - g.size().y / 2.0), g, v.text_color());
@@ -1923,16 +1963,16 @@ impl CalendarApp {
             }
             let tip = match (&cal.feed, &cal.account) {
                 (Some(url), _) => {
-                    let when = rivet_cal::feed::fetched(&cal.dir).and_then(|t| t.elapsed().ok()).map(|a| ago(a.as_secs())).unwrap_or_else(|| "not yet".into());
-                    format!("Subscribed to {url}\nUpdated {when}")
+                    let when = rivet_cal::feed::fetched(&cal.dir).and_then(|t| t.elapsed().ok()).map(|a| ago(a.as_secs())).unwrap_or_else(|| t!("feed-not-yet").into());
+                    t!("feed-tip", url = url.as_str(), when = when)
                 }
                 (None, Some(id)) => {
                     let name = accounts.iter().find(|a| &a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
-                    if cal.ai_off { format!("Synced with {name}\n{}", burrow_bubble_client::ui::ai::HIDDEN) } else { format!("Synced with {name}") }
+                    if cal.ai_off { format!("{}\n{}", t!("synced-with", name = name.as_str()), burrow_bubble_client::ui::ai::hidden_text()) } else { t!("synced-with", name = name.as_str()) }
                 }
                 _ => String::new(),
             };
-            let resp = resp.role(Role::CheckBox, if cal.feed.is_some() || !cal.read_only { cal.name.clone() } else { format!("{} (read only)", cal.name) }).toggled(shown);
+            let resp = resp.role(Role::CheckBox, if cal.feed.is_some() || !cal.read_only { cal.name.clone() } else { t!("calendar-read-only-name", name = cal.name.as_str()) }).toggled(shown);
             let resp = if tip.is_empty() { resp } else { resp.described(tip.replace('\n', ". ")) };
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
@@ -1940,13 +1980,13 @@ impl CalendarApp {
                 toggle = Some(cal.id.clone());
             }
             rivet_menu::context(&resp, |m| {
-                if m.item("Rename or Recolor…", "", true) {
+                if m.item(t!("item-rename"), "", true) {
                     edit = Some(i);
                 }
-                if cal.feed.is_some() && m.item("Refresh Now", "", true) {
+                if cal.feed.is_some() && m.item(t!("item-refresh"), "", true) {
                     refresh = Some(cal.dir.clone());
                 }
-                if cal.account.is_some() && m.item("Sync Now", "", true) {
+                if cal.account.is_some() && m.item(crate::keys::SYNC.words(), "", true) {
                     sync_now = true;
                 }
                 if let Some(id) = rivet_cal::caldav::link(&cal.dir).and_then(|l| rivet_cal::caldav::cloud_id(&l, &accounts))
@@ -1961,22 +2001,22 @@ impl CalendarApp {
                     Some(id) => {
                         if accounts.iter().any(|a| &a.id == id && a.cloud) {
                             let on = shot || burrow_bubble_client::apps::on(&burrow_bubble_client::apps::CALENDAR);
-                            if m.check(burrow_bubble_client::apps::CALENDAR.data.map_or("", |d| d.label), "", on) && !shot {
+                            if m.check(burrow_bubble_client::apps::CALENDAR.data.map_or("", |d| d.label_text()), "", on) && !shot {
                                 cloud_switch = Some(!on);
                             }
-                            if m.item("Change Server Address…", "", true) {
+                            if m.item(t!("item-change-server"), "", true) {
                                 change_address = true;
                             }
                         }
-                        if accounts.iter().any(|a| &a.id == id && !a.cloud) && m.item("Move to Burrow Bubble…", "", true) {
+                        if accounts.iter().any(|a| &a.id == id && !a.cloud) && m.item(t!("item-move-to-bubble"), "", true) {
                             move_account = Some(id.clone());
                         }
-                        if m.item("Remove Account…", "", true) {
+                        if m.item(t!("item-remove-account"), "", true) {
                             remove_account = Some(id.clone());
                         }
                     }
                     None => {
-                        if m.item(if cal.feed.is_some() { "Unsubscribe…" } else { "Move to Trash…" }, "", true) {
+                        if m.item(if cal.feed.is_some() { t!("item-unsubscribe") } else { t!("item-trash") }, "", true) {
                             trash = Some(i);
                         }
                     }
@@ -2026,10 +2066,10 @@ impl CalendarApp {
         {
             let name = self.store.calendars.iter().find(|c| c.dir == dir).map(|c| c.name.clone()).unwrap_or_default();
             let ctx = ui.ctx().clone();
-            self.run(&ctx, &format!("Refreshing {name}…"), move || rivet_cal::feed::refresh(&dir).map(|n| format!("{name}: {}", events_word(n))));
+            self.run(&ctx, &t!("refreshing", name = name.as_str()), move || rivet_cal::feed::refresh(&dir).map(|n| format!("{name}: {}", events_word(n))));
         }
         if self.store.calendars.is_empty() {
-            sidebar::empty(ui, "No calendars yet", "Make one with +.");
+            sidebar::empty(ui, t!("no-calendars"), t!("no-calendars-line"));
         }
     }
 
@@ -2038,7 +2078,7 @@ impl CalendarApp {
         let v = ui.visuals().clone();
         let resp = ui.interact(r, id, Sense::click());
         let c = self.color_of(o.cal);
-        let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { "Untitled event".to_string() } else { e.summary.clone() }).unwrap_or_default();
+        let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { t!("untitled").to_string() } else { e.summary.clone() }).unwrap_or_default();
         let p = ui.painter();
         if o.all_day {
             p.rect_filled(r, r_xs(), if resp.hovered() { mix(c, Color32::WHITE, 0.12) } else { c });
@@ -2069,7 +2109,7 @@ impl CalendarApp {
             let g = one_line(p, &title, ui_font(11.5), v.text_color(), r.width() - 18.0 - tw);
             p.galley(Pos2::new(r.left() + 17.0 + tw, r.center().y - g.size().y / 2.0), g, v.text_color());
         }
-        let name = if o.all_day { format!("All day, {title}") } else { format!("{} {title}", clock(o.start.time(), self.s.clock_24)) };
+        let name = if o.all_day { t!("all-day-event", title = title.as_str()) } else { format!("{} {title}", clock(o.start.time(), self.s.clock_24)) };
         let resp = resp.role(Role::Button, name);
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         match self.in_calendars(o) {
@@ -2092,7 +2132,7 @@ impl CalendarApp {
         let retro = rivet_look::style::retro(ui.ctx());
         for i in 0..7 {
             let d = first + Duration::days(i);
-            ui.painter().text(Pos2::new(area.left() + cw * (i as f32 + 0.5), area.top() + head / 2.0), Align2::CENTER_CENTER, d.format("%a").to_string(), ui_font(11.5), v.weak_text_color());
+            ui.painter().text(Pos2::new(area.left() + cw * (i as f32 + 0.5), area.top() + head / 2.0), Align2::CENTER_CENTER, rivet_cal::face::weekday_name(d.weekday().num_days_from_monday() as usize, false), ui_font(11.5), v.weak_text_color());
         }
         let mut open: Option<Occurrence> = None;
         let mut new_on: Option<NaiveDate> = None;
@@ -2131,7 +2171,7 @@ impl CalendarApp {
                 if follow && d == self.day {
                     ui.memory_mut(|m| m.request_focus(cell_id));
                 }
-                let resp = ui.interact(r, cell_id, Sense::click()).role(Role::GridCell, d.format("%A %-d %B %Y").to_string()).selected(d == self.day).described("Arrow keys move between days, and Enter opens the first event.");
+                let resp = ui.interact(r, cell_id, Sense::click()).role(Role::GridCell, day_words(d, DayWords::Full)).selected(d == self.day).described(t!("month-cell-help"));
                 if resp.has_focus() {
                     keyed = true;
                 }
@@ -2168,8 +2208,8 @@ impl CalendarApp {
                 }
                 if mine.len() > fits {
                     let mr = Rect::from_min_size(Pos2::new(r.left() + 4.0, r.top() + 28.0 + fits as f32 * (CHIP + 2.0)), Vec2::new(r.width() - 8.0, CHIP));
-                    let more = ui.interact(mr, egui::Id::unique(("more", d)), Sense::click()).role(Role::Button, format!("{} more events on {}", mine.len() - fits, d.format("%A %-d %B")));
-                    ui.painter().text(Pos2::new(mr.left() + 6.0, mr.center().y), Align2::LEFT_CENTER, format!("{} more", mine.len() - fits), ui_font(11.5), if more.hovered() { v.text_color() } else { v.weak_text_color() });
+                    let more = ui.interact(mr, egui::Id::unique(("more", d)), Sense::click()).role(Role::Button, t!("more-on", count = mine.len() - fits, day = day_words(d, DayWords::Long)));
+                    ui.painter().text(Pos2::new(mr.left() + 6.0, mr.center().y), Align2::LEFT_CENTER, t!("more", count = mine.len() - fits), ui_font(11.5), if more.hovered() { v.text_color() } else { v.weak_text_color() });
                     if more.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         go_day = Some(d);
                     }
@@ -2210,14 +2250,17 @@ impl CalendarApp {
         let line = Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.09));
         let retro = rivet_look::style::retro(ui.ctx());
         let w = ui.available_width();
-        let col = (w - GUTTER) / n as f32;
+        // The hours' column, wide enough for "All day" in the person's language.
+        let all_day_w = ui.painter().layout_no_wrap(t!("all-day").to_string(), ui_font(10.5), v.weak_text_color()).size().x;
+        let gutter = GUTTER.max((all_day_w + 16.0).ceil());
+        let col = (w - gutter) / n as f32;
         // ---- the days' names
         let (head, _) = ui.allocate_exact_size(Vec2::new(w, 44.0), Sense::hover());
         for i in 0..n {
             let d = first + Duration::days(i);
-            let x = head.left() + GUTTER + col * (i as f32 + 0.5);
+            let x = head.left() + gutter + col * (i as f32 + 0.5);
             let p = ui.painter();
-            p.text(Pos2::new(x, head.top() + 11.0), Align2::CENTER_CENTER, d.format("%a").to_string(), ui_font(11.0), v.weak_text_color());
+            p.text(Pos2::new(x, head.top() + 11.0), Align2::CENTER_CENTER, rivet_cal::face::weekday_name(d.weekday().num_days_from_monday() as usize, false), ui_font(11.0), v.weak_text_color());
             let c = Pos2::new(x, head.top() + 30.0);
             if d == today {
                 day_mark(p, c, 13.0, accent, &v, retro, true);
@@ -2230,11 +2273,11 @@ impl CalendarApp {
         let mut open: Option<Occurrence> = None;
         if rows > 0 {
             let (strip, _) = ui.allocate_exact_size(Vec2::new(w, rows as f32 * (CHIP + 2.0) + 6.0), Sense::hover());
-            ui.painter().text(Pos2::new(strip.left() + GUTTER - 8.0, strip.top() + CHIP / 2.0 + 2.0), Align2::RIGHT_CENTER, "All day", ui_font(10.5), v.weak_text_color());
+            ui.painter().text(Pos2::new(strip.left() + gutter - 8.0, strip.top() + CHIP / 2.0 + 2.0), Align2::RIGHT_CENTER, t!("all-day"), ui_font(10.5), v.weak_text_color());
             for i in 0..n {
                 let d = first + Duration::days(i);
                 for (k, o) in whole.iter().filter(|o| o.days().any(|x| x == d)).take(rows).enumerate() {
-                    let r = Rect::from_min_size(Pos2::new(strip.left() + GUTTER + col * i as f32 + 2.0, strip.top() + 2.0 + k as f32 * (CHIP + 2.0)), Vec2::new(col - 4.0, CHIP));
+                    let r = Rect::from_min_size(Pos2::new(strip.left() + gutter + col * i as f32 + 2.0, strip.top() + 2.0 + k as f32 * (CHIP + 2.0)), Vec2::new(col - 4.0, CHIP));
                     if self.chip(ui, r, o, egui::Id::unique(("allday", d, o.cal, o.item, o.ev))).clicked() {
                         open = Some((*o).clone());
                     }
@@ -2253,19 +2296,19 @@ impl CalendarApp {
             let (grid, _) = ui.allocate_exact_size(Vec2::new(w, HOUR * 24.0), Sense::hover());
             for h in 0..24 {
                 let y = grid.top() + h as f32 * HOUR;
-                ui.painter().hline(egui::Rangef::new(grid.left() + GUTTER, grid.right()), y, line);
+                ui.painter().hline(egui::Rangef::new(grid.left() + gutter, grid.right()), y, line);
                 if h > 0 {
                     let label = clock(NaiveTime::from_hms_opt(h, 0, 0).unwrap_or(NaiveTime::MIN), self.s.clock_24);
-                    ui.painter().text(Pos2::new(grid.left() + GUTTER - 8.0, y), Align2::RIGHT_CENTER, label, ui_font(10.5), v.weak_text_color());
+                    ui.painter().text(Pos2::new(grid.left() + gutter - 8.0, y), Align2::RIGHT_CENTER, label, ui_font(10.5), v.weak_text_color());
                 }
             }
             for i in 0..n {
                 let d = first + Duration::days(i);
-                let x0 = grid.left() + GUTTER + col * i as f32;
+                let x0 = grid.left() + gutter + col * i as f32;
                 ui.painter().vline(x0, grid.y_range(), line);
                 let colr = Rect::from_min_size(Pos2::new(x0, grid.top()), Vec2::new(col, grid.height()));
                 // Double-click an empty hour: a new event there.
-                let bg = ui.interact(colr, egui::Id::unique(("day-col", d)), Sense::CLICK).role(Role::GenericContainer, d.format("%A %-d %B").to_string());
+                let bg = ui.interact(colr, egui::Id::unique(("day-col", d)), Sense::CLICK).role(Role::GenericContainer, day_words(d, DayWords::Long));
                 if bg.double_clicked()
                     && let Some(p) = bg.interact_pointer_pos()
                 {
@@ -2295,7 +2338,7 @@ impl CalendarApp {
                     }
                     self.also_stripes(p, r.shrink(1.0), o);
                     let ink = on(c);
-                    let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { "Untitled event".to_string() } else { e.summary.clone() }).unwrap_or_default();
+                    let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { t!("untitled").to_string() } else { e.summary.clone() }).unwrap_or_default();
                     let clip = p.with_clip_rect(r.shrink(1.0));
                     let g = one_line(&clip, &title, ui_font(12.0), ink, r.width() - 10.0);
                     let gh = g.size().y;
@@ -2306,7 +2349,7 @@ impl CalendarApp {
                         let when = format!("{} – {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24));
                         clip.text(Pos2::new(r.left() + 6.0, r.top() + 6.0 + gh), Align2::LEFT_TOP, when, ui_font(10.5), ink.gamma_multiply(0.85));
                     }
-                    let when = format!("{} to {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24));
+                    let when = t!("times-to", from = clock(o.start.time(), self.s.clock_24), to = clock(o.end.time(), self.s.clock_24));
                     let resp = resp.role(Role::Button, format!("{when}, {title}"));
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                     let resp = match self.in_calendars(o) {
@@ -2346,8 +2389,8 @@ impl CalendarApp {
         let mut heads = 0;
         if all.is_empty() {
             let icon = self.icons.texture(ui.ctx(), &["x-office-calendar-symbolic", "office-calendar-symbolic"], (rivet_look::empty::ICON * ui.ctx().pixels_per_point()) as u32);
-            let title = format!("Nothing in the {DAYS} days from {}", self.day.format("%-d %B"));
-            if rivet_look::empty::page(ui, icon.as_ref(), &title, "Events you add show here, day by day.", "New Event") {
+            let title = t!("agenda-empty", days = DAYS, day = day_words(self.day, DayWords::Month));
+            if rivet_look::empty::page(ui, icon.as_ref(), &title, t!("agenda-empty-line"), crate::keys::NEW_EVENT.words()) {
                 self.new_event(self.day, None);
             }
             return;
@@ -2362,7 +2405,7 @@ impl CalendarApp {
                 if new_day {
                     last = Some(d);
                     ui.add_space(10.0);
-                    let label = if d == today { format!("Today · {}", d.format("%A %-d %B")) } else { d.format("%A %-d %B").to_string() };
+                    let label = if d == today { t!("agenda-today", day = day_words(d, DayWords::Long)) } else { day_words(d, DayWords::Long) };
                     if retro {
                         rivet_look::ink::tag_heading(ui, &label, 12.0, if d == today { accent } else { rivet_look::style::drawn(ui.ctx()).bold(heads) }, heads);
                         heads += 1;
@@ -2383,10 +2426,10 @@ impl CalendarApp {
                     let seg = Rect::from_min_size(Pos2::new(bar.left(), bar.top() + part * k as f32), Vec2::new(4.0, part));
                     ui.painter().rect_filled(seg, if colors.len() == 1 { egui::CornerRadius::same(r_xs()) } else { egui::CornerRadius::ZERO }, *c);
                 }
-                let when = if o.all_day { "All day".to_string() } else { format!("{} – {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24)) };
+                let when = if o.all_day { t!("all-day").to_string() } else { format!("{} – {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24)) };
                 ui.painter().text(Pos2::new(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, &when, ui_font(12.0), v.weak_text_color());
                 if let Some(ev) = self.store.event(o) {
-                    let title = if ev.summary.trim().is_empty() { "Untitled event" } else { ev.summary.as_str() };
+                    let title = if ev.summary.trim().is_empty() { t!("untitled") } else { ev.summary.as_str() };
                     let g = one_line(ui.painter(), title, ui_font(13.5), v.text_color(), r.width() - 160.0);
                     let gw = g.size().x;
                     ui.painter().galley(Pos2::new(r.left() + 140.0, r.center().y - g.size().y / 2.0), g, v.text_color());
@@ -2395,8 +2438,8 @@ impl CalendarApp {
                         ui.painter().galley(Pos2::new(r.left() + 152.0 + gw, r.center().y - lg.size().y / 2.0), lg, v.weak_text_color());
                     }
                 }
-                let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { "Untitled event".to_string() } else { e.summary.clone() }).unwrap_or_default();
-                let day = if new_day { format!("{}, ", d.format("%A %-d %B")) } else { String::new() };
+                let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { t!("untitled").to_string() } else { e.summary.clone() }).unwrap_or_default();
+                let day = if new_day { format!("{}, ", day_words(d, DayWords::Long)) } else { String::new() };
                 let resp = resp.role(Role::Button, format!("{day}{when}, {title}"));
                 let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                 let resp = match self.in_calendars(o) {
@@ -2417,7 +2460,7 @@ impl CalendarApp {
         if self.editor.is_none() {
             return;
         }
-        let title = if self.editor.as_ref().is_some_and(|e| e.was.is_some()) { "Event" } else { "New Event" };
+        let title = if self.editor.as_ref().is_some_and(|e| e.was.is_some()) { t!("editor-title") } else { crate::keys::NEW_EVENT.words() };
         let chrome = windows::Chrome { title: title.into(), icon: None, close: None, flush: false };
         let area = ctx.content_rect().shrink(16.0);
         let writable = self.writable();
@@ -2429,36 +2472,40 @@ impl CalendarApp {
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(380.0, 420.0), |ui| {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            let title_field = ui.add(egui::TextEdit::singleline(&mut ed.title).hint_text("Title").font(ui_font(17.0)).desired_width(f32::INFINITY)).accessible_name("Title");
+            let title_field = ui.add(egui::TextEdit::singleline(&mut ed.title).hint_text(t!("field-title")).font(ui_font(17.0)).desired_width(f32::INFINITY)).accessible_name(t!("field-title"));
             if ed.focus {
                 ed.focus = false;
                 title_field.request_focus();
             }
             ui.add_space(2.0);
             // The labels' column, as wide as its widest, so Invite under the grid lines up with it.
-            let label_w = ["All day", "Starts", "Ends", "Calendar", "Repeats", "Place", "Invite"].iter().map(|t| ui.painter().layout_no_wrap(t.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x).fold(0.0, f32::max).ceil();
+            let label_w = [t!("field-all-day"), t!("field-starts"), t!("field-ends"), t!("field-calendar"), t!("field-repeats"), t!("field-place"), t!("field-invite")]
+                .iter()
+                .map(|t| ui.painter().layout_no_wrap(t.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x)
+                .fold(0.0, f32::max)
+                .ceil();
             egui::Grid::new("event-fields").num_columns(2).min_col_width(label_w).spacing([12.0, 8.0]).show(ui, |ui| {
-                let l = ui.label("All day");
+                let l = ui.label(t!("field-all-day"));
                 ui.checkbox(&mut ed.all_day, "").labelled_by(l.id);
                 ui.end_row();
-                ui.label("Starts");
+                ui.label(t!("field-starts"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut ed.start_date).desired_width(104.0).hint_text("2026-11-24")).accessible_name("Start date");
+                    ui.add(egui::TextEdit::singleline(&mut ed.start_date).desired_width(104.0).hint_text("2026-11-24")).accessible_name(t!("field-start-date"));
                     if !ed.all_day {
-                        ui.add(egui::TextEdit::singleline(&mut ed.start_time).desired_width(74.0).hint_text(if h24 { "09:00" } else { "9:00 AM" })).accessible_name("Start time");
+                        ui.add(egui::TextEdit::singleline(&mut ed.start_time).desired_width(74.0).hint_text(if h24 { "09:00" } else { "9:00 AM" })).accessible_name(t!("field-start-time"));
                     }
                 });
                 ui.end_row();
-                ui.label("Ends");
+                ui.label(t!("field-ends"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut ed.end_date).desired_width(104.0).hint_text("2026-11-24")).accessible_name("End date");
+                    ui.add(egui::TextEdit::singleline(&mut ed.end_date).desired_width(104.0).hint_text("2026-11-24")).accessible_name(t!("field-end-date"));
                     if !ed.all_day {
-                        ui.add(egui::TextEdit::singleline(&mut ed.end_time).desired_width(74.0).hint_text(if h24 { "10:00" } else { "10:00 AM" })).accessible_name("End time");
+                        ui.add(egui::TextEdit::singleline(&mut ed.end_time).desired_width(74.0).hint_text(if h24 { "10:00" } else { "10:00 AM" })).accessible_name(t!("field-end-time"));
                     }
                 });
                 ui.end_row();
-                ui.label("Calendar");
-                let name = writable.iter().find(|(d, _)| *d == ed.cal).map(|(_, n)| n.clone()).unwrap_or_else(|| "Read-only calendar".into());
+                ui.label(t!("field-calendar"));
+                let name = writable.iter().find(|(d, _)| *d == ed.cal).map(|(_, n)| n.clone()).unwrap_or_else(|| t!("read-only-calendar").into());
                 egui::ComboBox::from_id_salt("event-calendar")
                     .selected_text(name)
                     .width(200.0)
@@ -2468,9 +2515,9 @@ impl CalendarApp {
                         }
                     })
                     .response
-                    .accessible_name("Calendar");
+                    .accessible_name(t!("field-calendar"));
                 ui.end_row();
-                ui.label("Repeats");
+                ui.label(t!("field-repeats"));
                 let first = parse_date(&ed.start_date);
                 egui::ComboBox::from_id_salt("event-repeat")
                     .selected_text(ed.repeat.label(first))
@@ -2486,10 +2533,10 @@ impl CalendarApp {
                         }
                     })
                     .response
-                    .accessible_name("Repeats");
+                    .accessible_name(t!("field-repeats"));
                 ui.end_row();
-                ui.label("Place");
-                ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text("Optional")).accessible_name("Place");
+                ui.label(t!("field-place"));
+                ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text(t!("optional"))).accessible_name(t!("field-place"));
                 ui.end_row();
             });
             // The people as chips, with addresses from Contacts suggested while typing.
@@ -2504,21 +2551,21 @@ impl CalendarApp {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 ui.allocate_ui_with_layout(Vec2::new(label_w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_min_size(Vec2::new(label_w, 30.0));
-                    ui.label("Invite");
+                    ui.label(t!("field-invite"));
                 });
                 let radius = rivet_look::theme::r_button().min(rivet_look::theme::r_md());
                 let w = ui.available_width();
                 ui.allocate_ui_with_layout(Vec2::new(w, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                     egui::Frame::NONE.fill(v.text_edit_bg_color()).stroke(v.widgets.inactive.bg_stroke).corner_radius(radius).inner_margin(egui::Margin::symmetric(5, 2)).show(ui, |ui| {
                         ui.set_width(w - 12.0);
-                        rivet_look::people::field(ui, egui::Id::unique("event-invite"), "Invite", &mut ed.invitees, &mut ed.typing, &find, &parse_people, false, "name@example.com", 0.0, |_| {});
+                        rivet_look::people::field(ui, egui::Id::unique("event-invite"), t!("field-invite"), &mut ed.invitees, &mut ed.typing, &find, &parse_people, false, "name@example.com", 0.0, |_| {});
                     });
                 });
             });
             // Long notes (a service's joining instructions) scroll in their box, so Save stays in view.
             let room = (ui.available_height() - 64.0 - if ed.problem.is_empty() { 0.0 } else { 24.0 }).max(72.0);
             egui::ScrollArea::vertical().id_salt("event-notes").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut ed.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Notes")).accessible_name("Notes");
+                ui.add(egui::TextEdit::multiline(&mut ed.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text(t!("field-notes"))).accessible_name(t!("field-notes"));
             });
             // A repeating event: is this change for all of them or this one? Said beside Save.
             let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
@@ -2527,19 +2574,19 @@ impl CalendarApp {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ed.was.is_some() && !read_only && ui.button("Delete…").clicked() {
+                if ed.was.is_some() && !read_only && ui.button(t!("button-delete")).clicked() {
                     ed.confirm = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled_ui(!read_only, |ui| widgets::primary_button(ui, "Save")).inner.clicked() {
+                    if ui.add_enabled_ui(!read_only, |ui| widgets::primary_button(ui, t!("button-save"))).inner.clicked() {
                         act = Some("save");
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(t!("button-cancel")).clicked() {
                         act = Some("cancel");
                     }
                     if repeating && !read_only {
                         ui.add_space(4.0);
-                        widgets::segmented(ui, &mut ed.every, &[(false, "This One"), (true, "Every One")]).on_hover_text("Change this occurrence, or every one");
+                        widgets::segmented(ui, &mut ed.every, &[(false, t!("this-one")), (true, t!("every-one"))]).on_hover_text(t!("this-or-every-tip"));
                     }
                 });
             });
@@ -2551,9 +2598,15 @@ impl CalendarApp {
         }
         if let Some(ed) = self.editor.as_mut().filter(|e| e.confirm) {
             let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
-            let what = if ed.title.trim().is_empty() { "this event".to_string() } else { format!("“{}”", ed.title.trim()) };
-            let (head, line) = if repeating && !ed.every { (format!("Delete this occurrence of {what}?"), "The others stay. This can't be undone.") } else { (format!("Delete {what}?"), "It's removed from the calendar for good.") };
-            match dialog::confirm(ctx, "calendar-delete-event", &Question::danger(&head, "Delete Event").line(line)) {
+            let title = ed.title.trim();
+            let head = match (repeating && !ed.every, title.is_empty()) {
+                (true, true) => t!("delete-occurrence-ask").to_string(),
+                (true, false) => t!("delete-titled-occurrence-ask", title = title),
+                (false, true) => t!("delete-ask").to_string(),
+                (false, false) => t!("delete-titled-ask", title = title),
+            };
+            let line = if repeating && !ed.every { t!("delete-occurrence-line") } else { t!("delete-line") };
+            match dialog::confirm(ctx, "calendar-delete-event", &Question::danger(&head, t!("delete-button")).line(line)) {
                 Some(Answer::Yes) => act = Some("delete"),
                 Some(Answer::No) => ed.confirm = false,
                 None => {}
@@ -2603,9 +2656,9 @@ impl CalendarApp {
         let ai = self.ai.clone();
         let Some(ce) = self.cal_edit.as_mut() else { return };
         let title = match (&ce.dir, &ce.feed) {
-            (Some(_), _) => "Calendar",
-            (None, Some(_)) => "Subscribe to a Feed",
-            (None, None) => "New Calendar",
+            (Some(_), _) => t!("cal-edit-title"),
+            (None, Some(_)) => t!("subscribe-title"),
+            (None, None) => t!("new-calendar-title"),
         };
         let chrome = windows::Chrome { title: title.into(), icon: None, close: None, flush: false };
         let busy = self.job.is_some();
@@ -2614,14 +2667,14 @@ impl CalendarApp {
         let shown = windows::show(ctx, &mut self.cal_win, &chrome, area, Vec2::new(320.0, 200.0), |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             if let Some(url) = &mut ce.feed {
-                ui.add(egui::TextEdit::singleline(url).hint_text("webcal:// or https:// address").desired_width(f32::INFINITY)).accessible_name("Feed address");
+                ui.add(egui::TextEdit::singleline(url).hint_text(t!("feed-hint")).desired_width(f32::INFINITY)).accessible_name(t!("feed-address"));
             }
-            let hint = if ce.feed.is_some() { "Name (the feed's own when left empty)" } else { "Name" };
-            ui.add(egui::TextEdit::singleline(&mut ce.name).hint_text(hint).desired_width(f32::INFINITY)).accessible_name("Name");
+            let hint = if ce.feed.is_some() { t!("name-feed-hint") } else { t!("name") };
+            ui.add(egui::TextEdit::singleline(&mut ce.name).hint_text(hint).desired_width(f32::INFINITY)).accessible_name(t!("name"));
             ui.horizontal(|ui| {
                 for (n, c) in COLORS.into_iter().enumerate() {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                    let resp = resp.role(Role::RadioButton, format!("Color {}", n + 1)).selected(ce.color == c);
+                    let resp = resp.role(Role::RadioButton, t!("color-n", n = n + 1)).selected(ce.color == c);
                     ui.painter().circle_filled(r.center(), 10.0, rgb(c));
                     if rivet_look::style::retro(ui.ctx()) {
                         ui.painter().circle_stroke(r.center(), 9.25, Stroke::new(1.5, retro_line(ui.visuals())));
@@ -2640,10 +2693,10 @@ impl CalendarApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = match (&ce.dir, &ce.feed) {
-                    (Some(_), _) => "Save",
-                    (None, Some(_)) if busy => "Subscribing…",
-                    (None, Some(_)) => "Subscribe",
-                    (None, None) => "Make Calendar",
+                    (Some(_), _) => t!("button-save"),
+                    (None, Some(_)) if busy => t!("subscribing"),
+                    (None, Some(_)) => t!("subscribe"),
+                    (None, None) => t!("make-calendar"),
                 };
                 let ready = match &ce.feed {
                     Some(u) if ce.dir.is_none() => !u.trim().is_empty() && !busy,
@@ -2652,7 +2705,7 @@ impl CalendarApp {
                 if ui.add_enabled_ui(ready, |ui| widgets::primary_button(ui, label)).inner.clicked() {
                     act = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("button-cancel")).clicked() {
                     act = Some(false);
                 }
             });
@@ -2666,10 +2719,10 @@ impl CalendarApp {
             && let Some(CalEdit { dir: None, feed: Some(url), name, color }) = self.cal_edit.as_ref().map(|c| CalEdit { dir: c.dir.clone(), feed: c.feed.clone(), name: c.name.clone(), color: c.color })
         {
             let root = self.root.clone();
-            self.run(ctx, "Subscribing…", move || {
+            self.run(ctx, t!("subscribing"), move || {
                 rivet_cal::feed::subscribe(&root, &url, &name, color).map(|dir| {
                     let n = std::fs::read_dir(&dir).map(|r| r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).count()).unwrap_or(0);
-                    format!("Subscribed: {}", events_word(n))
+                    t!("subscribed", events = events_word(n))
                 })
             });
             return;
@@ -2682,7 +2735,7 @@ impl CalendarApp {
                 None => self.store.create_calendar(ce.name.trim(), ce.color).map(|_| ()),
             };
             if let Err(e) = r {
-                self.fail(format!("Couldn't save the calendar: {e}"));
+                self.fail(t!("cant-save-calendar", error = e.to_string()));
             }
             self.changed();
         }
@@ -2700,17 +2753,22 @@ fn file_label(path: &str) -> String {
     std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
 }
 
+/// What adding an account says: how many calendars came with it.
+fn added_calendars(d: Vec<PathBuf>) -> String {
+    t!("added-calendars", count = d.len())
+}
+
 fn events_word(n: usize) -> String {
-    if n == 1 { "1 event".into() } else { format!("{n} events") }
+    t!("events-count", count = n)
 }
 
 /// How long ago, in a few words.
 fn ago(secs: u64) -> String {
     match secs {
-        0..60 => "just now".into(),
-        60..3600 => format!("{} min ago", secs / 60),
-        3600..86_400 => format!("{} h ago", secs / 3600),
-        _ => format!("{} days ago", secs / 86_400),
+        0..60 => t!("ago-now").into(),
+        60..3600 => t!("ago-minutes", count = secs / 60),
+        3600..86_400 => t!("ago-hours", count = secs / 3600),
+        _ => t!("ago-days", count = secs / 86_400),
     }
 }
 
@@ -2719,14 +2777,13 @@ impl CalendarApp {
     fn trash_window(&mut self, ctx: &egui::Context) {
         let Some((dir, name)) = self.trash_ask.clone() else { return };
         let feed = self.store.calendars.iter().any(|c| c.dir == dir && c.feed.is_some());
-        let (title, line, yes) =
-            if feed { (format!("Unsubscribe from “{name}”?"), "Its events go from your calendar. Subscribe again to have them back.", "Unsubscribe") } else { (format!("Move “{name}” to the Trash?"), "Its events go with it. Put it back from the Trash to have them again.", "Move to Trash") };
+        let (title, line, yes) = if feed { (t!("unsubscribe-ask", name = name.as_str()), t!("unsubscribe-line"), t!("unsubscribe-button")) } else { (t!("trash-ask", name = name.as_str()), t!("trash-line"), t!("trash-button")) };
         match dialog::confirm(ctx, "calendar-trash", &Question::danger(&title, yes).line(line)) {
             Some(Answer::No) => self.trash_ask = None,
             Some(Answer::Yes) => {
                 self.trash_ask = None;
                 if let Err(e) = self.store.trash_calendar(&dir) {
-                    self.fail(format!("Couldn't move “{name}” to the Trash: {e}"));
+                    self.fail(t!("cant-trash", name = name.as_str(), error = e.to_string()));
                 }
                 self.s.hidden.retain(|h| Some(h.as_str()) != dir.file_name().and_then(|n| n.to_str()));
                 self.changed();
@@ -2740,20 +2797,20 @@ impl CalendarApp {
     fn account_window(&mut self, ctx: &egui::Context) {
         let busy = self.job.is_some();
         let Some(ae) = self.account_edit.as_mut() else { return };
-        let chrome = windows::Chrome { title: "Add a Burrow Bubble Account".into(), icon: None, close: None, flush: false };
+        let chrome = windows::Chrome { title: t!("bubble-add-title").into(), icon: None, close: None, flush: false };
         let tall = 200.0;
         let mut win = WinState::new(45, Vec2::new(440.0, tall));
         let mut act = None;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(400.0, tall), |ui| {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-            ui.add(egui::Label::new(format!("Rivet Calendar syncs the calendars on {} both ways.", ae.paired)).wrap());
-            ui.label(egui::RichText::new("Phones and other calendar apps use an app password, made on the server's page.").color(v.weak_text_color()).size(12.5));
+            ui.add(egui::Label::new(t!("bubble-syncs", server = ae.paired.as_str())).wrap());
+            ui.label(egui::RichText::new(t!("bubble-app-password")).color(v.weak_text_color()).size(12.5));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled_ui(!busy, |ui| widgets::primary_button(ui, if busy { "Adding…" } else { "Add Account" })).inner.clicked() {
+                if ui.add_enabled_ui(!busy, |ui| widgets::primary_button(ui, if busy { t!("adding") } else { t!("add-account") })).inner.clicked() {
                     act = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(t!("button-cancel")).clicked() {
                     act = Some(false);
                 }
             });
@@ -2764,8 +2821,7 @@ impl CalendarApp {
         }
         if act == Some(true) {
             let root = self.root.clone();
-            let added = |d: Vec<PathBuf>| format!("Added {} calendar{}", d.len(), if d.len() == 1 { "" } else { "s" });
-            self.run(ctx, "Adding Burrow Bubble…", move || rivet_cal::caldav::add_cloud(&root).map(added));
+            self.run_then(ctx, t!("adding-bubble"), Then::Added, move || rivet_cal::caldav::add_cloud(&root).map(added_calendars));
         }
     }
 
@@ -2775,18 +2831,18 @@ impl CalendarApp {
     fn server_address_window(&mut self, ctx: &egui::Context) {
         let Some(mut address) = self.server_address.take() else { return };
         let current = if self.shot.is_some() { Some("https://cloud.example.org".to_string()) } else { burrow_bubble_client::saved_address() };
-        let chrome = windows::Chrome { title: "Server Address".into(), icon: None, close: None, flush: false };
+        let chrome = windows::Chrome { title: t!("server-address-title").into(), icon: None, close: None, flush: false };
         let mut win = WinState::new(47, Vec2::new(460.0, 240.0));
         let mut moved = false;
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(420.0, 200.0), |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
             match &current {
                 Some(url) => {
-                    ui.label(format!("Paired with {url}"));
+                    ui.label(t!("paired-with", url = url.as_str()));
                     moved = address.show(ui, url).is_some();
                 }
                 None => {
-                    ui.label("This computer isn't paired with a Burrow Bubble server.");
+                    ui.label(t!("not-paired"));
                 }
             }
         });
@@ -2800,13 +2856,13 @@ impl CalendarApp {
 
     fn account_remove_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.account_ask.clone() else { return };
-        let title = format!("Remove “{name}”?");
-        match dialog::confirm(ctx, "calendar-remove-account", &Question::danger(&title, "Remove Account").line("Its calendars here go to the Trash. On the server they stay as they are.")) {
+        let title = t!("remove-ask", name = name.as_str());
+        match dialog::confirm(ctx, "calendar-remove-account", &Question::danger(&title, t!("remove-button")).line(t!("remove-line"))) {
             Some(Answer::No) => self.account_ask = None,
             Some(Answer::Yes) => {
                 self.account_ask = None;
                 if let Err(e) = rivet_cal::caldav::remove_account(&self.root, &id) {
-                    self.fail(format!("Couldn't remove “{name}”: {e}"));
+                    self.fail(t!("cant-remove", name = name.as_str(), error = e.to_string()));
                 }
                 self.changed();
             }
@@ -2819,12 +2875,8 @@ impl CalendarApp {
     fn move_window(&mut self, ctx: &egui::Context) {
         let Some((id, name)) = self.move_ask.clone() else { return };
         let paired = self.shot.is_some() || rivet_cal::caldav::paired_cloud().is_some();
-        let title = format!("Move “{name}” to Burrow Bubble?");
-        let q = if paired {
-            Question::new(&title, "Move Account").line("It syncs from the server, even when Rivet Calendar isn't open, and leaves this computer.").no("Keep It Here")
-        } else {
-            Question::new(&title, "Pair…").line("Pair this computer with a Burrow Bubble server first.").no("Keep It Here")
-        };
+        let title = t!("move-ask", name = name.as_str());
+        let q = if paired { Question::new(&title, t!("move-button")).line(t!("move-line")).no(t!("keep-here")) } else { Question::new(&title, t!("pair-button")).line(t!("pair-first")).no(t!("keep-here")) };
         let answer = dialog::confirm(ctx, "calendar-move-account", &q);
         if answer.is_some() {
             self.move_ask = None;
@@ -2839,10 +2891,10 @@ impl CalendarApp {
         let root = self.root.clone();
         let accounts = self.accounts();
         let Some(account) = accounts.into_iter().find(|a| a.id == id) else { return };
-        self.run(ctx, "Moving to Burrow Bubble…", move || {
+        self.run(ctx, t!("moving-to-bubble"), move || {
             rivet_cal::caldav::move_to_cloud(&account)?;
             rivet_cal::caldav::remove_account(&root, &account.id)?;
-            Ok(format!("“{}” now syncs from Burrow Bubble.", account.name))
+            Ok(t!("now-syncs", name = account.name.as_str()))
         });
     }
 
@@ -2850,11 +2902,11 @@ impl CalendarApp {
     fn import_window(&mut self, ctx: &egui::Context) {
         let writable = self.writable();
         let Some(im) = self.import.as_mut() else { return };
-        let title = format!("Add {} from {}?", events_word(im.count), im.file);
-        let q = Question::new(&title, "Add Events").line("An event already in that calendar is replaced by the file's.");
+        let title = t!("import-ask", events = events_word(im.count), file = im.file.as_str());
+        let q = Question::new(&title, t!("import-button")).line(t!("import-line"));
         let answer = dialog::confirm_with(ctx, "calendar-import", &q, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Into");
+                ui.label(t!("into"));
                 let name = writable.iter().find(|(d, _)| *d == im.cal).map(|(_, n)| n.clone()).unwrap_or_default();
                 egui::ComboBox::from_id_salt("import-calendar")
                     .selected_text(name)
@@ -2865,7 +2917,7 @@ impl CalendarApp {
                         }
                     })
                     .response
-                    .accessible_name("Into");
+                    .accessible_name(t!("into"));
             });
         });
         match answer {
@@ -2874,10 +2926,10 @@ impl CalendarApp {
                 let Some(im) = self.import.take() else { return };
                 match self.store.import(&im.cal, &im.text) {
                     Ok(n) => {
-                        self.note = Some(format!("Added {}", events_word(n)));
+                        self.note = Some(t!("added-events", events = events_word(n)));
                         self.sync_soon = Some(ctx.input(|i| i.time) + 3.0);
                     }
-                    Err(e) => self.fail(format!("Couldn't add the events: {e}")),
+                    Err(e) => self.fail(t!("cant-add-events", error = e.to_string())),
                 }
                 self.changed();
             }

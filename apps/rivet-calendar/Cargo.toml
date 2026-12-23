@@ -20,6 +20,8 @@ rivet-html = { path = "../../crates/rivet-html" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
@@ -39,6 +41,7 @@ kind = "gui"
 tools = true
 aliases = ["rivet-calendar"]
 system-deps = ["xkbcommon"]
+i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run

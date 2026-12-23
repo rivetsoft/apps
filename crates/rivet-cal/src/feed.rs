@@ -63,21 +63,21 @@ pub fn http_url(url: &str) -> String {
 pub fn download(url: &str) -> Result<String, String> {
     let url = http_url(url);
     if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("That isn't a web address: it should start with webcal:// or https://.".into());
+        return Err(rivet_i18n::t!("feed-not-address").into());
     }
     let out = Command::new("curl")
         .args(["-sSfL", "--max-time", "30", "--max-filesize", MOST_BYTES, "-H", "Accept: text/calendar, */*", "--", &url])
         .stdin(Stdio::null())
         .output()
-        .map_err(|_| "Feeds are read with curl, which isn't installed. Install curl to subscribe.".to_string())?;
+        .map_err(|_| rivet_i18n::t!("feed-needs-curl").to_string())?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         let why = why.trim().trim_start_matches("curl: ").trim_start_matches(|c: char| c == '(' || c.is_ascii_digit() || c == ')').trim();
-        return Err(if why.is_empty() { "The address didn't answer.".into() } else { format!("The address didn't give a calendar ({why}).") });
+        return Err(if why.is_empty() { rivet_i18n::t!("feed-silent").into() } else { rivet_i18n::t!("feed-no-calendar", error = why) });
     }
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     if !text.contains("BEGIN:VCALENDAR") {
-        return Err("The address answered, but not with a calendar.".into());
+        return Err(rivet_i18n::t!("feed-not-calendar").into());
     }
     Ok(text)
 }
@@ -153,16 +153,16 @@ pub fn apply(dir: &Path, text: &str) -> std::io::Result<usize> {
 /// Read a feed again from its address. Two at once (the app and the panel's plugin) don't both
 /// read it: the second finds it busy and leaves it.
 pub fn refresh(dir: &Path) -> Result<usize, String> {
-    let f = of(dir).ok_or("This calendar isn't a subscription.")?;
+    let f = of(dir).ok_or(rivet_i18n::t!("feed-not-subscription"))?;
     let busy = dir.join(".rivet-feed-busy");
     // Left behind by one that stopped half way: taken after five minutes.
     if std::fs::metadata(&busy).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > Duration::from_secs(300)) {
         let _ = std::fs::remove_file(&busy);
     }
     if std::fs::OpenOptions::new().write(true).create_new(true).open(&busy).is_err() {
-        return Err("It's being refreshed already.".into());
+        return Err(rivet_i18n::t!("feed-refreshing-already").into());
     }
-    let result = download(&f.url).and_then(|text| apply(dir, &text).map_err(|e| format!("Couldn't save the calendar: {e}")));
+    let result = download(&f.url).and_then(|text| apply(dir, &text).map_err(|e| rivet_i18n::t!("cant-save-calendar", error = e.to_string())));
     if result.is_err() {
         // Tried: not again until it's due, so an address that's down isn't asked every minute.
         let _ = std::fs::write(dir.join(".rivet-feed-fetched"), "");
@@ -188,13 +188,13 @@ pub fn subscribe(root: &Path, url: &str, name: &str, color: [u8; 3]) -> Result<P
     let (own, own_color) = title(&text);
     let name = if name.trim().is_empty() { own.unwrap_or_else(|| "Subscription".into()) } else { name.trim().to_string() };
     let mut store = crate::Store::open(root);
-    let dir = store.create_calendar(&name, own_color.filter(|_| color == [0, 0, 0]).unwrap_or(color)).map_err(|e| format!("Couldn't make the calendar: {e}"))?;
+    let dir = store.create_calendar(&name, own_color.filter(|_| color == [0, 0, 0]).unwrap_or(color)).map_err(|e| rivet_i18n::t!("cant-make-calendar", error = e.to_string()))?;
     let saved = (|| -> std::io::Result<()> {
         std::fs::write(dir.join(".rivet-feed"), format!("url={}\nevery_hours={}\n", url.trim(), EVERY.as_secs() / 3600))?;
         std::fs::write(dir.join(".read-only"), "")?;
         apply(&dir, &text).map(|_| ())
     })();
-    saved.map_err(|e| format!("Couldn't save the calendar: {e}"))?;
+    saved.map_err(|e| rivet_i18n::t!("cant-save-calendar", error = e.to_string()))?;
     Ok(dir)
 }
 

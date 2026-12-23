@@ -6,6 +6,7 @@
 mod prefs;
 mod quick;
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -204,7 +205,7 @@ impl Win {
     fn name(&self) -> String {
         match self.tabs.get(self.active) {
             Some(t) if !t.label.is_empty() => t.label.clone(),
-            _ => "Terminal".into(),
+            _ => t!("term-fallback").into(),
         }
     }
 }
@@ -502,7 +503,7 @@ impl TermApp {
         let Some(t) = self.w.tabs.get(tab) else { return };
         let Some(p) = t.panes.get(pane) else { return };
         if !force && self.s.confirm_close && p.session.busy() {
-            let what = p.session.foreground().unwrap_or_else(|| "A program".into());
+            let what = p.session.foreground().unwrap_or_else(|| t!("a-program").into());
             self.w.prompt = Some(Prompt::ClosePane { tab, pane, what });
             return;
         }
@@ -515,7 +516,7 @@ impl TermApp {
             && self.s.confirm_close
             && let Some(p) = t.panes.iter().find(|p| p.session.busy())
         {
-            let what = p.session.foreground().unwrap_or_else(|| "A program".into());
+            let what = p.session.foreground().unwrap_or_else(|| t!("a-program").into());
             self.w.prompt = Some(Prompt::CloseTab { tab, what });
             return;
         }
@@ -561,7 +562,7 @@ impl TermApp {
         if let Some(t) = self.w.tabs.get_mut(self.w.active) {
             t.layout = t.layout.next();
             let name = t.layout.name();
-            self.flash(format!("Layout: {name}"));
+            self.flash(t!("layout-flash", name = name));
         }
     }
 
@@ -703,7 +704,7 @@ impl TermApp {
         if !force && self.s.confirm_close {
             let busy = std::iter::once(&self.w).chain(self.others.iter()).flat_map(|w| w.tabs.iter()).flat_map(|t| t.panes.iter()).find(|p| p.session.busy());
             if let Some(p) = busy {
-                let what = p.session.foreground().unwrap_or_else(|| "a program".into());
+                let what = p.session.foreground().unwrap_or_else(|| t!("a-program").into());
                 self.w.prompt = Some(Prompt::Quit { what });
                 return;
             }
@@ -717,7 +718,7 @@ impl TermApp {
 
     pub(crate) fn copy(&mut self) {
         let Some(text) = self.focused().and_then(view::selection_text) else {
-            self.flash("Select some text first");
+            self.flash(t!("select-first"));
             return;
         };
         if self.shot.is_none() {
@@ -785,7 +786,7 @@ impl TermApp {
     fn tab_label(&self, t: &TermTab) -> String {
         match t.panes.get(t.focus) {
             Some(p) => self.pane_label(p),
-            None => "Terminal".into(),
+            None => t!("term-fallback").into(),
         }
     }
 
@@ -802,7 +803,7 @@ impl TermApp {
             (Some(f), Some(d)) => format!("{d} · {f}"),
             (Some(f), None) => f,
             (None, Some(d)) => d,
-            _ => "Terminal".into(),
+            _ => t!("term-fallback").into(),
         }
     }
 
@@ -814,7 +815,7 @@ impl TermApp {
             ui.spacing_mut().item_spacing.x = 4.0;
             if self.appmenu.placement(self.s.show_menubar) == rivet_menu::Placement::Hamburger {
                 let ctx = ui.ctx().clone();
-                rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                rivet_menu::hamburger(ui, t!("menu-menu"), |m| self.menus(m, &ctx));
                 ui.add_space(6.0);
             }
             // The tabs: the shared strip (Rivet Edit's and Rivet Files' too). Drag one to move it.
@@ -824,7 +825,7 @@ impl TermApp {
                 .tabs
                 .iter()
                 .map(|t| {
-                    let label = if t.label.is_empty() { "Terminal".to_string() } else { t.label.clone() };
+                    let label = if t.label.is_empty() { t!("term-fallback").to_string() } else { t.label.clone() };
                     rivet_look::tabs::Tab { tip: Some(label.clone()), label, badge: (t.panes.len() > 1).then(|| t.panes.len().to_string()), ..Default::default() }
                 })
                 .collect();
@@ -853,19 +854,19 @@ impl TermApp {
                 select = Some(now);
             }
             // A new tab.
-            if toolbar::icon_button(ui, Glyph::Add, "+", "New tab (Ctrl+Shift+T)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
+            if toolbar::icon_button(ui, Glyph::Add, "+", t!("new-tab-tip"), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                 new = true;
             }
             // On the right: a new pane, and the layout.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
-                let tip = format!("Layout: {} (Ctrl+Shift+L for the next)", layout.name());
+                let tip = t!("layout-tip", name = layout.name());
                 let resp = toolbar::icon_button(ui, layout.glyph(), "", &tip, true, false, true, toolbar::BUTTON);
                 if resp.clicked() {
                     self.next_layout();
                 }
-                let resp = toolbar::icon_button(ui, Glyph::PaneSplit, "", "New pane beside this one (Ctrl+Shift+Enter)", true, false, true, toolbar::BUTTON);
+                let resp = toolbar::icon_button(ui, Glyph::PaneSplit, "", t!("new-pane-tip"), true, false, true, toolbar::BUTTON);
                 if resp.clicked() {
                     self.split();
                 }
@@ -888,110 +889,110 @@ impl TermApp {
     /// app menu (rivet-menu).
     pub(crate) fn menus(&mut self, m: &mut rivet_menu::Menus, ctx: &egui::Context) {
         let has_sel = self.focused().and_then(view::selection_text).is_some();
-        m.menu("File", |m| {
-            if m.item("New Tab", &self.s.keys.shown(&crate::keys::NEW_TAB), true) {
+        m.menu(t!("menu-file"), |m| {
+            if m.item(crate::keys::NEW_TAB.words(), &self.s.keys.shown(&crate::keys::NEW_TAB), true) {
                 let h = self.here();
                 self.new_tab(h);
             }
-            if m.item("New Pane", &self.s.keys.shown(&crate::keys::NEW_PANE), true) {
+            if m.item(crate::keys::NEW_PANE.words(), &self.s.keys.shown(&crate::keys::NEW_PANE), true) {
                 self.split();
             }
-            if m.item("New Window", &self.s.keys.shown(&crate::keys::NEW_WINDOW), true) {
+            if m.item(crate::keys::NEW_WINDOW.words(), &self.s.keys.shown(&crate::keys::NEW_WINDOW), true) {
                 self.new_window();
             }
             m.separator();
             self.move_menu(m);
             m.separator();
-            if m.item("Close Pane", &self.s.keys.shown(&crate::keys::CLOSE_PANE), true) {
+            if m.item(crate::keys::CLOSE_PANE.words(), &self.s.keys.shown(&crate::keys::CLOSE_PANE), true) {
                 let f = self.w.tabs.get(self.w.active).map(|t| t.focus).unwrap_or(0);
                 self.close_pane(self.w.active, f, false);
             }
-            if m.item("Close Tab", &self.s.keys.shown(&crate::keys::CLOSE_TAB), true) {
+            if m.item(crate::keys::CLOSE_TAB.words(), &self.s.keys.shown(&crate::keys::CLOSE_TAB), true) {
                 self.close_tab(self.w.active, false);
             }
-            if m.item("Close Window", &self.s.keys.shown(&crate::keys::CLOSE_WINDOW), true) {
+            if m.item(crate::keys::CLOSE_WINDOW.words(), &self.s.keys.shown(&crate::keys::CLOSE_WINDOW), true) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             m.separator();
-            if m.item("Quit", &self.s.keys.shown(&crate::keys::QUIT), true) {
+            if m.item(crate::keys::QUIT.words(), &self.s.keys.shown(&crate::keys::QUIT), true) {
                 self.quit(false);
             }
         });
-        m.menu("Edit", |m| {
-            if m.item("Copy", &self.s.keys.shown(&crate::keys::COPY), has_sel) {
+        m.menu(t!("menu-edit"), |m| {
+            if m.item(crate::keys::COPY.words(), &self.s.keys.shown(&crate::keys::COPY), has_sel) {
                 self.copy();
             }
-            if m.item("Paste", &self.s.keys.shown(&crate::keys::PASTE), true) {
+            if m.item(crate::keys::PASTE.words(), &self.s.keys.shown(&crate::keys::PASTE), true) {
                 self.paste();
             }
-            if m.item("Select All", &self.s.keys.shown(&crate::keys::SELECT_ALL), true) {
+            if m.item(crate::keys::SELECT_ALL.words(), &self.s.keys.shown(&crate::keys::SELECT_ALL), true) {
                 self.select_all();
             }
             m.separator();
-            if m.item("Find…", &self.s.keys.shown(&crate::keys::FIND), true) {
+            if m.item(t!("menu-find"), &self.s.keys.shown(&crate::keys::FIND), true) {
                 self.open_find();
             }
-            if m.item("Clear Scrollback", &self.s.keys.shown(&crate::keys::CLEAR_SCROLLBACK), true) {
+            if m.item(crate::keys::CLEAR_SCROLLBACK.words(), &self.s.keys.shown(&crate::keys::CLEAR_SCROLLBACK), true) {
                 self.clear_scrollback();
             }
             m.separator();
-            if m.item("Preferences", &self.s.keys.shown(&crate::keys::PREFERENCES), true) {
+            if m.item(crate::keys::PREFERENCES.words(), &self.s.keys.shown(&crate::keys::PREFERENCES), true) {
                 self.w.prefs_open = true;
             }
         });
-        m.menu("View", |m| {
-            if m.item("Next Layout", &self.s.keys.shown(&crate::keys::NEXT_LAYOUT), true) {
+        m.menu(t!("menu-view"), |m| {
+            if m.item(crate::keys::NEXT_LAYOUT.words(), &self.s.keys.shown(&crate::keys::NEXT_LAYOUT), true) {
                 self.next_layout();
             }
-            m.menu("Layout", |m| {
+            m.menu(t!("menu-layout"), |m| {
                 for l in Layout::ALL {
                     if m.item(l.name(), "", true) {
                         self.set_layout(l);
                     }
                 }
             });
-            if m.check("Zoom Pane", &self.s.keys.shown(&crate::keys::ZOOM_PANE), self.w.tabs.get(self.w.active).is_some_and(|t| t.layout == Layout::One)) {
+            if m.check(crate::keys::ZOOM_PANE.words(), &self.s.keys.shown(&crate::keys::ZOOM_PANE), self.w.tabs.get(self.w.active).is_some_and(|t| t.layout == Layout::One)) {
                 self.toggle_zoom();
             }
-            if m.item("Next Pane", &self.s.keys.shown(&crate::keys::NEXT_PANE), true) {
+            if m.item(crate::keys::NEXT_PANE.words(), &self.s.keys.shown(&crate::keys::NEXT_PANE), true) {
                 self.focus_pane(1);
             }
-            if m.item("Next Tab", &self.s.keys.shown(&crate::keys::NEXT_TAB), self.w.tabs.len() > 1) {
+            if m.item(crate::keys::NEXT_TAB.words(), &self.s.keys.shown(&crate::keys::NEXT_TAB), self.w.tabs.len() > 1) {
                 self.go_tab(1);
             }
             m.separator();
-            if m.item("Bigger Text", &self.s.keys.shown(&crate::keys::BIGGER), true) {
+            if m.item(crate::keys::BIGGER.words(), &self.s.keys.shown(&crate::keys::BIGGER), true) {
                 self.zoom += 1.0;
             }
-            if m.item("Smaller Text", &self.s.keys.shown(&crate::keys::SMALLER), true) {
+            if m.item(crate::keys::SMALLER.words(), &self.s.keys.shown(&crate::keys::SMALLER), true) {
                 self.zoom -= 1.0;
             }
-            if m.item("Usual Size", &self.s.keys.shown(&crate::keys::USUAL_SIZE), self.zoom != 0.0) {
+            if m.item(t!("menu-usual-size"), &self.s.keys.shown(&crate::keys::USUAL_SIZE), self.zoom != 0.0) {
                 self.zoom = 0.0;
             }
             m.separator();
-            if m.item("Color Theme…", "", true) {
+            if m.item(crate::keys::COLOR_THEME.words(), "", true) {
                 self.open_quick(quick::QuickKind::Themes);
             }
             // The menu bar can't be turned back on from the panel, so only the window's own has it.
-            if !m.recording() && m.item(if self.s.show_menubar { "Hide Menu Bar" } else { "Show Menu Bar" }, &self.s.keys.shown(&crate::keys::MENU_BAR), true) {
+            if !m.recording() && m.item(if self.s.show_menubar { t!("menu-hide-menu-bar") } else { t!("menu-show-menu-bar") }, &self.s.keys.shown(&crate::keys::MENU_BAR), true) {
                 self.s.show_menubar = !self.s.show_menubar;
                 self.s.save();
             }
-            if m.item("Full Screen", &self.s.keys.shown(&crate::keys::FULL_SCREEN), true) {
+            if m.item(crate::keys::FULL_SCREEN.words(), &self.s.keys.shown(&crate::keys::FULL_SCREEN), true) {
                 let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
             }
         });
-        m.menu("Help", |m| {
-            if m.item("All Commands", &self.s.keys.shown(&crate::keys::ALL_COMMANDS), true) {
+        m.menu(t!("menu-help"), |m| {
+            if m.item(crate::keys::ALL_COMMANDS.words(), &self.s.keys.shown(&crate::keys::ALL_COMMANDS), true) {
                 self.open_quick(quick::QuickKind::Commands);
             }
-            if m.item("Keyboard Shortcuts", &self.s.keys.shown(&crate::keys::KEYBOARD_SHORTCUTS), true) {
+            if m.item(crate::keys::KEYBOARD_SHORTCUTS.words(), &self.s.keys.shown(&crate::keys::KEYBOARD_SHORTCUTS), true) {
                 self.w.prefs_page = prefs::Page::Keyboard;
                 self.w.prefs_open = true;
             }
-            if m.item("About Rivet Terminal", "", true) {
+            if m.item(t!("menu-about"), "", true) {
                 self.w.prefs_page = prefs::Page::About;
                 self.w.prefs_open = true;
             }
@@ -1001,11 +1002,11 @@ impl TermApp {
     /// Detach Pane and Move Pane To, for the File menu and a pane's own menu.
     fn move_menu(&mut self, m: &mut rivet_menu::Menus) {
         let others = self.window_names();
-        if m.item("Detach Pane", "", self.w.panes() > 1) {
+        if m.item(t!("menu-detach-pane"), "", self.w.panes() > 1) {
             self.send_pane(Dest::NewWindow);
         }
         if !others.is_empty() {
-            m.menu("Move Pane To", |m| {
+            m.menu(t!("menu-move-pane-to"), |m| {
                 for (vp, name) in others {
                     if m.item(&name, "", true) {
                         self.send_pane(Dest::Window(vp));
@@ -1062,7 +1063,7 @@ impl TermApp {
                 open_url = out.open_url;
             }
             if let Some(resp) = out.response {
-                let name = if many { format!("Terminal, pane {} of {}", i + 1, shown.len()) } else { "Terminal".to_string() };
+                let name = if many { t!("pane-name", number = i + 1, total = shown.len()) } else { t!("term-fallback").to_string() };
                 resp.clone().role(Role::Terminal, name).selected(many && i == focus);
                 if resp.drag_stopped() {
                     copied_on_select = view::selection_text(&p.session);
@@ -1072,7 +1073,7 @@ impl TermApp {
             // With several panes, the focused one has a quiet accent edge; the others are dimmed.
             panes::edge(ui.painter(), r, &v, accent, retro, i == focus, many);
             if p.session.exited {
-                ui.painter().text(r.center_bottom() - Vec2::new(0.0, 14.0), Align2::CENTER_BOTTOM, "The program ended", fonts::ui_font(12.0), v.weak_text_color());
+                ui.painter().text(r.center_bottom() - Vec2::new(0.0, 14.0), Align2::CENTER_BOTTOM, t!("program-ended"), fonts::ui_font(12.0), v.weak_text_color());
             }
             // The grip: a small bar at the top middle, shown while the pointer is on the pane.
             if grips {
@@ -1098,7 +1099,7 @@ impl TermApp {
                 if resp.hovered() && !dragging {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
                 }
-                let resp = resp.role(Role::Button, "Move Pane").on_hover_text("Drag onto another pane to swap them, or out of the window to move it");
+                let resp = resp.role(Role::Button, t!("move-pane")).on_hover_text(t!("move-pane-tip"));
                 if resp.dragged() || resp.drag_stopped() {
                     held = Some((i, resp));
                 }
@@ -1146,7 +1147,7 @@ impl TermApp {
                 }
                 ui.painter().rect_stroke(j.1, if retro { r_button() } else { r_lg() }, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
             }
-            let label = self.w.tabs.get(self.w.active).and_then(|t| t.panes.get(i)).map(|p| self.pane_label(p)).unwrap_or_else(|| "Terminal".into());
+            let label = self.w.tabs.get(self.w.active).and_then(|t| t.panes.get(i)).map(|p| self.pane_label(p)).unwrap_or_else(|| t!("term-fallback").into());
             let card = Rect::from_center_size(pos + Vec2::new(0.0, 34.0), Vec2::new(180.0, 52.0));
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("rivet-term-pane-drag", self.w.vp))));
             if retro {
@@ -1180,37 +1181,37 @@ impl TermApp {
     fn pane_menu(&mut self, resp: &egui::Response) {
         let has_sel = self.focused().and_then(view::selection_text).is_some();
         rivet_menu::context(resp, |m| {
-            if m.item("Copy", &self.s.keys.shown(&crate::keys::COPY), has_sel) {
+            if m.item(crate::keys::COPY.words(), &self.s.keys.shown(&crate::keys::COPY), has_sel) {
                 self.copy();
             }
-            if m.item("Paste", &self.s.keys.shown(&crate::keys::PASTE), true) {
+            if m.item(crate::keys::PASTE.words(), &self.s.keys.shown(&crate::keys::PASTE), true) {
                 self.paste();
             }
-            if m.item("Select All", &self.s.keys.shown(&crate::keys::SELECT_ALL), true) {
+            if m.item(crate::keys::SELECT_ALL.words(), &self.s.keys.shown(&crate::keys::SELECT_ALL), true) {
                 self.select_all();
             }
             m.separator();
-            if m.item("Find…", &self.s.keys.shown(&crate::keys::FIND), true) {
+            if m.item(t!("menu-find"), &self.s.keys.shown(&crate::keys::FIND), true) {
                 self.open_find();
             }
-            if m.item("Clear Scrollback", &self.s.keys.shown(&crate::keys::CLEAR_SCROLLBACK), true) {
+            if m.item(crate::keys::CLEAR_SCROLLBACK.words(), &self.s.keys.shown(&crate::keys::CLEAR_SCROLLBACK), true) {
                 self.clear_scrollback();
             }
             m.separator();
-            if m.item("New Pane", &self.s.keys.shown(&crate::keys::NEW_PANE), true) {
+            if m.item(crate::keys::NEW_PANE.words(), &self.s.keys.shown(&crate::keys::NEW_PANE), true) {
                 self.split();
             }
-            if m.item("New Tab", &self.s.keys.shown(&crate::keys::NEW_TAB), true) {
+            if m.item(crate::keys::NEW_TAB.words(), &self.s.keys.shown(&crate::keys::NEW_TAB), true) {
                 let h = self.here();
                 self.new_tab(h);
             }
-            if m.item("Next Layout", &self.s.keys.shown(&crate::keys::NEXT_LAYOUT), true) {
+            if m.item(crate::keys::NEXT_LAYOUT.words(), &self.s.keys.shown(&crate::keys::NEXT_LAYOUT), true) {
                 self.next_layout();
             }
             m.separator();
             self.move_menu(m);
             m.separator();
-            if m.item("Close Pane", &self.s.keys.shown(&crate::keys::CLOSE_PANE), true) {
+            if m.item(crate::keys::CLOSE_PANE.words(), &self.s.keys.shown(&crate::keys::CLOSE_PANE), true) {
                 let f = self.w.tabs.get(self.w.active).map(|t| t.focus).unwrap_or(0);
                 self.close_pane(self.w.active, f, false);
             }
@@ -1220,12 +1221,12 @@ impl TermApp {
     /// The right-click menu on a tab.
     fn tab_menu(&mut self, resp: &egui::Response, tab: usize) {
         rivet_menu::context(resp, |m| {
-            if m.item("Detach Tab", "", self.w.tabs.len() > 1) {
+            if m.item(t!("menu-detach-tab"), "", self.w.tabs.len() > 1) {
                 self.send_tab(tab, Dest::NewWindow);
             }
             let others = self.window_names();
             if !others.is_empty() {
-                m.menu("Move Tab To", |m| {
+                m.menu(t!("menu-move-tab-to"), |m| {
                     for (vp, name) in others {
                         if m.item(&name, "", true) {
                             self.send_tab(tab, Dest::Window(vp));
@@ -1234,7 +1235,7 @@ impl TermApp {
                 });
             }
             m.separator();
-            if m.item("Close Tab", &self.s.keys.shown(&crate::keys::CLOSE_TAB), true) {
+            if m.item(crate::keys::CLOSE_TAB.words(), &self.s.keys.shown(&crate::keys::CLOSE_TAB), true) {
                 self.close_tab(tab, false);
             }
         });
@@ -1250,7 +1251,7 @@ impl TermApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let shift = ui.input(|i| i.modifiers.shift);
-                    let out = SearchBox::new(&mut f.query, ("rivet-term-find-field", self.w.vp), "Find in the scrollback").width(240.0).focus(std::mem::take(&mut f.focus)).results(true, false).show(ui);
+                    let out = SearchBox::new(&mut f.query, ("rivet-term-find-field", self.w.vp), t!("find-hint")).width(240.0).focus(std::mem::take(&mut f.focus)).results(true, false).show(ui);
                     if out.changed {
                         f.last = None;
                         step = Some(true);
@@ -1266,16 +1267,16 @@ impl TermApp {
                         out.response.request_focus();
                     }
                     if f.missed {
-                        ui.label(egui::RichText::new("None").small().color(rivet_look::theme::status(ui.ctx()).danger)).announce();
+                        ui.label(egui::RichText::new(t!("find-none")).small().color(rivet_look::theme::status(ui.ctx()).danger)).announce();
                     }
                     let small = toolbar::SMALL_BUTTON;
-                    if toolbar::icon_button(ui, Glyph::Up, "↑", "Older (Enter)", true, false, true, small).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Up, "↑", t!("find-older-tip"), true, false, true, small).clicked() {
                         step = Some(true);
                     }
-                    if toolbar::icon_button(ui, Glyph::Down, "↓", "Newer (Shift+Enter)", true, false, true, small).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Down, "↓", t!("find-newer-tip"), true, false, true, small).clicked() {
                         step = Some(false);
                     }
-                    if toolbar::icon_button(ui, Glyph::Close, "×", "Close (Esc)", true, false, true, small).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Close, "×", t!("find-close-tip"), true, false, true, small).clicked() {
                         close = true;
                     }
                 });
@@ -1297,11 +1298,11 @@ impl TermApp {
     fn prompts(&mut self, ctx: &egui::Context) {
         let Some(p) = self.w.prompt.clone() else { return };
         let (title, sub, yes) = match &p {
-            Prompt::ClosePane { what, .. } => (format!("Close this pane while {what} is running?"), "It will be stopped.", "Close Pane"),
-            Prompt::CloseTab { what, .. } => (format!("Close this tab while {what} is running?"), "Everything running in its panes will be stopped.", "Close Tab"),
-            Prompt::CloseWindow { what } => (format!("Close this window while {what} is running?"), "Everything running in it will be stopped.", "Close Window"),
-            Prompt::Quit { what } if self.others.is_empty() => (format!("Quit while {what} is running?"), "Everything running in the window will be stopped.", "Quit"),
-            Prompt::Quit { what } => (format!("Quit while {what} is running?"), "Everything running in every window will be stopped.", "Quit"),
+            Prompt::ClosePane { what, .. } => (t!("close-pane-title", what = what.as_str()), t!("close-pane-line"), crate::keys::CLOSE_PANE.words()),
+            Prompt::CloseTab { what, .. } => (t!("close-tab-title", what = what.as_str()), t!("close-tab-line"), crate::keys::CLOSE_TAB.words()),
+            Prompt::CloseWindow { what } => (t!("close-window-title", what = what.as_str()), t!("close-window-line"), crate::keys::CLOSE_WINDOW.words()),
+            Prompt::Quit { what } if self.others.is_empty() => (t!("quit-title", what = what.as_str()), t!("quit-line"), crate::keys::QUIT.words()),
+            Prompt::Quit { what } => (t!("quit-title", what = what.as_str()), t!("quit-line-all"), crate::keys::QUIT.words()),
         };
         let q = dialog::Question::danger(&title, yes).line(sub);
         let answer = dialog::confirm(ctx, ("rivet-term-prompt", self.w.vp), &q).map(|a| a == dialog::Answer::Yes);
@@ -1370,7 +1371,7 @@ impl TermApp {
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             let busy = self.w.tabs.iter().flat_map(|t| t.panes.iter()).find(|p| p.session.busy());
             if let (false, true, Some(p)) = (self.w.allow_close, self.s.confirm_close, busy) {
-                let what = p.session.foreground().unwrap_or_else(|| "a program".into());
+                let what = p.session.foreground().unwrap_or_else(|| t!("a-program").into());
                 self.w.prompt = Some(if self.others.is_empty() { Prompt::Quit { what } } else { Prompt::CloseWindow { what } });
                 if root {
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1418,7 +1419,7 @@ impl TermApp {
             self.panes(ui);
         });
         // A short note (the layout changed, something went wrong).
-        if self.w.note.toast(&ctx, &format!("rivet-term-note-{:?}", self.w.vp)).is_some_and(|l| l.fix == SYNC_FIX) {
+        if self.w.note.toast(&ctx, &format!("rivet-term-note-{:?}", self.w.vp)).is_some_and(|l| l.fix == t!("sync-fix")) {
             self.w.prefs_open = true;
             self.w.prefs_page = prefs::Page::Cloud;
         }
@@ -1429,7 +1430,7 @@ impl TermApp {
             self.find_step(true);
         }
         // Files dropped on the window: their paths are typed into the focused pane, quoted.
-        let dropped = rivet_kit::wldrop::show(&ctx, area, "Drop to paste the path", "");
+        let dropped = rivet_kit::wldrop::show(&ctx, area, t!("drop-to-paste"), "");
         if !dropped.is_empty()
             && let Some(s) = self.focused()
         {
@@ -1508,9 +1509,6 @@ impl Windows {
     }
 }
 
-/// The button on the note about a failed settings sync, which opens the Burrow Bubble page.
-const SYNC_FIX: &str = "Preferences…";
-
 /// Only eframe's thread draws, one window at a time, so the lock is never contended.
 fn lock(m: &Mutex<TermApp>) -> std::sync::MutexGuard<'_, TermApp> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -1554,7 +1552,7 @@ impl TermApp {
         if error.is_some() != self.sync_failing {
             self.sync_failing = error.is_some();
             match error {
-                Some(e) => self.w.note.say(&ctx, status::Line::problem("Settings didn't sync.", e, SYNC_FIX).about("Burrow Bubble").slot("sync")),
+                Some(e) => self.w.note.say(&ctx, status::Line::problem(t!("sync-failed"), e, t!("sync-fix")).about("Burrow Bubble").slot("sync")), // check-app: allow
                 None => self.w.note.clear("Burrow Bubble"),
             }
         }
