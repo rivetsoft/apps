@@ -308,7 +308,7 @@ impl Manifest {
     /// What it needs that isn't here, for a person: a newer app, or a program.
     pub fn needs(&self) -> Option<String> {
         if self.api > crate::API {
-            return Some("a newer version of this app".into());
+            return Some(rivet_i18n::t!("newer-app").into());
         }
         if let Some(r) = self.requires.as_ref().filter(|r| !program_here(&r.program)) {
             return Some(r.name.clone());
