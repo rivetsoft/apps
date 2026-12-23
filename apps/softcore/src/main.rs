@@ -37,7 +37,6 @@ mod switcher;
 mod tearing;
 mod titlebar;
 mod udev;
-mod ui;
 mod watch;
 mod workspaces;
 mod xwayland;
