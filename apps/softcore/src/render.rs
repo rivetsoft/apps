@@ -363,7 +363,7 @@ fn cursor_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outp
             }
             let loc = (at - Point::from(f.hot)).to_physical(scale);
             // Drawn at its logical size: on a display at the scale it was drawn for, one pixel to one.
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &f.buffer, None, None, Some(f.size.into()), Kind::Cursor) {
+            if let Ok(e) = f.element(renderer, loc) {
                 out.push(Elem::Memory(e));
             }
         }
