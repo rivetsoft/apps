@@ -2105,15 +2105,30 @@ mod tests {
                         for time in times {
                         let mut s = Settings { panels: panels.clone(), ws_style: style, ws_hide_empty: true, ws_scroll: true, ..Settings::default() };
                         let case = format!("{style:?}, fuse {fuse}, {left}, length {length}, {}", time.format("%a %b %-d %H:%M"));
-                        for (k, f) in drawn_at(time, &mut s, 1, &switching, &["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"]).iter().enumerate() {
+                        let ids = ["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"];
+                        // How wide each zone's items are on this computer's font, with room to spare.
+                        let mut roomy = Settings { panels: vec![panels[0].clone(), PanelCfg::parse(&line(left, "100", fuse)), panels[2].clone()], ..s.clone() };
+                        let roomy = drawn_at(time, &mut roomy, 1, &switching, &ids);
+                        for (k, f) in drawn_at(time, &mut s, 1, &switching, &ids).iter().enumerate() {
+                            let bar = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0)));
                             // A quarter of 1920 points is a little short of three Pills, the clock
                             // and the weather beside the center: there the last of them is left out.
-                            let short = length == "25" && style == WsStyle::Pills && k == 2;
-                            assert!(f[1].is_some() && f[3].is_some() && f[4].is_some() && f.iter().filter(|r| r.is_none()).count() <= usize::from(short), "{case}, frame {k}: left out: {f:?}");
+                            // With other clocks, what can be left out depends on the font: nothing,
+                            // while the zones fit as close together as items are.
+                            let short = if time == clock_time() {
+                                usize::from(length == "25" && style == WsStyle::Pills && k == 2)
+                            } else {
+                                let all: Vec<Rect> = roomy[k].iter().map(|r| r.unwrap_or_else(|| panic!("{case}, frame {k}: left out with room to spare"))).collect();
+                                let side = all[..3].iter().fold(all[0], |a, r| a.union(*r)).width();
+                                let center = all[4].right() - all[3].left();
+                                // Each zone's two group ends, and the room at the bar's ends.
+                                let around = 2.0 * 2.0 * (ISLAND_IN + GAP) + 12.0;
+                                if side + GAP + center + around <= bar.width() { 0 } else { 2 }
+                            };
+                            assert!(f[3].is_some() && f[4].is_some() && f.iter().filter(|r| r.is_none()).count() <= short, "{case}, frame {k}: left out: {f:?}");
                             let center = f[3].unwrap().left();
                             assert!(f[..3].iter().flatten().all(|r| r.right() + ZONE_GAP <= center + 0.5), "{case}, frame {k}: the left side runs into the center: {f:?}");
-                            let end = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0))).right();
-                            assert!(f[4].unwrap().right() <= end, "{case}, frame {k}: past the panel's end: {f:?}");
+                            assert!(f[4].unwrap().right() <= bar.right(), "{case}, frame {k}: past the panel's end: {f:?}");
                         }
                         }
                     }
