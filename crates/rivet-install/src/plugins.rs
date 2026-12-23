@@ -143,6 +143,9 @@ pub fn set_on(id: &str, on: bool) -> Result<(), String> {
     let path = state::path();
     let mut s = State::load(&path);
     s.turn(id, on);
+    if !on {
+        s.allow_unsandboxed(id, false);
+    }
     s.save(&path).map_err(|e| e.to_string())
 }
 

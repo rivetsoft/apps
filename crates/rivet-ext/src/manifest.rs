@@ -27,15 +27,15 @@
 
 use std::path::{Component, Path, PathBuf};
 
-/// What a plugin may see and do beyond showing what it adds. Its program runs as the person
-/// does; these are what the app gives it and takes from it (docs/extensions.md, Permissions).
+/// What a plugin may see and do beyond showing what it adds: what the app gives it and takes
+/// from it, and what its program's sandbox lets it reach (docs/extensions.md, Permissions).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Permission {
     /// The open note's or file's text is sent with each call (else only its path).
     Read,
     /// What it answers may change the open note or file.
     Write,
-    /// It reaches the network. Declared so the person sees it; an app can't hold it to that yet.
+    /// It reaches the network. Without it, its sandbox has none (bubblewrap; TCP only under Landlock).
     Network,
 }
 
