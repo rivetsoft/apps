@@ -325,6 +325,10 @@ doctor-tray-what = A tray
 doctor-tray-here = Rivet Manager's icon shows there
 doctor-tray-missing = Nothing on this desktop shows tray icons, so Rivet Manager's icon is hidden
 doctor-tray-fix = Rivet Shell and KDE show tray icons; on GNOME, the AppIndicator extension does.
+# A finding's name, shown when the person's language or locale is Chinese, Japanese or Korean.
+doctor-cjk-what = Chinese, Japanese and Korean fonts
+doctor-cjk-here = Apps show Chinese, Japanese and Korean text
+doctor-cjk-missing = Without them, Chinese, Japanese and Korean text shows as empty boxes
 # The heading over the findings for the computer as a whole, before each app's.
 doctor-computer = This computer
 # $libraries is a list of library files, like "libseat.so.1".

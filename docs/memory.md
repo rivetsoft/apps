@@ -9,9 +9,13 @@
   thread that draws.
 - `ByteCache`: a cache kept under a size in bytes, least recently used out first. Rivet Media's
   thumbnails use it (128 MB, textures made at the size they're shown).
-- `shared_file(path)`: a file's bytes read once per process. `rivet_look::fonts::data` uses it, so
-  every egui context (Rivet Shell has one per surface and popup) shares one copy of each font,
-  and fontconfig's answers are kept so a new context doesn't run `fc-match` again.
+- `shared_file(path)`: a file's bytes read once per process, so every egui context (Rivet Shell
+  has one per surface and popup) shares one copy of each font, and fontconfig's answers are kept
+  so a new context doesn't run `fc-match` again.
+- `mapped_file(path)`: a file mapped once per process, for big files read a little at a time.
+  `rivet_look::fonts` maps every font this user can't write (system fonts) and reads the rest
+  with `shared_file`, since a mapped file rewritten in place would crash the app. See "CJK fonts"
+  below.
 - `Usage` (RSS, PSS, anonymous, swap of any process) and `heap()`: for checks, benchmarks and
   rivetfetch's `rivet-memory` module. `RIVET_MEM_LOG=1` prints both at every trim and every
   quiet check.
@@ -96,6 +100,29 @@ The thumbnail rows come from a harness that drives `rivet_media::thumbs::Thumbna
 headless egui context, frame by frame. At one zoom, every thumbnail stays in the budget, where
 the old cache of 800 kept reloading. Changing the zoom constantly costs more, because a bigger
 zoom remakes the visible thumbnails at the bigger size.
+
+## CJK fonts
+
+A Japanese or Chinese font is big: Fedora's `NotoSansCJK-VF.ttc` is 32 MB and its monospace
+`NotoSansMonoCJK-VF.ttc` 31 MB, and in a Japanese or Chinese locale fontconfig answers
+`sans-serif` and `monospace` with them. Read into memory, each cost a process its full size;
+mapped, only the pages of the glyphs drawn count (about 3 to 4 MB of the file for a window of
+Rivet Files), and those are shared with every other app drawing from the same file.
+
+Rivet Files' `--screenshot` of a folder of Japanese file names, debug build, peak while it ran,
+on FedoraLaptop (Fedora 44), three runs each:
+
+| | PSS | Anonymous |
+| --- | ---: | ---: |
+| English (`en_US`) | 26–31 MB | 8–14 MB |
+| Japanese (`ja_JP`), the monospace font read | 58–65 MB | 40–47 MB |
+| Japanese, every font mapped | 27–28 MB | 8–14 MB |
+| Simplified Chinese (`zh_CN`), every font mapped | 28–33 MB | 8–14 MB |
+
+The read monospace font was Files' own (`load_mono`, for previews and terminal mode), which
+`rivet_look::fonts::data` now loads. Drawing the glyphs costs little more: about 100 kana and kanji
+at ten sizes grew egui's glyph atlas from 8192×32 to 8192×64 pixels, 1 to 2 MB. With no CJK font
+installed (fontconfig limited to Noto Sans) Japanese was 24 MB PSS, with boxes for every kana.
 
 ## Found on the way
 
