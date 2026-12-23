@@ -1168,7 +1168,7 @@ impl ManagerApp {
                         && inst.version.as_ref().is_some_and(|v| v > l)
                     {
                         (t!("card-newer").to_string(), weak)
-                    } else if !crate::catalog::builds_here() {
+                    } else if latest.is_none() && !crate::catalog::builds_here() {
                         (t!("card-built-here").to_string(), weak)
                     } else {
                         (String::new(), weak)
