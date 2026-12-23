@@ -9,6 +9,9 @@ needs = { $what } が必要です
 tag-changes = 変更
 tag-reads = 読み取り
 tag-network = ネットワーク
+tag-no-sandbox = サンドボックスなし
+no-sandbox-hint = ここにはサンドボックスがありません。bubblewrap をインストールするか、サンドボックスなしで実行してください
+run-unsandboxed = サンドボックスなしで実行
 plugins-go-in = プラグインの場所: { $path }
 newer-app = このアプリの新しいバージョン
 

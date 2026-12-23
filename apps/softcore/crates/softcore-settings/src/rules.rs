@@ -110,6 +110,8 @@ pub struct WindowRule {
     pub title_bar: Option<bool>,
     /// How bright its SDR white is on a display showing HDR, in cd/m².
     pub sdr_white: Option<f64>,
+    /// Whether its app may be paused while it's out of sight, whatever freeze_background says.
+    pub freeze: Option<bool>,
 }
 
 impl WindowRule {
@@ -118,7 +120,7 @@ impl WindowRule {
         macro_rules! over {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar, sdr_white);
+        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar, sdr_white, freeze);
     }
 }
 
@@ -247,6 +249,7 @@ pub fn parse_window_rule(name: &str, value: &str) -> Result<WindowRule, String> 
             "blur" => r.blur = Some(on()?),
             "title-bar" => r.title_bar = Some(on()?),
             "sdr-white" => r.sdr_white = Some(v.and_then(|v| v.parse::<f64>().ok()).filter(|v| (80.0..=600.0).contains(v)).ok_or_else(bad)?),
+            "freeze" => r.freeze = Some(on()?),
             _ => return Err(bad()),
         }
     }
@@ -336,6 +339,9 @@ mod tests {
         assert_eq!((r.matches.app_id.as_deref(), r.matches.title.as_deref()), (Some("*discord*"), Some("* - Discord")));
         assert_eq!((r.floating, r.workspace.clone(), r.opacity, r.width, r.border), (Some(true), Some(WorkspaceRef::Name("chat".into())), Some(0.9), Some(0.4), Some(false)));
         assert_eq!(r.title_bar, Some(true));
+        assert_eq!(parse_window_rule("n", "app-id=org.mozilla.firefox freeze").map(|r| r.freeze), Ok(Some(true)));
+        assert_eq!(parse_window_rule("n", "freeze=off").map(|r| r.freeze), Ok(Some(false)));
+        assert!(parse_window_rule("n", "freeze=later").is_err());
         assert!(r.matches.fits("com.discordapp.Discord", "general - Discord") && !r.matches.fits("mpv", "general - Discord"));
         assert_eq!(parse_window_rule("n", "workspace=3 tiled").map(|r| (r.workspace, r.floating)), Ok((Some(WorkspaceRef::Index(2)), Some(false))));
         assert_eq!(parse_window_rule("hdr", "app-id=mpv sdr-white=300").map(|r| r.sdr_white), Ok(Some(300.0)));

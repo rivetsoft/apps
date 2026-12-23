@@ -314,7 +314,10 @@ pub fn windows(state: &State) -> Value {
     for id in ids {
         let win = &state.wins[&id];
         let (title, app_id) = State::title_and_app_id(&win.window);
-        let pid = win.window.toplevel().and_then(|t| state.dh.get_client(t.wl_surface().id()).ok()).and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| c.pid);
+        let client = win.window.toplevel().and_then(|t| state.dh.get_client(t.wl_surface().id()).ok());
+        let pid = client.as_ref().and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| c.pid);
+        let sandbox = client.as_ref().and_then(crate::sandbox::sandbox_of).map(|s| json!({"engine": s.sandbox_engine, "app_id": s.app_id, "instance_id": s.instance_id}));
+        let frozen = client.as_ref().is_some_and(|c| state.freezer.frozen(&c.id()));
         let ws = state.layout.find(id).map(|(mi, wi)| state.layout.mons[mi].wss[wi].id);
         let size = win.window.geometry().size;
         let surface = win.window.toplevel().map(|t| t.wl_surface().clone());
@@ -347,6 +350,8 @@ pub fn windows(state: &State) -> Value {
             "content_type": content,
             "wants_tearing": surface.as_ref().is_some_and(crate::tearing::wants_tearing),
             "image_description": surface.as_ref().and_then(crate::color::protocol::surface_description).map(|d| crate::color::protocol::json(&d)),
+            "is_frozen": frozen,
+            "sandbox": sandbox,
         }));
     }
     Value::Array(out)

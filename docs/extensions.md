@@ -191,17 +191,28 @@ Plugins page says what each plugin can do before it's turned on:
 | (none) | sends paths and the app's own state, never the text |
 | `read` | sends the open note's or file's text and the selection. Shown as Reads. |
 | `write` | applies `replace` and `insert` from its answers; formatters need it with `read`. Shown as Changes. |
-| `network` | declared, and shown as Network. Not enforced until the sandbox below. |
+| `network` | shown as Network. Without it, bubblewrap's sandbox has no network, and Landlock's no TCP (Linux 6.7 or later). |
 
 These are held to by the app: a plugin without `read` never receives the text, whatever it asks.
-They don't stop a program from reading files on its own, which is why the list's review matters and
-why the next step is a real sandbox:
+On Linux its program runs in a sandbox too (built, `sandbox`), which holds it to them:
 
-- **Phase 2, Linux:** run the program under bubblewrap when it's installed (Flatpak's sandbox tool,
-  on nearly every desktop that has Flatpak), with the plugin's own folder, a private temporary
-  folder, the files the call names and nothing else of the person's home; no network unless the
-  plugin declares `network`. Landlock (in the kernel since 5.13) is the fallback with no extra
-  program. A plugin that can't run sandboxed says so on its row, and the person can still allow it.
+- **bubblewrap** when it's installed and works here (Flatpak's sandbox tool, on nearly every
+  desktop that has Flatpak): the system's folders read-only (`/usr`, `/etc`, `/opt` and the
+  rest), its own folder read-only, a temporary folder of its own (`$XDG_RUNTIME_DIR/rivet-plugins/ID`,
+  as `TMPDIR`), an empty home and `/tmp`, and the files its calls name; no network unless it
+  declares `network`.
+- **Landlock** (in the kernel since 5.13) otherwise, with no extra program: the same folders
+  reachable and nothing else, but the rest is still there to see by name, and the network is held
+  only from kernel 6.7, and only for TCP.
+- **The files its calls name** are a Files action's paths, and the open note or file with its vault
+  or folder for a plugin with `read`; read-only, and changeable with `write` too. A call that names
+  something the running program can't reach starts it again with that added.
+- **Its environment** is `PATH`, `HOME`, the language and its own (`RIVET_*`), never the app's.
+- **With neither**, a plugin that runs a program says so on its row ("No sandbox here") and waits;
+  Run Without a Sandbox lets it run as the person (`unsandboxed.ID=allowed` in the settings file)
+  until it's turned off. `RIVET_PLUGINS_SANDBOX=bubblewrap`, `landlock` or `none` picks one, to
+  try a plugin under each.
+
 - **FreeBSD** (where 16 of the apps run): the process boundary and permissions now; Capsicum later.
 - **Declarative contributions** run nothing and need no sandbox. Filters run the program the
   person installed (rustfmt), not code from the plugin.
@@ -260,11 +271,14 @@ Built in phase 2, on what Rivet Shell already does:
   another. Rivet Shell's `plugin_store.rs` is now its own `Store` (its list, its folder, its check
   that a plugin has `exec=`) over the same code. An app's Host doesn't run a revoked release, and
   its Plugins page says why.
-- **Rivet Manager** gets a Plugins view: every plugin in the list with the apps it adds to (shown
-  once those apps are installed, as Get Plugins does), Install, Remove, Update and the switch.
-- **rivetctl** gets `rivetctl plugin available | list | install ID | remove ID | update`, and its MCP
-  server the matching tools, through `rivet-install`'s lock so Manager and rivetctl never install
-  at once.
+- **Rivet Manager (built)** has a Plugins view: what's installed (with the ones that come with an
+  app, and its switch, Update and Remove) and what's in the list (Install), with the apps each adds
+  to. It works through `rivet-install`'s `plugins`, which merges the plugins the apps see with the
+  list and holds the `plugins` lock, so Manager and rivetctl never install at once.
+- **rivetctl (built)** has `rivetctl plugin [list] | available | install ID... | update [ID...|--all] |
+  remove ID... | on ID... | off ID...` (an archive, a folder or an address installs that instead of
+  an id), with `--json`, and its MCP server `list_plugins`, `install_plugin`, `turn_plugin` and
+  `remove_plugin`, each changing nothing without `confirm: true`.
 - **In an app**, Preferences, Plugins gets Get Plugins, which lists the plugins for that app.
 - **`rivet plugin pack`** packs an apps plugin as it packs a Shell one (it checks `program=` or a
   declarative contribution instead of `exec=`), and `rivet check` lints a plugin folder.
@@ -298,9 +312,10 @@ Format Document (before the language server's) and Format on Save; Formatters, w
 Rivet Files: Preferences, Plugins; plugin actions in the right-click menu; Checksums, which comes
 with it.
 
-**Phase 2.** Commands in Files' Quick Actions; Edit's language servers and side panel; menu items;
-theme packs; installing (the list, Manager's Plugins view, rivetctl, Get Plugins in the apps, the
-site's pages); the sandbox; the shell reading the shared folders.
+**Phase 2.** Built: the apps' list, installing from it (`store`, Rivet Shell's installer moved in),
+Manager's Plugins view, `rivetctl plugin`, and the sandbox on Linux. To come: commands in Files'
+Quick Actions; Edit's language servers and side panel; menu items; theme packs; Get Plugins in the
+apps; the site's pages; the shell reading the shared folders.
 
 **Phase 3.** File-type handlers; one list; the shell's switches in the shared file.
 

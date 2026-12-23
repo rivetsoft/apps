@@ -9,6 +9,9 @@ needs = Braucht { $what }
 tag-changes = Ändert
 tag-reads = Liest
 tag-network = Netzwerk
+tag-no-sandbox = Ohne Sandbox
+no-sandbox-hint = Hier gibt es keine Sandbox: Installiere bubblewrap oder führe es ohne aus
+run-unsandboxed = Ohne Sandbox ausführen
 plugins-go-in = Plugins gehören nach { $path }
 newer-app = eine neuere Version dieser App
 

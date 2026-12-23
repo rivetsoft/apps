@@ -4246,6 +4246,7 @@ name = "rivet-ext"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "libc",
  "rivet-i18n",
  "rivet-look",
  "rivet-xdg",
@@ -4352,6 +4353,7 @@ dependencies = [
  "base64",
  "libc",
  "ring",
+ "rivet-ext",
  "rivet-i18n",
  "rivet-tools",
  "rivet-xdg",

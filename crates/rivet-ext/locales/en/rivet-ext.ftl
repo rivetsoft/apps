@@ -15,6 +15,12 @@ tag-changes = Changes
 tag-reads = Reads
 # A small tag beside a plugin that may use the internet.
 tag-network = Network
+# A small tag beside a plugin the person allowed to run without a sandbox, where there is none.
+tag-no-sandbox = No Sandbox
+# A plugin's hint, while it's on but waits: no sandbox (bubblewrap or Landlock) works on this computer.
+no-sandbox-hint = No sandbox here: install bubblewrap, or run it without one
+# The button under that hint, which lets it run without a sandbox until it is turned off.
+run-unsandboxed = Run Without a Sandbox
 # At the foot of the page. $path is a folder, such as ~/.local/share/rivet-plugins.
 plugins-go-in = Plugins go in { $path }
 # What a plugin needs, after "Needs" (needs), when it was written for a newer version of the app.

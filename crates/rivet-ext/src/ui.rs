@@ -19,6 +19,7 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
     let status = rivet_look::theme::status(ui.ctx());
     let mut turn: Option<(String, bool)> = None;
     let mut set: Option<(String, String, String)> = None;
+    let mut allow: Option<String> = None;
     rivet_look::prefs::card(ui, t!("installed"), |ui| {
         if host.plugins().is_empty() {
             ui.label(egui::RichText::new(t!("no-plugins", app = app)).color(weak));
@@ -29,9 +30,11 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
             }
             let m = &p.manifest;
             let mut on = p.on;
+            let waits = p.no_sandbox && !host.allows_unsandboxed(&m.id);
             let hint = match (&p.revoked, &p.needs) {
                 (Some(why), _) => t!("revoked-hint", reason = why.as_str()),
                 (None, Some(n)) => t!("needs", what = n.as_str()),
+                (None, None) if p.on && waits => t!("no-sandbox-hint").into(),
                 (None, None) => m.description.clone(),
             };
             let row = rivet_look::widgets::switch_row_with(ui, &mut on, p.revoked.is_none() && (p.needs.is_none() || p.on), &m.name, &hint, |ui| {
@@ -43,11 +46,23 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
                 if m.can(Permission::Network) {
                     rivet_look::widgets::tag(ui, t!("tag-network"), status.warning);
                 }
+                if p.no_sandbox && !waits {
+                    rivet_look::widgets::tag(ui, t!("tag-no-sandbox"), status.warning);
+                }
             });
             if row.changed() {
                 turn = Some((m.id.clone(), on));
             }
-            if p.on && p.needs.is_none() && p.revoked.is_none() {
+            if p.on && waits && p.needs.is_none() && p.revoked.is_none() {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    if ui.button(t!("run-unsandboxed")).clicked() {
+                        allow = Some(m.id.clone());
+                    }
+                });
+            }
+            if p.on && !waits && p.needs.is_none() && p.revoked.is_none() {
                 for s in &m.settings {
                     ui.add_space(6.0);
                     let now = host.value(&m.id, &s.key).to_string();
@@ -86,6 +101,9 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
     ui.label(egui::RichText::new(t!("plugins-go-in", path = short(&crate::places::user_dir()))).small().color(weak));
     if let Some((id, on)) = turn {
         host.set_on(&id, on);
+    }
+    if let Some(id) = allow {
+        host.allow_unsandboxed(&id, true);
     }
     if let Some((id, k, v)) = set {
         host.set_value(&id, &k, &v);
