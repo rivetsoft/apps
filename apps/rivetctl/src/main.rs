@@ -366,8 +366,13 @@ fn cli_channel(o: &Opts) -> ExitCode {
             );
             let mut own: Vec<_> = own.into_iter().collect();
             own.sort_by(|a, b| a.0.cmp(&b.0));
+            let known = rivet_install::catalog::known();
             for (id, c) in own {
-                println!("{id} follows {} instead.", c.name());
+                let title = known
+                    .iter()
+                    .find(|e| e.id == id)
+                    .map_or(id.as_str(), |e| e.title.as_str());
+                println!("{title} follows {} instead.", c.name());
             }
             ExitCode::SUCCESS
         }
