@@ -153,7 +153,7 @@ repeat-tip-one = Repetir: este
 repeat-tip = Repetir
 shuffle-on = Aleatório: ligado
 shuffle-off = Aleatório: desligado
-described-space = Espaço
+described-space = Space
 
 ## The video.
 
@@ -161,7 +161,7 @@ video-name = Vídeo
 video-ended = Tocou até o fim da fila
 video-no-opengl = Esta janela não pode mostrar vídeo: ela não tem OpenGL.
 pip-name = Vídeo numa janela pequena
-pip-described = Espaço pausa. Esc volta para a janela inteira.
+pip-described = Space pausa. Escape volta para a janela inteira.
 drop-title = Solte para tocar
 drop-line = Pastas e playlists entram na fila.
 empty-title = Nada tocando
