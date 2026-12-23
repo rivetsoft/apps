@@ -29,11 +29,8 @@ mod portal;
 mod portal_desktop;
 mod present;
 mod render;
-<<<<<<< HEAD
-mod screencopy;
-=======
 mod sandbox;
->>>>>>> origin/main
+mod screencopy;
 mod settings_cli;
 mod shm_damage;
 mod shot;

@@ -980,7 +980,6 @@ Each display is a group, and its workspaces are named by their place in the stac
 the empty last one included. A client can ask for a workspace to be shown; making, removing
 and moving workspaces aren't offered, as Softcore makes and drops them itself.
 
-<<<<<<< HEAD
 A taskbar lists the open windows through wlr-foreign-toplevel-management, and can focus, close,
 fullscreen and maximize them. Minimizing puts a window in the scratchpad; bringing it back shows
 it floating on the workspace in view.
@@ -993,7 +992,7 @@ doesn't have, or a configuration that would turn every display off, is refused.
 `docs/softcore-compat.md` in the repository lists the standalone tools that were
 checked (bars, launchers, lockers, idle daemons, screenshots, recording, clipboard managers,
 display tools) and how they did.
-=======
+
 ## Freezing apps in the background
 
 `freeze_background=true` (off by default) pauses an app once none of its windows has been in sight for
@@ -1039,12 +1038,15 @@ offered the protocols that would let it reach past its own windows:
 | --- | --- |
 | layer-shell | draws above every window and can take every key |
 | session lock | locks the screen, and could fake the lock screen |
-| data-control | reads and sets the clipboard without the focus |
+| data-control (wlr and ext) | reads and sets the clipboard without the focus |
 | virtual keyboard, virtual pointer | types and clicks in other windows |
 | input-method | sees every key typed into a text field |
 | foreign-toplevel-list | lists every window's title and app |
 | ext-image-copy-capture and its sources | copies the screen and other windows |
 | ext-workspace | lists and switches workspaces |
+| wlr-foreign-toplevel-management | lists every window, and focuses, closes or fullscreens it |
+| wlr-output-management | changes every display's mode, place and scale, or turns it off |
+| wlr-screencopy | copies the screen |
 | security-context | would let an app make itself a socket outside its sandbox |
 
 Everything else an app needs is there: windows, input while it has the focus, copy and paste
@@ -1053,7 +1055,6 @@ relative pointer for games, text-input, tablets and keyboard-shortcuts-inhibit. 
 and screen sharing go through the portal, where you pick what the app gets or are asked first. `softcore msg windows` names a
 sandboxed window's sandbox (`sandbox`). The list is kept in `src/sandbox.rs`, and its check
 fails when a new global isn't on one side or the other.
->>>>>>> origin/main
 
 ## What isn't built yet
 
