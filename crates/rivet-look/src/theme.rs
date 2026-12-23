@@ -531,7 +531,8 @@ pub const RETRO_BUTTON_LIFT: i8 = 3;
 
 /// Buttons as egui draws them, and in Retro as the website's stickers: an ink edge and a hard
 /// shadow that the button sinks into, halfway under the pointer and all the way when pressed,
-/// in the same room so nothing beside it moves. Quiet buttons (and those egui hides at rest)
+/// in the same room so nothing beside it moves. In every style, a button that does something
+/// that matters glows under the pointer (`glow`). Quiet buttons (and those egui hides at rest)
 /// stay flat, with a tint under the pointer. Buttons a ui draws without an edge (a menu bar)
 /// and chosen ones (tabs, toggles) are left as they are.
 struct Buttons;
@@ -543,8 +544,8 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
         let default = |a: &StyleArgs<'_>| egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, a);
         match crate::style::of(args.ctx) {
             crate::style::Style::Retro => {}
-            crate::style::Style::Glass => return crate::glass::button(args),
-            crate::style::Style::Modern => return default(args),
+            crate::style::Style::Glass => return glowing(crate::glass::button(args), args, false),
+            crate::style::Style::Modern => return glowing(default(args), args, true),
         }
         // egui counts a focused button as pressed; only a held pointer presses one here.
         let focus = args.state == W::Active && !args.ctx.input(|i| i.pointer.any_down());
@@ -572,6 +573,10 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
             };
             f.stroke = if focus { ring } else { Stroke::NONE };
             f.shadow = egui::Shadow::NONE;
+            if let Some(halo) = crate::glow::halo(args) {
+                f.shadow = halo;
+                f.fill = crate::glow::solid(args, f.fill);
+            }
             f.corner_radius = CornerRadius::same(r_button());
             f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
             return s;
@@ -590,6 +595,8 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
             (false, W::Active) => mix(v.panel_fill, accent, 0.45),
             (false, _) => v.widgets.inactive.weak_bg_fill,
         };
+        // A see-through fill (an outlined danger button) would show the hard shadow through it.
+        f.fill = crate::glow::solid(args, f.fill);
         f.stroke = if focus { Stroke::new(ring.width, ring.color) } else { Stroke::new(1.5, retro_strong(v)) };
         f.corner_radius = CornerRadius::same(r_button());
         f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
@@ -598,8 +605,26 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
         if primary {
             s.atom_layout.text_style.color = on(f.fill);
         }
+        // The hard shadow keeps the frame's shadow, so the glow goes under the button.
+        if let Some(halo) = crate::glow::halo(args) {
+            crate::glow::paint_behind(args.ctx, halo, f.corner_radius, f.outer_margin);
+        }
         s
     }
+}
+
+/// `s` with the glow under the pointer for a button that does something that matters
+/// ([`crate::glow`]), in its frame's shadow. With `solid`, a see-through button is made solid
+/// so the glow stays outside it; Glass's buttons stay clear, as its own halo already does.
+fn glowing(mut s: egui::widget_style::ButtonStyle, args: &egui::widget_style::StyleArgs<'_>, solid: bool) -> egui::widget_style::ButtonStyle {
+    if let Some(halo) = crate::glow::halo(args) {
+        let f = &mut s.atom_layout.frame;
+        f.shadow = halo;
+        if solid {
+            f.fill = crate::glow::solid(args, f.fill);
+        }
+    }
+    s
 }
 
 /// Text fields as egui draws them, plus an outline when the look gives them none (Modern).

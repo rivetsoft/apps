@@ -18,6 +18,8 @@ rivet-i18n = { path = "../rivet-i18n" }
 chrono = "0.4.45"
 chrono-tz = "0.10.4"
 rrule = "0.14.0"
+# Search: finding a word in any case without copying the text (already in the tree through rrule).
+memchr = "2.8.3"
 serde_json = "1.0.154"
 
 [dev-dependencies]

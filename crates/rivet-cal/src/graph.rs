@@ -23,8 +23,8 @@ use crate::oauth::encode;
 
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// An event's occurrences as read to find its changed and deleted ones.
-const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,responseStatus";
-const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,responseStatus";
+const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,isReminderOn,reminderMinutesBeforeStart,responseStatus";
+const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,isReminderOn,reminderMinutesBeforeStart,responseStatus";
 
 /// The zone times are asked for and sent in: this computer's.
 fn zone() -> String {
@@ -162,6 +162,10 @@ fn event_of(v: &Value, original: Option<When>, me: &str) -> Option<Event> {
     ev.recurrence_id = original;
     people_of(v, &mut ev, me);
     meeting_of(v, &mut ev);
+    if v["isReminderOn"].as_bool() == Some(true) {
+        let minutes = v["reminderMinutesBeforeStart"].as_i64().unwrap_or(15);
+        crate::alarm::set_reminder(&mut ev, Some(chrono::Duration::minutes(minutes)));
+    }
     Some(ev)
 }
 
@@ -373,14 +377,24 @@ fn when_json(w: &When) -> Value {
 
 /// What Rivet sends for an event: what it shows and edits, and nothing else.
 fn body_of(ev: &Event) -> Value {
-    json!({
+    let mut body = json!({
         "subject": ev.summary,
         "body": { "contentType": "text", "content": ev.description },
         "location": { "displayName": ev.location },
         "start": when_json(&ev.start),
         "end": when_json(&ev.end),
         "isAllDay": ev.all_day(),
-    })
+    });
+    // Microsoft keeps one reminder, before the start; other alarms are left as it has them.
+    match crate::alarm::reminder(ev) {
+        crate::alarm::Reminder::None => body["isReminderOn"] = json!(false),
+        crate::alarm::Reminder::Before(d) => {
+            body["isReminderOn"] = json!(true);
+            body["reminderMinutesBeforeStart"] = json!(d.num_minutes().max(0));
+        }
+        crate::alarm::Reminder::Other => {}
+    }
+    body
 }
 
 /// The parts of `now` that differ from `was`, as Graph takes them. Only these are sent: the rest
@@ -791,6 +805,18 @@ mod tests {
         let mut series = waiting.clone();
         series.set_answer("sam@example.com", crate::Answer::No);
         assert_eq!(occurrence_reply(Some(&waiting), &one, &series, true, "sam@example.com"), None);
+    }
+
+    #[test]
+    fn reminders_go_both_ways() {
+        let v = json!({ "subject": "Review", "isAllDay": false, "start": { "dateTime": "2026-11-24T09:00:00.0000000", "timeZone": "UTC" }, "end": { "dateTime": "2026-11-24T10:00:00.0000000", "timeZone": "UTC" }, "isReminderOn": true, "reminderMinutesBeforeStart": 30 });
+        let ev = event_of(&v, None, "").unwrap();
+        assert_eq!(crate::alarm::reminder(&ev), crate::alarm::Reminder::Before(chrono::Duration::minutes(30)));
+        assert_eq!((body_of(&ev)["isReminderOn"].clone(), body_of(&ev)["reminderMinutesBeforeStart"].clone()), (json!(true), json!(30)));
+        let mut v = v;
+        v["isReminderOn"] = json!(false);
+        let off = event_of(&v, None, "").unwrap();
+        assert_eq!((crate::alarm::reminder(&off), body_of(&off)["isReminderOn"].clone()), (crate::alarm::Reminder::None, json!(false)));
     }
 
     #[test]

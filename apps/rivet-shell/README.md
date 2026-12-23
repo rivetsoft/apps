@@ -52,7 +52,7 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   open (Softcore, niri, Hyprland); right-click an icon to pin, unpin or move it. It can auto-hide (back when the pointer
   reaches the bottom edge) or smart-hide (shown while the workspace has no windows).
 - **Launcher**: every installed app, searched as you type; arrows and Enter, or click. Type a sum
-  (`12*(3+4)`) for its answer; Enter copies it.
+  (`12*(3+4)`) for its answer; Enter copies it. Right-click an app to hide it from the launcher.
 - **Widgets** on the desktop: a clock, the system's readings, the weather, a calendar, the events
   coming up, what's playing and a grid of apps. Edit them from Settings: drag one to move it, drag
   its corner to resize it, and put it on every display or only one.

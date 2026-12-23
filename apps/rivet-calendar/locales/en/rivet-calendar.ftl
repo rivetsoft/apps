@@ -28,6 +28,7 @@ help-account-sign-in =
 help-accounts = The accounts
 help-account-remove = Remove one (its calendars here go to the Trash)
 help-sync = Sync every calendar on a server now
+help-reminders = Show events' reminders as notifications, with no window (the window starts this)
 help-shell-plugin = Run as Rivet Shell's Calendar plugin (the shell starts this)
 # Two lines.
 help-mcp =
@@ -234,6 +235,13 @@ agenda-empty = Nothing in the { $days } days from { $day }
 agenda-empty-line = Events you add show here, day by day.
 # Today's heading. $day is like "Thursday 18 December".
 agenda-today = Today · { $day }
+# The search box in the toolbar.
+search-hint = Search events
+# $query is what was typed.
+search-none = No events match “{ $query }”
+search-none-line = Search looks at titles, places, notes and who's invited.
+search-upcoming = Upcoming
+search-earlier = Earlier
 # An event that is in several calendars. $names are joined with "and".
 in-calendars = In { $names }
 
@@ -250,6 +258,27 @@ field-ends = Ends
 field-calendar = Calendar
 calendar-all-only = To move the series to another calendar, choose Every One.
 field-repeats = Repeats
+field-remind = Remind
+# A reminder, in the editor's Remind list.
+remind-none = None
+remind-at-start = When it starts
+remind-minutes = { $n ->
+    [one] { $n } minute before
+   *[other] { $n } minutes before
+}
+remind-hours = { $n ->
+    [one] { $n } hour before
+   *[other] { $n } hours before
+}
+remind-days = { $n ->
+    [one] { $n } day before
+   *[other] { $n } days before
+}
+# For an all-day event; $time is 09:00 or 9:00 AM.
+remind-on-the-day = On the day at { $time }
+remind-day-before = The day before at { $time }
+# Reminders made in another program that the list doesn't offer.
+remind-custom = Custom
 field-place = Place
 # People to invite.
 field-invite = Invite
@@ -488,6 +517,13 @@ weeks-start-on = Weeks start on
 times = Times
 show-sidebar = Show the sidebar
 show-menu-bar = Show the menu bar
+reminders = Reminders
+show-reminders = Show reminders
+show-reminders-hint = They show as notifications, even when Calendar is closed.
+# A reminder notification's buttons.
+reminder-open = Open
+reminder-snooze = Snooze 10 Minutes
+reminder-dismiss = Dismiss
 # Accounts' cards.
 your-accounts = Your accounts
 no-accounts = No accounts yet. Add one below to sync its calendars.

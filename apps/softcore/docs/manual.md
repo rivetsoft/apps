@@ -185,6 +185,8 @@ settings describe`, `set`, `unset`) and changes one line at a time.
 
 The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `border_inactive`, `border_active_to`, `border_inactive_to`, `border_angle`,
+`border_style`, `border_style_inactive`, `border_sweep`, `wobbly`,
+`open_effect`, `close_effect`, `minimize_effect`,
 `inactive_opacity`, `shadows`, `shadow_size`, `shadow_offset`,
 `shadow_opacity`, `shadow_color`, `blur`, `blur_strength`, `blur_layers`, `animations`,
 `animation_speed`, `spring`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
@@ -263,11 +265,14 @@ window, when neither is). The rest is what those windows get:
 | `scratchpad=NAME` | Opens put away in that scratchpad. |
 | `opacity=0.9` | How solid it is, with the focus or without. Without this, `inactive_opacity` applies. |
 | `border=off`, `shadow=off`, `blur=off` | Drawn without one. |
+| `border-style=glow`, `border-style-inactive=solid` | Its border's style with the focus and without, whatever `border_style` and `border_style_inactive` say (see *Borders*). |
+| `open-effect=melt`, `close-effect=burn`, `minimize-effect=fade` | How it opens, closes and is put away, whatever `open_effect`, `close_effect` and `minimize_effect` say (see *Window effects*). |
+| `sweep=off`, `sweep=focus`, `sweep=loop` | The light around its border, whatever `border_sweep` says. |
 | `title-bar=on`, `title-bar=off` | Has Softcore's title bar, or doesn't, whatever `title_bars` says. |
 | `freeze=on`, `freeze=off` | Its app may be frozen while out of sight, or never is, whatever `freeze_background` says (see *Freezing apps in the background*). |
 
 When several lines fit a window, each word is taken from the last line that has it. The top
-group is used once, as the window opens; the last four rows follow the window, so a title
+group is used once, as the window opens; the last six rows follow the window, so a title
 that changes can change how it looks. The name after `rule.` is only there so the line can
 be found and changed.
 
@@ -664,6 +669,42 @@ names a color. `retro_outline=false` leaves out the ink outline and keeps the re
 what Rivet Shell's Windows switch under Borders writes. `shadows=false` and a rule's
 `border=off` or `shadow=off` turn these off too.
 
+### Border styles and the light
+
+Borders can have a little more going on. Each is off until it's set, and a plain border is
+drawn just as before.
+
+| `border_style` | The focused window's border |
+| --- | --- |
+| `solid` | One color, or a gradient when `border_active_to` names a second (the default). |
+| `gradient` | Always a gradient: to `border_active_to`, or else to a color made from the first, a little further around the color wheel. |
+| `turning` | That gradient, slowly turning around the window, once every 6 seconds. |
+| `glow` | A soft glow of the border's colors around it. |
+| `double` | The border and a thin second line a little way outside it. Looks best with `border` at 4 or more. |
+
+`border_style_inactive` takes the same words for the other windows. A window rule's
+`border-style` and `border-style-inactive` set them for windows it fits.
+
+`border_sweep` sends a light around the focused window's border: `focus` sends it around once
+as a window takes the focus, `loop` sends it round and round. A rule's `sweep` sets it for
+windows it fits.
+
+```
+border=4
+border_style=turning
+border_style_inactive=solid
+border_sweep=focus
+rule.term=app-id=foot border-style=glow
+```
+
+A turning gradient and a looping light keep the display drawing, so they rest while the
+computer is on battery, while a window is full screen, while the session is locked or the
+displays are off, and after five minutes with no keys or pointer. Neither moves, and no light
+runs, while `animations` is off or the desktop asks for less motion
+(`gtk-enable-animations=false` in GTK's `settings.ini`). `animation_speed`
+makes them faster or slower. Drawn in software (`SOFTCORE_SOFTWARE=1`, or a computer
+without a GPU), borders stay plain.
+
 ## Floating windows
 
 Dialogs, windows of a fixed size and Rivet Calc float over the columns (`rule.calc=app-id=rivet-calc tiled` puts Calc in a column); Mod+V floats any window, or puts
@@ -681,6 +722,40 @@ it back. A floating window starts in the middle at the size it chose, and from t
   across and down the new display as it was on the old one, all of it on screen.
 
 A window shown from the scratchpad is a floating window, and all of this goes for it.
+
+### Wobbly windows
+
+`wobbly=subtle` makes a floating window you move with the pointer bend a little behind it:
+the part you hold follows the pointer and the far side lags, then it settles back like
+jelly when you stop or let go. `wobbly=bouncy` bends it further and takes longer to settle.
+It's `off` until set. Its border, title bar and shadow bend with it. Nothing bends while
+`animations` is off or the desktop asks for less motion, and drawn in software it moves
+flat. Resizing, keys and windows in the columns never bend.
+
+### Window effects
+
+`open_effect`, `close_effect` and `minimize_effect` pick how a window opens, closes and is
+put away in the scratchpad:
+
+| Word | What it does |
+| --- | --- |
+| `default` | A quick fade as it grows or shrinks. |
+| `fade` | A slower, softer fade. |
+| `vaporize` | It breaks into specks that drift off. |
+| `melt` | It melts into a puddle. |
+| `burn` | An edge of fire eats across it and shows what's behind. |
+
+Each takes about half a second. Opening plays the effect backwards, so a window that burns
+away burns in, and a window shown again from the scratchpad plays its minimize effect
+backwards. A full-screen or zoomed window always uses `default`, and so does every window
+while `animations` is off, the desktop asks for less motion, or Softcore draws in software.
+A window rule's `open-effect`, `close-effect` and `minimize-effect` set them for windows it
+fits:
+
+```
+close_effect=vaporize
+rule.term=app-id=foot close-effect=burn
+```
 
 ### Snapping
 

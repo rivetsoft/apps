@@ -239,7 +239,7 @@ impl FtpApp {
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if ui.button(t!("conn-remove")).clicked() {
+                                    if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("conn-remove")), rivet_look::glow::Role::Danger)).clicked() {
                                         remove = Some(c.name.clone());
                                     }
                                     if ui.button(t!("conn-edit")).clicked() {

@@ -19,6 +19,7 @@ pub const SAVE: Action = standard::SAVE;
 pub const CLOSE_WINDOW: Action = standard::CLOSE_WINDOW.keys("Ctrl+W");
 pub const QUIT: Action = standard::QUIT;
 
+pub const FIND: Action = standard::FIND.group(GO);
 pub const TODAY: Action = Action::new("today", "Today", GO, "T").browse(); // check-app: allow (its words are action-ID in locales)
 pub const LATER: Action = Action::new("later", "Later", GO, "J").browse(); // check-app: allow (its words are action-ID in locales)
 pub const EARLIER: Action = Action::new("earlier", "Earlier", GO, "K").browse(); // check-app: allow (its words are action-ID in locales)
@@ -36,7 +37,7 @@ pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS;
 pub const ABOUT: Action = Action::new("about", "About Rivet Calendar", WINDOW, ""); // check-app: allow (its words are action-ID in locales)
 
 /// Every action, in the order the Keyboard page shows them.
-pub const ALL: &[Action] = &[NEW_EVENT, NEW_CALENDAR, SUBSCRIBE, IMPORT, SYNC, SAVE, CLOSE_WINDOW, QUIT, TODAY, LATER, EARLIER, DAY, WEEK, MONTH, AGENDA, SIDEBAR, MENU_BAR, QUICK_ACTIONS, PREFERENCES, KEYBOARD_SHORTCUTS, ABOUT];
+pub const ALL: &[Action] = &[NEW_EVENT, NEW_CALENDAR, SUBSCRIBE, IMPORT, SYNC, SAVE, CLOSE_WINDOW, QUIT, FIND, TODAY, LATER, EARLIER, DAY, WEEK, MONTH, AGENDA, SIDEBAR, MENU_BAR, QUICK_ACTIONS, PREFERENCES, KEYBOARD_SHORTCUTS, ABOUT];
 
 /// The views' actions, in the order the menus list them.
 pub const VIEWS: [(crate::settings::View, Action); 4] = [(crate::settings::View::Day, DAY), (crate::settings::View::Week, WEEK), (crate::settings::View::Month, MONTH), (crate::settings::View::Agenda, AGENDA)];
