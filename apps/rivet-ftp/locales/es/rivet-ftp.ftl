@@ -512,6 +512,7 @@ said-no-preview = No hay vista previa para "{ $name }".
 said-cant-make-preview = No se pudo crear una carpeta para la vista previa: { $error }
 said-cant-open-window = No se pudo abrir una ventana: { $error }
 said-cant-open-terminal = No se pudo abrir una terminal: { $error }
+said-cert-not-trusted = No se conectó: el certificado de { $server } no es de confianza.
 
 ## Preferences.
 
@@ -685,3 +686,14 @@ ftp-data = No se pudieron transferir los datos: { $error }
 ftp-short = La transferencia se cortó antes de tiempo: llegaron { $got } de { $total } bytes.
 ftp-bad-name = FTP no puede enviar un nombre con un salto de línea.
 ftp-too-deep = Estas carpetas están demasiado anidadas para seguirlas.
+
+cert-ask = ¿Confiar en el certificado de { $server }?
+cert-ask-line = Ninguna autoridad lo avala, así que comprueba su huella con quien gestiona el servidor.
+cert-fingerprint = Huella (SHA-256)
+cert-trust = Confiar y conectar
+cert-dont-connect = No conectar
+cert-changed = El certificado de { $server } ha cambiado
+cert-changed-line = Alguien podría estar escuchando. Confía en el nuevo solo si quien gestiona el servidor lo cambió.
+cert-before = De confianza antes
+cert-now = Ahora
+cert-trust-new = Confiar en el nuevo

@@ -20,12 +20,19 @@ use self::control::Control;
 use crate::listing::Entry;
 use crate::session::{OpenError, Secret, Server, join, parent};
 
+/// How long a download's read waits before looking whether it was stopped.
+const STEP: Duration = Duration::from_secs(1);
+
+/// How long a transfer may go without a byte before it counts as lost.
+const STALLED: Duration = Duration::from_secs(90);
+
 /// How deep a folder is followed, so a server can't keep a copy or delete going forever.
 const DEEPEST: usize = 64;
 
 /// Log in; the server and its starting folder.
 pub fn open(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32, stop: Arc<AtomicBool>) -> Result<(Box<dyn Server>, String), OpenError> {
-    let mut ftp = Ftp::login(conn.clone(), secret.and_then(|s| s.password.clone()), speed_limit_kbit, stop)?;
+    let trusted = (conn.protocol == Protocol::Ftps).then(|| rivet_connections::certs::KnownCerts::load().get(&conn.host, conn.port()).map(str::to_string)).flatten();
+    let mut ftp = Ftp::login(conn.clone(), secret.and_then(|s| s.password.clone()), speed_limit_kbit, stop, trusted)?;
     let home = ftp.home().map_err(OpenError::Failed)?;
     Ok((Box::new(ftp), home))
 }
@@ -36,6 +43,8 @@ struct Ftp {
     password: Option<String>,
     speed_limit_kbit: u32,
     stop: Arc<AtomicBool>,
+    /// The certificate the person chose to trust for this server, when no authority vouches for it.
+    trusted: Option<String>,
     /// What the server offers (`FEAT`).
     mlst: bool,
     mfmt: bool,
@@ -63,6 +72,7 @@ impl Pace {
         let mut buf = vec![0; if rate == 0 { 64 * 1024 } else { (rate / 10).clamp(512, 64 * 1024) as usize }];
         let start = Instant::now();
         let mut total = 0;
+        let mut quiet_since = Instant::now();
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return (total, Err(CopyError::Stopped));
@@ -71,8 +81,10 @@ impl Pace {
                 Ok(0) => return (total, Ok(())),
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) && quiet_since.elapsed() < STALLED => continue,
                 Err(e) => return (total, Err(CopyError::Read(e))),
             };
+            quiet_since = Instant::now();
             if let Err(e) = to.write_all(&buf[..n]) {
                 return (total, Err(CopyError::Write(e)));
             }
@@ -92,13 +104,21 @@ fn local_error(path: &Path, e: std::io::Error) -> String {
 }
 
 impl Ftp {
-    fn login(conn: Connection, password: Option<String>, speed_limit_kbit: u32, stop: Arc<AtomicBool>) -> Result<Ftp, OpenError> {
+    fn login(conn: Connection, password: Option<String>, speed_limit_kbit: u32, stop: Arc<AtomicBool>, trusted: Option<String>) -> Result<Ftp, OpenError> {
         use OpenError::Failed;
         let mut control = Control::connect(&conn.host, conn.port()).map_err(Failed)?;
         control.active = conn.active;
+        control.trusted = trusted.clone();
         let tls = conn.protocol == Protocol::Ftps;
+        // A certificate no authority vouches for is the person's to trust or not.
+        let start_tls = |control: &mut Control| {
+            control.start_tls().map_err(|e| match control.refused_certificate() {
+                Some(seen) => OpenError::Certificate(seen, trusted.clone()),
+                None => Failed(e),
+            })
+        };
         if tls && conn.implicit {
-            control.start_tls().map_err(Failed)?;
+            start_tls(&mut control)?;
         }
         let mut hello = control.reply().map_err(Failed)?;
         while hello.code == 120 {
@@ -112,7 +132,7 @@ impl Ftp {
             if r.code != 234 {
                 return Err(Failed(t!("ftp-no-tls", error = r.error())));
             }
-            control.start_tls().map_err(Failed)?;
+            start_tls(&mut control)?;
         }
         // With no user name, the anonymous login and the address it conventionally sends.
         let user = conn.user.clone().unwrap_or_else(|| "anonymous".into());
@@ -143,7 +163,7 @@ impl Ftp {
             control.command("OPTS UTF8 ON").map_err(Failed)?;
         }
         control.expect("TYPE I").map_err(Failed)?;
-        Ok(Ftp { control, conn, password, speed_limit_kbit, stop, mlst, mfmt, gone: false })
+        Ok(Ftp { control, conn, password, speed_limit_kbit, stop, trusted, mlst, mfmt, gone: false })
     }
 
     fn home(&mut self) -> Result<String, String> {
@@ -162,7 +182,7 @@ impl Ftp {
         if !self.control.broken {
             return Ok(());
         }
-        match Ftp::login(self.conn.clone(), self.password.clone(), self.speed_limit_kbit, self.stop.clone()) {
+        match Ftp::login(self.conn.clone(), self.password.clone(), self.speed_limit_kbit, self.stop.clone(), self.trusted.clone()) {
             Ok(new) => {
                 *self = new;
                 Ok(())
@@ -170,6 +190,11 @@ impl Ftp {
             Err(OpenError::Auth(e) | OpenError::Failed(e)) => {
                 self.gone = true;
                 Err(e)
+            }
+            // The certificate changed between two logins of one session.
+            Err(OpenError::Certificate(..)) => {
+                self.gone = true;
+                Err(t!("ftp-tls-untrusted", error = "the certificate changed"))
             }
         }
     }
@@ -197,21 +222,28 @@ impl Ftp {
     }
 
     fn entries(&mut self, path: &str) -> Result<Vec<Entry>, String> {
-        let (bytes, parse): (_, fn(&str) -> Option<Entry>) = if self.mlst {
-            (self.fetch(&format!("MLSD {path}"))?, listing::parse_mlsd)
-        } else {
-            // Listing the folder we're in keeps spaces and dashes in its path out of LIST's way.
-            self.control.expect(&format!("CWD {path}"))?;
-            // -a shows hidden files where the server takes it; some read it as a file's name.
-            let bytes = match self.fetch("LIST -a") {
-                Ok(b) if !b.is_empty() => b,
-                // A new connection wouldn't be in this folder any more.
-                Err(e) if self.control.broken => return Err(e),
-                _ => self.fetch("LIST")?,
-            };
-            (bytes, listing::parse_list)
+        if self.mlst {
+            match self.fetch(&format!("MLSD {path}")) {
+                Ok(bytes) => return Ok(self.parse(&bytes, listing::parse_mlsd)),
+                // Offered in FEAT but not understood after all (500 to 504): LIST from now on.
+                Err(e) if !self.control.broken && e.starts_with("50") => self.mlst = false,
+                Err(e) => return Err(e),
+            }
+        }
+        // Listing the folder we're in keeps spaces and dashes in its path out of LIST's way.
+        self.control.expect(&format!("CWD {path}"))?;
+        // -a shows hidden files where the server takes it; some read it as a file's name.
+        let bytes = match self.fetch("LIST -a") {
+            Ok(b) if !b.is_empty() => b,
+            // A new connection wouldn't be in this folder any more.
+            Err(e) if self.control.broken => return Err(e),
+            _ => self.fetch("LIST")?,
         };
-        Ok(bytes.split(|&b| b == b'\n').filter_map(|l| parse(&self.control.decode(l.strip_suffix(b"\r").unwrap_or(l)))).collect())
+        Ok(self.parse(&bytes, listing::parse_list))
+    }
+
+    fn parse(&mut self, bytes: &[u8], parse: fn(&str) -> Option<Entry>) -> Vec<Entry> {
+        bytes.split(|&b| b == b'\n').filter_map(|l| parse(&self.control.decode(l.strip_suffix(b"\r").unwrap_or(l)))).collect()
     }
 
     fn size(&mut self, path: &str) -> Result<Option<u64>, String> {
@@ -241,6 +273,8 @@ impl Ftp {
         };
         started();
         let mut data = data;
+        // Short reads, so a stop is noticed within a second even while the server is quiet.
+        let _ = data.tcp().set_read_timeout(Some(STEP));
         let (count, copied) = self.pace().copy(&mut data, &mut file);
         let unclean = match copied {
             Ok(()) => false,
@@ -461,6 +495,10 @@ impl Server for Ftp {
             let r = self.control.command(&format!("MLST {path}"))?;
             if r.code == 550 {
                 return Ok(None);
+            }
+            if (500..505).contains(&r.code) {
+                self.mlst = false;
+                return self.stat(path);
             }
             if !r.ok() {
                 return Err(r.error());

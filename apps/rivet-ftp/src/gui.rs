@@ -190,11 +190,13 @@ struct Form {
     has_saved: bool,
     /// Forget the saved password and passphrase.
     forget: bool,
+    /// The height of the editor around its fields, measured as it's drawn.
+    chrome: f32,
 }
 
 impl Form {
     fn blank() -> Form {
-        Form { original: None, name: String::new(), protocol: Protocol::Sftp, host: String::new(), port: String::new(), user: String::new(), key: String::new(), remote: String::new(), local: String::new(), category: String::new(), implicit: false, active: false, error: None, focused_once: false, key_other: false, password: String::new(), has_saved: false, forget: false }
+        Form { original: None, name: String::new(), protocol: Protocol::Sftp, host: String::new(), port: String::new(), user: String::new(), key: String::new(), remote: String::new(), local: String::new(), category: String::new(), implicit: false, active: false, error: None, focused_once: false, key_other: false, password: String::new(), has_saved: false, forget: false, chrome: 0.0 }
     }
     fn from(c: &Connection) -> Form {
         Form {
@@ -216,6 +218,7 @@ impl Form {
             password: String::new(),
             has_saved: false,
             forget: false,
+            chrome: 0.0,
         }
     }
     fn build(&self) -> Result<Connection, String> {
@@ -279,6 +282,8 @@ enum Prompt {
     Secret(SecretAsk),
     /// Details and permissions of a file or folder.
     Info(InfoState),
+    /// The server's certificate needs trusting, or changed since it was trusted.
+    Certificate(CertAsk),
     /// Put a connection in a new category: (connection, name being typed).
     NewCategory(String, String),
     /// Rename a category: (old name, new name being typed).
@@ -293,6 +298,15 @@ pub(super) struct SecretAsk {
     /// The last one given was refused.
     wrong: bool,
     focused_once: bool,
+}
+
+pub(super) struct CertAsk {
+    conn: Connection,
+    /// Its fingerprint, and the one trusted before when it changed.
+    fingerprint: String,
+    previous: Option<String>,
+    /// What the login was going to use, to try again with.
+    secret: Option<crate::session::Secret>,
 }
 
 pub(super) struct InfoState {

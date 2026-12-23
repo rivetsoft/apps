@@ -512,6 +512,7 @@ said-no-preview = Não há visualização para "{ $name }".
 said-cant-make-preview = Não foi possível criar uma pasta para a visualização: { $error }
 said-cant-open-window = Não foi possível abrir uma janela: { $error }
 said-cant-open-terminal = Não foi possível abrir um terminal: { $error }
+said-cert-not-trusted = Não conectou: o certificado de { $server } não é confiável.
 
 ## Preferences.
 
@@ -685,3 +686,14 @@ ftp-data = Não foi possível transferir os dados: { $error }
 ftp-short = A transferência parou antes do fim: chegaram { $got } de { $total } bytes.
 ftp-bad-name = O FTP não consegue enviar um nome com quebra de linha.
 ftp-too-deep = Estas pastas são fundas demais para seguir.
+
+cert-ask = Confiar no certificado de { $server }?
+cert-ask-line = Nenhuma autoridade garante esse certificado, então confira a impressão digital com quem administra o servidor.
+cert-fingerprint = Impressão digital (SHA-256)
+cert-trust = Confiar e conectar
+cert-dont-connect = Não conectar
+cert-changed = O certificado de { $server } mudou
+cert-changed-line = Alguém pode estar escutando. Só confie no novo se quem administra o servidor o trocou.
+cert-before = Confiável antes
+cert-now = Agora
+cert-trust-new = Confiar no novo

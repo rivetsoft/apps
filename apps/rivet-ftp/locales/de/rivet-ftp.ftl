@@ -500,6 +500,7 @@ said-no-preview = Für "{ $name }" gibt es keine Vorschau.
 said-cant-make-preview = Für die Vorschau konnte kein Ordner erstellt werden: { $error }
 said-cant-open-window = Es konnte kein Fenster geöffnet werden: { $error }
 said-cant-open-terminal = Es konnte kein Terminal geöffnet werden: { $error }
+said-cert-not-trusted = Nicht verbunden: Dem Zertifikat von { $server } wird nicht vertraut.
 
 ## Preferences.
 
@@ -673,3 +674,14 @@ ftp-data = Die Daten konnten nicht übertragen werden: { $error }
 ftp-short = Die Übertragung endete zu früh: { $got } von { $total } Byte sind angekommen.
 ftp-bad-name = FTP kann keinen Namen mit Zeilenumbruch senden.
 ftp-too-deep = Diese Ordner sind zu tief verschachtelt.
+
+cert-ask = Dem Zertifikat von { $server } vertrauen?
+cert-ask-line = Keine Zertifizierungsstelle bürgt dafür. Prüfe den Fingerabdruck mit dem Betreiber des Servers.
+cert-fingerprint = Fingerabdruck (SHA-256)
+cert-trust = Vertrauen und verbinden
+cert-dont-connect = Nicht verbinden
+cert-changed = Das Zertifikat von { $server } hat sich geändert
+cert-changed-line = Jemand könnte mithören. Vertraue dem neuen nur, wenn der Betreiber des Servers es geändert hat.
+cert-before = Bisher vertraut
+cert-now = Jetzt
+cert-trust-new = Dem neuen vertrauen

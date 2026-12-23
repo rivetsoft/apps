@@ -23,6 +23,7 @@
 //! connection. With `Include ~/.config/rivet-ftp/ssh_config` in `~/.ssh/config`, plain `ssh`,
 //! `scp`, `rsync` and `git` reach saved connections by name too.
 
+pub mod certs;
 pub mod keys;
 pub mod secrets;
 
@@ -461,7 +462,7 @@ fn render(items: &[Connection]) -> String {
 }
 
 /// Write via a temporary file and rename, with permissions 0600.
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");

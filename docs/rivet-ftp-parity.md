@@ -17,7 +17,7 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 | Passwords and key passphrases | ✅ | Asked when needed, handed to ssh privately (askpass) |
 | Remember them in the desktop keyring | ✅ | Secret Service via `secret-tool`; never in Rivet FTP's files |
 | New servers trusted on first use; changed keys refused | ✅ | |
-| FTP and FTPS | ✅ | Explicit and implicit TLS, passive and active; certificates checked against the system (no trust prompt yet) |
+| FTP and FTPS | ✅ | Explicit and implicit TLS, passive and active; certificates checked against the system, and a self-signed one trusted on first use with a warning if it changes |
 | WebDAV, S3, cloud drives (Dropbox, Google Drive, OneDrive…) | ⬜ | Each is its own protocol; WebDAV and S3 first |
 | Reconnect after a drop | ⬜ | Open edits already pause and resume |
 | Import bookmarks from other clients | ⬜ | FileZilla's sitemanager.xml is the common one |

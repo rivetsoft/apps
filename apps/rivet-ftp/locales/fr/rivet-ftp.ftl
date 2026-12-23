@@ -512,6 +512,7 @@ said-no-preview = Aucun aperçu pour « { $name } ».
 said-cant-make-preview = Impossible de créer un dossier pour l’aperçu : { $error }
 said-cant-open-window = Impossible d’ouvrir une fenêtre : { $error }
 said-cant-open-terminal = Impossible d’ouvrir un terminal : { $error }
+said-cert-not-trusted = Pas de connexion : le certificat de { $server } n’est pas approuvé.
 
 ## Preferences.
 
@@ -685,3 +686,14 @@ ftp-data = Impossible de transférer les données : { $error }
 ftp-short = Le transfert s’est arrêté trop tôt : { $got } octets sur { $total } sont arrivés.
 ftp-bad-name = FTP ne peut pas envoyer un nom contenant un saut de ligne.
 ftp-too-deep = Ces dossiers sont trop imbriqués pour être suivis.
+
+cert-ask = Faire confiance au certificat de { $server } ?
+cert-ask-line = Aucune autorité ne s’en porte garante : vérifiez son empreinte auprès de la personne qui gère le serveur.
+cert-fingerprint = Empreinte (SHA-256)
+cert-trust = Faire confiance et se connecter
+cert-dont-connect = Ne pas se connecter
+cert-changed = Le certificat de { $server } a changé
+cert-changed-line = Quelqu’un pourrait écouter. Ne faites confiance au nouveau que si la personne qui gère le serveur l’a changé.
+cert-before = Approuvé avant
+cert-now = Maintenant
+cert-trust-new = Faire confiance au nouveau

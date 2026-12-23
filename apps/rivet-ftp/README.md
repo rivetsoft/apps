@@ -82,9 +82,10 @@ send it across, or use Upload and Download.
 FTP and FTPS are built in, with TLS from [rustls](https://github.com/rustls/rustls).
 
 - **FTPS** is explicit (`AUTH TLS`, usually port 21) or implicit (TLS from the start, usually
-  port 990). The server's certificate has to be one your system trusts; for a server with its own
-  authority, name that authority's file in `RIVET_FTP_CA`. There's no "trust this certificate"
-  question yet.
+  port 990). The server's certificate is checked against the ones your system trusts; for a server
+  with its own authority, name that authority's file in `RIVET_FTP_CA`. When a server's certificate isn't
+  vouched for by an authority, Rivet FTP shows its fingerprint and asks before trusting it the
+  first time, and warns you if it changes.
 - **FTP** sends your password and files unencrypted.
 - **Passive** mode by default; **Active** is there for servers that need it.
 - Files are copied in binary, and keep their dates when the server allows it.

@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rivet_i18n::t;
@@ -41,6 +41,10 @@ pub struct Control {
     pub peer: SocketAddr,
     local: IpAddr,
     tls: Option<Arc<rustls::ClientConfig>>,
+    /// The fingerprint of a certificate the person chose to trust for this server.
+    pub trusted: Option<String>,
+    /// The fingerprint of a certificate that was refused, so the person can be asked.
+    refused: Arc<Mutex<Option<String>>>,
     /// Data connections are encrypted too (after `PROT P`).
     private: bool,
     pub active: bool,
@@ -71,6 +75,8 @@ impl Control {
                         peer: a,
                         local,
                         tls: None,
+                        trusted: None,
+                        refused: Arc::default(),
                         private: false,
                         active: false,
                         utf8: false,
@@ -90,7 +96,8 @@ impl Control {
 
     /// Turn on TLS: at once (implicit), or after the server agreed to `AUTH TLS`.
     pub fn start_tls(&mut self) -> Result<(), String> {
-        let config = net::tls_config()?;
+        let (config, refused) = net::tls_config(self.trusted.clone())?;
+        self.refused = refused;
         let Some(io) = self.io.take() else { return Err(t!("sftp-closed").into()) };
         // Anything sent before TLS began could have been slipped in by someone in between.
         if !io.buffer().is_empty() {
@@ -100,6 +107,11 @@ impl Control {
         self.io = Some(BufReader::new(net::wrap(tcp, &self.host, config.clone())?));
         self.tls = Some(config);
         Ok(())
+    }
+
+    /// The certificate TLS was refused over, when no authority vouched for it.
+    pub fn refused_certificate(&self) -> Option<String> {
+        self.refused.lock().ok()?.clone()
     }
 
     /// Encrypt data connections from now on (the server accepted `PROT P`).

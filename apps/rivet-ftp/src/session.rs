@@ -54,6 +54,9 @@ pub enum Reply {
     Stat(u64, Option<Entry>),
     /// The server wants a password or passphrase (or refused the one given).
     AuthFailed(String),
+    /// The server's certificate needs the person's trust: its fingerprint, and the one trusted
+    /// before when it changed.
+    Certificate(String, Option<String>),
     /// The request has begun writing where it's going, so a retry may carry on from there.
     Started(u64),
     /// The session ended (could not log in, or the connection dropped).
@@ -65,6 +68,9 @@ pub enum Reply {
 pub enum OpenError {
     /// The server wants a password or passphrase (or refused the one given).
     Auth(String),
+    /// The server's certificate isn't one the system or the person trusts: its fingerprint,
+    /// and the one trusted before when it changed.
+    Certificate(String, Option<String>),
     Failed(String),
 }
 
@@ -130,6 +136,7 @@ impl Session {
                     serve(server, req_rx, &send);
                 }
                 Err(OpenError::Auth(why)) => send(Reply::AuthFailed(why)),
+                Err(OpenError::Certificate(seen, before)) => send(Reply::Certificate(seen, before)),
                 Err(OpenError::Failed(why)) => send(Reply::Closed(why)),
             }
         });

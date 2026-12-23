@@ -622,6 +622,7 @@ said-no-preview = There's no preview for "{ $name }".
 said-cant-make-preview = Couldn't make a folder for the preview: { $error }
 said-cant-open-window = Couldn't open a window: { $error }
 said-cant-open-terminal = Couldn't open a terminal: { $error }
+said-cert-not-trusted = Didn't connect: { $server }'s certificate isn't trusted.
 
 ## Preferences.
 
@@ -830,3 +831,20 @@ ftp-data = Couldn't transfer the data: { $error }
 ftp-short = The transfer stopped early: { $got } of { $total } bytes arrived.
 ftp-bad-name = FTP can't send a name with a line break in it.
 ftp-too-deep = These folders go too deep to follow.
+
+## Trusting an FTPS server's certificate that no authority vouches for, the first time, and when it changes (like ssh's new and changed host keys). $server is the server's address.
+cert-ask = Trust { $server }'s certificate?
+# Under the question.
+cert-ask-line = No authority vouches for it, so check its fingerprint with whoever runs the server.
+# Over the fingerprint, a long run of hex digits. Keep SHA-256.
+cert-fingerprint = Fingerprint (SHA-256)
+# Buttons.
+cert-trust = Trust and Connect
+cert-dont-connect = Don't Connect
+# A warning: the certificate isn't the one trusted before.
+cert-changed = { $server }'s certificate changed
+cert-changed-line = Someone could be listening in. Trust the new one only if whoever runs the server changed it.
+# Over the two fingerprints.
+cert-before = Trusted before
+cert-now = Now
+cert-trust-new = Trust the New One

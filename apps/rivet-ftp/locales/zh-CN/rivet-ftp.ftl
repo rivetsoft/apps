@@ -460,6 +460,7 @@ said-no-preview = “{ $name }”没有预览。
 said-cant-make-preview = 无法为预览创建文件夹：{ $error }
 said-cant-open-window = 无法打开窗口：{ $error }
 said-cant-open-terminal = 无法打开终端：{ $error }
+said-cert-not-trusted = 未连接：{ $server } 的证书不受信任。
 
 ## Preferences.
 
@@ -630,3 +631,14 @@ ftp-data = 无法传输数据：{ $error }
 ftp-short = 传输提前中断：{ $total } 字节中只到达了 { $got } 字节。
 ftp-bad-name = FTP 无法发送带换行符的名称。
 ftp-too-deep = 这些文件夹层级太深，无法继续。
+
+cert-ask = 信任 { $server } 的证书吗？
+cert-ask-line = 没有证书颁发机构为它担保，请向服务器的管理者核对指纹。
+cert-fingerprint = 指纹 (SHA-256)
+cert-trust = 信任并连接
+cert-dont-connect = 不连接
+cert-changed = { $server } 的证书已更改
+cert-changed-line = 可能有人在窃听。只有在服务器管理者更换了证书时才信任新证书。
+cert-before = 之前信任的
+cert-now = 现在
+cert-trust-new = 信任新证书

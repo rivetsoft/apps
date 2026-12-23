@@ -4,12 +4,15 @@
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rivet_i18n::t;
+use rustls::client::WebPkiServerVerifier;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
 
 /// How long a read or write waits before the connection counts as lost.
 const WAIT: Duration = Duration::from_secs(90);
@@ -72,9 +75,60 @@ pub fn timeouts(tcp: &TcpStream) {
     let _ = tcp.set_write_timeout(Some(WAIT));
 }
 
+/// Where the fingerprint of a refused certificate is left.
+pub type Refused = Arc<Mutex<Option<String>>>;
+
+/// The SHA-256 fingerprint of a certificate, as lower-case hex.
+pub fn fingerprint(cert: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, cert).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Checks a server's certificate against the system's authorities, and accepts one they don't
+/// vouch for only when it's the one the person chose to trust. Any other is remembered in `seen`
+/// so the person can be asked about it.
+#[derive(Debug)]
+struct Verifier {
+    authorities: Arc<WebPkiServerVerifier>,
+    trusted: Option<String>,
+    seen: Refused,
+}
+
+impl ServerCertVerifier for Verifier {
+    fn verify_server_cert(&self, end_entity: &CertificateDer<'_>, intermediates: &[CertificateDer<'_>], server_name: &ServerName<'_>, ocsp: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+        match self.authorities.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
+            Ok(v) => Ok(v),
+            Err(e) => {
+                let fp = fingerprint(end_entity);
+                if self.trusted.as_deref() == Some(fp.as_str()) {
+                    return Ok(ServerCertVerified::assertion());
+                }
+                if let Ok(mut seen) = self.seen.lock() {
+                    *seen = Some(fp);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    // The handshake is still checked against the certificate, whoever vouched for it.
+    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.authorities.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.authorities.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.authorities.supported_verify_schemes()
+    }
+}
+
 /// The TLS settings for one session: its control and data connections share them, so data
-/// connections resume the control connection's TLS session (many servers insist).
-pub fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
+/// connections resume the control connection's TLS session (many servers insist). `trusted`
+/// is the fingerprint of a certificate the person chose to trust for this server; the returned
+/// slot holds the fingerprint of one that was refused.
+pub fn tls_config(trusted: Option<String>) -> Result<(Arc<rustls::ClientConfig>, Refused), String> {
     let mut roots = rustls::RootCertStore::empty();
     for c in rustls_native_certs::load_native_certs().certs {
         let _ = roots.add(c);
@@ -94,8 +148,11 @@ pub fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
         return Err(t!("ftp-no-authorities").into());
     }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(|e| t!("ftp-tls-failed", error = e.to_string()))?.with_root_certificates(roots).with_no_client_auth();
-    Ok(Arc::new(config))
+    let authorities = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider.clone()).build().map_err(|e| t!("ftp-tls-failed", error = e.to_string()))?;
+    let seen = Arc::new(Mutex::new(None));
+    let verifier = Verifier { authorities, trusted, seen: seen.clone() };
+    let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().map_err(|e| t!("ftp-tls-failed", error = e.to_string()))?.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth();
+    Ok((Arc::new(config), seen))
 }
 
 /// Turn TLS on over a connected socket, checking the server is who `host` says.

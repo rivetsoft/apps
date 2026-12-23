@@ -19,6 +19,17 @@ to connect straight away.
 The FTP and FTPS tests (`cargo test -p rivet-ftp ftp::`) run against a local pyftpdlib server
 (`apps/rivet-ftp/testdata/ftp-server.py`) when Python has pyftpdlib and pyOpenSSL, and are skipped
 otherwise; `RIVET_FTP_TEST_PYTHON` names another Python, such as a virtual environment's.
+`RIVET_FTP_TEST_VSFTPD` names a vsftpd program (Arch's package, unpacked anywhere, works without
+root) to run the same tests against vsftpd too: plain, explicit TLS with `require_ssl_reuse`, and
+implicit TLS, passive and active.
+
+FTPS checks a certificate against the system's authorities (and `RIVET_FTP_CA`). One they don't
+vouch for is shown with its SHA-256 fingerprint and trusted only if the person says so; the
+choice is kept per server and port in `~/.config/rivet-ftp/known_certs` (`host:port hex` lines,
+`rivet_connections::certs`), and a later login with a different certificate is refused with a
+warning showing both. Passive mode connects to the control connection's address, whatever `PASV`
+names, so a server behind NAT works; active mode offers this computer's address on the control
+connection, so it can't work from behind NAT, which is why passive is the default.
 
 ## How it should work
 

@@ -19,6 +19,8 @@ def main():
     args.add_argument("--cert")
     args.add_argument("--key")
     args.add_argument("--no-mlsd", action="store_true")
+    # Offers MLST in FEAT but answers MLSD as if it didn't know it, as some servers do.
+    args.add_argument("--refuse-mlsd", action="store_true")
     args = args.parse_args()
 
     base = FTPHandler
@@ -47,6 +49,13 @@ def main():
         Handler.handle_ssl_established = handle_ssl_established
     if args.no_mlsd:
         Handler.proto_cmds = {k: v for k, v in base.proto_cmds.items() if k not in ("MLSD", "MLST")}
+
+    if args.refuse_mlsd:
+
+        def refuse(self, line):
+            self.respond("500 Command not understood.")
+
+        Handler.ftp_MLSD = refuse
 
     users = DummyAuthorizer()
     users.add_user("rivet", "secret pass", args.root, perm="elradfmwMT")

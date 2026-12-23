@@ -460,6 +460,7 @@ said-no-preview = 「{ $name }」のプレビューはありません。
 said-cant-make-preview = プレビュー用のフォルダーを作成できませんでした：{ $error }
 said-cant-open-window = ウィンドウを開けませんでした：{ $error }
 said-cant-open-terminal = ターミナルを開けませんでした：{ $error }
+said-cert-not-trusted = 接続しませんでした: { $server } の証明書は信頼されていません。
 
 ## Preferences.
 
@@ -630,3 +631,14 @@ ftp-data = データを転送できませんでした: { $error }
 ftp-short = 転送が途中で止まりました: { $total } バイト中 { $got } バイトが届きました。
 ftp-bad-name = 改行を含む名前は FTP で送れません。
 ftp-too-deep = フォルダーの階層が深すぎてたどれません。
+
+cert-ask = { $server } の証明書を信頼しますか？
+cert-ask-line = 認証局の保証がありません。サーバーの管理者にフィンガープリントを確認してください。
+cert-fingerprint = フィンガープリント (SHA-256)
+cert-trust = 信頼して接続
+cert-dont-connect = 接続しない
+cert-changed = { $server } の証明書が変わりました
+cert-changed-line = 通信を盗聴されている可能性があります。管理者が変更した場合にだけ新しい証明書を信頼してください。
+cert-before = 以前に信頼した証明書
+cert-now = 現在
+cert-trust-new = 新しい証明書を信頼

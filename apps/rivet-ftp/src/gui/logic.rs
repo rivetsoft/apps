@@ -128,9 +128,18 @@ impl FtpApp {
                 None => app.say(t!("said-no-connection", name = name.as_str()), true),
             }
         }
-        // Test hook for checks: open the connection editor.
-        if std::env::var_os("RIVET_FTP_FORM").is_some() {
-            app.form = Some(Form::blank());
+        // Test hook for checks: open the connection editor (RIVET_FTP_FORM=ftps or ftp picks that type).
+        if let Ok(kind) = std::env::var("RIVET_FTP_FORM") {
+            let mut form = Form::blank();
+            form.protocol = rivet_connections::Protocol::parse(&kind).unwrap_or(rivet_connections::Protocol::Sftp);
+            app.form = Some(form);
+        }
+        // Test hook: RIVET_FTP_CERT=new or changed asks about a certificate, with sample fingerprints.
+        if let Ok(kind) = std::env::var("RIVET_FTP_CERT")
+            && let Ok(conn) = Connection::from_url("Public mirror", "ftps://files.example.org")
+        {
+            let previous = (kind == "changed").then(|| "3c9e".repeat(16));
+            app.prompt = Some(Prompt::Certificate(CertAsk { conn, fingerprint: "a1f0".repeat(16), previous, secret: None }));
         }
         app
     }
@@ -323,6 +332,12 @@ impl FtpApp {
                     self.say(format!("{}: {}", c.name, why), tried.is_some());
                     let remember = rivet_connections::secrets::available() && !crate::settings::held();
                     self.prompt = Some(Prompt::Secret(SecretAsk { conn: c, kind, text: String::new(), remember, wrong: tried.is_some(), focused_once: false }));
+                }
+                Reply::Certificate(fingerprint, previous) => {
+                    let Some(conn) = self.conn.clone() else { continue };
+                    let secret = self.secret.clone();
+                    self.disconnect();
+                    self.prompt = Some(Prompt::Certificate(CertAsk { conn, fingerprint, previous, secret }));
                 }
                 Reply::Closed(why) => {
                     let name = self.conn.as_ref().map(|c| c.name.clone()).unwrap_or_default();
@@ -846,6 +861,20 @@ impl FtpApp {
                 }
             }
         }
+    }
+
+    /// Trust a server's certificate from now on, and log in again.
+    pub(super) fn trust_certificate(&mut self, ask: CertAsk) {
+        if !crate::settings::held() {
+            let mut known = rivet_connections::certs::KnownCerts::load();
+            known.set(&ask.conn.host, ask.conn.port(), &ask.fingerprint);
+            if let Err(e) = known.save() {
+                self.say(t!("said-cant-save", error = e.to_string()), true);
+                return;
+            }
+        }
+        let ctx = self.ctx.clone();
+        self.open_session(ask.conn, ask.secret, &ctx);
     }
 
     /// Put a saved connection in a category (None: in none).
