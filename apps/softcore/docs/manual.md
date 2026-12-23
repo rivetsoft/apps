@@ -252,7 +252,9 @@ rule.notes=title="* - Notes" width=30% border=off shadow=off
 ```
 
 `app-id=` and `title=` say which windows the line is about (both, when both are given; every
-window, when neither is). The rest is what those windows get:
+window, when neither is). `tag=` narrows it to the windows whose program gave them that tag
+(xdg-toplevel-tag, such as `tag=settings`; `softcore msg windows` shows each window's `tag`). The
+rest is what those windows get:
 
 | Word | What it does |
 | --- | --- |
@@ -394,6 +396,10 @@ What a game gets, without anything to set up:
   whichever way it says so.
 - **Presentation time** (wp-presentation-time): when each frame reached the screen, from the
   display itself, for games and video players that pace themselves.
+- **Vsync without frame callbacks** (wp-fifo and wp-commit-timing). Mesa's Vulkan uses them
+  for FIFO: each frame waits for the one before to have reached a refresh, or for the time it's
+  meant for. A window out of sight, or on a display that is off, goes on at about a frame a
+  second, as its frame callbacks do, instead of stopping.
 - **Every key.** A game, a remote desktop or a virtual machine can ask for the keys Softcore
   would take (keyboard-shortcuts-inhibit). It gets them all while it has the keyboard, except
   Ctrl+Alt+F1 to F12 and the binding for `toggle-keyboard-shortcuts-inhibit`, which takes them
@@ -725,6 +731,12 @@ it back. A floating window starts in the middle at the size it chose, and from t
 
 A window shown from the scratchpad is a floating window, and all of this goes for it.
 
+A dialog is a window its program opened over another (xdg_toplevel's parent), or another
+program's window put over it: a portal's file chooser or sharing question opens over the app that
+asked, through xdg-foreign (versions 1 and 2, so GTK 3, GTK 4 and Qt apps all work). It opens
+with the focus, even over a full-screen window. A modal dialog (xdg-dialog) keeps the keyboard
+while it's open: focusing its parent focuses the dialog.
+
 ### Wobbly windows
 
 `wobbly=subtle` makes a floating window you move with the pointer bend a little behind it:
@@ -941,6 +953,9 @@ With `--headless`, `softcore msg debug plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL
 unplug NAME` and `debug lid closed|open` plug displays in memory in and out, and close the lid,
 to try what they do.
 
+`windows` says which window a dialog is over (`parent_id`), the window's `tag`, and
+whether it rang the bell without the focus (`is_urgent`).
+
 `windows` says where each window shown now is in `on_screen`: its display, and its place and
 size in that display's pixels, as in a screenshot of it (`null` when it isn't shown). A script
 that clicks through a virtual pointer can aim with it: the pointer's places are on the display
@@ -1117,9 +1132,19 @@ windows, and wlr-screencopy, of displays, into shared memory or, when drawing on
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
 cursor-shape, security-context (see *Sandboxed apps*), single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
-sync (linux-drm-syncobj), presentation-time, content-type, tearing-control,
-keyboard-shortcuts-inhibit and color management (wp-color-management-v1, parametric image
-descriptions; ICC files from programs aren't taken).
+sync (linux-drm-syncobj), presentation-time, fifo and commit-timing, content-type, tearing-control,
+keyboard-shortcuts-inhibit, alpha-modifier, xdg-foreign (v1 and v2), xdg-dialog, xdg-toplevel-tag,
+xdg-system-bell, wl_fixes, DRM leasing on displays of its own (see below) and color management
+(wp-color-management-v1, parametric image descriptions; ICC files from programs aren't taken).
+
+A window that rings the bell (xdg-system-bell) without the focus is urgent until it gets it:
+`is_urgent` in `softcore msg windows` and `workspaces`, and its workspace's urgent state in
+ext-workspace, which bars show.
+
+A VR headset says it isn't for the desktop (its connector's `non-desktop`). Softcore leaves it
+out of the displays and offers it through wp-drm-lease instead, so SteamVR and Monado take it
+and drive it themselves: the connector, a free CRTC and its main plane, until they let it go or
+quit. Switching to another TTY ends a lease.
 
 A bar or dock that isn't Rivet's can list and switch workspaces through ext-workspace-v1.
 Each display is a group, and its workspaces are named by their place in the stack (1, 2, …),
@@ -1201,11 +1226,13 @@ offered the protocols that would let it reach past its own windows:
 | wlr-screencopy | copies the screen |
 | wlr-gamma-control | tints or darkens every display, and could make it unreadable |
 | wlr-output-power-management | turns displays off |
+| drm-lease | takes a display (a VR headset) from Softcore and drives it directly |
 | security-context | would let an app make itself a socket outside its sandbox |
 
 Everything else an app needs is there: windows, input while it has the focus, copy and paste
 and drag and drop, GPU buffers, idle inhibit, xdg-activation, pointer constraints and
-relative pointer for games, text-input, tablets and keyboard-shortcuts-inhibit. Screenshots
+relative pointer for games, fifo and commit-timing, text-input, tablets, keyboard-shortcuts-inhibit,
+and xdg-foreign, so a portal's dialog opens over a Flatpak app's window. Screenshots
 and screen sharing go through the portal, where you pick what the app gets or are asked first. `softcore msg windows` names a
 sandboxed window's sandbox (`sandbox`). The list is kept in `src/sandbox.rs`, and its check
 fails when a new global isn't on one side or the other.
@@ -1213,7 +1240,7 @@ fails when a new global isn't on one side or the other.
 ## What isn't built yet
 
 - **Not yet checked on hardware.** Touchscreens, pens and tablets; three- and four-finger
-  gestures; input methods; machines with more than one GPU; HDR displays; ICC profiles on calibrated panels; a night light's ramp on a real display's gamma table; displays really going dark and waking. They are written and none has
+  gestures; input methods; machines with more than one GPU; HDR displays; ICC profiles on calibrated panels; leasing a VR headset; a night light's ramp on a real display's gamma table; displays really going dark and waking. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the
@@ -1224,7 +1251,9 @@ fails when a new global isn't on one side or the other.
   which is showing, not what they are. In the overview, dragging a window to
   another workspace, and a corner of the screen that opens it.
   A dialog opens in the
-  middle of the screen, not over its parent. A window carried by the pointer can't be
+  middle of the screen, not over its parent. text-input v1 (only older Chromium and Electron, before
+  they took up text-input v3) and wlr-export-dmabuf (replaced by screencopy and
+  ext-image-copy-capture) aren't offered. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
 - Clipping a window's own corners: the border is drawn over them, which reads as rounded,
   but a window with no border has square corners.

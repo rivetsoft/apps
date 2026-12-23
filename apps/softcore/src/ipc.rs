@@ -244,13 +244,13 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
 }
 
 pub fn workspaces(state: &State) -> Value {
-    workspaces_of(&state.layout)
+    workspaces_of(&state.layout, &|id| state.is_urgent(id))
 }
 
 /// Each workspace as niri gives it, with how it scrolls and places its windows now, and
 /// what it was told itself (`own_scroll`, `own_layout`: null while it does as its display
 /// does), so a panel can show both and offer the display's way back.
-fn workspaces_of(layout: &crate::layout::Layout) -> Value {
+fn workspaces_of(layout: &crate::layout::Layout, urgent: &dyn Fn(crate::layout::WinId) -> bool) -> Value {
     let mut out = Vec::new();
     for (mi, m) in layout.mons.iter().enumerate() {
         for (wi, ws) in m.wss.iter().enumerate() {
@@ -259,7 +259,7 @@ fn workspaces_of(layout: &crate::layout::Layout) -> Value {
                 "idx": wi + 1,
                 "name": ws.name,
                 "output": m.name,
-                "is_urgent": false,
+                "is_urgent": ws.windows().any(urgent),
                 "is_active": wi == m.active,
                 "is_focused": wi == m.active && mi == layout.active_mon,
                 "active_window_id": ws.active_window(),
@@ -339,7 +339,7 @@ pub fn windows(state: &State) -> Value {
             "workspace_id": ws,
             "is_focused": focused == Some(id),
             "is_floating": state.layout.is_floating(id),
-            "is_urgent": false,
+            "is_urgent": state.is_urgent(id),
             "layout": {
                 "pos_in_scrolling_layout": state.layout.position(id).map(|(c, r)| json!([c, r])),
                 "window_size": [size.w, size.h],
@@ -348,6 +348,8 @@ pub fn windows(state: &State) -> Value {
             "focus_timestamp": {"secs": win.focused_at.as_secs(), "nanos": win.focused_at.subsec_nanos()},
             "is_fullscreen": state.outputs.iter().any(|o| state.fullscreen_window(o) == Some(id)),
             "content_type": content,
+            "tag": surface.as_ref().and_then(crate::window_hints::tag),
+            "parent_id": win.window.toplevel().and_then(|t| t.parent()).and_then(|p| state.win_for_surface(&p)).filter(|p| *p != id),
             "wants_tearing": surface.as_ref().is_some_and(crate::tearing::wants_tearing),
             "image_description": surface.as_ref().and_then(crate::color::protocol::surface_description).map(|d| crate::color::protocol::json(&d)),
             "is_frozen": frozen,
@@ -530,7 +532,7 @@ mod tests {
         let mut l = crate::layout::Layout::new(Options::default());
         l.add_monitor("A", (1000, 600));
         l.add_window(1, false, None);
-        let focused = |l: &crate::layout::Layout| workspaces_of(l).as_array().unwrap().iter().find(|w| w["is_focused"] == true).cloned().unwrap();
+        let focused = |l: &crate::layout::Layout| workspaces_of(l, &|_| false).as_array().unwrap().iter().find(|w| w["is_focused"] == true).cloned().unwrap();
         let w = focused(&l);
         assert_eq!((&w["scroll"], &w["layout"], &w["own_scroll"], &w["own_layout"]), (&json!("horizontal"), &json!("scrolling"), &Value::Null, &Value::Null));
         l.set_workspace_scroll(Some(Some(Scroll::Vertical)));

@@ -37,7 +37,13 @@ pub const PRIVILEGED: &[(&str, &str)] = &[
     ("zwlr_screencopy_manager_v1", "copies the screen"),
     ("zwlr_gamma_control_manager_v1", "tints or darkens every display, and could make it unreadable"),
     ("zwlr_output_power_manager_v1", "turns displays off"),
+    ("wp_drm_lease_device_v1", "takes a display (a VR headset) from Softcore and drives it directly"),
 ];
+
+/// Privileged globals made only on displays of Softcore's own, so the check, which runs with
+/// no display, can't see them offered.
+#[cfg_attr(not(test), allow(dead_code))]
+pub const OWN_DISPLAYS_ONLY: &[&str] = &["wp_drm_lease_device_v1"];
 
 /// What a sandboxed client may bind: what an ordinary app needs to show windows, take input
 /// while it has the focus, and draw well.
@@ -73,6 +79,17 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ("zwp_tablet_manager_v2", "pens over its window"),
     ("zwp_text_input_manager_v3", "typing through an input method into its own fields"),
     ("zwp_keyboard_shortcuts_inhibit_manager_v1", "a virtual machine taking keys while it has the focus; Softcore's binding takes them back"),
+    ("wp_fifo_manager_v1", "a game's frame waiting for the one before to be shown (Vulkan's FIFO)"),
+    ("wp_commit_timing_manager_v1", "a frame waiting for the time it's meant for"),
+    ("wp_alpha_modifier_v1", "fading its own surfaces"),
+    ("zxdg_exporter_v1", "sharing a handle for its own window, so a portal's dialog opens over it"),
+    ("zxdg_exporter_v2", "the same, in version 2"),
+    ("zxdg_importer_v1", "putting its own window over one whose handle it was given"),
+    ("zxdg_importer_v2", "the same, in version 2"),
+    ("xdg_wm_dialog_v1", "saying its window is a dialog, or a modal one"),
+    ("xdg_toplevel_tag_manager_v1", "naming what kind of window it is, for window rules"),
+    ("xdg_system_bell_v1", "ringing the bell"),
+    ("wl_fixes", "destroying its registry"),
 ];
 
 /// Whether the client may see privileged globals: false for one that came in through a
@@ -171,7 +188,7 @@ mod tests {
         for i in &names {
             assert!(classified(i), "{i} is neither PRIVILEGED nor ALLOWED in sandbox.rs: say which");
         }
-        for (i, _) in PRIVILEGED {
+        for (i, _) in PRIVILEGED.iter().filter(|(i, _)| !OWN_DISPLAYS_ONLY.contains(i)) {
             assert!(names.contains(i), "{i} is listed as privileged but Softcore doesn't offer it");
         }
 
@@ -210,6 +227,9 @@ mod tests {
         for (n, why) in PRIVILEGED.iter().chain(ALLOWED) {
             assert!(!why.is_empty(), "{n}");
             assert_eq!(PRIVILEGED.iter().chain(ALLOWED).filter(|(m, _)| m == n).count(), 1, "{n} is listed twice");
+        }
+        for n in OWN_DISPLAYS_ONLY {
+            assert!(PRIVILEGED.iter().any(|(m, _)| m == n), "{n} is only made on displays of Softcore's own, but isn't privileged");
         }
     }
 }

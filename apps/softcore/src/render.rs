@@ -1272,6 +1272,7 @@ pub fn frame_done(state: &State, output: &Output) {
     if let CursorImageStatus::Surface(s) = &state.cursor_status {
         send_frames_surface_tree(s, output, time, Some(Duration::ZERO), to);
     }
+    crate::pacing::frame_done(state, output, &visible);
 }
 
 #[cfg(test)]

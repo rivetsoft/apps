@@ -57,6 +57,7 @@ impl CompositorHandler for State {
         // drawn or shown early, a game's frame would come out half done, or hold up the frame
         // of every other window while Softcore waits for it.
         add_pre_commit_hook::<State, _>(surface, |state, _, surface| {
+            crate::pacing::before_commit(state, surface);
             let (dmabuf, acquire) = with_states(surface, |s| {
                 let acquire = s.cached_state.get::<DrmSyncobjCachedState>().pending().acquire_point.clone();
                 let dmabuf = match &s.cached_state.get::<SurfaceAttributes>().pending().buffer {
@@ -109,7 +110,7 @@ impl CompositorHandler for State {
                 let top = window.toplevel().unwrap();
                 if !top.is_initial_configure_sent() {
                     let (title, app_id) = State::title_and_app_id(window);
-                    let rule = self.config.window_rule(&app_id, &title);
+                    let rule = self.config.window_rule_tagged(&app_id, &title, crate::window_hints::tag(&root).as_deref());
                     let floating = rule.floating.unwrap_or_else(|| State::wants_floating(window) || self.layout.floats_new(rule.output.as_deref(), rule.workspace.as_ref())) || rule.scratchpad.is_some();
                     let bar = self.layout.bar_height(rule.title_bar, floating);
                     let size = (!floating).then(|| self.layout.new_window_size(rule.output.as_deref(), bar)).flatten();
@@ -182,7 +183,7 @@ pub fn asked_fullscreen(surface: &WlSurface) -> bool {
 }
 
 /// A buffer a client was waiting on is ready: its commit goes through.
-fn unblock(state: &mut State, client: &Client) -> std::io::Result<()> {
+pub fn unblock(state: &mut State, client: &Client) -> std::io::Result<()> {
     let dh = state.dh.clone();
     state.client_compositor_state(client).blocker_cleared(state, &dh);
     Ok(())
@@ -226,6 +227,10 @@ impl XdgShellHandler for State {
         surface.with_pending_state(|s| s.decoration_mode = Some(DecorationMode::ServerSide));
         State::watch(surface.wl_surface());
         self.unmapped.push(Window::new_wayland_window(surface));
+    }
+
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        State::parent_changed(self, surface.wl_surface());
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
@@ -355,7 +360,7 @@ impl State {
         win.foreign.send_app_id(&app_id);
         win.foreign.send_done();
         // A new name may fit other lines of the settings: how it looks follows.
-        let rule = self.config.window_rule(&app_id, &title);
+        let rule = self.config.window_rule_tagged(&app_id, &title, crate::window_hints::tag(surface.wl_surface()).as_deref());
         if let Some(id) = self.win_for_surface(surface.wl_surface())
             && let Some(w) = self.wins.get_mut(&id)
         {

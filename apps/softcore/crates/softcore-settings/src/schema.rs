@@ -444,12 +444,17 @@ impl Config {
 
     /// What the lines that fit a window give it between them, later lines over earlier.
     pub fn window_rule(&self, app_id: &str, title: &str) -> WindowRule {
+        self.window_rule_tagged(app_id, title, None)
+    }
+
+    /// The same, for a window whose program gave it a tag (xdg-toplevel-tag).
+    pub fn window_rule_tagged(&self, app_id: &str, title: &str, tag: Option<&str>) -> WindowRule {
         let mut out = WindowRule { floating: FLOATS.contains(&app_id).then_some(true), ..Default::default() };
-        for r in self.rules.iter().filter(|r| r.matches.fits(app_id, title)) {
+        for r in self.rules.iter().filter(|r| r.matches.fits_tagged(app_id, title, tag)) {
             out.take(r);
         }
         // A scratchpad's own line says which windows are its.
-        if let Some(s) = self.scratchpads.iter().rev().find(|s| !s.matches.is_empty() && s.matches.fits(app_id, title)) {
+        if let Some(s) = self.scratchpads.iter().rev().find(|s| !s.matches.is_empty() && s.matches.fits_tagged(app_id, title, tag)) {
             out.scratchpad = Some(s.name.clone());
         }
         out
