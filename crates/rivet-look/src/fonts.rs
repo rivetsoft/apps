@@ -127,8 +127,17 @@ pub fn families() -> Vec<String> {
 /// A font file ready for egui, shared by the whole process: every egui context that loads the
 /// same file (Rivet Shell has one per surface) uses the one copy of its bytes.
 pub fn data(path: &Path) -> Option<Arc<eframe::egui::FontData>> {
-    let bytes = rivet_mem::shared_file(path)?;
-    Some(Arc::new(eframe::egui::FontData::from_blob(bytes, 0)))
+    Some(Arc::new(eframe::egui::FontData::from_blob(blob(path)?, 0)))
+}
+
+/// A font file's bytes, once per process: mapped where it can be (`rivet_mem::mapped_file`),
+/// so a big font (a CJK one is 20 to 30 MB, and fontconfig's sans-serif in a Japanese or
+/// Chinese locale) costs only the glyphs drawn, else read.
+fn blob(path: &Path) -> Option<eframe::egui::epaint::text::Blob> {
+    match rivet_mem::mapped_file(path) {
+        Some(m) => Some(m),
+        None => Some(rivet_mem::shared_file(path)?),
+    }
 }
 
 /// fontconfig's answers, kept for the life of the process: every egui context asks the same
@@ -237,8 +246,7 @@ fn face_for_style(family: &str, weight: Weight) -> Option<Arc<eframe::egui::Font
         p.is_file().then(|| (index.trim().to_string(), p))
     })?;
     let (index, path) = (found.0.parse::<u32>().unwrap_or(0), found.1);
-    let bytes = rivet_mem::shared_file(&path)?;
-    let data = eframe::egui::FontData::from_blob(bytes, index & 0xffff);
+    let data = eframe::egui::FontData::from_blob(blob(&path)?, index & 0xffff);
     // A named instance (fontconfig puts its number in the top half): the same file at a weight.
     let data = if index >> 16 != 0 { at_weight(data, weight)? } else { data };
     Some(Arc::new(data))
@@ -246,10 +254,7 @@ fn face_for_style(family: &str, weight: Weight) -> Option<Arc<eframe::egui::Font
 
 /// A variable font's face at a weight, held to the font's range; None when it has no weight axis.
 fn at_weight(data: eframe::egui::FontData, weight: Weight) -> Option<eframe::egui::FontData> {
-    let axis = data.variation_axes().into_iter().find(|a| a.tag == eframe::egui::epaint::text::Tag::new(b"wght"))?;
-    let mut tweak = data.tweak.clone();
-    tweak.coords.push("wght", weight.value().clamp(axis.range.min, axis.range.max));
-    Some(data.tweak(tweak))
+    at_wght(data, weight.value())
 }
 
 /// The face to draw each weight in, from the regular face (`regular`, `None` when egui's own
@@ -376,33 +381,132 @@ pub fn resolve(choice: &str) -> Option<(String, PathBuf)> {
     })
 }
 
+/// Characters written in Chinese, Japanese or Korean: Han, kana, hangul, bopomofo, and their
+/// punctuation and full-width forms. The interface font has none of them.
+pub fn is_cjk(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x11FF | 0x2E80..=0x2FDF | 0x2FF0..=0x31FF | 0x3200..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xA960..=0xA97F | 0xAC00..=0xD7FF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+}
+
+/// The language whose glyphs to draw Han characters in, as fontconfig names it: the same
+/// character is drawn differently in Japanese and in Chinese (`rivet_i18n::cjk`).
+pub fn cjk_lang() -> Option<&'static str> {
+    rivet_i18n::cjk()
+}
+
+/// The CJK language the interface's words are in, when they are.
+fn ui_cjk_lang() -> Option<&'static str> {
+    match rivet_i18n::lang() {
+        "ja" => Some("ja"),
+        "zh-CN" => Some("zh-cn"),
+        _ => None,
+    }
+}
+
+/// The system's font for a CJK language (`ja`, `zh-cn`): what fontconfig picks for sans-serif
+/// in that language (Noto Sans CJK, Source Han Sans, WenQuanYi), only when it covers the
+/// language. Mapped rather than read (`blob`), so its 20 to 30 MB stay in the page cache and
+/// only the glyphs drawn count toward the app; every egui context shares it.
+/// `weight` None is its regular face. None when no such font is installed.
+pub fn cjk_face(lang: &str, weight: Option<Weight>) -> Option<Arc<eframe::egui::FontData>> {
+    type Faces = HashMap<(String, Option<Weight>), Arc<eframe::egui::FontData>>;
+    static FACES: Mutex<Option<Faces>> = Mutex::new(None);
+    let key = (lang.to_string(), weight);
+    if let Some(d) = FACES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(&key) {
+        return Some(d.clone());
+    }
+    let style = weight.map_or("Regular", Weight::style);
+    let (index, path) = remembered(format!("cjk {lang} {style}"), || {
+        let out = run("fc-match", &["-f", "%{family[0]}\n%{style[0]}\n%{index}\n%{file}\n%{lang}", &format!("sans-serif:lang={lang}:style={style}")])?;
+        let mut it = out.split('\n');
+        let (_family, _style, index, file, langs) = (it.next()?, it.next()?, it.next()?, it.next()?, it.next()?);
+        if !langs.split('|').any(|l| l.eq_ignore_ascii_case(lang)) {
+            return None;
+        }
+        let p = PathBuf::from(file.trim());
+        p.is_file().then(|| (index.trim().to_string(), p))
+    })?;
+    let index: u32 = index.parse().unwrap_or(0);
+    let data = eframe::egui::FontData::from_blob(blob(&path)?, index & 0xffff);
+    // A variable font (Noto Sans CJK's -VF files) is set to the weight, regular at 400.
+    let data = at_wght(data.clone(), weight.map_or(400.0, Weight::value)).unwrap_or(data);
+    let data = Arc::new(data);
+    FACES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key, data.clone());
+    Some(data)
+}
+
+/// A variable font's face at a `wght` value, held to the font's range.
+fn at_wght(data: eframe::egui::FontData, value: f32) -> Option<eframe::egui::FontData> {
+    let axis = data.variation_axes().into_iter().find(|a| a.tag == eframe::egui::epaint::text::Tag::new(b"wght"))?;
+    let mut tweak = data.tweak.clone();
+    tweak.coords.push("wght", value.clamp(axis.range.min, axis.range.max));
+    Some(data.tweak(tweak))
+}
+
+/// Put the CJK font in every family when the interface's words are Japanese or Chinese, right
+/// after each family's first font, so Latin letters keep the interface font and every Han or
+/// kana character is drawn from the start in the language's own glyphs (a heavy family gets the
+/// font in its weight). For any other language nothing is loaded here; a CJK character in a
+/// file's name still draws, through the fallback (`install_fallback`), which loads the font the
+/// first time one is shown.
+pub fn add_cjk(defs: &mut eframe::egui::FontDefinitions) {
+    if let Some(lang) = ui_cjk_lang() {
+        add_cjk_for(defs, lang);
+    }
+}
+
+fn add_cjk_for(defs: &mut eframe::egui::FontDefinitions, lang: &str) {
+    let Some(regular) = cjk_face(lang, None) else { return };
+    let weight_of = |f: &eframe::egui::FontFamily| Weight::ALL.into_iter().find(|w| w.family() == *f).or((*f == crate::live::editor_bold_family()).then_some(Weight::Bold));
+    let families: Vec<eframe::egui::FontFamily> = defs.families.keys().cloned().collect();
+    for family in families {
+        let (key, data) = match weight_of(&family).and_then(|w| Some((w, cjk_face(lang, Some(w))?))) {
+            Some((w, d)) => (format!("cjk-{}", w.style().to_lowercase()), d),
+            None => ("cjk".to_string(), regular.clone()),
+        };
+        defs.font_data.insert(key.clone(), data);
+        let list = defs.families.entry(family).or_default();
+        list.retain(|k| *k != key);
+        let at = usize::from(!list.is_empty());
+        list.insert(at, key);
+    }
+}
+
 /// Finds a font for any character the app's fonts don't have (an emoji or a symbol in a
-/// window title, say), by asking fontconfig, so nothing is drawn as an empty box.
+/// window title, say), by asking fontconfig, so nothing is drawn as an empty box. A Chinese,
+/// Japanese or Korean character gets the font for the person's CJK language (`cjk_face`), in
+/// the family's weight, so a name mixing Han and kana is drawn in one font.
 struct FcFallback;
 
 impl eframe::egui::FontProvider for FcFallback {
     fn font_for(&self, request: &eframe::egui::FallbackRequest<'_>) -> Option<eframe::egui::FontInsert> {
-        use std::collections::HashMap;
-        use std::sync::Mutex;
         let c = request.cluster.chars().next()?;
+        let weight = Weight::ALL.into_iter().find(|w| w.family() == *request.family);
+        if is_cjk(c)
+            && let Some(lang) = cjk_lang().or_else(|| script_lang(c))
+            && let Some(data) = weight.and_then(|w| cjk_face(lang, Some(w))).or_else(|| cjk_face(lang, None))
+        {
+            let name = format!("cjk-fallback:{lang}:{}", weight.map_or("regular", Weight::style));
+            return Some(eframe::egui::FontInsert::new(&name, Arc::unwrap_or_clone(data), Vec::new()));
+        }
         let base = if *request.family == eframe::egui::FontFamily::Monospace { "monospace" } else { "sans-serif" };
         let out = run("fc-match", &["-f", "%{file}|%{index}", &format!("{base}:charset={:x}", c as u32)])?;
         let (file, index) = out.trim().split_once('|')?;
         let index: u32 = index.trim().parse().unwrap_or(0);
-        // Each file is read once and shared (there are only ever a few).
-        static LOADED: Mutex<Option<HashMap<String, eframe::egui::epaint::text::Blob>>> = Mutex::new(None);
-        let mut g = LOADED.lock().unwrap_or_else(|e| e.into_inner());
-        let map = g.get_or_insert_with(HashMap::new);
-        let blob = match map.get(file) {
-            Some(b) => b.clone(),
-            None => {
-                let b: eframe::egui::epaint::text::Blob = std::sync::Arc::new(std::fs::read(file).ok()?);
-                map.insert(file.to_string(), b.clone());
-                b
-            }
-        };
-        let data = eframe::egui::FontData::from_blob(blob, index);
+        // Once per file, mapped where it can be: there are only ever a few, and some are big.
+        let data = eframe::egui::FontData::from_blob(blob(Path::new(file))?, index & 0xffff);
+        // A named instance of a variable font (its number in the top half) at its regular weight.
+        let data = if index >> 16 != 0 { at_wght(data.clone(), 400.0).unwrap_or(data) } else { data };
         Some(eframe::egui::FontInsert::new(&format!("fallback:{file}#{index}"), data, Vec::new()))
+    }
+}
+
+/// The CJK language a character can only be, when no locale says which: kana is Japanese,
+/// hangul Korean. Han alone is left to fontconfig.
+fn script_lang(c: char) -> Option<&'static str> {
+    match c as u32 {
+        0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9F => Some("ja"),
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => Some("ko"),
+        _ => None,
     }
 }
 
@@ -438,7 +542,9 @@ pub fn set_loaded(ctx: &eframe::egui::Context, ui: Option<Arc<eframe::egui::Font
     }
     defs.families.insert(crate::live::editor_family(), ui_list);
     defs.families.insert(crate::live::editor_bold_family(), bold_list);
+    add_cjk(&mut defs);
     ctx.set_fonts(defs);
+    install_fallback(ctx);
 }
 
 #[cfg(test)]
@@ -448,6 +554,49 @@ mod tests {
 
     fn some_face() -> Arc<eframe::egui::FontData> {
         FontDefinitions::default().font_data.into_values().next().unwrap()
+    }
+
+    #[test]
+    fn han_kana_and_hangul_are_cjk_and_latin_isnt() {
+        for c in ['漢', 'か', 'カ', '한', '。', '「', '（', 'Ａ', '𠀋'] {
+            assert!(is_cjk(c), "{c}");
+        }
+        for c in ['a', 'é', 'Ж', '…', '—', '😀'] {
+            assert!(!is_cjk(c), "{c}");
+        }
+        assert_eq!(script_lang('か'), Some("ja"));
+        assert_eq!(script_lang('한'), Some("ko"));
+        assert_eq!(script_lang('漢'), None);
+    }
+
+    #[test]
+    fn the_cjk_font_comes_after_each_familys_latin_font_in_its_weight() {
+        // Only where a CJK font is installed: CI's runners have none, and that's checked below.
+        if cjk_face("ja", None).is_none() {
+            return;
+        }
+        let mut defs = FontDefinitions::default();
+        add_weights(&mut defs, None, None, &[Weight::Bold]);
+        let latin = defs.families[&FontFamily::Proportional][0].clone();
+        add_cjk_for(&mut defs, "ja");
+        assert_eq!(defs.families[&FontFamily::Proportional][..2], [latin.clone(), "cjk".to_string()]);
+        assert_eq!(defs.families[&Weight::Bold.family()][1], "cjk-bold");
+        assert_eq!(defs.families[&FontFamily::Monospace][1], "cjk");
+        let regular = cjk_face("ja", None).unwrap();
+        assert!(Arc::ptr_eq(&regular, &cjk_face("ja", None).unwrap()), "every context shares one face");
+        add_cjk_for(&mut defs, "ja");
+        assert_eq!(defs.families[&FontFamily::Proportional].iter().filter(|k| *k == "cjk").count(), 1);
+    }
+
+    #[test]
+    fn no_cjk_font_leaves_the_families_alone() {
+        if cjk_face("zz", None).is_some() {
+            return;
+        }
+        let mut defs = FontDefinitions::default();
+        let before = defs.families.clone();
+        add_cjk_for(&mut defs, "zz");
+        assert_eq!(defs.families, before);
     }
 
     #[test]
