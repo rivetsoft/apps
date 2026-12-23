@@ -346,6 +346,7 @@ pub fn windows(state: &State) -> Value {
             "is_fullscreen": state.outputs.iter().any(|o| state.fullscreen_window(o) == Some(id)),
             "content_type": content,
             "wants_tearing": surface.as_ref().is_some_and(crate::tearing::wants_tearing),
+            "image_description": surface.as_ref().and_then(crate::color::protocol::surface_description).map(|d| crate::color::protocol::json(&d)),
         }));
     }
     Value::Array(out)
@@ -401,6 +402,7 @@ pub fn outputs(state: &State) -> Value {
                 "torn_frames": scanout.map_or(0, |s| s.4),
                 "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
                 "color": color,
+                "image_description": crate::color::protocol::json(&crate::color::protocol::output_description(state, o)),
                 "logical": {"x": geo.loc.x, "y": geo.loc.y, "width": geo.size.w, "height": geo.size.h, "scale": o.current_scale().fractional_scale(), "transform": transform},
             }),
         );
