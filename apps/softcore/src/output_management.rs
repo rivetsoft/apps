@@ -99,6 +99,10 @@ pub fn init(dh: &DisplayHandle) {
 }
 
 impl GlobalDispatch2<ZwlrOutputManagerV1, State> for Global {
+    fn can_view(&self, client: &Client) -> bool {
+        crate::sandbox::trusted(client)
+    }
+
     fn bind(&self, state: &mut State, _: &DisplayHandle, _: &Client, resource: New<ZwlrOutputManagerV1>, data_init: &mut DataInit<'_, State>) {
         let obj = data_init.init(resource, ManagerData);
         // The next refresh tells it everything.

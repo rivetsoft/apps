@@ -51,6 +51,8 @@ use crate::ui::{Panel, Ui};
 #[derive(Default)]
 pub struct ClientState {
     pub compositor_state: CompositorClientState,
+    /// The sandbox it came in through (wp-security-context-v1); see `sandbox`.
+    pub sandbox: Option<smithay::wayland::security_context::SecurityContext>,
 }
 
 impl ClientData for ClientState {
@@ -112,6 +114,8 @@ pub struct State {
     pub nested: bool,
     /// The X11 display kept for xwayland-satellite, if there is one.
     pub x11: Option<crate::xwayland::X11>,
+    /// Apps paused while out of sight (`freeze_background`).
+    pub freezer: crate::freeze::Freezer,
     pub workspaces: crate::workspaces::Workspaces,
     pub output_management: crate::output_management::OutputManagement,
     pub screencopy: crate::screencopy::Screencopy,
@@ -121,8 +125,14 @@ pub struct State {
     pub scratch_wanted: Option<String>,
     /// The keys of a chord pressed so far, and which of what can follow is picked out.
     pub chord: Option<crate::chord::Chord>,
-    /// Three or four fingers swiping on the touchpad.
-    pub swipe: Option<crate::devices::Swipe>,
+    /// Fingers moving Softcore: on a touchpad or a touchscreen.
+    pub swipe: Option<crate::gestures::Swipe>,
+    /// The touchpad's swipe now is Softcore's, not the app's.
+    pub pad_swipe: bool,
+    /// The fingers on the touchscreens.
+    pub touches: crate::gestures::Touches,
+    /// The pointer's buttons a pen holds down in an app that doesn't take pens.
+    pub pen_clicks: Vec<u32>,
 
     pub config: Config,
     pub layout: Layout,
@@ -253,16 +263,18 @@ impl State {
         let compositor_state = CompositorState::new::<State>(&dh);
         let xdg_shell_state = XdgShellState::new::<State>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<State>(&dh);
-        let layer_shell_state = WlrLayerShellState::new::<State>(&dh);
+        // A sandboxed client sees none of the privileged globals (`sandbox::PRIVILEGED`).
+        let trusted = crate::sandbox::trusted;
+        let layer_shell_state = WlrLayerShellState::new_with_filter::<State, _>(&dh, trusted);
         let shm_state = ShmState::new::<State>(&dh, vec![]);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<State>(&dh);
         let data_device_state = DataDeviceState::new::<State>(&dh);
         let primary_selection_state = PrimarySelectionState::new::<State>(&dh);
-        let data_control_state = DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), |_| true);
+        let data_control_state = DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), trusted);
         // Clipboard managers: the wlr protocol and the ext one newer ones ask for.
-        let ext_data_control_state = smithay::wayland::selection::ext_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), |_| true);
-        let session_lock_state = SessionLockManagerState::new::<State, _>(&dh, |_| true);
-        let foreign_toplevel_state = ForeignToplevelListState::new::<State>(&dh);
+        let ext_data_control_state = smithay::wayland::selection::ext_data_control::DataControlState::new::<State, _>(&dh, Some(&primary_selection_state), trusted);
+        let session_lock_state = SessionLockManagerState::new::<State, _>(&dh, trusted);
+        let foreign_toplevel_state = ForeignToplevelListState::new_with_filter::<State>(&dh, trusted);
         let idle_notifier_state = IdleNotifierState::new(&dh, handle.clone());
         let xdg_activation_state = XdgActivationState::new::<State>(&dh);
         ViewporterState::new::<State>(&dh);
@@ -282,8 +294,8 @@ impl State {
         // Surfaces may say which part of themselves wants blur behind it.
         smithay::wayland::background_effect::BackgroundEffectState::new::<State>(&dh);
         // Typing and pointing by programs: on-screen keyboards, remote control, checks.
-        smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<State, _>(&dh, |_| true);
-        smithay::wayland::virtual_pointer::VirtualPointerManagerState::new::<State, _>(&dh, |_| true);
+        smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState::new::<State, _>(&dh, trusted);
+        smithay::wayland::virtual_pointer::VirtualPointerManagerState::new::<State, _>(&dh, trusted);
 
         // Games that hold the pointer still and read how it moves; fingers on a touchpad;
         // pens; and typing through an input method (text-input for the programs,
@@ -293,7 +305,8 @@ impl State {
         smithay::wayland::pointer_gestures::PointerGesturesState::new::<State>(&dh);
         smithay::wayland::tablet_manager::TabletManagerState::new::<State>(&dh);
         smithay::wayland::text_input::TextInputManagerState::new::<State>(&dh);
-        smithay::wayland::input_method::InputMethodManagerState::new::<State, _>(&dh, |_| true);
+        smithay::wayland::input_method::InputMethodManagerState::new::<State, _>(&dh, trusted);
+        crate::sandbox::init(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&dh, "seat0");
@@ -317,6 +330,7 @@ impl State {
             socket,
             nested,
             x11: None,
+            freezer: Default::default(),
             workspaces: Default::default(),
             output_management: Default::default(),
             screencopy: Default::default(),
@@ -324,6 +338,9 @@ impl State {
             scratch_wanted: None,
             chord: None,
             swipe: None,
+            pad_swipe: false,
+            touches: Default::default(),
+            pen_clicks: Vec::new(),
             layout,
             wins: HashMap::new(),
             unmapped: Vec::new(),
@@ -364,9 +381,9 @@ impl State {
             switcher: None,
             switcher_hold: None,
             switcher_eat: false,
-            output_capture_source_state: smithay::wayland::image_capture_source::OutputCaptureSourceState::new::<State>(&dh2),
-            toplevel_capture_source_state: smithay::wayland::image_capture_source::ToplevelCaptureSourceState::new::<State>(&dh2),
-            image_copy_capture_state: smithay::wayland::image_copy_capture::ImageCopyCaptureState::new::<State>(&dh2),
+            output_capture_source_state: smithay::wayland::image_capture_source::OutputCaptureSourceState::new_with_filter::<State, _>(&dh2, trusted),
+            toplevel_capture_source_state: smithay::wayland::image_capture_source::ToplevelCaptureSourceState::new_with_filter::<State, _>(&dh2, trusted),
+            image_copy_capture_state: smithay::wayland::image_copy_capture::ImageCopyCaptureState::new_with_filter::<State, _>(&dh2, trusted),
             last_frame: Instant::now(),
             animating: false,
             still,
@@ -826,6 +843,7 @@ impl State {
         crate::workspaces::refresh(self);
         crate::output_management::refresh(self);
         crate::wlr_toplevels::refresh(self);
+        crate::freeze::refresh(self);
         crate::backend::schedule_frame(self);
         let _ = self.dh.flush_clients();
     }
@@ -847,7 +865,7 @@ impl State {
         // The overview zooms out on the spring, and back in without going past the usual size.
         let spring = crate::spring::Spring::new(if self.moves() { speed } else { 0.0 }, self.config.layout.spring);
         let o = &mut self.overview;
-        if o.p != o.on as u8 as f64 || o.speed != 0.0 {
+        if !o.held && (o.p != o.on as u8 as f64 || o.speed != 0.0) {
             moving |= crate::spring::towards(&spring, &mut o.p, &mut o.speed, o.on as u8 as f64, dt, 0.001);
             if !o.on && o.p < 0.0 {
                 (o.p, o.speed) = (0.0, 0.0);

@@ -108,6 +108,8 @@ pub struct WindowRule {
     pub blur: Option<bool>,
     /// Softcore's title bar over it, whatever the title_bars setting says.
     pub title_bar: Option<bool>,
+    /// Whether its app may be paused while it's out of sight, whatever freeze_background says.
+    pub freeze: Option<bool>,
 }
 
 impl WindowRule {
@@ -116,7 +118,7 @@ impl WindowRule {
         macro_rules! over {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar);
+        over!(floating, workspace, output, width, fullscreen, maximized, scratchpad, focus, opacity, border, shadow, blur, title_bar, freeze);
     }
 }
 
@@ -149,6 +151,14 @@ pub struct LayerRule {
     pub opacity: Option<f32>,
     pub blur: Option<bool>,
     pub shadow: Option<bool>,
+}
+
+/// A touchscreen or a pen tablet, by the name it gives itself (`*` for anything).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct InputRule {
+    pub device: String,
+    /// The display it lies over. None: the laptop's own screen, else the first.
+    pub output: Option<String>,
 }
 
 /// Words with spaces between; quotes keep a space inside a word.
@@ -236,6 +246,7 @@ pub fn parse_window_rule(name: &str, value: &str) -> Result<WindowRule, String> 
             "shadow" => r.shadow = Some(on()?),
             "blur" => r.blur = Some(on()?),
             "title-bar" => r.title_bar = Some(on()?),
+            "freeze" => r.freeze = Some(on()?),
             _ => return Err(bad()),
         }
     }
@@ -295,6 +306,18 @@ pub fn parse_layer_rule(namespace: &str, value: &str) -> Result<LayerRule, Strin
     Ok(r)
 }
 
+pub fn parse_input_rule(device: &str, value: &str) -> Result<InputRule, String> {
+    let mut r = InputRule { device: device.to_string(), ..Default::default() };
+    for w in words(value).map_err(|e| format!("input.{device}: {e}"))? {
+        let bad = || format!("input.{device}: couldn't read {w:?}");
+        match split(&w) {
+            ("output", Some(v)) if !v.is_empty() => r.output = Some(v.to_string()),
+            _ => return Err(bad()),
+        }
+    }
+    Ok(r)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +336,9 @@ mod tests {
         assert_eq!((r.matches.app_id.as_deref(), r.matches.title.as_deref()), (Some("*discord*"), Some("* - Discord")));
         assert_eq!((r.floating, r.workspace.clone(), r.opacity, r.width, r.border), (Some(true), Some(WorkspaceRef::Name("chat".into())), Some(0.9), Some(0.4), Some(false)));
         assert_eq!(r.title_bar, Some(true));
+        assert_eq!(parse_window_rule("n", "app-id=org.mozilla.firefox freeze").map(|r| r.freeze), Ok(Some(true)));
+        assert_eq!(parse_window_rule("n", "freeze=off").map(|r| r.freeze), Ok(Some(false)));
+        assert!(parse_window_rule("n", "freeze=later").is_err());
         assert!(r.matches.fits("com.discordapp.Discord", "general - Discord") && !r.matches.fits("mpv", "general - Discord"));
         assert_eq!(parse_window_rule("n", "workspace=3 tiled").map(|r| (r.workspace, r.floating)), Ok((Some(WorkspaceRef::Index(2)), Some(false))));
         assert!(parse_window_rule("n", "opacity=2").is_err() && parse_window_rule("n", "sideways").is_err() && parse_window_rule("n", "title=\"x").is_err());

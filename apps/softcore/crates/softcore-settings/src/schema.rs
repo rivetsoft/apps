@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, DEFAULT_BINDS, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color, parse_output};
+use crate::{Bind, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Theme, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color, parse_output};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,10 +15,11 @@ pub enum Group {
     Motion,
     Keyboard,
     Pointer,
+    Gestures,
 }
 
 impl Group {
-    pub const ALL: [Group; 6] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer];
+    pub const ALL: [Group; 7] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -28,6 +29,7 @@ impl Group {
             Group::Motion => "Motion",
             Group::Keyboard => "Keyboard",
             Group::Pointer => "Pointer",
+            Group::Gestures => "Gestures",
         }
     }
 }
@@ -97,6 +99,15 @@ pub const SETTINGS: &[Setting] = &[
     s("title_bar_text", Group::Windows, "Title bar text", "Empty: from the Rivet theme.", Kind::OptColor, ""),
     s("title_bar_buttons", Group::Windows, "Title bar buttons", "Which side of the bar the buttons sit on.", Kind::Choice(&["right", "left"]), "right"),
     s("snap", Group::Windows, "Floating windows snap", "A floating window moved by the pointer lines up with the screen's edges and other floating windows, and fills half or a quarter of the screen when the pointer reaches an edge or a corner, or all of it at the top.", Kind::Bool, "true"),
+    s(
+        "freeze_background",
+        Group::Windows,
+        "Freeze apps in the background",
+        "An app is paused once none of its windows has been in sight for a while, and wakes the moment one shows. Apps playing sound, media players and full-screen windows keep running. A window rule's freeze=off keeps an app running; freeze=on pauses it even with this off.",
+        Kind::Bool,
+        "false",
+    ),
+    s("freeze_after", Group::Windows, "Freeze after", "How long an app's windows stay out of sight before it's paused, in seconds.", Kind::Int { min: 10, max: 3600 }, "120"),
     s("xwayland", Group::Windows, "X11 programs", "Programs written for X11 open through xwayland-satellite, started when the first one asks. Read when Softcore starts.", Kind::Bool, "true"),
     s("blur", Group::Windows, "Blur behind see-through windows", "What shows through a window that isn't solid is blurred.", Kind::Bool, "true"),
     s("blur_strength", Group::Windows, "Blur strength", "1 is slight, 10 is heavy.", Kind::Int { min: 1, max: 10 }, "5"),
@@ -132,6 +143,11 @@ pub const SETTINGS: &[Setting] = &[
     s("screenshot_edit", Group::Look, "Marks screenshots up", "The program E opens a screenshot in, as it is chosen. The picture's file is added to the end. Empty: none.", Kind::Text, "rivet-snip --replace"),
     s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: the desktop's.", Kind::Text, ""),
     s("cursor_size", Group::Pointer, "Cursor size", "In pixels.", Kind::Int { min: 8, max: 256 }, "24"),
+    s("gestures", Group::Gestures, "Touchpad gestures", "Three and four fingers on the touchpad move the strip, the workspaces and the overview. Off: the app under the pointer gets them.", Kind::Bool, "true"),
+    s("gesture_up_down", Group::Gestures, "Three fingers up and down", "workspaces: the workspaces follow the fingers. overview: up opens the overview, down closes it. Four fingers do the other.", Kind::Choice(&["workspaces", "overview"]), "workspaces"),
+    s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
+    s("touch_gestures", Group::Gestures, "Touchscreen gestures", "Three fingers on a touchscreen move the strip, the workspaces and the overview. Off: apps get every finger.", Kind::Bool, "true"),
+    s("touch_clicks", Group::Gestures, "Taps click in apps without touch", "A finger on an app that doesn't take touch works as the pointer: a tap is a click, a drag is a drag.", Kind::Bool, "true"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -199,6 +215,9 @@ pub struct Config {
     pub inactive_opacity: f32,
     pub shadows: bool,
     pub xwayland: bool,
+    /// Pause apps none of whose windows has been in sight for `freeze_after` seconds.
+    pub freeze_background: bool,
+    pub freeze_after: u32,
     /// How far a shadow reaches, how far below the window it sits, and how strong it is.
     pub shadow_size: i32,
     pub shadow_offset: i32,
@@ -233,6 +252,19 @@ pub struct Config {
     pub natural_scroll: bool,
     pub tap_to_click: bool,
     pub lid_off_when_docked: bool,
+    /// Three and four fingers on a touchpad are Softcore's.
+    pub gestures: bool,
+    /// Three fingers up and down open and close the overview (four move the workspaces),
+    /// rather than the other way round.
+    pub gesture_up_down_overview: bool,
+    /// How far things move for each unit the fingers go on a touchpad.
+    pub gesture_speed: f64,
+    /// Three fingers on a touchscreen are Softcore's.
+    pub touch_gestures: bool,
+    /// A finger on an app that doesn't take touch works as the pointer.
+    pub touch_clicks: bool,
+    /// Which display each touchscreen and pen tablet lies over, in the order their lines stand.
+    pub inputs: Vec<InputRule>,
     pub cursor_theme: String,
     pub screenshot_dir: String,
     pub screenshot_edit: String,
@@ -276,6 +308,8 @@ impl Default for Config {
             inactive_opacity: 1.0,
             shadows: true,
             xwayland: true,
+            freeze_background: false,
+            freeze_after: 120,
             shadow_size: 28,
             shadow_offset: 7,
             shadow_opacity: 0.4,
@@ -304,6 +338,12 @@ impl Default for Config {
             natural_scroll: false,
             tap_to_click: true,
             lid_off_when_docked: true,
+            gestures: true,
+            gesture_up_down_overview: false,
+            gesture_speed: 1.0,
+            touch_gestures: true,
+            touch_clicks: true,
+            inputs: Vec::new(),
             cursor_theme: String::new(),
             screenshot_dir: String::new(),
             screenshot_edit: "rivet-snip --replace".into(),
@@ -377,6 +417,12 @@ impl Config {
             out.scratchpad = Some(s.name.clone());
         }
         out
+    }
+
+    /// The display a touchscreen or pen tablet lies over, by the device's name, when a line
+    /// says: the last line that fits.
+    pub fn input_output(&self, device: &str) -> Option<&str> {
+        self.inputs.iter().rev().find(|r| crate::rules::glob(&r.device, device)).and_then(|r| r.output.as_deref())
     }
 
     /// What the lines that fit a shell surface's name give it between them.
@@ -462,6 +508,10 @@ impl Config {
             let r = crate::rules::parse_layer_rule(name, v)?;
             self.layers.retain(|o| o.namespace != r.namespace);
             self.layers.push(r);
+        } else if let Some(name) = key.strip_prefix("input.") {
+            let r = crate::rules::parse_input_rule(name, v)?;
+            self.inputs.retain(|o| o.device != r.device);
+            self.inputs.push(r);
         } else if let Some(name) = key.strip_prefix("env.") {
             self.env.retain(|(k, _)| k != name);
             self.env.push((name.to_string(), v.to_string()));
@@ -494,6 +544,8 @@ impl Config {
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),
             "shadows" => self.shadows = boolean(),
             "xwayland" => self.xwayland = boolean(),
+            "freeze_background" => self.freeze_background = boolean(),
+            "freeze_after" => self.freeze_after = int().unwrap_or(120).max(10) as u32,
             "shadow_size" => self.shadow_size = int().unwrap_or(28),
             "shadow_offset" => self.shadow_offset = int().unwrap_or(7),
             "overview_zoom" => self.overview_zoom = v.parse::<f64>().unwrap_or(0.5).clamp(0.2, 0.9),
@@ -556,6 +608,11 @@ impl Config {
             "screenshot_dir" => self.screenshot_dir = v.to_string(),
             "screenshot_edit" => self.screenshot_edit = v.to_string(),
             "cursor_size" => self.cursor_size = int().unwrap_or(24) as u32,
+            "gestures" => self.gestures = boolean(),
+            "gesture_up_down" => self.gesture_up_down_overview = v == "overview",
+            "gesture_speed" => self.gesture_speed = v.parse().unwrap_or(1.0),
+            "touch_gestures" => self.touch_gestures = boolean(),
+            "touch_clicks" => self.touch_clicks = boolean(),
             other => unreachable!("{other} is in SETTINGS but not read"),
         }
         self.values.insert(s.key, v.to_string());

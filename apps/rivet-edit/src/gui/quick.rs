@@ -89,6 +89,9 @@ enum Cmd {
     ConvertIndent(bool),
     Reload,
     Recent(PathBuf),
+    FormatOnSave,
+    /// A plugin's command: the plugin, the command.
+    Plugin(String, String),
     ShowGit,
     Commit,
     StageFile(bool),
@@ -240,6 +243,7 @@ impl EditApp {
         add("Editor", "Color Theme…", String::new(), None, Cmd::Themes, true);
         add("Editor", "Change Language…", String::new(), None, Cmd::Language, has_tab);
         add("Editor", "Vim Keys", String::new(), Some(self.s.vim_keys), Cmd::VimKeys, true);
+        add("Editor", "Format on Save", String::new(), Some(self.s.format_on_save), Cmd::FormatOnSave, true);
         add("Editor", "Indentation…", String::new(), None, Cmd::Indentation, has_tab);
         add("Editor", "Convert Indentation to Spaces", String::new(), None, Cmd::ConvertIndent(false), has_tab);
         add("Editor", "Convert Indentation to Tabs", String::new(), None, Cmd::ConvertIndent(true), has_tab);
@@ -268,6 +272,9 @@ impl EditApp {
                 out.push(Action { group: "Recent", label: format!("Open {}", rivet_xdg::text::tidy_path(p)), keys: String::new(), state: None, cmd: Cmd::Recent(p.clone()) });
             }
         }
+        for (id, command, title) in self.plugin_commands() {
+            out.push(Action { group: "Plugin", label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
+        }
         out
     }
 
@@ -283,9 +290,7 @@ impl EditApp {
             Cmd::NewWindow => self.new_window(None),
             Cmd::OpenFolderNewWindow => self.ask_open(false, true),
             Cmd::OpenFile => self.ask_open(true, false),
-            Cmd::Save => {
-                self.save(self.active);
-            }
+            Cmd::Save => self.save_formatted(ctx),
             Cmd::SaveAll => self.save_all(),
             Cmd::CloseTab => self.close_tab(self.active, false),
             Cmd::GoToFile => self.open_quick(QuickKind::Files),
@@ -309,6 +314,8 @@ impl EditApp {
             Cmd::Themes => self.open_quick(QuickKind::Themes),
             Cmd::Language => self.open_quick(QuickKind::Language),
             Cmd::Nav(c) => self.nav.pending = Some(c),
+            Cmd::FormatOnSave => self.s.format_on_save = !self.s.format_on_save,
+            Cmd::Plugin(id, command) => self.plugin_command(ctx, &id, &command),
             Cmd::VimKeys => {
                 self.s.vim_keys = !self.s.vim_keys;
                 self.vim = Default::default();

@@ -11,6 +11,8 @@ mod config;
 mod cursor;
 mod devices;
 mod float;
+mod freeze;
+mod gestures;
 mod glass;
 mod handlers;
 mod host;
@@ -27,7 +29,11 @@ mod portal;
 mod portal_desktop;
 mod present;
 mod render;
+<<<<<<< HEAD
 mod screencopy;
+=======
+mod sandbox;
+>>>>>>> origin/main
 mod settings_cli;
 mod shm_damage;
 mod shot;
@@ -206,6 +212,7 @@ fn main() {
         })
         .expect("a timer");
     watch::start(&event_loop.handle(), &mut state);
+    freeze::init(&mut state);
 
     if greeter.is_none() {
         xwayland::start(&mut state);
@@ -293,6 +300,8 @@ fn main() {
     }
 
     let ran = event_loop.run(None, &mut state, |state| state.refresh());
+    // No app is left paused with no Softcore to wake it.
+    freeze::leave(&mut state);
     // The session ends with the Softcore that began it, and systemd forgets where it was.
     if let Some(mark) = session_mark.filter(|m| m.exists()) {
         let _ = std::fs::remove_file(&mark);

@@ -101,7 +101,7 @@ versions. "(new)" marks what this round added to Softcore.
 | `wp_linux_drm_syncobj_manager_v1` | 1 (on displays of its own) | — | — | yes |
 | `wp_pointer_warp_v1` | — | — | — | yes |
 | `wp_presentation` | 2 | 2 | 2 | yes |
-| `wp_security_context_manager_v1` | — | 1 | 1 | yes |
+| `wp_security_context_manager_v1` | 1 | 1 | 1 | yes |
 | `wp_single_pixel_buffer_manager_v1` | 1 | 1 | — | yes |
 | `wp_tearing_control_manager_v1` | 1 | 1 | — | yes |
 | `wp_viewporter` | 1 | 1 | 1 | yes |
@@ -148,7 +148,6 @@ What the others offer and Softcore doesn't yet, with what it holds back:
 - **wlr-gamma-control**: wlsunset and gammastep (night light).
 - **xdg-foreign v2**: portal dialogs (file choosers, screen sharing) sitting on top of the app
   that opened them.
-- **wp-security-context-v1**: a narrower connection for Flatpak apps. Being added separately.
 - **wp-color-management-v1**: programs saying what their colors mean (HDR, wide gamut). Being
   added separately.
 - **ext-transient-seat**, **wp-alpha-modifier**, **wp-fifo** and **wp-commit-timing**,

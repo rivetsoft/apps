@@ -48,6 +48,10 @@ pub fn init(dh: &DisplayHandle) {
 }
 
 impl GlobalDispatch2<ZwlrScreencopyManagerV1, State> for Global {
+    fn can_view(&self, client: &Client) -> bool {
+        crate::sandbox::trusted(client)
+    }
+
     fn bind(&self, _: &mut State, _: &DisplayHandle, _: &Client, resource: New<ZwlrScreencopyManagerV1>, data_init: &mut DataInit<'_, State>) {
         data_init.init(resource, ManagerData);
     }

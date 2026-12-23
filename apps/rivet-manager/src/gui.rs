@@ -33,6 +33,7 @@ use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
 mod cloud;
+mod plugins;
 mod intro;
 
 /// What a key, a menu row or Quick Actions can ask for.
@@ -73,14 +74,15 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Apps,
+    Plugins,
     Doctor,
     Cloud,
     Settings,
 }
 
 /// The views, in the toolbar's switch and the View menu.
-fn views() -> [(View, &'static str); 4] {
-    [(View::Apps, t!("view-apps")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))]
+fn views() -> [(View, &'static str); 5] {
+    [(View::Apps, t!("view-apps")), (View::Plugins, t!("view-plugins")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))]
 }
 
 /// Which apps the Apps view shows.
@@ -302,6 +304,7 @@ pub struct ManagerApp {
     doctor: Option<Report>,
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
+    plugins: plugins::PluginsPage,
     accounts: rivet_accounts::ui::page::Page,
     /// The introduction's step, while it shows.
     intro: Option<usize>,
@@ -329,6 +332,7 @@ impl ManagerApp {
             Ok("settings") => View::Settings,
             Ok("doctor") => View::Doctor,
             Ok("cloud") => View::Cloud,
+            Ok("plugins") => View::Plugins,
             _ => View::Apps,
         };
         let mut app = ManagerApp {
@@ -360,6 +364,7 @@ impl ManagerApp {
             doctor: None,
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
+            plugins: if demo { plugins::PluginsPage::sample() } else { plugins::PluginsPage::new() },
             // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Online Accounts page.
             accounts: if demo { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_MANAGER_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
@@ -1916,6 +1921,7 @@ impl eframe::App for ManagerApp {
                     View::Apps => self.apps_view(ui),
                     View::Doctor => self.doctor_view(ui),
                     View::Cloud => self.cloud.show(ui),
+                    View::Plugins => self.plugins.show(ui),
                     View::Settings => self.settings_view(ui),
                 }
             })

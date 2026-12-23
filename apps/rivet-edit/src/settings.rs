@@ -46,6 +46,8 @@ pub struct Settings {
     pub lsp: bool,
     /// Vim keys in the editor (Normal, Insert and Visual modes).
     pub vim_keys: bool,
+    /// Save formats the file first, with a formatter plugin for its language.
+    pub format_on_save: bool,
     pub word_wrap: bool,
     pub line_numbers: bool,
     /// The editor's color scheme by name (empty: follow the app's colors).
@@ -92,6 +94,7 @@ pub fn portable() -> burrow_bubble_client::settings::Portable {
             "autocomplete",
             "lsp",
             "vim_keys",
+            "format_on_save",
             "word_wrap",
             "line_numbers",
             "code_scheme",
@@ -131,6 +134,7 @@ impl Settings {
             autocomplete: f.flag("autocomplete", true),
             lsp: f.flag("lsp", true),
             vim_keys: f.flag("vim_keys", false),
+            format_on_save: f.flag("format_on_save", false),
             word_wrap: f.flag("word_wrap", false),
             line_numbers: f.flag("line_numbers", true),
             code_scheme: f.text_or("code_scheme", ""),
@@ -161,6 +165,7 @@ impl Settings {
         f.set("autocomplete", self.autocomplete);
         f.set("lsp", self.lsp);
         f.set("vim_keys", self.vim_keys);
+        f.set("format_on_save", self.format_on_save);
         f.set("word_wrap", self.word_wrap);
         f.set("line_numbers", self.line_numbers);
         f.set("code_scheme", &self.code_scheme);

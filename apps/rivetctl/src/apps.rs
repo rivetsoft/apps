@@ -314,7 +314,7 @@ pub fn kind(k: Kind) -> &'static str {
     }
 }
 
-fn source(s: Source) -> &'static str {
+pub fn source(s: Source) -> &'static str {
     match s {
         Source::Flatpak => "flatpak",
         Source::Package => "package",
@@ -375,7 +375,16 @@ pub fn up_to_date(rows: &[Row]) -> String {
         .iter()
         .filter(|r| r.pinned.is_some() && r.available().is_some())
         .collect();
-    match kept.as_slice() {
+    let behind: Vec<String> = rows
+        .iter()
+        .filter_map(|r| {
+            let (_, v) = r.newer_elsewhere()?;
+            let i = r.installed.as_ref()?;
+            Some(format!(" {} {} is out: {}.", r.entry.title, v.short(), i.left_alone()))
+        })
+        .collect();
+    let said = match kept.as_slice() {
+        [] if !behind.is_empty() => "Nothing to install.".into(),
         [] => "Every app is up to date.".into(),
         [r] => format!(
             "Nothing to install: {} is kept at its version (rivetctl unpin {} lets it update).",
@@ -388,7 +397,8 @@ pub fn up_to_date(rows: &[Row]) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-    }
+    };
+    said + &behind.concat()
 }
 
 #[cfg(test)]

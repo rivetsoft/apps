@@ -191,7 +191,8 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
-`natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`. `softcore settings` says what each is.
+`natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -263,6 +264,7 @@ window, when neither is). The rest is what those windows get:
 | `opacity=0.9` | How solid it is, with the focus or without. Without this, `inactive_opacity` applies. |
 | `border=off`, `shadow=off`, `blur=off` | Drawn without one. |
 | `title-bar=on`, `title-bar=off` | Has Softcore's title bar, or doesn't, whatever `title_bars` says. |
+| `freeze=on`, `freeze=off` | Its app may be frozen while out of sight, or never is, whatever `freeze_background` says (see *Freezing apps in the background*). |
 
 When several lines fit a window, each word is taken from the last line that has it. The top
 group is used once, as the window opens; the last four rows follow the window, so a title
@@ -464,6 +466,42 @@ stay as they are and can be used.
 
 `softcore msg overview-state` says whether it is open, and the event stream says
 `OverviewOpenedOrClosed` when that changes, both as niri does.
+
+## Fingers and pens
+
+Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
+the workspaces do, since they're stacked that way. Four fingers up open the overview, and
+four down close it. Everything tracks the fingers as they go, and when they lift it
+keeps their speed and settles into place: a fast swipe goes a column or a workspace further
+than a slow one. The column with the focus keeps it if it's still in full view, otherwise
+the one nearest the middle takes it. Two-finger scrolling, pinches and anything with five
+fingers belong to the app under the pointer.
+
+`gesture_up_down=overview` swaps the up-and-down part: three fingers open and close the
+overview, and four move the workspaces. `gesture_speed` sets how far things move for how far
+the fingers go (1 is one to one), and `gestures=off` hands every swipe to the apps.
+
+On a touchscreen, one and two fingers belong to the apps, and three are Softcore's: the
+moment the third one lands, the apps are told the touch is canceled, and the three move
+the strip and the workspaces (or the overview) the same way as on a touchpad, pixel for
+pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't take touch
+gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
+title bars, the overview and older programs work by touch too (`touch_clicks=off` stops it).
+
+A pen moves the pointer and gives the app under it pressure, tilt and its buttons. An app
+that doesn't take pens gets clicks instead: the tip is the left button, and the pen's two
+buttons are the right and the middle.
+
+A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first
+display when there isn't one, and follows that display when it is turned or flipped. To put
+it on another display, name the device; `*` stands for anything:
+
+```
+input.ELAN Touchscreen=output=eDP-1
+input.*Wacom*=output=DP-2
+```
+
+The names are the ones `libinput list-devices` prints.
 
 ## The window switcher
 
@@ -785,8 +823,12 @@ softcore msg pick-cast                         # shows the picker, prints the ch
 softcore msg cast start output DP-5 --cursor   # prints the PipeWire node; shares until stopped (Ctrl+C)
 softcore msg cast start window 4
 softcore msg casts                             # what is being shared now
-gst-launch-1.0 pipewiresrc path=NODE ! videoconvert ! autovideosink
+gst-launch-1.0 pipewiresrc path=NODE stream-properties="props,media.type=Video" ! videoconvert ! autovideosink
 ```
+
+`pipewiresrc` has to be told it reads video (`media.type=Video`): WirePlumber links a reader
+only to a stream of the same kind, and says "target not found" otherwise. Apps that share
+through the portal say so themselves.
 
 Programs that capture the screen directly (`grim`, and screenshots from a shell) work too,
 through ext-image-copy-capture.
@@ -929,7 +971,7 @@ configuration (wlr-output-management), screen capture (ext-image-copy-capture, o
 windows, and wlr-screencopy, of displays),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
-cursor-shape, single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
+cursor-shape, security-context (see *Sandboxed apps*), single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
 sync (linux-drm-syncobj), presentation-time, content-type, tearing-control and
 keyboard-shortcuts-inhibit.
 
@@ -938,6 +980,7 @@ Each display is a group, and its workspaces are named by their place in the stac
 the empty last one included. A client can ask for a workspace to be shown; making, removing
 and moving workspaces aren't offered, as Softcore makes and drops them itself.
 
+<<<<<<< HEAD
 A taskbar lists the open windows through wlr-foreign-toplevel-management, and can focus, close,
 fullscreen and maximize them. Minimizing puts a window in the scratchpad; bringing it back shows
 it floating on the workspace in view.
@@ -950,6 +993,67 @@ doesn't have, or a configuration that would turn every display off, is refused.
 `docs/softcore-compat.md` in the repository lists the standalone tools that were
 checked (bars, launchers, lockers, idle daemons, screenshots, recording, clipboard managers,
 display tools) and how they did.
+=======
+## Freezing apps in the background
+
+`freeze_background=true` (off by default) pauses an app once none of its windows has been in sight for
+`freeze_after` seconds (120 by default), so a browser or a chat app on another workspace
+stops using the processor and the battery. It wakes the moment one of its windows shows,
+takes the focus, is picked in the window switcher or is shared. With the setting off, a
+window rule's `freeze=on` freezes just the apps it fits; with it on, `freeze=off` keeps an
+app running:
+
+```
+freeze_background=true
+freeze_after=300
+rule.chat=app-id=*discord* freeze=off
+```
+
+Whatever the rules say, an app keeps running while:
+
+- it plays or records sound, or reads a shared screen (a PipeWire stream of its that is
+  running, asked of `pw-dump`; without `pw-dump` nothing is frozen);
+- it is a media player (mpv, VLC, Rivet Cinema, Celluloid, Spotify, OBS and the like), or one
+  of its windows has the whole screen or says it shows a video or a game;
+- it is busy: since the last look it used more than 3% of a processor, or read or wrote more
+  than 256 KiB a second (a download, a build in a terminal);
+- it is part of the desktop: Rivet Shell and anything with a panel, the lock screen,
+  Xwayland's bridge (so X11 apps are never frozen), the portals, PipeWire and Softcore
+  itself.
+
+An app in a systemd scope or service of its own (a Flatpak, or one started with
+`systemd-run --user --scope`) is frozen whole by the cgroup freezer. Any other is stopped
+with SIGSTOP, its own process and what it started, leaving out other apps and the desktop.
+A frozen app can't answer anything, so a notification it sent can't be acted on until one
+of its windows shows. `softcore msg windows` says which are frozen (`is_frozen`). Softcore
+wakes every app as it leaves, and a Softcore started after one that crashed wakes what that
+one left frozen.
+
+## Sandboxed apps
+
+Recent versions of Flatpak, and other sandboxes that support it, give each app a Wayland
+socket of its own, made through wp-security-context-v1. Every client that comes in through one is sandboxed, and is never
+offered the protocols that would let it reach past its own windows:
+
+| Not offered to sandboxed apps | Because it |
+| --- | --- |
+| layer-shell | draws above every window and can take every key |
+| session lock | locks the screen, and could fake the lock screen |
+| data-control | reads and sets the clipboard without the focus |
+| virtual keyboard, virtual pointer | types and clicks in other windows |
+| input-method | sees every key typed into a text field |
+| foreign-toplevel-list | lists every window's title and app |
+| ext-image-copy-capture and its sources | copies the screen and other windows |
+| ext-workspace | lists and switches workspaces |
+| security-context | would let an app make itself a socket outside its sandbox |
+
+Everything else an app needs is there: windows, input while it has the focus, copy and paste
+and drag and drop, GPU buffers, idle inhibit, xdg-activation, pointer constraints and
+relative pointer for games, text-input, tablets and keyboard-shortcuts-inhibit. Screenshots
+and screen sharing go through the portal, where you pick what the app gets or are asked first. `softcore msg windows` names a
+sandboxed window's sandbox (`sandbox`). The list is kept in `src/sandbox.rs`, and its check
+fails when a new global isn't on one side or the other.
+>>>>>>> origin/main
 
 ## What isn't built yet
 
