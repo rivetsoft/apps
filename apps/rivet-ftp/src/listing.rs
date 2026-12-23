@@ -119,7 +119,7 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-fn fmt_time(t: std::time::SystemTime, now: chrono::DateTime<chrono::Local>) -> String {
+pub(crate) fn fmt_time(t: std::time::SystemTime, now: chrono::DateTime<chrono::Local>) -> String {
     let dt: chrono::DateTime<chrono::Local> = t.into();
     if (now - dt).num_days() < 180 && dt <= now + chrono::Duration::days(1) {
         dt.format("%b %e %H:%M").to_string() // check-app: allow (the ls form English shows; other languages get shown_date's)
@@ -218,7 +218,7 @@ fn name_from(file: &str, id: u32) -> String {
 }
 
 /// `ls` dates: "Nov 15 21:49" (within the last half year) or "Nov 15 2024".
-fn ls_time(month: &str, day: &str, time_or_year: &str) -> Option<i64> {
+pub(crate) fn ls_time(month: &str, day: &str, time_or_year: &str) -> Option<i64> {
     use chrono::{Datelike, NaiveDate, TimeZone};
     const M: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let m = M.iter().position(|x| *x == month)? as u32 + 1;

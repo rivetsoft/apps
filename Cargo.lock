@@ -4308,6 +4308,7 @@ version = "0.6.0"
 dependencies = [
  "chrono",
  "eframe",
+ "ring",
  "rivet-connections",
  "rivet-i18n",
  "rivet-kit",
@@ -4315,6 +4316,8 @@ dependencies = [
  "rivet-media",
  "rivet-menu",
  "rivet-xdg",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
 ]
 
@@ -5405,7 +5408,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "blocking",
  "drm-ffi",

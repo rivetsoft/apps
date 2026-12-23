@@ -158,9 +158,14 @@ impl FtpApp {
             form.key_other = true;
         }
         let accent = ctx.global_style().visuals.selection.bg_fill;
+        // Checks: RIVET_FTP_KEYRING=1 draws the password row as if a keyring were there.
+        let shot_keyring = self.shot.is_some() && std::env::var_os("RIVET_FTP_KEYRING").is_some();
+        let chrome = form.chrome;
         // Laid out here (a whole form), in the shared dialog frame.
-        rivet_look::dialog::modal(ctx, "conn-form", |ui| {
-            ui.set_width(460.0);
+        let shown = rivet_look::dialog::modal(ctx, "conn-form", |ui| {
+            // Wide enough that the line under the title stays on one line.
+            let line_w = ui.painter().layout_no_wrap(t!("form-line").to_string(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x;
+            ui.set_width((line_w + 52.0).clamp(460.0, 560.0));
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
             let editing = form.original.is_some();
@@ -180,7 +185,7 @@ impl FtpApp {
             ui.add_space(18.0);
 
             let mut enter = false;
-            let labels = [t!("form-name"), t!("form-category"), t!("form-type"), t!("form-address"), t!("form-user"), t!("form-key"), t!("form-password"), t!("form-remote"), t!("form-local")];
+            let labels = [t!("form-name"), t!("form-category"), t!("form-type"), t!("form-address"), t!("form-user"), t!("form-key"), t!("form-password"), t!("form-remote"), t!("form-local"), t!("form-tls"), t!("form-mode")];
             let label_w = labels.iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), rivet_look::fonts::ui_font(13.5), Color32::WHITE).size().x + 12.0).fold(104.0, f32::max);
             let row = |ui: &mut egui::Ui, label: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
@@ -188,7 +193,8 @@ impl FtpApp {
                     ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, label, rivet_look::fonts::ui_font(13.5), v.text_color());
                     body(ui);
                 });
-                ui.add_space(6.0);
+                // Close enough that every field of an FTPS connection fits in a 720-pixel window.
+                ui.add_space(4.0);
             };
             let first = !form.focused_once;
             form.focused_once = true;
@@ -198,143 +204,175 @@ impl FtpApp {
             {
                 form.has_saved = rivet_connections::secrets::lookup(name, rivet_connections::secrets::Kind::Password).is_some();
             }
-            row(ui, t!("form-name"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-name", &mut form.name, t!("form-name-hint"), w, accent, first) });
-            row(ui, t!("form-category"), &mut |ui| {
-                // Type a new one, or pick one already in use.
-                let w = ui.available_width() - if cats.is_empty() { 0.0 } else { 40.0 };
-                enter |= raised(ui, "f-cat", &mut form.category, t!("conn-category-none"), w, accent, false);
-                if !cats.is_empty() {
-                    ui.add_space(4.0);
-                    // A drawn chevron (the same in every font).
-                    let btn = egui::Button::new("").min_size(Vec2::new(34.0, 34.0)).corner_radius(corner(rivet_look::style::retro(ui.ctx()), r_md()));
-                    let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
-                        rivet_menu::menu_style(ui);
-                        if ui.selectable_label(form.category.is_empty(), t!("conn-category-none")).clicked() {
-                            form.category.clear();
-                            ui.close();
-                        }
-                        ui.separator();
-                        for k in &cats {
-                            if ui.selectable_label(form.category.eq_ignore_ascii_case(k), k).clicked() {
-                                form.category = k.clone();
+            // The fields scroll when the window is too short for all of them. What's around them
+            // (title, buttons, margins) was measured in the last frame.
+            let most = (ctx.content_rect().height() - 24.0 - if chrome > 0.0 { chrome } else { 230.0 }).max(120.0);
+            let fields = egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+                row(ui, t!("form-name"), &mut |ui| {
+                    let w = ui.available_width();
+                    enter |= raised(ui, "f-name", &mut form.name, t!("form-name-hint"), w, accent, first)
+                });
+                row(ui, t!("form-category"), &mut |ui| {
+                    // Type a new one, or pick one already in use.
+                    let w = ui.available_width() - if cats.is_empty() { 0.0 } else { 40.0 };
+                    enter |= raised(ui, "f-cat", &mut form.category, t!("conn-category-none"), w, accent, false);
+                    if !cats.is_empty() {
+                        ui.add_space(4.0);
+                        // A drawn chevron (the same in every font).
+                        let btn = egui::Button::new("").min_size(Vec2::new(34.0, 34.0)).corner_radius(corner(rivet_look::style::retro(ui.ctx()), r_md()));
+                        let r = egui::containers::menu::MenuButton::from_button(btn).ui(ui, |ui| {
+                            rivet_menu::menu_style(ui);
+                            if ui.selectable_label(form.category.is_empty(), t!("conn-category-none")).clicked() {
+                                form.category.clear();
                                 ui.close();
                             }
-                        }
-                    });
-                    let c = r.0.rect.center();
-                    let st = Stroke::new(1.8, ui.visuals().text_color());
-                    ui.painter().line_segment([c + Vec2::new(-4.5, -2.0), c + Vec2::new(0.0, 2.5)], st);
-                    ui.painter().line_segment([c + Vec2::new(0.0, 2.5), c + Vec2::new(4.5, -2.0)], st);
-                    r.0.accessible_name(t!("form-categories")).on_hover_text(t!("form-categories"));
-                }
-            });
-            ui.add_space(8.0);
-            heading(ui, t!("form-server"));
-            row(ui, t!("form-type"), &mut |ui| {
-                ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
-                for (p, label) in [(Protocol::Sftp, "SFTP"), (Protocol::Ftps, "FTPS"), (Protocol::Ftp, "FTP")] {
-                    let tip = match p {
-                        Protocol::Sftp => t!("form-sftp-tip"),
-                        Protocol::Ftps => t!("form-ftps-tip"),
-                        Protocol::Ftp => t!("form-ftp-tip"),
-                    };
-                    ui.selectable_value(&mut form.protocol, p, label).on_hover_text(tip);
-                }
-            });
-            row(ui, t!("form-address"), &mut |ui| {
-                let port_hint = t!("form-port-hint", port = form.protocol.default_port().to_string());
-                let port_w = ui.painter().layout_no_wrap(port_hint.clone(), rivet_look::fonts::ui_font(13.5), Color32::WHITE).size().x + 44.0;
-                let w = ui.available_width() - port_w.max(88.0) - 4.0;
-                enter |= raised(ui, "f-host", &mut form.host, "example.com", w, accent, false);
-                ui.add_space(4.0);
-                let w = ui.available_width();
-                enter |= raised(ui, "f-port", &mut form.port, &port_hint, w, accent, false);
-            });
-            row(ui, t!("form-user"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-user", &mut form.user, t!("form-user-hint"), w, accent, false) });
-            if form.protocol == Protocol::Sftp {
-                row(ui, t!("form-key"), &mut |ui| {
-                    // A key from ~/.ssh, the usual ones, or a file typed in.
-                    let current = keys.iter().find(|k| !form.key.is_empty() && expand(&form.key) == k.path);
-                    let label = match (current, form.key.is_empty(), form.key_other) {
-                        (_, true, false) => t!("form-key-auto").to_string(),
-                        (Some(k), _, false) => format!("{}   {}", k.name, k.kind_label()),
-                        _ => t!("form-key-other").to_string(),
-                    };
-                    let w = ui.available_width();
-                    // Dressed like the raised fields around it.
-                    let fill = palette::mix(ui.visuals().window_fill, ui.visuals().text_color(), 0.06);
-                    let retro = rivet_look::style::retro(ui.ctx());
-                    let line = retro_line(ui.visuals());
-                    let st = ui.style_mut();
-                    st.spacing.interact_size.y = 34.0;
-                    st.spacing.button_padding = Vec2::new(10.0, 8.0);
-                    for wv in [&mut st.visuals.widgets.inactive, &mut st.visuals.widgets.hovered, &mut st.visuals.widgets.active, &mut st.visuals.widgets.open] {
-                        wv.corner_radius = egui::CornerRadius::same(corner(retro, r_md()));
-                        wv.bg_stroke = if retro { Stroke::new(1.5, line) } else { Stroke::NONE };
-                    }
-                    st.visuals.widgets.inactive.weak_bg_fill = fill;
-                    st.visuals.widgets.hovered.weak_bg_fill = palette::mix(fill, st.visuals.widgets.hovered.weak_bg_fill, 0.5);
-                    st.visuals.widgets.open.weak_bg_fill = fill;
-                    egui::ComboBox::from_id_salt("f-key-pick").width(w - 8.0).height(320.0).selected_text(label).show_ui(ui, |ui| {
-                        rivet_menu::menu_style(ui);
-                        if ui.selectable_label(form.key.is_empty() && !form.key_other, t!("form-key-auto")).clicked() {
-                            form.key.clear();
-                            form.key_other = false;
-                        }
-                        if !keys.is_empty() {
                             ui.separator();
-                        }
-                        for k in &keys {
-                            let on = current.is_some_and(|c| c.path == k.path) && !form.key_other;
-                            let mut text = format!("{}   {}", k.name, k.kind_label());
-                            if k.passphrase == Some(true) {
-                                text.push_str(&format!(" · {}", t!("form-key-passphrase")));
+                            for k in &cats {
+                                if ui.selectable_label(form.category.eq_ignore_ascii_case(k), k).clicked() {
+                                    form.category = k.clone();
+                                    ui.close();
+                                }
                             }
-                            if ui.selectable_label(on, text).on_hover_text(if k.comment.is_empty() { k.short_path() } else { format!("{}\n{}", k.short_path(), k.comment) }).clicked() {
-                                form.key = k.short_path();
+                        });
+                        let c = r.0.rect.center();
+                        let st = Stroke::new(1.8, ui.visuals().text_color());
+                        ui.painter().line_segment([c + Vec2::new(-4.5, -2.0), c + Vec2::new(0.0, 2.5)], st);
+                        ui.painter().line_segment([c + Vec2::new(0.0, 2.5), c + Vec2::new(4.5, -2.0)], st);
+                        r.0.accessible_name(t!("form-categories")).on_hover_text(t!("form-categories"));
+                    }
+                });
+                ui.add_space(8.0);
+                heading(ui, t!("form-server"));
+                row(ui, t!("form-type"), &mut |ui| {
+                    ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
+                    for (p, label) in [(Protocol::Sftp, "SFTP"), (Protocol::Ftps, "FTPS"), (Protocol::Ftp, "FTP")] {
+                        let tip = match p {
+                            Protocol::Sftp => t!("form-sftp-tip"),
+                            Protocol::Ftps => t!("form-ftps-tip"),
+                            Protocol::Ftp => t!("form-ftp-tip"),
+                        };
+                        ui.selectable_value(&mut form.protocol, p, label).on_hover_text(tip);
+                    }
+                });
+                if form.protocol == Protocol::Ftps {
+                    row(ui, t!("form-tls"), &mut |ui| {
+                        ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
+                        ui.selectable_value(&mut form.implicit, false, t!("form-tls-explicit")).on_hover_text(t!("form-tls-explicit-tip"));
+                        ui.selectable_value(&mut form.implicit, true, t!("form-tls-implicit")).on_hover_text(t!("form-tls-implicit-tip"));
+                    });
+                }
+                row(ui, t!("form-address"), &mut |ui| {
+                    let usual = if form.protocol == Protocol::Ftps && form.implicit { rivet_connections::IMPLICIT_PORT } else { form.protocol.default_port() };
+                    let port_hint = t!("form-port-hint", port = usual.to_string());
+                    let port_w = ui.painter().layout_no_wrap(port_hint.clone(), rivet_look::fonts::ui_font(13.5), Color32::WHITE).size().x + 44.0;
+                    let w = ui.available_width() - port_w.max(88.0) - 4.0;
+                    enter |= raised(ui, "f-host", &mut form.host, "example.com", w, accent, false);
+                    ui.add_space(4.0);
+                    let w = ui.available_width();
+                    enter |= raised(ui, "f-port", &mut form.port, &port_hint, w, accent, false);
+                });
+                row(ui, t!("form-user"), &mut |ui| {
+                    let w = ui.available_width();
+                    enter |= raised(ui, "f-user", &mut form.user, t!("form-user-hint"), w, accent, false)
+                });
+                if form.protocol != Protocol::Sftp {
+                    row(ui, t!("form-mode"), &mut |ui| {
+                        ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
+                        ui.selectable_value(&mut form.active, false, t!("form-mode-passive")).on_hover_text(t!("form-mode-passive-tip"));
+                        ui.selectable_value(&mut form.active, true, t!("form-mode-active")).on_hover_text(t!("form-mode-active-tip"));
+                    });
+                }
+                if form.protocol == Protocol::Sftp {
+                    row(ui, t!("form-key"), &mut |ui| {
+                        // A key from ~/.ssh, the usual ones, or a file typed in.
+                        let current = keys.iter().find(|k| !form.key.is_empty() && expand(&form.key) == k.path);
+                        let label = match (current, form.key.is_empty(), form.key_other) {
+                            (_, true, false) => t!("form-key-auto").to_string(),
+                            (Some(k), _, false) => format!("{}   {}", k.name, k.kind_label()),
+                            _ => t!("form-key-other").to_string(),
+                        };
+                        let w = ui.available_width();
+                        // Dressed like the raised fields around it.
+                        let fill = palette::mix(ui.visuals().window_fill, ui.visuals().text_color(), 0.06);
+                        let retro = rivet_look::style::retro(ui.ctx());
+                        let line = retro_line(ui.visuals());
+                        let st = ui.style_mut();
+                        st.spacing.interact_size.y = 34.0;
+                        st.spacing.button_padding = Vec2::new(10.0, 8.0);
+                        for wv in [&mut st.visuals.widgets.inactive, &mut st.visuals.widgets.hovered, &mut st.visuals.widgets.active, &mut st.visuals.widgets.open] {
+                            wv.corner_radius = egui::CornerRadius::same(corner(retro, r_md()));
+                            wv.bg_stroke = if retro { Stroke::new(1.5, line) } else { Stroke::NONE };
+                        }
+                        st.visuals.widgets.inactive.weak_bg_fill = fill;
+                        st.visuals.widgets.hovered.weak_bg_fill = palette::mix(fill, st.visuals.widgets.hovered.weak_bg_fill, 0.5);
+                        st.visuals.widgets.open.weak_bg_fill = fill;
+                        egui::ComboBox::from_id_salt("f-key-pick").width(w - 8.0).height(320.0).selected_text(label).show_ui(ui, |ui| {
+                            rivet_menu::menu_style(ui);
+                            if ui.selectable_label(form.key.is_empty() && !form.key_other, t!("form-key-auto")).clicked() {
+                                form.key.clear();
                                 form.key_other = false;
                             }
-                        }
-                        ui.separator();
-                        if ui.selectable_label(form.key_other, t!("form-key-other-pick")).clicked() {
-                            form.key_other = true;
-                        }
-                        if ui.button(t!("form-key-new")).clicked() {
-                            make_key = true;
+                            if !keys.is_empty() {
+                                ui.separator();
+                            }
+                            for k in &keys {
+                                let on = current.is_some_and(|c| c.path == k.path) && !form.key_other;
+                                let mut text = format!("{}   {}", k.name, k.kind_label());
+                                if k.passphrase == Some(true) {
+                                    text.push_str(&format!(" · {}", t!("form-key-passphrase")));
+                                }
+                                if ui.selectable_label(on, text).on_hover_text(if k.comment.is_empty() { k.short_path() } else { format!("{}\n{}", k.short_path(), k.comment) }).clicked() {
+                                    form.key = k.short_path();
+                                    form.key_other = false;
+                                }
+                            }
+                            ui.separator();
+                            if ui.selectable_label(form.key_other, t!("form-key-other-pick")).clicked() {
+                                form.key_other = true;
+                            }
+                            if ui.button(t!("form-key-new")).clicked() {
+                                make_key = true;
+                            }
+                        });
+                    });
+                    if form.key_other {
+                        row(ui, "", &mut |ui| {
+                            let w = ui.available_width();
+                            enter |= raised(ui, "f-key", &mut form.key, "~/.ssh/my_key", w, accent, false)
+                        });
+                    }
+                }
+                // A password kept in the keyring (never in the connections file).
+                let keyring = (rivet_connections::secrets::available() && !crate::settings::held()) || shot_keyring;
+                if keyring {
+                    row(ui, t!("form-password"), &mut |ui| {
+                        if form.has_saved && !form.forget {
+                            ui.label(egui::RichText::new(t!("form-password-saved")).color(weak));
+                            if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("form-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("form-forget-tip")).clicked() {
+                                form.forget = true;
+                            }
+                        } else {
+                            let w = ui.available_width();
+                            enter |= secret_focused(ui, "f-pass", &mut form.password, t!("form-password-hint"), w, accent, false);
                         }
                     });
-                });
-                if form.key_other {
-                    row(ui, "", &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-key", &mut form.key, "~/.ssh/my_key", w, accent, false) });
                 }
-            }
-            // A password kept in the keyring (never in the connections file).
-            let keyring = rivet_connections::secrets::available() && !crate::settings::held();
-            if keyring {
-                row(ui, t!("form-password"), &mut |ui| {
-                    if form.has_saved && !form.forget {
-                        ui.label(egui::RichText::new(t!("form-password-saved")).color(weak));
-                        if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("form-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("form-forget-tip")).clicked() {
-                            form.forget = true;
-                        }
-                    } else {
-                        let w = ui.available_width();
-                        enter |= secret_focused(ui, "f-pass", &mut form.password, t!("form-password-hint"), w, accent, false);
-                    }
+                ui.add_space(8.0);
+                heading(ui, t!("form-folders"));
+                row(ui, t!("form-remote"), &mut |ui| {
+                    let w = ui.available_width();
+                    enter |= raised(ui, "f-remote", &mut form.remote, t!("form-remote-hint"), w, accent, false)
                 });
-            }
-            ui.add_space(8.0);
-            heading(ui, t!("form-folders"));
-            row(ui, t!("form-remote"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-remote", &mut form.remote, t!("form-remote-hint"), w, accent, false) });
-            row(ui, t!("form-local"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-local", &mut form.local, t!("form-local-hint"), w, accent, false) });
+                row(ui, t!("form-local"), &mut |ui| {
+                    let w = ui.available_width();
+                    enter |= raised(ui, "f-local", &mut form.local, t!("form-local-hint"), w, accent, false)
+                });
+            });
 
-            ui.add_space(6.0);
-            let hint = if form.protocol == Protocol::Sftp {
-                t!("form-sftp-line")
-            } else {
-                t!("form-ftp-line")
-            };
-            ui.add(egui::Label::new(egui::RichText::new(hint).size(12.0).color(weak)).wrap());
+            if form.protocol == Protocol::Sftp {
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(egui::RichText::new(t!("form-sftp-line")).size(12.0).color(weak)).wrap());
+            }
             if let Some(e) = &form.error {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(e).color(status(ctx).danger));
@@ -353,7 +391,9 @@ impl FtpApp {
                     keep = false;
                 }
             });
+            fields.inner_rect.height()
         });
+        form.chrome = shown.response.rect.height() - shown.inner;
         if make_key && self.new_key.is_none() {
             self.new_key = Some(NewKey::new(true));
         }
@@ -585,8 +625,8 @@ impl FtpApp {
                     });
                     if (ok || enter || test.is_some()) && !ask.text.is_empty() {
                         let secret = match ask.kind {
-                            Kind::Password => crate::sftp::Secret { password: Some(ask.text.clone()), passphrase: None },
-                            Kind::Passphrase => crate::sftp::Secret { password: None, passphrase: Some(ask.text.clone()) },
+                            Kind::Password => crate::session::Secret { password: Some(ask.text.clone()), passphrase: None },
+                            Kind::Passphrase => crate::session::Secret { password: None, passphrase: Some(ask.text.clone()) },
                         };
                         if ask.remember {
                             self.remember.push((ask.conn.name.clone(), ask.kind, ask.text.clone()));
@@ -689,7 +729,7 @@ impl FtpApp {
                         next = Some(Prompt::Info(info));
                     }
                 }
-                Prompt::NewFolder(..) | Prompt::Rename(..) | Prompt::Delete(_) | Prompt::NewCategory(..) | Prompt::RenameCategory(..) | Prompt::EditConflict(_) => {}
+                Prompt::NewFolder(..) | Prompt::Rename(..) | Prompt::Delete(_) | Prompt::NewCategory(..) | Prompt::RenameCategory(..) | Prompt::EditConflict(_) | Prompt::Certificate(_) => {}
                 Prompt::Replace(mut p) => {
                     let v = ui.visuals().clone();
                     let weak = v.weak_text_color();
@@ -829,6 +869,36 @@ impl FtpApp {
                     (Some(Answer::Yes), _) | (None, true) => self.rename_category(&old, &name),
                     (Some(Answer::No), _) => {}
                     (None, false) => self.prompt = Some(Prompt::RenameCategory(old, name)),
+                }
+            }
+            Prompt::Certificate(ask) => {
+                let server = ask.conn.host.clone();
+                let title = if ask.previous.is_some() { t!("cert-changed", server = server.as_str()) } else { t!("cert-ask", server = server.as_str()) };
+                let q = match &ask.previous {
+                    Some(_) => Question::danger(&title, t!("cert-trust-new")).line(t!("cert-changed-line")),
+                    None => Question::new(&title, t!("cert-trust")).line(t!("cert-ask-line")),
+                }
+                .no(t!("cert-dont-connect"));
+                let answer = dialog::confirm_with(ctx, "ftp-certificate", &q, |ui| {
+                    let weak = ui.visuals().weak_text_color();
+                    let mono = egui::FontId::monospace(12.5);
+                    let fingerprint = |ui: &mut egui::Ui, label: &str, fp: &str| {
+                        ui.label(egui::RichText::new(label).size(12.0).color(weak));
+                        ui.add(egui::Label::new(egui::RichText::new(rivet_connections::certs::shown(fp)).font(mono.clone())).selectable(true));
+                    };
+                    match &ask.previous {
+                        Some(old) => {
+                            fingerprint(ui, t!("cert-before"), old);
+                            ui.add_space(6.0);
+                            fingerprint(ui, t!("cert-now"), &ask.fingerprint);
+                        }
+                        None => fingerprint(ui, t!("cert-fingerprint"), &ask.fingerprint),
+                    }
+                });
+                match answer {
+                    Some(Answer::Yes) => self.trust_certificate(ask),
+                    Some(Answer::No) => self.say(t!("said-cert-not-trusted", server = server.as_str()), true),
+                    None => self.prompt = Some(Prompt::Certificate(ask)),
                 }
             }
             Prompt::EditConflict(i) => {
