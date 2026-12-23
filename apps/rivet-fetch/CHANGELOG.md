@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `--help` and `--list-modules` say color instead of colour.
+- **A Modern icon.** Packages now install its cleaner Modern icon. The Retro one is still in `data/`.
+- On FreeBSD, Rivet Fetch shows the host, uptime, packages, processor, graphics card, memory, swap, disk, battery and terminal, not just the system and kernel.
+- **Rivet Fetch speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`): the labels, uptime, battery and screen words, sizes with your language's decimal comma, `--help` and its errors. Anything not translated yet stays English. The first translations were drafted by machine and are waiting for native speakers to review them.
 
 ## 0.1.1
 
