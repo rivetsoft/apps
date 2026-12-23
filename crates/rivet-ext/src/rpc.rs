@@ -49,7 +49,7 @@ impl Ticket {
         match self.rx.try_recv() {
             Ok(a) => Some(a),
             Err(TryRecvError::Empty) if Instant::now() < self.deadline => None,
-            Err(TryRecvError::Empty) => Some(Err(format!("It took longer than {} seconds", self.limit.as_secs().max(1)))),
+            Err(TryRecvError::Empty) => Some(Err(format!("The plugin took longer than {} seconds", self.limit.as_secs().max(1)))),
             Err(TryRecvError::Disconnected) => Some(Err("The plugin stopped".into())),
         }
     }
