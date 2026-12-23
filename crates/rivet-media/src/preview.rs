@@ -21,10 +21,16 @@ pub enum Kind {
     Video,
     Audio,
     Text,
+    /// A PDF or a comic zip, shown by its first page (the `doc` feature).
+    Document,
     Other,
 }
 
 pub fn kind_of(mime: &str) -> Kind {
+    #[cfg(feature = "doc")]
+    if rivet_doc::cover::supported(mime) {
+        return Kind::Document;
+    }
     if crate::thumbs::can_thumbnail(mime) || matches!(mime, "image/tiff" | "image/x-icon" | "image/vnd.microsoft.icon" | "image/x-tga" | "image/x-portable-pixmap") {
         Kind::Image
     } else if mime.starts_with("video/") {
@@ -73,8 +79,35 @@ pub fn load_px(path: &Path, mime: &str, size: u64, px: u32) -> Preview {
         Kind::Video => media_preview(path, true, px),
         Kind::Audio => media_preview(path, false, px),
         Kind::Text => Preview { text: text_head(path), facts: text_facts(path, size), ..Default::default() },
+        Kind::Document => document_preview(path, px),
         Kind::Other => Preview::default(),
     }
+}
+
+#[cfg(feature = "doc")]
+fn document_preview(path: &Path, px: u32) -> Preview {
+    use rivet_doc::cover::{fetch, CoverError};
+    let mut p = Preview::default();
+    match fetch(path, px) {
+        Ok(c) => {
+            if let Some(title) = c.title {
+                p.facts.push((t!("fact-title").into(), title));
+            }
+            if let Some(author) = c.author {
+                p.facts.push((t!("fact-author").into(), author));
+            }
+            p.facts.push((t!("fact-pages").into(), fmt::integer(c.pages as i64)));
+            p.image = Some(egui::ColorImage::from_rgba_unmultiplied([c.bitmap.width as usize, c.bitmap.height as usize], &c.bitmap.rgba));
+        }
+        Err(CoverError::Locked) => p.note = Some(t!("document-locked").into()),
+        Err(_) => {}
+    }
+    p
+}
+
+#[cfg(not(feature = "doc"))]
+fn document_preview(_: &Path, _: u32) -> Preview {
+    Preview::default()
 }
 
 fn image_preview(path: &Path, size: u64, px: u32) -> Preview {
@@ -318,6 +351,7 @@ mod tests {
         assert_eq!(kind_of("text/plain"), Kind::Text);
         assert_eq!(kind_of("application/json"), Kind::Text);
         assert_eq!(kind_of("application/x-shellscript"), Kind::Text);
+        #[cfg(not(feature = "doc"))]
         assert_eq!(kind_of("application/pdf"), Kind::Other);
         assert_eq!(fmt_duration(75.4), "1:15");
         assert_eq!(fmt_duration(3725.0), "1:02:05");

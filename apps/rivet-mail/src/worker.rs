@@ -9,6 +9,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use eframe::egui::{self, ColorImage};
+use rivet_accounts::Error;
 use rivet_accounts::{Client, Provider, Service, signins};
 use rivet_mailbox::account::{self, Account, Auth, Credential};
 use rivet_mailbox::autoconfig::{self, Found};
@@ -43,7 +44,7 @@ pub enum Reply {
     },
     SyncFailed {
         id: String,
-        problem: String,
+        problem: Error,
     },
     Opened {
         key: u64,
@@ -52,12 +53,12 @@ pub enum Reply {
     /// A message sent from an account (its id): its draft's name, and how it went.
     Sent {
         draft: String,
-        result: Result<(), String>,
+        result: Result<(), Error>,
     },
     /// An account's drafts put in its Drafts folder: how many went up, or why none could.
     DraftsPut {
         id: String,
-        result: Result<usize, String>,
+        result: Result<usize, Error>,
     },
     Detected {
         email: String,
@@ -89,7 +90,7 @@ pub enum Reply {
     /// Changes taken to the server; what it turned down.
     Pushed {
         id: String,
-        result: Result<Vec<String>, String>,
+        result: Result<Vec<String>, Error>,
     },
     /// How many messages of a batch of changes (its number) are done.
     BulkProgress {
@@ -211,7 +212,7 @@ impl Worker {
             let acct = account::from_shared(&shared, &name);
             say(Reply::Note { who: acct.email.clone(), text: format!("Signing in to {}…", acct.imap.host) });
             let cred = Credential::Password { user: acct.user().to_string(), pass: password.clone() };
-            let result = Imap::connect(&acct.imap, &cred).and_then(|imap| {
+            let result = Imap::connect(&acct.imap, &cred).map_err(String::from).and_then(|imap| {
                 imap.logout();
                 let kept = rivet_accounts::passwords::keep(&shared, &password, Some(Service::Mail))?;
                 account::add(account::from_shared(&kept, &name), None).inspect_err(|_| rivet_accounts::passwords::release(&kept.id, Service::Mail))
@@ -319,7 +320,7 @@ impl Worker {
     /// back what was done.
     pub fn bulk(&self, acct: Account, batch: u64, jobs: Vec<Job>, stop: Arc<AtomicBool>) {
         self.spawn(move |say| {
-            let outcome = sync::connect(&acct).map(|(mut imap, _)| {
+            let outcome = sync::connect(&acct).map_err(String::from).map(|(mut imap, _)| {
                 let out = bulk::apply(&mut imap, &jobs, &stop, &mut |done| say(Reply::BulkProgress { batch, done }));
                 let undone = stop.load(Ordering::Relaxed).then(|| bulk::undo(&mut imap, &out.done, &mut |_| {}));
                 imap.logout();
@@ -335,7 +336,7 @@ impl Worker {
     /// Take back a batch of changes that finished.
     pub fn bulk_undo(&self, acct: Account, batch: u64, done: Vec<Done>) {
         self.spawn(move |say| {
-            let outcome = sync::connect(&acct).map(|(mut imap, _)| {
+            let outcome = sync::connect(&acct).map_err(String::from).map(|(mut imap, _)| {
                 let out = bulk::undo(&mut imap, &done, &mut |_| {});
                 imap.logout();
                 out
@@ -347,7 +348,7 @@ impl Worker {
     /// Find every message on the server matching `query` in `folders`.
     pub fn find_all(&self, acct: Account, query: String, folders: Vec<String>) {
         self.spawn(move |say| {
-            let found = sync::connect(&acct).and_then(|(mut imap, _)| {
+            let found = sync::connect(&acct).map_err(String::from).and_then(|(mut imap, _)| {
                 let found = bulk::search(&mut imap, &folders, &Filter::parse(&query), filter::today());
                 imap.logout();
                 found
@@ -368,7 +369,7 @@ impl Worker {
         self.spawn(move |say| {
             let result = match how {
                 Unsub::Post(url) => unsubscribe::post(&url),
-                Unsub::Send(to, bytes) => sync::send(&acct, &cache, &to, &bytes),
+                Unsub::Send(to, bytes) => sync::send(&acct, &cache, &to, &bytes).map_err(String::from),
             };
             say(Reply::Unsubscribed { email, result });
         });

@@ -46,8 +46,8 @@ ai-pop-take-off-the-panel = Take off the panel
 ai-pop-no-sessions-in-the-last-7-days = No sessions in the last 7 days.
 ai-pop-no-limits-to-show = No limits to show.
 ai-pop-reading = Reading…
-# A limit and when it resets: "Weekly  ·  resets in 3 days". Two spaces each side of the dot.
-ai-pop-limit-resets = { $limit }  ·  resets { $when }
+# Under a limit's bar, when it resets: "Resets in 3 days". $when is "in 3 days", "in 2 h 5 min" or "now".
+ai-pop-resets = Resets { $when }
 # A limit's figure: "45% used", "55% left".
 ai-pop-percent-used = { $percent }% used
 ai-pop-percent-left = { $percent }% left
@@ -888,6 +888,9 @@ ui-pin-to-dock = Pin to Dock
 # How long ago a notification or a copy came: under a minute, then minutes, then hours.
 # The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
 clock-weekday-month-day = %a %b %-d
+# The long form, for the preset that writes both names out: the weekday, day and month, as chrono's
+# strftime codes (%A weekday, %-d day, %B month) in the language's order.
+clock-weekday-day-month = %A %-d %B
 ui-now = now
 ui-minutes-short = { $minutes } min
 ui-hours-short = { $hours } h
@@ -2596,3 +2599,60 @@ search-results = { $count ->
     }
 search-in-advanced = { $place }, in Advanced
 ipc-not-running = Rivet Shell isn't running in this session
+
+## The command line
+
+# `rivet-shell --help` in a terminal: the first line. Command names, options and file names in these stay as they are.
+cli-help-about = Rivet Shell: a panel, dock, launcher, widgets and wallpaper for Wayland desktops
+# Heading over the list of commands.
+cli-help-usage = Usage:
+# What each command does, shown in a column beside it. Keep lines about this short; break them where you like.
+# A line can't start with a dot, so `{ ".tar.gz" }` writes one.
+cli-help-start = Start the shell in this Wayland session
+cli-help-settings = The settings window
+cli-help-colors = Make the desktop's colors from a picture with matugen
+cli-help-palette =
+    Use a built-in palette for the colors instead (no name:
+    list them)
+cli-help-plugin =
+    Plugins from other people: the ones installed, the ones
+    shared, and adding or removing one. install also takes a
+    { ".tar.gz" }, a plugin's folder or an address
+cli-help-ai = AI plan usage, as the panel's AI item reads it
+cli-help-lock =
+    Lock the screen (the shell does this itself when idle
+    and before sleep); --preview shows it without locking
+cli-help-greeter =
+    The login screen for greetd: runs rivet-greeter with the
+    same words when it's installed, else shows it from here;
+    sudo rivet-shell greeter --setup makes its shared folder
+# The words after "shell:" are commands, typed as they are: translate only the explanations in parentheses and around them.
+cli-help-msg =
+    Tell the running shell: launcher, control-center, calendar,
+    power, network, bluetooth, battery, ai, weather, sound, media,
+    clipboard (each opens or closes it); clipboard N (copies
+    the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
+    mic mute, brightness up|down|N, media play-pause|next|previous|raise,
+    dnd, night-light, keep-awake (each turns it on or off);
+    subpanel NAME (opens or closes that sub panel; add open,
+    close or stay); lock, unlock, settings,
+    wallpaper PATH|random|next|previous, reload, quit
+cli-help-desktop-entry = Add Rivet Shell Settings to the app launcher (for this user)
+cli-help-service =
+    Start the shell with your session as a systemd service
+    (for this user); --remove-service takes it out again
+cli-help-help = This help
+cli-help-version = The version
+# The closing paragraph. $niri, $lua, $conf and $sway are lines of compositor settings.
+cli-help-after =
+    Start it from your compositor (niri: { $niri }; Hyprland 0.57 and
+    later, in hyprland.lua: { $lua };
+    Hyprland before 0.57, in hyprland.conf: { $conf }; Sway: { $sway }), or as a service with --install-service where the
+    compositor starts systemd's graphical session (niri-session, uwsm). Bind a key to
+    `rivet-shell msg launcher`, and one to `rivet-shell msg hud` for the HUD. It works on niri,
+    Hyprland, Sway, river, labwc, Wayfire and COSMIC, not GNOME, and needs matugen for colors
+    from the wallpaper.
+# `rivet-shell msg` with nothing after it. $commands is a list of command names.
+cli-msg-what = msg what? ({ $commands })
+# A word after rivet-shell that isn't a command.
+cli-unknown-command = unknown command { $command } (see --help)

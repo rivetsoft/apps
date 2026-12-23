@@ -15,6 +15,10 @@ fact-characters = Characters
 fact-encoding = Encoding
 fact-line-endings = Line endings
 fact-title = Title
+# Who wrote a document.
+fact-author = Author
+# How many pages a document has.
+fact-pages = Pages
 fact-artist = Artist
 fact-album = Album
 fact-duration = Duration
@@ -37,6 +41,8 @@ too-large = Too large to preview
 needs-ffmpeg-video = Install ffmpeg to preview videos
 # Shown instead of a music file's details.
 needs-ffmpeg-details = Install ffmpeg to see details
+# Shown instead of a PDF's preview when it needs a password.
+document-locked = Locked with a password
 
 ## The light box
 

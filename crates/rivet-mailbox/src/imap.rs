@@ -6,6 +6,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use rivet_accounts::{Error, ErrorKind};
+
 use crate::account::{Credential, Security, Server};
 use crate::codec;
 use crate::net::{self, Conn};
@@ -368,8 +370,8 @@ pub fn is_local(host: &str) -> bool {
 }
 
 impl Imap {
-    /// Connect and sign in.
-    pub fn connect(server: &Server, cred: &Credential) -> Result<Imap, String> {
+    /// Connect and sign in. A sign-in the server turns down is an error of kind `Refused`.
+    pub fn connect(server: &Server, cred: &Credential) -> Result<Imap, Error> {
         if server.security == Security::Plain && !is_local(&server.host) {
             return Err("Rivet Mail only connects without TLS to a server on this computer.".into());
         }
@@ -377,7 +379,7 @@ impl Imap {
         let mut imap = Imap { conn, tag: 0, caps: Vec::new() };
         let greeting = imap.read().map_err(|e| format!("{} didn't greet Rivet ({e}).", server.host))?;
         if greeting.starts_with(b"* BYE") {
-            return Err(format!("{} turned the connection away: {}", server.host, String::from_utf8_lossy(&greeting[5..]).trim()));
+            return Err(format!("{} turned the connection away: {}", server.host, String::from_utf8_lossy(&greeting[5..]).trim()).into());
         }
         if server.security == Security::StartTls {
             imap.run("STARTTLS").map_err(|e| format!("{} can't make the connection secure: {e}", server.host))?;
@@ -405,7 +407,7 @@ impl Imap {
         Ok(())
     }
 
-    fn login(&mut self, cred: &Credential) -> Result<(), String> {
+    fn login(&mut self, cred: &Credential) -> Result<(), Error> {
         let (mech, answer) = match cred {
             Credential::Password { user, pass } => ("PLAIN", format!("\0{user}\0{pass}")),
             Credential::Token { user, token } => ("XOAUTH2", rivet_accounts::oauth::xoauth2(user, token)),
@@ -422,7 +424,7 @@ impl Imap {
         } else {
             unreachable!()
         };
-        result.map(|_| ()).map_err(|e| format!("The server didn't take the sign-in: {e}"))
+        result.map(|_| ()).map_err(|e| Error::new(ErrorKind::Refused, format!("The server didn't take the sign-in: {e}")))
     }
 
     /// One response, with its literals.

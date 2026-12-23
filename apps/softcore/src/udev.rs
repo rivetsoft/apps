@@ -72,6 +72,10 @@ struct Screen {
     gamma: Option<crate::color::kms::Ramp>,
     /// Turned off (DPMS) by wlr-output-power-management or `power-off-monitors`.
     off: bool,
+    /// Its color tables changed while another TTY had the display: set them on return.
+    stale: bool,
+    /// Frames queued for it, since Softcore started.
+    frames: u64,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -263,9 +267,11 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                         s.pending = false;
                         // Turned off again on the next frame, if it still should be.
                         s.off = false;
-                        if s.gamma.is_some() {
-                            // Changed while another TTY had the display, maybe.
+                        if std::mem::take(&mut s.stale) {
+                            // A ramp set or taken off while another TTY had the display:
+                            // smithay's full commit on return sets what is pending.
                             let _ = Udev::put_tables(dev, *crtc, s);
+                            s.surface.reset_buffers();
                         }
                         // The gamma ramp is the hardware's, and another program may have changed it.
                         crate::color::display::restore_legacy(dev, *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
@@ -575,6 +581,8 @@ impl Udev {
             profile: None,
             gamma: None,
             off: false,
+            stale: false,
+            frames: 0,
         };
         self.screens.insert(crtc, screen);
         self.apply_color(state, crtc);
@@ -722,6 +730,7 @@ impl Udev {
         s.gamma = ramp;
         if !self.active {
             // Set when the display comes back.
+            s.stale = true;
             return Ok(());
         }
         let result = Self::put_tables(self.manager.device(), *crtc, s);
@@ -729,7 +738,14 @@ impl Udev {
             s.gamma = None;
             let _ = Self::put_tables(self.manager.device(), *crtc, s);
         }
+        // The atomic tables are only pending until the next commit, and a frame with nothing
+        // new on screen isn't committed: every pixel is drawn again so one is.
+        s.surface.reset_buffers();
         result
+    }
+
+    pub fn frames(&self, name: &str) -> Option<u64> {
+        self.screens.values().find(|s| s.output.name() == name).map(|s| s.frames)
     }
 
     /// What a display is doing with color, for `softcore msg outputs`.
@@ -823,6 +839,7 @@ impl Udev {
                 match screen.surface.queue_frame(Some(feedback)) {
                     Ok(()) => {
                         screen.pending = true;
+                        screen.frames += 1;
                         screen.pace.drawn(started.elapsed());
                         screen.pace.expected = if screen.late(vrr) { screen.pace.next_refresh(Instant::now()) } else { None };
                     }

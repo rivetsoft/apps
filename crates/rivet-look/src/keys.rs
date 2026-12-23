@@ -615,6 +615,14 @@ impl Keymap {
     /// out of the input. `active` says which scopes can be reached now. Nothing is taken while
     /// the Keyboard page waits for new keys.
     pub fn take(&self, ctx: &egui::Context, active: impl Fn(Scope) -> bool) -> Vec<&'static str> {
+        self.take_where(ctx, active, |_, _| true)
+    }
+
+    /// [take](Keymap::take), with each of an action's keys counting only where `keep` says so.
+    /// The keys it turns down stay in the input for the control that has the keyboard, as Rivet
+    /// Edit's terminal panel keeps most keys for the program running in it. The app still owns
+    /// its quit key, so Ctrl+Q isn't taken behind its back.
+    pub fn take_where(&self, ctx: &egui::Context, active: impl Fn(Scope) -> bool, keep: impl Fn(&Action, &Chord) -> bool) -> Vec<&'static str> {
         if self.actions.iter().any(|a| QUITS.contains(&a.id)) {
             let now = ctx.cumulative_frame_nr();
             ctx.data_mut(|d| d.insert_temp(owns_quit_id(), now));
@@ -624,21 +632,26 @@ impl Keymap {
         }
         ctx.input_mut(|i| {
             let mods = i.modifiers;
-            self.take_from(&mut i.events, mods, active)
+            self.take_from_where(&mut i.events, mods, active, keep)
         })
     }
 
     /// [take](Keymap::take), on a list of events; `mods` are the modifiers held for typed text.
     pub fn take_from(&self, events: &mut Vec<Event>, mods: Modifiers, active: impl Fn(Scope) -> bool) -> Vec<&'static str> {
+        self.take_from_where(events, mods, active, |_, _| true)
+    }
+
+    /// [take_where](Keymap::take_where), on a list of events.
+    pub fn take_from_where(&self, events: &mut Vec<Event>, mods: Modifiers, active: impl Fn(Scope) -> bool, keep: impl Fn(&Action, &Chord) -> bool) -> Vec<&'static str> {
         let mut hits = Vec::new();
         let mut i = 0;
         while i < events.len() {
             let hit = match &events[i] {
-                Event::Key { key, physical_key, pressed: true, modifiers, .. } => self.find(&active, |c, pass| c.matches(*key, *physical_key, *modifiers, pass)),
+                Event::Key { key, physical_key, pressed: true, modifiers, .. } => self.find(&active, &keep, |c, pass| c.matches(*key, *physical_key, *modifiers, pass)),
                 Event::Text(t) if !mods.ctrl && !mods.command && !mods.alt => {
                     let mut chars = t.chars();
                     match (chars.next(), chars.next()) {
-                        (Some(ch), None) => self.find(&active, |c, pass| pass == Pass::Typed && c.code == Code::Char(ch)),
+                        (Some(ch), None) => self.find(&active, &keep, |c, pass| pass == Pass::Typed && c.code == Code::Char(ch)),
                         _ => None,
                     }
                 }
@@ -655,10 +668,10 @@ impl Keymap {
         hits
     }
 
-    fn find(&self, active: &impl Fn(Scope) -> bool, hit: impl Fn(&Chord, Pass) -> bool) -> Option<&'static str> {
+    fn find(&self, active: &impl Fn(Scope) -> bool, keep: &impl Fn(&Action, &Chord) -> bool, hit: impl Fn(&Chord, Pass) -> bool) -> Option<&'static str> {
         for pass in PASSES {
             for (a, keys) in self.actions.iter().zip(&self.now) {
-                if active(a.scope) && keys.iter().any(|c| hit(c, pass)) {
+                if active(a.scope) && keys.iter().any(|c| hit(c, pass) && keep(a, c)) {
                     return Some(a.id);
                 }
             }

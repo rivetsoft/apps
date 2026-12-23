@@ -779,7 +779,7 @@ impl EditApp {
         if let Some(p) = self.peek.as_mut() {
             p.keys = false;
         }
-        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        let esc = !self.terminal_has_keyboard(ctx) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         // A click outside closes it (not the click that opened it, on its mark).
         let clicked_out = ctx.input(|i| i.pointer.primary_clicked()) && ctx.pointer_interact_pos().is_some_and(|p| !resp.response.rect.contains(p) && !at.expand2(Vec2::new(6.0, 2.0)).contains(p));
         if esc || clicked_out {

@@ -118,7 +118,7 @@ impl EditApp {
                 self.search.rerun();
                 self.open_search();
             }
-            TreeAct::Reveal(rel) | TreeAct::Terminal(rel) if shot => self.note = Some((if rel.is_empty() { t!("tree-would-open-workspace").to_string() } else { t!("tree-would-open", path = rel.as_str()) }, false)),
+            TreeAct::Reveal(rel) if shot => self.note = Some((if rel.is_empty() { t!("tree-would-open-workspace").to_string() } else { t!("tree-would-open", path = rel.as_str()) }, false)),
             TreeAct::Reveal(rel) => {
                 if let Some(p) = self.abs(&rel)
                     && let Err(e) = rivet_xdg::launch::open_url(&p.to_string_lossy())
@@ -127,10 +127,8 @@ impl EditApp {
                 }
             }
             TreeAct::Terminal(rel) => {
-                if let Some(p) = self.abs(&rel)
-                    && let Err(e) = rivet_xdg::launch::open_terminal(&p)
-                {
-                    self.note = Some((t!("tree-terminal-failed", error = e.to_string()), true));
+                if let Some(p) = self.abs(&rel) {
+                    self.new_terminal(ctx, Some(p));
                 }
             }
             TreeAct::NewWindow(rel) => {

@@ -1,4 +1,4 @@
-//! The terminal shared by Rivet apps (Rivet Terminal, and later Rivet Edit's panel).
+//! The terminal shared by Rivet apps (Rivet Terminal and Rivet Edit's panel).
 //!
 //! * [`Session`]: one shell or program in a pseudo-terminal, its screen and scrollback kept up
 //!   to date on a reader thread (the emulation is `alacritty_terminal`'s), or one somewhere

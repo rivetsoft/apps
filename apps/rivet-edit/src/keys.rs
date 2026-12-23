@@ -15,6 +15,7 @@ const GO: &str = "Go";
 const TABS: &str = "Tabs";
 const GIT: &str = "Git";
 const WINDOW: &str = "Window";
+const TERM: &str = "Terminal";
 const VIM: &str = "Vim keys (when on)";
 
 pub const NEW_FILE: Action = Action::new("new_file", "New File", FILE, "Ctrl+N");
@@ -75,6 +76,13 @@ pub const FOLD: Action = Action::new("fold", "Fold", VIEW, "Ctrl+Shift+[").text(
 pub const UNFOLD: Action = Action::new("unfold", "Unfold", VIEW, "Ctrl+Shift+]").text();
 pub const FOLD_ALL: Action = Action::new("fold_all", "Fold All", VIEW, "").text();
 pub const UNFOLD_ALL: Action = Action::new("unfold_all", "Unfold All", VIEW, "").text();
+
+pub const TERMINAL: Action = Action::new("toggle_terminal", "Terminal", TERM, "Ctrl+`");
+pub const NEW_TERMINAL: Action = Action::new("new_terminal", "New Terminal", TERM, "Ctrl+Shift+`");
+pub const CLOSE_TERMINAL: Action = Action::new("close_terminal", "Close Terminal", TERM, "");
+/// Copy and paste while a terminal has the keyboard: Ctrl+C and Ctrl+V are the program's there.
+pub const TERMINAL_COPY: Action = Action::new("terminal_copy", "Copy", TERM, "Ctrl+Shift+C");
+pub const TERMINAL_PASTE: Action = Action::new("terminal_paste", "Paste", TERM, "Ctrl+Shift+V, Shift+Insert");
 
 pub const GO_TO_FILE: Action = standard::QUICK_OPEN.titled("Go to File…");
 pub const GO_TO_LINE: Action = Action::new("go_to_line", "Go to Line…", GO, "Ctrl+G");
@@ -169,6 +177,11 @@ pub const ALL: &[Action] = &[
     UNFOLD,
     FOLD_ALL,
     UNFOLD_ALL,
+    TERMINAL,
+    NEW_TERMINAL,
+    CLOSE_TERMINAL,
+    TERMINAL_COPY,
+    TERMINAL_PASTE,
     GO_TO_FILE,
     GO_TO_LINE,
     NEXT_TAB,

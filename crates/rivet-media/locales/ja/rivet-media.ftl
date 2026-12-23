@@ -13,6 +13,8 @@ fact-characters = 文字数
 fact-encoding = エンコード
 fact-line-endings = 改行コード
 fact-title = タイトル
+fact-author = 作成者
+fact-pages = ページ数
 fact-artist = アーティスト
 fact-album = アルバム
 fact-duration = 長さ
@@ -27,6 +29,7 @@ encoding-other = その他（UTF-8以外）
 too-large = 大きすぎてプレビューできません
 needs-ffmpeg-video = ビデオをプレビューするにはffmpegをインストールしてください
 needs-ffmpeg-details = 詳細を表示するにはffmpegをインストールしてください
+document-locked = パスワードで保護されています
 
 ## The light box
 

@@ -1,11 +1,12 @@
 //! Page-based documents with no interface: PDFs (through PDFium), comic archives (.cbz, .cbr,
 //! .cb7) and single pictures, all as pages of a known size that can be drawn at any size, with
 //! the text on them, their links and the document's outline. Rivet Reader is the window around
-//! it; Rivet Files can use it for previews.
+//! it; Rivet Files draws its PDF and comic thumbnails and previews with it ([cover]).
 //!
 //! PDFium is not safe to call from two threads at once, so every document lives on one thread,
-//! the [worker], and the window talks to it with messages.
+//! the [worker], and the window talks to it with messages. A [cover] is drawn in a process of its own.
 
+pub mod cover;
 pub mod dark;
 pub mod find;
 pub mod worker;

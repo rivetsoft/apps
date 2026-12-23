@@ -3,6 +3,7 @@
 //! The bar and its timings are `rivet_look::status`, shared with Calendar.
 
 use eframe::egui;
+use rivet_accounts::{Error, ErrorKind};
 use rivet_look::status::{Line, Mark};
 use rivet_mailbox::account::Auth;
 
@@ -70,12 +71,6 @@ impl Fix {
 /// for mail meanwhile leaves its Undo there.
 pub(super) const SENDING: &str = "sending";
 
-/// Whether an account's problem is its sign-in being turned down or missing, rather than the
-/// server being out of reach: the words rivet-accounts and rivet-mailbox use for those.
-pub(super) fn sign_in_problem(problem: &str) -> bool {
-    ["didn't sign in", "signed this account out", "isn't signed in", "when signing in", "didn't take the sign-in", "isn't in the keyring"].iter().any(|w| problem.contains(w))
-}
-
 fn minutes(n: u32) -> String {
     if n == 1 { "a minute".into() } else { format!("{n} minutes") }
 }
@@ -107,19 +102,20 @@ impl MailApp {
 
     /// An account's check or change that failed: a sign-in turned down gets Sign In Again (or
     /// the password asked for again); anything else says `otherwise` and offers Retry.
-    pub(super) fn account_problem(&mut self, i: usize, problem: &str, otherwise: String) {
+    pub(super) fn account_problem(&mut self, i: usize, problem: &Error, otherwise: String) {
         let Some(a) = self.accounts.get(i) else { return };
         let who = a.email.clone();
+        let sign_in = problem.kind.about_sign_in();
         let (text, fix) = match &a.auth {
-            Auth::SignIn(p) if sign_in_problem(problem) => (format!("{} didn't accept Mail's sign-in. Sign in again to keep getting mail.", p.name()), Fix::SignIn),
-            Auth::Password(_) if sign_in_problem(problem) => ("Mail couldn't sign in with this account's password. Enter it again to keep getting mail.".to_string(), Fix::Password),
+            Auth::SignIn(p) if sign_in => (format!("{} didn't accept Mail's sign-in. Sign in again to keep getting mail.", p.name()), Fix::SignIn),
+            Auth::Password(_) if sign_in => ("Mail couldn't sign in with this account's password. Enter it again to keep getting mail.".to_string(), Fix::Password),
             _ => (otherwise, Fix::Retry),
         };
-        self.say(&who, Level::Problem, text, problem, fix);
+        self.say(&who, Level::Problem, text, problem.message.as_str(), fix);
     }
 
     /// The line for a check for new mail that failed.
-    pub(super) fn sync_problem(&mut self, i: usize, problem: &str) {
+    pub(super) fn sync_problem(&mut self, i: usize, problem: &Error) {
         let otherwise = format!("Mail couldn't check for new mail. It tries again in {}.", minutes(self.s.check_minutes));
         self.account_problem(i, problem, otherwise);
     }
@@ -148,8 +144,8 @@ impl MailApp {
     pub(super) fn sample_status(&mut self, which: &str) {
         for w in which.split(',') {
             match w.trim() {
-                "signin" => self.sync_problem(1, "Microsoft didn't sign in: Unauthorized"),
-                "connection" => self.sync_problem(0, "imap.example.com: connection timed out"),
+                "signin" => self.sync_problem(1, &Error::new(ErrorKind::Refused, "Microsoft didn't sign in: Unauthorized")),
+                "connection" => self.sync_problem(0, &"imap.example.com: connection timed out".into()),
                 "working" => {
                     let who = self.accounts[0].email.clone();
                     self.say(&who, Level::Working, "Checking Inbox…", "", Fix::None);
@@ -195,23 +191,6 @@ impl MailApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sign_in_problems_are_told_apart() {
-        for p in [
-            "Google didn't sign in: Unauthorized",
-            "Microsoft signed this account out: remove it and add it again.",
-            "It isn't signed in: sign in again in the account's settings.",
-            "Google answered 401 when signing in.",
-            "The server didn't take the sign-in: NO [AUTHENTICATIONFAILED] Invalid credentials",
-            "Its password isn't in the keyring: enter it again in the account's settings.",
-        ] {
-            assert!(sign_in_problem(p), "{p}");
-        }
-        for p in ["imap.example.com: connection timed out", "imap.example.com turned the connection away: BYE"] {
-            assert!(!sign_in_problem(p), "{p}");
-        }
-    }
 
     #[test]
     fn a_lines_button_gives_its_fix_back() {

@@ -41,7 +41,7 @@ ai-pop-take-off-the-panel = 从面板移除
 ai-pop-no-sessions-in-the-last-7-days = 最近 7 天没有会话。
 ai-pop-no-limits-to-show = 没有可显示的限额。
 ai-pop-reading = 正在读取…
-ai-pop-limit-resets = { $limit }  ·  { $when }重置
+ai-pop-resets = { $when }重置
 ai-pop-percent-used = 已用 { $percent }%
 ai-pop-percent-left = 剩余 { $percent }%
 
@@ -837,6 +837,7 @@ ui-unpin-from-dock = 从程序坞取消固定
 ui-pin-to-dock = 固定到程序坞
 # The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
 clock-weekday-month-day = %b%-d日 %a
+clock-weekday-day-month = %B%-d日%A
 ui-now = 刚刚
 ui-minutes-short = { $minutes } 分钟
 ui-hours-short = { $hours } 小时
@@ -2493,3 +2494,49 @@ search-no-settings-match = 没有匹配的设置
 search-results = { $count } 个结果
 search-in-advanced = { $place }（位于“高级”中）
 ipc-not-running = Rivet Shell 未在此会话中运行
+
+## The command line
+
+cli-help-about = Rivet Shell：适用于 Wayland 桌面的面板、程序坞、启动器、小组件和壁纸
+cli-help-usage = 用法：
+cli-help-start = 在此 Wayland 会话中启动 Shell
+cli-help-settings = 打开设置窗口
+cli-help-colors = 用 matugen 从图片生成桌面颜色
+cli-help-palette = 改用内置配色（不带名称时列出全部）
+cli-help-plugin =
+    他人制作的插件：列出已安装和已分享的插件，添加或删除插件。
+    install 也接受插件文件夹、.tar.gz 或网址
+cli-help-ai = 显示面板 AI 项目读取的 AI 套餐用量
+cli-help-lock =
+    锁定屏幕（空闲时和睡眠前 Shell 会自动锁定）；
+    --preview 只显示而不锁定
+cli-help-greeter =
+    用于 greetd 的登录界面：如果已安装 rivet-greeter，就用相同的
+    参数运行它，否则从这里显示；
+    sudo rivet-shell greeter --setup 创建它的共享文件夹
+cli-help-msg =
+    向正在运行的 Shell 发送命令：launcher、control-center、calendar、
+    power、network、bluetooth、battery、ai、weather、sound、media、
+    clipboard（各自打开或关闭）；clipboard N（再次复制列表中的第 N 项）、
+    clipboard clear；volume up|down|mute|N、
+    mic mute、brightness up|down|N、media play-pause|next|previous|raise、
+    dnd、night-light、keep-awake（各自开启或关闭）；
+    subpanel NAME（打开或关闭该子面板；可加 open、
+    close 或 stay）；lock、unlock、settings、
+    wallpaper PATH|random|next|previous、reload、quit
+cli-help-desktop-entry = 将 Rivet Shell 设置添加到应用启动器（仅限当前用户）
+cli-help-service =
+    以 systemd 服务的方式随会话启动 Shell（仅限当前用户）；
+    --remove-service 可撤销
+cli-help-help = 显示此帮助
+cli-help-version = 显示版本
+cli-help-after =
+    从合成器启动它（niri：{ $niri }；Hyprland 0.57 及更高版本，
+    在 hyprland.lua 中：{ $lua }；
+    Hyprland 0.57 之前，在 hyprland.conf 中：{ $conf }；Sway：{ $sway }），
+    如果合成器会启动 systemd 的图形会话（niri-session、uwsm），也可以用
+    --install-service 将它设为服务。请为 `rivet-shell msg launcher` 绑定一个按键，
+    再为 HUD 的 `rivet-shell msg hud` 绑定一个。它支持 niri、Hyprland、Sway、river、
+    labwc、Wayfire 和 COSMIC，不支持 GNOME；从壁纸取色需要 matugen。
+cli-msg-what = msg 缺少命令（{ $commands }）
+cli-unknown-command = 未知命令 { $command }（参见 --help）
