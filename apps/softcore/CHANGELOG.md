@@ -22,6 +22,8 @@ HDR, swipes that follow your fingers, and a warm welcome for the bar you brought
 - Taskbars (wlr-foreign-toplevel-management): waybar's `wlr/taskbar` and other taskbars on this protocol list the open windows and can focus, close, fullscreen, maximize and minimize them. A minimized window goes to the scratchpad and comes back floating.
 - Screen capture the older way (wlr-screencopy): hyprlock, wf-recorder, and grim and wayvnc builds from before ext-image-copy-capture can capture a display or part of one. When drawing on a GPU, the copy can go straight into a GPU buffer (dmabuf), which is what hyprlock's `path = screenshot` background asks for by default.
 - Clipboard managers can use the newer ext-data-control protocol as well as the wlr one.
+- **Night light.** wlsunset, gammastep and other night light programs that use wlr-gamma-control work on Softcore. Their tint goes into the display's own color tables under its color profile, so a profiled display stays calibrated while it warms up. A display showing HDR takes no tint. The tint comes off when the program quits, and while you're on another TTY you switched to with Softcore's keys. Not yet checked on a real display.
+- **Displays really turn off.** `power-off-monitors`, which Rivet Shell's idle settings use, now turns displays off instead of drawing them black. wlopm and wayvnc can turn single displays off and on (wlr-output-power-management), and `softcore msg outputs` says whether each display is on. Any key or pointer movement still wakes them all. Not yet checked on a real display.
 
 ## 0.4.2
 
