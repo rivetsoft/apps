@@ -10,6 +10,7 @@ tag-changes = 修改
 tag-reads = 读取
 tag-network = 网络
 plugins-go-in = 插件放在 { $path }
+newer-app = 此应用的更新版本
 
 ## Problems running a plugin
 

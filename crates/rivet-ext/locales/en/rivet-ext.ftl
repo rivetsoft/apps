@@ -17,6 +17,8 @@ tag-reads = Reads
 tag-network = Network
 # At the foot of the page. $path is a folder, such as ~/.local/share/rivet-plugins.
 plugins-go-in = Plugins go in { $path }
+# What a plugin needs, after "Needs" (needs), when it was written for a newer version of the app.
+newer-app = a newer version of this app
 
 ## Problems running a plugin, shown in the status bar
 

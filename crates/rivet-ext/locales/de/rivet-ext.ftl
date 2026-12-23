@@ -10,6 +10,7 @@ tag-changes = Ändert
 tag-reads = Liest
 tag-network = Netzwerk
 plugins-go-in = Plugins gehören nach { $path }
+newer-app = eine neuere Version dieser App
 
 ## Problems running a plugin
 

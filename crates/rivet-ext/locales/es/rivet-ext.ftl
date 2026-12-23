@@ -10,6 +10,7 @@ tag-changes = Cambia
 tag-reads = Lee
 tag-network = Red
 plugins-go-in = Los complementos van en { $path }
+newer-app = una versión más reciente de esta aplicación
 
 ## Problems running a plugin
 

@@ -10,6 +10,7 @@ tag-changes = 変更
 tag-reads = 読み取り
 tag-network = ネットワーク
 plugins-go-in = プラグインの場所: { $path }
+newer-app = このアプリの新しいバージョン
 
 ## Problems running a plugin
 
