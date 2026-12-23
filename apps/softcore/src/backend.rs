@@ -60,7 +60,17 @@ impl Backend {
         }
     }
 
-    /// Set a program's gamma ramp on a display, or take it off.
+    /// Frames sent to a display (drawn into it, in memory), since Softcore started.
+    pub fn frames(&self, name: &str) -> Option<u64> {
+        match self {
+            Backend::Udev(u) => u.frames(name),
+            Backend::Headless(h) => h.screens.iter().find(|s| s.output.name() == name).map(|s| s.frames),
+            _ => None,
+        }
+    }
+
+    /// Set a program's gamma ramp on a display, or take it off. The caller asks for a frame:
+    /// the atomic tables reach the display with the next commit.
     pub fn set_gamma(&mut self, name: &str, ramp: Option<crate::color::kms::Ramp>) -> Result<(), String> {
         match self {
             Backend::Udev(u) => u.set_gamma(name, ramp),
@@ -115,6 +125,8 @@ struct HeadlessScreen {
     /// SDR, or HDR with `SOFTCORE_HEADLESS_HDR=1`: drawn as a display showing HDR would be,
     /// into a 10-bit frame.
     color: crate::color::render::OutputColor,
+    /// Frames drawn into it, since Softcore started.
+    frames: u64,
 }
 
 /// Whether displays in memory show HDR, to try HDR without an HDR display.
@@ -484,7 +496,7 @@ impl Headless {
                 // A display in memory showing HDR is a typical one: BT.2020, 1000 cd/m² at its peak.
                 let color = if hdr { crate::color::render::OutputColor::hdr(sdr_white, Some(crate::color::Primaries::BT2020), (0.005, 1000.0), Some(400.0)) } else { crate::color::render::OutputColor::sdr() };
                 crate::color::protocol::set_output_description(state, &output, color.description.clone());
-                self.screens.push(HeadlessScreen { output, global, target, tracker, color });
+                self.screens.push(HeadlessScreen { output, global, target, tracker, color, frames: 0 });
             }
         }
         state.queue_redraw();
@@ -525,7 +537,7 @@ impl Headless {
     }
 
     fn draw(&mut self, state: &mut State) {
-        for HeadlessScreen { output, target, tracker, color, .. } in &mut self.screens {
+        for HeadlessScreen { output, target, tracker, color, frames, .. } in &mut self.screens {
             let (elements, clear) = render::elements(state, &mut self.renderer, output, true, true);
             let whole = state.fullscreen_window(output).and_then(|id| state.wins.get(&id)).and_then(|w| w.window.toplevel()).map(|t| t.wl_surface().clone());
             let (elements, clear) = crate::color::render::prepare(state, &mut self.renderer, color, output, elements, clear, whole.as_ref());
@@ -536,6 +548,7 @@ impl Headless {
                     continue;
                 }
             }
+            *frames += 1;
             render::frame_done(state, output);
         }
         crate::capture::after_draw(state, &mut self.renderer);
