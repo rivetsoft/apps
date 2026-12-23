@@ -4,6 +4,7 @@ mod app;
 mod keys;
 mod mcp;
 mod notices;
+mod reminders;
 mod settings;
 mod shell;
 
@@ -31,6 +32,7 @@ fn help() -> String {
         ("rivet-calendar account [list]", t!("help-accounts")),
         ("rivet-calendar account remove ID", t!("help-account-remove")),
         ("rivet-calendar sync", t!("help-sync")),
+        ("rivet-calendar reminders", t!("help-reminders")),
         ("rivet-calendar shell-plugin", t!("help-shell-plugin")),
         ("rivet-calendar mcp", t!("help-mcp")),
         ("rivet-calendar --install-desktop-entry", t!("help-desktop-entry")),
@@ -73,6 +75,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    reminders::repair();
     Ok(entry)
 }
 
@@ -130,6 +133,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("shell-plugin") => return shell::run(),
         Some("mcp") => return mcp::serve(),
+        Some("reminders") => return reminders::run(),
         Some("list") => return list(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(7)),
         Some("-h" | "--help" | "help") => {
             println!("{}", help());
