@@ -29,6 +29,7 @@ pub struct Primaries {
 /// D65, the white of sRGB, BT.2020 and Display P3.
 pub const D65: [f64; 2] = [0.3127, 0.3290];
 /// D50, the white ICC profiles' connection space is in.
+#[cfg(test)]
 pub const D50: [f64; 2] = [0.3457, 0.3585];
 
 impl Primaries {

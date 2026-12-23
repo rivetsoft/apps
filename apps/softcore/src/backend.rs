@@ -180,6 +180,8 @@ pub fn draw_frame(state: &mut State) {
     {
         backend.draw(state);
         state.backend = Some(backend);
+        // Windows that moved to another display are told what it wants now.
+        crate::color::protocol::refresh_feedback(state);
     }
 }
 
@@ -390,7 +392,7 @@ fn gpu_renderer(node: &Path) -> Result<GlesRenderer, String> {
 
 /// Mesa's software EGL device: the same GL drawing on the processor, with no GPU or /dev/dri.
 /// It has no dmabuf formats, so programs send their pictures in shared memory.
-fn software_renderer() -> Result<GlesRenderer, String> {
+pub(crate) fn software_renderer() -> Result<GlesRenderer, String> {
     let mut last = String::from("Mesa's software EGL device isn't there");
     for device in EGLDevice::enumerate().map_err(|e| e.to_string())?.filter(EGLDevice::is_software) {
         let made = (|| {

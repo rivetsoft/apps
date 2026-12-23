@@ -7,7 +7,6 @@
 //! means no HDR; no color matrix means the profile's curves without its gamut; no gamma table
 //! at all means the legacy gamma ramp, and failing that nothing.
 
-use std::os::fd::AsFd;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -94,7 +93,7 @@ pub struct Want {
 }
 
 /// What a display is doing with color, and why not when it isn't.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Status {
     pub hdr_supported: Result<(), String>,
     pub hdr: bool,
@@ -108,6 +107,12 @@ pub struct Status {
     pub format: Option<Fourcc>,
 }
 
+impl Default for Status {
+    fn default() -> Self {
+        Status { hdr_supported: Err(String::new()), hdr: false, hdr_why: None, icc: None, icc_applied: None, icc_why: None, icc_name: None, range: None, format: None }
+    }
+}
+
 impl Status {
     pub fn json(&self) -> Value {
         json!({
@@ -118,7 +123,7 @@ impl Status {
             "format": self.format.map(|f| format!("{f:?}")),
             "icc": self.icc,
             "icc_profile": self.icc_name,
-            "icc_applied": self.icc_applied.map(|c| match c {
+            "icc_applied": self.icc_applied.as_ref().map(|c| match c {
                 Correction::Full => "full",
                 Correction::Curves => "curves",
                 Correction::Calibration => "calibration",

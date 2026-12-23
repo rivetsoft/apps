@@ -18,10 +18,10 @@ use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
 use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, UniformValue};
 use smithay::backend::renderer::utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions};
-use smithay::backend::renderer::{Bind, Offscreen, Renderer};
+use smithay::backend::renderer::{Bind, Offscreen};
 use smithay::output::Output;
-use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::with_surface_tree_downward;
 
@@ -124,11 +124,16 @@ pub fn uniforms(c: &Conversion) -> Vec<Uniform<'static>> {
 
 /// An element drawn through the conversion shader. It never offers its buffer to the
 /// display, since the display would show it unconverted.
-#[derive(Debug)]
 pub struct ColorElement {
     inner: Box<Elem>,
     program: GlesTexProgram,
     uniforms: Vec<Uniform<'static>>,
+}
+
+impl std::fmt::Debug for ColorElement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ColorElement").field("id", self.inner.id()).finish()
+    }
 }
 
 impl Element for ColorElement {
@@ -174,9 +179,9 @@ impl Element for ColorElement {
 }
 
 impl RenderElement<GlesRenderer> for ColorElement {
-    fn draw(&self, frame: &mut GlesFrame<'_, '_>, src: Rectangle<f64, Buffer>, dst: Rectangle<i32, Physical>, damage: &[Rectangle<i32, Physical>], opaque_regions: &[Rectangle<i32, Physical>]) -> Result<(), GlesError> {
+    fn draw(&self, frame: &mut GlesFrame<'_, '_>, src: Rectangle<f64, Buffer>, dst: Rectangle<i32, Physical>, damage: &[Rectangle<i32, Physical>], opaque_regions: &[Rectangle<i32, Physical>], cache: Option<&UserDataMap>) -> Result<(), GlesError> {
         frame.override_default_tex_program(self.program.clone(), self.uniforms.clone());
-        let drawn = RenderElement::<GlesRenderer>::draw(&*self.inner, frame, src, dst, damage, opaque_regions);
+        let drawn = RenderElement::<GlesRenderer>::draw(&*self.inner, frame, src, dst, damage, opaque_regions, cache);
         frame.clear_tex_program_override();
         drawn
     }
@@ -225,7 +230,8 @@ impl Element for Encode {
 }
 
 impl RenderElement<GlesRenderer> for Encode {
-    fn draw(&self, frame: &mut GlesFrame<'_, '_>, src: Rectangle<f64, Buffer>, dst: Rectangle<i32, Physical>, damage: &[Rectangle<i32, Physical>], opaque_regions: &[Rectangle<i32, Physical>]) -> Result<(), GlesError> {
+    fn draw(&self, frame: &mut GlesFrame<'_, '_>, src: Rectangle<f64, Buffer>, dst: Rectangle<i32, Physical>, damage: &[Rectangle<i32, Physical>], opaque_regions: &[Rectangle<i32, Physical>], cache: Option<&UserDataMap>) -> Result<(), GlesError> {
+        let _ = cache;
         frame.render_texture_from_to(&self.texture, src, dst, damage, opaque_regions, Transform::Normal, 1.0, Some(&self.program), &self.uniforms)
     }
 }
@@ -280,10 +286,6 @@ impl OutputColor {
         OutputColor { description, hdr: true, sdr_white, offscreen: None, passthrough: false }
     }
 
-    /// The half-float frame starts over: after a change of size, or of what is drawn into it.
-    pub fn reset(&mut self) {
-        self.offscreen = None;
-    }
 }
 
 /// The space a display showing HDR's frame is put together in: sRGB with its white at the
@@ -421,4 +423,66 @@ pub fn prepare(state: &State, renderer: &mut GlesRenderer, oc: &mut OutputColor,
         uniforms: uniforms(&encode),
     };
     (vec![Elem::Encode(element)], [0.0, 0.0, 0.0, 1.0])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smithay::backend::renderer::{Frame, ImportMem, Renderer};
+
+    /// Draws a row of sRGB pixels through the conversion shader into half floats, on Mesa's
+    /// software renderer, and checks the GPU's numbers against `Conversion::apply`.
+    #[test]
+    fn the_shader_converts_as_the_cpu_does() {
+        let Ok(mut renderer) = crate::backend::software_renderer() else {
+            eprintln!("skipped: no software EGL here");
+            return;
+        };
+        let programs = Programs::compile(&mut renderer).expect("the conversion shader compiles");
+        let pixels: [[u8; 4]; 5] = [[255, 255, 255, 255], [128, 128, 128, 255], [255, 0, 0, 255], [0, 0, 0, 255], [10, 200, 90, 255]];
+        let data: Vec<u8> = pixels.iter().flatten().copied().collect();
+        let n = pixels.len() as i32;
+        let source = renderer.import_memory(&data, Fourcc::Abgr8888, (n, 1).into(), false).unwrap();
+        let pq = OutputColor::hdr(203.0, Some(Primaries::BT2020), (0.005, 600.0), None).description;
+        let cases = [
+            ("sRGB onto an HDR display", Description::srgb(), pq.clone(), ConvertOpts { reference: Some(203.0), extended: false, tone_map: true }),
+            ("an SDR window with its own white, into the HDR frame", Description::srgb(), composition(203.0), ConvertOpts { reference: Some(400.0), extended: true, tone_map: false }),
+            ("PQ onto an SDR display", Description::bt2100_pq(), Description::srgb(), ConvertOpts { reference: None, extended: false, tone_map: true }),
+            ("the HDR frame onto the display", composition(203.0), pq, ConvertOpts { reference: None, extended: false, tone_map: true }),
+        ];
+        for (what, src, dst, opts) in cases {
+            let c = Conversion::new(&src, &dst, opts);
+            let mut target: GlesTexture = renderer.create_buffer(Fourcc::Abgr16161616f, (n, 1).into()).expect("a half-float target");
+            let mut read = vec![0f32; n as usize * 4];
+            let mut fb = renderer.bind(&mut target).unwrap();
+            {
+                let mut frame = renderer.render(&mut fb, (n, 1).into(), Transform::Normal).unwrap();
+                frame.clear([0.0, 0.0, 0.0, 0.0].into(), &[Rectangle::from_size((n, 1).into())]).unwrap();
+                let whole = Rectangle::from_size((n, 1).into());
+                frame.render_texture_from_to(&source, Rectangle::<f64, Buffer>::from_size((n as f64, 1.0).into()), whole, &[whole], &[], Transform::Normal, 1.0, Some(&programs.convert), &uniforms(&c)).unwrap();
+                // Read as floats, which keeps what is above 1.
+                frame
+                    .with_context(|gl| unsafe {
+                        use smithay::backend::renderer::gles::ffi;
+                        gl.ReadPixels(0, 0, n, 1, ffi::RGBA, ffi::FLOAT, read.as_mut_ptr() as *mut _);
+                    })
+                    .unwrap();
+                frame.finish().unwrap().wait().unwrap();
+            }
+            drop(fb);
+            for (i, p) in pixels.iter().enumerate() {
+                let gpu = [read[i * 4], read[i * 4 + 1], read[i * 4 + 2]];
+                if what.starts_with("sRGB onto") && i == 0 {
+                    // SDR white at 203 cd/m² is PQ's 0.5806.
+                    assert!((gpu[0] - 0.5806).abs() < 2e-3, "{gpu:?}");
+                }
+                let cpu = c.apply([p[0] as f64 / 255.0, p[1] as f64 / 255.0, p[2] as f64 / 255.0]);
+                for k in 0..3 {
+                    // Half floats keep about three decimal digits.
+                    let tolerance = 2e-3 * cpu[k].abs().max(1.0) as f32;
+                    assert!((gpu[k] - cpu[k] as f32).abs() <= tolerance, "{what}: pixel {i} {p:?}: GPU {gpu:?}, CPU {cpu:?}");
+                }
+            }
+        }
+    }
 }
