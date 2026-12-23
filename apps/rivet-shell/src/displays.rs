@@ -37,16 +37,46 @@ pub struct Display {
     pub flip: bool,
     /// Variable refresh rate.
     pub vrr: bool,
+    /// Softcore's color settings, each written only once it was chosen here, so what the
+    /// person typed into Softcore's own file keeps working. An empty profile is none.
+    pub hdr: Option<bool>,
+    pub sdr_white: Option<u32>,
+    pub icc: Option<String>,
+}
+
+/// What a screen can do with color and is doing, as Softcore tells it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Color {
+    pub hdr_supported: bool,
+    pub hdr: bool,
+    /// Why HDR can't be had, in Softcore's words.
+    pub hdr_why: Option<String>,
+    pub icc: Option<String>,
+    /// Why the profile isn't used.
+    pub icc_why: Option<String>,
 }
 
 impl Display {
     pub fn text(&self) -> String {
         let mode = self.mode.map(|m| format!("{}x{}@{}", m.w, m.h, m.mhz)).unwrap_or_default();
-        format!("on={};mode={mode};scale={};pos={},{};rotate={};flip={};vrr={}", self.on, self.scale, self.pos.0, self.pos.1, self.rotate, self.flip, self.vrr)
+        let mut t = format!("on={};mode={mode};scale={};pos={},{};rotate={};flip={};vrr={}", self.on, self.scale, self.pos.0, self.pos.1, self.rotate, self.flip, self.vrr);
+        if let Some(hdr) = self.hdr {
+            t.push_str(&format!(";hdr={hdr}"));
+        }
+        if let Some(white) = self.sdr_white {
+            t.push_str(&format!(";sdr-white={white}"));
+        }
+        // Last, and to the end of the line: a path may hold a semicolon.
+        if let Some(icc) = &self.icc {
+            t.push_str(&format!(";icc={icc}"));
+        }
+        t
     }
 
     pub fn parse(name: &str, v: &str) -> Display {
-        let mut d = Display { name: name.to_string(), on: true, mode: None, scale: 1.0, pos: (0, 0), rotate: 0, flip: false, vrr: false };
+        let mut d = Display { name: name.to_string(), on: true, mode: None, scale: 1.0, pos: (0, 0), rotate: 0, flip: false, vrr: false, hdr: None, sdr_white: None, icc: None };
+        let (v, icc) = v.split_once(";icc=").map(|(v, p)| (v, Some(p.to_string()))).unwrap_or((v, None));
+        d.icc = icc;
         for part in v.split(';') {
             let Some((k, val)) = part.split_once('=') else { continue };
             let val = val.trim();
@@ -58,10 +88,20 @@ impl Display {
                 "rotate" => d.rotate = val.parse::<u32>().ok().filter(|r| [0, 90, 180, 270].contains(r)).unwrap_or(0),
                 "flip" => d.flip = val == "true",
                 "vrr" => d.vrr = val == "true",
+                "hdr" => d.hdr = Some(val == "true"),
+                "sdr-white" => d.sdr_white = val.parse::<u32>().ok().map(|w| w.clamp(80, 600)),
                 _ => {}
             }
         }
         d
+    }
+
+    /// The color settings chosen before, which the compositor's account of a screen (how it
+    /// is, not what was chosen) doesn't carry.
+    pub fn keep_color(&mut self, set: &[Display]) {
+        if let Some(set) = set.iter().find(|d| d.name == self.name) {
+            (self.hdr, self.sdr_white, self.icc) = (set.hdr, set.sdr_white, set.icc.clone());
+        }
     }
 
     /// Its size among the screens, in points: the mode over the scale, turned.
@@ -88,6 +128,8 @@ pub struct Output {
     pub modes: Vec<Mode>,
     pub preferred: Mode,
     pub vrr_supported: bool,
+    /// None: the compositor says nothing of color (only Softcore does).
+    pub color: Option<Color>,
     /// How it's set now.
     pub now: Display,
 }
@@ -149,8 +191,16 @@ fn from_niri(text: &str) -> Result<Vec<Output>, String> {
                 rotate,
                 flip,
                 vrr: o.get("vrr_enabled").and_then(|x| x.as_bool()).unwrap_or(false),
+                hdr: None,
+                sdr_white: None,
+                icc: None,
             };
-            Some(Output { name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), modes, preferred, vrr_supported: o.get("vrr_supported").and_then(|x| x.as_bool()).unwrap_or(false), now })
+            let color = o.get("color").filter(|c| c.get("hdr_supported").is_some()).map(|c| {
+                let flag = |k: &str| c.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+                let words = |k: &str| c.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(String::from);
+                Color { hdr_supported: flag("hdr_supported"), hdr: flag("hdr"), hdr_why: words("hdr_why"), icc: words("icc"), icc_why: words("icc_why") }
+            });
+            Some(Output { color, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), modes, preferred, vrr_supported: o.get("vrr_supported").and_then(|x| x.as_bool()).unwrap_or(false), now })
         })
         .collect())
 }
@@ -178,8 +228,8 @@ fn from_hyprland(text: &str) -> Result<Vec<Output>, String> {
             let on = o.get("disabled").and_then(|d| d.as_bool()) != Some(true) && current.w > 0;
             // The nearest listed mode to the one running (Hyprland rounds the rate).
             let mode = modes.iter().copied().filter(|m| (m.w, m.h) == (current.w, current.h)).min_by_key(|m| m.mhz.abs_diff(current.mhz));
-            let now = Display { name: name.clone(), on, mode: mode.filter(|_| on), scale: (num(o, "scale") as f32).max(0.25), pos: (num(o, "x") as i32, num(o, "y") as i32), rotate: (t % 4) * 90, flip: t >= 4, vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false) };
-            Output { name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), preferred: modes[0], modes, vrr_supported: true, now }
+            let now = Display { name: name.clone(), on, mode: mode.filter(|_| on), scale: (num(o, "scale") as f32).max(0.25), pos: (num(o, "x") as i32, num(o, "y") as i32), rotate: (t % 4) * 90, flip: t >= 4, vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false), hdr: None, sdr_white: None, icc: None };
+            Output { color: None, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), preferred: modes[0], modes, vrr_supported: true, now }
         })
         .collect())
 }
@@ -246,13 +296,31 @@ pub fn render(format: Format, displays: &[Display]) -> String {
                     (true, 0) => "flipped".to_string(),
                     (true, r) => format!("flipped-{r}"),
                 };
-                t.push_str(&format!("output.{}={mode}scale={} position={},{} transform={turn}\n", d.name, trim_num(d.scale), d.pos.0, d.pos.1));
+                t.push_str(&format!("output.{}={mode}scale={} position={},{} transform={turn}", d.name, trim_num(d.scale), d.pos.0, d.pos.1));
+                if let Some(hdr) = d.hdr {
+                    t.push_str(if hdr { " hdr=on" } else { " hdr=off" });
+                }
+                if let Some(white) = d.sdr_white {
+                    t.push_str(&format!(" sdr-white={white}"));
+                }
+                match d.icc.as_deref().filter(|p| writable(p)) {
+                    Some("") => t.push_str(" icc="),
+                    Some(path) => t.push_str(&format!(" icc=\"{path}\"")),
+                    None => {}
+                }
+                t.push('\n');
             }
         }
         Format::HyprLua => t.push_str("\n-- Displays aren't written for hyprland.lua yet.\n"),
         Format::MangoConf | Format::MangoToml => t.push_str("\n# Displays aren't written for mango yet.\n"),
     }
     t
+}
+
+/// Whether a path can stand in a line of Softcore's settings, which has no way to write a
+/// quote or a line break inside a word.
+pub fn writable(path: &str) -> bool {
+    !path.contains(['"', '\n', '\r'])
 }
 
 /// The scales offered: quarters from 1 to 3 (what compositors place sharply), and the one set.
@@ -279,6 +347,27 @@ mod tests {
     "DP-5":{"name":"DP-5","make":"LG Electronics","model":"LG ULTRAFINE","modes":[{"width":3840,"height":2160,"refresh_rate":59996,"is_preferred":true},{"width":3840,"height":2160,"refresh_rate":30000,"is_preferred":false}],"current_mode":1,"vrr_supported":true,"vrr_enabled":true,"logical":{"x":0,"y":0,"width":1728,"height":3072,"scale":1.25,"transform":"Flipped90"}}}"#;
 
     #[test]
+    fn softcores_color_settings_are_read_and_written() {
+        let json = r#"{"DP-1":{"name":"DP-1","modes":[{"width":2560,"height":1440,"refresh_rate":60000,"is_preferred":true}],"current_mode":0,"logical":{"x":0,"y":0,"scale":1.0,"transform":"Normal"},"color":{"hdr":false,"hdr_supported":false,"hdr_why":"the display doesn't take PQ","icc":null}}}"#;
+        let o = from_niri(json).unwrap();
+        assert_eq!(o[0].color, Some(Color { hdr_why: Some("the display doesn't take PQ".into()), ..Color::default() }));
+        // Nothing chosen here, nothing written about color.
+        let mut d = o[0].now.clone();
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal\n"));
+        (d.hdr, d.sdr_white, d.icc) = (Some(true), Some(240), Some("/home/me/My Profiles/a;b.icc".into()));
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with("transform=normal hdr=on sdr-white=240 icc=\"/home/me/My Profiles/a;b.icc\"\n"));
+        assert_eq!(Display::parse("DP-1", &d.text()), d);
+        // A change made from the compositor's account of the screen keeps them.
+        let mut again = o[0].now.clone();
+        again.keep_color(std::slice::from_ref(&d));
+        assert_eq!(again, d);
+        // Cleared is said, so a profile named in Softcore's own file goes too.
+        d.icc = Some(String::new());
+        assert!(render(Format::Softcore, &[d.clone()]).ends_with(" icc=\n"));
+        assert_eq!(Display::parse("DP-1", &d.text()), d);
+    }
+
+    #[test]
     fn reads_niri_and_writes_it_back() {
         let o = from_niri(NIRI).unwrap();
         let big = o.iter().find(|x| x.name == "DP-5").unwrap();
@@ -299,7 +388,7 @@ mod tests {
 
     #[test]
     fn writes_softcore() {
-        let d = |name: &str, on: bool, mode: Option<Mode>, rotate: u32, flip: bool| Display { name: name.into(), on, mode, scale: 1.5, pos: (2560, 0), rotate, flip, vrr: false };
+        let d = |name: &str, on: bool, mode: Option<Mode>, rotate: u32, flip: bool| Display { name: name.into(), on, mode, scale: 1.5, pos: (2560, 0), rotate, flip, vrr: false, hdr: None, sdr_white: None, icc: None };
         let t = render(Format::Softcore, &[d("DP-5", true, Some(Mode { w: 2560, h: 1440, mhz: 59951 }), 0, false), d("HDMI-A-1", true, None, 90, true), d("eDP-1", false, None, 0, false)]);
         assert!(t.contains("output.DP-5=mode=2560x1440@59.951 scale=1.5 position=2560,0 transform=normal\n"), "{t}");
         assert!(t.contains("output.HDMI-A-1=scale=1.5 position=2560,0 transform=flipped-90\n") && t.contains("output.eDP-1=off\n"), "{t}");

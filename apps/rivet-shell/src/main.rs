@@ -36,6 +36,7 @@ mod launcher;
 mod lock;
 mod media_pop;
 mod mpris;
+mod night;
 mod upower;
 mod notes;
 mod notes_pop;

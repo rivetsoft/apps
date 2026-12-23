@@ -1135,58 +1135,6 @@ pub fn has(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
 
-/// Night light: warmer colours by whichever of wlsunset, gammastep or hyprsunset is installed,
-/// running for as long as it's on.
-pub struct NightLight {
-    child: Option<std::process::Child>,
-}
-
-impl NightLight {
-    pub fn new() -> NightLight {
-        NightLight { child: None }
-    }
-    pub fn available() -> bool {
-        ["gammastep", "hyprsunset", "wlsunset"].iter().any(|c| has(c))
-    }
-    pub fn on(&mut self) -> bool {
-        // Ended by itself (another tool took over, or the compositor refused): off.
-        if let Some(c) = &mut self.child
-            && !matches!(c.try_wait(), Ok(None))
-        {
-            self.child = None;
-        }
-        self.child.is_some()
-    }
-    pub fn set(&mut self, on: bool, kelvin: u32) {
-        if let Some(mut c) = self.child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
-        if !on {
-            return;
-        }
-        let k = kelvin.clamp(2500, 6000).to_string();
-        let hi = (kelvin.clamp(2500, 6000) + 1).to_string();
-        let both = format!("{k}:{k}");
-        // Each keeps running (Wayland undoes the colour when the program ends): gammastep with
-        // the same warmth day and night, wlsunset with a night that lasts all day.
-        let tries: [(&str, Vec<&str>); 3] = [("gammastep", vec!["-r", "-l", "0:0", "-t", &both]), ("hyprsunset", vec!["-t", &k]), ("wlsunset", vec!["-T", &hi, "-t", &k, "-S", "23:59", "-s", "00:00", "-d", "60"])];
-        for (cmd, args) in tries {
-            if has(cmd)
-                && let Ok(c) = std::process::Command::new(cmd).args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()
-            {
-                self.child = Some(c);
-                return;
-            }
-        }
-    }
-}
-
-impl Drop for NightLight {
-    fn drop(&mut self) {
-        self.set(false, 0);
-    }
-}
 
 /// Watch the keyboards' Caps Lock and Num Lock lights (/sys/class/leds, readable by anyone, so
 /// it works whichever window has the keyboard): `f(caps, on)` when one changes.

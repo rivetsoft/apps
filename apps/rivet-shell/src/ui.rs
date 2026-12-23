@@ -209,8 +209,8 @@ pub struct Extra {
     /// Whether the shell is the notification service.
     pub notifying: bool,
     pub dnd: bool,
-    /// None: no night light program installed.
-    pub night: Option<bool>,
+    /// None: the compositor has no gamma control, so there is no night light.
+    pub night: Option<crate::night::Tile>,
     /// None: the compositor can't keep the screen awake for the shell.
     pub awake: Option<bool>,
     pub osd: Option<(OsdKind, u32, bool)>,

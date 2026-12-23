@@ -282,7 +282,6 @@ doctor-gives-shell-brightnessctl = 屏幕亮度
 doctor-gives-shell-networkmanager = Wi-Fi 和网络设置
 doctor-gives-shell-bluez = 蓝牙
 doctor-gives-shell-power-profiles-daemon = 电源模式
-doctor-gives-shell-gammastep = 夜间模式
 
 ## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
 

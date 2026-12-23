@@ -433,8 +433,6 @@ doctor-gives-shell-networkmanager = Wi-Fi and network settings
 doctor-gives-shell-bluez = Bluetooth
 # Rivet Shell, with power-profiles-daemon.
 doctor-gives-shell-power-profiles-daemon = Power modes
-# Rivet Shell, with gammastep. Night Light warms the screen's colors in the evening.
-doctor-gives-shell-gammastep = Night Light
 
 ## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
 

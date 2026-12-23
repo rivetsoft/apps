@@ -22,6 +22,7 @@ mod displays;
 mod item_opts;
 mod launcher;
 mod nav;
+mod night;
 mod controls;
 mod cursor_pick;
 mod default_apps;
@@ -250,6 +251,11 @@ impl SettingsApp {
                     (s.weather_place, s.weather_at) = ("Portland, Oregon, United States".into(), Some((45.52, -122.68)));
                 }
                 weather_opts::preload();
+            }
+            // RIVET_SHELL_NIGHT=sunset|times: how Night Light is scheduled, with a place chosen.
+            if let Ok(how) = std::env::var("RIVET_SHELL_NIGHT") {
+                s.night_schedule = crate::night::Schedule::parse(&how);
+                (s.weather_place, s.weather_at) = ("Portland, Oregon, United States".into(), Some((45.52, -122.68)));
             }
             let d = std::env::temp_dir().join(format!("rivet-shell-demo-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&d);
@@ -1190,18 +1196,6 @@ impl SettingsApp {
                 });
             });
         });
-        section(ui, "Night Light", &mut |ui| {
-            rivet_look::prefs::grid(ui, "shell-night", |ui| {
-                ui.label(t!("settings-warmth"));
-                ui.add(egui::Slider::new(&mut self.s.night_kelvin, 2500..=6000).step_by(100.0).suffix(" K")).accessible_name(t!("settings-warmth"));
-                ui.end_row();
-            });
-            let tool = ["gammastep", "hyprsunset", "wlsunset"].into_iter().find(|t| crate::sys::has(t));
-            hint(ui, &match tool {
-                Some(_) => t!("settings-turn-night-light-on-in-quick-settings").to_string(),
-                None => t!("settings-needs-gammastep-hyprsunset-or-wlsunset-install-o").to_string(),
-            });
-        });
         section(ui, "Keys", &mut |ui| {
             hint(ui, t!("settings-bind-these-in-your-compositors-settings"));
             ui.add_space(6.0);
@@ -1412,6 +1406,8 @@ enum Want {
     Wallpaper,
     WallpaperFolder,
     Face,
+    /// A color profile for a screen.
+    Profile(String),
     LauncherIcon,
     RivetIcon,
     /// A folder for a plugin's setting: the plugin and the key.
@@ -1429,6 +1425,7 @@ impl SettingsApp {
             Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
             Want::WallpaperFolder => self.set_wall_dir(&p),
             Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string())),
+            Want::Profile(screen) => self.chose_profile(&screen, &p),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),

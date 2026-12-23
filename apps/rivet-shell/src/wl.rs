@@ -19,6 +19,7 @@ use eframe::egui::{self, Pos2, Rect, Vec2, ViewportId};
 use rivet_kit::soft;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use wayland_protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1;
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers as KbMods, RawModifiers};
 use smithay_client_toolkit::seat::pointer::{CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec, ThemedPointer};
@@ -291,8 +292,8 @@ pub struct Shell {
     dnd: bool,
     osd: Option<(OsdKind, u32, bool)>,
     osd_until: Option<Instant>,
-    night: sys::NightLight,
-    night_ok: bool,
+    pub(crate) night: crate::night::Night,
+    night_shown: Option<crate::night::Tile>,
     inhibit_mgr: Option<ZwpIdleInhibitManagerV1>,
     inhibitor: Option<ZwpIdleInhibitorV1>,
     // ---- idle and the lock screen (idle.rs)
@@ -353,6 +354,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let comp = Compositor::detect();
     let inhibit_mgr = globals.bind::<ZwpIdleInhibitManagerV1, _, _>(&qh, 1..=1, ()).ok();
     let idle_notifier = globals.bind::<ExtIdleNotifierV1, _, _>(&qh, 1..=1, ()).ok();
+    // The night light: left out where it's missing.
+    let gamma_mgr = globals.bind::<ZwlrGammaControlManagerV1, _, _>(&qh, 1..=1, ()).ok();
     // Drag and drop (the dock takes files; Downloads gives them): left out where it's missing.
     let ddm = DataDeviceManagerState::bind(&globals, &qh).ok();
     // Blur behind the shell's see-through parts, in their own shapes: left out where it's missing.
@@ -500,8 +503,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         dnd: false,
         osd: None,
         osd_until: None,
-        night: sys::NightLight::new(),
-        night_ok: sys::NightLight::available(),
+        night: crate::night::Night::new(gamma_mgr),
+        night_shown: None,
         inhibit_mgr,
         inhibitor: None,
         seat: None,
@@ -1378,7 +1381,7 @@ impl Shell {
                     ("media", a) if crate::mpris::Cmd::parse(a).is_some() => self.act(Act::Media(crate::mpris::Cmd::parse(a).unwrap_or(crate::mpris::Cmd::PlayPause))),
                     ("dnd", _) => self.act(Act::Dnd(!self.dnd)),
                     ("night-light", _) => {
-                        let on = self.night.on();
+                        let on = self.night.is_on(&self.s);
                         self.act(Act::NightLight(!on));
                     }
                     ("keep-awake", _) => self.act(Act::KeepAwake(self.inhibitor.is_none())),
@@ -1492,6 +1495,7 @@ impl Shell {
         }
         self.set_media_awake();
         self.set_viz();
+        self.night_tick();
         let now = Instant::now();
         // The colour files' dates only (reading them again is the surfaces' job, when they change).
         if self.palette_watch.iter().any(|(p, t)| mtime(p) != *t) {
@@ -1529,6 +1533,20 @@ impl Shell {
             self.osd_until = None;
             self.osd = None;
             self.surfs.retain(|s| s.kind != Kind::Osd);
+        }
+    }
+
+    fn night_tick(&mut self) {
+        self.night.tick(&self.s, self.output_state.outputs(), &self.qh);
+        self.night_changed();
+    }
+
+    /// Draw quick settings again when what it says of the night light changed.
+    pub(crate) fn night_changed(&mut self) {
+        let tile = self.night.tile(&self.s);
+        if tile != self.night_shown {
+            self.night_shown = tile;
+            self.redraw_kinds(&[Kind::Popup]);
         }
     }
 
@@ -1741,8 +1759,8 @@ impl Shell {
         if old.ask_passwords != s.ask_passwords {
             self.set_polkit();
         }
-        if old.night_kelvin != s.night_kelvin && self.night.on() {
-            self.night.set(true, s.night_kelvin);
+        if crate::night::plan(&old) != crate::night::plan(&s) {
+            self.night.forget_toggle();
         }
         if old.color_mode != s.color_mode {
             // The control center's Dark Style tile.
@@ -2057,7 +2075,7 @@ impl Shell {
         } else {
             None
         };
-        let night = self.night_ok.then(|| self.night.on());
+        let night = self.night.tile(&self.s);
         // Dimming: darker over a second and a half.
         let dim = self.dim_at.map(|t| (t.elapsed().as_secs_f32() / 1.5).min(1.0)).unwrap_or(0.0);
         let extra = Extra {
@@ -2616,7 +2634,13 @@ impl Shell {
                 crate::upower::set_profile(&mode);
                 self.live.refresh(true);
             }
-            Act::NightLight(on) => self.night.set(on, self.s.night_kelvin),
+            Act::NightLight(on) => {
+                if self.night.toggle(&mut self.s, on) {
+                    self.s.save();
+                    self.s_mtime = crate::config::mtime();
+                }
+                self.night_tick();
+            }
             Act::KeepAwake(on) => self.set_awake(on),
             Act::FloatingLayout => sys::toggle_floating(self.comp),
             Act::Dnd(on) => {
