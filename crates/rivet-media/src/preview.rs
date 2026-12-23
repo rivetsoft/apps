@@ -4,6 +4,7 @@
 //! present. Everything slow runs on a background thread.
 
 use eframe::egui;
+use rivet_i18n::{fmt, t};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -81,38 +82,24 @@ fn image_preview(path: &Path, size: u64, px: u32) -> Preview {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     if ext == "svg" || ext == "svgz" {
         p.image = crate::icons::load_image_file(path, px);
-        p.facts.push(("Format".into(), "Scalable vector".into()));
+        p.facts.push((t!("fact-format").into(), t!("format-scalable").into()));
         return p;
     }
     if let Ok((w, h)) = image::image_dimensions(path) {
         p.dims = Some([w, h]);
-        p.facts.push(("Dimensions".into(), format!("{w} × {h} pixels")));
+        p.facts.push((t!("fact-dimensions").into(), t!("dimensions-pixels", width = w.to_string(), height = h.to_string())));
     }
     if size > MAX_IMAGE_FILE {
-        p.note = Some("Too large to preview".into());
+        p.note = Some(t!("too-large").into());
         return p;
     }
     if let Ok(img) = image::open(path) {
-        use image::ColorType as C;
-        let (model, bits) = match img.color() {
-            C::L8 => ("Grayscale", 8),
-            C::La8 => ("Grayscale with transparency", 8),
-            C::Rgb8 => ("RGB", 8),
-            C::Rgba8 => ("RGB with transparency", 8),
-            C::L16 => ("Grayscale", 16),
-            C::La16 => ("Grayscale with transparency", 16),
-            C::Rgb16 => ("RGB", 16),
-            C::Rgba16 => ("RGB with transparency", 16),
-            C::Rgb32F => ("RGB", 32),
-            C::Rgba32F => ("RGB with transparency", 32),
-            _ => ("", 0),
-        };
-        if bits > 0 {
-            p.facts.push(("Color".into(), format!("{model}, {bits}-bit")));
+        if let Some(colors) = crate::picture::color_text(img.color()) {
+            p.facts.push((t!("fact-color").into(), colors));
         }
         let mp = img.width() as f64 * img.height() as f64 / 1_000_000.0;
         if mp >= 0.5 {
-            p.facts.push(("Megapixels".into(), format!("{:.1} MP", mp)));
+            p.facts.push((t!("fact-megapixels").into(), t!("megapixels", n = fmt::decimal(mp, 1))));
         }
         let img = if img.width() > px || img.height() > px { img.thumbnail(px, px) } else { img };
         let rgba = img.to_rgba8();
@@ -150,25 +137,15 @@ fn text_facts(path: &Path, size: u64) -> Vec<(String, String)> {
     let lines = text.lines().count();
     let words = text.split_whitespace().count();
     let chars = text.chars().count();
-    let n = |x: usize| {
-        let s = x.to_string();
-        let mut out = String::new();
-        for (i, c) in s.chars().enumerate() {
-            if i > 0 && (s.len() - i).is_multiple_of(3) {
-                out.push(',');
-            }
-            out.push(c);
-        }
-        out
-    };
-    let enc = if bytes.is_ascii() { "ASCII" } else if std::str::from_utf8(&bytes).is_ok() { "UTF-8" } else { "Other (not UTF-8)" };
+    let n = |x: usize| fmt::integer(x as i64);
+    let enc = if bytes.is_ascii() { "ASCII" } else if std::str::from_utf8(&bytes).is_ok() { "UTF-8" } else { t!("encoding-other") };
     let ends = if bytes.windows(2).any(|w| w == b"\r\n") { "Windows (CRLF)" } else { "Unix (LF)" };
     vec![
-        ("Lines".into(), n(lines)),
-        ("Words".into(), n(words)),
-        ("Characters".into(), n(chars)),
-        ("Encoding".into(), enc.into()),
-        ("Line endings".into(), ends.into()),
+        (t!("fact-lines").into(), n(lines)),
+        (t!("fact-words").into(), n(words)),
+        (t!("fact-characters").into(), n(chars)),
+        (t!("fact-encoding").into(), enc.into()),
+        (t!("fact-line-endings").into(), ends.into()),
     ]
 }
 
@@ -193,7 +170,7 @@ fn probe_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 fn media_preview(path: &Path, video: bool, px: u32) -> Preview {
     let mut p = Preview::default();
     if !has("ffprobe") || !has("ffmpeg") {
-        p.note = Some(if video { "Install ffmpeg to preview videos".into() } else { "Install ffmpeg to see details".into() });
+        p.note = Some(if video { t!("needs-ffmpeg-video").into() } else { t!("needs-ffmpeg-details").into() });
         return p;
     }
     let out = Command::new("ffprobe")
@@ -207,31 +184,31 @@ fn media_preview(path: &Path, video: bool, px: u32) -> Preview {
     p.duration = duration;
     let tag = |k: &str| probe_value(&text, &format!("TAG:{k}")).map(str::to_string);
     if !video {
-        for (k, label) in [("title", "Title"), ("artist", "Artist"), ("album", "Album")] {
+        for (k, label) in [("title", t!("fact-title")), ("artist", t!("fact-artist")), ("album", t!("fact-album"))] {
             if let Some(v) = tag(k) {
                 p.facts.push((label.into(), v));
             }
         }
     }
     if let Some(d) = duration {
-        p.facts.push(("Duration".into(), fmt_duration(d)));
+        p.facts.push((t!("fact-duration").into(), fmt_duration(d)));
     }
     if video {
         if let (Some(w), Some(h)) = (probe_value(&text, "width"), probe_value(&text, "height")) {
-            p.facts.push(("Resolution".into(), format!("{w} × {h}")));
+            p.facts.push((t!("fact-resolution").into(), format!("{w} × {h}")));
         }
         if let Some(fps) = probe_value(&text, "avg_frame_rate").and_then(|r| {
             let (a, b) = r.split_once('/')?;
             let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
             (b > 0.0 && a > 0.0).then_some(a / b)
         }) {
-            p.facts.push(("Frame rate".into(), format!("{} fps", (fps * 100.0).round() / 100.0)));
+            p.facts.push((t!("fact-frame-rate").into(), format!("{} fps", (fps * 100.0).round() / 100.0)));
         }
     } else if let Some(sr) = probe_value(&text, "sample_rate").and_then(|s| s.parse::<f64>().ok()) {
-        p.facts.push(("Sample rate".into(), format!("{} kHz", sr / 1000.0)));
+        p.facts.push((t!("fact-sample-rate").into(), format!("{} kHz", sr / 1000.0)));
     }
     if let Some(c) = probe_value(&text, "codec_name") {
-        p.facts.push(("Codec".into(), c.to_string()));
+        p.facts.push((t!("fact-codec").into(), c.to_string()));
     }
     // A frame a little way in (skips black intros), or the album cover.
     let at = if video { duration.map(|d| (d * 0.1).min(30.0)).unwrap_or(0.0) } else { 0.0 };

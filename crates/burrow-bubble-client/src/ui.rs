@@ -7,6 +7,7 @@ pub mod sync_status;
 
 use crate::Server;
 use egui::RichText;
+use rivet_i18n::t;
 use std::sync::mpsc::{Receiver, channel};
 
 pub mod address;
@@ -56,20 +57,20 @@ impl Pairing {
         let pairing = self.pairing.is_some();
         ui.add_enabled_ui(!pairing, |ui| {
             egui::Grid::new(("cloud-pair", id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                ui.label("Server");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0)).accessible_name("Server");
+                ui.label(t!("field-server"));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_url).hint_text("cloud.example.com").desired_width(240.0)).accessible_name(t!("field-server"));
                 ui.end_row();
-                ui.label("Pairing code");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0)).accessible_name("Pairing code");
+                ui.label(t!("field-pairing-code"));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_code).hint_text("000 000").desired_width(240.0)).accessible_name(t!("field-pairing-code"));
                 ui.end_row();
-                ui.label("This computer");
-                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0)).accessible_name("This computer");
+                ui.label(t!("field-this-computer"));
+                ui.add(egui::TextEdit::singleline(&mut self.pair_name).desired_width(240.0)).accessible_name(t!("field-this-computer"));
                 ui.end_row();
             });
         });
         ui.add(egui::Label::new(RichText::new(hint).small().color(weak)).wrap());
         let ready = [&self.pair_url, &self.pair_code, &self.pair_name].iter().all(|s| !s.trim().is_empty());
-        if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { "Pairing…" } else { "Pair" })).clicked() && !self.sample {
+        if ui.add_enabled(ready && !pairing, egui::Button::new(if pairing { t!("button-pairing") } else { t!("button-pair") })).clicked() && !self.sample {
             let (u, c, n) = (self.pair_url.clone(), self.pair_code.clone(), self.pair_name.clone());
             let (tx, rx) = channel();
             let ctx = ui.ctx().clone();

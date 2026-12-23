@@ -26,9 +26,9 @@ pub fn copy_label(ctx: &Context, text: &str) -> &'static str {
     match ctx.data(|d| d.get_temp::<f64>(copied_id(text))) {
         Some(at) if now - at < COPIED_FOR => {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(COPIED_FOR - (now - at) + 0.05));
-            "Copied"
+            rivet_i18n::t!("clip-copied")
         }
-        _ => "Copy",
+        _ => rivet_i18n::t!("clip-copy"),
     }
 }
 
@@ -83,6 +83,16 @@ enum Act {
 }
 
 const ITEMS: [(Act, &str, &str); 4] = [(Act::Cut, "Cut", "Ctrl+X"), (Act::Copy, "Copy", "Ctrl+C"), (Act::Paste, "Paste", "Ctrl+V"), (Act::SelectAll, "Select All", "Ctrl+A")];
+
+/// A line's words in the person's language.
+fn item_words(act: Act) -> &'static str {
+    match act {
+        Act::Cut => rivet_i18n::t!("clip-cut"),
+        Act::Copy => rivet_i18n::t!("clip-copy"),
+        Act::Paste => rivet_i18n::t!("clip-paste"),
+        Act::SelectAll => rivet_i18n::t!("clip-select-all"),
+    }
+}
 
 struct Menu {
     at: Pos2,
@@ -242,8 +252,8 @@ fn paint(ctx: &Context, menu: &mut Menu) {
     let lines: Vec<_> = ITEMS
         .iter()
         .filter(|(act, ..)| field || *act == Act::Copy)
-        .map(|(act, label, keys)| {
-            let label = ctx.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), v.widgets.inactive.text_color()));
+        .map(|(act, _, keys)| {
+            let label = ctx.fonts_mut(|f| f.layout_no_wrap(item_words(*act).to_string(), font.clone(), v.widgets.inactive.text_color()));
             let keys = ctx.fonts_mut(|f| f.layout_no_wrap(keys.to_string(), font.clone(), v.weak_text_color()));
             (*act, label, keys)
         })

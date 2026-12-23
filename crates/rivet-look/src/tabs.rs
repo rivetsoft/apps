@@ -150,7 +150,7 @@ impl TabStrip {
         let tabs_rect = Rect::from_min_max(strip.min, Pos2::new(strip.max.x - arrows_w, strip.max.y));
         ui.allocate_rect(strip, Sense::hover());
 
-        let mut inner = ui.new_child(a11y::area(Role::TabList, "Tabs").max_rect(tabs_rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let mut inner = ui.new_child(a11y::area(Role::TabList, rivet_i18n::t!("tabs")).max_rect(tabs_rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
         let wheel = if ui.rect_contains_pointer(tabs_rect) { ctx.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x) } else { 0.0 };
         let bring = ctx.data(|d| d.get_temp::<usize>(shown_id)) != Some(active);
         ctx.data_mut(|d| d.insert_temp(shown_id, active));
@@ -223,7 +223,7 @@ impl TabStrip {
                     }
                     let mut resp = resp.role(Role::Tab, t.label.as_str()).selected(on).on_hover_text(t.tip.clone().unwrap_or_else(|| t.label.clone()));
                     if t.dirty {
-                        resp = resp.described("Changes not saved");
+                        resp = resp.described(rivet_i18n::t!("tabs-unsaved"));
                     } else if let Some(tip) = t.tip.as_ref().filter(|tip| **tip != t.label) {
                         resp = resp.described(tip.as_str());
                     }
@@ -276,7 +276,7 @@ impl TabStrip {
                 let d = if left { -1.0 } else { 1.0 };
                 ui.painter().line_segment([c + Vec2::new(-2.5 * d, -5.0), c + Vec2::new(2.5 * d, 0.0)], Stroke::new(1.6, col));
                 ui.painter().line_segment([c + Vec2::new(2.5 * d, 0.0), c + Vec2::new(-2.5 * d, 5.0)], Stroke::new(1.6, col));
-                let tip = if left { "Scroll the tabs left" } else { "Scroll the tabs right" };
+                let tip = if left { rivet_i18n::t!("tabs-scroll-left") } else { rivet_i18n::t!("tabs-scroll-right") };
                 on && resp.role(Role::Button, tip).on_hover_text(tip).clicked()
             };
             let x = strip.right();

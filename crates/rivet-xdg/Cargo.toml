@@ -13,5 +13,6 @@ publish = false
 portal = ["dep:zbus"]
 
 [dependencies]
+rivet-i18n = { path = "../rivet-i18n" }
 libc = "0.2.191"
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"], optional = true }

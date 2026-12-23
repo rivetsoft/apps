@@ -7,6 +7,7 @@
 
 use crate::Server;
 use egui::RichText;
+use rivet_i18n::t;
 use std::sync::mpsc::{Receiver, channel};
 
 /// What the person did with the connection, for the app to follow.
@@ -41,8 +42,10 @@ fn plain(url: &str) -> bool {
     url.trim().starts_with("http://")
 }
 
-const PLAIN: &str =
-    "This address isn't encrypted. The phone app and notifications need an https address.";
+/// An error as shown: the ones this crate knows in the person's language, the rest as they came.
+fn said(e: &str) -> &str {
+    if e == crate::UNKNOWN_HERE { t!("error-unknown-here") } else { e }
+}
 
 impl Address {
     /// For screenshots, as `BURROW_BUBBLE_ADDRESS` says: `open` the form with a new address typed,
@@ -113,17 +116,17 @@ impl Address {
         let line = |ui: &mut egui::Ui, text: &str, color| {
             ui.add(egui::Label::new(RichText::new(text).small().color(color)).wrap());
         };
-        ui.label(RichText::new("Forget This Server").strong());
-        line(ui, &format!("This computer stops syncing with {current}. What's already on it stays, and so does the server's copy."), v.weak_text_color());
+        ui.label(RichText::new(t!("forget-title")).strong());
+        line(ui, &t!("forget-line", server = current), v.weak_text_color());
         if let Some(e) = &self.error {
-            line(ui, e, v.error_fg_color);
+            line(ui, said(e), v.error_fg_color);
         }
         ui.horizontal(|ui| {
-            let label = if busy { "Forgetting…" } else { "Forget Server" };
+            let label = if busy { t!("button-forgetting") } else { t!("button-forget-server") };
             if ui.add_enabled(!busy, egui::Button::new(RichText::new(label).color(v.error_fg_color))).clicked() {
                 self.forget(ui.ctx(), current);
             }
-            if ui.add_enabled(!busy, egui::Button::new("Keep It")).clicked() {
+            if ui.add_enabled(!busy, egui::Button::new(rivet_look::dialog::keep())).clicked() {
                 (self.forgetting, self.error) = (false, None);
             }
         });
@@ -167,7 +170,7 @@ impl Address {
             return change;
         }
         if plain(current) {
-            line(ui, PLAIN, warning);
+            line(ui, t!("address-plain"), warning);
         }
         let went = match &self.sample {
             Some(s) => s.clone(),
@@ -175,22 +178,22 @@ impl Address {
         };
         if let Some(new) = went.filter(|_| !self.open) {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("The server answers at {new} now.")).color(warning));
-                if ui.add_enabled(!busy, egui::Button::new(if busy { "Checking…" } else { "Use the New Address" })).clicked() {
+                ui.label(RichText::new(t!("moved", server = new.as_str())).color(warning));
+                if ui.add_enabled(!busy, egui::Button::new(if busy { t!("button-checking") } else { t!("button-use-new") })).clicked() {
                     self.start(ui.ctx(), &new);
                 }
             });
         }
         if !self.open {
             if let Some(url) = &self.done {
-                line(ui, &format!("This computer now uses {url}. Each app takes the new address the next time it syncs."), weak);
+                line(ui, &t!("moved-done", server = url.as_str()), weak);
             }
             if let Some(e) = self.error.as_ref().filter(|_| !self.forgetting) {
-                line(ui, e, v.error_fg_color);
+                line(ui, said(e), v.error_fg_color);
             }
             self.pair_again(ui, current, busy);
             ui.horizontal(|ui| {
-                if ui.add_enabled(!busy, egui::Button::new("Change Address…")).clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(t!("button-change-address-open"))).clicked() {
                     *self = Address { open: true, typed: current.to_string(), sample: self.sample.take(), ..Address::default() };
                 }
                 if forget {
@@ -203,26 +206,26 @@ impl Address {
             return change;
         }
         ui.horizontal(|ui| {
-            ui.label("New address");
+            ui.label(t!("field-new-address"));
             ui.add_enabled(!busy && self.again.is_none(), egui::TextEdit::singleline(&mut self.typed).hint_text("cloud.example.com").desired_width(260.0));
         });
         if plain(&self.typed) {
-            line(ui, PLAIN, warning);
+            line(ui, t!("address-plain"), warning);
         }
-        line(ui, "For a server that moved: this computer stays paired, and nothing is sent again.", weak);
+        line(ui, t!("address-hint"), weak);
         if let Some(e) = &self.error {
-            line(ui, e, v.error_fg_color);
+            line(ui, said(e), v.error_fg_color);
         }
         if self.pair_again(ui, current, busy) {
             return change;
         }
         ui.horizontal(|ui| {
             let ready = !self.typed.trim().is_empty() && self.typed.trim().trim_end_matches('/') != current;
-            if ui.add_enabled(ready && !busy, egui::Button::new(if busy { "Checking…" } else { "Change Address" })).clicked() {
+            if ui.add_enabled(ready && !busy, egui::Button::new(if busy { t!("button-checking") } else { t!("button-change-address") })).clicked() {
                 let typed = self.typed.clone();
                 self.start(ui.ctx(), &typed);
             }
-            if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
+            if ui.add_enabled(!busy, egui::Button::new(rivet_look::dialog::cancel())).clicked() {
                 (self.open, self.error, self.unknown) = (false, None, None);
             }
             if forget {
@@ -239,7 +242,7 @@ impl Address {
     }
 
     fn forget_button(&mut self, ui: &mut egui::Ui, busy: bool) {
-        if ui.add_enabled(!busy, egui::Button::new("Forget This Server…")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(t!("button-forget-this"))).clicked() {
             (self.forgetting, self.error, self.again) = (true, None, None);
         }
     }
@@ -250,28 +253,28 @@ impl Address {
         let Some(url) = self.unknown.clone() else { return false };
         let weak = ui.visuals().weak_text_color();
         let Some((_, code, name)) = &mut self.again else {
-            ui.add(egui::Label::new(RichText::new(format!("To use that server instead, pair this computer with it. This computer then stops using {current}.")).small().color(weak)).wrap());
-            if ui.add_enabled(!busy, egui::Button::new("Pair Again at This Address")).clicked() {
+            ui.add(egui::Label::new(RichText::new(t!("pair-again-offer", server = current)).small().color(weak)).wrap());
+            if ui.add_enabled(!busy, egui::Button::new(t!("button-pair-again"))).clicked() {
                 let name = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
                 self.again = Some((url, String::new(), name));
             }
             return false;
         };
         egui::Grid::new("cloud-pair-again").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.label("Pairing code");
+            ui.label(t!("field-pairing-code"));
             ui.add_enabled(!busy, egui::TextEdit::singleline(code).hint_text("000 000").desired_width(200.0));
             ui.end_row();
-            ui.label("This computer");
+            ui.label(t!("field-this-computer"));
             ui.add_enabled(!busy, egui::TextEdit::singleline(name).desired_width(200.0));
             ui.end_row();
         });
-        ui.add(egui::Label::new(RichText::new(format!("For a code, open {url} on a device paired with it, then Preferences, Devices and Pair a Device.")).small().color(weak)).wrap());
+        ui.add(egui::Label::new(RichText::new(t!("pair-again-hint", server = url.as_str())).small().color(weak)).wrap());
         let ready = !code.trim().is_empty() && !name.trim().is_empty();
         ui.horizontal(|ui| {
-            if ui.add_enabled(ready && !busy, egui::Button::new(if busy { "Pairing…" } else { "Pair" })).clicked() {
+            if ui.add_enabled(ready && !busy, egui::Button::new(if busy { t!("button-pairing") } else { t!("button-pair") })).clicked() {
                 self.pair(ui.ctx());
             }
-            if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
+            if ui.add_enabled(!busy, egui::Button::new(rivet_look::dialog::cancel())).clicked() {
                 self.again = None;
             }
         });
@@ -284,7 +287,7 @@ impl Address {
         self.unknown = crate::address(&typed).ok();
         self.run(ctx, move || {
             Server::saved()
-                .ok_or_else(|| "This computer isn't paired with a Burrow Bubble server.".to_string())
+                .ok_or_else(|| t!("error-not-paired").to_string())
                 .and_then(|s| s.change_address(&typed))
                 .map(|s| Change::Server(s.url))
         });
@@ -371,15 +374,15 @@ impl PairCode {
                 code.clone()
             };
             ui.label(RichText::new(shown).monospace().size(22.0).strong());
-            ui.add(egui::Label::new(RichText::new(format!("On the new device, open {url} and enter this code. It works once, for 2 minutes.")).small().color(weak)).wrap());
-            if ui.button("Done").clicked() {
+            ui.add(egui::Label::new(RichText::new(t!("pair-code-hint", server = url)).small().color(weak)).wrap());
+            if ui.button(t!("button-done")).clicked() {
                 self.code = None;
             }
             return;
         }
         if let Some(e) = &self.error {
             ui.add(
-                egui::Label::new(RichText::new(e).small().color(ui.visuals().error_fg_color))
+                egui::Label::new(RichText::new(said(e)).small().color(ui.visuals().error_fg_color))
                     .wrap(),
             );
         }
@@ -389,9 +392,9 @@ impl PairCode {
                 .add_enabled(
                     !busy,
                     egui::Button::new(if busy {
-                        "Making a Code…"
+                        t!("button-making-code")
                     } else {
-                        "Pair a Device…"
+                        t!("button-pair-device")
                     }),
                 )
                 .clicked()
@@ -401,20 +404,20 @@ impl PairCode {
             return;
         }
         ui.horizontal(|ui| {
-            ui.label("Pair a");
-            for (kind, label) in [("phone", "Phone"), ("computer", "Computer")] {
+            ui.label(t!("pair-kind"));
+            for (kind, label) in [("phone", t!("kind-phone")), ("computer", t!("kind-computer"))] {
                 if ui.button(label).clicked() {
                     self.choosing = false;
                     self.ask(ui.ctx(), kind);
                 }
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(rivet_look::dialog::cancel()).clicked() {
                 self.choosing = false;
             }
         });
         ui.add(
             egui::Label::new(
-                RichText::new("A computer can pair and forget devices; a phone can't.")
+                RichText::new(t!("pair-kinds-hint"))
                     .small()
                     .color(weak),
             )
@@ -430,7 +433,7 @@ impl PairCode {
         let (ctx, kind) = (ctx.clone(), kind.to_string());
         std::thread::spawn(move || {
             let r = Server::saved()
-                .ok_or_else(|| "This computer isn't paired with a Burrow Bubble server.".to_string())
+                .ok_or_else(|| t!("error-not-paired").to_string())
                 .and_then(|s| {
                     s.call(
                         "POST",
@@ -442,7 +445,7 @@ impl PairCode {
                     v["code"]
                         .as_str()
                         .map(str::to_string)
-                        .ok_or_else(|| "The server didn't give a code. Try again.".to_string())
+                        .ok_or_else(|| t!("error-no-code").to_string())
                 });
             let _ = tx.send(r);
             ctx.request_repaint();

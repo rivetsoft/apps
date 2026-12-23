@@ -1,1 +1,0 @@
-- Rivet Manager only offers a download built for your system as well as your processor. Where an app has none, it says "No download for this system" instead of offering Linux files or calling it unreleased.

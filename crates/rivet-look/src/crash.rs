@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Id};
+use rivet_i18n::t;
 use rivet_xdg::crash::{self, App, Report};
 
 /// The newest report not shown yet, shown once over the window until it's closed. Call it
@@ -77,12 +78,12 @@ impl Notice {
             ui.set_width(width);
             let v = ui.visuals().clone();
             let name = self.app.name;
-            let title = if self.report.closed { format!("{name} closed unexpectedly") } else { format!("{name} ran into a problem") };
+            let title = if self.report.closed { t!("crash-closed", app = name) } else { t!("crash-problem", app = name) };
             ui.label(egui::RichText::new(title).size(17.0).strong());
             ui.add_space(8.0);
-            ui.add(egui::Label::new("A report was saved on this computer. Nothing has been sent anywhere.").wrap());
+            ui.add(egui::Label::new(t!("crash-saved")).wrap());
             ui.add_space(2.0);
-            ui.add(egui::Label::new(egui::RichText::new("Names, file paths and addresses are left out, but look it over before you share it.").color(v.weak_text_color())).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(t!("crash-look-over")).color(v.weak_text_color())).wrap());
             ui.add_space(12.0);
             // The report itself, selectable.
             egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(crate::theme::r_md()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
@@ -93,18 +94,18 @@ impl Notice {
             });
             if self.cut {
                 ui.add_space(8.0);
-                ui.add(egui::Label::new(egui::RichText::new("The report was too long for the link, so it's copied. Paste it into the issue.").color(v.weak_text_color())).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(t!("crash-too-long")).color(v.weak_text_color())).wrap());
             }
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                if ui.button(if self.copied { "Copied" } else { "Copy Report" }).clicked() {
+                if ui.button(if self.copied { t!("crash-copied") } else { t!("crash-copy") }).clicked() {
                     ui.ctx().copy_text(self.report.text.clone());
                     self.copied = true;
                 }
-                if ui.button("Open Folder").clicked() {
+                if ui.button(t!("crash-open-folder")).clicked() {
                     let _ = rivet_xdg::launch::open_url(&crash::dir(&self.app).to_string_lossy());
                 }
-                if ui.button("Report on GitHub").on_hover_text("Opens a new issue with this report filled in, for you to check and send").clicked() {
+                if ui.button(t!("crash-report")).on_hover_text(t!("crash-report-tip")).clicked() {
                     let (url, full) = self.report.issue_url(&self.app);
                     if !full {
                         ui.ctx().copy_text(self.report.text.clone());
@@ -114,7 +115,7 @@ impl Notice {
                     let _ = rivet_xdg::launch::open_url(&url);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").clicked() {
+                    if ui.button(crate::dialog::close()).clicked() {
                         close = true;
                     }
                 });

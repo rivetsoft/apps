@@ -71,6 +71,7 @@ icon = "rivet-notes"              # data/rivet-notes.svg
 desktop = "rivet-notes.desktop"   # in data/, carried by the release
 launcher = true                   # installed with an entry in the app launcher
 tools = true                      # serves tools to AI assistants, PROGRAM mcp (docs/app-tools.md)
+i18n = true                       # its words are translated through rivet-i18n; rivet check holds it to that (docs/i18n.md)
 aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
 runs-on = ["linux", "freebsd"]    # where it builds and runs from source, so Manager lists it (the default)

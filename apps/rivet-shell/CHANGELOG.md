@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.8.0
+
+Settings for people who don't want every knob, a HUD that does a third of the work, and colors that fade instead of flashing.
+
+- **Simple or Advanced Settings.** A switch at the top right of Settings picks one. Simple folds groups of fine controls into a few named choices, such as a panel's Compact, Regular or Roomy size, the window gaps' Snug, Comfy or Roomy, and Softcore's animations Off, Smooth or Snappy. Each choice sets the same settings Advanced shows one by one, and a group changed by hand in Advanced shows Custom. New setups open in Simple; an existing setup opens in Advanced, as before. Searching in Simple still finds every setting, and picking one only Advanced has switches to Advanced.
+- **An anchor for the panel's center.** Pin an item there (the clock, say) in Settings, Panels, and it stays in the panel's middle while the items beside it grow out from it. The center's island or group is laid out around it, uneven when one side has more. On a side panel, it stays halfway down.
+- **The HUD in columns.** Its widgets now stand in columns, each card as tall as what it shows, with the apps filling the rest of their column. On a smaller screen, a card that doesn't fit moves to a column with room, so nothing gets cut off at 1280x800.
+- **A lighter HUD.** While it's open, the HUD draws again only the part of the screen that changed, such as the search box's blinking cursor or the processor reading, rather than all of it: about a third of the processor time it took. Panels, the dock and the other pop-ups draw the same way.
+- When the theme or the wallpaper's colors change, the panels, the dock and the rest of the shell fade their main colors and accent instead of changing at once.
+- The lock screen won't lock when the system's password check would let a wrong password through, and says so in a notification instead. It checks the PAM stack before every lock and tries a made-up password once per boot, except on systems that count failed tries or ask for a fingerprint, key or face.
+- A HUD widget with nothing to show folds to one line: Nothing is playing, or the weather before it has a place. "Choose a place in Settings" and "Turn on a calendar plugin to see events here" open the right page of Settings.
+- The HUD's calendar and Coming Up are one card: the month, then what's coming up, or the events of the day you pick. A HUD set up with both shows them as one.
+- Every HUD card has the same small header: Now Playing, System, Coming Up.
+- Tab moves from card to card on the HUD, and the arrow keys then go to the card in that direction. Enter plays or pauses, opens the next event, or opens Settings to fill an empty card. Esc goes back to the search box.
+- The HUD fades in as it opens, unless reduced motion is on.
+- In Retro, the HUD's cards have a hard shadow in your accent color that shows on its dark backdrop. In light themes, the System widget's bars are darker, so they show on a light card.
+- The HUD's apps are the launcher's size, so they share the icons the launcher already has, and the HUD opens faster the first time.
+- The desktop's widgets no longer show through the HUD's own, such as a second clock behind its clock where nothing blurs.
+- The HUD's Edit button has a row of its own under the widgets, rather than sitting on the corner of one.
+- The HUD's System widget shows uptime in days once it passes a day ("17 d 7 h"), as Quick Settings does.
+- When an event shows in both the HUD's calendar and Coming Up, each Join button works on its own.
+- The shell asks for the desktop's font again only when GTK's or dconf's settings change, rather than running `gsettings` twice every five seconds.
+- An event on Google Meet, Zoom, Microsoft Teams or another meeting service has a Join button in the calendar's list of a day and in Coming Up, which opens the meeting. It needs Rivet Calendar 0.4.0 or later.
+- On FreeBSD, the System widget and About This Computer show the processor's load, memory and uptime, and the computer's name, instead of 0 and blanks.
+- On FreeBSD, Rivet Shell suggests wallpapers from /usr/local/share/backgrounds and /usr/local/share/wallpapers, and finds polkit's helper in /usr/local/lib, where the system puts them.
+- Rivet Manager and rivetctl offer Rivet Shell on Linux only for now, since its lock screen can't check passwords on FreeBSD yet. There, it refuses to lock.
+
 ## 0.7.0
 
 Rivet's own icons on the panel, a battery that tells the whole story, and plugins from a list someone actually checks.

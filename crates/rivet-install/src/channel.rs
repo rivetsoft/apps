@@ -129,14 +129,14 @@ pub fn set_own(id: &str, c: Option<Channel>) -> Result<(), String> {
         .collect();
     let p = own_path();
     if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("couldn't make {}: {e}", d.display()))?;
+        std::fs::create_dir_all(d).map_err(|e| rivet_i18n::t!("error-make-folder", path = d.display().to_string(), error = e.to_string()))?;
     }
     let tmp = p.with_extension(format!("part-{}", std::process::id()));
     std::fs::write(&tmp, text)
         .and_then(|()| std::fs::rename(&tmp, &p))
         .map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("couldn't write {}: {e}", p.display())
+            rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
         })
 }
 

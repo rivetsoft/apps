@@ -1,2 +1,0 @@
-- Rivet Cinema is in the list on every channel, marked Alpha, now that it has releases. Before, only the Edge channel had it.
-- Doctor names `libmpv1` for Rivet Cinema on Ubuntu 22.04 and the systems built on it, where `libmpv2` isn't a package.

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use egui::RichText;
+use rivet_i18n::t;
 use rivet_look::{dialog, widgets};
 
 use super::setup::{Picked, Setup};
@@ -119,7 +120,7 @@ impl Page {
         let ctx = ui.ctx().clone();
         let mut add: Option<Picked> = None;
         let mut reconnect: Option<Entry> = None;
-        section(ui, "Accounts", &mut |ui| {
+        section(ui, t!("section-accounts"), &mut |ui| {
             if let Some(setup) = self.adding.as_mut() {
                 match setup.show(ui) {
                     Some(Picked::Cancel) => {
@@ -133,50 +134,55 @@ impl Page {
                 return;
             }
             if self.entries.is_empty() {
-                hint(ui, "No accounts yet. Add one here or in Mail, Calendar or Contacts, and every Rivet app can use it.");
+                hint(ui, t!("accounts-none"));
             }
             let busy = self.job.as_ref().and_then(|j| j.for_id.clone());
             for (i, e) in self.entries.iter().enumerate() {
                 if i > 0 {
                     ui.separator();
                 }
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&e.user).strong());
-                            widgets::tag(ui, e.host.name, ui.visuals().selection.bg_fill);
+                // The buttons are placed first, so the account's lines wrap in the room left of
+                // them however long the words are.
+                egui::Sides::new().shrink_left().show(
+                    ui,
+                    |ui| {
+                        ui.vertical(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&e.user).strong());
+                                widgets::tag(ui, host_name(e.host), ui.visuals().selection.bg_fill);
+                            });
+                            hint(ui, &describe(e));
                         });
-                        hint(ui, &describe(e));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(busy.is_none(), egui::Button::new("Remove…")).clicked() {
+                    },
+                    |ui| {
+                        if ui.add_enabled(busy.is_none(), egui::Button::new(t!("button-remove"))).clicked() {
                             self.removing = Some(e.clone());
                         }
                         let again = match e.kind {
-                            Kind::SignIn(_) => "Reconnect",
-                            Kind::Password(_) => "New Password…",
+                            Kind::SignIn(_) => t!("button-reconnect"),
+                            Kind::Password(_) => t!("button-new-password"),
                         };
                         if busy.as_deref() == Some(e.id.as_str()) {
                             widgets::spinner(ui);
                         } else if ui.add_enabled(busy.is_none(), egui::Button::new(again)).clicked() {
                             reconnect = Some(e.clone());
                         }
-                    });
-                });
+                    },
+                );
             }
             if let Some((ok, said)) = &self.said {
                 if *ok { hint(ui, said) } else { problem(ui, said) }
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(self.job.is_none(), egui::Button::new("Add Account…")).clicked() {
+                if ui.add_enabled(self.job.is_none(), egui::Button::new(t!("button-add-account"))).clicked() {
                     self.adding = Some(Setup::new(None));
                     self.said = None;
                 }
-                super::link(ui, "Help with Accounts", super::DOCS);
+                super::link(ui, t!("link-help"), super::DOCS);
             });
         });
-        section(ui, "Your own apps", &mut |ui| {
+        section(ui, t!("section-own-apps"), &mut |ui| {
             for p in [Provider::Google, Provider::Microsoft] {
                 ui.horizontal(|ui| {
                     ui.label(p.name());
@@ -184,19 +190,19 @@ impl Page {
                         Some((_, id)) => {
                             ui.add(egui::Label::new(RichText::new(id).monospace().size(12.0)).truncate());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Forget").on_hover_text("Accounts signed in with it keep working.").clicked() && !self.sample {
+                                if ui.button(t!("button-forget")).on_hover_text(t!("tip-forget")).clicked() && !self.sample {
                                     let _ = crate::clients::clear(p);
                                     self.stamp = None;
                                 }
                             });
                         }
                         None => {
-                            ui.label(RichText::new("Not set up").color(ui.visuals().weak_text_color()));
+                            ui.label(RichText::new(t!("own-app-not-set-up")).color(ui.visuals().weak_text_color()));
                         }
                     }
                 });
             }
-            hint(ui, "Set one up when you add an account with Your Own App.");
+            hint(ui, t!("own-apps-hint"));
         });
         if let Some(p) = add {
             self.add(&ctx, p);
@@ -206,7 +212,7 @@ impl Page {
                 Kind::SignIn(s) => {
                     let s = s.clone();
                     self.said = None;
-                    self.run(&ctx, Some(e.id.clone()), move |cancel| crate::signins::reconnect(&s, cancel).map(|s| format!("{} is connected again.", s.user)));
+                    self.run(&ctx, Some(e.id.clone()), move |cancel| crate::signins::reconnect(&s, cancel).map(|s| t!("said-reconnected", user = s.user)));
                 }
                 Kind::Password(_) => self.new_password = Some((e, String::new())),
             }
@@ -226,10 +232,10 @@ impl Page {
                 self.run(ctx, None, move |cancel| {
                     let tokens = crate::oauth::sign_in_services(provider, &client, &services, cancel)?;
                     if tokens.email.is_empty() {
-                        return Err(format!("{} didn't say which account was signed in to, so it wasn't kept.", provider.name()));
+                        return Err(t!("error-no-email", provider = provider.name()));
                     }
                     let s = crate::signins::keep_for(provider, &tokens.email, &client, own, &services, None, &tokens)?;
-                    Ok(format!("Added {}.", s.user))
+                    Ok(t!("said-added", user = s.user))
                 });
             }
             Picked::Password { account, password } => {
@@ -237,7 +243,7 @@ impl Page {
                 self.run(ctx, None, move |_| {
                     crate::verify::check(&account, &password, None)?;
                     let a = crate::passwords::keep(&account, &password, None)?;
-                    Ok(format!("Added {}.", a.user))
+                    Ok(t!("said-added", user = a.user))
                 });
             }
             Picked::Existing(_) | Picked::Lookup(_) | Picked::Extra(_) | Picked::Cancel => {}
@@ -246,15 +252,15 @@ impl Page {
 
     fn remove_window(&mut self, ctx: &egui::Context) {
         let Some(e) = self.removing.clone() else { return };
-        let title = format!("Remove {}?", e.user);
-        let line = if e.apps().is_empty() { format!("No app uses it yet. Nothing changes at {}.", e.host.name) } else { format!("{} stop using it and remove what they keep of it on this computer. Nothing changes at {}.", app_names(e.apps()), e.host.name) };
-        let q = dialog::Question::danger(&title, "Remove Account").line(&line);
+        let title = t!("remove-title", user = e.user.as_str());
+        let line = if e.apps().is_empty() { t!("remove-unused", provider = host_name(e.host)) } else { t!("remove-used", apps = app_names(e.apps()), count = e.apps().len(), provider = host_name(e.host)) };
+        let q = dialog::Question::danger(&title, t!("remove-button")).line(&line);
         let Some(a) = dialog::confirm(ctx, ("accounts-remove", &e.id), &q) else { return };
         self.removing = None;
         if a == dialog::Answer::Yes && !self.sample {
             self.said = match store::remove(&e.id) {
-                Ok(()) => Some((true, format!("Removed {}.", e.user))),
-                Err(err) => Some((false, format!("Couldn't remove {}. {err}", e.user))),
+                Ok(()) => Some((true, t!("said-removed", user = e.user.as_str()))),
+                Err(err) => Some((false, t!("error-remove", user = e.user.as_str(), error = err))),
             };
             self.stamp = None;
         }
@@ -262,9 +268,9 @@ impl Page {
 
     fn password_window(&mut self, ctx: &egui::Context) {
         let Some((e, mut text)) = self.new_password.take() else { return };
-        let title = format!("New Password for {}", e.user);
-        let q = dialog::Question::new(&title, "Save Password");
-        match dialog::ask_secret(ctx, ("accounts-password", &e.id), &q, &mut text, "App password") {
+        let title = t!("password-title", user = e.user.as_str());
+        let q = dialog::Question::new(&title, t!("password-save"));
+        match dialog::ask_secret(ctx, ("accounts-password", &e.id), &q, &mut text, t!("field-app-password")) {
             None => self.new_password = Some((e, text)),
             Some(dialog::Answer::No) => {}
             Some(dialog::Answer::Yes) => {
@@ -273,7 +279,7 @@ impl Page {
                 self.run(ctx, Some(e.id.clone()), move |_| {
                     crate::verify::check(&a, &text, None)?;
                     crate::passwords::set_password(&a.id, &text)?;
-                    Ok(format!("Saved the new password for {}.", a.user))
+                    Ok(t!("said-password-saved", user = a.user))
                 });
             }
         }
@@ -282,11 +288,16 @@ impl Page {
 
 /// An account's second line: the apps using it, and how it signs in.
 fn describe(e: &Entry) -> String {
-    let used = if e.apps().is_empty() { "Not used by an app yet".to_string() } else { format!("Used by {}", app_names(e.apps())) };
+    let used = if e.apps().is_empty() { "none" } else { "some" };
     let how = match &e.kind {
-        Kind::SignIn(_) if e.own_app() => "signs in with your own app",
-        Kind::SignIn(_) => "signs in with Rivet's app",
-        Kind::Password(_) => "app password",
+        Kind::SignIn(_) if e.own_app() => "own",
+        Kind::SignIn(_) => "rivet",
+        Kind::Password(_) => "password",
     };
-    format!("{used}, {how}")
+    t!("account-line", used = used, apps = app_names(e.apps()), count = e.apps().len(), how = how)
+}
+
+/// A provider's name as shown: Other is a word, the rest are names.
+pub(crate) fn host_name(h: crate::hosts::Host) -> &'static str {
+    if h.key == crate::hosts::OTHER.key { t!("host-other") } else { h.name }
 }

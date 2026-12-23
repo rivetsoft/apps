@@ -347,6 +347,14 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let lock_on_sleep = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(settings.lock_on_sleep));
     let own_locker = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(settings.lock_cmd.trim().is_empty()));
     idle::watch_logind(tx.clone(), lock_on_sleep.clone(), own_locker.clone());
+    if settings.lock_cmd.trim().is_empty() {
+        // The lock screen's probe of the password check, done now so the first lock is quick.
+        std::thread::spawn(|| {
+            if let Err(why) = crate::auth::trusted() {
+                eprintln!("rivet-shell: the lock screen won't lock: {}", why.detail(crate::auth::service()));
+            }
+        });
+    }
     let wake_tx = tx.clone();
     let live = sys::start(comp, move || {
         let _ = wake_tx.send(Msg::Wake);

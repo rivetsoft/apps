@@ -19,6 +19,8 @@ pub mod apps;
 pub mod desktop;
 pub mod settings;
 pub mod status;
+
+rivet_i18n::catalog!("burrow-bubble-client");
 #[cfg(feature = "ui")]
 pub mod ui;
 

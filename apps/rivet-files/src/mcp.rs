@@ -148,7 +148,7 @@ fn list(ctx: &Ctx, args: &Value) -> Value {
         .iter()
         .take(LIMIT)
         .map(|e| {
-            let size = if e.is_dir { e.child_count.map(|n| format!("{n} items")).unwrap_or_default() } else { fsops::human_size(e.size) };
+            let size = if e.is_dir { e.child_count.map(|n| format!("{n} items")).unwrap_or_default() } else { fsops::human_size(e.size) }; // check-app: allow (for the AI assistant, in English)
             let name = if e.is_dir { format!("{}/", e.name) } else { e.name.clone() };
             format!("{name}  {}  {size}  {}", kind(e), when(e.modified).unwrap_or_default())
         })

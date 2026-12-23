@@ -301,14 +301,14 @@ pub fn editor_rows<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, mut icon: im
                     // A fixed-width slot keeps the arrows lined up in every row.
                     ui.allocate_ui_with_layout(Vec2::new(28.0, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.set_min_width(28.0);
-                        if !item.fixed() && trash_button(ui).on_hover_text("Remove from the toolbar").clicked() {
+                        if !item.fixed() && trash_button(ui).on_hover_text(rivet_i18n::t!("toolbar-remove")).clicked() {
                             op = Some((i, 0));
                         }
                     });
-                    if arrow_button(ui, false, i + 1 < n).on_hover_text("Move down").clicked() {
+                    if arrow_button(ui, false, i + 1 < n).on_hover_text(rivet_i18n::t!("move-down")).clicked() {
                         op = Some((i, 1));
                     }
-                    if arrow_button(ui, true, i > 0).on_hover_text("Move up").clicked() {
+                    if arrow_button(ui, true, i > 0).on_hover_text(rivet_i18n::t!("move-up")).clicked() {
                         op = Some((i, -1));
                     }
                 });
@@ -342,7 +342,7 @@ pub fn editor_buttons<T: Item>(ui: &mut egui::Ui, layout: &mut Vec<T>, all: &[T]
                 }
             }
         });
-        if ui.button("Reset to Default").clicked() {
+        if ui.button(rivet_i18n::t!("toolbar-reset")).clicked() {
             *layout = default.to_vec();
             changed = true;
         }

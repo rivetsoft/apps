@@ -6,6 +6,7 @@
 //! how that went (`busy`, `waiting`, `problem`).
 
 use egui::{RichText, Vec2};
+use rivet_i18n::t;
 use rivet_look::widgets;
 
 use super::{hint, link, problem};
@@ -66,7 +67,16 @@ impl ServerField {
     }
 }
 
-const SECURITY: [(&str, &str); 3] = [("tls", "TLS"), ("starttls", "STARTTLS"), ("plain", "None")];
+const SECURITY: [&str; 3] = ["tls", "starttls", "plain"];
+
+/// A connection security's name in its menu.
+fn security_label(key: &str) -> &'static str {
+    match key {
+        "starttls" => "STARTTLS",
+        "plain" => t!("security-none"),
+        _ => "TLS",
+    }
+}
 
 /// The account setup's state, kept by the app while its window is open.
 pub struct Setup {
@@ -186,9 +196,9 @@ impl Setup {
     /// The window's title for where the setup is.
     pub fn title(&self) -> String {
         match self.host {
-            None => "Add an Account".into(),
-            Some(h) if h.key == hosts::OTHER.key => "Add an Account".into(),
-            Some(h) => format!("Add {} {} Account", if h.name.starts_with(['A', 'E', 'I', 'O', 'U', 'i']) { "an" } else { "a" }, h.name),
+            None => t!("setup-title").into(),
+            Some(h) if h.key == hosts::OTHER.key => t!("setup-title").into(),
+            Some(h) => t!("setup-title-provider", article = if h.name.starts_with(['A', 'E', 'I', 'O', 'U', 'i']) { "an" } else { "a" }, provider = h.name),
         }
     }
 
@@ -287,7 +297,7 @@ impl Setup {
             Some(h) => picked = self.provider(ui, h),
         });
         if self.waiting {
-            hint(ui, "Finish signing in with your browser.");
+            hint(ui, t!("setup-waiting"));
         }
         if let Some(p) = &self.problem {
             problem(ui, p);
@@ -295,7 +305,7 @@ impl Setup {
         let mut cancel = false;
         ui.horizontal(|ui| {
             if self.host.is_none() {
-                link(ui, "Help with Accounts", super::DOCS);
+                link(ui, t!("link-help"), super::DOCS);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(h) = self.host {
@@ -304,10 +314,10 @@ impl Setup {
                         picked = self.picked(h);
                     }
                 }
-                if ui.button(if self.waiting { "Stop" } else { "Cancel" }).clicked() {
+                if ui.button(if self.waiting { t!("button-stop") } else { rivet_look::dialog::cancel() }).clicked() {
                     cancel = true;
                 }
-                if self.host.is_some() && !held && ui.button("Back").clicked() {
+                if self.host.is_some() && !held && ui.button(t!("button-back")).clicked() {
                     self.host = None;
                     self.problem = None;
                 }
@@ -321,27 +331,27 @@ impl Setup {
         let mut picked = None;
         let weak = ui.visuals().weak_text_color();
         if !self.usable.is_empty() {
-            ui.label(RichText::new("Already on this computer").size(12.0).strong().color(weak));
+            ui.label(RichText::new(t!("setup-already")).size(12.0).strong().color(weak));
             for e in self.usable.iter().take(4) {
                 ui.horizontal(|ui| {
                     ui.label(&e.user);
                     ui.label(RichText::new(e.host.name).color(weak).size(12.5));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Use").clicked() {
+                        if ui.button(t!("button-use")).clicked() {
                             picked = Some(Picked::Existing(e.clone()));
                         }
                     });
                 });
             }
             ui.add_space(4.0);
-            ui.label(RichText::new("Add another").size(12.0).strong().color(weak));
+            ui.label(RichText::new(t!("setup-add-another")).size(12.0).strong().color(weak));
         }
         let service = self.service;
         let hosts: Vec<Host> = hosts::ALL.into_iter().filter(|h| service.is_none_or(|s| h.serves(s))).collect();
         let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             for h in &hosts {
-                if ui.button(if h.key == hosts::OTHER.key { "Other Server" } else { h.name }).clicked() {
+                if ui.button(if h.key == hosts::OTHER.key { t!("button-other-server") } else { h.name }).clicked() {
                     chosen = Some(*h);
                 }
             }
@@ -361,11 +371,11 @@ impl Setup {
     fn routes(&self, p: Provider, h: Host) -> Vec<(Route, &'static str)> {
         let mut out = Vec::new();
         if self.builtin(p) {
-            out.push((Route::Quick, "Quick Sign-In"));
+            out.push((Route::Quick, t!("route-quick")));
         }
-        out.push((Route::Own, "Your Own App"));
+        out.push((Route::Own, t!("route-own")));
         if h.password_for(Service::Mail) && self.service.is_none_or(|s| h.password_for(s)) {
-            out.push((Route::AppPassword, "App Password"));
+            out.push((Route::AppPassword, t!("route-app-password")));
         }
         out
     }
@@ -382,10 +392,10 @@ impl Setup {
             Some(p) => self.signs_in(ui, p, h),
             None if h.key == hosts::OTHER.key => self.other(ui),
             None => {
-                self.password_fields(ui, "App password");
-                hint(ui, &format!("Use an app password from {}, not your usual one.", h.name));
+                self.password_fields(ui, t!("field-app-password"));
+                hint(ui, &t!("hint-app-password", provider = h.name));
                 if let Some(url) = h.app_password {
-                    link(ui, "Make an App Password", url);
+                    link(ui, t!("link-make-app-password"), url);
                 }
                 None
             }
@@ -407,15 +417,15 @@ impl Setup {
         match self.route {
             Route::Quick => {
                 match p {
-                    Provider::Google => hint(ui, "Rivet's own Google app: limited to 100 people, and Google shows a warning first."),
-                    Provider::Microsoft => hint(ui, "Your browser opens to sign in with Microsoft."),
+                    Provider::Google => hint(ui, t!("hint-quick-google")),
+                    Provider::Microsoft => hint(ui, t!("hint-quick-microsoft")),
                 }
                 self.uses(ui);
             }
             Route::Own => {
                 egui::Grid::new("setup-own").num_columns(2).spacing([12.0, 10.0]).min_col_width(96.0).show(ui, |ui| {
-                    ui.label("Client ID");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.own.id).desired_width(260.0)).accessible_name("Client ID");
+                    ui.label(t!("field-client-id"));
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.own.id).desired_width(260.0)).accessible_name(t!("field-client-id"));
                     // Google's console downloads the client as a JSON file: pasting it fills both.
                     if r.changed()
                         && let Some(c) = Client::from_json(&self.own.id)
@@ -425,11 +435,11 @@ impl Setup {
                     }
                     ui.end_row();
                     if p.wants_secret() {
-                        ui.label("Client secret");
-                        ui.add(egui::TextEdit::singleline(&mut self.own.secret).password(true).desired_width(260.0)).accessible_name("Client secret");
+                        ui.label(t!("field-client-secret"));
+                        ui.add(egui::TextEdit::singleline(&mut self.own.secret).password(true).desired_width(260.0)).accessible_name(t!("field-client-secret"));
                         ui.end_row();
                     } else {
-                        ui.label("Accounts");
+                        ui.label(t!("field-accounts"));
                         let shown = audience_label(self.own.audience);
                         widgets::choice(ui, "setup-audience", shown, 244.0, 24.0, |ui| {
                             for a in Audience::ALL {
@@ -440,21 +450,21 @@ impl Setup {
                     }
                 });
                 self.uses(ui);
-                hint(ui, &format!("Your own {} app is set up once for every Rivet app.", p.name()));
-                link(ui, &format!("How to Make a {} App", p.name()), &crate::own_app_docs(p));
+                hint(ui, &t!("hint-own-app", provider = p.name()));
+                link(ui, &t!("link-own-app", provider = p.name()), &crate::own_app_docs(p));
             }
             Route::AppPassword => {
-                self.password_fields(ui, "App password");
-                hint(ui, "Needs 2-Step Verification on your Google Account.");
+                self.password_fields(ui, t!("field-app-password"));
+                hint(ui, t!("hint-two-step"));
                 if let Some(url) = h.app_password {
-                    link(ui, "Make an App Password", url);
+                    link(ui, t!("link-make-app-password"), url);
                 }
             }
         }
         if p == Provider::Microsoft {
-            hint(ui, "Microsoft accounts sign in through the browser. Outlook.com doesn't take passwords from mail apps.");
+            hint(ui, t!("hint-microsoft-browser"));
         } else if self.service.is_some_and(|s| s != Service::Mail && s != Service::Rivets) && self.route != Route::AppPassword && h.password_for(Service::Mail) {
-            hint(ui, "Google takes app passwords for mail only.");
+            hint(ui, t!("hint-google-mail-only"));
         }
         None
     }
@@ -465,7 +475,7 @@ impl Setup {
             return;
         }
         ui.horizontal(|ui| {
-            ui.label("Use it for");
+            ui.label(t!("field-use-for"));
             for s in [Service::Mail, Service::Calendar, Service::Contacts] {
                 let mut on = self.services.contains(&s);
                 if widgets::checkbox(ui, &mut on, None, super::short_name(s)).changed() {
@@ -481,8 +491,8 @@ impl Setup {
 
     fn password_fields(&mut self, ui: &mut egui::Ui, password: &str) {
         egui::Grid::new("setup-password").num_columns(2).spacing([12.0, 10.0]).min_col_width(96.0).show(ui, |ui| {
-            ui.label("Address");
-            ui.add(egui::TextEdit::singleline(&mut self.address).hint_text("name@example.com").desired_width(260.0)).accessible_name("Address");
+            ui.label(t!("field-address"));
+            ui.add(egui::TextEdit::singleline(&mut self.address).hint_text("name@example.com").desired_width(260.0)).accessible_name(t!("field-address"));
             ui.end_row();
             ui.label(password);
             ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(260.0)).accessible_name(password);
@@ -498,53 +508,54 @@ impl Setup {
         let dav = self.service.is_none_or(|s| s == Service::Calendar || s == Service::Contacts);
         egui::Grid::new("setup-other").num_columns(2).spacing([12.0, 10.0]).min_col_width(96.0).show(ui, |ui| {
             if dav && !mail {
-                ui.label("Server");
-                ui.add(egui::TextEdit::singleline(&mut self.dav).hint_text("dav.example.org").desired_width(260.0)).accessible_name("Server");
+                ui.label(t!("field-server"));
+                ui.add(egui::TextEdit::singleline(&mut self.dav).hint_text("dav.example.org").desired_width(260.0)).accessible_name(t!("field-server"));
                 ui.end_row();
             }
-            ui.label(if mail { "Address" } else { "User name" });
-            let r = ui.add(egui::TextEdit::singleline(&mut self.address).hint_text(if mail { "name@example.com" } else { "" }).desired_width(260.0)).accessible_name(if mail { "Address" } else { "User name" });
+            let label = if mail { t!("field-address") } else { t!("field-user-name") };
+            ui.label(label);
+            let r = ui.add(egui::TextEdit::singleline(&mut self.address).hint_text(if mail { "name@example.com" } else { "" }).desired_width(260.0)).accessible_name(label);
             if mail && self.service.is_some() && r.lost_focus() && self.address.contains('@') && self.looked_up != self.address.trim() {
                 self.looked_up = self.address.trim().to_string();
                 picked = Some(Picked::Lookup(self.looked_up.clone()));
             }
             ui.end_row();
-            ui.label("Password");
-            ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(260.0)).accessible_name("Password");
+            ui.label(t!("field-password"));
+            ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(260.0)).accessible_name(t!("field-password"));
             ui.end_row();
         });
         if mail {
             if self.service.is_some() {
-                widgets::checkbox(ui, &mut self.show_servers, None, "Server settings");
+                widgets::checkbox(ui, &mut self.show_servers, None, t!("check-server-settings"));
             }
             if self.show_servers || self.service.is_none() {
                 egui::Grid::new("setup-servers").num_columns(4).spacing([8.0, 8.0]).show(ui, |ui| {
-                    for (label, f) in [("Incoming (IMAP)", &mut self.imap), ("Outgoing (SMTP)", &mut self.smtp)] {
+                    for (label, f) in [(t!("field-incoming"), &mut self.imap), (t!("field-outgoing"), &mut self.smtp)] {
                         ui.label(label);
                         ui.add_sized([170.0, 24.0], egui::TextEdit::singleline(&mut f.host)).accessible_name(label);
-                        ui.add_sized([52.0, 24.0], egui::TextEdit::singleline(&mut f.port)).accessible_name("Port");
-                        let shown = SECURITY.iter().find(|(k, _)| *k == f.security).map(|(_, l)| *l).unwrap_or("TLS");
+                        ui.add_sized([52.0, 24.0], egui::TextEdit::singleline(&mut f.port)).accessible_name(t!("field-port"));
+                        let shown = security_label(f.security);
                         widgets::choice(ui, label, shown, 84.0, 24.0, |ui| {
-                            for (k, l) in SECURITY {
-                                ui.selectable_value(&mut f.security, k, l);
+                            for k in SECURITY {
+                                ui.selectable_value(&mut f.security, k, security_label(k));
                             }
                         });
                         ui.end_row();
                     }
-                    ui.label("User name");
-                    ui.add_sized([170.0, 24.0], egui::TextEdit::singleline(&mut self.user).hint_text("Your address")).accessible_name("User name");
+                    ui.label(t!("field-user-name"));
+                    ui.add_sized([170.0, 24.0], egui::TextEdit::singleline(&mut self.user).hint_text(t!("hint-your-address"))).accessible_name(t!("field-user-name"));
                     ui.end_row();
                 });
             }
         }
         if self.service.is_none() {
             egui::Grid::new("setup-dav").num_columns(2).spacing([12.0, 10.0]).min_col_width(96.0).show(ui, |ui| {
-                ui.label("Calendars");
-                ui.add(egui::TextEdit::singleline(&mut self.dav).hint_text("Optional: dav.example.org").desired_width(260.0)).accessible_name("Calendars and contacts server");
+                ui.label(t!("field-calendars"));
+                ui.add(egui::TextEdit::singleline(&mut self.dav).hint_text(t!("hint-optional-dav")).desired_width(260.0)).accessible_name(t!("name-dav-server"));
                 ui.end_row();
             });
         }
-        hint(ui, "The password is kept in your keyring.");
+        hint(ui, t!("hint-keyring"));
         picked
     }
 
@@ -553,10 +564,10 @@ impl Setup {
         let password_ready = self.address.trim().len() > 2 && !self.password.is_empty();
         match h.oauth {
             Some(p) => match self.route {
-                Route::AppPassword => (if self.busy { "Adding…" } else { "Add Account" }, password_ready),
+                Route::AppPassword => (if self.busy { t!("button-adding") } else { t!("button-add") }, password_ready),
                 route => {
                     let own_ready = route == Route::Quick || (!self.own.id.trim().is_empty() && (!p.wants_secret() || !self.own.secret.trim().is_empty()));
-                    (if self.waiting { "Signing In…" } else { "Sign In" }, own_ready && (self.service.is_some() || !self.services.is_empty()))
+                    (if self.waiting { t!("button-signing-in") } else { t!("button-sign-in") }, own_ready && (self.service.is_some() || !self.services.is_empty()))
                 }
             },
             None if h.key == hosts::OTHER.key => {
@@ -565,9 +576,9 @@ impl Setup {
                     Some(_) => !self.dav.trim().is_empty(),
                     None => !self.imap.host.trim().is_empty() || !self.dav.trim().is_empty(),
                 };
-                (if self.busy { "Adding…" } else { "Add Account" }, password_ready && servers)
+                (if self.busy { t!("button-adding") } else { t!("button-add") }, password_ready && servers)
             }
-            None => (if self.busy { "Adding…" } else { "Add Account" }, password_ready && self.address.contains('@')),
+            None => (if self.busy { t!("button-adding") } else { t!("button-add") }, password_ready && self.address.contains('@')),
         }
     }
 
@@ -616,9 +627,9 @@ impl Setup {
 
 fn audience_label(a: Audience) -> &'static str {
     match a {
-        Audience::Any => "Personal and work or school",
-        Audience::Personal => "Personal only",
-        Audience::Work => "Work or school only",
+        Audience::Any => t!("audience-any"),
+        Audience::Personal => t!("audience-personal"),
+        Audience::Work => t!("audience-work"),
     }
 }
 

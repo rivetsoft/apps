@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+use rivet_i18n::t;
 
 use crate::fsops::{self, OpKind, Progress};
 use crate::icons::{self, IconTheme};
@@ -105,21 +106,21 @@ impl PrefsTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            PrefsTab::Appearance => "Appearance",
-            PrefsTab::Views => "Views",
-            PrefsTab::Behavior => "Behavior",
-            PrefsTab::Menu => "Menu",
-            PrefsTab::Modules => "Modules",
-            PrefsTab::System => "System",
-            PrefsTab::Tools => "AI Tools",
-            PrefsTab::Keyboard => "Keyboard",
-            PrefsTab::About => "About",
+            PrefsTab::Appearance => rivet_look::prefs::standard_page("Appearance"),
+            PrefsTab::Views => t!("prefs-views"),
+            PrefsTab::Behavior => t!("prefs-behavior"),
+            PrefsTab::Menu => t!("prefs-menu"),
+            PrefsTab::Modules => t!("prefs-modules"),
+            PrefsTab::System => t!("prefs-system"),
+            PrefsTab::Tools => rivet_look::prefs::standard_page("AI Tools"),
+            PrefsTab::Keyboard => rivet_look::prefs::standard_page("Keyboard"),
+            PrefsTab::About => rivet_look::prefs::standard_page("About"),
         }
     }
 
     pub fn title(self) -> &'static str {
         match self {
-            PrefsTab::Menu => "Menu and toolbar",
+            PrefsTab::Menu => t!("prefs-menu-title"),
             t => t.label(),
         }
     }
@@ -127,14 +128,14 @@ impl PrefsTab {
     /// What the page is for, under its title.
     pub fn about(self) -> &'static str {
         match self {
-            PrefsTab::Appearance => "How Rivet Files looks: style, colors, icons and fonts",
-            PrefsTab::Views => "How folders show their files",
-            PrefsTab::Behavior => "How clicks, deleting and the keyboard work",
-            PrefsTab::Menu => "Whether the menu bar shows, and the toolbar's buttons",
-            PrefsTab::Modules => "Extra tools you can turn on or off",
-            PrefsTab::System => "How Rivet Files fits into the desktop and the terminal",
-            PrefsTab::Tools => "What AI assistants can use, and when they ask",
-            PrefsTab::Keyboard => "Keys and what they do",
+            PrefsTab::Appearance => t!("prefs-appearance-about"),
+            PrefsTab::Views => t!("prefs-views-about"),
+            PrefsTab::Behavior => t!("prefs-behavior-about"),
+            PrefsTab::Menu => t!("prefs-menu-about"),
+            PrefsTab::Modules => t!("prefs-modules-about"),
+            PrefsTab::System => t!("prefs-system-about"),
+            PrefsTab::Tools => t!("prefs-ai-tools-about"),
+            PrefsTab::Keyboard => t!("prefs-keyboard-about"),
             PrefsTab::About => "",
         }
     }
@@ -154,7 +155,7 @@ impl PrefsTab {
     }
 
     fn from_id(s: &str) -> Option<PrefsTab> {
-        PrefsTab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s))
+        PrefsTab::ALL.into_iter().find(|t| t.label().eq_ignore_ascii_case(s) || format!("{t:?}").eq_ignore_ascii_case(s))
     }
 }
 
@@ -399,11 +400,11 @@ fn fmt_time(t: Option<std::time::SystemTime>) -> String {
             let dt: chrono::DateTime<chrono::Local> = t.into();
             let now = chrono::Local::now();
             if dt.date_naive() == now.date_naive() {
-                dt.format("%H:%M").to_string()
+                rivet_i18n::fmt::time(&dt)
             } else if (now - dt).num_days() < 7 && dt <= now {
-                dt.format("%a %H:%M").to_string()
+                rivet_i18n::fmt::weekday_time(&dt)
             } else {
-                dt.format("%-d %b %Y").to_string()
+                rivet_i18n::fmt::date(&dt)
             }
         }
         None => "—".into(),
@@ -1152,11 +1153,11 @@ impl RivetApp {
 
     fn open_entry(&mut self, path: &Path, new_tab: bool) {
         let Some(e) = Entry::from_path(path.to_path_buf(), &self.mime) else {
-            self.message("Could not open", &format!("{} no longer exists.", path.display()));
+            self.message(t!("error-open-title"), &t!("error-gone", path = path.display().to_string()));
             return;
         };
         if matches!(self.tab().loc, Location::Trash) && !e.is_dir {
-            self.flash("Restore the item from the Trash to open it.");
+            self.flash(t!("flash-restore-to-open"));
             return;
         }
         if e.is_dir {
@@ -1180,8 +1181,8 @@ impl RivetApp {
             launch::open_default(&self.apps, &e.mime, &e.path)
         };
         match res {
-            Ok(()) => self.flash(&format!("Opening “{}”…", e.name)),
-            Err(err) => self.message("Could not open file", &err),
+            Ok(()) => self.flash(&t!("flash-opening", name = e.name.as_str())),
+            Err(err) => self.message(t!("error-open-file-title"), &err),
         }
     }
 
@@ -1217,7 +1218,7 @@ impl RivetApp {
     pub(crate) fn open_in_edit(&mut self, dir: &Path) {
         let Some(edit) = Self::rivet_edit() else { return };
         if let Err(e) = launch::spawn(edit, &[dir.to_string_lossy().to_string()]) {
-            self.message("Could not open Rivet Edit", &e);
+            self.message(t!("error-open-edit-title"), &e);
         }
     }
 
@@ -1227,7 +1228,7 @@ impl RivetApp {
         let mut args = self.view_order();
         args.push(path.to_string_lossy().to_string());
         if let Err(e) = launch::spawn(view, &args) {
-            self.message("Could not open Rivet Long Shot", &e);
+            self.message(t!("error-open-longshot-title"), &e);
         }
     }
 
@@ -1382,7 +1383,7 @@ impl RivetApp {
                 Action::Launch(i, paths) => {
                     if let Some(app) = self.apps.get(i).cloned()
                         && let Err(e) = launch::launch_app(&app, &paths) {
-                            self.message("Could not open", &e);
+                            self.message(t!("error-open-title"), &e);
                         }
                 }
                 Action::Cut | Action::Copy => {
@@ -1396,13 +1397,7 @@ impl RivetApp {
                         }
                         self.clipboard_text = text;
                         let n = sel.len();
-                        self.flash(&format!(
-                            "{} {n} item{}. Paste to {} {}.",
-                            if cut { "Cut" } else { "Copied" },
-                            if n == 1 { "" } else { "s" },
-                            if cut { "move" } else { "copy" },
-                            if n == 1 { "it" } else { "them" }
-                        ));
+                        self.flash(&if cut { t!("flash-cut", count = n) } else { t!("flash-copied", count = n) });
                         self.clipboard = Some((sel, cut));
                     }
                 }
@@ -1485,9 +1480,9 @@ impl RivetApp {
                         Some(step) => {
                             let what = step.describe();
                             self.run_inverse(step, if undoing { 1 } else { 2 });
-                            self.flash(&format!("{} {what}", if undoing { "Undo:" } else { "Redo:" }));
+                            self.flash(&if undoing { t!("flash-undo", what = what) } else { t!("flash-redo", what = what) });
                         }
-                        None => self.flash(if undoing { "Nothing to undo" } else { "Nothing to redo" }),
+                        None => self.flash(if undoing { t!("flash-nothing-to-undo") } else { t!("flash-nothing-to-redo") }),
                     }
                 }
                 Action::Restore => {
@@ -1497,14 +1492,14 @@ impl RivetApp {
                 Action::EmptyTrash => self.dialog = Dialog::ConfirmEmptyTrash,
                 Action::NewFolder => {
                     if let Some(d) = self.current_dir() {
-                        let p = fsops::unique_new_name(&d, "Untitled Folder");
+                        let p = fsops::unique_new_name(&d, t!("new-folder-name"));
                         let text = p.file_name().unwrap().to_string_lossy().to_string();
                         self.dialog = Dialog::NewItem { folder: true, text, focus: true, template: None };
                     }
                 }
                 Action::NewFile(template) => {
                     if let Some(d) = self.current_dir() {
-                        let base = template.as_ref().and_then(|t| t.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled Document".into());
+                        let base = template.as_ref().and_then(|t| t.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| t!("new-file-name").into());
                         let p = fsops::unique_new_name(&d, &base);
                         let text = p.file_name().unwrap().to_string_lossy().to_string();
                         self.dialog = Dialog::NewItem { folder: false, text, focus: true, template };
@@ -1517,7 +1512,7 @@ impl RivetApp {
                 }
                 Action::Terminal(d) => {
                     if let Err(e) = launch::open_terminal(&d) {
-                        self.message("Could not open a terminal", &e);
+                        self.message(t!("error-terminal-title"), &e);
                     }
                 }
                 Action::AddBookmark(p) => {
@@ -1525,7 +1520,7 @@ impl RivetApp {
                         let label = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
                         self.bookmarks.push(Bookmark { path: p.clone(), label: label.clone() });
                         let _ = places::add_bookmark(&p);
-                        self.flash(&format!("Bookmarked “{label}”"));
+                        self.flash(&t!("flash-bookmarked", name = label.as_str()));
                     }
                 }
                 Action::RemoveBookmark(i) => {
@@ -1560,7 +1555,7 @@ impl RivetApp {
                         sel.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")
                     };
                     ctx.copy_text(text);
-                    self.flash("Location copied");
+                    self.flash(t!("flash-location-copied"));
                 }
                 Action::Unmount(m) => {
                     let quiet = |c: &mut std::process::Command| {
@@ -1569,13 +1564,13 @@ impl RivetApp {
                     let ok = quiet(std::process::Command::new("udisksctl").args(["unmount", "-b", &m.device]))
                         || quiet(std::process::Command::new("umount").arg(&m.path));
                     if ok {
-                        self.flash(&format!("{} can be safely removed", m.label));
+                        self.flash(&t!("flash-safe-to-remove", name = m.label.as_str()));
                         self.mounts = places::mounts();
                         if self.tab().loc.dir().is_some_and(|d| d.starts_with(&m.path)) {
                             self.navigate(Location::Dir(places::home()));
                         }
                     } else {
-                        self.message("Could not eject", &format!("{} is busy or you lack permission to unmount it.", m.label));
+                        self.message(t!("error-eject-title"), &t!("error-eject", name = m.label.as_str()));
                     }
                 }
                 Action::CloseTab(i) => self.close_tab(i, ctx),
@@ -1593,7 +1588,7 @@ impl RivetApp {
                             None => c.arg("--home"),
                         };
                         if let Err(e) = c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
-                            self.flash(&format!("Couldn't open a window: {e}"));
+                            self.flash(&t!("flash-window-failed", error = e.to_string()));
                         }
                     }
                 }
@@ -1613,7 +1608,7 @@ impl RivetApp {
                 Action::QuickView(p) => self.open_quick_view(ctx, p),
                 Action::Run(p) => {
                     if let Err(e) = launch::run_executable(&p) {
-                        self.message("Could not run", &e);
+                        self.message(t!("error-run-title"), &e);
                     }
                 }
             }
@@ -1666,13 +1661,13 @@ impl RivetApp {
                             self.history.record_role(Step::RenamedMany(done), role);
                             self.reload_all();
                         }
-                        self.message("Can't undo the rename", &e);
+                        self.message(t!("error-undo-rename-title"), &e);
                     }
                 }
             }
             Step::Renamed(old, new) => {
                 if old.symlink_metadata().is_ok() {
-                    self.message("Can't undo the rename", &format!("“{}” already exists.", old.display()));
+                    self.message(t!("error-undo-rename-title"), &t!("error-already-exists", name = old.display().to_string()));
                     return;
                 }
                 match std::fs::rename(&new, &old) {
@@ -1684,7 +1679,7 @@ impl RivetApp {
                         t.selected.insert(old.clone());
                         t.scroll_to = Some(old);
                     }
-                    Err(e) => self.message("Can't undo the rename", &e.to_string()),
+                    Err(e) => self.message(t!("error-undo-rename-title"), &e.to_string()),
                 }
             }
         }
@@ -1822,7 +1817,7 @@ impl RivetApp {
                 t.scroll_to = here.first().cloned();
             }
             if !errors.is_empty() {
-                self.message("Some items could not be processed", &errors.join("\n"));
+                self.message(t!("error-some-items-title"), &errors.join("\n"));
             }
         }
         // search results
@@ -1983,7 +1978,7 @@ impl RivetApp {
                             // A letter that isn't a command: likely trying to type a name.
                             (_, c) if c.is_alphanumeric() && !self.vim_hint_shown => {
                                 self.vim_hint_shown = true;
-                                self.flash("Vim keys are on: press / to search, or turn them off in Preferences, Behavior");
+                                self.flash(t!("flash-vim-keys-on"));
                             }
                             _ => {}
                         }
@@ -2014,7 +2009,7 @@ impl RivetApp {
         }
         let mut parts = Vec::new();
         if self.vim_visual {
-            parts.push("-- VISUAL --".to_string());
+            parts.push(t!("status-vim-visual").to_string());
         }
         let typed = format!(
             "{}{}",
@@ -2289,7 +2284,7 @@ impl RivetApp {
             self.dirty_settings = true;
             if !self.s.show_menubar {
                 let key = self.s.keys.shown(&k::MENU_BAR);
-                self.flash(&if key.is_empty() { "Menu bar hidden.".to_string() } else { format!("Menu bar hidden. Press {key} to bring it back.") });
+                self.flash(&if key.is_empty() { t!("flash-menu-bar-hidden").to_string() } else { t!("flash-menu-bar-hidden-key", key = key) });
             }
         } else if !modal {
             self.run_list_key(id);
@@ -2508,7 +2503,7 @@ impl eframe::App for RivetApp {
             if self.color_watch.changed() {
                 self.reload_desktop_theme();
                 self.apply_visuals(ctx);
-                self.flash("Desktop colors changed. Rivet now uses them.");
+                self.flash(t!("flash-desktop-colors"));
             }
             // Every open folder, including the other pane in split view.
             for t in self.tabs.iter_mut().chain(self.split.as_mut()) {
