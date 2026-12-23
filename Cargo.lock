@@ -5402,7 +5402,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "blocking",
  "drm-ffi",

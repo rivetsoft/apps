@@ -1,1 +1,0 @@
-- **Sandboxed apps stay in their box.** Softcore speaks wp-security-context-v1, so a Flatpak app's windows work as before, but it isn't offered the protocols that would let it read the screen or the clipboard, type into other windows, list them, or draw over the desktop. `softcore msg windows` names a window's sandbox.
