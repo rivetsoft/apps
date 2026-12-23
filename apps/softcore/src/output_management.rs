@@ -1,8 +1,10 @@
 //! wlr-output-management: wlr-randr, kanshi, wdisplays and other display tools that aren't
 //! Rivet's own see every display, on or off, and change its mode, place, turn and scale.
 //!
-//! What a tool applies becomes the display's settings rule for as long as Softcore runs, kept
-//! over the settings file's own when it is read again, and is never written to the file.
+//! What a tool applies is kept for as long as Softcore runs and never written to the file. Only
+//! what a tool can set (on or off, mode, place, turn, scale and VRR) is kept, laid over the
+//! settings file's rule each time the file is read, so the display's other settings (`icc`,
+//! `hdr`, `sdr-white`, `tearing`, `scroll`, `layout`) still follow the file.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -29,7 +31,7 @@ pub struct OutputManagement {
     serial: u32,
     last: Vec<Head>,
     /// What tools applied, by display, laid over the settings file's rules.
-    applied: Vec<OutputRule>,
+    applied: Vec<Applied>,
 }
 
 struct Manager {
@@ -60,6 +62,51 @@ struct Head {
     scale: f64,
     /// None: the display can't follow what is drawn.
     vrr: Option<bool>,
+}
+
+/// What tools set on one display: the fields of its rule they can change, None where no tool
+/// has said anything.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Applied {
+    name: String,
+    off: bool,
+    mode: Option<(i32, i32, Option<i32>)>,
+    position: Option<(i32, i32)>,
+    transform: Option<(u32, bool)>,
+    scale: Option<f64>,
+    vrr: Option<Vrr>,
+}
+
+impl Applied {
+    /// A later configuration over an earlier one: what it says wins, the rest is kept.
+    fn and(mut self, later: Applied) -> Applied {
+        self.off = later.off;
+        self.mode = later.mode.or(self.mode);
+        self.position = later.position.or(self.position);
+        self.transform = later.transform.or(self.transform);
+        self.scale = later.scale.or(self.scale);
+        self.vrr = later.vrr.or(self.vrr);
+        self
+    }
+
+    fn lay_on(&self, rule: &mut OutputRule) {
+        rule.off = self.off;
+        if let Some(m) = self.mode {
+            rule.mode = Some(m);
+        }
+        if let Some(p) = self.position {
+            rule.position = Some(p);
+        }
+        if let Some(t) = self.transform {
+            rule.transform = Some(t);
+        }
+        if let Some(s) = self.scale {
+            rule.scale = Some(s);
+        }
+        if let Some(v) = self.vrr {
+            rule.vrr = Some(v);
+        }
+    }
 }
 
 /// What a configuration asks of one display.
@@ -178,7 +225,7 @@ impl Dispatch2<ZwlrOutputConfigurationV1, State> for ConfigData {
                     resource.post_error(Error::UnconfiguredHead, format!("{} isn't in the configuration", missing.name));
                     return;
                 }
-                let rules = match rules(&om.last, &state.config.outputs, &pending.heads) {
+                let wanted = match asked(&om.last, &state.config.outputs, &pending.heads) {
                     Ok(r) => r,
                     Err(e) => {
                         tracing::info!("a display configuration was refused: {e}");
@@ -187,11 +234,15 @@ impl Dispatch2<ZwlrOutputConfigurationV1, State> for ConfigData {
                     }
                 };
                 if matches!(request, Request::Apply) {
-                    tracing::info!("displays configured by a tool: {}", rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(", "));
-                    for r in rules {
-                        put(&mut state.output_management.applied, r.clone());
-                        put(&mut state.config.outputs, r);
+                    tracing::info!("displays configured by a tool: {}", wanted.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "));
+                    let om = &mut state.output_management;
+                    for a in wanted {
+                        match om.applied.iter_mut().find(|o| o.name == a.name) {
+                            Some(o) => *o = o.clone().and(a),
+                            None => om.applied.push(a),
+                        }
                     }
+                    lay(&mut state.config.outputs, &state.output_management.applied);
                     state.apply_output_rules();
                 }
                 resource.succeeded();
@@ -262,11 +313,17 @@ impl Dispatch2<ZwlrOutputConfigurationHeadV1, State> for ConfigHeadData {
     }
 }
 
-/// Replaces the rule for the same display, or adds it.
-fn put(rules: &mut Vec<OutputRule>, rule: OutputRule) {
-    match rules.iter_mut().find(|r| r.name == rule.name) {
-        Some(r) => *r = rule,
-        None => rules.push(rule),
+/// Lays what tools applied over the display rules: a display with no rule gets one.
+fn lay(rules: &mut Vec<OutputRule>, applied: &[Applied]) {
+    for a in applied {
+        match rules.iter_mut().find(|r| r.name == a.name) {
+            Some(r) => a.lay_on(r),
+            None => {
+                let mut r = OutputRule { name: a.name.clone(), ..Default::default() };
+                a.lay_on(&mut r);
+                rules.push(r);
+            }
+        }
     }
 }
 
@@ -283,19 +340,19 @@ fn to_turn(t: Transform) -> (u32, bool) {
     }
 }
 
-/// The settings rules a configuration makes, or why it can't be used.
-fn rules(heads: &[Head], current: &[OutputRule], asked: &[(String, Option<HeadConf>)]) -> Result<Vec<OutputRule>, String> {
+/// What a configuration sets on each display, or why it can't be used.
+fn asked(heads: &[Head], current: &[OutputRule], asked: &[(String, Option<HeadConf>)]) -> Result<Vec<Applied>, String> {
     if !asked.iter().any(|(_, c)| c.is_some()) {
         return Err("every display would be off".into());
     }
     let mut out = Vec::new();
     for (name, conf) in asked {
         let Some(head) = heads.iter().find(|h| h.name == *name) else { return Err(format!("{name} is gone")) };
-        let mut rule = current.iter().find(|r| r.name == *name).cloned().unwrap_or_else(|| OutputRule { name: name.clone(), ..Default::default() });
+        let has_mode = current.iter().any(|r| r.name == *name && r.mode.is_some());
+        let mut rule = Applied { name: name.clone(), ..Default::default() };
         match conf {
             None => rule.off = true,
             Some(c) => {
-                rule.off = false;
                 let mode = match (c.mode, c.custom) {
                     (Some(m), _) => Some(m),
                     (None, Some((w, h, hz))) => {
@@ -312,7 +369,7 @@ fn rules(heads: &[Head], current: &[OutputRule], asked: &[(String, Option<HeadCo
                     if !head.modes.contains(&m) {
                         return Err(format!("{name} has no mode {}x{}", m.0, m.1));
                     }
-                    if Some(m) != head.current || rule.mode.is_some() {
+                    if Some(m) != head.current || has_mode {
                         rule.mode = Some((m.0, m.1, Some(m.2)));
                     }
                 }
@@ -340,9 +397,7 @@ fn rules(heads: &[Head], current: &[OutputRule], asked: &[(String, Option<HeadCo
 
 /// Lays what tools applied over the rules just read from the settings file.
 pub fn keep_applied(state: &mut State) {
-    for r in state.output_management.applied.clone() {
-        put(&mut state.config.outputs, r);
-    }
+    lay(&mut state.config.outputs, &state.output_management.applied);
 }
 
 fn mode_key(m: smithay::output::Mode) -> ModeKey {
@@ -537,8 +592,10 @@ mod tests {
     fn a_configuration_becomes_the_displays_rules() {
         let heads = [head("DP-1"), head("HDMI-A-1")];
         let asked = vec![("DP-1".to_string(), Some(HeadConf { mode: Some((1920, 1080, 144_000)), position: Some((1920, 0)), transform: Some(Transform::Flipped90), scale: Some(1.5), ..Default::default() })), ("HDMI-A-1".to_string(), None)];
-        let current = [OutputRule { name: "DP-1".into(), tearing: true, ..Default::default() }];
-        let r = rules(&heads, &current, &asked).unwrap();
+        let mut current = vec![OutputRule { name: "DP-1".into(), tearing: true, ..Default::default() }];
+        let a = super::asked(&heads, &current, &asked).unwrap();
+        lay(&mut current, &a);
+        let r = &current;
         assert_eq!(r[0].mode, Some((1920, 1080, Some(144_000))));
         assert_eq!((r[0].position, r[0].transform, r[0].scale, r[0].off), (Some((1920, 0)), Some((90, true)), Some(1.5), false));
         // What the configuration doesn't say is kept from the settings.
@@ -547,25 +604,56 @@ mod tests {
     }
 
     #[test]
+    fn settings_a_tool_cant_set_still_follow_the_file() {
+        let heads = [head("eDP-1")];
+        let mode = vec![("eDP-1".to_string(), Some(HeadConf { mode: Some((1280, 720, 60_000)), ..Default::default() }))];
+        let applied = super::asked(&heads, &[], &mode).unwrap();
+        // The file is read again with a color profile added: it applies, and the tool's mode stays.
+        let mut read = vec![OutputRule { name: "eDP-1".into(), icc: Some("panel.icc".into()), hdr: Some(false), sdr_white: Some(240.0), scale: Some(2.0), ..Default::default() }];
+        lay(&mut read, &applied);
+        assert_eq!(read[0].icc.as_deref(), Some("panel.icc"));
+        assert_eq!((read[0].hdr, read[0].sdr_white), (Some(false), Some(240.0)));
+        assert_eq!(read[0].mode, Some((1280, 720, Some(60_000))));
+        // What the tool didn't set is the file's.
+        assert_eq!(read[0].scale, Some(2.0));
+        // And read again with the profile taken out: it's gone.
+        let mut read = vec![OutputRule { name: "eDP-1".into(), ..Default::default() }];
+        lay(&mut read, &applied);
+        assert_eq!(read[0].icc, None);
+        assert_eq!(read[0].mode, Some((1280, 720, Some(60_000))));
+    }
+
+    #[test]
+    fn a_later_configuration_keeps_what_an_earlier_one_set() {
+        let first = Applied { name: "DP-1".into(), mode: Some((1920, 1080, Some(144_000))), scale: Some(1.5), ..Default::default() };
+        let later = Applied { name: "DP-1".into(), position: Some((0, 0)), scale: Some(1.25), ..Default::default() };
+        let both = first.and(later);
+        assert_eq!((both.mode, both.position, both.scale), (Some((1920, 1080, Some(144_000))), Some((0, 0)), Some(1.25)));
+        let off = both.clone().and(Applied { name: "DP-1".into(), off: true, ..Default::default() });
+        assert!(off.off);
+        assert_eq!(off.mode, both.mode);
+    }
+
+    #[test]
     fn a_custom_mode_is_one_the_display_has() {
         let heads = [head("DP-1")];
         let custom = |w, h, hz| vec![("DP-1".to_string(), Some(HeadConf { custom: Some((w, h, hz)), ..Default::default() }))];
-        assert_eq!(rules(&heads, &[], &custom(1920, 1080, 0)).unwrap()[0].mode, Some((1920, 1080, Some(144_000))));
-        assert_eq!(rules(&heads, &[], &custom(1920, 1080, 143_856)).unwrap()[0].mode, Some((1920, 1080, Some(144_000))));
+        assert_eq!(asked(&heads, &[], &custom(1920, 1080, 0)).unwrap()[0].mode, Some((1920, 1080, Some(144_000))));
+        assert_eq!(asked(&heads, &[], &custom(1920, 1080, 143_856)).unwrap()[0].mode, Some((1920, 1080, Some(144_000))));
         // The mode it has now, with no rule asking for one, leaves it to the display's own choice.
-        assert_eq!(rules(&heads, &[], &custom(1920, 1080, 59_940)).unwrap()[0].mode, None);
-        assert!(rules(&heads, &[], &custom(2560, 1440, 0)).is_err());
-        assert!(rules(&heads, &[], &custom(1920, 1080, 75_000)).is_err());
+        assert_eq!(asked(&heads, &[], &custom(1920, 1080, 59_940)).unwrap()[0].mode, None);
+        assert!(super::asked(&heads, &[], &custom(2560, 1440, 0)).is_err());
+        assert!(super::asked(&heads, &[], &custom(1920, 1080, 75_000)).is_err());
     }
 
     #[test]
     fn not_every_display_may_be_off_and_vrr_needs_support() {
         let heads = [head("DP-1")];
-        assert!(rules(&heads, &[], &[("DP-1".to_string(), None)]).is_err());
+        assert!(asked(&heads, &[], &[("DP-1".to_string(), None)]).is_err());
         let vrr = [("DP-1".to_string(), Some(HeadConf { vrr: Some(true), ..Default::default() }))];
-        assert!(rules(&heads, &[], &vrr).is_err());
+        assert!(asked(&heads, &[], &vrr).is_err());
         let mut able = head("DP-1");
         able.vrr = Some(false);
-        assert_eq!(rules(&[able], &[], &vrr).unwrap()[0].vrr, Some(Vrr::On));
+        assert_eq!(asked(&[able], &[], &vrr).unwrap()[0].vrr, Some(Vrr::On));
     }
 }

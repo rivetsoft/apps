@@ -300,6 +300,9 @@ fn main() {
     let ran = event_loop.run(None, &mut state, |state| state.refresh());
     // No app is left paused with no Softcore to wake it.
     freeze::leave(&mut state);
+    if let Some(b) = state.backend.as_mut() {
+        b.leave();
+    }
     // The session ends with the Softcore that began it, and systemd forgets where it was.
     if let Some(mark) = session_mark.filter(|m| m.exists()) {
         let _ = std::fs::remove_file(&mark);

@@ -13,11 +13,17 @@
 //! - it is part of the desktop: a client with a shell surface or the lock screen, Xwayland's
 //!   bridge, the portal, or Softcore and what it is part of.
 //!
-//! Pausing uses the cgroup v2 freezer when the app has a systemd scope or service of its own
-//! (Flatpak's, and any launcher that starts apps with \`systemd-run --user --scope\`). Otherwise
-//! the app's process and its children, minus any other app's, are stopped with SIGSTOP through
-//! pidfds, so a process id used again is never signalled. Which apps are frozen is written to a
-//! file in \`$XDG_RUNTIME_DIR\`, and a Softcore that starts after one that crashed thaws them.
+//! Pausing uses the cgroup v2 freezer only when the app's systemd unit holds the app and
+//! nothing else: a Flatpak sandbox (\`app-flatpak-…\`, \`flatpak-…\`), where everything is that
+//! app's, or any other \`app-…\` scope or service whose processes are all the window's process
+//! and what it started. A launcher's scope can hold more than that: the shell that started
+//! the app, a job in the background, or a tray app with no window that opened this one. The
+//! freezer would pause those too, so then the window's process and its children, minus any
+//! other app's, are stopped with SIGSTOP through pidfds instead (a process id used again is
+//! never signalled), and the rest of the scope keeps running.
+//!
+//! Which apps are frozen is written to a file in \`$XDG_RUNTIME_DIR\`, and a Softcore that
+//! starts after one that crashed thaws them.
 
 use std::collections::{HashMap, HashSet};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -466,9 +472,9 @@ fn thaw(state: &mut State, id: &ClientId) {
     state.freezer.write_ledger();
 }
 
-/// Pause an app: its cgroup when it has one of its own, else its processes one by one.
+/// Pause an app: its cgroup when that holds the app alone, else its processes one by one.
 fn hold(pid: i32, procs: &[i32], others: &HashSet<i32>) -> Option<Held> {
-    if let Some(group) = own_group(pid, others)
+    if let Some(group) = own_group(pid, procs, others)
         && std::fs::write(group.join("cgroup.freeze"), "1").is_ok()
     {
         return Some(Held::Group(group));
@@ -484,20 +490,34 @@ fn hold(pid: i32, procs: &[i32], others: &HashSet<i32>) -> Option<Held> {
     Some(Held::Stopped(held))
 }
 
-/// The cgroup the process is in, when it is an app's own: a systemd scope or service named
-/// for an app, holding no other client, no protected process and not Softcore.
-fn own_group(pid: i32, others: &HashSet<i32>) -> Option<PathBuf> {
+/// The cgroup the process is in, when freezing it pauses this app and nothing else (see the
+/// top of this file): a systemd scope or service named for an app, holding no other client, no
+/// protected process and not Softcore, and, unless it is a Flatpak sandbox, nothing but
+/// \`tree\`, the process and what it started.
+fn own_group(pid: i32, tree: &[i32], others: &HashSet<i32>) -> Option<PathBuf> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
     let rel = text.lines().find_map(|l| l.strip_prefix("0::"))?;
     let leaf = rel.rsplit('/').next()?;
-    if !app_unit(leaf) {
-        return None;
-    }
     let dir = Path::new("/sys/fs/cgroup").join(rel.trim_start_matches('/'));
     let own = std::process::id() as i32;
     let members = group_procs(&dir);
     let fine = members.iter().all(|p| *p != own && !others.contains(p) && comm(*p).is_none_or(|c| !PROTECTED.contains(&c.as_str())));
-    (fine && members.contains(&pid) && dir.join("cgroup.freeze").exists()).then_some(dir)
+    (fine && group_is_the_app(leaf, pid, &members, tree) && dir.join("cgroup.freeze").exists()).then_some(dir)
+}
+
+/// Whether a unit's processes are one app alone: a Flatpak sandbox holding the process, or an
+/// app's scope or service holding only the process and what it started.
+pub fn group_is_the_app(leaf: &str, pid: i32, members: &[i32], tree: &[i32]) -> bool {
+    if !app_unit(leaf) || !members.contains(&pid) {
+        return false;
+    }
+    flatpak_unit(leaf) || members.iter().all(|p| tree.contains(p))
+}
+
+/// A Flatpak sandbox's unit: everything in it is the one app's, its helpers (bwrap,
+/// xdg-dbus-proxy) included.
+fn flatpak_unit(leaf: &str) -> bool {
+    leaf.starts_with("app-flatpak-") || leaf.starts_with("flatpak-")
 }
 
 /// A unit systemd made for one app: \`app-…\` scopes and services (launchers and Flatpak's
@@ -743,6 +763,23 @@ mod tests {
         for leaf in ["session-2.scope", "softcore-session.target", "app-softcore@x.service", "app-rivet-shell@x.service", "xdg-desktop-portal.service", "app.slice", "app-x.slice", "init.scope"] {
             assert!(!app_unit(leaf), "{leaf}");
         }
+    }
+
+    #[test]
+    fn a_scope_is_frozen_whole_only_when_it_holds_the_app_alone() {
+        let scope = "app-foot-1234.scope";
+        // The window's process and what it started.
+        assert!(group_is_the_app(scope, 10, &[10, 11, 12], &[10, 11, 12]));
+        // The shell that launched it and a job in the background are in the scope too: no.
+        assert!(!group_is_the_app(scope, 10, &[7, 8, 10], &[10]));
+        // A tray app with no window that opened this one: no.
+        assert!(!group_is_the_app("app-tray@ab12.service", 21, &[20, 21], &[21]));
+        // A Flatpak sandbox is the app's whole, its bwrap and dbus proxy included.
+        assert!(group_is_the_app("app-flatpak-org.gimp.GIMP-99.scope", 33, &[30, 31, 32, 33], &[33]));
+        assert!(group_is_the_app("flatpak-org.gimp.GIMP-99.scope", 33, &[30, 33], &[33]));
+        // Not a unit of the app's, or not holding the process.
+        assert!(!group_is_the_app("session-2.scope", 10, &[10], &[10]));
+        assert!(!group_is_the_app(scope, 10, &[11], &[10, 11]));
     }
 
     #[test]

@@ -6,9 +6,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::damage::OutputDamageTracker;
-use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
-use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTarget, GlesTexture};
+use smithay::backend::renderer::{Bind, Blit, ExportMem, Offscreen, TextureFilter};
 use smithay::output::{Output, WeakOutput};
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
@@ -104,6 +105,42 @@ pub fn capture(state: &mut State, renderer: &mut GlesRenderer, source: &Source, 
 /// With a canvas, only what changed since its last picture is drawn, and when nothing did
 /// `read` isn't called and the answer is None.
 pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Source, cursor: bool, panels: bool, canvas: Option<&mut Option<Canvas>>, read: impl FnOnce(&[u8], i32, i32) -> R) -> Option<R> {
+    draw(state, renderer, source, cursor, panels, canvas, |renderer, fb, size| {
+        let region = Rectangle::<i32, Buffer>::from_size((size.w, size.h).into());
+        let mapping = renderer.copy_framebuffer(fb, region, Fourcc::Abgr8888).ok()?;
+        let pixels = renderer.map_texture(&mapping).ok()?;
+        Some(read(pixels, size.w, size.h))
+    })
+}
+
+/// Draw a source and copy `region` of it (all of it when None) into a program's dmabuf, at
+/// its top left, on the GPU. With a canvas, as `read_back`: None when nothing changed.
+/// Some(false) when the dmabuf can't be drawn into.
+#[allow(clippy::too_many_arguments)]
+pub fn blit_back(state: &mut State, renderer: &mut GlesRenderer, source: &Source, cursor: bool, panels: bool, canvas: Option<&mut Option<Canvas>>, region: Option<Rectangle<i32, Physical>>, dmabuf: &Dmabuf) -> Option<bool> {
+    draw(state, renderer, source, cursor, panels, canvas, |renderer, fb, size| {
+        let mut dmabuf = dmabuf.clone();
+        let Ok(mut to) = renderer.bind(&mut dmabuf) else { return Some(false) };
+        let from = region.unwrap_or(Rectangle::from_size(size));
+        let done = renderer.blit(fb, &mut to, from, Rectangle::from_size(from.size), TextureFilter::Nearest);
+        // Finished before the program is told it's ready.
+        Some(done.is_ok_and(|sync| sync.wait().is_ok()))
+    })
+}
+
+/// Whether a dmabuf the GPU draws into can be filled from a frame of Softcore's: blitting
+/// needs GLES 3.
+pub fn can_blit(renderer: &mut GlesRenderer) -> bool {
+    let (Ok(mut a), Ok(mut b)) = (Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, (1, 1).into()), Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr8888, (1, 1).into())) else { return false };
+    let (Ok(from), Ok(mut to)) = (renderer.bind(&mut a), renderer.bind(&mut b)) else { return false };
+    let one = Rectangle::from_size((1, 1).into());
+    renderer.blit(&from, &mut to, one, one, TextureFilter::Nearest).is_ok()
+}
+
+/// Draw a source into a frame of its own and hand `then` that frame, bound, with its size.
+/// With a canvas, only what changed since its last picture is drawn, and when nothing did
+/// `then` isn't called and the answer is None.
+fn draw<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Source, cursor: bool, panels: bool, canvas: Option<&mut Option<Canvas>>, then: impl FnOnce(&mut GlesRenderer, &GlesTarget<'_>, Size<i32, Physical>) -> Option<R>) -> Option<R> {
     let size = state.source_size(source)?;
     let (elements, clear, scale): (Vec<Elem>, [f32; 4], f64) = match source {
         Source::Output(name) => {
@@ -121,8 +158,7 @@ pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Sou
             (e, [0.0, 0.0, 0.0, 1.0], scale)
         }
     };
-    let region = Rectangle::<i32, Buffer>::from_size((size.w, size.h).into());
-    let mapping = match canvas {
+    match canvas {
         Some(slot) => {
             let fresh = slot.as_ref().is_none_or(|c| c.size != size || c.scale != scale);
             if fresh {
@@ -134,7 +170,7 @@ pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Sou
             // The canvas still holds its last picture: what changed is drawn over it.
             let damage = c.tracker.render_output(renderer, &mut fb, 1, &elements, clear).ok()?.damage?.clone();
             c.damage = if fresh { vec![Rectangle::from_size(size)] } else { damage };
-            renderer.copy_framebuffer(&fb, region, Fourcc::Abgr8888).ok()?
+            then(renderer, &fb, size)
         }
         None => {
             if state.captures.textures.len() > 6 {
@@ -149,11 +185,9 @@ pub fn read_back<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Sou
             let mut fb = renderer.bind(texture).ok()?;
             let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
             tracker.render_output(renderer, &mut fb, 0, &elements, clear).ok()?;
-            renderer.copy_framebuffer(&fb, region, Fourcc::Abgr8888).ok()?
+            then(renderer, &fb, size)
         }
-    };
-    let pixels = renderer.map_texture(&mapping).ok()?;
-    Some(read(pixels, size.w, size.h))
+    }
 }
 
 /// After each frame is drawn: the screenshots asked for, the frames capturing programs wait

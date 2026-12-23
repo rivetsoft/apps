@@ -47,6 +47,13 @@ impl Backend {
         }
     }
 
+    /// Softcore is quitting: leave the displays without its color profile.
+    pub fn leave(&mut self) {
+        if let Backend::Udev(u) = self {
+            u.take_off_color();
+        }
+    }
+
     fn draw(&mut self, state: &mut State) {
         match self {
             Backend::Winit(w) => w.draw(state),
@@ -108,6 +115,11 @@ pub fn renderer_ready(state: &mut State, renderer: &mut GlesRenderer) {
     state.shaders = render::Shaders::compile(renderer);
     state.color_programs = crate::color::render::Programs::compile(renderer);
     state.blur.programs = crate::blur::Programs::compile(renderer);
+    // A screencopy frame can be a dmabuf where the renderer draws into one and can blit.
+    state.screencopy.dmabuf = crate::screencopy::pick_dmabuf_format(renderer.egl_context().dmabuf_render_formats().iter().map(|f| f.code)).filter(|_| crate::capture::can_blit(renderer));
+    if let Some(code) = state.screencopy.dmabuf {
+        tracing::info!("screencopy frames are offered as dmabufs too ({code:?})");
+    }
     let formats = renderer.dmabuf_formats();
     if formats.iter().next().is_none() {
         return;
