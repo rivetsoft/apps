@@ -468,9 +468,9 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
 }
 
 /// Whether a sync error means the account has to be signed in to again: one of the sign-ins
-/// turned down here, in the person's language, or one rivet-accounts turned down (in English).
+/// turned down here, in the person's language.
 pub fn needs_sign_in(err: &str) -> bool {
-    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("google-sign-in-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w)) || ["signed this account out", "isn't signed in"].iter().any(|w| err.contains(w))
+    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("google-sign-in-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w))
 }
 
 /// Sync one address book folder with its account, signed in as `login`.

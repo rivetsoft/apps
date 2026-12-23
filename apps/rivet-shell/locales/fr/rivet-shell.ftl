@@ -47,7 +47,7 @@ ai-pop-take-off-the-panel = Retirer du panneau
 ai-pop-no-sessions-in-the-last-7-days = Aucune session ces 7 derniers jours.
 ai-pop-no-limits-to-show = Aucune limite à afficher.
 ai-pop-reading = Lecture…
-ai-pop-limit-resets = { $limit }  ·  réinit. { $when }
+ai-pop-resets = Réinitialisation { $when }
 ai-pop-percent-used = { $percent } % utilisés
 ai-pop-percent-left = { $percent } % restants
 
@@ -876,6 +876,7 @@ ui-unpin-from-dock = Désépingler du dock
 ui-pin-to-dock = Épingler au dock
 # The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
 clock-weekday-month-day = %a %-d %b
+clock-weekday-day-month = %A %-d %B
 ui-now = maintenant
 ui-minutes-short = { $minutes } min
 ui-hours-short = { $hours } h
@@ -2556,3 +2557,55 @@ search-results = { $count ->
     }
 search-in-advanced = { $place }, dans Avancé
 ipc-not-running = Rivet Shell ne tourne pas dans cette session
+
+## The command line
+
+cli-help-about = Rivet Shell : panneau, dock, lanceur, widgets et fond d’écran pour les bureaux Wayland
+cli-help-usage = Utilisation :
+cli-help-start = Démarrer le shell dans cette session Wayland
+cli-help-settings = La fenêtre des réglages
+cli-help-colors = Créer les couleurs du bureau à partir d’une image avec matugen
+cli-help-palette =
+    Utiliser une palette intégrée pour les couleurs (sans nom :
+    en afficher la liste)
+cli-help-plugin =
+    Les extensions d’autres personnes : celles installées, celles
+    partagées, et en ajouter ou en retirer une. install accepte aussi
+    le dossier d’une extension, un .tar.gz ou une adresse
+cli-help-ai = L’utilisation des forfaits d’IA, telle que la lit l’élément IA du panneau
+cli-help-lock =
+    Verrouiller l’écran (le shell le fait seul après inactivité et
+    avant la veille) ; --preview l’affiche sans verrouiller
+cli-help-greeter =
+    L’écran de connexion pour greetd : lance rivet-greeter avec les
+    mêmes mots s’il est installé, sinon l’affiche d’ici ;
+    sudo rivet-shell greeter --setup crée son dossier partagé
+cli-help-msg =
+    Parler au shell en cours : launcher, control-center, calendar,
+    power, network, bluetooth, battery, ai, weather, sound, media,
+    clipboard (chacun s’ouvre ou se ferme) ; clipboard N (recopie la
+    Ne copie de sa liste), clipboard clear ; volume up|down|mute|N,
+    mic mute, brightness up|down|N, media play-pause|next|previous|raise,
+    dnd, night-light, keep-awake (chacun s’active ou se désactive) ;
+    subpanel NAME (ouvre ou ferme ce sous-panneau ; ajoutez open,
+    close ou stay) ; lock, unlock, settings,
+    wallpaper PATH|random|next|previous, reload, quit
+cli-help-desktop-entry =
+    Ajouter les réglages de Rivet Shell au lanceur d’applications
+    (pour cet utilisateur)
+cli-help-service =
+    Démarrer le shell avec votre session comme service systemd
+    (pour cet utilisateur) ; --remove-service le retire
+cli-help-help = Cette aide
+cli-help-version = La version
+cli-help-after =
+    Lancez-le depuis votre compositeur (niri : { $niri } ; Hyprland 0.57 et
+    plus, dans hyprland.lua : { $lua } ;
+    Hyprland avant 0.57, dans hyprland.conf : { $conf } ; Sway : { $sway }), ou comme
+    service avec --install-service si le compositeur démarre la session graphique de
+    systemd (niri-session, uwsm). Associez une touche à `rivet-shell msg launcher`, et
+    une autre à `rivet-shell msg hud` pour le HUD. Il fonctionne sur niri, Hyprland,
+    Sway, river, labwc, Wayfire et COSMIC, pas sur GNOME, et a besoin de matugen pour
+    tirer les couleurs du fond d’écran.
+cli-msg-what = msg quoi ? ({ $commands })
+cli-unknown-command = commande inconnue : { $command } (voir --help)

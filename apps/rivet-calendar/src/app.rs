@@ -526,23 +526,23 @@ fn account_who(id: &str) -> String {
 
 /// Checks: RIVET_CALENDAR_STATUS=several,signin,missing. Sample accounts only, never a person's.
 fn sample_status(which: &str) -> Vec<Notice> {
-    use rivet_cal::caldav::{Account, SyncFailure};
+    use rivet_cal::caldav::{Account, ErrorKind, SyncFailure};
     let accounts = vec![
         Account { id: "rivet".into(), user: "rivet@example.com".into(), name: "Rivet".into(), provider: Some(Provider::Google), ..Default::default() },
         Account { id: "work".into(), user: "rivet@work.example".into(), name: "Work".into(), provider: Some(Provider::Google), ..Default::default() },
         Account { id: "studio".into(), user: "studio@example.org".into(), name: "Studio".into(), provider: Some(Provider::Google), ..Default::default() },
     ];
     let mut failures = Vec::new();
-    let mut add = |account: &str, calendar: &str, error: &str| failures.push(SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into() });
+    let mut add = |account: &str, calendar: &str, error: &str, kind: ErrorKind| failures.push(SyncFailure { account: account.into(), calendar: calendar.into(), error: error.into(), kind });
     for w in which.split(',') {
         match w.trim() {
             "several" => {
                 for name in ["Personal", "Work", "Family", "Holidays"] {
-                    add("rivet", name, "The server didn't answer.");
+                    add("rivet", name, "The server didn't answer.", ErrorKind::Other);
                 }
             }
-            "signin" => add("work", "Work", "Google didn't sign in: invalid_grant"),
-            "missing" => add("studio", "Studio", "This build has no Google client ID: remove the account and add it again with your own."),
+            "signin" => add("work", "Work", "Google didn't sign in: invalid_grant", ErrorKind::Refused),
+            "missing" => add("studio", "Studio", "This build has no Google client ID: remove the account and add it again with your own.", ErrorKind::Other),
             _ => {}
         }
     }
@@ -800,7 +800,7 @@ impl CalendarApp {
                     link(&mut app, "Work", "google", "https://calendar.example.com/work/");
                     link(&mut app, "Family", "caldav", "https://nextcloud.example.org/remote.php/dav/calendars/sam/family/");
                     link(&mut app, "Personal", "burrow-bubble", "https://cloud.example.org/dav/calendars/you/personal/");
-                    app.notices = notices::from_sync(&[rivet_cal::caldav::SyncFailure { account: "google".into(), calendar: "Work".into(), error: "Google didn't sign in: invalid_grant".into() }], &app.accounts());
+                    app.notices = notices::from_sync(&[rivet_cal::caldav::SyncFailure { account: "google".into(), calendar: "Work".into(), error: "Google didn't sign in: invalid_grant".into(), kind: rivet_cal::caldav::ErrorKind::Refused }], &app.accounts());
                 }
                 "cloud" => {
                     app.sample_accounts = Some(vec![cloud]);

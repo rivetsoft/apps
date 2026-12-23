@@ -31,6 +31,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+pub use rivet_accounts::{Error, ErrorKind};
 use rivet_accounts::{Service, signins};
 
 pub use rivet_accounts::http::{Login, Resp, request};
@@ -147,7 +148,7 @@ pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::
 }
 
 /// How an account's requests sign in: its password, or a current token.
-pub fn login_for(a: &Account) -> Result<Login, String> {
+pub fn login_for(a: &Account) -> Result<Login, Error> {
     if a.cloud {
         let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or_else(|| rivet_i18n::t!("unpaired-any-more").to_string())?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
@@ -430,7 +431,7 @@ fn follow_move(dir: &Path, l: &mut Link) -> Result<(), String> {
 }
 
 /// Sync one calendar folder with its calendar on the server.
-pub fn sync(dir: &Path) -> Result<Synced, String> {
+pub fn sync(dir: &Path) -> Result<Synced, Error> {
     let mut l = link(dir).ok_or(rivet_i18n::t!("not-on-server"))?;
     let mut acct = accounts().into_iter().find(|a| a.id == l.account).ok_or(rivet_i18n::t!("account-gone"))?;
     if acct.cloud {
@@ -450,19 +451,19 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
         }
     }
     let _ = save_link(dir, &l);
-    result
+    result.map_err(Error::from)
 }
 
-/// Whether a sync error means the account has to be signed in to again: one of the sign-ins
-/// turned down here, in the person's language, or one rivet-accounts turned down (in English).
+/// Whether a server's answer means the account has to be signed in to again: one of the sign-ins
+/// turned down here, in the person's language. rivet-accounts says so with its [`ErrorKind`].
 pub fn needs_sign_in(err: &str) -> bool {
-    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("pairing-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w)) || ["signed this account out", "isn't signed in"].iter().any(|w| err.contains(w))
+    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("pairing-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w))
 }
 
 /// Whether an error is about signing in at all: `needs_sign_in`, a password gone from the
-/// keyring, or a browser sign-in that didn't finish.
-pub fn sign_in_failed(err: &str) -> bool {
-    needs_sign_in(err) || [rivet_i18n::t!("password-missing"), rivet_i18n::t!("password-missing-remove")].iter().any(|w| err.contains(w)) || ["didn't sign in", "when signing in"].iter().any(|w| err.contains(w))
+/// keyring, or a provider that wouldn't hand out a token.
+pub fn sign_in_failed(kind: ErrorKind, err: &str) -> bool {
+    kind != ErrorKind::Other || needs_sign_in(err) || [rivet_i18n::t!("password-missing"), rivet_i18n::t!("password-missing-remove")].iter().any(|w| err.contains(w))
 }
 
 /// Whether an error says this build has no client ID for the account's provider, which
@@ -1009,6 +1010,7 @@ pub struct SyncFailure {
     pub account: String,
     pub calendar: String,
     pub error: String,
+    pub kind: ErrorKind,
 }
 
 impl std::fmt::Display for SyncFailure {
@@ -1036,7 +1038,7 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
         if is_cloud {
             match &r {
                 Ok(_) => cloud_synced += 1,
-                Err(e) => cloud_error = cloud_error.or(Some(e.clone())),
+                Err(e) => cloud_error = cloud_error.or(Some(e.message.clone())),
             }
         }
         match r {
@@ -1050,7 +1052,7 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
             Err(e) => {
                 let name = std::fs::read_to_string(d.join("displayname")).unwrap_or_default();
                 let account = link(&d).map(|l| l.account).unwrap_or_default();
-                problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e });
+                problems.push(SyncFailure { account, calendar: name.trim().to_string(), error: e.message, kind: e.kind });
             }
         }
     }
@@ -1086,7 +1088,7 @@ fn to_sync(root: &Path, cloud: &[Account], cloud_on: bool) -> Vec<(PathBuf, bool
 /// added gets a folder, and one whose share ended goes to the Trash. When the server can't be
 /// reached, nothing changes.
 fn follow_shares(root: &Path, acct: &Account) {
-    let Ok(found) = login_for(acct).and_then(|login| discover(&acct.url, &login)) else { return };
+    let Ok(found) = login_for(acct).map_err(String::from).and_then(|login| discover(&acct.url, &login)) else { return };
     mark_from(root, &acct.id, &found);
     let (new, ended) = shares_changed(root, &acct.id, &found);
     for d in ended {

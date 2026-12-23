@@ -41,7 +41,7 @@ ai-pop-take-off-the-panel = パネルから外す
 ai-pop-no-sessions-in-the-last-7-days = 過去7日間のセッションはありません。
 ai-pop-no-limits-to-show = 表示する上限はありません。
 ai-pop-reading = 読み込んでいます…
-ai-pop-limit-resets = { $limit }  ·  { $when }にリセット
+ai-pop-resets = { $when }にリセット
 ai-pop-percent-used = { $percent }%使用
 ai-pop-percent-left = 残り{ $percent }%
 
@@ -837,6 +837,7 @@ ui-unpin-from-dock = ドックのピン留めを外す
 ui-pin-to-dock = ドックにピン留め
 # The panel clock's weekday, month and day: a strftime pattern, keep the % codes.
 clock-weekday-month-day = %b%-d日(%a)
+clock-weekday-day-month = %B%-d日(%A)
 ui-now = たった今
 ui-minutes-short = { $minutes }分
 ui-hours-short = { $hours }時間
@@ -2490,3 +2491,56 @@ search-no-settings-match = 一致する設定はありません
 search-results = { $count }件の結果
 search-in-advanced = { $place }（詳細）
 ipc-not-running = このセッションではRivet Shellが動いていません
+
+## The command line
+
+cli-help-about = Rivet Shell：Waylandデスクトップ向けのパネル、ドック、ランチャー、ウィジェット、壁紙
+cli-help-usage = 使い方：
+cli-help-start = このWaylandセッションでシェルを起動します
+cli-help-settings = 設定ウィンドウを開きます
+cli-help-colors = matugenで画像からデスクトップの色を作ります
+cli-help-palette =
+    代わりに内蔵パレットの色を使います（名前を省くと
+    一覧を表示します）
+cli-help-plugin =
+    ほかの人が作ったプラグイン：インストール済みと公開中の一覧、
+    追加と削除。installにはプラグインのフォルダー、.tar.gz、
+    アドレスも指定できます
+cli-help-ai = パネルのAIアイテムが読み取るAIプランの使用状況を表示します
+cli-help-lock =
+    画面をロックします（操作がないときとスリープの前には
+    シェルが自動でロックします）。--previewはロックせずに
+    表示します
+cli-help-greeter =
+    greetd用のログイン画面：rivet-greeterがインストール済みなら
+    同じ引数で実行し、なければここから表示します。
+    sudo rivet-shell greeter --setupで共有フォルダーを作ります
+cli-help-msg =
+    実行中のシェルに指示します：launcher、control-center、calendar、
+    power、network、bluetooth、battery、ai、weather、sound、media、
+    clipboard（それぞれ開閉します）、clipboard N（一覧のN番目を
+    もう一度コピーします）、clipboard clear、volume up|down|mute|N、
+    mic mute、brightness up|down|N、media play-pause|next|previous|raise、
+    dnd、night-light、keep-awake（それぞれオンとオフを切り替えます）、
+    subpanel NAME（サブパネルを開閉します。open、close、stayを
+    指定できます）、lock、unlock、settings、
+    wallpaper PATH|random|next|previous、reload、quit
+cli-help-desktop-entry =
+    Rivet Shellの設定をアプリランチャーに追加します
+    （このユーザー向け）
+cli-help-service =
+    systemdサービスとしてセッションと一緒にシェルを起動します
+    （このユーザー向け）。--remove-serviceで取り消せます
+cli-help-help = このヘルプを表示します
+cli-help-version = バージョンを表示します
+cli-help-after =
+    コンポジターから起動してください（niri：{ $niri }、Hyprland 0.57以降は
+    hyprland.luaに{ $lua }、
+    Hyprland 0.57より前はhyprland.confに{ $conf }、Sway：{ $sway }）。コンポジターが
+    systemdのグラフィカルセッションを開始する場合（niri-session、uwsm）は、
+    --install-serviceでサービスにもできます。キーに`rivet-shell msg launcher`を、
+    HUD用には`rivet-shell msg hud`を割り当ててください。niri、Hyprland、Sway、river、
+    labwc、Wayfire、COSMICで動作し、GNOMEでは動作しません。壁紙から色を作るには
+    matugenが必要です。
+cli-msg-what = msgの指示がありません（{ $commands }）
+cli-unknown-command = 不明なコマンドです：{ $command }（--helpを参照してください）

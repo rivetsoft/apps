@@ -44,9 +44,11 @@ pub fn logo(ui: &egui::Ui, p: &egui::Painter, id: &str, r: Rect, col: egui::Colo
     }
 }
 
-const HEAD: f32 = 46.0;
+const HEAD: f32 = 52.0;
 const PHEAD: f32 = 30.0;
 const WROW: f32 = 36.0;
+/// A limit's row with when it resets on its own line under the bar.
+const WROW_RESET: f32 = 50.0;
 const LINE: f32 = 24.0;
 const GAP: f32 = 8.0;
 
@@ -55,10 +57,14 @@ fn order(q: &crate::ai::Quotas) -> (Vec<&Provider>, Vec<&Provider>) {
     q.providers.iter().partition(|p| !matches!(p.state, State::Missing(_)))
 }
 
+fn row(reset: i64) -> f32 {
+    if reset > 0 { WROW_RESET } else { WROW }
+}
+
 fn block(p: &Provider) -> f32 {
     PHEAD
         + match &p.state {
-            State::Ok => p.windows.len() as f32 * WROW + if p.balance.is_some() { LINE } else { 0.0 } + p.facts.len().div_ceil(2) as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
+            State::Ok => p.windows.iter().map(|w| row(w.reset)).sum::<f32>() + if p.balance.is_some() { LINE } else { 0.0 } + p.facts.len().div_ceil(2) as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
             _ => LINE,
         }
         + GAP
@@ -94,11 +100,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
     };
     if q.claude_busy {
-        p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 33.0), 3.5, accent);
+        p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 40.0), 3.5, accent);
     }
     let sx = if q.claude_busy { 14.0 } else { 2.0 };
-    let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - 60.0);
-    p.galley(Pos2::new(r.left() + sx, r.top() + 26.0), g, v.weak_text_color());
+    let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - sx - 2.0);
+    p.galley(Pos2::new(r.left() + sx, r.top() + 33.0), g, v.weak_text_color());
     let tool = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 18.0), Vec2::splat(30.0));
     if tool_button(ui, tool, "ai-refresh", t!("ai-pop-refresh-now"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::AiRefresh);
@@ -138,12 +144,12 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         match &pv.state {
             State::Ok => {
                 for win in &pv.windows {
-                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, WROW), Sense::hover());
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, row(win.reset)), Sense::hover());
                     let y = r.top() + 9.0;
                     // Pin to the panel: on the right, shown while pinned or while the row is pointed at.
                     let key = pin_key(pv.id, &win.name);
                     let pinned = m.s.ai_pins.contains(&key);
-                    let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.center().y - 1.0), Vec2::splat(22.0));
+                    let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.top() + 17.0), Vec2::splat(22.0));
                     let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, t!("ai-pop-pin-to-the-panel")).toggled(pinned);
                     if presp.hovered() {
                         p.rect_filled(pr, rivet_look::theme::r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
@@ -167,7 +173,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     }
                     let r = Rect::from_min_max(r.min, Pos2::new(r.right() - 28.0, r.bottom()));
                     let w = r.width() + 2.0;
-                    let label = if win.reset > 0 { t!("ai-pop-limit-resets", limit = crate::ai::label(&win.name), when = until(win.reset)) } else { crate::ai::label(&win.name) };
+                    let label = crate::ai::label(&win.name);
                     let shown_pct = if left { 100.0 - win.used } else { win.used };
                     let figure = if left { t!("ai-pop-percent-left", percent = format!("{shown_pct:.0}")) } else { t!("ai-pop-percent-used", percent = format!("{shown_pct:.0}")) };
                     let fig_w = p.layout_no_wrap(figure.clone(), ui_font(12.0), v.text_color()).size().x;
@@ -186,6 +192,10 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     let frac = (shown_pct / 100.0).clamp(0.0, 1.0);
                     if frac > 0.0 {
                         p.rect_filled(Rect::from_min_size(bar.min, Vec2::new((bar.width() * frac).max(6.0), bar.height())), 3.0, col);
+                    }
+                    if win.reset > 0 {
+                        let g = one_line(&p, &t!("ai-pop-resets", when = until(win.reset)), ui_font(11.5), v.weak_text_color(), w - 4.0);
+                        p.galley(Pos2::new(r.left() + 2.0, r.top() + 37.0 - g.size().y / 2.0), g, v.weak_text_color());
                     }
                 }
                 if let Some(b) = &pv.balance {

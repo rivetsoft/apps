@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::error::{Error, ErrorKind};
 use crate::http::{Login, request};
 
 /// Who an account signs in with.
@@ -379,18 +380,18 @@ fn answer(stream: &mut TcpStream, app: &str, ok: bool) {
 }
 
 /// The token endpoint's answer, or why there's none.
-fn token_call(p: Provider, client: &Client, pairs: &[(&str, &str)]) -> Result<Value, String> {
+fn token_call(p: Provider, client: &Client, pairs: &[(&str, &str)]) -> Result<Value, Error> {
     let r = request("POST", &p.token_url(client), &Login::default(), &[("Content-Type", "application/x-www-form-urlencoded"), ("Accept", "application/json")], Some(&form(pairs)))?;
     let v: Value = serde_json::from_str(&r.body).unwrap_or(Value::Null);
     if let Some(e) = v.get("error").and_then(Value::as_str) {
         if e == "invalid_grant" {
-            return Err(format!("{} signed this account out: remove it and add it again.", p.name()));
+            return Err(Error::new(ErrorKind::SignedOut, format!("{} signed this account out: remove it and add it again.", p.name())));
         }
         let why = v.get("error_description").and_then(Value::as_str).unwrap_or(e);
-        return Err(format!("{} didn't sign in: {}", p.name(), why.lines().next().unwrap_or(e)));
+        return Err(Error::new(ErrorKind::Refused, format!("{} didn't sign in: {}", p.name(), why.lines().next().unwrap_or(e))));
     }
     if r.status != 200 {
-        return Err(format!("{} answered {} when signing in.", p.name(), r.status));
+        return Err(Error::new(ErrorKind::Refused, format!("{} answered {} when signing in.", p.name(), r.status)));
     }
     Ok(v)
 }
@@ -582,7 +583,7 @@ pub fn remember(key: &str, t: &Tokens) {
 /// A current access token for `service`, from a refresh token; kept under `key` until it runs out.
 /// A provider that hands out a new refresh token with it (Microsoft) has that one given to
 /// `keep`. Microsoft gives a token for one kind of server at a time, so its scope is named.
-pub fn access_token(key: &str, p: Provider, client: &Client, service: Service, refresh: &str, keep: impl FnOnce(&str)) -> Result<String, String> {
+pub fn access_token(key: &str, p: Provider, client: &Client, service: Service, refresh: &str, keep: impl FnOnce(&str)) -> Result<String, Error> {
     if let Ok(c) = cache().lock()
         && let Some((t, until)) = c.get(key)
         && Instant::now() < *until

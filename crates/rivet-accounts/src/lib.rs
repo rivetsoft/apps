@@ -12,6 +12,7 @@
 //! and Rivet Shell show (`ui`), drawn with `rivet-look`.
 
 pub mod clients;
+pub mod error;
 pub mod hosts;
 pub mod http;
 pub mod net;
@@ -28,6 +29,7 @@ rivet_i18n::catalog!("rivet-accounts");
 pub mod verify;
 pub mod xml;
 
+pub use error::{Error, ErrorKind};
 pub use oauth::{Audience, Client, Provider, Service, Tokens};
 pub use signins::SignIn;
 

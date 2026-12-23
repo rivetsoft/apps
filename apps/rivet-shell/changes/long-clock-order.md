@@ -1,0 +1,1 @@
+- The panel clock's long format (weekday, day and month) now follows your language's order.
