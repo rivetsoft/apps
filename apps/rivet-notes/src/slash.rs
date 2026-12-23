@@ -30,6 +30,8 @@ pub struct Item {
     pub words: &'static str,
     /// A short mark for its tile.
     pub mark: &'static str,
+    /// Its line in English, as the editor vectors list it; shown as `slash-…-hint`.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub hint: &'static str,
 }
 
@@ -51,6 +53,31 @@ pub const ITEMS: [Item; 13] = [
 
 /// What the menu offers only on a journal bullet's words: blocks written under it.
 pub const UNDER: [Item; 2] = [Item { kind: Kind::Text, label: "Paragraph", words: "text paragraph words note more", mark: "\u{b6}", hint: "More words under this bullet" }, Item { kind: Kind::Table, label: "Table", words: "table grid columns rows", mark: "\u{229e}", hint: "Rows and columns" }];
+
+impl Item {
+    /// Its name and its line in the person's language (`label` and `hint` are English, and
+    /// `words` are more English words it's found by).
+    pub fn shown(&self) -> (&'static str, &'static str) {
+        use rivet_i18n::t;
+        match self.kind {
+            Kind::H1 => (t!("slash-h1"), t!("slash-h1-hint")),
+            Kind::H2 => (t!("slash-h2"), t!("slash-h2-hint")),
+            Kind::H3 => (t!("slash-h3"), t!("slash-h3-hint")),
+            Kind::Bullet => (t!("slash-bullet"), t!("slash-bullet-hint")),
+            Kind::Numbered => (t!("slash-numbered"), t!("slash-numbered-hint")),
+            Kind::Journal => (t!("slash-journal"), t!("slash-journal-hint")),
+            Kind::Task => (t!("slash-todo"), t!("slash-todo-hint")),
+            Kind::SuperTodo => (t!("slash-super-todo"), t!("slash-super-todo-hint")),
+            Kind::Quote => (t!("slash-quote"), t!("slash-quote-hint")),
+            Kind::Code => (t!("slash-code"), t!("slash-code-hint")),
+            Kind::Divider => (t!("slash-divider"), t!("slash-divider-hint")),
+            Kind::Link => (t!("slash-link"), t!("slash-link-hint")),
+            Kind::Date => (t!("slash-date"), t!("slash-date-hint")),
+            Kind::Text => (t!("slash-paragraph"), t!("slash-paragraph-hint")),
+            Kind::Table => (t!("slash-table"), t!("slash-table-hint")),
+        }
+    }
+}
 
 /// The list kinds, which a journal bullet already is.
 fn is_list(kind: Kind) -> bool {
@@ -110,8 +137,8 @@ pub fn matches_in(query: &str, super_todos: bool, journal: bool, in_bullet: bool
             if q.is_empty() {
                 return Some((0, i));
             }
-            let l = i.label.to_lowercase();
-            if l.starts_with(&q) {
+            let l = format!("{} {}", i.shown().0, i.label).to_lowercase();
+            if l.starts_with(&q) || i.label.to_lowercase().starts_with(&q) {
                 Some((300, i))
             } else if l.split(' ').any(|w| w.starts_with(&q)) || i.words.split(' ').any(|w| w.starts_with(&q)) {
                 Some((200, i))

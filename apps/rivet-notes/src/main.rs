@@ -25,6 +25,11 @@ mod templates;
 mod vault;
 #[cfg(test)]
 mod vectors;
+mod when;
+
+rivet_i18n::catalog!("rivet-notes");
+
+use rivet_i18n::t;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -35,28 +40,46 @@ pub static START_NOTE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// its `#`.
 pub static START_FILE: std::sync::OnceLock<(PathBuf, Option<String>)> = std::sync::OnceLock::new();
 
-const HELP: &str = "Rivet Notes: Markdown notes in plain folders, with links, tags and todos
-
-Usage:
-  rivet-notes [FOLDER]        Open the window (on FOLDER as the vault, or the last one)
-  rivet-notes [FOLDER] --note PATH
-                              …on that note (PATH from the top of the vault)
-  rivet-notes NOTE.md[#^ID]   Open a note in its vault, on a bullet (or #Heading);
-                              a file:// address works too
-  rivet-notes new [--vault FOLDER] [TITLE]
-                              Make a note and open it
-  rivet-notes tags [FOLDER]   List the tags in a vault, with how many notes have each
-  rivet-notes vaults --json   The vaults and the todo tag, for other Rivet apps
-  rivet-notes shell-plugin    Run as Rivet Shell's Notes plugin (the shell starts this)
-  rivet-notes mcp             Serve the vaults to AI assistants as tools, over standard
-                              input and output (MCP), with no window
-  rivet-notes --install-desktop-entry
-                              Add Rivet Notes to the app launcher (for this user)
-  rivet-notes -h, --help      This help
-  rivet-notes -V, --version   The version
-
-A vault is any folder: its .md files are the notes, its sub-folders their folders.
-Folders and files starting with a dot (.git, .obsidian) are left out.";
+/// `rivet-notes --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-notes [FOLDER]", t!("help-open")),
+        ("rivet-notes [FOLDER] --note PATH", t!("help-note")),
+        ("rivet-notes NOTE.md[#^ID]", t!("help-file")),
+        ("rivet-notes new [--vault FOLDER] [TITLE]", t!("help-new")),
+        ("rivet-notes tags [FOLDER]", t!("help-tags")),
+        ("rivet-notes vaults --json", t!("help-vaults")),
+        ("rivet-notes shell-plugin", t!("help-shell-plugin")),
+        ("rivet-notes mcp", t!("help-mcp")),
+        ("rivet-notes --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-notes -h, --help", t!("help-help")),
+        ("rivet-notes -V, --version", t!("help-version")),
+    ];
+    let col = 30;
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the next line.
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}"));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+            out.push_str(&" ".repeat(col));
+        }
+        let mut lines = what.lines();
+        out.push_str(lines.next().unwrap_or(""));
+        out.push('\n');
+        for l in lines {
+            out.push_str(&" ".repeat(col));
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-vault"));
+    out
+}
 
 /// Sample notes for screenshot runs (checks never show the person's own vaults).
 fn sample_vault() -> Option<PathBuf> {
@@ -99,8 +122,8 @@ fn sample_vault() -> Option<PathBuf> {
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    rivet_xdg::install::refuse_dev(t!("desktop-dev-launcher"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-notes.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-notes.svg");
@@ -109,7 +132,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -120,6 +143,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet No
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     // A bug that stops Rivet Notes leaves a report on this computer (shown on the next start).
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -150,17 +174,17 @@ fn main() -> ExitCode {
         Some("new") => {
             let dir = vault_arg.as_deref().map(home_path).or_else(|| settings::Settings::load().vaults.into_iter().next());
             let Some(dir) = dir.filter(|d| d.is_dir()) else {
-                eprintln!("rivet-notes: which vault? (rivet-notes new --vault FOLDER TITLE)");
+                eprintln!("{}", t!("cli-new-which-vault"));
                 return ExitCode::FAILURE;
             };
             let title = args[1..].join(" ");
-            match vault::create_note(&dir, if title.trim().is_empty() { "Untitled" } else { &title }) {
+            match vault::create_note(&dir, if title.trim().is_empty() { t!("untitled") } else { &title }) {
                 Ok(p) => {
                     let _ = START_NOTE.set(p.strip_prefix(&dir).unwrap_or(&p).to_string_lossy().into_owned());
                     args = vec![dir.to_string_lossy().into_owned()];
                 }
                 Err(e) => {
-                    eprintln!("rivet-notes: couldn't make the note: {e}");
+                    eprintln!("{}", t!("cli-new-failed", error = e.to_string()));
                     return ExitCode::FAILURE;
                 }
             }
@@ -169,7 +193,7 @@ fn main() -> ExitCode {
     }
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
@@ -179,7 +203,7 @@ fn main() -> ExitCode {
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    println!("{}", t!("cli-added", path = p.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -198,7 +222,7 @@ fn main() -> ExitCode {
         Some("tags") => {
             let dir = args.get(1).map(PathBuf::from).or_else(|| settings::Settings::load().vaults.into_iter().next());
             let Some(dir) = dir.filter(|d| d.is_dir()) else {
-                eprintln!("rivet-notes: which vault? (rivet-notes tags FOLDER)");
+                eprintln!("{}", t!("cli-tags-which-vault"));
                 return ExitCode::FAILURE;
             };
             let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
@@ -258,8 +282,38 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-notes: couldn't open the window: {e}");
+            eprintln!("{}", t!("cli-window-failed", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_key_row_has_words() {
+        let has = |id: String| crate::I18N.english(&id).or_else(|| rivet_look::I18N.english(&id)).is_some();
+        let mut missing = Vec::new();
+        for a in crate::keys::ALL {
+            let id = format!("action-{}", a.id);
+            let en = crate::I18N.english(&id).or_else(|| rivet_look::I18N.english(&id));
+            if en.is_none_or(|en| en != a.label) {
+                missing.push(id);
+            }
+            missing.extend(Some(format!("group-{}", rivet_i18n::slug(a.group))).filter(|id| !has(id.clone())));
+        }
+        for f in crate::keys::FIXED.iter().chain(crate::keys::JOURNAL_KEYS) {
+            for id in [format!("group-{}", rivet_i18n::slug(f.group)), format!("key-{}", rivet_i18n::slug(f.label))] {
+                if !has(id.clone()) {
+                    missing.push(id);
+                }
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
     }
 }

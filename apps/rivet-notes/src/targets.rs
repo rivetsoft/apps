@@ -96,12 +96,12 @@ pub fn find(body: &str, typed: &str) -> Vec<Target> {
                 && !out.iter().any(|(_, t)| t.line == b.first)
             {
                 let kind = match b.kind {
-                    Kind::Heading => "Heading",
-                    Kind::Item => "Bullet",
-                    Kind::Paragraph => "Paragraph",
-                    Kind::Quote => "Quote",
-                    Kind::Code => "Code",
-                    Kind::Table => "Table",
+                    Kind::Heading => rivet_i18n::t!("target-heading"),
+                    Kind::Item => rivet_i18n::t!("target-bullet"),
+                    Kind::Paragraph => rivet_i18n::t!("target-paragraph"),
+                    Kind::Quote => rivet_i18n::t!("target-quote"),
+                    Kind::Code => rivet_i18n::t!("target-code"),
+                    Kind::Table => rivet_i18n::t!("target-table"),
                 };
                 let section = if heading { Some(label.clone()) } else { id.map(|i| format!("^{i}")) };
                 // Headings come first when words match both.

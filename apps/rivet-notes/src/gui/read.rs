@@ -2,6 +2,7 @@
 //! Ctrl+Space closes it. Links to other notes (`[[Name]]` or a relative `.md` path) open them
 //! in place; Backspace goes back.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -97,7 +98,7 @@ impl Pen<'_> {
                 Some(target) => {
                     let rt = rt.color(self.accent).underline();
                     let r = ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, text).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    let r = if target.starts_with("[[") { r.on_hover_text(format!("Open {}", target.trim_matches(['[', ']']))) } else { r.on_hover_text(target) };
+                    let r = if target.starts_with("[[") { r.on_hover_text(t!("read-open-link", name = target.trim_matches(['[', ']']))) } else { r.on_hover_text(target) };
                     if r.clicked() {
                         self.act = Some(if let Some(n) = target.strip_prefix("[[").and_then(|t| t.strip_suffix("]]")) {
                             Act::Note(n.to_string())
@@ -132,7 +133,7 @@ impl Pen<'_> {
                     Inline::Link(t, to, st) => pen.words(ui, t, st, scale, Some(to)),
                     Inline::Tag(t) => {
                         let rt = egui::RichText::new(format!("#{t}")).font(pen.font(scale * 0.92)).color(pen.accent).background_color(palette::mix(pen.code_bg, pen.accent, 0.18));
-                        if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, format!("Tag {t}")).on_hover_text("Show notes with this tag").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, t!("todos-tag", tag = t.as_str())).on_hover_text(t!("read-tag-tip")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             pen.act = Some(Act::Tag(t.clone()));
                         }
                         ui.label(" ");
@@ -164,8 +165,8 @@ impl Pen<'_> {
             }
         }
         let label = if alt.is_empty() { src.to_string() } else { alt.to_string() };
-        let rt = egui::RichText::new(format!("[picture: {label}]")).font(self.font(0.9)).color(self.weak).background_color(self.code_bg);
-        if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, format!("Picture: {label}")).on_hover_text(src).clicked() && !local {
+        let rt = egui::RichText::new(t!("read-picture-shown", name = label.as_str())).font(self.font(0.9)).color(self.weak).background_color(self.code_bg);
+        if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, t!("read-picture", name = label.as_str())).on_hover_text(src).clicked() && !local {
             self.act = Some(Act::Url(src.to_string()));
         }
     }
@@ -225,7 +226,7 @@ impl Pen<'_> {
                             ui.label(egui::RichText::new(lang).small().color(self.weak));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Copy").on_hover_text("Copy the code").clicked() {
+                            if ui.small_button(t!("text-copy")).on_hover_text(t!("read-copy-code")).clicked() {
                                 self.act = Some(Act::Copy(copy.clone()));
                             }
                         });
@@ -562,7 +563,7 @@ impl NotesApp {
                     ui.add_space(((full - col) / 2.0).max(0.0));
                     ui.vertical(|ui| {
                         ui.set_width(col);
-                        if has_back && ui.add(egui::Button::new(egui::RichText::new("‹ Back").color(pen.weak)).frame(false)).on_hover_text("Back (Backspace)").clicked() {
+                        if has_back && ui.add(egui::Button::new(egui::RichText::new(t!("read-back")).color(pen.weak)).frame(false)).on_hover_text(t!("read-back-tip")).clicked() {
                             go_back = true;
                         }
                         ui.label(egui::RichText::new(&title).font(egui::FontId::new(pen.size * 2.1, rivet_look::live::editor_bold_family())).color(pen.strong)); // check-app: allow (the note font the person picked; ui_font is the interface font)
@@ -571,7 +572,7 @@ impl NotesApp {
                             ui.horizontal_wrapped(|ui| {
                                 for t in &tags {
                                     let rt = egui::RichText::new(format!("#{t}")).font(pen.font(0.85)).color(pen.accent).background_color(palette::mix(code_bg, accent, 0.18));
-                                    if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, format!("Tag {t}")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                    if ui.add(egui::Label::new(rt).sense(Sense::click())).role(Role::Link, t!("todos-tag", tag = t.as_str())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                         pen.act = Some(Act::Tag(t.clone()));
                                     }
                                 }
@@ -579,7 +580,7 @@ impl NotesApp {
                         }
                         ui.add_space(14.0);
                         if blocks.is_empty() {
-                            ui.label(egui::RichText::new("This note is empty.").color(pen.weak));
+                            ui.label(egui::RichText::new(t!("read-empty")).color(pen.weak));
                         }
                         pen.blocks(ui, blocks);
                     });
@@ -605,7 +606,7 @@ impl NotesApp {
             }
             Some(Act::Copy(t)) => {
                 ctx.copy_text(t);
-                self.note_msg = Some(("Code copied".into(), false));
+                self.note_msg = Some((t!("read-code-copied").into(), false));
             }
             Some(Act::Tag(t)) => {
                 self.search = format!("#{t}");
@@ -620,7 +621,7 @@ impl NotesApp {
                 Some(p) => {
                     let _ = rivet_xdg::launch::open_url(&p.to_string_lossy());
                 }
-                None => self.note_msg = Some((format!("There's no note \"{n}\" in this vault."), true)),
+                None => self.note_msg = Some((t!("read-no-note", name = n.as_str()), true)),
             },
             None => {}
         }

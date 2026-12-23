@@ -2,6 +2,7 @@
 //! it's shown (full width or centered, properties above the text), the file, its dates and its
 //! properties.
 
+use rivet_i18n::t;
 use std::time::SystemTime;
 
 use eframe::egui::{self, Align2, Sense, Vec2};
@@ -48,7 +49,7 @@ impl NotesApp {
             // ---- how the note is shown
             // The width chosen here is this note's own; the default is in Preferences.
             let note = self.doc.as_ref().map(|d| d.path.clone());
-            card(ui, "Display", |ui| {
+            card(ui, t!("peek-display"), |ui| {
                 let before = self.s.clone();
                 if let Some(note) = &note {
                     // Width: this note's own; Reset goes back to the default.
@@ -57,15 +58,15 @@ impl NotesApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         let was = centered;
-                        icon_segment(ui, &mut centered, false, &full_icon, "Full width");
-                        icon_segment(ui, &mut centered, true, &center_icon, "Centered");
+                        icon_segment(ui, &mut centered, false, &full_icon, t!("peek-full-width"));
+                        icon_segment(ui, &mut centered, true, &center_icon, t!("peek-centered"));
                         if centered != was {
                             self.s.set_note_width(note, Some(centered));
                         }
                         if own.is_some() {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let default = if self.s.centered { "centered" } else { "full width" };
-                                if ui.small_button("Reset").on_hover_text(format!("Back to the default ({default})")).clicked() {
+                                let default = if self.s.centered { t!("peek-reset-centered") } else { t!("peek-reset-full") };
+                                if ui.small_button(t!("peek-reset")).on_hover_text(default).clicked() {
                                     self.s.set_note_width(note, None);
                                 }
                             });
@@ -74,21 +75,21 @@ impl NotesApp {
                     ui.add_space(4.0);
                 }
                 ui.add_space(2.0);
-                ui.checkbox(&mut self.s.show_properties, "Show properties");
+                ui.checkbox(&mut self.s.show_properties, t!("peek-show-properties"));
                 if self.s != before {
                     self.s.save();
                 }
             });
             let Some(d) = self.doc.as_ref() else {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.label(egui::RichText::new("Open a note to see its details").color(weak)));
+                ui.vertical_centered(|ui| ui.label(egui::RichText::new(t!("peek-no-note")).color(weak)));
                 return;
             };
             let vault = self.vault.clone().unwrap_or_default();
             let meta = std::fs::metadata(&d.path).ok();
             // ---- links: the notes linking here, and where this note links to
             if !back.is_empty() {
-                card(ui, &format!("Backlinks  {}", back.len()), |ui| {
+                card(ui, &t!("peek-backlinks", count = back.len()), |ui| {
                     for (p, title, lines) in &back {
                         // The line the link is on shows on hover.
                         let tip = lines.first().cloned().unwrap_or_default();
@@ -105,16 +106,16 @@ impl NotesApp {
                 }
             }
             if !outgoing.is_empty() {
-                card(ui, &format!("Links  {}", outgoing.len()), |ui| {
+                card(ui, &t!("peek-links", count = outgoing.len()), |ui| {
                     for t in &outgoing {
                         match vault::resolve(&self.notes, &d.path, t) {
                             Some(n) => {
-                                if link_row(ui, &n.title, true).on_hover_text("Open this note").clicked() {
+                                if link_row(ui, &n.title, true).on_hover_text(t!("peek-open-note")).clicked() {
                                     go = Some(n.path.clone());
                                 }
                             }
                             None => {
-                                if link_row(ui, t, false).on_hover_text("Not made yet").clicked() {
+                                if link_row(ui, t, false).on_hover_text(t!("peek-not-made")).clicked() {
                                     make = Some(t.clone());
                                 }
                             }
@@ -126,9 +127,9 @@ impl NotesApp {
             self.graph_card(ui);
             let Some(d) = self.doc.as_ref() else { return };
             // ---- the file
-            card(ui, "File", |ui| {
+            card(ui, t!("peek-file"), |ui| {
                 let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let folder = d.path.parent().and_then(|p| p.strip_prefix(&vault).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).filter(|p| !p.is_empty()).unwrap_or_else(|| "Top of the vault".into());
+                let folder = d.path.parent().and_then(|p| p.strip_prefix(&vault).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).filter(|p| !p.is_empty()).unwrap_or_else(|| t!("top-of-vault").into());
                 let words = d.body.split_whitespace().count();
                 let chars = d.body.chars().count();
                 let lines = d.body.lines().count();
@@ -136,15 +137,15 @@ impl NotesApp {
                 rows(
                     ui,
                     &[
-                        ("Name", name),
-                        ("Folder", folder),
-                        ("Size", meta.as_ref().map(|m| rivet_xdg::text::human_size(m.len())).unwrap_or_else(|| "—".into())),
-                        ("Words", format!("{words}")),
-                        ("Characters", format!("{chars}")),
-                        ("Lines", format!("{lines}")),
-                        ("Reading time", format!("About {minutes} min")),
+                        (t!("peek-name"), name),
+                        (t!("peek-folder"), folder),
+                        (t!("peek-size"), meta.as_ref().map(|m| rivet_i18n::fmt::size(m.len())).unwrap_or_else(|| "—".into())),
+                        (t!("peek-words"), rivet_i18n::fmt::integer(words as i64)),
+                        (t!("peek-characters"), rivet_i18n::fmt::integer(chars as i64)),
+                        (t!("peek-lines"), rivet_i18n::fmt::integer(lines as i64)),
+                        (t!("peek-reading-time"), t!("peek-minutes", count = minutes)),
                         (
-                            "Location",
+                            t!("peek-location"),
                             d.path
                                 .parent()
                                 .map(|p| {
@@ -161,19 +162,19 @@ impl NotesApp {
                 );
             });
             // ---- dates
-            card(ui, "Dates", |ui| {
+            card(ui, t!("peek-dates"), |ui| {
                 let edited = meta.as_ref().and_then(|m| m.modified().ok()).map(when).unwrap_or_else(|| "—".into());
                 let created = d.fm.as_ref().and_then(|f| f.get("created").or_else(|| f.get("date"))).map(|x| x.as_text()).filter(|t| !t.is_empty()).or_else(|| meta.as_ref().and_then(|m| m.created().ok()).map(when)).unwrap_or_else(|| "—".into());
-                let saved = if d.dirty { "Not yet (saving…)".to_string() } else { d.saved_at.clone().map(|t| format!("Today at {t}")).unwrap_or_else(|| "Unchanged since opened".into()) };
-                rows(ui, &[("Edited", edited), ("Created", created), ("Saved", saved)]);
+                let saved = if d.dirty { t!("peek-saving").to_string() } else { d.saved_at.clone().map(|t| t!("peek-today-at", time = t)).unwrap_or_else(|| t!("peek-unchanged").into()) };
+                rows(ui, &[(t!("peek-edited"), edited), (t!("peek-created"), created), (t!("peek-saved"), saved)]);
             });
             // ---- properties (the frontmatter), edited as in the note's own Properties block
             let Some(d) = self.doc.as_mut() else { return };
-            card(ui, "Properties", |ui| {
+            card(ui, t!("peek-properties"), |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let changed = if d.fm.is_none() {
-                    ui.label(egui::RichText::new("No properties").color(weak));
-                    let add = ui.add(egui::Button::new(egui::RichText::new("+  Add property").size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked();
+                    ui.label(egui::RichText::new(t!("peek-no-properties")).color(weak));
+                    let add = ui.add(egui::Button::new(egui::RichText::new(t!("props-add-one")).size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked();
                     if add {
                         super::props::start(d, super::props::Place::Panel);
                     }
@@ -244,34 +245,35 @@ impl NotesApp {
         }
         egui::ScrollArea::vertical().id_salt("todo-peek").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            card(ui, "Display", |ui| {
+            card(ui, t!("peek-display"), |ui| {
                 let before = self.s.clone();
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    icon_segment(ui, &mut self.s.todo_board, false, &list_icon, "List");
-                    icon_segment(ui, &mut self.s.todo_board, true, &board_icon, "Board");
+                    icon_segment(ui, &mut self.s.todo_board, false, &list_icon, t!("todos-list"));
+                    icon_segment(ui, &mut self.s.todo_board, true, &board_icon, t!("todos-board"));
                     ui.add_space(8.0);
-                    icon_segment(ui, &mut self.s.todo_centered, false, &full_icon, "Full width");
-                    icon_segment(ui, &mut self.s.todo_centered, true, &center_icon, "Centered");
+                    icon_segment(ui, &mut self.s.todo_centered, false, &full_icon, t!("peek-full-width"));
+                    icon_segment(ui, &mut self.s.todo_centered, true, &center_icon, t!("peek-centered"));
                 });
                 if self.s != before {
                     self.s.save();
                 }
             });
-            card(ui, "Todos", |ui| {
-                rows(ui, &[("To do", todo.to_string()), ("In progress", doing.to_string()), ("Done", done.to_string())]);
+            card(ui, t!("peek-todos"), |ui| {
+                rows(ui, &[(t!("todos-to-do"), rivet_i18n::fmt::integer(todo as i64)), (t!("todos-in-progress"), rivet_i18n::fmt::integer(doing as i64)), (t!("todos-done"), rivet_i18n::fmt::integer(done as i64))]);
             });
-            card(ui, "Due", |ui| {
+            card(ui, t!("peek-due"), |ui| {
                 let danger = rivet_look::theme::status(&ctx).danger;
+                let w = name_width(ui, &[t!("todos-overdue"), t!("todos-today"), t!("todos-next-7-days")]);
                 ui.horizontal_top(|ui| {
-                    let (lr, _) = ui.allocate_exact_size(Vec2::new(92.0, 18.0), Sense::hover());
-                    ui.painter().text(lr.left_center(), Align2::LEFT_CENTER, "Overdue", fonts::ui_font(12.5), ui.visuals().weak_text_color());
-                    ui.label(egui::RichText::new(late.to_string()).font(fonts::ui_font(12.5)).color(if late > 0 { danger } else { ui.visuals().text_color() }));
+                    let (lr, _) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::hover());
+                    ui.painter().text(lr.left_center(), Align2::LEFT_CENTER, t!("todos-overdue"), fonts::ui_font(12.5), ui.visuals().weak_text_color());
+                    ui.label(egui::RichText::new(rivet_i18n::fmt::integer(late as i64)).font(fonts::ui_font(12.5)).color(if late > 0 { danger } else { ui.visuals().text_color() }));
                 });
-                rows(ui, &[("Today", today.to_string()), ("Next 7 days", week.to_string())]);
+                rows(ui, &[(t!("todos-today"), rivet_i18n::fmt::integer(today as i64)), (t!("todos-next-7-days"), rivet_i18n::fmt::integer(week as i64))]);
             });
-            card(ui, "Where", |ui| {
-                rows(ui, &[("Notes", notes.to_string()), ("Todo tags", triggers.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "))]);
+            card(ui, t!("peek-where"), |ui| {
+                rows(ui, &[(t!("peek-notes"), rivet_i18n::fmt::integer(notes as i64)), (t!("peek-todo-tags"), triggers.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "))]);
             });
         });
     }
@@ -289,13 +291,21 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::
     ui.add_space(4.0);
 }
 
+/// The names' column in [rows]: 92 points, or wide enough for the longest name (a language's
+/// words can be longer), up to half the card.
+fn name_width(ui: &egui::Ui, names: &[&str]) -> f32 {
+    let widest = names.iter().map(|k| ui.painter().layout_no_wrap(k.to_string(), fonts::ui_font(12.5), egui::Color32::WHITE).size().x + 10.0).fold(92.0, f32::max);
+    widest.min(ui.available_width() * 0.5).max(92.0_f32.min(ui.available_width()))
+}
+
 /// Name / value lines, the names in a fixed column and the values wrapped beside them.
 fn rows(ui: &mut egui::Ui, items: &[(&str, String)]) {
     let weak = ui.visuals().weak_text_color();
     let fg = ui.visuals().text_color();
+    let w = name_width(ui, &items.iter().map(|(k, _)| *k).collect::<Vec<_>>());
     for (k, val) in items {
         ui.horizontal_top(|ui| {
-            let (lr, _) = ui.allocate_exact_size(Vec2::new(92.0, 18.0), Sense::hover());
+            let (lr, _) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::hover());
             ui.painter().with_clip_rect(lr).text(lr.left_center(), Align2::LEFT_CENTER, *k, fonts::ui_font(12.5), weak);
             ui.add(egui::Label::new(egui::RichText::new(val).font(fonts::ui_font(12.5)).color(fg)).wrap());
         });
@@ -337,10 +347,10 @@ fn when(t: SystemTime) -> String {
     let t: chrono::DateTime<chrono::Local> = t.into();
     let today = chrono::Local::now().date_naive();
     if t.date_naive() == today {
-        format!("Today at {}", t.format("%H:%M"))
+        t!("peek-today-at", time = rivet_i18n::fmt::time(&t))
     } else if Some(t.date_naive()) == today.pred_opt() {
-        format!("Yesterday at {}", t.format("%H:%M"))
+        t!("peek-yesterday-at", time = rivet_i18n::fmt::time(&t))
     } else {
-        t.format("%Y-%m-%d %H:%M").to_string()
+        crate::when::date_time(&t)
     }
 }

@@ -304,7 +304,7 @@ impl Settings {
         f.set("graph_folder_colors", self.graph_folder_colors);
         f.set("graph_depth", self.graph_depth);
         if let Err(e) = f.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+            eprintln!("{}", rivet_i18n::t!("cli-settings-failed", program = PROGRAM, error = e.to_string()));
         }
     }
 
