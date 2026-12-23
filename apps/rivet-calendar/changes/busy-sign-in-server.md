@@ -1,0 +1,1 @@
+- When Google's or Microsoft's sign-in server is busy, Calendar tries again in 5 minutes instead of asking you to sign in again.

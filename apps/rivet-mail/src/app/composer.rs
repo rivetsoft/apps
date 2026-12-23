@@ -9,6 +9,9 @@
 
 use chrono::{Local, TimeZone};
 use eframe::egui::{self, Color32, Rect, Vec2};
+use rivet_accounts::Error;
+#[cfg(test)]
+use rivet_accounts::ErrorKind;
 use rivet_look::chooser::Ask;
 use rivet_look::fonts::ui_font;
 use rivet_look::theme::{r_button, r_md, r_sm};
@@ -17,7 +20,7 @@ use rivet_mailbox::compose::{self, Draft, mentions_attachment};
 use rivet_mailbox::imap::Role;
 use rivet_mailbox::mime::{self, Addr, parse_addrs};
 
-use super::status::{Fix, Level, sign_in_problem};
+use super::status::{Fix, Level};
 use super::{MailApp, Want, editor, recipients, size_text};
 
 /// How long a message waits after Send before it goes, so Undo can take it back, in seconds.
@@ -159,10 +162,12 @@ pub(super) fn who_to(d: &Draft) -> String {
 }
 
 /// A failed send in plain words: what happened and what to do. The server's own words go after.
-pub(super) fn send_problem(e: &str) -> String {
+pub(super) fn send_problem(e: &Error) -> String {
+    let sign_in = e.kind.about_sign_in();
+    let e = e.message.as_str();
     let after = |w: &str| e.split_once(w).map(|(_, r)| r.split(':').next().unwrap_or("").trim().to_string());
     let code = e.split_once(": ").map(|(_, r)| r.trim_start()).and_then(|r| r.get(..3)).unwrap_or("");
-    if e.contains("didn't take the sign-in") || sign_in_problem(e) {
+    if sign_in {
         "The mail server didn't accept the sign-in. Sign in again in Preferences.".into()
     } else if let Some(who) = after("won't send to ") {
         format!("The mail server won't deliver to {who}. Check the address.")
@@ -576,15 +581,16 @@ impl MailApp {
     }
 
     /// A message handed to the worker went, waits in the Outbox, or failed.
-    pub(super) fn sent(&mut self, id: &str, result: Result<(), String>) {
+    pub(super) fn sent(&mut self, id: &str, result: Result<(), Error>) {
         let Some(k) = self.outgoing.iter().position(|o| o.id == id) else { return };
         let o = self.outgoing.remove(k);
         let i = o.acct;
         let Some(who) = self.accounts.get(i).map(|a| a.email.clone()) else { return };
         match result {
-            Err(e) if !e.contains("Outbox") => {
+            Err(e) if !e.message.contains("Outbox") => {
                 self.done_working(&who);
                 let plain = send_problem(&e);
+                let e = e.message;
                 let free = self.composer.as_ref().is_none_or(|c| c.draft.is_empty() || c.draft == c.opened);
                 if free {
                     self.open_draft(i, o.id, o.draft.clone(), None);
@@ -1183,11 +1189,11 @@ mod tests {
 
     #[test]
     fn failed_sends_are_said_plainly() {
-        assert_eq!(send_problem("The mail server won't send to sam@example.org: 550 5.1.1 User unknown"), "The mail server won't deliver to sam@example.org. Check the address.");
-        assert!(send_problem("The mail server didn't take the message: 552 5.3.4 Message size exceeds fixed limit").starts_with("The message is too big"));
-        assert!(send_problem("The mail server didn't take the message: 451 4.3.0 Try again later").starts_with("The mail server is busy"));
-        assert!(send_problem("The mail server didn't take the sign-in: 535 5.7.8 Bad credentials").starts_with("The mail server didn't accept the sign-in"));
-        assert!(send_problem("The mail server stopped answering (connection reset).").starts_with("Mail couldn't reach the mail server."));
+        assert_eq!(send_problem(&"The mail server won't send to sam@example.org: 550 5.1.1 User unknown".into()), "The mail server won't deliver to sam@example.org. Check the address.");
+        assert!(send_problem(&"The mail server didn't take the message: 552 5.3.4 Message size exceeds fixed limit".into()).starts_with("The message is too big"));
+        assert!(send_problem(&"The mail server didn't take the message: 451 4.3.0 Try again later".into()).starts_with("The mail server is busy"));
+        assert!(send_problem(&Error::new(ErrorKind::Refused, "The mail server didn't take the sign-in: 535 5.7.8 Bad credentials")).starts_with("The mail server didn't accept the sign-in"));
+        assert!(send_problem(&"The mail server stopped answering (connection reset).".into()).starts_with("Mail couldn't reach the mail server."));
     }
 
     #[test]
