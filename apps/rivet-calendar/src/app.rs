@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_cal::alarm::Reminder;
 use rivet_cal::oauth::Provider;
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
 use rivet_look::a11y::Access;
@@ -241,14 +242,73 @@ impl Repeat {
     }
 }
 
+/// The search box in the toolbar, while it's open, and what it found.
+#[derive(Default)]
+struct Search {
+    query: String,
+    /// The box takes the keyboard next frame.
+    focus: bool,
+    /// The result the arrow keys are on.
+    chosen: usize,
+    /// What the query found, for the calendars' version and the calendars hidden then.
+    found: Option<(String, u64, Vec<String>, Vec<Occurrence>)>,
+    /// The search's work kept between keystrokes, for the calendars' version in `found`.
+    memo: rivet_cal::store::SearchMemo,
+    /// When the query last changed, and whether the last search took longer than a frame: then
+    /// the next waits for a pause in the typing.
+    typed: f64,
+    slow: bool,
+}
+
+/// The pause in typing a slow search waits for, in seconds.
+const SEARCH_PAUSE: f64 = 0.15;
+
+/// The most results a search shows.
+const MOST_FOUND: usize = 200;
+/// The search box's width in the toolbar.
+const SEARCH_W: f32 = 200.0;
+
+/// The reminders the editor offers: for an event at a time, how long before it starts; for an
+/// all-day one, a time on the day or the day before.
+fn reminder_choices(all_day: bool) -> Vec<Reminder> {
+    let before = |m: i64| Reminder::Before(Duration::minutes(m));
+    if all_day { vec![Reminder::None, before(-9 * 60), before(15 * 60)] } else { vec![Reminder::None, before(0), before(5), before(10), before(15), before(30), before(60), before(24 * 60)] }
+}
+
+/// A reminder in words: "10 minutes before", "On the day at 09:00".
+fn reminder_label(r: Reminder, all_day: bool, h24: bool) -> String {
+    match r {
+        Reminder::None => t!("remind-none").into(),
+        Reminder::Before(d) if all_day && d > Duration::days(-1) && d < Duration::days(1) => {
+            let at = |m: i64| clock(NaiveTime::from_num_seconds_from_midnight_opt((m.rem_euclid(24 * 60) * 60) as u32, 0).unwrap_or(NaiveTime::MIN), h24);
+            let m = d.num_minutes();
+            let time = at(-m);
+            if m <= 0 { t!("remind-on-the-day", time = time.as_str()) } else { t!("remind-day-before", time = time.as_str()) }
+        }
+        Reminder::Before(d) if d == Duration::zero() => t!("remind-at-start").into(),
+        Reminder::Before(d) if d > Duration::zero() => {
+            let m = d.num_minutes();
+            if m % (24 * 60) == 0 {
+                t!("remind-days", n = m / (24 * 60))
+            } else if m % 60 == 0 {
+                t!("remind-hours", n = m / 60)
+            } else {
+                t!("remind-minutes", n = m)
+            }
+        }
+        _ => t!("remind-custom").into(),
+    }
+}
+
 /// The event being made or changed.
 struct Editor {
     /// The event as it was (None: a new one), its calendar, and the occurrence clicked.
     was: Option<(Event, PathBuf, When)>,
     /// The occurrence's start and end, as shown when it opened (moves are worked out from it).
     shown_start: NaiveDateTime,
-    /// The date and time fields and the repeat as they opened: only what's changed is written.
-    opened: (bool, [String; 4], Repeat),
+    /// The date and time fields, the repeat and the reminder as they opened: only what's changed
+    /// is written.
+    opened: (bool, [String; 4], Repeat, Reminder),
     title: String,
     location: String,
     notes: String,
@@ -259,6 +319,7 @@ struct Editor {
     end_time: String,
     cal: PathBuf,
     repeat: Repeat,
+    remind: Reminder,
     /// For a repeating event: the change is for every occurrence (else only the one clicked).
     every: bool,
     /// Asking before deleting.
@@ -496,6 +557,7 @@ pub struct CalendarApp {
     quit: bool,
     /// The editor's Save was asked for from the keyboard.
     save_asked: bool,
+    search: Option<Search>,
     /// Checks: the sync status BURROW_BUBBLE_STATUS names, for the toolbar's cloud icon.
     sync_sample: Option<burrow_bubble_client::status::Status>,
     /// Which Burrow Bubble calendars AI can read, as the server said.
@@ -727,6 +789,7 @@ impl CalendarApp {
             actions: None,
             quit: false,
             save_asked: false,
+            search: None,
             sync_sample: if checking { burrow_bubble_client::status::Status::sample(t!("sync-what")) } else { None },
             ai,
             sample_accounts: checking.then(Vec::new),
@@ -842,6 +905,15 @@ impl CalendarApp {
         if checking && let Ok(which) = std::env::var("RIVET_CALENDAR_STATUS") {
             app.s.look.follow_desktop_colors = false;
             app.notices = sample_status(&which);
+        }
+        // Checks: RIVET_CALENDAR_SEARCH=WORDS opens the search box with them typed.
+        if let Some(q) = std::env::var("RIVET_CALENDAR_SEARCH").ok().filter(|_| checking) {
+            app.search = Some(Search { query: q, ..Default::default() });
+        }
+        // Reminders run with the session, so they show with the window closed too.
+        if !checking {
+            let on = app.s.reminders;
+            std::thread::spawn(move || crate::reminders::keep(on));
         }
         app
     }
@@ -1231,6 +1303,7 @@ impl CalendarApp {
             end_time: clock(end, h24),
             cal: dir,
             repeat: Repeat::Never,
+            remind: Reminder::None,
             every: true,
             confirm: false,
             problem: String::new(),
@@ -1259,7 +1332,7 @@ impl CalendarApp {
         ];
         self.editor = Some(Editor {
             shown_start: o.start,
-            opened: (o.all_day, fields.clone(), repeat.clone()),
+            opened: (o.all_day, fields.clone(), repeat.clone(), rivet_cal::alarm::reminder(&ev)),
             title: ev.summary.clone(),
             location: ev.location.clone(),
             notes: ev.description.clone(),
@@ -1270,6 +1343,7 @@ impl CalendarApp {
             end_time: fields[3].clone(),
             cal: cal.dir.clone(),
             repeat,
+            remind: rivet_cal::alarm::reminder(&ev),
             every: !o.repeats,
             confirm: false,
             problem: String::new(),
@@ -1393,6 +1467,7 @@ impl CalendarApp {
             "quick_actions" => self.actions = Some(rivet_look::quick::QuickPanel::new()),
             "preferences" => self.open_prefs(prefs::Page::General),
             "keyboard_shortcuts" => self.open_prefs(prefs::Page::Keyboard),
+            "find" => self.search.get_or_insert_with(Search::default).focus = true,
             "about" => self.open_prefs(prefs::Page::About),
             id => {
                 if let Some((v, _)) = crate::keys::VIEWS.iter().find(|(_, a)| a.id == id) {
@@ -1476,6 +1551,9 @@ fn save_edit(store: &mut Store, ed: &Editor) -> Result<(), String> {
             ev.description = ed.notes.trim_end().to_string();
             ev.set_invitees(&invitees);
             ev.rrule = ed.repeat.rule();
+            if let Reminder::Before(d) = ed.remind {
+                rivet_cal::alarm::set_reminder(&mut ev, Some(d));
+            }
             store.save(&ed.cal, &ev)
         }
         Some((was, dir, original)) => {
@@ -1493,6 +1571,12 @@ fn save_edit(store: &mut Store, ed: &Editor) -> Result<(), String> {
                 }
                 if invitees != was.invitees() {
                     ev.set_invitees(&invitees);
+                }
+                match ed.remind {
+                    _ if ed.remind == ed.opened.3 => {}
+                    Reminder::Before(d) => rivet_cal::alarm::set_reminder(ev, Some(d)),
+                    Reminder::None => rivet_cal::alarm::set_reminder(ev, None),
+                    Reminder::Other => {}
                 }
             };
             let timed = (ed.all_day, [ed.start_date.clone(), ed.start_time.clone(), ed.end_date.clone(), ed.end_time.clone()]) != (ed.opened.0, ed.opened.1.clone());
@@ -1655,6 +1739,7 @@ impl eframe::App for CalendarApp {
                 // The views draw on the surface they're set on.
                 ui.visuals_mut().panel_fill = v.extreme_bg_color;
                 match self.s.view {
+                    _ if self.search.as_ref().is_some_and(|s| !s.query.trim().is_empty()) => self.results(ui, accent),
                     View::Month => self.month(ui, accent),
                     View::Week => self.days(ui, accent, 7),
                     View::Day => self.days(ui, accent, 1),
@@ -1740,7 +1825,8 @@ impl CalendarApp {
         let (long_w, short_w) = (width(&long, &font), width(&short, &font));
         let left = |today: f32| BUTTON.x + GROUP_GAP + today + 2.0 * (SPACING + BUTTON.x);
         let hamburger = self.placement() == Placement::Hamburger;
-        let right = choice + GROUP_GAP + BUTTON.x + if hamburger { GROUP_GAP + BUTTON.x } else { 0.0 };
+        let find_w = if self.search.is_some() { SEARCH_W } else { BUTTON.x };
+        let right = choice + GROUP_GAP + BUTTON.x + if hamburger { GROUP_GAP + BUTTON.x } else { 0.0 } + SPACING + find_w;
         // A title fits in the middle when half of it, and a gap, fit on each side of the middle.
         let fits = |today: f32, w: f32| edge.center().x - w / 2.0 - 16.0 >= edge.left() + left(today) && edge.center().x + w / 2.0 + 16.0 <= edge.right() - right;
         let (today_icon, title, title_w, centered) = if fits(today_text, long_w) {
@@ -1813,6 +1899,7 @@ impl CalendarApp {
                 if let Some(w) = pick {
                     self.set_view(w);
                 }
+                self.search_box(ui);
                 right_start = ui.min_rect().left();
             });
         });
@@ -2463,6 +2550,144 @@ impl CalendarApp {
         }
     }
 
+    /// The toolbar's Find button, or the search box once it's open. Esc empties the box, then
+    /// closes it; the arrow keys and Enter go through the results.
+    fn search_box(&mut self, ui: &mut egui::Ui) {
+        use rivet_look::search::{SearchBox, SearchKey};
+        let Some(search) = self.search.as_mut() else {
+            let tip = self.tip(crate::keys::FIND.words(), &crate::keys::FIND);
+            if rivet_look::toolbar::icon_button(ui, Glyph::Find, "", &tip, true, false, true, rivet_look::toolbar::BUTTON).clicked() {
+                self.act(crate::keys::FIND.id);
+            }
+            return;
+        };
+        let count = search.found.as_ref().map_or(0, |f| f.3.len());
+        let out = SearchBox::new(&mut search.query, "calendar-search", t!("search-hint")).width(SEARCH_W).focus(std::mem::take(&mut search.focus)).results(true, false).show(ui);
+        if out.changed {
+            search.chosen = 0;
+            search.typed = ui.ctx().input(|i| i.time);
+        }
+        match out.key {
+            Some(SearchKey::Close) => self.search = None,
+            Some(SearchKey::Down) => search.chosen = (search.chosen + 1).min(count.saturating_sub(1)),
+            Some(SearchKey::Up) => search.chosen = search.chosen.saturating_sub(1),
+            Some(SearchKey::Enter) => {
+                let chosen = search.chosen;
+                if let Some(o) = search.found.as_ref().and_then(|f| f.3.get(chosen)).cloned() {
+                    self.open_found(&o);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A result, opened: its day in the view, and its details.
+    fn open_found(&mut self, o: &Occurrence) {
+        self.day = o.start.date();
+        self.mini = self.day.with_day(1).unwrap_or(self.day);
+        self.show_details(o);
+    }
+
+    /// What the search box found, in every calendar shown: upcoming events first, then earlier
+    /// ones, each at its next occurrence (or its last).
+    fn results(&mut self, ui: &mut egui::Ui, accent: Color32) {
+        let v = ui.visuals().clone();
+        let Some(search) = self.search.as_mut() else { return };
+        let query = search.query.clone();
+        let now = ui.ctx().input(|i| i.time);
+        let only_typed = search.found.as_ref().is_some_and(|f| f.0 != query && f.1 == self.version && f.2 == self.s.hidden);
+        let waiting = only_typed && search.slow && now < search.typed + SEARCH_PAUSE;
+        if waiting {
+            // The results so far stay up until the typing pauses.
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(search.typed + SEARCH_PAUSE - now));
+        } else if search.found.as_ref().is_none_or(|f| f.0 != query || f.1 != self.version || f.2 != self.s.hidden) {
+            if search.found.as_ref().is_some_and(|f| f.1 != self.version) {
+                search.memo = Default::default();
+            }
+            let started = std::time::Instant::now();
+            let found = self.store.search(&query, &self.s.hidden, Local::now().date_naive(), MOST_FOUND, &mut search.memo);
+            search.slow = started.elapsed() > std::time::Duration::from_millis(16);
+            search.found = Some((query.clone(), self.version, self.s.hidden.clone(), found));
+        }
+        let query = search.found.as_ref().map_or(query, |f| f.0.clone());
+        let chosen = search.chosen;
+        let found = search.found.as_ref().map(|f| f.3.clone()).unwrap_or_default();
+        if found.is_empty() {
+            let icon = self.icons.texture(ui.ctx(), &["edit-find-symbolic", "system-search-symbolic"], (rivet_look::empty::ICON * ui.ctx().pixels_per_point()) as u32);
+            rivet_look::empty::page(ui, icon.as_ref(), &t!("search-none", query = query.trim()), t!("search-none-line"), "");
+            return;
+        }
+        let today = Local::now().date_naive().and_time(NaiveTime::MIN);
+        let retro = rivet_look::style::retro(ui.ctx());
+        let mut open: Option<Occurrence> = None;
+        egui::ScrollArea::vertical().id_salt("calendar-results").auto_shrink([false, false]).show(ui, |ui| {
+            ui.set_max_width(ui.available_width().min(760.0));
+            let mut last: Option<bool> = None;
+            for (i, o) in found.iter().enumerate() {
+                let upcoming = o.end > today || o.start >= today;
+                if last != Some(upcoming) {
+                    last = Some(upcoming);
+                    ui.add_space(10.0);
+                    let label = if upcoming { t!("search-upcoming") } else { t!("search-earlier") };
+                    if retro {
+                        rivet_look::ink::tag_heading(ui, label, 12.0, if upcoming { accent } else { rivet_look::style::drawn(ui.ctx()).bold(i) }, i);
+                    } else {
+                        ui.label(egui::RichText::new(label).font(ui_font(13.0)).color(if upcoming { accent } else { v.strong_text_color() }));
+                    }
+                    ui.add_space(2.0);
+                }
+                let day = day_words(o.start.date(), DayWords::Long);
+                let when = if o.all_day { day.clone() } else { format!("{day}, {}", clock(o.start.time(), self.s.clock_24)) };
+                let resp = self.event_row(ui, o, &when, 220.0, i == chosen, "");
+                if i == chosen {
+                    resp.scroll_to_me(None);
+                }
+                if resp.clicked() {
+                    open = Some(o.clone());
+                }
+            }
+        });
+        if let Some(o) = open {
+            self.open_found(&o);
+        }
+    }
+
+    /// One event on a line, as the agenda and the search results show it: its calendar's color,
+    /// `when`, then its title and place from `title_at` across. `chosen`: the arrow keys are on it.
+    /// `day`: said first to a screen reader (the agenda's first event of a day).
+    fn event_row(&self, ui: &mut egui::Ui, o: &Occurrence, when: &str, title_at: f32, chosen: bool, day: &str) -> egui::Response {
+        let v = ui.visuals().clone();
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
+        if resp.hovered() || chosen {
+            ui.painter().rect_filled(r, r_button(), mix(v.panel_fill, v.text_color(), if chosen { 0.1 } else { 0.06 }));
+        }
+        // Its calendar's colour as a bar, split between the calendars it's in.
+        let colors: Vec<Color32> = std::iter::once(self.color_of(o.cal)).chain(self.also_colors(o)).collect();
+        let bar = Rect::from_min_size(Pos2::new(r.left() + 8.0, r.top() + 8.0), Vec2::new(4.0, r.height() - 16.0));
+        let part = bar.height() / colors.len() as f32;
+        for (k, c) in colors.iter().enumerate() {
+            let seg = Rect::from_min_size(Pos2::new(bar.left(), bar.top() + part * k as f32), Vec2::new(4.0, part));
+            ui.painter().rect_filled(seg, if colors.len() == 1 { egui::CornerRadius::same(r_xs()) } else { egui::CornerRadius::ZERO }, *c);
+        }
+        let wg = one_line(ui.painter(), when, ui_font(12.0), v.weak_text_color(), title_at - 30.0);
+        ui.painter().galley(Pos2::new(r.left() + 22.0, r.center().y - wg.size().y / 2.0), wg, v.weak_text_color());
+        let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { t!("untitled").to_string() } else { e.summary.clone() }).unwrap_or_default();
+        if let Some(ev) = self.store.event(o) {
+            let g = one_line(ui.painter(), &title, ui_font(13.5), v.text_color(), r.width() - title_at - 20.0);
+            let gw = g.size().x;
+            ui.painter().galley(Pos2::new(r.left() + title_at, r.center().y - g.size().y / 2.0), g, v.text_color());
+            if !ev.location.is_empty() {
+                let lg = one_line(ui.painter(), &ev.location, ui_font(12.0), v.weak_text_color(), r.width() - title_at - 20.0 - gw - 12.0);
+                ui.painter().galley(Pos2::new(r.left() + title_at + 12.0 + gw, r.center().y - lg.size().y / 2.0), lg, v.weak_text_color());
+            }
+        }
+        let resp = resp.role(Role::Button, format!("{day}{when}, {title}")).on_hover_cursor(egui::CursorIcon::PointingHand);
+        match self.in_calendars(o) {
+            Some(t) => resp.on_hover_text(t),
+            None => resp,
+        }
+    }
+
     fn agenda(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let v = ui.visuals().clone();
         const DAYS: i64 = 60;
@@ -2497,38 +2722,9 @@ impl CalendarApp {
                     }
                     ui.add_space(2.0);
                 }
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, r_button(), mix(v.panel_fill, v.text_color(), 0.06));
-                }
-                // Its calendar's colour as a bar, split between the calendars it's in.
-                let colors: Vec<Color32> = std::iter::once(self.color_of(o.cal)).chain(self.also_colors(o)).collect();
-                let bar = Rect::from_min_size(Pos2::new(r.left() + 8.0, r.top() + 8.0), Vec2::new(4.0, r.height() - 16.0));
-                let part = bar.height() / colors.len() as f32;
-                for (k, c) in colors.iter().enumerate() {
-                    let seg = Rect::from_min_size(Pos2::new(bar.left(), bar.top() + part * k as f32), Vec2::new(4.0, part));
-                    ui.painter().rect_filled(seg, if colors.len() == 1 { egui::CornerRadius::same(r_xs()) } else { egui::CornerRadius::ZERO }, *c);
-                }
                 let when = if o.all_day { t!("all-day").to_string() } else { format!("{} – {}", clock(o.start.time(), self.s.clock_24), clock(o.end.time(), self.s.clock_24)) };
-                ui.painter().text(Pos2::new(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, &when, ui_font(12.0), v.weak_text_color());
-                if let Some(ev) = self.store.event(o) {
-                    let title = if ev.summary.trim().is_empty() { t!("untitled") } else { ev.summary.as_str() };
-                    let g = one_line(ui.painter(), title, ui_font(13.5), v.text_color(), r.width() - 160.0);
-                    let gw = g.size().x;
-                    ui.painter().galley(Pos2::new(r.left() + 140.0, r.center().y - g.size().y / 2.0), g, v.text_color());
-                    if !ev.location.is_empty() {
-                        let lg = one_line(ui.painter(), &ev.location, ui_font(12.0), v.weak_text_color(), r.width() - 160.0 - gw - 12.0);
-                        ui.painter().galley(Pos2::new(r.left() + 152.0 + gw, r.center().y - lg.size().y / 2.0), lg, v.weak_text_color());
-                    }
-                }
-                let title = self.store.event(o).map(|e| if e.summary.trim().is_empty() { t!("untitled").to_string() } else { e.summary.clone() }).unwrap_or_default();
                 let day = if new_day { format!("{}, ", day_words(d, DayWords::Long)) } else { String::new() };
-                let resp = resp.role(Role::Button, format!("{day}{when}, {title}"));
-                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                let resp = match self.in_calendars(o) {
-                    Some(t) => resp.on_hover_text(t),
-                    None => resp,
-                };
+                let resp = self.event_row(ui, o, &when, 140.0, false, &day);
                 if resp.clicked() {
                     open = Some(o.clone());
                 }
@@ -2567,7 +2763,7 @@ impl CalendarApp {
             }
             ui.add_space(2.0);
             // The labels' column, as wide as its widest, so Invite under the grid lines up with it.
-            let label_w = [t!("field-all-day"), t!("field-starts"), t!("field-ends"), t!("field-calendar"), t!("field-repeats"), t!("field-place"), t!("field-invite")]
+            let label_w = [t!("field-all-day"), t!("field-starts"), t!("field-ends"), t!("field-calendar"), t!("field-repeats"), t!("field-remind"), t!("field-place"), t!("field-invite")]
                 .iter()
                 .map(|t| ui.painter().layout_no_wrap(t.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x)
                 .fold(0.0, f32::max)
@@ -2633,6 +2829,23 @@ impl CalendarApp {
                     })
                     .response
                     .accessible_name(t!("field-repeats"));
+                ui.end_row();
+                ui.label(t!("field-remind"));
+                let (all_day, h24) = (ed.all_day, self.s.clock_24);
+                egui::ComboBox::from_id_salt("event-remind")
+                    .selected_text(reminder_label(ed.remind, all_day, h24))
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        let mut options = reminder_choices(all_day);
+                        if !options.contains(&ed.remind) {
+                            options.push(ed.remind);
+                        }
+                        for r in options {
+                            ui.selectable_value(&mut ed.remind, r, reminder_label(r, all_day, h24));
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("field-remind"));
                 ui.end_row();
                 ui.label(t!("field-place"));
                 ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text(t!("optional"))).accessible_name(t!("field-place"));
@@ -3130,7 +3343,7 @@ mod tests {
         let repeat = Repeat::from_rule(ev.rrule.as_deref());
         Editor {
             shown_start: o.start,
-            opened: (o.all_day, fields.clone(), repeat.clone()),
+            opened: (o.all_day, fields.clone(), repeat.clone(), rivet_cal::alarm::reminder(&ev)),
             title: ev.summary.clone(),
             location: ev.location.clone(),
             notes: ev.description.clone(),
@@ -3141,6 +3354,7 @@ mod tests {
             end_time: fields[3].clone(),
             cal: dir.clone(),
             repeat,
+            remind: rivet_cal::alarm::reminder(&ev),
             every: true,
             confirm: false,
             problem: String::new(),
@@ -3175,6 +3389,41 @@ mod tests {
         assert_eq!((now.summary.as_str(), now.location.as_str()), ("Flight home", "Gate 4"));
         assert_eq!((&now.start, &now.end), (&ev.start, &ev.end), "each end stays in its own zone");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_reminder_is_written_only_when_it_was_changed() {
+        let root = std::env::temp_dir().join(format!("rivet-calendar-remind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut store = Store::open(&root);
+        let dir = store.create_calendar("Work", [1, 2, 3]).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
+        let mut ev = Event::new("Dentist", When::Floating(day.and_hms_opt(9, 0, 0).unwrap()), When::Floating(day.and_hms_opt(10, 0, 0).unwrap()));
+        // Two reminders from another program, which the editor shows as Custom.
+        ev.comp.subs.push(rivet_cal::alarm::alarm_before(Duration::minutes(30)));
+        ev.comp.subs.push(rivet_cal::alarm::alarm_before(Duration::minutes(5)));
+        store.save(&dir, &ev).unwrap();
+        let o = store.occurrences(day, day + Duration::days(1), &[]).remove(0);
+        let mut ed = editor_on(&store, &o);
+        assert_eq!(ed.remind, Reminder::Other);
+        ed.title = "Dentist, Room 2".into();
+        save_edit(&mut store, &ed).unwrap();
+        assert_eq!(store.calendars[0].items[0].events[0].comp.subs("VALARM").count(), 2, "left as they were");
+        let o = store.occurrences(day, day + Duration::days(1), &[]).remove(0);
+        let mut ed = editor_on(&store, &o);
+        ed.remind = Reminder::Before(Duration::minutes(10));
+        save_edit(&mut store, &ed).unwrap();
+        assert_eq!(rivet_cal::alarm::reminder(&store.calendars[0].items[0].events[0]), Reminder::Before(Duration::minutes(10)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reminders_are_said_in_words() {
+        let before = |m: i64| Reminder::Before(Duration::minutes(m));
+        assert_eq!(reminder_choices(false).iter().map(|r| reminder_label(*r, false, true)).collect::<Vec<_>>(), ["None", "When it starts", "5 minutes before", "10 minutes before", "15 minutes before", "30 minutes before", "1 hour before", "1 day before"]);
+        assert_eq!(reminder_choices(true).iter().map(|r| reminder_label(*r, true, false)).collect::<Vec<_>>(), ["None", "On the day at 9:00 AM", "The day before at 9:00 AM"]);
+        assert_eq!(reminder_label(before(90), false, true), "90 minutes before");
+        assert_eq!(reminder_label(before(-5), false, true), "Custom");
     }
 
     #[test]

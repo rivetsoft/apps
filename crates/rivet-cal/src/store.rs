@@ -116,6 +116,38 @@ fn read_calendar(dir: &Path) -> Calendar {
     c
 }
 
+/// Where an event is: its calendar, its item (file) and its place in that.
+type Place = (usize, usize, usize);
+
+/// What [`Store::search`] keeps between keystrokes, for one version of the calendars.
+#[derive(Clone, Debug, Default)]
+pub struct SearchMemo {
+    today: Option<NaiveDate>,
+    hidden: Vec<String>,
+    /// The last query's words and every event they matched (calendar, item, event).
+    last: Option<(Vec<String>, Vec<Place>)>,
+    /// Each event's occurrence to show, once worked out.
+    hits: std::collections::HashMap<Place, Option<Hit>>,
+}
+
+/// Whether every word (already in lower case) is in the event's title, place, notes or people.
+fn holds_every(ev: &Event, words: &[String]) -> bool {
+    let people = ev.comp.props.iter().filter(|p| p.name == "ATTENDEE" || p.name == "ORGANIZER");
+    let fields: Vec<&str> = [ev.summary.as_str(), ev.location.as_str(), ev.description.as_str()].into_iter().chain(people.flat_map(|p| [p.value.as_str(), p.param("CN").unwrap_or("")])).collect();
+    words.iter().all(|w| fields.iter().any(|f| holds(f, w)))
+}
+
+/// Whether `text` holds `word` (already in lower case), in any case. Nothing is copied unless
+/// the word has letters outside ASCII, whose case only a full lowering finds.
+fn holds(text: &str, word: &str) -> bool {
+    if !word.is_ascii() {
+        return text.to_lowercase().contains(word);
+    }
+    let (t, w) = (text.as_bytes(), word.as_bytes());
+    let Some(&first) = w.first() else { return true };
+    memchr::memchr2_iter(first, first.to_ascii_uppercase(), t).any(|i| t.get(i..i + w.len()).is_some_and(|s| s.eq_ignore_ascii_case(w)))
+}
+
 /// A file name for an event: its UID, with what can't go in a name replaced.
 pub(crate) fn file_name(uid: &str) -> String {
     let safe: String = uid.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.@".contains(c) { c } else { '_' }).collect();
@@ -155,7 +187,7 @@ fn moved_rule(rule: &str, was: &When, now: &When) -> String {
 }
 
 /// Write a file whole or not at all: to a new file beside it, then moved over it.
-pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     let tmp = path.with_extension("ics.tmp");
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
@@ -287,6 +319,65 @@ impl Store {
             }
         }
         out
+    }
+
+    /// The events whose title, place, notes or people hold every word of `query`, in any case,
+    /// each once: at its next occurrence from `today`, else its last (within three years either
+    /// way), rolled up across calendars as `occurrences` does. Upcoming ones come first, soonest
+    /// first, then earlier ones, latest first; at most `most`.
+    ///
+    /// `memo` carries work from one keystroke to the next: a query that only adds to the last
+    /// one looks through what that one matched, and each event's occurrence is worked out once.
+    /// Start a new one when the calendars change.
+    pub fn search(&self, query: &str, hidden: &[String], today: NaiveDate, most: usize, memo: &mut SearchMemo) -> Vec<Occurrence> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        if memo.today != Some(today) || memo.hidden != hidden {
+            *memo = SearchMemo { today: Some(today), hidden: hidden.to_vec(), ..SearchMemo::default() };
+        }
+        let now = today.and_time(NaiveTime::MIN);
+        let (near, reach) = (chrono::Duration::days(40), chrono::Duration::days(3 * 366));
+        let narrower = memo.last.as_ref().is_some_and(|(was, _)| was.iter().all(|w| words.iter().any(|n| n.contains(w.as_str()))));
+        let candidates: Vec<Place> = match memo.last.take() {
+            Some((_, matched)) if narrower => matched,
+            _ => self.calendars.iter().enumerate().filter(|(_, c)| !hidden.contains(&c.id)).flat_map(|(ci, c)| c.items.iter().enumerate().flat_map(move |(ii, it)| (0..it.events.len()).map(move |ei| (ci, ii, ei)))).collect(),
+        };
+        let mut matched = Vec::new();
+        let mut found = Vec::new();
+        for (ci, ii, ei) in candidates {
+            let item = &self.calendars[ci].items[ii];
+            let ev = &item.events[ei];
+            if ev.cancelled() || !holds_every(ev, &words) {
+                continue;
+            }
+            matched.push((ci, ii, ei));
+            let hit = memo.hits.entry((ci, ii, ei)).or_insert_with(|| {
+                if ev.rrule.is_none() && ev.rdates.is_empty() {
+                    return Some(Hit { start: ev.start.local(), end: ev.end.local(), original: ev.start.clone() });
+                }
+                // Occurrences changed one by one are found as events of their own.
+                let moved: Vec<NaiveDateTime> = item.events.iter().filter_map(|e| e.recurrence_id.as_ref()).map(When::local).collect();
+                let kept = |h: &Hit| ev.recurrence_id.is_some() || !moved.contains(&h.original.local());
+                // Looked for close to today first: a span is walked whole, and a series that
+                // comes round daily has a thousand occurrences in the farther one.
+                let next = |span: chrono::Duration| hits(ev, now, now + span).into_iter().find(|h| kept(h));
+                let last = |span: chrono::Duration| hits(ev, now - span, now).into_iter().rfind(|h| kept(h));
+                next(near).or_else(|| next(reach)).or_else(|| last(near)).or_else(|| last(reach))
+            });
+            if let Some(Hit { start, end, original }) = hit.clone() {
+                let repeats = ev.rrule.is_some() || ev.recurrence_id.is_some();
+                found.push(Occurrence { cal: ci, item: ii, ev: ei, start, end, all_day: ev.all_day(), original, repeats, also: Vec::new() });
+            }
+        }
+        memo.last = Some((words, matched));
+        found.sort_by_key(|o| (o.start, o.end));
+        let (mut upcoming, mut earlier): (Vec<Occurrence>, Vec<Occurrence>) = self.roll_up(found).into_iter().partition(|o| o.end > now || o.start >= now);
+        earlier.reverse();
+        upcoming.append(&mut earlier);
+        upcoming.truncate(most);
+        upcoming
     }
 
     pub fn event(&self, o: &Occurrence) -> Option<&Event> {
@@ -709,6 +800,110 @@ mod tests {
         assert_ne!(file_name("a/b"), file_name("a:b"));
         assert_eq!(file_name("plain-1@example.org"), "plain-1@example.org.ics");
         assert!(file_name("").len() > 4);
+    }
+
+    /// How long a search takes on 10,000 events, as each keystroke runs one:
+    /// `cargo test --release -p rivet-cal search_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn search_cost_on_ten_thousand_events() {
+        let root = tmp("search-cost");
+        let notes = "Join with Google Meet: https://meet.google.com/abc-defg-hij\\nOr dial: (US) +1 234-567-8901 PIN: 123456789#\\n".repeat(12);
+        for c in 0..3 {
+            let dir = root.join(format!("cal{c}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            for i in 0..3334 {
+                let day = 1 + (i * 7 + c) % 2190;
+                let start = NaiveDate::from_ymd_opt(2021, 1, 1).unwrap() + chrono::Duration::days(day as i64);
+                let rule = match i % 20 {
+                    0 => "RRULE:FREQ=DAILY\r\n",
+                    1 => "RRULE:FREQ=WEEKLY\r\n",
+                    2 => "RRULE:FREQ=MONTHLY;COUNT=24\r\n",
+                    _ => "",
+                };
+                let text = format!(
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:e{c}-{i}\r\nSUMMARY:Event number {i} about topic {}\r\nLOCATION:Room {}\r\nDTSTART:{}T090000\r\nDTEND:{}T100000\r\n{rule}ORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;PARTSTAT=ACCEPTED:mailto:sam@example.com\r\nATTENDEE;CN=Kit Moreno:mailto:kit@example.com\r\nDESCRIPTION:{notes}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                    i % 97,
+                    i % 13,
+                    start.format("%Y%m%d"),
+                    start.format("%Y%m%d")
+                );
+                std::fs::write(dir.join(format!("e{i}.ics")), text).unwrap();
+            }
+        }
+        let store = Store::open(&root);
+        let today = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+        // Each afresh, then typed a letter at a time on one memo, as the window does.
+        for q in ["e", "meet", "kit", "zzz", "number 3333"] {
+            let t = Instant::now();
+            let n = store.search(q, &[], today, 200, &mut SearchMemo::default()).len();
+            println!("afresh {q:>12}: {n:>3} found in {:?}", t.elapsed());
+        }
+        let mut memo = SearchMemo::default();
+        for q in ["e", "ev", "eve", "even", "event", "event ", "event n", "event nu", "event number 4", "event number 42", "event number 4"] {
+            let t = Instant::now();
+            let n = store.search(q, &[], today, 200, &mut memo).len();
+            println!("typed  {q:>15}: {n:>3} found in {:?}", t.elapsed());
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn search_finds_each_event_once_at_its_next_occurrence() {
+        let root = tmp("search");
+        let mut s = Store::open(&root);
+        let (work, mine) = (s.create_calendar("Work", [1, 1, 1]).unwrap(), s.create_calendar("Mine", [2, 2, 2]).unwrap());
+        let at = |d: u32, h: u32| When::Floating(day(d).and_hms_opt(h, 0, 0).unwrap());
+        let mut standup = Event::new("Team standup", at(1, 9), at(1, 10));
+        standup.rrule = Some("FREQ=WEEKLY;BYDAY=TU".into());
+        s.save(&work, &standup).unwrap();
+        // An invitation in both calendars, with the people on it.
+        let mut review = Event::new("Design review", at(30, 14), at(30, 15));
+        review.comp.props.push(crate::ics::Prop::new("ATTENDEE", "mailto:ada@example.org").with_param("CN", "Ada Lovelace"));
+        s.save(&work, &review).unwrap();
+        s.save(&mine, &review).unwrap();
+        let mut old = Event::new("Old team lunch", at(2, 12), at(2, 13));
+        old.location = "Canteen".into();
+        s.save(&mine, &old).unwrap();
+        let mut gone = Event::new("Team party", at(28, 18), at(28, 20));
+        gone.comp.set(crate::ics::Prop::new("STATUS", "CANCELLED"));
+        s.save(&mine, &gone).unwrap();
+        let today = day(24);
+        let titles = |q: &str| s.search(q, &[], today, 50, &mut SearchMemo::default()).iter().map(|o| (s.event(o).unwrap().summary.clone(), o.start.day())).collect::<Vec<_>>();
+        // Upcoming first (the standup, today), then earlier ones, latest first.
+        assert_eq!(titles("TEAM"), [("Team standup".to_string(), 24), ("Old team lunch".to_string(), 2)]);
+        assert_eq!(titles("lovelace"), [("Design review".to_string(), 30)]);
+        assert_eq!(s.search("lovelace", &[], today, 50, &mut SearchMemo::default())[0].also.len(), 1, "one result for both calendars");
+        assert_eq!(titles("team canteen"), [("Old team lunch".to_string(), 2)], "every word, from any field");
+        assert!(titles("   ").is_empty() && titles("nothing like it").is_empty());
+        let hidden = [s.calendars[0].id.clone(), s.calendars[1].id.clone()];
+        assert!(s.search("team", &hidden, today, 50, &mut SearchMemo::default()).is_empty());
+        // Typed a letter at a time, taken back and hidden calendars changed, on one memo: the same
+        // as searching afresh each time.
+        let mut memo = SearchMemo::default();
+        for q in ["t", "te", "team", "team c", "team canteen", "team", "tea", "x", "", "TEAM"] {
+            assert_eq!(s.search(q, &[], today, 50, &mut memo), s.search(q, &[], today, 50, &mut SearchMemo::default()), "{q}");
+        }
+        assert!(s.search("team", &hidden, today, 50, &mut memo).is_empty());
+        assert_eq!(s.search("team", &[], today, 50, &mut memo).len(), 2);
+        // Series near and far: one from years back is found today, one whose next time is months
+        // off is found there, and one that ended is found at its last.
+        let long_ago = |summary: &str, rule: &str, y: i32, m: u32, d: u32| {
+            let at = |h: u32| When::Floating(NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, 0, 0).unwrap());
+            let mut e = Event::new(summary, at(8), at(9));
+            e.rrule = Some(rule.into());
+            e
+        };
+        s.save(&work, &long_ago("Gym daily", "FREQ=DAILY", 2019, 3, 4)).unwrap();
+        s.save(&work, &long_ago("Gym yearly", "FREQ=YEARLY", 2020, 6, 1)).unwrap();
+        s.save(&work, &long_ago("Gym course", "FREQ=WEEKLY;COUNT=10", 2026, 1, 5)).unwrap();
+        let titles = |q: &str| s.search(q, &[], today, 50, &mut SearchMemo::default()).iter().map(|o| (s.event(o).unwrap().summary.clone(), o.start.day())).collect::<Vec<_>>();
+        assert_eq!(titles("gym"), [("Gym daily".to_string(), 24), ("Gym yearly".to_string(), 1), ("Gym course".to_string(), 9)]);
+        let yearly = s.search("gym yearly", &[], today, 5, &mut SearchMemo::default());
+        assert_eq!(yearly[0].start.date(), NaiveDate::from_ymd_opt(2027, 6, 1).unwrap(), "past the near span, within the far one");
+        let course = s.search("gym course", &[], today, 5, &mut SearchMemo::default());
+        assert_eq!(course[0].start.date(), NaiveDate::from_ymd_opt(2026, 3, 9).unwrap(), "the tenth and last");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

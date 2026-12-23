@@ -484,6 +484,7 @@ launcher-remove-from-favorites-2 = Retirer des favoris
 launcher-add-to-favorites-2 = Ajouter aux favoris
 launcher-unpin-from-dock = Désépingler du dock
 launcher-pin-to-dock = Épingler au dock
+launcher-hide-from-launcher = Masquer du lanceur
 launcher-pinned-when = Épinglé · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D ou clic droit
 launcher-clipboard-history = Historique du presse-papiers
@@ -1551,6 +1552,12 @@ set-launcher-dim-the-screen = Assombrir l’écran
 set-launcher-only-when-the-launcher-opens-in-the-middle = Seulement quand le lanceur s’ouvre au milieu.
 set-launcher-bind-this-in-your-compositors-settings = Associez ceci à une touche dans les réglages de votre compositeur.
 set-launcher-open-the-launcher = Ouvrir le lanceur
+set-launcher-show = Afficher
+set-launcher-show-app = Afficher { $name }
+set-launcher-find-an-app-to-hide = Trouver une app à masquer…
+set-launcher-hide = Masquer…
+set-launcher-hide-an-app = Masquer une app
+set-launcher-or-right-click-an-app-in-the-launcher = Ou faites un clic droit sur une app dans le lanceur.
 
 ## Settings: panel and dock look
 
@@ -2191,6 +2198,7 @@ section-lock-screen = Écran de verrouillage
 section-passwords = Mots de passe
 section-layout = Disposition
 section-favorites = Favoris
+section-hidden-apps = Apps masquées
 section-as-you-type = Pendant la saisie
 section-behind-the-launcher = Derrière le lanceur
 section-panels-and-dock = Panneaux et dock
@@ -2452,6 +2460,8 @@ find-dock-look = Aspect du dock
 find-dock-look-words = coins rayon opacité fond teinte surbrillance contour couleur principale secondaire tertiaire
 find-pinned-apps = Apps épinglées
 find-pinned-apps-words = favoris ajouter retirer réordonner épingler désépingler
+find-hidden-apps = Apps masquées
+find-hidden-apps-words = masquer afficher cacher retirer visible lanceur
 find-launcher-as-a-grid-or-a-list = Lanceur en grille ou en liste
 find-launcher-as-a-grid-or-a-list-words = apps menu vue lignes icônes tuiles
 find-launcher-in-the-middle-or-from-the-panel = Lanceur au milieu ou depuis le panneau

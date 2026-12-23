@@ -451,6 +451,7 @@ launcher-remove-from-favorites-2 = 从收藏中移除
 launcher-add-to-favorites-2 = 添加到收藏
 launcher-unpin-from-dock = 从程序坞取消固定
 launcher-pin-to-dock = 固定到程序坞
+launcher-hide-from-launcher = 在启动器中隐藏
 launcher-pinned-when = 已固定 · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D 或右键点击
 launcher-clipboard-history = 剪贴板历史
@@ -1500,6 +1501,12 @@ set-launcher-dim-the-screen = 调暗屏幕
 set-launcher-only-when-the-launcher-opens-in-the-middle = 仅在启动器于屏幕中央打开时。
 set-launcher-bind-this-in-your-compositors-settings = 请在合成器的设置中绑定此命令。
 set-launcher-open-the-launcher = 打开启动器
+set-launcher-show = 显示
+set-launcher-show-app = 显示{ $name }
+set-launcher-find-an-app-to-hide = 查找要隐藏的应用…
+set-launcher-hide = 隐藏…
+set-launcher-hide-an-app = 隐藏应用
+set-launcher-or-right-click-an-app-in-the-launcher = 也可以在启动器中右键点击应用。
 
 ## Settings: panel and dock look
 
@@ -2131,6 +2138,7 @@ section-lock-screen = 锁屏
 section-passwords = 密码
 section-layout = 布局
 section-favorites = 收藏
+section-hidden-apps = 隐藏的应用
 section-as-you-type = 输入时
 section-behind-the-launcher = 启动器背后
 section-panels-and-dock = 面板和程序坞
@@ -2392,6 +2400,8 @@ find-dock-look = 程序坞外观
 find-dock-look-words = 圆角 半径 不透明度 背景 着色 高亮 轮廓 颜色 主色 次要色 第三色 dock
 find-pinned-apps = 固定的应用
 find-pinned-apps-words = 收藏 添加 移除 排序 固定 取消固定
+find-hidden-apps = 隐藏的应用
+find-hidden-apps-words = 隐藏 显示 移除 可见 启动器
 find-launcher-as-a-grid-or-a-list = 启动器显示为网格或列表
 find-launcher-as-a-grid-or-a-list-words = 应用 菜单 视图 行 图标 磁贴
 find-launcher-in-the-middle-or-from-the-panel = 启动器在屏幕中央或从面板展开

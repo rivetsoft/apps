@@ -7,16 +7,14 @@
 //! pointer at once, the far ones lag behind as it moves, and all of them swing back to their
 //! places when it stops.
 
-use std::cell::RefCell;
-
-use smithay::backend::renderer::Texture;
-use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
-use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesRenderer, GlesTexture, ffi};
-use smithay::backend::renderer::utils::{CommitCounter, DamageSet, OpaqueRegions};
-use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size};
+use smithay::backend::renderer::element::Id;
+use smithay::backend::renderer::gles::GlesTexture;
+use smithay::backend::renderer::utils::CommitCounter;
+use smithay::utils::Scale;
 
 use crate::config::Wobbly;
 use crate::layout::{Rect, WinId};
+use crate::mesh::MeshElement;
 use crate::state::State;
 
 /// Control points each way.
@@ -143,197 +141,14 @@ pub fn advance(state: &mut State, dt: f64) -> bool {
     false
 }
 
-/// A window drawn bent: its picture on a mesh.
-#[derive(Debug, Clone)]
-pub struct JellyElement {
-    id: Id,
-    commit: CommitCounter,
-    texture: GlesTexture,
-    /// Each mesh point, on the display in physical pixels, and the box round all of them.
-    points: Vec<[f32; 2]>,
-    bounds: Rectangle<i32, Physical>,
-    alpha: f32,
-}
-
-impl JellyElement {
-    /// `picture` of the window with its border and bar, at `at` (logical) on the display.
-    pub fn new(j: &Jelly, texture: GlesTexture, at: Rect, scale: Scale<f64>, alpha: f32) -> JellyElement {
-        let mut points = Vec::with_capacity((CELLS + 1) * (CELLS + 1));
-        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
-        for r in 0..=CELLS {
-            for c in 0..=CELLS {
-                let (u, v) = (c as f64 / CELLS as f64, r as f64 / CELLS as f64);
-                let (ox, oy) = j.offset(u, v);
-                let p = [((at.x as f64 + u * at.w as f64 + ox) * scale.x) as f32, ((at.y as f64 + v * at.h as f64 + oy) * scale.y) as f32];
-                for a in 0..2 {
-                    lo[a] = lo[a].min(p[a]);
-                    hi[a] = hi[a].max(p[a]);
-                }
-                points.push(p);
-            }
-        }
-        let bounds = Rectangle::new(Point::from((lo[0].floor() as i32, lo[1].floor() as i32)), Size::from(((hi[0] - lo[0].floor()).ceil() as i32 + 1, (hi[1] - lo[1].floor()).ceil() as i32 + 1)));
-        JellyElement { id: j.element_id.clone(), commit: j.commit, texture, points, bounds, alpha }
-    }
-}
-
-impl Element for JellyElement {
-    fn id(&self) -> &Id {
-        &self.id
-    }
-
-    fn current_commit(&self) -> CommitCounter {
-        self.commit
-    }
-
-    fn src(&self) -> Rectangle<f64, Buffer> {
-        Rectangle::from_size(self.texture.size().to_f64())
-    }
-
-    fn geometry(&self, _scale: Scale<f64>) -> Rectangle<i32, Physical> {
-        self.bounds
-    }
-
-    fn damage_since(&self, scale: Scale<f64>, _commit: Option<CommitCounter>) -> DamageSet<i32, Physical> {
-        // It bends every frame it's drawn: all of it.
-        DamageSet::from_slice(&[Rectangle::from_size(self.geometry(scale).size)])
-    }
-
-    fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::default()
-    }
-
-    fn alpha(&self) -> f32 {
-        self.alpha
-    }
-
-    fn kind(&self) -> Kind {
-        Kind::Unspecified
-    }
-}
-
-/// The mesh's program, made once for each GL context.
-struct Program {
-    context: usize,
-    program: u32,
-    pos: u32,
-    uv: u32,
-    proj: i32,
-    tex: i32,
-    alpha: i32,
-}
-
-thread_local! {
-    static PROGRAM: RefCell<Option<Program>> = const { RefCell::new(None) };
-}
-
-const VERTEX: &str = "
-attribute vec2 pos;
-attribute vec2 uv;
-uniform mat3 proj;
-varying vec2 v_uv;
-void main() {
-    vec3 p = proj * vec3(pos, 1.0);
-    gl_Position = vec4(p.xy, 0.0, 1.0);
-    v_uv = uv;
-}
-\0";
-
-const FRAGMENT: &str = "
-precision mediump float;
-uniform sampler2D tex;
-uniform float alpha;
-varying vec2 v_uv;
-void main() {
-    gl_FragColor = texture2D(tex, v_uv) * alpha;
-}
-\0";
-
-unsafe fn compile(gl: &ffi::Gles2) -> Option<Program> {
-    unsafe {
-        let shader = |kind, src: &str| {
-            let s = gl.CreateShader(kind);
-            gl.ShaderSource(s, 1, &(src.as_ptr() as *const ffi::types::GLchar), std::ptr::null());
-            gl.CompileShader(s);
-            let mut ok = 0;
-            gl.GetShaderiv(s, ffi::COMPILE_STATUS, &mut ok);
-            (ok != 0).then_some(s)
-        };
-        let (vs, fs) = (shader(ffi::VERTEX_SHADER, VERTEX)?, shader(ffi::FRAGMENT_SHADER, FRAGMENT)?);
-        let program = gl.CreateProgram();
-        gl.AttachShader(program, vs);
-        gl.AttachShader(program, fs);
-        gl.LinkProgram(program);
-        gl.DeleteShader(vs);
-        gl.DeleteShader(fs);
-        let mut ok = 0;
-        gl.GetProgramiv(program, ffi::LINK_STATUS, &mut ok);
-        if ok == 0 {
-            tracing::warn!("the wobbly windows' shader didn't link: they're drawn flat");
-            return None;
-        }
-        let at = |n: &[u8]| gl.GetAttribLocation(program, n.as_ptr() as *const _) as u32;
-        let un = |n: &[u8]| gl.GetUniformLocation(program, n.as_ptr() as *const _);
-        Some(Program { context: 0, program, pos: at(b"pos\0"), uv: at(b"uv\0"), proj: un(b"proj\0"), tex: un(b"tex\0"), alpha: un(b"alpha\0") })
-    }
-}
-
-impl RenderElement<GlesRenderer> for JellyElement {
-    fn draw(&self, frame: &mut GlesFrame<'_, '_>, _src: Rectangle<f64, Buffer>, _dst: Rectangle<i32, Physical>, _damage: &[Rectangle<i32, Physical>], _opaque: &[Rectangle<i32, Physical>], _cache: Option<&smithay::utils::user_data::UserDataMap>) -> Result<(), GlesError> {
-        let context = frame.egl_context().get_context_handle() as usize;
-        let proj = *frame.projection();
-        let (tex, alpha) = (self.texture.tex_id(), self.alpha);
-        // Each cell is two triangles; the picture's corners go to the mesh's corners.
-        let mut pos = Vec::with_capacity(CELLS * CELLS * 12);
-        let mut uv = Vec::with_capacity(CELLS * CELLS * 12);
-        let at = |r: usize, c: usize| self.points[r * (CELLS + 1) + c];
-        // A picture drawn by the renderer may be stored bottom row first.
-        let down = |v: f32| if self.texture.is_y_inverted() { 1.0 - v } else { v };
-        for r in 0..CELLS {
-            for c in 0..CELLS {
-                for (dr, dc) in [(0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0)] {
-                    pos.extend_from_slice(&at(r + dr, c + dc));
-                    uv.extend_from_slice(&[(c + dc) as f32 / CELLS as f32, down((r + dr) as f32 / CELLS as f32)]);
-                }
-            }
-        }
-        frame.with_context(|gl| unsafe {
-            PROGRAM.with_borrow_mut(|slot| {
-                if slot.as_ref().is_none_or(|p| p.context != context) {
-                    *slot = compile(gl).map(|p| Program { context, ..p });
-                }
-                let Some(p) = slot.as_ref() else { return };
-                gl.UseProgram(p.program);
-                gl.ActiveTexture(ffi::TEXTURE0);
-                gl.BindTexture(ffi::TEXTURE_2D, tex);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MIN_FILTER, ffi::LINEAR as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_MAG_FILTER, ffi::LINEAR as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_S, ffi::CLAMP_TO_EDGE as i32);
-                gl.TexParameteri(ffi::TEXTURE_2D, ffi::TEXTURE_WRAP_T, ffi::CLAMP_TO_EDGE as i32);
-                gl.Uniform1i(p.tex, 0);
-                gl.Uniform1f(p.alpha, alpha);
-                gl.UniformMatrix3fv(p.proj, 1, ffi::FALSE, proj.as_ptr());
-                gl.BindBuffer(ffi::ARRAY_BUFFER, 0);
-                gl.EnableVertexAttribArray(p.pos);
-                gl.EnableVertexAttribArray(p.uv);
-                // The renderer's own drawing leaves attributes stepping once per instance.
-                if gl.VertexAttribDivisor.is_loaded() {
-                    gl.VertexAttribDivisor(p.pos, 0);
-                    gl.VertexAttribDivisor(p.uv, 0);
-                }
-                gl.VertexAttribPointer(p.pos, 2, ffi::FLOAT, ffi::FALSE, 0, pos.as_ptr() as *const _);
-                gl.VertexAttribPointer(p.uv, 2, ffi::FLOAT, ffi::FALSE, 0, uv.as_ptr() as *const _);
-                gl.DrawArrays(ffi::TRIANGLES, 0, (pos.len() / 2) as i32);
-                gl.DisableVertexAttribArray(p.pos);
-                gl.DisableVertexAttribArray(p.uv);
-                gl.BindTexture(ffi::TEXTURE_2D, 0);
-            })
-        })
-    }
-
-    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
-    }
+/// The window's picture (its border, bar and shadow with it, at `at` on the display) bent
+/// as the springs say.
+pub fn mesh(j: &Jelly, texture: GlesTexture, at: Rect, scale: Scale<f64>) -> MeshElement {
+    let triangles = MeshElement::grid(CELLS, CELLS, |u, v| {
+        let (ox, oy) = j.offset(u as f64, v as f64);
+        ([((at.x as f64 + u as f64 * at.w as f64 + ox) * scale.x) as f32, ((at.y as f64 + v as f64 * at.h as f64 + oy) * scale.y) as f32], 1.0)
+    });
+    MeshElement::new(j.element_id.clone(), j.commit, texture, &triangles, None)
 }
 
 #[cfg(test)]

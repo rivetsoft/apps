@@ -25,6 +25,7 @@ help-account-sign-in =
 help-accounts = Las cuentas
 help-account-remove = Quitar una (sus calendarios de aquí van a la Papelera)
 help-sync = Sincronizar ahora todos los calendarios de un servidor
+help-reminders = Mostrar los recordatorios de los eventos como notificaciones, sin ventana (la ventana inicia esto)
 help-shell-plugin = Ejecutarse como el complemento Calendar de Rivet Shell (lo inicia el shell)
 help-mcp =
     Ofrecer los calendarios a los asistentes de IA como herramientas,
@@ -178,6 +179,11 @@ more-on = { $count ->
 agenda-empty = Nada en los { $days } días desde el { $day }
 agenda-empty-line = Los eventos que añadas aparecen aquí, día a día.
 agenda-today = Hoy · { $day }
+search-hint = Buscar eventos
+search-none = Ningún evento coincide con «{ $query }»
+search-none-line = La búsqueda mira títulos, lugares, notas e invitados.
+search-upcoming = Próximos
+search-earlier = Anteriores
 in-calendars = En { $names }
 
 ## The event editor.
@@ -190,6 +196,24 @@ field-ends = Termina
 field-calendar = Calendario
 calendar-all-only = Para mover la serie a otro calendario, elige «Todos».
 field-repeats = Se repite
+field-remind = Recordar
+remind-none = Ninguno
+remind-at-start = Al empezar
+remind-minutes = { $n ->
+    [one] { $n } minuto antes
+   *[other] { $n } minutos antes
+}
+remind-hours = { $n ->
+    [one] { $n } hora antes
+   *[other] { $n } horas antes
+}
+remind-days = { $n ->
+    [one] { $n } día antes
+   *[other] { $n } días antes
+}
+remind-on-the-day = El mismo día a las { $time }
+remind-day-before = El día anterior a las { $time }
+remind-custom = Personalizado
 field-place = Lugar
 field-invite = Invitar
 field-notes = Notas
@@ -369,6 +393,12 @@ weeks-start-on = Las semanas empiezan el
 times = Horas
 show-sidebar = Mostrar la barra lateral
 show-menu-bar = Mostrar la barra de menús
+reminders = Recordatorios
+show-reminders = Mostrar recordatorios
+show-reminders-hint = Aparecen como notificaciones, aunque Calendario esté cerrado.
+reminder-open = Abrir
+reminder-snooze = Posponer 10 minutos
+reminder-dismiss = Descartar
 your-accounts = Tus cuentas
 no-accounts = Aún no hay cuentas. Añade una abajo para sincronizar sus calendarios.
 user-at = { $user } en { $server }

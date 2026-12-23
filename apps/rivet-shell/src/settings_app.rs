@@ -203,6 +203,8 @@ pub struct SettingsApp {
     /// The screen pictures are being chosen for (none: every screen without its own).
     wall_screen: String,
     add_filter: String,
+    /// What's typed to find an app to hide from the launcher.
+    hide_filter: String,
     /// The screens panels can be put on (output names).
     screens: Vec<String>,
     /// The panel being edited on the Panels page, and the look its preview is drawn with.
@@ -378,6 +380,10 @@ impl SettingsApp {
                 s.plugins = p.split(',').map(String::from).collect();
                 s.set_plugin("notes", "vault", "~/Documents/Notes");
             }
+            // Checks: RIVET_SHELL_HIDDEN=htop,vim lists apps hidden from the launcher.
+            if let Ok(h) = std::env::var("RIVET_SHELL_HIDDEN") {
+                s.launch_hidden_apps = h.split(',').map(String::from).collect();
+            }
             // Checks: a look for the panels and dock (as in the settings file).
             if let Ok(l) = std::env::var("RIVET_SHELL_LOOK") {
                 s.look = crate::style::Style::parse(&l, '=', ';');
@@ -439,6 +445,7 @@ impl SettingsApp {
             store: plugins::Store::asking(std::env::var("RIVET_SHELL_PLUGIN_REMOVING").ok().filter(|_| shot.is_some())),
             wall_screen: std::env::var("RIVET_SHELL_WALL_SCREEN").ok().filter(|_| shot.is_some()).unwrap_or_default(),
             add_filter: String::new(),
+            hide_filter: String::new(),
             screens: if shot.is_some() { vec!["DP-1".into(), "HDMI-A-1".into()] } else { crate::sys::screens(crate::sys::Compositor::detect()) },
             panel_sel: sub_sel.unwrap_or(0),
             preview_kit: None,
