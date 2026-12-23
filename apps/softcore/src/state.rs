@@ -122,8 +122,14 @@ pub struct State {
     pub scratch_wanted: Option<String>,
     /// The keys of a chord pressed so far, and which of what can follow is picked out.
     pub chord: Option<crate::chord::Chord>,
-    /// Three or four fingers swiping on the touchpad.
-    pub swipe: Option<crate::devices::Swipe>,
+    /// Fingers moving Softcore: on a touchpad or a touchscreen.
+    pub swipe: Option<crate::gestures::Swipe>,
+    /// The touchpad's swipe now is Softcore's, not the app's.
+    pub pad_swipe: bool,
+    /// The fingers on the touchscreens.
+    pub touches: crate::gestures::Touches,
+    /// The pointer's buttons a pen holds down in an app that doesn't take pens.
+    pub pen_clicks: Vec<u32>,
 
     pub config: Config,
     pub layout: Layout,
@@ -320,6 +326,9 @@ impl State {
             scratch_wanted: None,
             chord: None,
             swipe: None,
+            pad_swipe: false,
+            touches: Default::default(),
+            pen_clicks: Vec::new(),
             layout,
             wins: HashMap::new(),
             unmapped: Vec::new(),
@@ -841,7 +850,7 @@ impl State {
         // The overview zooms out on the spring, and back in without going past the usual size.
         let spring = crate::spring::Spring::new(if self.moves() { speed } else { 0.0 }, self.config.layout.spring);
         let o = &mut self.overview;
-        if o.p != o.on as u8 as f64 || o.speed != 0.0 {
+        if !o.held && (o.p != o.on as u8 as f64 || o.speed != 0.0) {
             moving |= crate::spring::towards(&spring, &mut o.p, &mut o.speed, o.on as u8 as f64, dt, 0.001);
             if !o.on && o.p < 0.0 {
                 (o.p, o.speed) = (0.0, 0.0);

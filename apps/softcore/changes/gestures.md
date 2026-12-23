@@ -1,0 +1,5 @@
+- **Touchpad gestures.** Three fingers on the touchpad swipe the strip sideways and the workspaces up and down, and four open and close the overview. Everything moves with the swipe and settles into place when you lift your fingers; a fast swipe goes further than a slow one.
+- **Touchscreens.** Three fingers on the screen do the same, the apps get every other touch, and a tap on an app that doesn't take touch is a click. Each touchscreen and pen tablet follows its own display, turned or not (`input.NAME=output=DISPLAY` picks which).
+- **Pens click in any app.** In an app that doesn't take pens, the tip and the pen's buttons click.
+- **New Gestures settings:** turn them off, swap what three and four fingers do up and down, or set how far things move.
+- Gestures, touchscreens and pens aren't checked on real hardware yet.

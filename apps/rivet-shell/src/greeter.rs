@@ -26,10 +26,27 @@ pub fn publish(s: &Settings, colors: [[u8; 3]; 3]) {
     look.secondary = Some(colors[1]);
     look.tertiary = Some(colors[2]);
     let wallpaper = PathBuf::from(s.matugen_picture());
+    let wallpaper = (!left_already(&wallpaper)).then_some(wallpaper);
     let name = crate::sys::user_name();
     std::thread::spawn(move || {
-        let _ = rivet_lockscreen::handoff::publish(&look, &name, Some(&wallpaper));
+        // The lowest priority, so a wallpaper fading in on screen keeps its frames while this
+        // makes the greeter's copy.
+        unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 19) };
+        let _ = rivet_lockscreen::handoff::publish(&look, &name, wallpaper.as_deref());
     });
+}
+
+/// This wallpaper, as it is on disk now, was the last one left for the greeter: when only the
+/// colors changed (matugen's answer comes after the wallpaper), its copy isn't made again.
+fn left_already(wallpaper: &std::path::Path) -> bool {
+    static LAST: std::sync::Mutex<Option<(PathBuf, Option<std::time::SystemTime>)>> = std::sync::Mutex::new(None);
+    let now = (wallpaper.to_path_buf(), std::fs::metadata(wallpaper).and_then(|m| m.modified()).ok());
+    let Ok(mut last) = LAST.lock() else { return false };
+    if last.as_ref() == Some(&now) {
+        return true;
+    }
+    *last = Some(now);
+    false
 }
 
 /// Rivet Greeter: beside this program, else on the path.
