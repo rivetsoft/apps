@@ -76,7 +76,9 @@ app_meta() {
         files)
             OPTDEPS="'ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar'"
             CONFLICTS="'rivet-files-bin'" ;;
-        notes | edit | terminal) ;;
+        notes)
+            OPTDEPS="'hunspell-en_us: spell checking in English (or another hunspell dictionary)'" ;;
+        edit | terminal) ;;
         ftp)
             DEPS="$DEPS 'openssh'" ;;
         snip)

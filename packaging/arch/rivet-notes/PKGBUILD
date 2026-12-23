@@ -9,6 +9,7 @@ url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
 depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
 makedepends=('cargo')
+optdepends=('hunspell-en_us: spell checking in English (or another hunspell dictionary)')
 options=('!lto')
 _tag=rivet-notes-v0.8.0
 _dir=apps-rivet-notes-v0.8.0
