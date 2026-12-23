@@ -100,6 +100,119 @@ pub enum TitleBars {
     On,
 }
 
+/// How a window's border is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    /// One color, or a gradient where a second color is set.
+    #[default]
+    Solid,
+    /// A gradient, to the second color or else to one made from the first.
+    Gradient,
+    /// A gradient that slowly turns round the window.
+    Turning,
+    /// A soft glow of the border's color around it.
+    Glow,
+    /// The border, and a thin second line a little way outside it.
+    Double,
+}
+
+impl BorderStyle {
+    pub const NAMES: &'static [&'static str] = &["solid", "gradient", "turning", "glow", "double"];
+
+    pub fn parse(v: &str) -> Option<BorderStyle> {
+        match v {
+            "solid" => Some(BorderStyle::Solid),
+            "gradient" => Some(BorderStyle::Gradient),
+            "turning" => Some(BorderStyle::Turning),
+            "glow" => Some(BorderStyle::Glow),
+            "double" => Some(BorderStyle::Double),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+/// When a light runs round the focused window's border.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sweep {
+    #[default]
+    Off,
+    /// Once round, as a window takes the focus.
+    Focus,
+    /// Round and round.
+    Loop,
+}
+
+impl Sweep {
+    pub const NAMES: &'static [&'static str] = &["off", "focus", "loop"];
+
+    pub fn parse(v: &str) -> Option<Sweep> {
+        match v {
+            "off" => Some(Sweep::Off),
+            "focus" => Some(Sweep::Focus),
+            "loop" => Some(Sweep::Loop),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+/// How a window appears, closes or is minimized.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowEffect {
+    /// The usual: a quick fade, growing a little as it opens and shrinking as it goes.
+    #[default]
+    Default,
+    /// A longer, softer scale and fade.
+    Fade,
+    /// It breaks into specks that drift off (and gather, opening).
+    Vaporize,
+    /// It sags and drips down (and rises back up, opening).
+    Melt,
+    /// An edge of fire eats across it (and burns it in, opening).
+    Burn,
+}
+
+impl WindowEffect {
+    pub const NAMES: &'static [&'static str] = &["default", "fade", "vaporize", "melt", "burn"];
+
+    pub fn parse(v: &str) -> Option<WindowEffect> {
+        Self::NAMES.iter().position(|n| *n == v).map(|i| [WindowEffect::Default, WindowEffect::Fade, WindowEffect::Vaporize, WindowEffect::Melt, WindowEffect::Burn][i])
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+/// How much a dragged floating window bends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wobbly {
+    #[default]
+    Off,
+    Subtle,
+    Bouncy,
+}
+
+impl Wobbly {
+    pub const NAMES: &'static [&'static str] = &["off", "subtle", "bouncy"];
+
+    pub fn parse(v: &str) -> Option<Wobbly> {
+        match v {
+            "off" => Some(Wobbly::Off),
+            "subtle" => Some(Wobbly::Subtle),
+            "bouncy" => Some(Wobbly::Bouncy),
+            _ => None,
+        }
+    }
+}
+
 /// Which way a strip of windows runs, and so which way it scrolls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scroll {
@@ -528,6 +641,7 @@ impl Vrr {
             Vrr::Fullscreen => "fullscreen",
         }
     }
+
 }
 
 /// A display's line: its name, and what follows it.
@@ -590,7 +704,6 @@ pub fn parse_output_onto(before: Option<OutputRule>, name: &str, value: &str) ->
     }
     Ok(r)
 }
-
 
 impl Mods {
     /// The one spelling of a key combination, so `mod+shift+q` and `Shift+Mod+Q` are the
@@ -736,6 +849,42 @@ mod tests {
         for l in [WindowLayout::Scrolling, WindowLayout::Floating] {
             assert_eq!(WindowLayout::parse(l.name()), Some(l));
         }
+    }
+
+    #[test]
+    fn border_styles_and_the_sweep_read_from_the_file_and_rules() {
+        for (i, name) in BorderStyle::NAMES.iter().enumerate() {
+            assert_eq!(BorderStyle::parse(name).map(|s| s as usize), Some(i));
+            assert_eq!(BorderStyle::parse(name).unwrap().name(), *name);
+        }
+        let d = Config::default();
+        assert_eq!((d.border_style, d.border_style_inactive, d.border_sweep), (BorderStyle::Solid, BorderStyle::Solid, Sweep::Off), "every effect starts off");
+        let c = Config::from_text("border_style=turning\nborder_style_inactive=glow\nborder_sweep=loop\nrule.term=app-id=foot border-style=double border-style-inactive=solid sweep=off\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!((c.border_style, c.border_style_inactive, c.border_sweep), (BorderStyle::Turning, BorderStyle::Glow, Sweep::Loop));
+        let r = c.window_rule("foot", "");
+        assert_eq!((r.border_style, r.border_style_inactive, r.sweep), (Some(BorderStyle::Double), Some(BorderStyle::Solid), Some(Sweep::Off)));
+        assert_eq!(c.window_rule("other", "").border_style, None);
+        assert!(!Config::from_text("border_style=wavy\n").errors.is_empty());
+        assert!(!Config::from_text("rule.x=app-id=x sweep=always\n").errors.is_empty());
+        assert_eq!(Config::default().wobbly, Wobbly::Off);
+        assert_eq!(Config::from_text("wobbly=bouncy\n").wobbly, Wobbly::Bouncy);
+    }
+
+    #[test]
+    fn window_effects_read_from_the_file_and_rules() {
+        for (i, name) in WindowEffect::NAMES.iter().enumerate() {
+            assert_eq!(WindowEffect::parse(name).map(|e| e as usize), Some(i));
+            assert_eq!(WindowEffect::parse(name).unwrap().name(), *name);
+        }
+        let d = Config::default();
+        assert_eq!((d.open_effect, d.close_effect, d.minimize_effect), (WindowEffect::Default, WindowEffect::Default, WindowEffect::Default));
+        let c = Config::from_text("open_effect=burn\nclose_effect=vaporize\nminimize_effect=melt\nrule.t=app-id=foot open-effect=fade close-effect=default minimize-effect=burn\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!((c.open_effect, c.close_effect, c.minimize_effect), (WindowEffect::Burn, WindowEffect::Vaporize, WindowEffect::Melt));
+        let r = c.window_rule("foot", "");
+        assert_eq!((r.open_effect, r.close_effect, r.minimize_effect), (Some(WindowEffect::Fade), Some(WindowEffect::Default), Some(WindowEffect::Burn)));
+        assert!(!Config::from_text("close_effect=explode\n").errors.is_empty());
     }
 
     #[test]

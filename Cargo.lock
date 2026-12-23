@@ -4073,6 +4073,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "eframe",
+ "libc",
  "rivet-accounts",
  "rivet-cal",
  "rivet-card",
@@ -4084,6 +4085,7 @@ dependencies = [
  "rivet-tools",
  "rivet-xdg",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]

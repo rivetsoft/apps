@@ -186,6 +186,9 @@ pub fn start(state: &mut State, id: WinId, resize: bool, corner: Option<(bool, b
     let unsnap = resize.is_none() && f.before.is_some();
     let was = f.before.unwrap_or((f.pos, f.size));
     state.drag = Some(Drag { id, resize, from, rect, quiet, tiled: None, column: None, spot: None, crossed: false, snap: None, unsnap, was, mark: Default::default(), mark_id: smithay::backend::renderer::element::Id::new() });
+    if resize.is_none() {
+        crate::wobbly::pick_up(state, id, ((from.x - rect.x as f64) / rect.w.max(1) as f64, (from.y - rect.y as f64) / rect.h.max(1) as f64));
+    }
     state.queue_redraw();
     true
 }
@@ -330,6 +333,7 @@ pub fn moved(state: &mut State) {
 /// and sets its own cursor again.
 pub fn end(state: &mut State) {
     let Some(d) = state.drag.take() else { return };
+    crate::wobbly::let_go(state);
     if let Some((spot, ..)) = d.spot {
         state.layout.drop_window(d.id, spot);
         state.layer_focus = None;

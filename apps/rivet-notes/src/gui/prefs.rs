@@ -458,7 +458,7 @@ impl NotesApp {
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if ui.button(t!("prefs-forget")).on_hover_text(t!("prefs-forget-tip")).clicked() {
+                                    if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("prefs-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("prefs-forget-tip")).clicked() {
                                         forget = Some(p.clone());
                                     }
                                     let here = current.as_ref() == Some(p);

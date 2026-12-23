@@ -133,7 +133,7 @@ impl RivetApp {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(t!("place-trash")).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!self.tab().entries.is_empty(), egui::Button::new(t!("menu-empty-trash"))).clicked() {
+                        if ui.add_enabled(!self.tab().entries.is_empty(), rivet_look::widgets::with_role(ui, egui::Button::new(t!("menu-empty-trash")), rivet_look::glow::Role::Danger)).clicked() {
                             self.pending.push(Action::EmptyTrash);
                         }
                         let any = !self.tab().selected.is_empty();

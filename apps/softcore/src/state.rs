@@ -94,6 +94,8 @@ pub struct Win {
     pub focused_at: Duration,
     /// What the settings' lines for windows like it give it.
     pub rule: crate::config::WindowRule,
+    /// Opening (or coming back from the scratchpad) with an effect past the usual fade.
+    pub appear: Option<crate::effects::Playing>,
     /// Its title bar as last painted.
     pub bar: Option<(crate::titlebar::View, smithay::backend::renderer::element::memory::MemoryRenderBuffer)>,
 }
@@ -211,6 +213,15 @@ pub struct State {
     /// The desktop asks for less motion (GTK's `gtk-enable-animations` off): nothing slides,
     /// grows or zooms, and windows only fade in and out.
     pub still: bool,
+    /// The effects' clock, in seconds: it runs while a turning border or a looping light is
+    /// set and not resting (`fx::resting`), and stands still otherwise.
+    pub fx_clock: f64,
+    /// On battery, as last checked: the effects that go on and on rest.
+    pub on_battery: bool,
+    /// When a key, the pointer or a finger was last used.
+    pub last_input: Instant,
+    /// The floating window bending as it's dragged, or settling after.
+    pub jelly: Option<crate::wobbly::Jelly>,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -403,6 +414,10 @@ impl State {
             last_frame: Instant::now(),
             animating: false,
             still,
+            fx_clock: 0.0,
+            on_battery: false,
+            last_input: Instant::now(),
+            jelly: None,
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -660,7 +675,11 @@ impl State {
                 }
             });
         }
-        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None });
+        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None });
+        let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
+        if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
+            w.appear = Some(crate::effects::Playing::new(effect, id));
+        }
         if let Some(name) = &rule.scratchpad {
             // Put away as it opens; shown at once when it is what the scratchpad key is
             // waiting for.
@@ -684,7 +703,7 @@ impl State {
     }
 
     pub fn unmap_window(&mut self, id: WinId) -> Option<Window> {
-        crate::render::start_closing(self, id);
+        crate::render::start_closing(self, id, crate::effects::Moment::Close);
         if self.all_keys == Some(id) {
             self.all_keys = None;
         }
@@ -883,7 +902,14 @@ impl State {
         let speed = self.config.animation_speed;
         let (open, close) = if self.config.animations { (dt * speed / crate::render::OPEN, dt * speed / crate::render::CLOSE) } else { (1.0, 1.0) };
         for w in self.wins.values_mut().filter(|w| w.shown < 1.0) {
-            w.shown = (w.shown + open).min(1.0);
+            let step = match &w.appear {
+                Some(fx) if self.config.animations => dt * speed / crate::effects::duration(fx.effect),
+                _ => open,
+            };
+            w.shown = (w.shown + step).min(1.0);
+            if w.shown >= 1.0 {
+                w.appear = None;
+            }
             moving = true;
         }
         // The overview zooms out on the spring, and back in without going past the usual size.
@@ -896,11 +922,14 @@ impl State {
             }
         }
         moving |= !self.closing.is_empty();
+        let animated = self.config.animations;
         self.closing.retain_mut(|c| {
-            c.t += close;
+            c.t += if animated { dt * speed / c.duration } else { close };
             c.t < 1.0
         });
         moving |= self.ui.fade_on(dt);
+        moving |= crate::fx::advance(self, dt);
+        moving |= crate::wobbly::advance(self, dt);
         let was = std::mem::replace(&mut self.animating, moving);
         let wanted = std::mem::take(&mut self.redraw);
         wanted || moving || was
@@ -912,6 +941,7 @@ impl State {
         if self.config.changed_on_disk() {
             self.reload_config();
         }
+        crate::fx::check_power(self);
         let still = !rivet_look::palette::animations_enabled();
         if still != self.still {
             self.still = still;
@@ -1117,20 +1147,22 @@ impl State {
             // Put away, a window fades out as one that closed does; shown, it fades in.
             Action::MoveToScratchpad(name) => {
                 if let Some(id) = active {
-                    crate::render::start_closing(self, id);
+                    crate::render::start_closing(self, id, crate::effects::Moment::Minimize);
                     self.layout.move_to_scratchpad(name.as_deref());
                 }
             }
             Action::ToggleScratchpad(name) => {
                 for id in self.layout.scratchpad_in_view(name.as_deref()) {
-                    crate::render::start_closing(self, id);
+                    crate::render::start_closing(self, id, crate::effects::Moment::Minimize);
                 }
                 match self.layout.toggle_scratchpad(name.as_deref()) {
                     crate::layout::Scratch::Shown(id) => {
-                        if self.config.animations
-                            && let Some(w) = self.wins.get_mut(&id)
-                        {
-                            w.shown = 0.0;
+                        if self.config.animations {
+                            let effect = self.wins.get(&id).map(|w| crate::effects::chosen(self, &w.rule, crate::effects::Moment::Minimize)).unwrap_or_default();
+                            if let Some(w) = self.wins.get_mut(&id) {
+                                w.shown = 0.0;
+                                w.appear = (effect != crate::config::WindowEffect::Default).then(|| crate::effects::Playing::new(effect, id));
+                            }
                         }
                     }
                     // A named scratchpad with nothing in it starts its program, and shows

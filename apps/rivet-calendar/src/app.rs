@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_cal::alarm::Reminder;
 use rivet_cal::oauth::Provider;
 use rivet_cal::{Event, Occurrence, Store, Watch, When};
 use rivet_look::a11y::Access;
@@ -241,14 +242,47 @@ impl Repeat {
     }
 }
 
+/// The reminders the editor offers: for an event at a time, how long before it starts; for an
+/// all-day one, a time on the day or the day before.
+fn reminder_choices(all_day: bool) -> Vec<Reminder> {
+    let before = |m: i64| Reminder::Before(Duration::minutes(m));
+    if all_day { vec![Reminder::None, before(-9 * 60), before(15 * 60)] } else { vec![Reminder::None, before(0), before(5), before(10), before(15), before(30), before(60), before(24 * 60)] }
+}
+
+/// A reminder in words: "10 minutes before", "On the day at 09:00".
+fn reminder_label(r: Reminder, all_day: bool, h24: bool) -> String {
+    match r {
+        Reminder::None => t!("remind-none").into(),
+        Reminder::Before(d) if all_day && d > Duration::days(-1) && d < Duration::days(1) => {
+            let at = |m: i64| clock(NaiveTime::from_num_seconds_from_midnight_opt((m.rem_euclid(24 * 60) * 60) as u32, 0).unwrap_or(NaiveTime::MIN), h24);
+            let m = d.num_minutes();
+            let time = at(-m);
+            if m <= 0 { t!("remind-on-the-day", time = time.as_str()) } else { t!("remind-day-before", time = time.as_str()) }
+        }
+        Reminder::Before(d) if d == Duration::zero() => t!("remind-at-start").into(),
+        Reminder::Before(d) if d > Duration::zero() => {
+            let m = d.num_minutes();
+            if m % (24 * 60) == 0 {
+                t!("remind-days", n = m / (24 * 60))
+            } else if m % 60 == 0 {
+                t!("remind-hours", n = m / 60)
+            } else {
+                t!("remind-minutes", n = m)
+            }
+        }
+        _ => t!("remind-custom").into(),
+    }
+}
+
 /// The event being made or changed.
 struct Editor {
     /// The event as it was (None: a new one), its calendar, and the occurrence clicked.
     was: Option<(Event, PathBuf, When)>,
     /// The occurrence's start and end, as shown when it opened (moves are worked out from it).
     shown_start: NaiveDateTime,
-    /// The date and time fields and the repeat as they opened: only what's changed is written.
-    opened: (bool, [String; 4], Repeat),
+    /// The date and time fields, the repeat and the reminder as they opened: only what's changed
+    /// is written.
+    opened: (bool, [String; 4], Repeat, Reminder),
     title: String,
     location: String,
     notes: String,
@@ -259,6 +293,7 @@ struct Editor {
     end_time: String,
     cal: PathBuf,
     repeat: Repeat,
+    remind: Reminder,
     /// For a repeating event: the change is for every occurrence (else only the one clicked).
     every: bool,
     /// Asking before deleting.
@@ -843,6 +878,11 @@ impl CalendarApp {
             app.s.look.follow_desktop_colors = false;
             app.notices = sample_status(&which);
         }
+        // Reminders run with the session, so they show with the window closed too.
+        if !checking {
+            let on = app.s.reminders;
+            std::thread::spawn(move || crate::reminders::keep(on));
+        }
         app
     }
 
@@ -1231,6 +1271,7 @@ impl CalendarApp {
             end_time: clock(end, h24),
             cal: dir,
             repeat: Repeat::Never,
+            remind: Reminder::None,
             every: true,
             confirm: false,
             problem: String::new(),
@@ -1259,7 +1300,7 @@ impl CalendarApp {
         ];
         self.editor = Some(Editor {
             shown_start: o.start,
-            opened: (o.all_day, fields.clone(), repeat.clone()),
+            opened: (o.all_day, fields.clone(), repeat.clone(), rivet_cal::alarm::reminder(&ev)),
             title: ev.summary.clone(),
             location: ev.location.clone(),
             notes: ev.description.clone(),
@@ -1270,6 +1311,7 @@ impl CalendarApp {
             end_time: fields[3].clone(),
             cal: cal.dir.clone(),
             repeat,
+            remind: rivet_cal::alarm::reminder(&ev),
             every: !o.repeats,
             confirm: false,
             problem: String::new(),
@@ -1476,6 +1518,9 @@ fn save_edit(store: &mut Store, ed: &Editor) -> Result<(), String> {
             ev.description = ed.notes.trim_end().to_string();
             ev.set_invitees(&invitees);
             ev.rrule = ed.repeat.rule();
+            if let Reminder::Before(d) = ed.remind {
+                rivet_cal::alarm::set_reminder(&mut ev, Some(d));
+            }
             store.save(&ed.cal, &ev)
         }
         Some((was, dir, original)) => {
@@ -1493,6 +1538,12 @@ fn save_edit(store: &mut Store, ed: &Editor) -> Result<(), String> {
                 }
                 if invitees != was.invitees() {
                     ev.set_invitees(&invitees);
+                }
+                match ed.remind {
+                    _ if ed.remind == ed.opened.3 => {}
+                    Reminder::Before(d) => rivet_cal::alarm::set_reminder(ev, Some(d)),
+                    Reminder::None => rivet_cal::alarm::set_reminder(ev, None),
+                    Reminder::Other => {}
                 }
             };
             let timed = (ed.all_day, [ed.start_date.clone(), ed.start_time.clone(), ed.end_date.clone(), ed.end_time.clone()]) != (ed.opened.0, ed.opened.1.clone());
@@ -2567,7 +2618,7 @@ impl CalendarApp {
             }
             ui.add_space(2.0);
             // The labels' column, as wide as its widest, so Invite under the grid lines up with it.
-            let label_w = [t!("field-all-day"), t!("field-starts"), t!("field-ends"), t!("field-calendar"), t!("field-repeats"), t!("field-place"), t!("field-invite")]
+            let label_w = [t!("field-all-day"), t!("field-starts"), t!("field-ends"), t!("field-calendar"), t!("field-repeats"), t!("field-remind"), t!("field-place"), t!("field-invite")]
                 .iter()
                 .map(|t| ui.painter().layout_no_wrap(t.to_string(), egui::TextStyle::Body.resolve(ui.style()), v.text_color()).size().x)
                 .fold(0.0, f32::max)
@@ -2634,6 +2685,23 @@ impl CalendarApp {
                     .response
                     .accessible_name(t!("field-repeats"));
                 ui.end_row();
+                ui.label(t!("field-remind"));
+                let (all_day, h24) = (ed.all_day, self.s.clock_24);
+                egui::ComboBox::from_id_salt("event-remind")
+                    .selected_text(reminder_label(ed.remind, all_day, h24))
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        let mut options = reminder_choices(all_day);
+                        if !options.contains(&ed.remind) {
+                            options.push(ed.remind);
+                        }
+                        for r in options {
+                            ui.selectable_value(&mut ed.remind, r, reminder_label(r, all_day, h24));
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("field-remind"));
+                ui.end_row();
                 ui.label(t!("field-place"));
                 ui.add(egui::TextEdit::singleline(&mut ed.location).desired_width(f32::INFINITY).hint_text(t!("optional"))).accessible_name(t!("field-place"));
                 ui.end_row();
@@ -2676,7 +2744,7 @@ impl CalendarApp {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ed.was.is_some() && !read_only && ui.button(t!("button-delete")).clicked() {
+                if ed.was.is_some() && !read_only && ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-delete")), rivet_look::glow::Role::Danger)).clicked() {
                     ed.confirm = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -3130,7 +3198,7 @@ mod tests {
         let repeat = Repeat::from_rule(ev.rrule.as_deref());
         Editor {
             shown_start: o.start,
-            opened: (o.all_day, fields.clone(), repeat.clone()),
+            opened: (o.all_day, fields.clone(), repeat.clone(), rivet_cal::alarm::reminder(&ev)),
             title: ev.summary.clone(),
             location: ev.location.clone(),
             notes: ev.description.clone(),
@@ -3141,6 +3209,7 @@ mod tests {
             end_time: fields[3].clone(),
             cal: dir.clone(),
             repeat,
+            remind: rivet_cal::alarm::reminder(&ev),
             every: true,
             confirm: false,
             problem: String::new(),
@@ -3175,6 +3244,41 @@ mod tests {
         assert_eq!((now.summary.as_str(), now.location.as_str()), ("Flight home", "Gate 4"));
         assert_eq!((&now.start, &now.end), (&ev.start, &ev.end), "each end stays in its own zone");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_reminder_is_written_only_when_it_was_changed() {
+        let root = std::env::temp_dir().join(format!("rivet-calendar-remind-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut store = Store::open(&root);
+        let dir = store.create_calendar("Work", [1, 2, 3]).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
+        let mut ev = Event::new("Dentist", When::Floating(day.and_hms_opt(9, 0, 0).unwrap()), When::Floating(day.and_hms_opt(10, 0, 0).unwrap()));
+        // Two reminders from another program, which the editor shows as Custom.
+        ev.comp.subs.push(rivet_cal::alarm::alarm_before(Duration::minutes(30)));
+        ev.comp.subs.push(rivet_cal::alarm::alarm_before(Duration::minutes(5)));
+        store.save(&dir, &ev).unwrap();
+        let o = store.occurrences(day, day + Duration::days(1), &[]).remove(0);
+        let mut ed = editor_on(&store, &o);
+        assert_eq!(ed.remind, Reminder::Other);
+        ed.title = "Dentist, Room 2".into();
+        save_edit(&mut store, &ed).unwrap();
+        assert_eq!(store.calendars[0].items[0].events[0].comp.subs("VALARM").count(), 2, "left as they were");
+        let o = store.occurrences(day, day + Duration::days(1), &[]).remove(0);
+        let mut ed = editor_on(&store, &o);
+        ed.remind = Reminder::Before(Duration::minutes(10));
+        save_edit(&mut store, &ed).unwrap();
+        assert_eq!(rivet_cal::alarm::reminder(&store.calendars[0].items[0].events[0]), Reminder::Before(Duration::minutes(10)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reminders_are_said_in_words() {
+        let before = |m: i64| Reminder::Before(Duration::minutes(m));
+        assert_eq!(reminder_choices(false).iter().map(|r| reminder_label(*r, false, true)).collect::<Vec<_>>(), ["None", "When it starts", "5 minutes before", "10 minutes before", "15 minutes before", "30 minutes before", "1 hour before", "1 day before"]);
+        assert_eq!(reminder_choices(true).iter().map(|r| reminder_label(*r, true, false)).collect::<Vec<_>>(), ["None", "On the day at 9:00 AM", "The day before at 9:00 AM"]);
+        assert_eq!(reminder_label(before(90), false, true), "90 minutes before");
+        assert_eq!(reminder_label(before(-5), false, true), "Custom");
     }
 
     #[test]

@@ -172,7 +172,7 @@ impl MailApp {
                             if ui.button("Add Account…").clicked() {
                                 act = Some(AccountAct::Add);
                             }
-                            if ui.add_enabled(!self.accounts.is_empty(), egui::Button::new("Remove Account…")).clicked() {
+                            if ui.add_enabled(!self.accounts.is_empty(), rivet_look::widgets::with_role(ui, egui::Button::new("Remove Account…"), rivet_look::glow::Role::Danger)).clicked() {
                                 act = Some(AccountAct::Remove(pr.acct));
                             }
                         });
