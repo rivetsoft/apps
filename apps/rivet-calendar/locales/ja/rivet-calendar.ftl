@@ -211,6 +211,7 @@ calendar-read-only = 「{ $name }」は読み取り専用です。ここでは�
 all-read-only = ここにあるカレンダーはすべて読み取り専用です。カレンダーの横の+で作成してください。
 cant-save-event = 予定を保存できませんでした: { $error }
 cant-delete-event = 予定を削除できませんでした: { $error }
+cant-answer = 回答を保存できませんでした: { $error }
 
 ## Deleting an event.
 
@@ -228,6 +229,10 @@ answer-accepted = 承諾
 answer-declined = 辞退
 answer-maybe = 未定
 answer-waiting = 未回答
+reply-going = 参加しますか?
+reply-yes = はい
+reply-maybe = 未定
+reply-no = いいえ
 answers-accepted = 承諾 { $count }
 answers-declined = 辞退 { $count }
 answers-maybe = 未定 { $count }

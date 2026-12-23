@@ -7,7 +7,8 @@
 //! whether it repeats and how, the organizer and attendees with their answers, and the online
 //! meeting as `CONFERENCE`) and leaves the rest (reminders, categories) as it is in Microsoft.
 //! Only what it edits goes back up. A repeating event's changed and deleted occurrences are read from the event's
-//! occurrences over the months around today.
+//! occurrences over the months around today. An answer to an invitation goes back as Graph's
+//! accept, tentatively accept or decline, which tells the organizer.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -22,8 +23,8 @@ use crate::oauth::encode;
 
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
 /// An event's occurrences as read to find its changed and deleted ones.
-const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider";
-const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider";
+const INSTANCE: &str = "id,changeKey,seriesMasterId,type,subject,start,end,isAllDay,originalStart,location,bodyPreview,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,responseStatus";
+const EVENT: &str = "id,changeKey,iCalUId,subject,body,location,start,end,isAllDay,recurrence,type,isCancelled,showAs,organizer,attendees,onlineMeeting,onlineMeetingProvider,responseStatus";
 
 /// The zone times are asked for and sent in: this computer's.
 fn zone() -> String {
@@ -143,7 +144,7 @@ fn original_of(i: &Value, all_day: bool) -> Option<When> {
 }
 
 /// An event from Graph's JSON: a series, a single one, or one changed occurrence (`original`).
-fn event_of(v: &Value, original: Option<When>) -> Option<Event> {
+fn event_of(v: &Value, original: Option<When>, me: &str) -> Option<Event> {
     let all_day = v["isAllDay"].as_bool() == Some(true);
     let (s, e) = (time_of(&v["start"])?, time_of(&v["end"])?);
     let (start, end) = if all_day { (When::Date(s.date()), When::Date(e.date().max(s.date() + chrono::Duration::days(1)))) } else { (When::from_local(s), When::from_local(e)) };
@@ -159,13 +160,13 @@ fn event_of(v: &Value, original: Option<When>) -> Option<Event> {
         String::new()
     };
     ev.recurrence_id = original;
-    people_of(v, &mut ev);
+    people_of(v, &mut ev, me);
     meeting_of(v, &mut ev);
     Some(ev)
 }
 
 /// Graph's organizer and attendees as `ORGANIZER` and `ATTENDEE`, with their answers.
-fn people_of(v: &Value, ev: &mut Event) {
+fn people_of(v: &Value, ev: &mut Event, me: &str) {
     let person = |name: &str, p: &Value| -> Option<Prop> {
         let email = p["emailAddress"]["address"].as_str().unwrap_or("").trim();
         if email.is_empty() {
@@ -184,7 +185,10 @@ fn people_of(v: &Value, ev: &mut Event) {
     ev.comp.props.retain(|p| p.name != "ATTENDEE");
     for a in list {
         let Some(mut prop) = person("ATTENDEE", a) else { continue };
-        let answer = match a["status"]["response"].as_str().unwrap_or("") {
+        // Your own answer is the event's; the list may not have caught up with it.
+        let mine = !me.is_empty() && a["emailAddress"]["address"].as_str().is_some_and(|e| e.trim().eq_ignore_ascii_case(me.trim()));
+        let status = if mine && v["responseStatus"]["response"].is_string() { &v["responseStatus"]["response"] } else { &a["status"]["response"] };
+        let answer = match status.as_str().unwrap_or("") {
             "accepted" | "organizer" => "ACCEPTED",
             "declined" => "DECLINED",
             "tentativelyAccepted" => "TENTATIVE",
@@ -401,8 +405,8 @@ fn events_of(text: &str) -> Vec<Event> {
 
 /// An event's `.ics` file from Graph: the event, and for a series its changed occurrences, and
 /// its deleted ones as `EXDATE`s.
-fn to_ics(m: &Value, instances: &[Value]) -> Option<String> {
-    let mut master = event_of(m, None)?;
+fn to_ics(m: &Value, instances: &[Value], me: &str) -> Option<String> {
+    let mut master = event_of(m, None, me)?;
     let mut changed = Vec::new();
     if m["type"].as_str() == Some("seriesMaster") {
         master.rrule = rrule_of(&m["recurrence"], &master.start);
@@ -418,7 +422,7 @@ fn to_ics(m: &Value, instances: &[Value]) -> Option<String> {
                 Some("exception") => {
                     let Some(orig) = original_of(i, all_day) else { continue };
                     present.insert(orig.local());
-                    if let Some(mut ev) = event_of(i, Some(orig)) {
+                    if let Some(mut ev) = event_of(i, Some(orig), me) {
                         ev.uid = master.uid.clone();
                         changed.push(ev);
                     }
@@ -453,21 +457,21 @@ enum There {
     Event(String, String),
 }
 
-fn fetch(login: &Login, id: &str) -> Result<There, String> {
+fn fetch(login: &Login, id: &str, me: &str) -> Result<There, String> {
     let (status, m) = call("GET", &format!("{GRAPH}/me/events/{}?$select={EVENT}", encode(id)), login, None)?;
     if status == 404 {
         return Ok(There::Gone);
     }
     let instances = if m["type"].as_str() == Some("seriesMaster") { instances_of(id, login)? } else { Vec::new() };
-    Ok(match to_ics(&m, &instances) {
+    Ok(match to_ics(&m, &instances, me) {
         Some(text) => There::Event(text, version(m["changeKey"].as_str().unwrap_or(""), &instances)),
         None => There::Unread,
     })
 }
 
 /// Bring one event down into `file`. Gone from Microsoft: gone here.
-fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Result<(), String> {
-    match fetch(login, id)? {
+fn download(dir: &Path, l: &mut Link, login: &Login, me: &str, id: &str, file: &str) -> Result<(), String> {
+    match fetch(login, id, me)? {
         There::Gone => {
             let _ = std::fs::remove_file(dir.join(file));
             drop_base(dir, file);
@@ -485,7 +489,7 @@ fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Re
 
 /// Send a file up: as a new event (`id` None) or over the one it is. Its changed and deleted
 /// occurrences go up too. Gives the event's id.
-fn push(l: &Link, login: &Login, text: &str, id: Option<&str>, was: Option<&str>) -> Result<String, String> {
+fn push(l: &Link, login: &Login, me: &str, text: &str, id: Option<&str>, was: Option<&str>) -> Result<String, String> {
     let events = events_of(text);
     let master = events.iter().find(|e| e.recurrence_id.is_none()).ok_or(rivet_i18n::t!("event-no-start"))?;
     // What both had when they last matched (none for a new event).
@@ -503,6 +507,12 @@ fn push(l: &Link, login: &Login, text: &str, id: Option<&str>, was: Option<&str>
         Some(id) => {
             if body.as_object().is_some_and(|m| !m.is_empty()) {
                 let (status, _) = call("PATCH", &format!("{GRAPH}/me/events/{}", encode(id)), login, Some(&body))?;
+                if status == 404 {
+                    return Err("gone".into());
+                }
+            }
+            if let Some(how) = reply_of(was_master, master, me) {
+                let (status, _) = call("POST", &format!("{GRAPH}/me/events/{}/{how}", encode(id)), login, Some(&json!({ "sendResponse": true })))?;
                 if status == 404 {
                     return Err("gone".into());
                 }
@@ -531,7 +541,7 @@ fn push(l: &Link, login: &Login, text: &str, id: Option<&str>, was: Option<&str>
         for ev in changed {
             let rid = ev.recurrence_id.as_ref().map(When::local);
             let Some(i) = instances.iter().find(|i| at(i) == rid) else { continue };
-            let Some(there) = event_of(i, None) else { continue };
+            let Some(there) = event_of(i, None, me) else { continue };
             // The list of occurrences gives only the start of the notes, so whether they were
             // changed here is told by what this file had before.
             let before = was.iter().find(|w| w.recurrence_id == ev.recurrence_id).or(was_master);
@@ -550,13 +560,30 @@ fn push(l: &Link, login: &Login, text: &str, id: Option<&str>, was: Option<&str>
     Ok(id)
 }
 
+/// How Graph takes an answer to an invitation changed here (an attendee's answer isn't changed by
+/// editing the event, as the organizer's copy is theirs): the action that tells the organizer.
+/// Only a change from what both last had is sent, so an organizer never hears the same answer twice.
+fn reply_of(was: Option<&Event>, now: &Event, me: &str) -> Option<&'static str> {
+    use crate::event::Answer;
+    let answer = now.answer_of(me)?;
+    if was?.answer_of(me) == Some(answer) {
+        return None;
+    }
+    match answer {
+        Answer::Yes => Some("accept"),
+        Answer::Maybe => Some("tentativelyAccept"),
+        Answer::No => Some("decline"),
+        Answer::Waiting => None,
+    }
+}
+
 /// The file a Microsoft event is kept in here (its ids are long, and not made for file names).
 fn file_for(id: &str) -> String {
     format!("ms-{}.ics", hash(id))
 }
 
 /// Sync one calendar folder with its Microsoft calendar.
-pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Synced, String> {
+pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> Result<Synced, String> {
     let mut done = Synced::default();
     // ---- what Microsoft has: id → version
     let events = all(&format!("{}/events?$select=id,changeKey,type&$top=200", l.url), login)?;
@@ -600,7 +627,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
             // computer's version goes up as a second event, written before anything of this
             // computer's is written over.
             Some(text) if *ver != old_ver && hash(text) != old_hash => {
-                let There::Event(there, version) = self::fetch(login, id)? else {
+                let There::Event(there, version) = self::fetch(login, id, me)? else {
                     // Gone or unreadable there meanwhile: left as it is for the next sync.
                     continue;
                 };
@@ -615,7 +642,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                 if m.text == there {
                     done.down += 1;
                 } else {
-                    match push(l, login, &m.text, Some(id), Some(&there)) {
+                    match push(l, login, me, &m.text, Some(id), Some(&there)) {
                         Err(e) if e == "gone" => {}
                         r => {
                             r?;
@@ -626,7 +653,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                     done.merged += 1;
                 }
                 if let Some((name, copy)) = m.copy {
-                    let id = push(l, login, &copy, None, None)?;
+                    let id = push(l, login, me, &copy, None, None)?;
                     fetch.push((id, name));
                     done.up += 1;
                 }
@@ -637,7 +664,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                 done.down += 1;
             }
             Some(text) if hash(text) != old_hash => {
-                match push(l, login, text, Some(id), base(dir, &file).as_deref()) {
+                match push(l, login, me, text, Some(id), base(dir, &file).as_deref()) {
                     Err(e) if e == "gone" => {}
                     r => {
                         r?;
@@ -664,7 +691,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         drop_base(dir, &file);
         match local.get(&file) {
             Some(text) if hash(text) != old_hash => {
-                let id = push(l, login, text, None, None)?;
+                let id = push(l, login, me, text, None, None)?;
                 fetch.push((id, file));
                 done.up += 1;
             }
@@ -680,12 +707,12 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f)).collect();
     new.sort();
     for (file, text) in new {
-        let id = push(l, login, text, None, None)?;
+        let id = push(l, login, me, text, None, None)?;
         fetch.push((id, file.clone()));
         done.up += 1;
     }
     for (id, file) in &fetch {
-        download(dir, l, login, id, file)?;
+        download(dir, l, login, me, id, file)?;
     }
     Ok(done)
 }
@@ -709,7 +736,7 @@ mod tests {
                 { "type": "resource", "status": { "response": "accepted" }, "emailAddress": { "name": "Room 4", "address": "room4@example.com" } }
             ]
         });
-        let text = to_ics(&m, &[]).unwrap();
+        let text = to_ics(&m, &[], "").unwrap();
         let ev = crate::ics::parse(&text)[0].subs("VEVENT").find_map(Event::from_component).unwrap();
         let meeting = crate::meeting::of(&ev).unwrap();
         assert_eq!(meeting.service, crate::meeting::Service::Teams);
@@ -718,6 +745,35 @@ mod tests {
         assert_eq!(people, vec![("Jo Park".into(), crate::Answer::Yes), ("Sam Ortiz".into(), crate::Answer::Yes), ("kit@example.com".into(), crate::Answer::Waiting)]);
         // What goes back up is only what Rivet edits.
         assert!(body_of(&ev).get("attendees").is_none());
+    }
+
+    #[test]
+    fn your_answer_comes_down_from_the_event_and_goes_up_as_a_reply() {
+        let m = json!({
+            "id": "AAMk2", "iCalUId": "040001", "subject": "Planning", "type": "singleInstance",
+            "start": { "dateTime": "2026-12-18T15:00:00.0000000", "timeZone": "UTC" },
+            "end": { "dateTime": "2026-12-18T16:00:00.0000000", "timeZone": "UTC" },
+            "responseStatus": { "response": "tentativelyAccepted" },
+            "organizer": { "emailAddress": { "name": "Jo Park", "address": "jo@example.com" } },
+            "attendees": [{ "type": "required", "status": { "response": "none" }, "emailAddress": { "name": "Sam Ortiz", "address": "Sam@example.com" } }]
+        });
+        let ev = events_of(&to_ics(&m, &[], "sam@example.com").unwrap()).remove(0);
+        assert_eq!(ev.answer_of("sam@example.com"), Some(crate::Answer::Maybe), "the event's own answer, not the list's");
+        assert_eq!(events_of(&to_ics(&m, &[], "").unwrap())[0].answer_of("sam@example.com"), Some(crate::Answer::Waiting));
+        assert_eq!(reply_of(Some(&ev), &ev, "sam@example.com"), None, "unchanged: nothing to send");
+        let mut now = ev.clone();
+        for (a, how) in [(crate::Answer::Yes, "accept"), (crate::Answer::No, "decline")] {
+            now.set_answer("sam@example.com", a);
+            assert_eq!(reply_of(Some(&ev), &now, "sam@example.com"), Some(how));
+        }
+        let mut waiting = ev.clone();
+        waiting.set_answer("sam@example.com", crate::Answer::Waiting);
+        assert_eq!(reply_of(Some(&waiting), &ev, "sam@example.com"), Some("tentativelyAccept"));
+        now.set_answer("sam@example.com", crate::Answer::Maybe);
+        assert_eq!(reply_of(Some(&ev), &now, "sam@example.com"), None);
+        assert_eq!(reply_of(None, &now, "sam@example.com"), None, "nothing known from before: nothing sent");
+        assert_eq!(reply_of(Some(&ev), &now, "jo@example.com"), None, "the organizer's own event");
+        assert!(changes(Some(&ev), &now).as_object().unwrap().is_empty(), "an answer edits nothing of the organizer's");
     }
 
     #[test]
@@ -774,7 +830,7 @@ mod tests {
             json!({ "id": "i1", "changeKey": "c", "type": "exception", "subject": "Stand-up (late)", "start": t(at(week(1), 11)), "end": t(at(week(1), 12)), "originalStart": utc(at(week(1), 9)) }),
             json!({ "id": "i3", "changeKey": "c", "type": "occurrence", "start": t(at(week(3), 9)), "end": t(at(week(3), 10)) }),
         ];
-        let text = to_ics(&master, &instances).unwrap();
+        let text = to_ics(&master, &instances, "").unwrap();
         let comps = crate::ics::parse(&text);
         let evs: Vec<Event> = comps[0].subs("VEVENT").filter_map(Event::from_component).collect();
         assert_eq!(evs.len(), 2);

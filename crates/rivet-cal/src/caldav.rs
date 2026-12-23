@@ -333,6 +333,13 @@ pub fn link(dir: &Path) -> Option<Link> {
     (!l.url.is_empty()).then_some(l)
 }
 
+/// The address a linked calendar's account goes by, which invitations name: the account's when it's
+/// an email address (Google's and Microsoft's always are). None for a calendar on no account.
+pub fn address_of(dir: &Path) -> Option<String> {
+    let l = link(dir)?;
+    accounts().into_iter().find(|a| a.id == l.account).map(|a| a.user.trim().to_string()).filter(|u| u.contains('@'))
+}
+
 pub(crate) fn save_link(dir: &Path, l: &Link) -> std::io::Result<()> {
     let mut text = format!("account={}\nurl={}\n", l.account, l.url);
     let mut items: Vec<_> = l.items.iter().collect();
@@ -492,7 +499,7 @@ fn sync_held(dir: &Path, acct: &Account, login: &Login, l: &mut Link) -> Result<
         return Err(rivet_i18n::t!("syncing-already").into());
     }
     let result = match acct.provider {
-        Some(Provider::Microsoft) => crate::graph::sync_inner(dir, l, login),
+        Some(Provider::Microsoft) => crate::graph::sync_inner(dir, l, login, &acct.user),
         _ => sync_inner(dir, l, login),
     };
     let _ = std::fs::remove_file(&busy);

@@ -200,6 +200,37 @@ fn two_computers_changing_one_event_lose_nothing() {
     two_computers_lose_nothing(&serve(), &Login::default());
 }
 
+/// An invitation answered here while the organizer moved it: the answer reaches the server (where
+/// a server that schedules tells the organizer), and the move comes down.
+fn an_answer_goes_up_beside_the_organizers_change(url: &str, login: &Login) {
+    let tmp = std::env::temp_dir().join(format!("rivet-cal-answer-{}-{}", std::process::id(), crate::caldav::hash(url)));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (mut organizer, mut me) = (Computer::new(&tmp, "organizer", url, login), Computer::new(&tmp, "me", url, login));
+    let uid = format!("answer-{}", std::process::id());
+    let file = format!("{uid}.ics");
+    let invite = event(&uid, "Planning").replace("X-RIVET-TEST:kept\r\n", "ORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:kit@example.com\r\n");
+    organizer.write(&file, &invite);
+    organizer.sync();
+    me.sync();
+    let mut store = crate::Store::open(&tmp);
+    assert!(store.answer(&me.dir, &uid, "sam@example.com", crate::Answer::Yes).unwrap());
+    organizer.change(&file, "SUMMARY:Planning", "SUMMARY:Planning, moved");
+    organizer.sync();
+    me.sync();
+    organizer.sync();
+    for c in [&organizer, &me] {
+        let ev = crate::ics::parse(&c.read(&file))[0].subs("VEVENT").find_map(crate::Event::from_component).unwrap();
+        assert_eq!((ev.summary.as_str(), ev.answer_of("sam@example.com"), ev.answer_of("kit@example.com")), ("Planning, moved", Some(crate::Answer::Yes), Some(crate::Answer::Waiting)));
+    }
+    assert!(me.files().iter().all(|f| *f == file || !me.read(f).contains(&uid)), "no conflict copy");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn an_answer_and_the_organizers_change_both_stay() {
+    an_answer_goes_up_beside_the_organizers_change(&serve(), &Login::default());
+}
+
 #[test]
 fn an_event_the_server_turns_down_does_not_hold_up_the_others() {
     let url = serve();
@@ -225,4 +256,5 @@ fn two_computers_changing_one_event_lose_nothing_on_a_real_server() {
     let login = Login { user: var("RIVET_CAL_E2E_USER"), pass: var("RIVET_CAL_E2E_PASS"), token: var("RIVET_CAL_E2E_TOKEN"), reach: None };
     let _ = request("MKCALENDAR", &url, &login, &[], None);
     two_computers_lose_nothing(&url, &login);
+    an_answer_goes_up_beside_the_organizers_change(&url, &login);
 }

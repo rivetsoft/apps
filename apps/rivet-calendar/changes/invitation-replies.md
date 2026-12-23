@@ -1,0 +1,1 @@
+- **Answer invitations.** An event you're invited to on a Google, Microsoft or CalDAV account shows Going? with Yes, Maybe and No in its details. Your answer is saved to the event and sent with the next sync: Microsoft and Google tell the organizer, as do CalDAV servers that handle invitations, such as Nextcloud, Fastmail and iCloud.

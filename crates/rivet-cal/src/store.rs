@@ -289,6 +289,21 @@ impl Store {
         out
     }
 
+    /// Answer an invitation as `email`: in every part of the event's file (the series and the
+    /// occurrences changed one by one). False when they aren't invited, so nothing changed.
+    pub fn answer(&mut self, cal_dir: &Path, uid: &str, email: &str, answer: crate::event::Answer) -> std::io::Result<bool> {
+        let Some(it) = self.item_of(cal_dir, uid) else { return Ok(false) };
+        let (path, wrapper, mut events) = (it.path.clone(), it.wrapper.clone(), it.events.clone());
+        let mut changed = false;
+        for e in events.iter_mut().filter(|e| e.uid == uid) {
+            changed |= e.set_answer(email, answer);
+        }
+        if changed {
+            self.write(cal_dir, &path, wrapper, &events)?;
+        }
+        Ok(changed)
+    }
+
     pub fn event(&self, o: &Occurrence) -> Option<&Event> {
         self.calendars.get(o.cal)?.items.get(o.item)?.events.get(o.ev)
     }
@@ -527,6 +542,22 @@ mod tests {
 
     fn day(d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 11, d).unwrap()
+    }
+
+    #[test]
+    fn an_answer_goes_in_every_part_of_the_event_and_no_other_calendar() {
+        let root = tmp("answer");
+        let mut s = Store::open(&root);
+        let (work, home) = (s.create_calendar("Work", [1, 2, 3]).unwrap(), s.create_calendar("Home", [4, 5, 6]).unwrap());
+        let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nSUMMARY:Standup\r\nDTSTART:20261123T090000\r\nDTEND:20261123T091500\r\nRRULE:FREQ=DAILY\r\nORGANIZER:mailto:jo@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.com\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:standup\r\nRECURRENCE-ID:20261125T090000\r\nSUMMARY:Standup, later\r\nDTSTART:20261125T100000\r\nDTEND:20261125T101500\r\nORGANIZER:mailto:jo@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        s.import(&work, text).unwrap();
+        s.import(&home, text).unwrap();
+        assert!(!s.answer(&work, "standup", "kit@example.com", crate::event::Answer::Yes).unwrap(), "not invited: nothing changes");
+        assert!(s.answer(&work, "standup", "sam@example.com", crate::event::Answer::No).unwrap());
+        let answers = |dir: &Path| -> Vec<Option<crate::event::Answer>> { s.calendars.iter().find(|c| c.dir == dir).unwrap().items.iter().flat_map(|i| i.events.iter().map(|e| e.answer_of("sam@example.com"))).collect() };
+        assert_eq!(answers(&work), vec![Some(crate::event::Answer::No); 2], "the series and its changed occurrence");
+        assert_eq!(answers(&home), vec![Some(crate::event::Answer::Waiting); 2]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -226,6 +226,7 @@ calendar-read-only = « { $name } » est en lecture seule : ses événements ne 
 all-read-only = Tous les calendriers ici sont en lecture seule. Créez-en un avec + à côté de Calendriers.
 cant-save-event = Impossible d’enregistrer l’événement : { $error }
 cant-delete-event = Impossible de supprimer l’événement : { $error }
+cant-answer = Impossible d’enregistrer votre réponse : { $error }
 
 ## Deleting an event.
 
@@ -243,6 +244,10 @@ answer-accepted = Accepté
 answer-declined = Refusé
 answer-maybe = Peut-être
 answer-waiting = Pas de réponse
+reply-going = Participer ?
+reply-yes = Oui
+reply-maybe = Peut-être
+reply-no = Non
 answers-accepted = { $count } acceptés
 answers-declined = { $count } refusés
 answers-maybe = { $count } peut-être
