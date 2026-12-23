@@ -265,7 +265,7 @@ window, when neither is). The rest is what those windows get:
 | `opacity=0.9` | How solid it is, with the focus or without. Without this, `inactive_opacity` applies. |
 | `border=off`, `shadow=off`, `blur=off` | Drawn without one. |
 | `border-style=glow`, `border-style-inactive=solid` | Its border's style with the focus and without, whatever `border_style` and `border_style_inactive` say (see *Borders*). |
-| `sweep=off`, `sweep=focus`, `sweep=loop` | The light round its border, whatever `border_sweep` says. |
+| `sweep=off`, `sweep=focus`, `sweep=loop` | The light around its border, whatever `border_sweep` says. |
 | `title-bar=on`, `title-bar=off` | Has Softcore's title bar, or doesn't, whatever `title_bars` says. |
 | `freeze=on`, `freeze=off` | Its app may be frozen while out of sight, or never is, whatever `freeze_background` says (see *Freezing apps in the background*). |
 
@@ -675,15 +675,15 @@ drawn just as before.
 | `border_style` | The focused window's border |
 | --- | --- |
 | `solid` | One color, or a gradient when `border_active_to` names a second (the default). |
-| `gradient` | Always a gradient: to `border_active_to`, or else to a color made from the first, a little further round the color wheel. |
-| `turning` | That gradient, slowly turning round the window, once every 6 seconds. |
+| `gradient` | Always a gradient: to `border_active_to`, or else to a color made from the first, a little further around the color wheel. |
+| `turning` | That gradient, slowly turning around the window, once every 6 seconds. |
 | `glow` | A soft glow of the border's colors around it. |
 | `double` | The border and a thin second line a little way outside it. Looks best with `border` at 4 or more. |
 
 `border_style_inactive` takes the same words for the other windows. A window rule's
 `border-style` and `border-style-inactive` set them for windows it fits.
 
-`border_sweep` sends a light round the focused window's border: `focus` sends it once round
+`border_sweep` sends a light around the focused window's border: `focus` sends it around once
 as a window takes the focus, `loop` sends it round and round. A rule's `sweep` sets it for
 windows it fits.
 
