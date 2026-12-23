@@ -379,14 +379,13 @@ fn a_terminal_runs_a_real_shell_and_leaves_nothing_behind() {
     r.step(Vec::new());
     r.step(vec![press(Key::Y, Modifiers::NONE)]);
     assert!(r.app.term.tabs.is_empty() && !r.app.term.open);
+    r.step(Vec::new());
     assert!(until(&mut r, |_| !alive(pid)), "the shell is gone, not left as a zombie");
 
     // A shell that exits takes its tab and the panel with it, and is gone too.
     r.app.new_terminal(&ctx, Some(dir));
     let pid = r.app.term.tabs[0].session.pid;
     assert!(until(&mut r, |r| r.app.terminal_running().is_none() && r.app.term.tabs[0].session.cwd().is_some()));
-    r.step(Vec::new());
-    r.step(Vec::new());
     r.step(vec![Event::Text("exit".into()), press(Key::Enter, Modifiers::NONE)]);
     assert!(until(&mut r, |r| r.app.term.tabs.is_empty()), "an ended shell closes its tab");
     assert!(!r.app.term.open);
