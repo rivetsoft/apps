@@ -263,6 +263,7 @@ window, when neither is). The rest is what those windows get:
 | `opacity=0.9` | How solid it is, with the focus or without. Without this, `inactive_opacity` applies. |
 | `border=off`, `shadow=off`, `blur=off` | Drawn without one. |
 | `title-bar=on`, `title-bar=off` | Has Softcore's title bar, or doesn't, whatever `title_bars` says. |
+| `freeze=on`, `freeze=off` | Its app may be frozen while out of sight, or never is, whatever `freeze_background` says (see *Freezing apps in the background*). |
 
 When several lines fit a window, each word is taken from the last line that has it. The top
 group is used once, as the window opens; the last four rows follow the window, so a title
@@ -927,7 +928,7 @@ selection and data-control, drag and drop, idle notify and idle inhibit, xdg-act
 foreign-toplevel-list, ext-workspace (see below), screen capture (ext-image-copy-capture, of displays and of windows),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
-cursor-shape, single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
+cursor-shape, security-context (see *Sandboxed apps*), single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
 sync (linux-drm-syncobj), presentation-time, content-type, tearing-control and
 keyboard-shortcuts-inhibit.
 
@@ -935,6 +936,66 @@ A bar or dock that isn't Rivet's can list and switch workspaces through ext-work
 Each display is a group, and its workspaces are named by their place in the stack (1, 2, …),
 the empty last one included. A client can ask for a workspace to be shown; making, removing
 and moving workspaces aren't offered, as Softcore makes and drops them itself.
+
+## Freezing apps in the background
+
+`freeze_background=true` pauses an app once none of its windows has been in sight for
+`freeze_after` seconds (120 by default), so a browser or a chat app on another workspace
+stops using the processor and the battery. It goes on the moment one of its windows shows,
+takes the focus, is picked in the window switcher or is shared. With the setting off, a
+window rule's `freeze=on` freezes just the apps it fits; with it on, `freeze=off` keeps an
+app running:
+
+```
+freeze_background=true
+freeze_after=300
+rule.chat=app-id=*discord* freeze=off
+```
+
+Whatever the rules say, an app keeps running while:
+
+- it plays or records sound, or reads a shared screen (a PipeWire stream of its that is
+  running, asked of `pw-dump`; without `pw-dump` nothing is frozen);
+- it is a media player (mpv, VLC, Rivet Cinema, Celluloid, Spotify, OBS and the like), or one
+  of its windows has the whole screen or says it shows a video or a game;
+- it is busy: since the last look it used more than 3% of a processor, or read or wrote more
+  than 256 KiB a second (a download, a build in a terminal);
+- it is part of the desktop: Rivet Shell and anything with a panel, the lock screen,
+  Xwayland's bridge (so X11 apps are never frozen), the portals, PipeWire and Softcore
+  itself.
+
+An app in a systemd scope or service of its own (a Flatpak, or one started with
+`systemd-run --user --scope`) is frozen whole by the cgroup freezer. Any other is stopped
+with SIGSTOP, its own process and what it started, leaving out other apps and the desktop.
+A frozen app can't answer anything, so a notification it sent can't be acted on until one
+of its windows shows. `softcore msg windows` says which are frozen (`is_frozen`). Softcore
+wakes every app as it leaves, and a Softcore started after one that crashed wakes what that
+one left frozen.
+
+## Sandboxed apps
+
+Flatpak and other sandboxes give each app a Wayland socket of its own, made through
+wp-security-context-v1. Every client that comes in through one is sandboxed, and is never
+offered the protocols that would let it reach past its own windows:
+
+| Not offered to sandboxed apps | Because it |
+| --- | --- |
+| layer-shell | draws above every window and can take every key |
+| session lock | locks the screen, and could fake the lock screen |
+| data-control | reads and sets the clipboard without the focus |
+| virtual keyboard, virtual pointer | types and clicks in other windows |
+| input-method | sees every key typed into a text field |
+| foreign-toplevel-list | lists every window's title and app |
+| ext-image-copy-capture and its sources | copies the screen and other windows |
+| ext-workspace | lists and switches workspaces |
+| security-context | would let an app make itself a socket outside its sandbox |
+
+Everything else an app needs is there: windows, input while it has the focus, copy and paste
+and drag and drop, GPU buffers, idle inhibit, xdg-activation, pointer constraints and
+relative pointer for games, text-input, tablets and keyboard-shortcuts-inhibit. Screenshots
+and screen sharing go through the portal, which asks first. `softcore msg windows` names a
+sandboxed window's sandbox (`sandbox`). The list is kept in `src/sandbox.rs`, and its check
+fails when a new global isn't on one side or the other.
 
 ## What isn't built yet
 
