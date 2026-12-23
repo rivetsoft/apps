@@ -40,7 +40,7 @@ same menus, Preferences and quick panel.
 - Saves safely (write, then rename), keeps a file's permissions, reloads files changed elsewhere,
   and asks before closing or quitting with changes.
 - **Terminal** (Ctrl+`): a panel under the editor with as many terminals as you like, each
-  starting in the folder you have open, in the editor's font and colors. It's Rivet Terminal's terminal.
+  starting in the folder you have open, in the editor's font and colors. It's the same terminal Rivet Terminal uses.
 - **Git** (Ctrl+Shift+G):
   - A panel with conflicts, staged changes and changes not staged yet: stage, unstage or discard
     a file, or a whole section.
@@ -80,7 +80,7 @@ Every key below can be changed on the Keyboard page in Preferences (F1).
 | Ctrl+Tab or Ctrl+PgDn / Ctrl+Shift+Tab or Ctrl+PgUp | Next / previous tab |
 | Alt+1 to Alt+9 | Go to that tab |
 | Ctrl+G | Go to line |
-| Ctrl+` / Ctrl+Shift+` | Show or hide the terminal / another terminal |
+| Ctrl+` / Ctrl+Shift+` | Show or hide the terminal / open another one |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy / paste in the terminal |
 | F9 / Alt+Z / Ctrl+M | Sidebar / word wrap / menu bar |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Bigger / smaller / usual code size |
