@@ -2,7 +2,9 @@
 //! a repeating one (`RRULE`, less `EXDATE`, plus `RDATE`), worked out in the event's own zone so
 //! a weekly meeting keeps its hour through daylight saving, then put on this computer's clock.
 
-use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, TimeZone};
+use std::collections::HashSet;
+
+use chrono::{Duration, Local, NaiveDateTime, NaiveTime, TimeZone};
 use rrule::{RRule, Tz, Unvalidated};
 
 use crate::event::{Event, When};
@@ -22,30 +24,29 @@ pub struct Hit {
     pub original: When,
 }
 
-/// The zone a repeating event is worked out in.
-fn rule_zone(w: &When) -> Tz {
-    match w.zone() {
-        Some(z) => Tz::Tz(z),
-        None => Tz::Local(Local),
+/// A repeating rule is worked out on the start's own wall clock (carried as UTC, which has no
+/// gaps), and each time is then put in the start's zone: a time the clocks skip, or give twice,
+/// moves only that occurrence.
+pub(crate) fn wall(w: &When, zone: Option<chrono_tz::Tz>) -> NaiveDateTime {
+    match (w, zone) {
+        (When::Date(d), _) => d.and_time(NaiveTime::MIN),
+        (When::Floating(t), _) => *t,
+        (When::Zoned(t, z), Some(home)) => match crate::event::zone(z) {
+            Some(from) if from != home => crate::event::instant(&from, *t).with_timezone(&home).naive_local(),
+            _ => *t,
+        },
+        (When::Utc(u), Some(home)) => u.with_timezone(&home).naive_local(),
+        (w, None) => w.local(),
     }
 }
 
-/// A moment in the rule's zone.
-fn in_zone(w: &When, tz: &Tz) -> Option<DateTime<Tz>> {
-    match w {
-        When::Utc(t) => Some(t.with_timezone(tz)),
-        When::Date(d) => tz.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest(),
-        When::Floating(t) | When::Zoned(t, _) => tz.from_local_datetime(t).earliest(),
-    }
-}
-
-/// A moment from the rule back in the start's own form.
-fn same_kind(start: &When, at: &DateTime<Tz>) -> When {
+/// A time on the rule's wall clock back in the start's own form.
+pub(crate) fn same_kind(start: &When, at: NaiveDateTime) -> When {
     match start {
-        When::Date(_) => When::Date(at.date_naive()),
-        When::Floating(_) => When::Floating(at.naive_local()),
-        When::Utc(_) => When::Utc(at.with_timezone(&chrono::Utc)),
-        When::Zoned(_, z) => When::Zoned(at.naive_local(), z.clone()),
+        When::Date(_) => When::Date(at.date()),
+        When::Floating(_) => When::Floating(at),
+        When::Utc(_) => When::Utc(at.and_utc()),
+        When::Zoned(_, z) => When::Zoned(at, z.clone()),
     }
 }
 
@@ -54,51 +55,58 @@ fn same_kind(start: &When, at: &DateTime<Tz>) -> When {
 pub fn hits(ev: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Hit> {
     let length = ev.length();
     let overlaps = |s: NaiveDateTime, e: NaiveDateTime| if e > s { e > from && s < to } else { s >= from && s < to };
-    let Some(rule) = ev.rrule.as_deref() else {
+    if ev.rrule.is_none() && ev.rdates.is_empty() {
         let (s, e) = (ev.start.local(), ev.end.local());
         return if overlaps(s, e) { vec![Hit { start: s, end: e, original: ev.start.clone() }] } else { Vec::new() };
+    }
+    let zone = ev.start.zone();
+    // This computer's clock on the start's, with room either side for what a clock change moves.
+    let on_wall = |t: NaiveDateTime| match zone {
+        Some(z) => crate::event::instant(&Local, t).with_timezone(&z).naive_local(),
+        None => t,
     };
-    let tz = rule_zone(&ev.start);
-    let Some(dtstart) = in_zone(&ev.start, &tz) else { return Vec::new() };
-    let Some(set) = rule_set(rule, dtstart, &tz) else {
-        // A rule that can't be read: at least the first occurrence.
-        let (s, e) = (ev.start.local(), ev.end.local());
-        return if overlaps(s, e) { vec![Hit { start: s, end: e, original: ev.start.clone() }] } else { Vec::new() };
+    let (lo, hi) = (on_wall(from - length) - Duration::hours(3), on_wall(to) + Duration::hours(3));
+    let start = wall(&ev.start, zone);
+    let exdates: HashSet<NaiveDateTime> = ev.exdates.iter().map(|x| wall(x, zone)).collect();
+    let hit = |at: NaiveDateTime| {
+        let original = same_kind(&ev.start, at);
+        let s = original.local();
+        let e = s + length;
+        (!exdates.contains(&at) && overlaps(s, e)).then_some((at, Hit { start: s, end: e, original }))
     };
-    // From far enough back to catch one that started earlier and is still going.
-    let (Some(lo), Some(hi)) = (Local.from_local_datetime(&(from - length - chrono::Duration::seconds(1))).earliest(), Local.from_local_datetime(&to).earliest()) else { return Vec::new() };
-    let (lo, hi) = (lo.with_timezone(&tz), hi.with_timezone(&tz));
-    let set = match closer(&set, dtstart, lo, &tz).and_then(|start| rule_set(rule, start, &tz)) {
-        Some(nearer) => nearer,
-        None => set,
-    };
-    let set = ev.exdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.exdate(x));
-    let set = ev.rdates.iter().filter_map(|x| in_zone(x, &tz)).fold(set, |s, x| s.rdate(x)).limit();
-    let mut found = Vec::new();
-    for at in (&set).into_iter().take(STEPS) {
-        if at > hi || found.len() >= MOST {
-            break;
-        }
-        if at >= lo {
-            found.push(at);
+    // The start is the first occurrence, whether or not the rule lands on it.
+    let mut found: Vec<(NaiveDateTime, Hit)> = std::iter::once(start).chain(ev.rdates.iter().map(|x| wall(x, zone))).filter_map(hit).collect();
+    if let Some(rule) = ev.rrule.as_deref()
+        && let Some(set) = rule_set(rule, start, zone)
+    {
+        let set = match closer(&set, start, lo).and_then(|nearer| rule_set(rule, nearer, zone)) {
+            Some(nearer) => nearer,
+            None => set,
+        };
+        let mut ruled = 0;
+        for at in (&set.limit()).into_iter().take(STEPS) {
+            let at = at.naive_utc();
+            if at > hi || ruled >= MOST {
+                break;
+            }
+            if at >= lo
+                && let Some(h) = hit(at)
+            {
+                found.push(h);
+                ruled += 1;
+            }
         }
     }
-    found
-        .iter()
-        .filter_map(|at| {
-            let original = same_kind(&ev.start, at);
-            let s = original.local();
-            let e = s + length;
-            overlaps(s, e).then_some(Hit { start: s, end: e, original })
-        })
-        .collect()
+    found.sort_by_key(|(at, _)| *at);
+    found.dedup_by_key(|(at, _)| *at);
+    found.into_iter().map(|(_, h)| h).collect()
 }
 
 /// A start for the same rule that is nearer the span, for a rule that comes round at least once
-/// a week with no COUNT: moved on by whole repeats on the zone's clock, which is how the rule
-/// counts them, so every occurrence from there on is the same. None when the start is near
-/// enough already. A rule with COUNT counts from its own start, so it stays and is walked.
-fn closer(set: &rrule::RRuleSet, dtstart: DateTime<Tz>, lo: DateTime<Tz>, tz: &Tz) -> Option<DateTime<Tz>> {
+/// a week with no COUNT: moved on by whole repeats, so every occurrence from there on is the
+/// same. None when the start is near enough already. A rule with COUNT counts from its own
+/// start, so it stays and is walked.
+fn closer(set: &rrule::RRuleSet, start: NaiveDateTime, lo: NaiveDateTime) -> Option<NaiveDateTime> {
     use rrule::Frequency::*;
     let [r] = set.get_rrule().as_slice() else { return None };
     if r.get_count().is_some() {
@@ -113,29 +121,22 @@ fn closer(set: &rrule::RRuleSet, dtstart: DateTime<Tz>, lo: DateTime<Tz>, tz: &T
         Monthly | Yearly => return None,
     };
     let period = unit * i64::from(r.get_interval().max(1));
-    let gap = (lo.naive_local() - dtstart.naive_local()).num_seconds();
-    let repeats = gap / period - 1;
-    if repeats < 2 {
-        return None;
-    }
-    // A start that falls in a clock change's gap moves on one more repeat.
-    (0..3).find_map(|more| tz.from_local_datetime(&(dtstart.naive_local() + chrono::Duration::seconds((repeats - more) * period))).earliest())
+    let repeats = (lo - start).num_seconds() / period - 1;
+    (repeats >= 2).then(|| start + Duration::seconds(repeats * period))
 }
 
 /// The rule built from its text. Programs write `UNTIL` in UTC, as a date, or in the event's
-/// zone; it's read in the start's zone and handed on in UTC, the one form the library takes for
-/// every kind of start.
-fn rule_set(rule: &str, dtstart: DateTime<Tz>, tz: &Tz) -> Option<rrule::RRuleSet> {
+/// zone; it's put on the start's wall clock like the start itself.
+fn rule_set(rule: &str, start: NaiveDateTime, zone: Option<chrono_tz::Tz>) -> Option<rrule::RRuleSet> {
     let mut parts: Vec<String> = Vec::new();
-    let mut until: Option<DateTime<Tz>> = None;
+    let mut until: Option<NaiveDateTime> = None;
     for part in rule.trim().trim_start_matches("RRULE:").split(';').filter(|p| !p.is_empty()) {
         match part.split_once('=') {
             Some((k, v)) if k.eq_ignore_ascii_case("UNTIL") => {
                 // A date means through the end of that day.
                 until = match When::parse(v, None)? {
-                    When::Date(d) => tz.from_local_datetime(&d.and_hms_opt(23, 59, 59)?).earliest(),
-                    When::Utc(t) => Some(t.with_timezone(tz)),
-                    w => in_zone(&w, tz),
+                    When::Date(d) => d.and_hms_opt(23, 59, 59),
+                    w => Some(wall(&w, zone)),
                 };
             }
             _ => parts.push(part.to_string()),
@@ -143,9 +144,9 @@ fn rule_set(rule: &str, dtstart: DateTime<Tz>, tz: &Tz) -> Option<rrule::RRuleSe
     }
     let mut r: RRule<Unvalidated> = parts.join(";").parse().ok()?;
     if let Some(u) = until {
-        r = r.until(u.with_timezone(&Tz::UTC));
+        r = r.until(Tz::UTC.from_utc_datetime(&u));
     }
-    r.build(dtstart).ok()
+    r.build(Tz::UTC.from_utc_datetime(&start)).ok()
 }
 
 #[cfg(test)]
@@ -232,6 +233,50 @@ mod tests {
         // Both start on a Monday an even number of days apart, so they land on the same days.
         assert_eq!((at(2026, 11, 2, 0) - at(1950, 3, 6, 0)).num_days() % 2, 0);
         assert_eq!(days(&far), days(&close));
+    }
+
+    fn zoned(y: i32, m: u32, d: u32, h: u32, min: u32, z: &str) -> When {
+        When::Zoned(day(y, m, d).and_hms_opt(h, min, 0).unwrap(), z.into())
+    }
+
+    fn utc_of(h: &Hit) -> String {
+        crate::event::instant(&Local, h.start).with_timezone(&chrono::Utc).format("%m-%d %H:%M").to_string()
+    }
+
+    #[test]
+    fn dates_added_to_an_event_show_with_or_without_a_rule() {
+        let mut e = event(When::Floating(at(2026, 11, 3, 9)), When::Floating(at(2026, 11, 3, 10)), None);
+        e.rdates.push(When::Floating(at(2026, 11, 10, 9)));
+        let span = (at(2026, 11, 1, 0), at(2026, 12, 1, 0));
+        assert_eq!(hits(&e, span.0, span.1).len(), 2);
+        e.exdates.push(When::Floating(at(2026, 11, 3, 9)));
+        assert_eq!(hits(&e, span.0, span.1).iter().map(|h| h.start).collect::<Vec<_>>(), vec![at(2026, 11, 10, 9)]);
+    }
+
+    #[test]
+    fn a_start_the_rule_does_not_land_on_is_still_an_occurrence() {
+        // Every weekday, made on a Saturday.
+        let e = event(When::Floating(at(2026, 11, 7, 9)), When::Floating(at(2026, 11, 7, 10)), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+        let found = hits(&e, at(2026, 11, 7, 0), at(2026, 11, 10, 0));
+        assert_eq!(found.iter().map(|h| h.start).collect::<Vec<_>>(), vec![at(2026, 11, 7, 9), at(2026, 11, 9, 9)]);
+    }
+
+    #[test]
+    fn a_series_starting_at_a_time_the_clocks_skip_is_not_lost() {
+        // Paris goes from 02:00 to 03:00 on 29 March 2026.
+        let e = event(zoned(2026, 3, 29, 2, 30, "Europe/Paris"), zoned(2026, 3, 29, 3, 30, "Europe/Paris"), Some("FREQ=DAILY;COUNT=3"));
+        let found = hits(&e, at(2026, 3, 27, 0), at(2026, 4, 3, 0));
+        assert_eq!(found.iter().map(utc_of).collect::<Vec<_>>(), vec!["03-29 01:30", "03-30 00:30", "03-31 00:30"]);
+        let one = event(zoned(2026, 3, 29, 2, 30, "Europe/Paris"), zoned(2026, 3, 29, 3, 30, "Europe/Paris"), None);
+        assert_eq!(utc_of(&hits(&one, at(2026, 3, 27, 0), at(2026, 4, 3, 0))[0]), "03-29 01:30");
+    }
+
+    #[test]
+    fn a_whole_day_series_keeps_every_week_through_clock_changes() {
+        let e = event(When::Date(day(2026, 3, 1)), When::Date(day(2026, 3, 2)), Some("FREQ=WEEKLY;COUNT=40"));
+        let found = hits(&e, at(2026, 3, 1, 0), at(2027, 1, 1, 0));
+        assert_eq!(found.len(), 40);
+        assert!(found.windows(2).all(|w| (w[1].start - w[0].start).num_days() == 7));
     }
 
     #[test]

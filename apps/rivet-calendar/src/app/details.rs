@@ -473,6 +473,14 @@ impl CalendarApp {
         }
     }
 
+    /// Ask before deleting the details' event, as their Delete button does.
+    pub(super) fn ask_delete_from_details(&mut self) {
+        if let Some(d) = self.details.as_mut() {
+            d.every = !d.o.repeats;
+            d.confirm = true;
+        }
+    }
+
     /// The editor on the details' occurrence; Cancel comes back to the details.
     pub(super) fn edit_from_details(&mut self) {
         let Some(d) = self.details.take() else { return };

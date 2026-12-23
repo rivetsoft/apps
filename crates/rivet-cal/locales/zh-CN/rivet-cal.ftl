@@ -110,3 +110,13 @@ microsoft-no-calendar = Microsoft 上已没有这个日历。
 microsoft-no-calendars = Microsoft 上没有此账户的日历。
 outlook-cant-repeat = Outlook 无法以这种方式重复日程：请更改重复方式，或在你自己的日历中创建。
 event-no-start = 这里有一个日程没有开始时间。
+
+## Accounts, subscriptions and conflict copies.
+
+added-already = { $account } 已经添加过了。
+no-client-id-add = 此版本没有 { $provider } 客户端 ID：请使用你自己的。
+bubble-already-there = Burrow Bubble 账户本来就在服务器上。
+subscription-name = 订阅
+conflict-title = { $title }（冲突，{ $device }，{ $day }）
+conflict-untitled = 日程
+conflict-device = 这台电脑

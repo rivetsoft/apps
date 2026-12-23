@@ -13,6 +13,7 @@ pub mod ics;
 pub mod meeting;
 pub mod merge;
 pub mod store;
+mod winzones;
 
 rivet_i18n::catalog!("rivet-cal");
 #[cfg(test)]
