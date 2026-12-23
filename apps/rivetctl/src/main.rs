@@ -160,7 +160,7 @@ fn cli_list(o: &Opts) -> ExitCode {
                 "{} ({})",
                 apps::short(i.version.as_ref()),
                 if i.running == rivet_install::local::Running::No {
-                    "elsewhere"
+                    apps::source(i.source())
                 } else {
                     "running"
                 }
@@ -175,7 +175,11 @@ fn cli_list(o: &Opts) -> ExitCode {
                 .available()
                 .map(|(_, v)| format!("  update waiting: {} (kept)", v.short()))
                 .unwrap_or_default(),
-            (None, false) => String::new(),
+            (None, false) => r
+                .newer_elsewhere()
+                .zip(r.installed.as_ref())
+                .map(|((_, v), i)| format!("  {} is out, {}", v.short(), i.origin()))
+                .unwrap_or_default(),
         };
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");
