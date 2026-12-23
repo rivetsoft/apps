@@ -1,1 +1,0 @@
-- The AI pop-up shows when each limit resets on its own line under the bar, so it isn't cut off.

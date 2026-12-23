@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0
+
+- The AI pop-up shows when each limit resets on its own line under the bar, so it isn't cut off.
+- `rivet-shell --help` is now in Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.
+- The panel clock's long format (weekday, day and month) now follows your language's order.
+- **A wider date keeps your items.** When a panel runs out of room, its middle items move aside, then the gaps shrink, and then the clock shows just the time, so Weather and the rest stay on the panel whatever date or clock format you pick.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- Right-click an app in the launcher and choose Hide from Launcher to leave it out of the launcher's apps and search and the apps widget. The Hidden apps card on Settings' Launcher page lists what's hidden, with Show to bring each one back.
+- A soft light in your accent can follow the pointer along the panels, with a slow sweep now and then. Turn it on in Settings, on the Appearance page under Light and motion.
+- Pop-ups and notification cards can spring, unfold or come into focus as they open, and leave the same way.
+- **Pick your pointer.** Under Softcore, Appearance has a Cursor card with a preview of each theme: Match style (the default, which switches with the style), Rivet Modern, Retro and Glass, plugin themes and the system's own. A slider sets the size. Changes show at once.
+- **Night Light on a schedule.** Set the warmth and have it come on by hand, at set times or from sunset to sunrise. The shell tints the screens itself, so there's nothing else to install.
+- **HDR and color profiles on Softcore.** Each screen on the Displays page gets an HDR switch, SDR white and a color profile, where your hardware can do it. HDR isn't checked on a real HDR display yet.
+- **Screens off, now.** A button on the Displays page turns every screen off on Softcore and niri.
+- **Variable refresh rate that sticks.** The switch on the Displays page now takes effect on Softcore, and a display set to use it in full screen only stays that way.
+
 ## 0.9.0
 
 Your panels, pop-ups and Settings, now in six more languages.
