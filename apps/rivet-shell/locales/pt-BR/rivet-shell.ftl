@@ -487,6 +487,7 @@ launcher-remove-from-favorites-2 = Remover dos favoritos
 launcher-add-to-favorites-2 = Adicionar aos favoritos
 launcher-unpin-from-dock = Desafixar do dock
 launcher-pin-to-dock = Fixar no dock
+launcher-hide-from-launcher = Ocultar do lançador
 launcher-pinned-when = Fixada · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D ou clique com o botão direito
 launcher-clipboard-history = Histórico da área de transferência
@@ -1186,6 +1187,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = O local e as unidade
 settings-choose-the-weathers-place-on-the-system-user-pag = Escolha o local do clima na página Sistema e usuário.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Painel, dock, widgets e papel de parede para áreas de trabalho Wayland.
 settings-couldnt-save-the-style = Não foi possível salvar o estilo: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Seguir o estilo
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = Sistema
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Tamanho
 settings-matugen-out-of-date = As cores do Rivet no matugen estão desatualizadas. Atualize-as para ter a gama completa.
 settings-couldnt-update-matugens-template = Não foi possível atualizar o modelo do matugen: { $e }
 settings-that-picture-couldnt-be-used = Não foi possível usar essa imagem: { $e }
@@ -1554,6 +1561,12 @@ set-launcher-dim-the-screen = Escurecer a tela
 set-launcher-only-when-the-launcher-opens-in-the-middle = Só quando o inicializador abre no meio.
 set-launcher-bind-this-in-your-compositors-settings = Associe isto nas configurações do seu compositor.
 set-launcher-open-the-launcher = Abrir o inicializador
+set-launcher-show = Mostrar
+set-launcher-show-app = Mostrar { $name }
+set-launcher-find-an-app-to-hide = Procurar um app para ocultar…
+set-launcher-hide = Ocultar…
+set-launcher-hide-an-app = Ocultar um app
+set-launcher-or-right-click-an-app-in-the-launcher = Ou clique com o botão direito em um app no lançador.
 
 ## Settings: panel and dock look
 
@@ -2172,6 +2185,7 @@ themed-alacritty-tell = Em alacritty.toml, sob [general], adicione: import = ["r
 section-rivet-menu-symbol = Símbolo do menu Rivet
 section-transition = Transição
 section-style = Estilo
+section-cursor = Cursor
 section-color-use = Uso das cores
 section-text = Texto
 section-clipboard-history = Histórico da área de transferência
@@ -2200,6 +2214,7 @@ section-lock-screen = Tela de bloqueio
 section-passwords = Senhas
 section-layout = Layout
 section-favorites = Favoritos
+section-hidden-apps = Apps ocultos
 section-as-you-type = Enquanto você digita
 section-behind-the-launcher = Atrás do inicializador
 section-panels-and-dock = Painéis e dock
@@ -2342,6 +2357,8 @@ find-light-on-the-panels-words = brilho ponteiro luz rastreio varredura barra pa
 find-how-pop-ups-open-words = animação movimento mola desdobrar desfoque abrir fechar pop-ups notificações lançador ajustes rápidos calendário
 find-style-modern-or-retro = Estilo: moderno ou retrô
 find-style-modern-or-retro-words = aparência retrô retro moderno adesivo tinta contorno sombra etiqueta site clássico plano calmo chamativo discreto forte borda
+find-cursor-theme-and-size = Tema e tamanho do cursor
+find-cursor-theme-and-size-words = ponteiro mouse seta mão tema tamanho maior menor retrô moderno vidro xcursor
 find-colors-from-the-wallpaper = Cores do papel de parede
 find-colors-from-the-wallpaper-words = matugen cores dinâmicas material you esquema gerar
 find-color-scheme-dark-or-light = Esquema de cores: escuro ou claro
@@ -2466,6 +2483,8 @@ find-dock-look = Aparência do dock
 find-dock-look-words = cantos raio opacidade fundo tom destaque contorno cor principal secundária terciária
 find-pinned-apps = Apps fixados
 find-pinned-apps-words = favoritos adicionar remover reordenar fixar desafixar
+find-hidden-apps = Apps ocultos
+find-hidden-apps-words = ocultar mostrar esconder remover visível lançador
 find-launcher-as-a-grid-or-a-list = Inicializador em grade ou lista
 find-launcher-as-a-grid-or-a-list-words = apps menu visualização linhas ícones blocos
 find-launcher-in-the-middle-or-from-the-panel = Inicializador no meio ou a partir do painel

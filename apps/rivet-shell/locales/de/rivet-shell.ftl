@@ -487,6 +487,7 @@ launcher-remove-from-favorites-2 = Aus Favoriten entfernen
 launcher-add-to-favorites-2 = Zu Favoriten hinzufügen
 launcher-unpin-from-dock = Vom Dock lösen
 launcher-pin-to-dock = Ans Dock anheften
+launcher-hide-from-launcher = Im Starter ausblenden
 launcher-pinned-when = Angeheftet · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D oder Rechtsklick
 launcher-clipboard-history = Verlauf der Zwischenablage
@@ -1186,6 +1187,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = Ort und Einheiten f�
 settings-choose-the-weathers-place-on-the-system-user-pag = Wähle den Ort für das Wetter auf der Seite System und Benutzer.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Leiste, Dock, Widgets und Hintergrundbild für Wayland-Desktops.
 settings-couldnt-save-the-style = Der Stil konnte nicht gespeichert werden: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Wie der Stil
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = System
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Größe
 settings-matugen-out-of-date = Rivets Farben in matugen sind veraltet. Aktualisiere sie, um alle Farben zu bekommen.
 settings-couldnt-update-matugens-template = Die Vorlage von matugen konnte nicht aktualisiert werden: { $e }
 settings-that-picture-couldnt-be-used = Dieses Bild ließ sich nicht verwenden: { $e }
@@ -1554,6 +1561,12 @@ set-launcher-dim-the-screen = Bildschirm abdunkeln
 set-launcher-only-when-the-launcher-opens-in-the-middle = Nur wenn sich der App-Starter in der Mitte öffnet.
 set-launcher-bind-this-in-your-compositors-settings = Belege dies in den Einstellungen deines Compositors.
 set-launcher-open-the-launcher = App-Starter öffnen
+set-launcher-show = Einblenden
+set-launcher-show-app = { $name } einblenden
+set-launcher-find-an-app-to-hide = App zum Ausblenden suchen…
+set-launcher-hide = Ausblenden…
+set-launcher-hide-an-app = Eine App ausblenden
+set-launcher-or-right-click-an-app-in-the-launcher = Oder im Starter mit rechts auf eine App klicken.
 
 ## Settings: panel and dock look
 
@@ -2172,6 +2185,7 @@ themed-alacritty-tell = Füge in alacritty.toml unter [general] hinzu: import = 
 section-rivet-menu-symbol = Symbol des Rivet-Menüs
 section-transition = Übergang
 section-style = Stil
+section-cursor = Mauszeiger
 section-color-use = Farbeinsatz
 section-text = Text
 section-clipboard-history = Verlauf der Zwischenablage
@@ -2200,6 +2214,7 @@ section-lock-screen = Sperrbildschirm
 section-passwords = Passwörter
 section-layout = Layout
 section-favorites = Favoriten
+section-hidden-apps = Ausgeblendete Apps
 section-as-you-type = Beim Tippen
 section-behind-the-launcher = Hinter dem App-Starter
 section-panels-and-dock = Leisten und Dock
@@ -2342,6 +2357,8 @@ find-light-on-the-panels-words = leuchten zeiger licht verfolgen lichtstreif gla
 find-how-pop-ups-open-words = animation bewegung federn entfalten unschärfe öffnen schließen pop-ups benachrichtigungen starter schnelleinstellungen kalender
 find-style-modern-or-retro = Stil: Modern oder Retro
 find-style-modern-or-retro-words = aussehen retro modern sticker aufkleber tinte umriss schatten etikett website klassisch flach ruhig laut leise kräftig rahmen
+find-cursor-theme-and-size = Mauszeiger: Thema und Größe
+find-cursor-theme-and-size-words = zeiger maus cursor pfeil hand thema größe größer kleiner retro modern glas xcursor
 find-colors-from-the-wallpaper = Farben aus dem Hintergrundbild
 find-colors-from-the-wallpaper-words = matugen farben dynamisch material you schema erzeugen
 find-color-scheme-dark-or-light = Farbschema: dunkel oder hell
@@ -2466,6 +2483,8 @@ find-dock-look = Aussehen des Docks
 find-dock-look-words = ecken radius deckkraft hintergrund tönung hervorhebung umriss farbe primär sekundär tertiär
 find-pinned-apps = Angeheftete Apps
 find-pinned-apps-words = favoriten hinzufügen entfernen anordnen anheften lösen
+find-hidden-apps = Ausgeblendete Apps
+find-hidden-apps-words = ausblenden einblenden verstecken entfernen sichtbar starter
 find-launcher-as-a-grid-or-a-list = App-Starter als Raster oder Liste
 find-launcher-as-a-grid-or-a-list-words = apps menü ansicht zeilen symbole kacheln
 find-launcher-in-the-middle-or-from-the-panel = App-Starter in der Mitte oder an der Leiste

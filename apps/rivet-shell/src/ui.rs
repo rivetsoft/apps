@@ -395,6 +395,8 @@ pub enum Act {
     DragOut(std::path::PathBuf),
     /// Add an app to the launcher's favourites, or take it off.
     Favorite(String),
+    /// Leave an app out of the launcher.
+    Hide(String),
     /// Close every window with one of these app ids.
     CloseWindows(Vec<String>),
     /// A notification's card clicked (its default action).

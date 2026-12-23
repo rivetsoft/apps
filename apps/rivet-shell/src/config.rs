@@ -992,6 +992,8 @@ pub struct Settings {
     /// A row of favourite apps above the rest, and the apps in it (desktop ids).
     pub launch_favorites: bool,
     pub launch_favorite_apps: Vec<String>,
+    /// Apps the launcher leaves out, by desktop-file ID.
+    pub launch_hidden_apps: Vec<String>,
     /// Flatpak, Snap and AppImage apps marked as such.
     pub launch_source: bool,
     /// Night light's warmth, in kelvin.
@@ -1202,6 +1204,7 @@ impl Default for Settings {
             launch_dim: true,
             launch_favorites: false,
             launch_favorite_apps: Vec::new(),
+            launch_hidden_apps: Vec::new(),
             launch_source: true,
             night_kelvin: 4000,
             comp_on: false,
@@ -1585,6 +1588,7 @@ impl Settings {
                 "launch_favorites" => self.launch_favorites = b,
                 "launch_source" => self.launch_source = b,
                 "launch_favorite_apps" => self.launch_favorite_apps = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+                "launch_hidden_apps" => self.launch_hidden_apps = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "night_kelvin" => self.night_kelvin = v.parse::<u32>().unwrap_or(4000).clamp(2500, 6000),
                 "dock_open_apps" => self.dock_open_apps = b,
                 "dock_places" => self.dock_places = b,
@@ -1770,7 +1774,7 @@ impl Settings {
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
         t.push_str(&format!("bar_light={}\nbar_sweep={}\npopup_motion={}\n", self.bar_light, self.bar_sweep, self.popup_motion.name()));
         t.push_str(&format!("launch_rows={}\nlaunch_cols={}\n", self.launch_rows, self.launch_cols));
-        t.push_str(&format!("launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_source={}\n", self.launch_view.name(), self.launch_place.name(), self.launch_size.name(), self.launch_icon, self.launch_calc, self.launch_dim, self.launch_favorites, self.launch_favorite_apps.join(","), self.launch_source));
+        t.push_str(&format!("launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_hidden_apps={}\nlaunch_source={}\n", self.launch_view.name(), self.launch_place.name(), self.launch_size.name(), self.launch_icon, self.launch_calc, self.launch_dim, self.launch_favorites, self.launch_favorite_apps.join(","), self.launch_hidden_apps.join(","), self.launch_source));
         t.push_str(&format!("plugins={}\n", self.plugins.join(",")));
         for (ev, cmd) in self.hooks.iter().filter(|(e, c)| !e.is_empty() && !c.trim().is_empty()) {
             t.push_str(&format!("hook.{ev}={}\n", one(cmd)));
@@ -2075,7 +2079,7 @@ mod tests {
 
     #[test]
     fn idle_round_trips() {
-        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_wheel: MediaWheel::Seek, media_hide_paused: true, media_progress: false, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_source: false, ..Settings::default() };
+        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_wheel: MediaWheel::Seek, media_hide_paused: true, media_progress: false, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_hidden_apps: vec!["htop".into(), "org.gnome.Calculator".into()], launch_source: false, ..Settings::default() };
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);

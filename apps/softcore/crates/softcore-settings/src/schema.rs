@@ -155,7 +155,7 @@ pub const SETTINGS: &[Setting] = &[
     s("natural_scroll", Group::Pointer, "Natural scrolling", "The page follows the fingers.", Kind::Bool, "false"),
     s("screenshot_dir", Group::Look, "Where screenshots go", "A folder. Empty: Screenshots in your Pictures.", Kind::Text, ""),
     s("screenshot_edit", Group::Look, "Marks screenshots up", "The program E opens a screenshot in, as it is chosen. The picture's file is added to the end. Empty: none.", Kind::Text, "rivet-snip --replace"),
-    s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: the desktop's.", Kind::Text, ""),
+    s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: Rivet's own for the style. system: the desktop's. Or a theme's name, such as rivet-retro.", Kind::Text, ""),
     s("cursor_size", Group::Pointer, "Cursor size", "In pixels.", Kind::Int { min: 8, max: 256 }, "24"),
     s("sdr_white", Group::Look, "White on HDR displays", "How bright white is, in nits, in windows that aren't HDR while a display shows HDR. 203 is usual.", Kind::Int { min: 80, max: 600 }, "203"),
     s("gestures", Group::Gestures, "Touchpad gestures", "Three and four fingers on the touchpad move the strip, the workspaces and the overview. Off: the app under the pointer gets them.", Kind::Bool, "true"),

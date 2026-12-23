@@ -493,6 +493,7 @@ launcher-remove-from-favorites-2 = Remove from Favorites
 launcher-add-to-favorites-2 = Add to Favorites
 launcher-unpin-from-dock = Unpin from Dock
 launcher-pin-to-dock = Pin to Dock
+launcher-hide-from-launcher = Hide from Launcher
 launcher-pinned-when = Pinned · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D or right-click
 launcher-clipboard-history = Clipboard History
@@ -1209,6 +1210,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = The weather's place 
 settings-choose-the-weathers-place-on-the-system-user-pag = Choose the weather's place on the System User page.
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = A panel, dock, widgets and wallpaper for Wayland desktops.
 settings-couldnt-save-the-style = Couldn't save the style: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = Match style
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = System
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = Size
 settings-matugen-out-of-date = Rivet's colors in matugen are out of date. Update them to get the full range.
 settings-couldnt-update-matugens-template = Couldn't update matugen's template: { $e }
 settings-that-picture-couldnt-be-used = That picture couldn't be used: { $e }
@@ -1584,6 +1591,12 @@ set-launcher-dim-the-screen = Dim the screen
 set-launcher-only-when-the-launcher-opens-in-the-middle = Only when the launcher opens in the middle.
 set-launcher-bind-this-in-your-compositors-settings = Bind this in your compositor's settings.
 set-launcher-open-the-launcher = Open the launcher
+set-launcher-show = Show
+set-launcher-show-app = Show { $name }
+set-launcher-find-an-app-to-hide = Find an app to hide…
+set-launcher-hide = Hide…
+set-launcher-hide-an-app = Hide an app
+set-launcher-or-right-click-an-app-in-the-launcher = Or right-click an app in the launcher.
 
 ## Settings: panel and dock look
 
@@ -2214,6 +2227,7 @@ themed-alacritty-tell = In alacritty.toml, under [general], add: import = ["rive
 section-rivet-menu-symbol = Rivet menu symbol
 section-transition = Transition
 section-style = Style
+section-cursor = Cursor
 section-color-use = Color use
 section-text = Text
 section-clipboard-history = Clipboard history
@@ -2242,6 +2256,7 @@ section-lock-screen = Lock screen
 section-passwords = Passwords
 section-layout = Layout
 section-favorites = Favorites
+section-hidden-apps = Hidden apps
 section-as-you-type = As you type
 section-behind-the-launcher = Behind the launcher
 section-panels-and-dock = Panels and dock
@@ -2386,6 +2401,8 @@ find-light-on-the-panels-words = glow pointer hover light tracking sweep shine b
 find-how-pop-ups-open-words = animation motion spring unfold blur soft focus open close popups notifications launcher quick settings calendar
 find-style-modern-or-retro = Style: modern or retro
 find-style-modern-or-retro-words = look retro modern sticker ink outline shadow tag website classic flat calm loud quiet strong border
+find-cursor-theme-and-size = Cursor theme and size
+find-cursor-theme-and-size-words = pointer mouse arrow hand theme size bigger smaller retro modern glass xcursor
 find-colors-from-the-wallpaper = Colors from the wallpaper
 find-colors-from-the-wallpaper-words = matugen colours dynamic material you scheme generate
 find-color-scheme-dark-or-light = Color scheme: dark or light
@@ -2510,6 +2527,8 @@ find-dock-look = Dock look
 find-dock-look-words = corners radius opacity background tint highlight outline colour primary secondary tertiary
 find-pinned-apps = Pinned apps
 find-pinned-apps-words = favourites favorites add remove reorder pin unpin
+find-hidden-apps = Hidden apps
+find-hidden-apps-words = hide show remove visible launcher
 find-launcher-as-a-grid-or-a-list = Launcher as a grid or a list
 find-launcher-as-a-grid-or-a-list-words = apps menu view rows icons tiles
 find-launcher-in-the-middle-or-from-the-panel = Launcher in the middle or from the panel

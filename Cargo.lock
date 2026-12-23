@@ -4040,6 +4040,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "chrono-tz",
+ "memchr",
  "rivet-accounts",
  "rivet-card",
  "rivet-i18n",
@@ -4073,6 +4074,7 @@ dependencies = [
  "burrow-bubble-client",
  "chrono",
  "eframe",
+ "libc",
  "rivet-accounts",
  "rivet-cal",
  "rivet-card",
@@ -4084,6 +4086,7 @@ dependencies = [
  "rivet-tools",
  "rivet-xdg",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]
@@ -4191,6 +4194,16 @@ dependencies = [
  "rivet-menu",
  "rivet-xdg",
  "serde_json",
+]
+
+[[package]]
+name = "rivet-cursor"
+version = "0.1.0"
+dependencies = [
+ "resvg",
+ "rivet-ext",
+ "rivet-xdg",
+ "xcursor",
 ]
 
 [[package]]
@@ -4625,6 +4638,7 @@ dependencies = [
  "image",
  "libc",
  "rivet-accounts",
+ "rivet-cursor",
  "rivet-ext",
  "rivet-i18n",
  "rivet-kit",
@@ -5417,6 +5431,7 @@ dependencies = [
  "libc",
  "pipewire",
  "raw-window-handle",
+ "rivet-cursor",
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",

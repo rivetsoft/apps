@@ -454,6 +454,7 @@ launcher-remove-from-favorites-2 = 从收藏中移除
 launcher-add-to-favorites-2 = 添加到收藏
 launcher-unpin-from-dock = 从程序坞取消固定
 launcher-pin-to-dock = 固定到程序坞
+launcher-hide-from-launcher = 在启动器中隐藏
 launcher-pinned-when = 已固定 · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D 或右键点击
 launcher-clipboard-history = 剪贴板历史
@@ -1141,6 +1142,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = 天气的地点和�
 settings-choose-the-weathers-place-on-the-system-user-pag = 请在“系统用户”页面选择天气的地点。
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = 面向 Wayland 桌面的面板、程序坞、小组件和壁纸。
 settings-couldnt-save-the-style = 无法保存风格：{ $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = 跟随风格
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = 系统
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = 大小
 settings-matugen-out-of-date = matugen 中 Rivet 的颜色已过时。请更新以获得完整的颜色。
 settings-couldnt-update-matugens-template = 无法更新 matugen 的模板：{ $e }
 settings-that-picture-couldnt-be-used = 无法使用该图片：{ $e }
@@ -1503,6 +1510,12 @@ set-launcher-dim-the-screen = 调暗屏幕
 set-launcher-only-when-the-launcher-opens-in-the-middle = 仅在启动器于屏幕中央打开时。
 set-launcher-bind-this-in-your-compositors-settings = 请在合成器的设置中绑定此命令。
 set-launcher-open-the-launcher = 打开启动器
+set-launcher-show = 显示
+set-launcher-show-app = 显示{ $name }
+set-launcher-find-an-app-to-hide = 查找要隐藏的应用…
+set-launcher-hide = 隐藏…
+set-launcher-hide-an-app = 隐藏应用
+set-launcher-or-right-click-an-app-in-the-launcher = 也可以在启动器中右键点击应用。
 
 ## Settings: panel and dock look
 
@@ -2112,6 +2125,7 @@ themed-alacritty-tell = 在 alacritty.toml 的 [general] 下添加：import = ["
 section-rivet-menu-symbol = Rivet 菜单符号
 section-transition = 过渡效果
 section-style = 风格
+section-cursor = 光标
 section-color-use = 颜色用法
 section-text = 文字
 section-clipboard-history = 剪贴板历史
@@ -2140,6 +2154,7 @@ section-lock-screen = 锁屏
 section-passwords = 密码
 section-layout = 布局
 section-favorites = 收藏
+section-hidden-apps = 隐藏的应用
 section-as-you-type = 输入时
 section-behind-the-launcher = 启动器背后
 section-panels-and-dock = 面板和程序坞
@@ -2282,6 +2297,8 @@ find-light-on-the-panels-words = 光晕 指针 光 追踪 扫光 栏 面板 特�
 find-how-pop-ups-open-words = 动画 动效 弹簧 展开 模糊 打开 关闭 弹出窗口 通知 启动器 快速设置 日历
 find-style-modern-or-retro = 风格：现代或复古
 find-style-modern-or-retro-words = 外观 复古 现代 贴纸 描边 轮廓 阴影 标签 网站 经典 扁平 素雅 鲜艳 安静 强烈 边框 modern retro
+find-cursor-theme-and-size = 光标主题和大小
+find-cursor-theme-and-size-words = 指针 鼠标 箭头 手 主题 大小 更大 更小 复古 现代 玻璃 cursor xcursor
 find-colors-from-the-wallpaper = 来自壁纸的颜色
 find-colors-from-the-wallpaper-words = matugen 颜色 动态 取色 material you 配色 方案 生成
 find-color-scheme-dark-or-light = 配色方案：深色或浅色
@@ -2406,6 +2423,8 @@ find-dock-look = 程序坞外观
 find-dock-look-words = 圆角 半径 不透明度 背景 着色 高亮 轮廓 颜色 主色 次要色 第三色 dock
 find-pinned-apps = 固定的应用
 find-pinned-apps-words = 收藏 添加 移除 排序 固定 取消固定
+find-hidden-apps = 隐藏的应用
+find-hidden-apps-words = 隐藏 显示 移除 可见 启动器
 find-launcher-as-a-grid-or-a-list = 启动器显示为网格或列表
 find-launcher-as-a-grid-or-a-list-words = 应用 菜单 视图 行 图标 磁贴
 find-launcher-in-the-middle-or-from-the-panel = 启动器在屏幕中央或从面板展开

@@ -178,6 +178,7 @@ impl CalendarApp {
                 }
             }
             m.separator();
+            run(self, m, &keys::FIND, true);
             run(self, m, &keys::TODAY, true);
             run(self, m, &keys::LATER, true);
             run(self, m, &keys::EARLIER, true);
@@ -266,8 +267,16 @@ impl CalendarApp {
             ui.checkbox(&mut self.s.show_sidebar, t!("show-sidebar"));
             ui.checkbox(&mut self.s.show_menubar, t!("show-menu-bar"));
         });
+        prefs::card(ui, t!("reminders"), |ui| {
+            ui.checkbox(&mut self.s.reminders, t!("show-reminders"));
+            hint(ui, t!("show-reminders-hint"));
+        });
         if self.s != before {
             self.s.save();
+        }
+        if self.s.reminders != before.reminders && self.shot.is_none() {
+            let on = self.s.reminders;
+            std::thread::spawn(move || crate::reminders::keep(on));
         }
     }
 

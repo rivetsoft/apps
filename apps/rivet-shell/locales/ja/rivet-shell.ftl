@@ -454,6 +454,7 @@ launcher-remove-from-favorites-2 = お気に入りから削除
 launcher-add-to-favorites-2 = お気に入りに追加
 launcher-unpin-from-dock = ドックのピン留めを外す
 launcher-pin-to-dock = ドックにピン留め
+launcher-hide-from-launcher = ランチャーで非表示
 launcher-pinned-when = ピン留め · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+Dまたは右クリック
 launcher-clipboard-history = クリップボードの履歴
@@ -1138,6 +1139,12 @@ settings-the-weathers-place-and-units-are-on-the-system-u = 天気の場所と�
 settings-choose-the-weathers-place-on-the-system-user-pag = 天気の場所は「ユーザー」ページで選んでください。
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Waylandデスクトップのためのパネル、ドック、ウィジェット、壁紙。
 settings-couldnt-save-the-style = スタイルを保存できませんでした: { $e }
+# The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
+settings-cursor-match-style = スタイルに合わせる
+# Under a cursor theme that came with the computer rather than with Rivet or a plugin.
+settings-cursor-system = システム
+# The cursor's size, beside a slider in pixels.
+settings-cursor-size = サイズ
 settings-matugen-out-of-date = matugenのRivetの色が古くなっています。すべての色を使うには更新してください。
 settings-couldnt-update-matugens-template = matugenのテンプレートを更新できませんでした: { $e }
 settings-that-picture-couldnt-be-used = その画像は使えませんでした: { $e }
@@ -1500,6 +1507,12 @@ set-launcher-dim-the-screen = 画面を暗くする
 set-launcher-only-when-the-launcher-opens-in-the-middle = ランチャーが画面中央に開くときのみ。
 set-launcher-bind-this-in-your-compositors-settings = コンポジターの設定でこれをキーに割り当ててください。
 set-launcher-open-the-launcher = ランチャーを開く
+set-launcher-show = 表示
+set-launcher-show-app = { $name }を表示
+set-launcher-find-an-app-to-hide = 非表示にするアプリを検索…
+set-launcher-hide = 非表示…
+set-launcher-hide-an-app = アプリを非表示
+set-launcher-or-right-click-an-app-in-the-launcher = ランチャーでアプリを右クリックしても非表示にできます。
 
 ## Settings: panel and dock look
 
@@ -2109,6 +2122,7 @@ themed-alacritty-tell = alacritty.tomlの[general]の下に、import = ["rivet-c
 section-rivet-menu-symbol = Rivetメニューの記号
 section-transition = 切り替え効果
 section-style = スタイル
+section-cursor = カーソル
 section-color-use = 色の使い方
 section-text = テキスト
 section-clipboard-history = クリップボードの履歴
@@ -2137,6 +2151,7 @@ section-lock-screen = ロック画面
 section-passwords = パスワード
 section-layout = レイアウト
 section-favorites = お気に入り
+section-hidden-apps = 非表示のアプリ
 section-as-you-type = 入力中
 section-behind-the-launcher = ランチャーの背後
 section-panels-and-dock = パネルとドック
@@ -2279,6 +2294,8 @@ find-light-on-the-panels-words = 光 ポインター 追従 流れる光 輝き 
 find-how-pop-ups-open-words = アニメーション 動き バネ 展開 ぼかし 開く 閉じる ポップアップ 通知 ランチャー クイック設定 カレンダー
 find-style-modern-or-retro = スタイル: モダンまたはレトロ
 find-style-modern-or-retro-words = 見た目 レトロ モダン ステッカー インク 輪郭 影 タグ ウェブサイト クラシック フラット 落ち着いた 派手 控えめ 強い 枠線
+find-cursor-theme-and-size = カーソルのテーマとサイズ
+find-cursor-theme-and-size-words = ポインター マウス 矢印 手 テーマ サイズ 大きく 小さく レトロ モダン ガラス cursor xcursor
 find-colors-from-the-wallpaper = 壁紙から色を作る
 find-colors-from-the-wallpaper-words = matugen 色 カラー ダイナミック material you スキーム 生成
 find-color-scheme-dark-or-light = カラースキーム: ダークまたはライト
@@ -2403,6 +2420,8 @@ find-dock-look = ドックの見た目
 find-dock-look-words = 角 半径 不透明度 背景 色合い ハイライト 輪郭 色 プライマリ セカンダリ ターシャリ
 find-pinned-apps = ピン留めしたアプリ
 find-pinned-apps-words = お気に入り 追加 削除 並べ替え ピン留め ピン留め解除
+find-hidden-apps = 非表示のアプリ
+find-hidden-apps-words = 非表示 表示 隠す 削除 ランチャー
 find-launcher-as-a-grid-or-a-list = ランチャーをグリッドかリストで
 find-launcher-as-a-grid-or-a-list-words = アプリ メニュー 表示 行 アイコン タイル 一覧
 find-launcher-in-the-middle-or-from-the-panel = ランチャーを中央かパネルから
