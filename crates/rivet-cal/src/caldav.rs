@@ -512,7 +512,7 @@ pub fn remotes(acct: &Account, login: &Login) -> Result<(String, Vec<Remote>), S
 /// client secret of their own when there is one.
 pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
     if a.cloud {
-        return Err("A Burrow Bubble account already lives on the server.".into());
+        return Err(rivet_i18n::t!("bubble-already-there").into());
     }
     let Some(p) = a.provider else {
         let pass = password(&a.id).ok_or(rivet_i18n::t!("password-missing-remove"))?;
@@ -563,6 +563,8 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         let Some(url) = own_href(&l.url, &href) else { continue };
         remote.push((url, r.text_of("getetag").unwrap_or_default()));
     }
+    // An event the server turns down doesn't hold up the others: it's said once the rest is done.
+    let mut refused: Option<String> = None;
     // ---- what's here: file → its text
     let local: HashMap<String, String> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?))).collect();
     // Looked up by href, as a calendar can have thousands.
@@ -584,8 +586,10 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                     }
                 } else if let Some(text) = here {
                     if hash(text) != old_hash {
-                        put(dir, l, login, &file, href, text, Some(etag))?;
-                        done.up += 1;
+                        match put(dir, l, login, &file, href, text, Some(etag))? {
+                            Ok(()) => done.up += 1,
+                            Err(e) => refused = Some(e),
+                        }
                     }
                 } else {
                     // Deleted here: deleted there.
@@ -613,10 +617,10 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
         drop_base(dir, &file);
         match local.get(&file) {
-            Some(text) if hash(text) != old_hash => {
-                put(dir, l, login, &file, &href_for(l, &file), text, None)?;
-                done.up += 1;
-            }
+            Some(text) if hash(text) != old_hash => match put(dir, l, login, &file, &href_for(l, &file), text, None)? {
+                Ok(()) => done.up += 1,
+                Err(e) => refused = Some(e),
+            },
             Some(_) => {
                 let _ = std::fs::remove_file(dir.join(&file));
                 done.removed += 1;
@@ -628,13 +632,18 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let fetching: std::collections::HashSet<String> = fetch.iter().chain(&clash).map(|(_, f)| f.clone()).collect();
     for (file, text) in &local {
         if !l.items.contains_key(file) && !fetching.contains(file) {
-            put(dir, l, login, file, &href_for(l, file), text, None)?;
-            done.up += 1;
+            match put(dir, l, login, file, &href_for(l, file), text, None)? {
+                Ok(()) => done.up += 1,
+                Err(e) => refused = Some(e),
+            }
         }
     }
     done.down += download(dir, l, login, &fetch)?;
     settle(dir, l, login, &clash, &local, &mut done)?;
-    Ok(done)
+    match refused {
+        Some(e) => Err(e),
+        None => Ok(done),
+    }
 }
 
 /// Where a file made here goes on the server.
@@ -663,12 +672,12 @@ fn settle(dir: &Path, l: &mut Link, login: &Login, clash: &[(String, String)], l
             if m.text == there {
                 done.down += 1;
             } else {
-                put(dir, l, login, &file, &href, &m.text, Some(&etag))?;
+                put(dir, l, login, &file, &href, &m.text, Some(&etag))??;
                 done.up += 1;
                 done.merged += 1;
             }
             if let Some((name, text)) = &m.copy {
-                put(dir, l, login, name, &href_for(l, name), text, None)?;
+                put(dir, l, login, name, &href_for(l, name), text, None)??;
                 done.up += 1;
             }
         }
@@ -677,7 +686,8 @@ fn settle(dir: &Path, l: &mut Link, login: &Login, clash: &[(String, String)], l
 }
 
 /// Send a file up: as new (`If-None-Match: *`) or over the server's version it was based on.
-fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &str, etag: Option<&str>) -> Result<(), String> {
+/// The outer error is the server out of reach; the inner one, the server turning this one down.
+fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &str, etag: Option<&str>) -> Result<Result<(), String>, String> {
     let cond = match etag {
         Some(e) if !e.is_empty() => ("If-Match", e),
         _ => ("If-None-Match", "*"),
@@ -686,10 +696,10 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
     if r.status == 412 {
         // Changed on the server meanwhile: its version is brought down at the next sync.
         l.items.insert(file.to_string(), (href.to_string(), String::new(), String::new()));
-        return Ok(());
+        return Ok(Ok(()));
     }
     if !r.ok() {
-        return Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string()));
+        return Ok(Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string())));
     }
     let etag = match r.header("ETag") {
         Some(e) => e.to_string(),
@@ -697,7 +707,7 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
     };
     l.items.insert(file.to_string(), (href.to_string(), etag, hash(text)));
     keep_base(dir, file, text);
-    Ok(())
+    Ok(Ok(()))
 }
 
 fn etag_of(href: &str, login: &Login) -> Option<String> {
@@ -793,7 +803,7 @@ pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
 pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<PathBuf>, String> {
     let client = match &own {
         Some(c) if !c.id.trim().is_empty() => Client { id: c.id.trim().to_string(), secret: c.secret.trim().to_string(), audience: c.audience },
-        _ => p.builtin().ok_or_else(|| format!("This build has no {} client ID: use your own.", p.name()))?,
+        _ => p.builtin().ok_or_else(|| rivet_i18n::t!("no-client-id-add", provider = p.name()))?,
     };
     let tokens = crate::oauth::sign_in(p, &client, Service::Calendar, cancel)?;
     let login = Login { token: tokens.access.clone(), ..Default::default() };
@@ -803,7 +813,7 @@ pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, 
     };
     // The same account twice would sync every calendar twice.
     if !user.is_empty() && accounts().iter().any(|a| a.provider == Some(p) && a.user.eq_ignore_ascii_case(&user)) {
-        return Err(format!("{user} is added already."));
+        return Err(rivet_i18n::t!("added-already", account = user.as_str()));
     }
     let name = if name.trim().is_empty() { if user.is_empty() { p.name().to_string() } else { user.clone() } } else { name.trim().to_string() };
     let own = own.is_some_and(|c| !c.id.trim().is_empty());
@@ -828,7 +838,7 @@ pub fn add_signed_in(root: &Path, p: Provider, own: Option<Client>, name: &str, 
 /// its calendars at its CalDAV address and make a folder for each.
 pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccount, name: &str) -> Result<Vec<PathBuf>, String> {
     if accounts().iter().any(|a| a.shared == shared.id) {
-        return Err(format!("{} is added already.", shared.user));
+        return Err(rivet_i18n::t!("added-already", account = shared.user.as_str()));
     }
     let pass = rivet_accounts::passwords::password(&shared.id).ok_or(rivet_i18n::t!("password-missing"))?;
     let login = Login { user: shared.user.clone(), pass, ..Default::default() };
@@ -850,7 +860,7 @@ pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, name: &st
         rivet_accounts::store::Kind::SignIn(s) => {
             let p = s.provider.ok_or(rivet_i18n::t!("sign-in-no-provider"))?;
             if accounts().iter().any(|a| a.provider == Some(p) && a.user.eq_ignore_ascii_case(&s.user)) {
-                return Err(format!("{} is added already.", s.user));
+                return Err(rivet_i18n::t!("added-already", account = s.user.as_str()));
             }
             let s = signins::grow(s, Service::Calendar, cancel)?;
             let login = Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() };

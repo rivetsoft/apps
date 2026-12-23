@@ -6,10 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 
 use crate::event::{Event, When};
-use crate::expand::{Hit, hits};
+use crate::expand::{Hit, hits, same_kind, wall};
 use crate::ics::{self, Component, Prop};
 
 /// One `.ics` file: the calendar component it holds, and its events.
@@ -119,7 +119,39 @@ fn read_calendar(dir: &Path) -> Calendar {
 /// A file name for an event: its UID, with what can't go in a name replaced.
 pub(crate) fn file_name(uid: &str) -> String {
     let safe: String = uid.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.@".contains(c) { c } else { '_' }).collect();
-    format!("{}.ics", safe.chars().take(120).collect::<String>())
+    if !safe.is_empty() && safe == uid && safe.len() <= 120 {
+        return format!("{safe}.ics");
+    }
+    // Cut short or changed, two UIDs could come to one name (Outlook's long ones differ only at
+    // the end), so the name ends in a number made from the whole UID (FNV-1a).
+    let whole = uid.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    format!("{}-{whole:016x}.ics", safe.chars().take(100).collect::<String>())
+}
+
+/// The series' rule after its start moved from `was` to `now`: the day it names moves with the
+/// start when it named the start's own, and its last date (`UNTIL`) moves as far.
+fn moved_rule(rule: &str, was: &When, now: &When) -> String {
+    let (a, b) = (wall(was, was.zone()), wall(now, now.zone()));
+    const DAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+    let weekday = |t: NaiveDateTime| DAYS[t.weekday().num_days_from_monday() as usize];
+    let rule = rule.trim().trim_start_matches("RRULE:").to_ascii_uppercase();
+    let weekly = rule.split(';').any(|p| p == "FREQ=WEEKLY");
+    rule.split(';')
+        .filter(|p| !p.is_empty())
+        .map(|part| match part.split_once('=') {
+            Some(("BYDAY", d)) if weekly && d == weekday(a) => format!("BYDAY={}", weekday(b)),
+            Some(("BYMONTHDAY", d)) if d.parse() == Ok(a.day()) => format!("BYMONTHDAY={}", b.day()),
+            Some(("BYMONTH", m)) if m.parse() == Ok(a.month()) => format!("BYMONTH={}", b.month()),
+            Some(("UNTIL", u)) => match When::parse(u, None) {
+                Some(When::Date(d)) => format!("UNTIL={}", (d + (b.date() - a.date())).format("%Y%m%d")),
+                Some(When::Utc(t)) => format!("UNTIL={}", (t + (b - a)).format("%Y%m%dT%H%M%SZ")),
+                Some(u) => format!("UNTIL={}", (wall(&u, was.zone()) + (b - a)).format("%Y%m%dT%H%M%S")),
+                None => part.to_string(),
+            },
+            _ => part.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 /// Write a file whole or not at all: to a new file beside it, then moved over it.
@@ -286,18 +318,16 @@ impl Store {
         Ok(())
     }
 
+    fn item_of(&self, cal_dir: &Path, uid: &str) -> Option<&Item> {
+        self.calendars.iter().find(|c| c.dir == cal_dir).and_then(|c| c.items.iter().find(|i| i.events.iter().any(|e| e.uid == uid))).map(|i| &**i)
+    }
+
     /// Save an event to a calendar. One with the same UID there (in any file) is replaced in its
-    /// file, along with that file's other parts; a new one gets a file of its own. Moving an event
-    /// to another calendar takes it out of the one it was in.
+    /// file, along with that file's other parts; a new one gets a file of its own. The same event
+    /// in another calendar (an invitation is in each guest's) is left as it is: to move an event,
+    /// see [`Store::move_event`].
     pub fn save(&mut self, cal_dir: &Path, ev: &Event) -> std::io::Result<()> {
-        // Out of any other calendar it was in.
-        for c in self.calendars.iter().filter(|c| c.dir != cal_dir) {
-            if let Some(it) = c.items.iter().find(|i| i.events.iter().any(|e| e.uid == ev.uid)) {
-                std::fs::remove_file(&it.path)?;
-            }
-        }
-        let existing = self.calendars.iter().find(|c| c.dir == cal_dir).and_then(|c| c.items.iter().find(|i| i.events.iter().any(|e| e.uid == ev.uid)));
-        let (path, mut wrapper, mut events) = match existing {
+        let (path, wrapper, mut events) = match self.item_of(cal_dir, &ev.uid) {
             Some(it) => (it.path.clone(), it.wrapper.clone(), it.events.clone()),
             None => (cal_dir.join(file_name(&ev.uid)), new_wrapper(), Vec::new()),
         };
@@ -305,10 +335,55 @@ impl Store {
             Some(i) => events[i] = ev.clone(),
             None => events.push(ev.clone()),
         }
+        self.write(cal_dir, &path, wrapper, &events)
+    }
+
+    /// Save a change to a repeating event as a whole. When its start moved, the occurrences
+    /// deleted and changed one by one move with it, so they stay deleted and changed, and a rule
+    /// that names the start's day names the new one.
+    pub fn save_series(&mut self, cal_dir: &Path, ev: &Event) -> std::io::Result<()> {
+        let Some(it) = self.item_of(cal_dir, &ev.uid) else { return self.save(cal_dir, ev) };
+        let Some(was) = it.events.iter().find(|e| e.uid == ev.uid && e.recurrence_id.is_none()) else { return self.save(cal_dir, ev) };
+        if was.start == ev.start || was.rrule.is_none() || ev.rrule.is_none() {
+            return self.save(cal_dir, ev);
+        }
+        let (path, wrapper, mut events) = (it.path.clone(), it.wrapper.clone(), it.events.clone());
+        let mut master = ev.clone();
+        let by = wall(&ev.start, ev.start.zone()) - wall(&was.start, was.start.zone());
+        let moved = |x: &When| same_kind(&ev.start, wall(x, was.start.zone()) + by);
+        master.exdates = ev.exdates.iter().map(moved).collect();
+        let same_rule = was.rrule.as_deref().zip(ev.rrule.as_deref()).is_some_and(|(a, b)| a.trim().trim_start_matches("RRULE:").eq_ignore_ascii_case(b.trim().trim_start_matches("RRULE:")));
+        if same_rule {
+            master.rrule = ev.rrule.as_deref().map(|r| moved_rule(r, &was.start, &ev.start));
+        }
+        for e in events.iter_mut().filter(|e| e.uid == ev.uid) {
+            match e.recurrence_id.as_ref().map(moved) {
+                Some(id) => e.recurrence_id = Some(id),
+                None => *e = master.clone(),
+            }
+        }
+        self.write(cal_dir, &path, wrapper, &events)
+    }
+
+    /// Move an event to another calendar, with its changed and deleted occurrences and whatever
+    /// else its file held. It's written there before it's taken from where it was.
+    pub fn move_event(&mut self, from: &Path, to: &Path, uid: &str) -> std::io::Result<()> {
+        if from == to {
+            return Ok(());
+        }
+        let Some(it) = self.item_of(from, uid) else { return Ok(()) };
+        let (mut wrapper, events): (Component, Vec<Event>) = (it.wrapper.clone(), it.events.iter().filter(|e| e.uid == uid).cloned().collect());
+        let path = self.item_of(to, uid).map(|i| i.path.clone()).unwrap_or_else(|| to.join(file_name(uid)));
+        wrapper.subs.retain(|c| c.name != "VEVENT");
+        self.write(to, &path, wrapper, &events)?;
+        self.delete(from, uid)
+    }
+
+    fn write(&mut self, cal_dir: &Path, path: &Path, mut wrapper: Component, events: &[Event]) -> std::io::Result<()> {
         wrapper.subs.retain(|c| c.name != "VEVENT");
         wrapper.subs.extend(events.iter().map(Event::to_component));
         std::fs::create_dir_all(cal_dir)?;
-        write_atomic(&path, &wrapper.write())?;
+        write_atomic(path, &wrapper.write())?;
         self.reload();
         Ok(())
     }
@@ -355,6 +430,12 @@ impl Store {
         let mut events: Vec<Event> = it.events.iter().filter(|e| !(e.uid == uid && e.recurrence_id.as_ref().is_some_and(|r| r.local() == original.local()))).cloned().collect();
         if let Some(master) = events.iter_mut().find(|e| e.uid == uid && e.recurrence_id.is_none()) {
             master.exdates.push(original.clone());
+        }
+        // A file with only the occurrence being deleted (an invitation to one of a series).
+        if events.is_empty() {
+            std::fs::remove_file(&it.path)?;
+            self.reload();
+            return Ok(());
         }
         let mut w = it.wrapper.clone();
         w.subs.retain(|c| c.name != "VEVENT");
@@ -505,8 +586,7 @@ mod tests {
         let mut s = Store::open(&root);
         let (a, b, c) = (s.create_calendar("Alice", [1, 1, 1]).unwrap(), s.create_calendar("Bob", [2, 2, 2]).unwrap(), s.create_calendar("Carol", [3, 3, 3]).unwrap());
         let at = |h: u32| When::Floating(day(24).and_hms_opt(h, 0, 0).unwrap());
-        // Copies of one invitation, as a server puts them in each calendar (saving here would move
-        // it from one calendar to another).
+        // Copies of one invitation, as a server puts them in each calendar.
         let file = |ev: &Event| {
             let mut cal = new_wrapper();
             cal.subs.push(ev.to_component());
@@ -557,6 +637,78 @@ mod tests {
         s.delete_occurrence(&dir, &ev.uid, &When::Floating(day(16).and_hms_opt(9, 0, 0).unwrap())).unwrap();
         assert_eq!(s.occurrences(day(1), day(30), &[]).len(), 3);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn saving_one_calendars_copy_of_an_invitation_leaves_the_others() {
+        let root = tmp("copies");
+        let mut s = Store::open(&root);
+        let (a, b) = (s.create_calendar("Alice", [1, 1, 1]).unwrap(), s.create_calendar("Bob", [2, 2, 2]).unwrap());
+        let at = |h: u32| When::Floating(day(24).and_hms_opt(h, 0, 0).unwrap());
+        let mut ev = Event::new("Planning", at(9), at(10));
+        s.save(&a, &ev).unwrap();
+        s.save(&b, &ev).unwrap();
+        ev.summary = "Planning, moved rooms".into();
+        s.save(&a, &ev).unwrap();
+        let names: Vec<&str> = s.calendars.iter().flat_map(|c| c.items.iter()).flat_map(|i| i.events.iter()).map(|e| e.summary.as_str()).collect();
+        assert_eq!(names, ["Planning, moved rooms", "Planning"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A weekly series on Mondays with the 9th moved to 10 o'clock and the 16th deleted.
+    fn standup(s: &mut Store, dir: &Path) -> Event {
+        let at = |d: u32, h: u32| When::Floating(day(d).and_hms_opt(h, 0, 0).unwrap());
+        let mut ev = Event::new("Standup", at(2, 9), at(2, 10));
+        ev.rrule = Some("FREQ=WEEKLY;BYDAY=MO;UNTIL=20261130T090000".into());
+        s.save(dir, &ev).unwrap();
+        let mut one = ev.clone();
+        (one.rrule, one.recurrence_id, one.start, one.end) = (None, Some(at(9, 9)), at(9, 10), at(9, 11));
+        s.save(dir, &one).unwrap();
+        s.delete_occurrence(dir, &ev.uid, &at(16, 9)).unwrap();
+        s.calendars.iter().find(|c| c.dir == dir).unwrap().items[0].events.iter().find(|e| e.recurrence_id.is_none()).unwrap().clone()
+    }
+
+    fn starts(s: &Store) -> Vec<(u32, u32)> {
+        s.occurrences(day(1), NaiveDate::from_ymd_opt(2026, 12, 8).unwrap(), &[]).iter().map(|o| (o.start.day(), chrono::Timelike::hour(&o.start))).collect()
+    }
+
+    #[test]
+    fn moving_a_series_keeps_its_deleted_and_changed_occurrences() {
+        let root = tmp("series");
+        let mut s = Store::open(&root);
+        let dir = s.create_calendar("Work", [1, 2, 3]).unwrap();
+        let mut ev = standup(&mut s, &dir);
+        assert_eq!(starts(&s), [(2, 9), (9, 10), (23, 9), (30, 9)]);
+        // To Tuesdays at 14:00.
+        (ev.start, ev.end) = (When::Floating(day(3).and_hms_opt(14, 0, 0).unwrap()), When::Floating(day(3).and_hms_opt(15, 0, 0).unwrap()));
+        s.save_series(&dir, &ev).unwrap();
+        // The changed one keeps its own time, in place of that week's; the deleted week stays
+        // deleted; the last one isn't lost past the old end.
+        assert_eq!(starts(&s), [(3, 14), (9, 10), (24, 14), (1, 14)]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn moving_a_series_to_another_calendar_takes_all_of_it() {
+        let root = tmp("move");
+        let mut s = Store::open(&root);
+        let (a, b) = (s.create_calendar("Alice", [1, 1, 1]).unwrap(), s.create_calendar("Bob", [2, 2, 2]).unwrap());
+        let ev = standup(&mut s, &a);
+        let before = starts(&s);
+        s.move_event(&a, &b, &ev.uid).unwrap();
+        assert_eq!(starts(&s), before);
+        assert!(s.calendars[0].items.is_empty());
+        assert_eq!(s.calendars[1].items[0].events.len(), 2);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn long_and_unusual_uids_get_names_of_their_own() {
+        let long = "040000008200E00074C5B7101A82E008".repeat(5);
+        assert_ne!(file_name(&format!("{long}A")), file_name(&format!("{long}B")));
+        assert_ne!(file_name("a/b"), file_name("a:b"));
+        assert_eq!(file_name("plain-1@example.org"), "plain-1@example.org.ics");
+        assert!(file_name("").len() > 4);
     }
 
     #[test]

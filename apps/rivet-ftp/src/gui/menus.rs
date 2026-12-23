@@ -179,7 +179,7 @@ impl FtpApp {
                     Side::Remote => match &self.conn {
                         Some(c) => {
                             let mut c = c.clone();
-                            c.remote = Some(if sel.len() == 1 { crate::sftp::join(&p.path, &sel[0].name) } else { p.path.clone() });
+                            c.remote = Some(if sel.len() == 1 { crate::session::join(&p.path, &sel[0].name) } else { p.path.clone() });
                             c.url()
                         }
                         None => String::new(),

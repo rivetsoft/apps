@@ -14,7 +14,9 @@ pub const NEW_EVENT: Action = Action::new("new_event", "New Event", FILE, "Ctrl+
 pub const NEW_CALENDAR: Action = Action::new("new_calendar", "New Calendar…", FILE, ""); // check-app: allow (its words are action-ID in locales)
 pub const SUBSCRIBE: Action = Action::new("subscribe", "Subscribe to a Feed…", FILE, ""); // check-app: allow (its words are action-ID in locales)
 pub const IMPORT: Action = Action::new("import", "Import Events…", FILE, ""); // check-app: allow (its words are action-ID in locales)
-pub const SYNC: Action = Action::new("sync", "Sync Now", FILE, ""); // check-app: allow (its words are action-ID in locales)
+pub const SYNC: Action = Action::new("sync", "Sync Now", FILE, "F5"); // check-app: allow (its words are action-ID in locales)
+pub const SAVE: Action = standard::SAVE;
+pub const CLOSE_WINDOW: Action = standard::CLOSE_WINDOW.keys("Ctrl+W");
 pub const QUIT: Action = standard::QUIT;
 
 pub const TODAY: Action = Action::new("today", "Today", GO, "T").browse(); // check-app: allow (its words are action-ID in locales)
@@ -34,7 +36,7 @@ pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS;
 pub const ABOUT: Action = Action::new("about", "About Rivet Calendar", WINDOW, ""); // check-app: allow (its words are action-ID in locales)
 
 /// Every action, in the order the Keyboard page shows them.
-pub const ALL: &[Action] = &[NEW_EVENT, NEW_CALENDAR, SUBSCRIBE, IMPORT, SYNC, QUIT, TODAY, LATER, EARLIER, DAY, WEEK, MONTH, AGENDA, SIDEBAR, MENU_BAR, QUICK_ACTIONS, PREFERENCES, KEYBOARD_SHORTCUTS, ABOUT];
+pub const ALL: &[Action] = &[NEW_EVENT, NEW_CALENDAR, SUBSCRIBE, IMPORT, SYNC, SAVE, CLOSE_WINDOW, QUIT, TODAY, LATER, EARLIER, DAY, WEEK, MONTH, AGENDA, SIDEBAR, MENU_BAR, QUICK_ACTIONS, PREFERENCES, KEYBOARD_SHORTCUTS, ABOUT];
 
 /// The views' actions, in the order the menus list them.
 pub const VIEWS: [(crate::settings::View, Action); 4] = [(crate::settings::View::Day, DAY), (crate::settings::View::Week, WEEK), (crate::settings::View::Month, MONTH), (crate::settings::View::Agenda, AGENDA)];
@@ -45,6 +47,7 @@ pub const FIXED: &[Fixed] = &[
     Fixed { group: GO, label: "Move between days in the month", keys: "Arrows" },   // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
     Fixed { group: GO, label: "Open the day's event, or make one", keys: "Enter" }, // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
     Fixed { group: WINDOW, label: "Close the event or a dialog", keys: "Esc" },     // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
+    Fixed { group: WINDOW, label: "Delete the open event", keys: "Delete" },        // check-app: allow (its words are key-SLUG and keys-SLUG in locales)
 ];
 
 #[cfg(test)]

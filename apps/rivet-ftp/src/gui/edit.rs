@@ -14,7 +14,7 @@ use rivet_xdg::launch::{self, DesktopApp};
 
 use super::*;
 use crate::listing::Entry;
-use crate::sftp::{self, Request};
+use crate::session::{self, Request};
 
 /// How long a changed file must stay unchanged before it's uploaded (editors may write in steps).
 const SETTLE: f64 = 0.6;
@@ -127,7 +127,7 @@ impl FtpApp {
             return;
         }
         let Some(conn) = self.conn.clone() else { return };
-        let remote = sftp::join(&self.remote.path, &e.name);
+        let remote = session::join(&self.remote.path, &e.name);
         // Already open: bring it back up in the editor.
         if let Some(ed) = self.edits.iter().find(|x| x.conn == conn.name && x.remote == remote && x.state != EditState::Opening)
             && let Some(a) = app.clone().or_else(|| ed.app.clone())
@@ -149,7 +149,7 @@ impl FtpApp {
         };
         let local = folder.join(&e.name);
         let Some(t) = self.transfer.as_mut() else { return };
-        let get_id = t.send(Request::Get(remote.clone(), local.clone(), false));
+        let get_id = t.send(Request::Get(remote.clone(), local.clone(), false, false));
         self.edits.push(EditSession {
             conn: conn.name.clone(),
             remote,
@@ -206,7 +206,7 @@ impl FtpApp {
                         ed.state = EditState::Watching;
                         ed.saved_at = Some(rivet_i18n::fmt::time(&chrono::Local::now()));
                         notes.push((t!("said-saved-edit", name = name.as_str()), false));
-                        refresh |= sftp::parent(&ed.remote) == self.remote.path;
+                        refresh |= session::parent(&ed.remote) == self.remote.path;
                         // Learn the server's new date and size, for the next save's check.
                         if let Some(t) = self.transfer.as_mut() {
                             ed.refresh_id = Some(t.send(Request::Stat(ed.remote.clone())));
@@ -256,7 +256,7 @@ impl FtpApp {
         let ed = &mut self.edits[i];
         ed.dirty = false;
         ed.state = EditState::Uploading;
-        ed.put_id = Some(t.send(Request::Put(ed.local.clone(), ed.remote.clone(), false)));
+        ed.put_id = Some(t.send(Request::Put(ed.local.clone(), ed.remote.clone(), false, false)));
     }
 
     /// Keep an eye on the copies: a settled change is checked against the server, then uploaded.

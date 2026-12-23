@@ -58,9 +58,13 @@ fn parse_time(s: &str) -> Option<NaiveTime> {
     };
     let (h, m) = match t.split_once(':').or_else(|| t.split_once('.')) {
         Some((h, m)) => (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?),
-        None if t.len() > 2 => (t[..t.len() - 2].parse().ok()?, t[t.len() - 2..].parse().ok()?),
+        // Digits only, so cutting the minutes off can't split a character ("9時").
+        None if t.len() > 2 && t.bytes().all(|b| b.is_ascii_digit()) => (t[..t.len() - 2].parse().ok()?, t[t.len() - 2..].parse().ok()?),
         None => (t.parse().ok()?, 0),
     };
+    if (pm || am) && h > 12 {
+        return None;
+    }
     let h = match (pm, am, h) {
         (true, _, 12) => 12,
         (true, _, h) => h + 12,
@@ -73,6 +77,10 @@ fn parse_time(s: &str) -> Option<NaiveTime> {
 /// A date typed in: `2026-11-24` (or with slashes).
 fn parse_date(s: &str) -> Option<NaiveDate> {
     let s = s.trim().replace('/', "-");
+    // All four digits of the year: "26-1-2" is a slip, not the year 26.
+    if s.split('-').next().is_none_or(|y| y.len() != 4) {
+        return None;
+    }
     NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()
 }
 
@@ -165,8 +173,9 @@ fn week_of(day: NaiveDate, monday_first: bool) -> NaiveDate {
 }
 
 /// How an event repeats, as the editor offers it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 enum Repeat {
+    #[default]
     Never,
     Daily,
     Weekly,
@@ -206,9 +215,9 @@ impl Repeat {
     }
 
     /// Its name in the editor: an offered one's, or the rule in words for one it doesn't make.
-    fn label(&self, start: Option<NaiveDate>) -> String {
+    fn label(&self, start: Option<NaiveDate>, was: Option<&When>) -> String {
         if let (Repeat::Other(r), Some(d)) = (self, start) {
-            return rivet_cal::face::repeat_words(r, d);
+            return rivet_cal::face::repeat_words(r, d, was.and_then(When::zone));
         }
         let id = match self {
             Repeat::Never => "never",
@@ -238,6 +247,8 @@ struct Editor {
     was: Option<(Event, PathBuf, When)>,
     /// The occurrence's start and end, as shown when it opened (moves are worked out from it).
     shown_start: NaiveDateTime,
+    /// The date and time fields and the repeat as they opened: only what's changed is written.
+    opened: (bool, [String; 4], Repeat),
     title: String,
     location: String,
     notes: String,
@@ -483,6 +494,8 @@ pub struct CalendarApp {
     actions: Option<rivet_look::quick::QuickPanel>,
     /// Quit was asked for, from a key or a menu.
     quit: bool,
+    /// The editor's Save was asked for from the keyboard.
+    save_asked: bool,
     /// Checks: the sync status BURROW_BUBBLE_STATUS names, for the toolbar's cloud icon.
     sync_sample: Option<burrow_bubble_client::status::Status>,
     /// Which Burrow Bubble calendars AI can read, as the server said.
@@ -713,6 +726,7 @@ impl CalendarApp {
             view_menu: false,
             actions: None,
             quit: false,
+            save_asked: false,
             sync_sample: if checking { burrow_bubble_client::status::Status::sample(t!("sync-what")) } else { None },
             ai,
             sample_accounts: checking.then(Vec::new),
@@ -1206,6 +1220,7 @@ impl CalendarApp {
         self.editor = Some(Editor {
             was: None,
             shown_start: day.and_time(start),
+            opened: Default::default(),
             title: String::new(),
             location: String::new(),
             notes: String::new(),
@@ -1235,18 +1250,26 @@ impl CalendarApp {
         // A whole-day event's last day is the day before its end.
         let last = if o.all_day { (o.end - Duration::days(1)).date().max(o.start.date()) } else { o.end.date() };
         let master = if ev.recurrence_id.is_some() { cal.items[o.item].events.iter().find(|e| e.uid == ev.uid && e.recurrence_id.is_none()).map(|e| e.rrule.clone()) } else { None };
+        let repeat = Repeat::from_rule(master.flatten().as_deref().or(ev.rrule.as_deref()));
+        let fields = [
+            o.start.date().format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
+            clock(o.start.time(), h24),
+            last.format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
+            clock(o.end.time(), h24),
+        ];
         self.editor = Some(Editor {
             shown_start: o.start,
+            opened: (o.all_day, fields.clone(), repeat.clone()),
             title: ev.summary.clone(),
             location: ev.location.clone(),
             notes: ev.description.clone(),
             all_day: o.all_day,
-            start_date: o.start.date().format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
-            start_time: clock(o.start.time(), h24),
-            end_date: last.format("%Y-%m-%d").to_string(), // check-app: allow (a time or a date as typed in the editor, or written in the file)
-            end_time: clock(o.end.time(), h24),
+            start_date: fields[0].clone(),
+            start_time: fields[1].clone(),
+            end_date: fields[2].clone(),
+            end_time: fields[3].clone(),
             cal: cal.dir.clone(),
-            repeat: Repeat::from_rule(master.flatten().as_deref().or(ev.rrule.as_deref())),
+            repeat,
             every: !o.repeats,
             confirm: false,
             problem: String::new(),
@@ -1264,81 +1287,7 @@ impl CalendarApp {
     /// Save what the editor holds. Gives why it couldn't.
     fn save_editor(&mut self) -> Result<(), String> {
         let Some(ed) = &self.editor else { return Ok(()) };
-        let sd = parse_date(&ed.start_date).ok_or(t!("bad-start-date"))?;
-        let ed_date = parse_date(&ed.end_date).ok_or(t!("bad-end-date"))?;
-        let (start, end) = if ed.all_day {
-            if ed_date < sd {
-                return Err(t!("ends-before-starts-date").into());
-            }
-            (When::Date(sd), When::Date(ed_date + Duration::days(1)))
-        } else {
-            let st = parse_time(&ed.start_time).ok_or(t!("bad-start-time"))?;
-            let et = parse_time(&ed.end_time).ok_or(t!("bad-end-time"))?;
-            let (s, e) = (sd.and_time(st), ed_date.and_time(et));
-            if e < s {
-                return Err(t!("ends-before-starts").into());
-            }
-            (When::from_local(s), When::from_local(e))
-        };
-        let title = ed.title.trim().to_string();
-        let mut people = ed.invitees.clone();
-        people.extend(parse_people(&ed.typing.text, true).0);
-        if let Some(bad) = people.iter().find(|p| !rivet_look::people::is_address(&p.email)) {
-            return Err(t!("bad-email", address = bad.email.as_str()));
-        }
-        let invitees: Vec<(String, String)> = people.iter().map(|p| (p.name.clone(), p.email.clone())).collect();
-        let fill = |ev: &mut Event| {
-            ev.summary = title.clone();
-            ev.location = ed.location.trim().to_string();
-            ev.description = ed.notes.trim_end().to_string();
-            ev.set_invitees(&invitees);
-        };
-        let result = match &ed.was {
-            None => {
-                let mut ev = Event::new(&title, start, end);
-                fill(&mut ev);
-                ev.rrule = ed.repeat.rule();
-                self.store.save(&ed.cal, &ev)
-            }
-            Some((ev, dir, original)) => {
-                let repeating = ev.rrule.is_some() || ev.recurrence_id.is_some();
-                if repeating && !ed.every {
-                    // Only this one: a changed occurrence beside the series.
-                    let mut one = ev.clone();
-                    fill(&mut one);
-                    one.rrule = None;
-                    one.exdates.clear();
-                    one.rdates.clear();
-                    one.recurrence_id = Some(ev.recurrence_id.clone().unwrap_or_else(|| original.clone()));
-                    one.start = start;
-                    one.end = end;
-                    self.store.save(dir, &one)
-                } else {
-                    // The series (or the one event): moved by as much as the occurrence was.
-                    let master = self.store.calendars.iter().find(|c| &c.dir == dir).and_then(|c| c.items.iter().flat_map(|i| i.events.iter()).find(|e| e.uid == ev.uid && e.recurrence_id.is_none())).cloned().unwrap_or_else(|| ev.clone());
-                    let mut m = master.clone();
-                    fill(&mut m);
-                    m.rrule = ed.repeat.rule();
-                    let moved = start.local() - ed.shown_start;
-                    let length = end.local() - start.local();
-                    let new_start = master.start.local() + moved;
-                    if ed.all_day {
-                        m.start = When::Date(new_start.date());
-                        m.end = When::Date((new_start + length).date().max(new_start.date() + Duration::days(1)));
-                    } else {
-                        m.start = keep_kind(&master.start, new_start);
-                        m.end = keep_kind(&master.start, new_start + length);
-                    }
-                    if ed.cal != *dir {
-                        m.recurrence_id = None;
-                        self.store.save(&ed.cal, &m)
-                    } else {
-                        self.store.save(dir, &m)
-                    }
-                }
-            }
-        };
-        result.map_err(|e| t!("cant-save-event", error = e.to_string()))
+        save_edit(&mut self.store, ed)
     }
 
     fn delete_editor(&mut self, every: bool) -> Result<(), String> {
@@ -1367,6 +1316,15 @@ impl CalendarApp {
             }
         }
         if self.details.is_some() && self.editor.is_none() {
+            // Delete asks first, as the button does.
+            if !ctx.text_edit_focused() && !self.details_read_only() && self.details.as_ref().is_some_and(|d| !d.confirm) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Delete)) {
+                self.ask_delete_from_details();
+            }
+            return;
+        }
+        // The editor: Save's key saves.
+        if self.editor.as_ref().is_some_and(|e| !e.confirm) && self.s.keys.take(ctx, |s| s == Scope::Window).contains(&"save") {
+            self.save_asked = true;
             return;
         }
         if self.editor.is_some() || self.cal_edit.is_some() || self.trash_ask.is_some() || self.import.is_some() || self.account_edit.is_some() || self.account_setup.is_some() || self.account_ask.is_some() || self.move_ask.is_some() {
@@ -1420,7 +1378,7 @@ impl CalendarApp {
             "subscribe" => self.cal_edit = Some(CalEdit { dir: None, name: String::new(), color, feed: Some(String::new()) }),
             "import" if self.shot.is_none() => self.chooser.ask((), Ask::open(t!("picker-import")).filter(Filter::calendars()).filter(Filter::all()).in_folder(Some(&rivet_xdg::places::home()))),
             "sync" if self.can_sync() => self.sync_soon = Some(0.0),
-            "quit" => self.quit = true,
+            "quit" | "close_window" => self.quit = true,
             "today" => {
                 self.day = Local::now().date_naive();
                 self.mini = self.day.with_day(1).unwrap_or(self.day);
@@ -1484,6 +1442,113 @@ impl CalendarApp {
             None => self.actions = Some(panel),
         }
     }
+}
+
+/// Save what the editor holds. Gives why it couldn't.
+fn save_edit(store: &mut Store, ed: &Editor) -> Result<(), String> {
+    let sd = parse_date(&ed.start_date).ok_or(t!("bad-start-date"))?;
+    let ed_date = parse_date(&ed.end_date).ok_or(t!("bad-end-date"))?;
+    let (start, end) = if ed.all_day {
+        if ed_date < sd {
+            return Err(t!("ends-before-starts-date").into());
+        }
+        (When::Date(sd), When::Date(ed_date + Duration::days(1)))
+    } else {
+        let st = parse_time(&ed.start_time).ok_or(t!("bad-start-time"))?;
+        let et = parse_time(&ed.end_time).ok_or(t!("bad-end-time"))?;
+        let (s, e) = (sd.and_time(st), ed_date.and_time(et));
+        if e < s {
+            return Err(t!("ends-before-starts").into());
+        }
+        (When::from_local(s), When::from_local(e))
+    };
+    let title = ed.title.trim().to_string();
+    let mut people = ed.invitees.clone();
+    people.extend(parse_people(&ed.typing.text, true).0);
+    if let Some(bad) = people.iter().find(|p| !rivet_look::people::is_address(&p.email)) {
+        return Err(t!("bad-email", address = bad.email.as_str()));
+    }
+    let invitees: Vec<(String, String)> = people.iter().map(|p| (p.name.clone(), p.email.clone())).collect();
+    let result = match &ed.was {
+        None => {
+            let mut ev = Event::new(&title, start, end);
+            ev.location = ed.location.trim().to_string();
+            ev.description = ed.notes.trim_end().to_string();
+            ev.set_invitees(&invitees);
+            ev.rrule = ed.repeat.rule();
+            store.save(&ed.cal, &ev)
+        }
+        Some((was, dir, original)) => {
+            // Only what was changed here goes into the event as it is now: a sync or another
+            // program may have changed it since the editor opened.
+            let fill = |ev: &mut Event| {
+                if title != was.summary.trim() {
+                    ev.summary = title.clone();
+                }
+                if ed.location.trim() != was.location.trim() {
+                    ev.location = ed.location.trim().to_string();
+                }
+                if ed.notes.trim_end() != was.description.trim_end() {
+                    ev.description = ed.notes.trim_end().to_string();
+                }
+                if invitees != was.invitees() {
+                    ev.set_invitees(&invitees);
+                }
+            };
+            let timed = (ed.all_day, [ed.start_date.clone(), ed.start_time.clone(), ed.end_date.clone(), ed.end_time.clone()]) != (ed.opened.0, ed.opened.1.clone());
+            let stored = |id: &Option<When>| store.calendars.iter().filter(|c| &c.dir == dir).flat_map(|c| c.items.iter()).flat_map(|i| i.events.iter()).find(|e| e.uid == was.uid && &e.recurrence_id == id).cloned();
+            let repeating = was.rrule.is_some() || was.recurrence_id.is_some();
+            if repeating && !ed.every {
+                // Only this one: a changed occurrence beside the series.
+                let id = Some(was.recurrence_id.clone().unwrap_or_else(|| original.clone()));
+                let changed = stored(&id);
+                let new = changed.is_none();
+                let mut one = changed.unwrap_or_else(|| stored(&None).unwrap_or_else(|| was.clone()));
+                fill(&mut one);
+                one.rrule = None;
+                one.exdates.clear();
+                one.rdates.clear();
+                one.recurrence_id = id;
+                if new || timed {
+                    (one.start, one.end) = in_zones_of(was, start, end);
+                }
+                store.save(dir, &one)
+            } else {
+                // The series (or the one event): moved by as much as the occurrence was.
+                let master = stored(&None).or_else(|| stored(&was.recurrence_id)).unwrap_or_else(|| was.clone());
+                let mut m = master.clone();
+                fill(&mut m);
+                if ed.repeat != ed.opened.2 {
+                    m.rrule = ed.repeat.rule();
+                }
+                if timed {
+                    let moved = start.local() - ed.shown_start;
+                    let length = end.local() - start.local();
+                    let new_start = master.start.local() + moved;
+                    if ed.all_day {
+                        m.start = When::Date(new_start.date());
+                        m.end = When::Date((new_start + length).date().max(new_start.date() + Duration::days(1)));
+                    } else {
+                        let ends = if master.all_day() { &master.start } else { &master.end };
+                        m.start = keep_kind(&master.start, new_start);
+                        m.end = keep_kind(ends, new_start + length);
+                    }
+                }
+                let moving = ed.cal != *dir;
+                let moved_over = if moving { store.move_event(dir, &ed.cal, &m.uid) } else { Ok(()) };
+                moved_over.and_then(|()| store.save_series(if moving { &ed.cal } else { dir }, &m))
+            }
+        }
+    };
+    result.map_err(|e| t!("cant-save-event", error = e.to_string()))
+}
+
+/// A new start and end, each in the zone the event wrote its own in (a flight's can differ).
+fn in_zones_of(ev: &Event, start: When, end: When) -> (When, When) {
+    if start.is_date() || ev.all_day() {
+        return (start, end);
+    }
+    (keep_kind(&ev.start, start.local()), keep_kind(&ev.end, end.local()))
 }
 
 /// A new start or end (`t`, on this computer's clock) in the form the event's start was written
@@ -2269,17 +2334,31 @@ impl CalendarApp {
         }
         // ---- whole-day events
         let whole: Vec<&Occurrence> = all.iter().filter(|o| o.all_day).collect();
-        let rows = (0..n).map(|i| whole.iter().filter(|o| o.days().any(|x| x == first + Duration::days(i))).count()).max().unwrap_or(0).min(4);
+        // A week has room for four rows, a day for more; what doesn't fit is counted in the last.
+        let most = if n == 1 { 12 } else { 4 };
+        let rows = (0..n).map(|i| whole.iter().filter(|o| o.days().any(|x| x == first + Duration::days(i))).count()).max().unwrap_or(0).min(most);
         let mut open: Option<Occurrence> = None;
+        let mut go: Option<NaiveDate> = None;
         if rows > 0 {
             let (strip, _) = ui.allocate_exact_size(Vec2::new(w, rows as f32 * (CHIP + 2.0) + 6.0), Sense::hover());
             ui.painter().text(Pos2::new(strip.left() + gutter - 8.0, strip.top() + CHIP / 2.0 + 2.0), Align2::RIGHT_CENTER, t!("all-day"), ui_font(10.5), v.weak_text_color());
             for i in 0..n {
                 let d = first + Duration::days(i);
-                for (k, o) in whole.iter().filter(|o| o.days().any(|x| x == d)).take(rows).enumerate() {
-                    let r = Rect::from_min_size(Pos2::new(strip.left() + gutter + col * i as f32 + 2.0, strip.top() + 2.0 + k as f32 * (CHIP + 2.0)), Vec2::new(col - 4.0, CHIP));
-                    if self.chip(ui, r, o, egui::Id::unique(("allday", d, o.cal, o.item, o.ev))).clicked() {
-                        open = Some((*o).clone());
+                let mine: Vec<&&Occurrence> = whole.iter().filter(|o| o.days().any(|x| x == d)).collect();
+                let fits = if mine.len() > rows { rows - 1 } else { mine.len() };
+                let at = |k: usize| Rect::from_min_size(Pos2::new(strip.left() + gutter + col * i as f32 + 2.0, strip.top() + 2.0 + k as f32 * (CHIP + 2.0)), Vec2::new(col - 4.0, CHIP));
+                for (k, o) in mine.iter().take(fits).enumerate() {
+                    if self.chip(ui, at(k), o, egui::Id::unique(("allday", d, o.cal, o.item, o.ev))).clicked() {
+                        open = Some((**o).clone());
+                    }
+                }
+                if mine.len() > fits {
+                    // In the week, the day shows them; in the day, the agenda does.
+                    let r = at(fits);
+                    let more = ui.interact(r, egui::Id::unique(("allday-more", d)), Sense::click()).role(Role::Button, t!("more-on", count = mine.len() - fits, day = day_words(d, DayWords::Long)));
+                    ui.painter().text(Pos2::new(r.left() + 6.0, r.center().y), Align2::LEFT_CENTER, t!("more", count = mine.len() - fits), ui_font(11.5), if more.hovered() { v.text_color() } else { v.weak_text_color() });
+                    if more.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        go = Some(d);
                     }
                 }
             }
@@ -2374,6 +2453,10 @@ impl CalendarApp {
         if let Some(o) = open {
             self.show_details(&o);
         }
+        if let Some(d) = go {
+            self.day = d;
+            self.set_view(if n == 1 { View::Agenda } else { View::Day });
+        }
         if let Some(t) = new_at {
             self.day = t.date();
             self.new_event(t.date(), Some(t.time()));
@@ -2466,7 +2549,12 @@ impl CalendarApp {
         let writable = self.writable();
         let h24 = self.s.clock_24;
         let read_only = self.editor.as_ref().and_then(|e| e.was.as_ref()).is_some_and(|(_, dir, _)| self.store.calendars.iter().any(|c| &c.dir == dir && c.read_only));
-        let mut act: Option<&'static str> = None;
+        // Microsoft calendars don't take guests added here, so there's no Invite for them.
+        let microsoft: Vec<PathBuf> = {
+            let ids: Vec<String> = self.accounts().into_iter().filter(|a| a.provider == Some(Provider::Microsoft)).map(|a| a.id).collect();
+            self.store.calendars.iter().filter(|c| c.account.as_ref().is_some_and(|a| ids.contains(a))).map(|c| c.dir.clone()).collect()
+        };
+        let mut act: Option<&'static str> = std::mem::take(&mut self.save_asked).then_some("save").filter(|_| !read_only);
         let mut win = std::mem::replace(&mut self.editor_win, WinState::new(41, Vec2::ZERO));
         let Some(ed) = self.editor.as_mut() else { return };
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(380.0, 420.0), |ui| {
@@ -2506,21 +2594,32 @@ impl CalendarApp {
                 ui.end_row();
                 ui.label(t!("field-calendar"));
                 let name = writable.iter().find(|(d, _)| *d == ed.cal).map(|(_, n)| n.clone()).unwrap_or_else(|| t!("read-only-calendar").into());
-                egui::ComboBox::from_id_salt("event-calendar")
-                    .selected_text(name)
-                    .width(200.0)
-                    .show_ui(ui, |ui| {
-                        for (dir, n) in &writable {
-                            ui.selectable_value(&mut ed.cal, dir.clone(), n);
-                        }
-                    })
-                    .response
-                    .accessible_name(t!("field-calendar"));
+                // One occurrence stays in its series' calendar.
+                let fixed = ed.was.as_ref().filter(|(e, _, _)| !ed.every && (e.rrule.is_some() || e.recurrence_id.is_some()));
+                if let Some((_, dir, _)) = fixed {
+                    ed.cal = dir.clone();
+                }
+                let free = fixed.is_none();
+                ui.add_enabled_ui(free, |ui| {
+                    egui::ComboBox::from_id_salt("event-calendar")
+                        .selected_text(name)
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            for (dir, n) in &writable {
+                                ui.selectable_value(&mut ed.cal, dir.clone(), n);
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("field-calendar"));
+                })
+                .response
+                .on_disabled_hover_text(t!("calendar-all-only"));
                 ui.end_row();
                 ui.label(t!("field-repeats"));
                 let first = parse_date(&ed.start_date);
+                let was = ed.was.as_ref().map(|(ev, _, _)| &ev.start);
                 egui::ComboBox::from_id_salt("event-repeat")
-                    .selected_text(ed.repeat.label(first))
+                    .selected_text(ed.repeat.label(first, was))
                     .width(200.0)
                     .show_ui(ui, |ui| {
                         let mut options = vec![Repeat::Never, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly, Repeat::Yearly];
@@ -2528,7 +2627,7 @@ impl CalendarApp {
                             options.push(Repeat::Other(r.clone()));
                         }
                         for r in options {
-                            let label = r.label(first);
+                            let label = r.label(first, was);
                             ui.selectable_value(&mut ed.repeat, r, label);
                         }
                     })
@@ -2547,21 +2646,24 @@ impl CalendarApp {
                 let book = rivet_card::Store::open(&rivet_card::default_root());
                 book.suggest(typed.trim(), 8).into_iter().filter(|h| !taken.iter().any(|t| t.email.eq_ignore_ascii_case(&h.email))).take(6).map(|h| rivet_look::people::Person::new(&h.name, &h.email)).collect()
             };
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                ui.allocate_ui_with_layout(Vec2::new(label_w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.set_min_size(Vec2::new(label_w, 30.0));
-                    ui.label(t!("field-invite"));
-                });
-                let radius = rivet_look::theme::r_button().min(rivet_look::theme::r_md());
-                let w = ui.available_width();
-                ui.allocate_ui_with_layout(Vec2::new(w, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                    egui::Frame::NONE.fill(v.text_edit_bg_color()).stroke(v.widgets.inactive.bg_stroke).corner_radius(radius).inner_margin(egui::Margin::symmetric(5, 2)).show(ui, |ui| {
-                        ui.set_width(w - 12.0);
-                        rivet_look::people::field(ui, egui::Id::unique("event-invite"), t!("field-invite"), &mut ed.invitees, &mut ed.typing, &find, &parse_people, false, "name@example.com", 0.0, |_| {});
+            let invites = !microsoft.contains(&ed.cal);
+            if invites {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.allocate_ui_with_layout(Vec2::new(label_w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_size(Vec2::new(label_w, 30.0));
+                        ui.label(t!("field-invite"));
+                    });
+                    let radius = rivet_look::theme::r_button().min(rivet_look::theme::r_md());
+                    let w = ui.available_width();
+                    ui.allocate_ui_with_layout(Vec2::new(w, 30.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        egui::Frame::NONE.fill(v.text_edit_bg_color()).stroke(v.widgets.inactive.bg_stroke).corner_radius(radius).inner_margin(egui::Margin::symmetric(5, 2)).show(ui, |ui| {
+                            ui.set_width(w - 12.0);
+                            rivet_look::people::field(ui, egui::Id::unique("event-invite"), t!("field-invite"), &mut ed.invitees, &mut ed.typing, &find, &parse_people, false, "name@example.com", 0.0, |_| {});
+                        });
                     });
                 });
-            });
+            }
             // Long notes (a service's joining instructions) scroll in their box, so Save stays in view.
             let room = (ui.available_height() - 64.0 - if ed.problem.is_empty() { 0.0 } else { 24.0 }).max(72.0);
             egui::ScrollArea::vertical().id_salt("event-notes").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
@@ -3009,6 +3111,70 @@ mod tests {
         assert_eq!(parse_time("12am"), t(0, 0));
         assert_eq!(parse_time("12 PM"), t(12, 0));
         assert_eq!(parse_time("25:00"), None);
+    }
+
+    #[test]
+    fn times_and_dates_that_are_slips_are_turned_down() {
+        for s in ["9時", "１４時", "午後9", "13pm", "4294967295pm", "ab", "9:"] {
+            assert_eq!(parse_time(s), None, "{s}");
+        }
+        assert_eq!(parse_date("26-1-2"), None);
+        assert_eq!(parse_date("2026/1/2"), NaiveDate::from_ymd_opt(2026, 1, 2));
+    }
+
+    /// The editor as it opens on an occurrence.
+    fn editor_on(store: &Store, o: &Occurrence) -> Editor {
+        let ev = store.event(o).unwrap().clone();
+        let dir = store.calendars[o.cal].dir.clone();
+        let fields = [o.start.date().to_string(), clock(o.start.time(), true), o.end.date().to_string(), clock(o.end.time(), true)];
+        let repeat = Repeat::from_rule(ev.rrule.as_deref());
+        Editor {
+            shown_start: o.start,
+            opened: (o.all_day, fields.clone(), repeat.clone()),
+            title: ev.summary.clone(),
+            location: ev.location.clone(),
+            notes: ev.description.clone(),
+            all_day: o.all_day,
+            start_date: fields[0].clone(),
+            start_time: fields[1].clone(),
+            end_date: fields[2].clone(),
+            end_time: fields[3].clone(),
+            cal: dir.clone(),
+            repeat,
+            every: true,
+            confirm: false,
+            problem: String::new(),
+            focus: false,
+            invitees: ev.invitees().iter().map(|(n, e)| rivet_look::people::Person::new(n, e)).collect(),
+            typing: Default::default(),
+            back: None,
+            was: Some((ev, dir, o.original.clone())),
+        }
+    }
+
+    #[test]
+    fn saving_writes_only_what_was_changed_into_the_event_as_it_is_now() {
+        let root = std::env::temp_dir().join(format!("rivet-calendar-edit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut store = Store::open(&root);
+        let dir = store.create_calendar("Work", [1, 2, 3]).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 24).unwrap();
+        // A flight: it starts in one zone and ends in another.
+        let zoned = |h: u32, z: &str| When::Zoned(day.and_hms_opt(h, 0, 0).unwrap(), z.into());
+        let ev = Event::new("Flight", zoned(9, "Europe/London"), zoned(12, "America/New_York"));
+        store.save(&dir, &ev).unwrap();
+        let o = store.occurrences(day - Duration::days(1), day + Duration::days(2), &[]).remove(0);
+        let mut ed = editor_on(&store, &o);
+        // Meanwhile a sync brings a new place down.
+        let mut synced = ev.clone();
+        synced.location = "Gate 4".into();
+        store.save(&dir, &synced).unwrap();
+        ed.title = "Flight home".into();
+        save_edit(&mut store, &ed).unwrap();
+        let now = &store.calendars[0].items[0].events[0];
+        assert_eq!((now.summary.as_str(), now.location.as_str()), ("Flight home", "Gate 4"));
+        assert_eq!((&now.start, &now.end), (&ev.start, &ev.end), "each end stays in its own zone");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

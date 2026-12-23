@@ -123,3 +123,13 @@ microsoft-no-calendar = Microsoft hat diesen Kalender nicht mehr.
 microsoft-no-calendars = Microsoft hat keine Kalender für dieses Konto.
 outlook-cant-repeat = Outlook kann einen Termin nicht so wiederholen: Ändere die Wiederholung oder lege ihn in einem eigenen Kalender an.
 event-no-start = Ein Termin hier hat keinen Beginn.
+
+## Accounts, subscriptions and conflict copies.
+
+added-already = { $account } ist schon hinzugefügt.
+no-client-id-add = Diese Version hat keine Client-ID für { $provider }: Verwende deine eigene.
+bubble-already-there = Ein Burrow-Bubble-Konto liegt schon auf dem Server.
+subscription-name = Abonnement
+conflict-title = { $title } (Konflikt, { $device }, { $day })
+conflict-untitled = Termin
+conflict-device = dieser Computer

@@ -11,7 +11,7 @@ use rivet_look::{builtin_icons, highlight, palette};
 use rivet_media::lightbox::{self, Event, Item, LightBox, Look, Opener};
 
 use super::*;
-use crate::sftp::{self, Request};
+use crate::session::{self, Request};
 
 /// Server files bigger than this aren't downloaded just to preview them.
 const MAX_REMOTE: u64 = 200 * 1024 * 1024;
@@ -87,7 +87,7 @@ impl FtpApp {
             .map(|e| {
                 let path = base.join(&e.name);
                 if side == Side::Remote {
-                    remote_of.insert(path.clone(), sftp::join(&self.remote.path, &e.name));
+                    remote_of.insert(path.clone(), session::join(&self.remote.path, &e.name));
                 }
                 by_path.insert(path.clone(), e.clone());
                 Item { path, name: e.name.clone(), mime: self.mime_of(&e.name), size: e.size, ready: side == Side::Local }
@@ -112,7 +112,7 @@ impl FtpApp {
                 continue;
             }
             if let Some(remote) = p.remote_of.remove(&it.path) {
-                let id = t.send(Request::Get(remote, it.path.clone(), false));
+                let id = t.send(Request::Get(remote, it.path.clone(), false, false));
                 p.gets.insert(id, it.path.clone());
             }
         }

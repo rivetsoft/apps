@@ -1,4 +1,4 @@
-//! A server session through the system's own `sftp` program, the way Rivet drives `gio`: nothing
+//! An SFTP server through the system's own `sftp` program, the way Rivet drives `gio`: nothing
 //! extra is linked, and your ssh keys, agent, `~/.ssh/config` and known_hosts all apply.
 //!
 //! One `sftp` process runs in batch mode for the whole session. Each request is written to it
@@ -6,31 +6,16 @@
 //! output. Commands start with `-` so a failure is reported rather than ending the session.
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui;
 use rivet_connections::Connection;
 use rivet_i18n::t;
 
 use crate::listing::Entry;
+use crate::session::{OpenError, Secret, Server, join, parent};
 
 const MARK: &str = "@@rivet-ftp-done@@";
-
-/// A password and/or key passphrase for one login. Handed to ssh through its askpass hook
-/// (this program, run with RIVET_FTP_ASKPASS set), never on a command line.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct Secret {
-    pub password: Option<String>,
-    pub passphrase: Option<String>,
-}
-
-impl std::fmt::Debug for Secret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Secret {{ password: {}, passphrase: {} }}", if self.password.is_some() { "…" } else { "none" }, if self.passphrase.is_some() { "…" } else { "none" })
-    }
-}
 
 /// When ssh runs this program as its askpass helper: print the asked-for secret and exit.
 /// Returns false when this isn't an askpass run.
@@ -58,142 +43,116 @@ pub fn askpass_main() -> bool {
     }
 }
 
-#[derive(Debug)]
-pub enum Request {
-    List(String),
-    Mkdir(String),
-    Rename(String, String),
-    /// A file or a folder (with everything in it).
-    Remove(String, bool),
-    /// Server path → local path.
-    Get(String, PathBuf, bool),
-    /// Local path → server path.
-    Put(PathBuf, String, bool),
-    /// One file's size and date (answered with `Reply::Stat`).
-    Stat(String),
-    /// Permissions (octal); with `true`, for everything inside a folder too.
-    Chmod(String, u32, bool),
+/// Start `sftp` and log in; the server and its starting folder.
+pub fn open(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32) -> Result<(Box<dyn Server>, String), OpenError> {
+    // The demo server's folder stands for the server's "/" (paths never leave it).
+    let root = std::env::var("RIVET_FTP_DEMO_SERVER").ok().filter(|d| Path::new(d).is_dir()).map(|d| d.trim_end_matches('/').to_string());
+    // The demo server's files belong to whoever runs it; show the connection's user instead.
+    let demo_user = root.as_ref().map(|_| conn.user.clone().unwrap_or_else(|| "me".into()));
+    let mut proc = Proc::start(conn, secret, speed_limit_kbit).map_err(OpenError::Failed)?;
+    let home = match proc.run(&["pwd".into()]) {
+        Ok(out) => out.iter().find_map(|l| l.strip_prefix("Remote working directory: ").map(str::to_string)).unwrap_or_else(|| "/".into()),
+        Err(e) => {
+            return Err(match e.strip_prefix(AUTH) {
+                Some(why) => OpenError::Auth(why.to_string()),
+                None => OpenError::Failed(e),
+            });
+        }
+    };
+    let server = Sftp { proc, root, demo_user };
+    let home = server.own_path(home);
+    Ok((Box::new(server), home))
 }
 
-#[derive(Debug)]
-pub enum Reply {
-    /// Logged in; the server's starting folder.
-    Connected(String),
-    Listing(String, Vec<Entry>),
-    /// Request number, and an error if it failed.
-    Done(u64, Option<String>),
-    /// A `Stat` answer: the file, or None when it isn't there.
-    Stat(u64, Option<Entry>),
-    /// The server wants a password or passphrase (or refused the one given).
-    AuthFailed(String),
-    /// The session ended (could not log in, or the connection dropped).
-    Closed(String),
+struct Sftp {
+    proc: Proc,
+    root: Option<String>,
+    demo_user: Option<String>,
 }
 
-pub struct Session {
-    tx: Sender<(u64, Request)>,
-    pub rx: Receiver<Reply>,
-    next: u64,
-}
-
-impl Session {
-    /// Log in on a background thread; `Connected` or `Closed` arrives on `rx`.
-    pub fn open(conn: &Connection, ctx: egui::Context, secret: Option<Secret>, speed_limit_kbit: u32) -> Session {
-        let (tx, req_rx) = channel::<(u64, Request)>();
-        let (reply_tx, rx) = channel();
-        let conn = conn.clone();
-        // The demo server's folder stands for the server's "/" (paths never leave it).
-        let root = std::env::var("RIVET_FTP_DEMO_SERVER").ok().filter(|d| std::path::Path::new(d).is_dir()).map(|d| d.trim_end_matches('/').to_string());
-        let to_srv = {
-            let root = root.clone();
-            move |p: String| match &root {
-                Some(r) => format!("{r}{}", if p.starts_with('/') { p } else { format!("/{p}") }),
-                None => p,
-            }
-        };
-        let from_srv = {
-            let root = root.clone();
-            move |p: String| match &root {
-                Some(r) => match p.strip_prefix(r.as_str()) {
-                    Some("") => "/".to_string(),
-                    Some(rest) => rest.to_string(),
-                    None => "/".to_string(),
-                },
-                None => p,
-            }
-        };
-        // The demo server's files belong to whoever runs it; show the connection's user instead.
-        let demo_user = root.as_ref().map(|_| conn.user.clone().unwrap_or_else(|| "me".into()));
-        let demo_owner = move |e: &mut crate::listing::Entry| {
-            if let Some(u) = &demo_user {
-                e.owner = u.clone();
-                e.group = u.clone();
-            }
-        };
-        std::thread::spawn(move || {
-            let send = |r: Reply| {
-                let _ = reply_tx.send(r);
-                ctx.request_repaint();
-            };
-            let mut proc = match Proc::start(&conn, secret.as_ref(), speed_limit_kbit) {
-                Ok(p) => p,
-                Err(e) => return send(Reply::Closed(e)),
-            };
-            let home = match proc.run(&["pwd".into()]) {
-                Ok(out) => out.iter().find_map(|l| l.strip_prefix("Remote working directory: ").map(str::to_string)).unwrap_or_else(|| "/".into()),
-                Err(e) => match e.strip_prefix(AUTH) {
-                    Some(why) => return send(Reply::AuthFailed(why.to_string())),
-                    None => return send(Reply::Closed(e)),
-                },
-            };
-            let home = from_srv(home);
-            send(Reply::Connected(home));
-            for (id, req) in req_rx {
-                let t = &to_srv;
-                let result = match req {
-                    Request::List(path) => match proc.list(&t(path.clone())) {
-                        Ok(mut entries) => {
-                            for e in &mut entries {
-                                demo_owner(e);
-                            }
-                            send(Reply::Listing(path, entries));
-                            Ok(())
-                        }
-                        Err(e) => Err(e),
-                    },
-                    Request::Mkdir(p) => proc.simple(&format!("-mkdir {}", q(&t(p)))),
-                    Request::Rename(a, b) => proc.simple(&format!("-rename {} {}", q(&t(a)), q(&t(b)))),
-                    Request::Remove(p, dir) => proc.remove(&t(p), dir),
-                    Request::Get(remote, local, dir) => proc.simple(&format!("-get{} -p {} {}", if dir { " -r" } else { "" }, q(&t(remote)), q(&local.to_string_lossy()))),
-                    Request::Chmod(path, mode, recursive) => proc.chmod(&t(path), mode, recursive),
-                    Request::Stat(path) => match proc.stat(&t(path)) {
-                        Ok(mut e) => {
-                            if let Some(e) = e.as_mut() {
-                                demo_owner(e);
-                            }
-                            send(Reply::Stat(id, e));
-                            continue;
-                        }
-                        Err(e) => Err(e),
-                    },
-                    Request::Put(local, remote, dir) => proc.simple(&format!("-put{} -p {} {}", if dir { " -r" } else { "" }, q(&local.to_string_lossy()), q(&t(remote)))),
-                };
-                match result {
-                    Err(e) if proc.dead() => return send(Reply::Closed(e)),
-                    r => send(Reply::Done(id, r.err())),
-                }
-            }
-            proc.quit();
-        });
-        Session { tx, rx, next: 1 }
+impl Sftp {
+    fn to_server(&self, p: &str) -> String {
+        match &self.root {
+            Some(r) => format!("{r}{}", if p.starts_with('/') { p.to_string() } else { format!("/{p}") }),
+            None => p.to_string(),
+        }
     }
 
-    /// Queue a request; returns its number (matched by `Reply::Done`).
-    pub fn send(&mut self, r: Request) -> u64 {
-        let id = self.next;
-        self.next += 1;
-        let _ = self.tx.send((id, r));
-        id
+    fn own_path(&self, p: String) -> String {
+        match &self.root {
+            Some(r) => match p.strip_prefix(r.as_str()) {
+                Some("") => "/".to_string(),
+                Some(rest) => rest.to_string(),
+                None => "/".to_string(),
+            },
+            None => p,
+        }
+    }
+
+    fn own(&self, e: &mut Entry) {
+        if let Some(u) = &self.demo_user {
+            e.owner = u.clone();
+            e.group = u.clone();
+        }
+    }
+}
+
+impl Server for Sftp {
+    fn list(&mut self, path: &str) -> Result<Vec<Entry>, String> {
+        let p = self.to_server(path);
+        let mut entries = self.proc.list(&p)?;
+        for e in &mut entries {
+            self.own(e);
+        }
+        Ok(entries)
+    }
+
+    fn mkdir(&mut self, path: &str) -> Result<(), String> {
+        let p = self.to_server(path);
+        self.proc.simple(&format!("-mkdir {}", q(&p)))
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (a, b) = (self.to_server(from), self.to_server(to));
+        self.proc.simple(&format!("-rename {} {}", q(&a), q(&b)))
+    }
+
+    fn remove(&mut self, path: &str, dir: bool) -> Result<(), String> {
+        let p = self.to_server(path);
+        self.proc.remove(&p, dir)
+    }
+
+    // sftp's batch mode doesn't say when a copy begins, so a retry always sends the whole file.
+    fn get(&mut self, remote: &str, local: &Path, dir: bool, _resume: bool, _started: &mut dyn FnMut()) -> Result<(), String> {
+        let p = self.to_server(remote);
+        self.proc.simple(&format!("-get{} -p {} {}", if dir { " -r" } else { "" }, q(&p), q(&local.to_string_lossy())))
+    }
+
+    fn put(&mut self, local: &Path, remote: &str, dir: bool, _resume: bool, _started: &mut dyn FnMut()) -> Result<(), String> {
+        let p = self.to_server(remote);
+        self.proc.simple(&format!("-put{} -p {} {}", if dir { " -r" } else { "" }, q(&local.to_string_lossy()), q(&p)))
+    }
+
+    fn stat(&mut self, path: &str) -> Result<Option<Entry>, String> {
+        let p = self.to_server(path);
+        let mut e = self.proc.stat(&p)?;
+        if let Some(e) = e.as_mut() {
+            self.own(e);
+        }
+        Ok(e)
+    }
+
+    fn chmod(&mut self, path: &str, mode: u32, recursive: bool) -> Result<(), String> {
+        let p = self.to_server(path);
+        self.proc.chmod(&p, mode, recursive)
+    }
+
+    fn dead(&mut self) -> bool {
+        self.proc.dead()
+    }
+
+    fn quit(self: Box<Self>) {
+        self.proc.quit();
     }
 }
 
@@ -413,20 +372,6 @@ fn q(p: &str) -> String {
     s
 }
 
-/// `/a/b` + `c` → `/a/b/c`
-pub fn join(dir: &str, name: &str) -> String {
-    if dir.ends_with('/') { format!("{dir}{name}") } else { format!("{dir}/{name}") }
-}
-
-/// The folder above (`/` stays `/`).
-pub fn parent(path: &str) -> String {
-    let t = path.trim_end_matches('/');
-    match t.rfind('/') {
-        Some(0) | None => "/".into(),
-        Some(i) => t[..i].to_string(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,13 +383,8 @@ mod tests {
     }
 
     #[test]
-    fn quoting_and_paths() {
+    fn quoting() {
         assert_eq!(q("/srv/odd name [1].txt"), r"/srv/odd\ name\ \[1\].txt");
         assert_eq!(q("it's \"x\""), r#"it\'s\ \"x\""#);
-        assert_eq!(join("/", "a"), "/a");
-        assert_eq!(join("/a", "b"), "/a/b");
-        assert_eq!(parent("/a/b/"), "/a");
-        assert_eq!(parent("/a"), "/");
-        assert_eq!(parent("/"), "/");
     }
 }
