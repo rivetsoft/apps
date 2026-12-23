@@ -15,6 +15,7 @@ use rivet_look::theme::r_md;
 use super::*;
 use crate::find::{self, Query};
 use crate::lsp::{self, Ask};
+use rivet_i18n::t;
 
 /// Something asked for, done when the editor next draws (it needs the cursor).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,7 +98,7 @@ impl EditApp {
                 Ok(spots) => {
                     let word = word.clone();
                     self.nav.fallback = None;
-                    self.show_spots(spots, &format!("Definitions of {word}"), &format!("No definition found for {word}"));
+                    self.show_spots(spots, &t!("nav-definitions", name = word.as_str()), &t!("nav-no-definition", name = word.as_str()));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(60)),
                 Err(_) => self.nav.fallback = None,
@@ -137,7 +138,7 @@ impl EditApp {
         let Some(t) = self.tabs.get(self.active) else { return };
         let chars: Vec<char> = t.text.chars().collect();
         let Some((a, b)) = crate::ops::word_at(&chars, cur) else {
-            self.note = Some(("Put the cursor on a name first".into(), false));
+            self.note = Some((t!("lsp-cursor-on-name").into(), false));
             return;
         };
         let word: String = chars[a..b].iter().collect();
@@ -150,7 +151,7 @@ impl EditApp {
             if self.lsp.ask(lsp::Doc { path: p, root: &root, lang: l, text: &text, generation }, cur, what, seq) {
                 let utf8 = self.lsp.utf8(l, &root);
                 self.nav.waiting = Some((seq, what, word.clone(), utf8));
-                self.note = Some((format!("Looking for {}{word}…", if what == Ask::References { "uses of " } else { "" }), false));
+                self.note = Some((if what == Ask::References { t!("nav-looking-uses", name = word.as_str()) } else { t!("nav-looking", name = word.as_str()) }, false));
                 return;
             }
         }
@@ -160,7 +161,7 @@ impl EditApp {
                 // Without a server: every whole-word use, as a folder search.
                 self.search.q = Query { text: word.clone(), case: true, word: true, regex: false };
                 self.open_search();
-                self.note = Some((format!("No language server: searching the folder for {word}"), false));
+                self.note = Some((t!("nav-no-server-searching", name = word.as_str()), false));
             }
         }
     }
@@ -194,8 +195,8 @@ impl EditApp {
             let preview = text.lines().nth(pl.start.0 as usize).unwrap_or("").trim().chars().take(140).collect();
             spots.push(Spot { path: pl.path, ch, line: pl.start.0 as usize + 1, preview });
         }
-        let title = if what == Ask::References { format!("Uses of {word}") } else { format!("Definitions of {word}") };
-        self.show_spots(spots, &title, &format!("Nothing found for {word}"));
+        let title = if what == Ask::References { t!("nav-uses", name = word.as_str()) } else { t!("nav-definitions", name = word.as_str()) };
+        self.show_spots(spots, &title, &t!("nav-nothing-found", name = word.as_str()));
     }
 
     /// One place: go there. Several: list them.
@@ -250,7 +251,7 @@ impl EditApp {
 
     fn go_history(&mut self, ctx: &egui::Context, back: bool) {
         let Some((p, ch)) = (if back { self.nav.back.pop() } else { self.nav.fwd.pop() }) else {
-            self.note = Some((if back { "Nowhere to go back to" } else { "Nowhere to go forward to" }.into(), false));
+            self.note = Some((if back { t!("nav-nowhere-back") } else { t!("nav-nowhere-forward") }.into(), false));
             return;
         };
         if let Some((Some(here), cur)) = self.cursor_now(ctx) {
@@ -280,7 +281,7 @@ impl EditApp {
             }
         }
         if !here.is_empty() || self.root.is_none() {
-            self.show_spots(here, &format!("Definitions of {word}"), &format!("No definition found for {word}"));
+            self.show_spots(here, &t!("nav-definitions", name = word), &t!("nav-no-definition", name = word));
             return;
         }
         let (Some(root), files) = (self.root.clone(), self.files.clone()) else { return };
@@ -304,7 +305,7 @@ impl EditApp {
             };
             let _ = tx.send(spots);
         });
-        self.note = Some((format!("Looking for {word} in the folder…"), false));
+        self.note = Some((t!("nav-looking-folder", name = word), false));
         self.nav.fallback = Some((word.to_string(), rx));
     }
 
@@ -343,7 +344,7 @@ impl EditApp {
                 if let Some(word) = crate::ops::word_at(&chars, cur) {
                     self.ask_hover(word, at, true, &path, &root, lang);
                 } else {
-                    self.note = Some(("Put the cursor on a name first".into(), false));
+                    self.note = Some((t!("lsp-cursor-on-name").into(), false));
                 }
             }
             return;
@@ -390,7 +391,7 @@ impl EditApp {
         if self.lsp.ask(lsp::Doc { path, root, lang, text: &text, generation }, word.0, Ask::Hover, seq) {
             self.nav.hover = Some(HoverBox { seq, word, at, text: None, pinned });
         } else if pinned {
-            self.note = Some(("No language server to ask".into(), false));
+            self.note = Some((t!("nav-no-server").into(), false));
         }
     }
 
@@ -400,7 +401,7 @@ impl EditApp {
         {
             if text.trim().is_empty() {
                 if h.pinned {
-                    self.note = Some(("Nothing to show here".into(), false));
+                    self.note = Some((t!("nav-nothing-here").into(), false));
                 }
                 self.nav.hover = None;
             } else {
@@ -414,17 +415,11 @@ impl EditApp {
         let Some(h) = &self.nav.hover else { return };
         let Some(text) = &h.text else { return };
         let font = egui::FontId::monospace((code_font.size - 1.0).max(10.0));
-        egui::Area::new(egui::Id::unique("edit-hover"))
-            .order(egui::Order::Tooltip)
-            .fixed_pos(h.at + Vec2::new(-6.0, -6.0))
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .constrain(true)
-            .interactable(false)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-                    ui.set_max_width(560.0);
-                    super::markdown::show(ui, text, &font, colors, 14);
-                });
+        egui::Area::new(egui::Id::unique("edit-hover")).order(egui::Order::Tooltip).fixed_pos(h.at + Vec2::new(-6.0, -6.0)).pivot(egui::Align2::LEFT_BOTTOM).constrain(true).interactable(false).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                ui.set_max_width(560.0);
+                super::markdown::show(ui, text, &font, colors, 14);
             });
+        });
     }
 }

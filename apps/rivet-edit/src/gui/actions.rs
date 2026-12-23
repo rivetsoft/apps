@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::lsp::{self, FileEdit};
+use rivet_i18n::t;
 
 /// A question to the server waiting for its answer.
 pub(crate) enum Job {
@@ -41,17 +42,17 @@ impl EditApp {
     /// F2: ask for the new name of the thing at the cursor.
     pub(crate) fn rename_start(&mut self, ctx: &egui::Context) {
         let Some((root, path, lang, (a, _))) = self.lsp_here(ctx) else {
-            self.note = Some(("Renaming needs a language server for this file".into(), false));
+            self.note = Some((t!("lsp-rename-needs-server").into(), false));
             return;
         };
         if !self.lsp.can(lang, &root).rename {
-            self.note = Some((format!("The language server for {} can't rename", lang.name()), false));
+            self.note = Some((t!("lsp-cant-rename", lang = lang.name()), false));
             return;
         }
         let Some(t) = self.tabs.get(self.active) else { return };
         let chars: Vec<char> = t.text.chars().collect();
         let Some((x, y)) = crate::ops::word_at(&chars, a) else {
-            self.note = Some(("Put the cursor on a name first".into(), false));
+            self.note = Some((t!("lsp-cursor-on-name").into(), false));
             return;
         };
         let old: String = chars[x..y].iter().collect();
@@ -78,11 +79,11 @@ impl EditApp {
     /// Shift+Alt+F: the server's formatting for the open file.
     pub(crate) fn format_start(&mut self, ctx: &egui::Context) {
         let Some((root, path, lang, _)) = self.lsp_here(ctx) else {
-            self.note = Some(("Formatting needs a language server for this file".into(), false));
+            self.note = Some((t!("lsp-format-needs-server").into(), false));
             return;
         };
         if !self.lsp.can(lang, &root).format {
-            self.note = Some((format!("The language server for {} can't format", lang.name()), false));
+            self.note = Some((t!("lsp-cant-format", lang = lang.name()), false));
             return;
         }
         let Some(t) = self.tabs.get(self.active) else { return };
@@ -94,11 +95,11 @@ impl EditApp {
     /// Ctrl+.: the quick fixes and refactorings at the cursor, in the quick panel.
     pub(crate) fn actions_start(&mut self, ctx: &egui::Context) {
         let Some((root, path, lang, range)) = self.lsp_here(ctx) else {
-            self.note = Some(("Quick fixes need a language server for this file".into(), false));
+            self.note = Some((t!("lsp-fix-needs-server").into(), false));
             return;
         };
         if !self.lsp.can(lang, &root).actions {
-            self.note = Some((format!("The language server for {} has no quick fixes", lang.name()), false));
+            self.note = Some((t!("lsp-no-fixes", lang = lang.name()), false));
             return;
         }
         let Some(t) = self.tabs.get(self.active) else { return };
@@ -130,10 +131,10 @@ impl EditApp {
                 let seq = self.next_job(Job::Resolve { stamp });
                 if !self.lsp.resolve_action(lang, &root, &a.raw, seq) {
                     self.lsp_job = None;
-                    self.note = Some((format!("{} has no changes to make", a.title), false));
+                    self.note = Some((t!("lsp-fix-no-changes", fix = a.title.as_str()), false));
                 }
             }
-            _ => self.note = Some((format!("{} has no changes to make", a.title), false)),
+            _ => self.note = Some((t!("lsp-fix-no-changes", fix = a.title.as_str()), false)),
         }
     }
 
@@ -156,15 +157,15 @@ impl EditApp {
         match (job, ev) {
             (_, lsp::Event::Refused { message, .. }) => {
                 let m = message.trim().trim_end_matches('.');
-                self.note = Some((if m.is_empty() { "The language server couldn't do that".into() } else { format!("The language server couldn't do that: {m}") }, true));
+                self.note = Some((if m.is_empty() { t!("lsp-failed").into() } else { t!("lsp-failed-said", said = m) }, true));
             }
             (Job::Rename { old, new, stamp }, lsp::Event::Edit { edit, .. }) => {
                 if edit.iter().all(|f| f.edits.is_empty()) {
-                    self.note = Some((format!("Nothing to rename for {old}"), false));
+                    self.note = Some((t!("lsp-nothing-to-rename", name = old.as_str()), false));
                     return;
                 }
                 let rows = self.preview_rows(&edit, utf8);
-                self.prompt = Some(Prompt::EditPreview { title: format!("Rename {old} to {new}?"), edit, utf8, rows, stamp });
+                self.prompt = Some(Prompt::EditPreview { title: t!("ask-rename-symbol-confirm", old = old.as_str(), new = new.as_str()), edit, utf8, rows, stamp });
             }
             (Job::Resolve { stamp }, lsp::Event::Edit { edit, .. }) => {
                 self.apply_edit(edit, utf8, Some(&stamp));
@@ -172,22 +173,22 @@ impl EditApp {
             (Job::Format { path, generation }, lsp::Event::Formatted { edits, .. }) => {
                 let Some(t) = self.tabs.iter_mut().find(|t| t.path.as_deref() == Some(path.as_path())) else { return };
                 if t.text.generation() != generation {
-                    self.note = Some(("The file changed while formatting. Try again.".into(), true));
+                    self.note = Some((t!("lsp-changed-formatting").into(), true));
                     return;
                 }
                 let new = lsp::apply(&t.text, &edits, utf8);
                 if new == *t.text {
-                    self.note = Some(("Already formatted".into(), false));
+                    self.note = Some((t!("lsp-already-formatted").into(), false));
                 } else {
                     t.text.set(new);
                     t.sels.clear();
                     t.preview = false;
-                    self.note = Some(("Formatted".into(), false));
+                    self.note = Some((t!("lsp-formatted").into(), false));
                 }
             }
             (Job::Actions { stamp }, lsp::Event::Actions { mut actions, .. }) => {
                 if actions.is_empty() {
-                    self.note = Some(("No quick fixes here".into(), false));
+                    self.note = Some((t!("lsp-no-fixes-here").into(), false));
                     return;
                 }
                 actions.sort_by_key(|a| (!a.preferred, !a.kind.starts_with("quickfix")));
@@ -238,7 +239,7 @@ impl EditApp {
     /// when a file was edited since the server was asked.
     pub(crate) fn apply_edit(&mut self, edit: Vec<FileEdit>, utf8: bool, stamp: Option<&Stamp>) {
         if stamp.is_some_and(|s| self.changed_since(&edit, s)) {
-            self.note = Some(("The file changed in the meantime. Try again.".into(), true));
+            self.note = Some((t!("lsp-changed-meantime").into(), true));
             return;
         }
         let active = self.active;
@@ -265,7 +266,7 @@ impl EditApp {
         }
         self.active = active.min(self.tabs.len().saturating_sub(1));
         if files > 1 {
-            self.note = Some((format!("Changed {files} files. Save them to keep the changes."), false));
+            self.note = Some((t!("lsp-changed-files", count = files), false));
         }
     }
 }

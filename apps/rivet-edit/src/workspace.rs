@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use rivet_i18n::t;
+
 /// Folders that are never listed: version control, dependencies and build output.
 const SKIP: [&str; 9] = [".git", ".hg", ".svn", "node_modules", "target", "__pycache__", ".venv", "venv", ".cache"];
 
@@ -59,13 +61,13 @@ pub fn folders(files: &[String]) -> Vec<String> {
 pub fn read_text(p: &Path) -> Result<String, String> {
     let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
     if meta.len() > 20 * 1024 * 1024 {
-        return Err("it's over 20 MB".into());
+        return Err(t!("open-too-big-to-read").into());
     }
     let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
     if bytes.contains(&0) {
-        return Err("it isn't a text file".into());
+        return Err(t!("open-not-text").into());
     }
-    String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".into())
+    String::from_utf8(bytes).map_err(|_| t!("open-not-utf8").into())
 }
 
 /// The largest file opened in a tab. Larger files aren't opened; Find in Files still searches
@@ -76,11 +78,11 @@ const OPEN_MAX_LINES: usize = 200_000;
 /// A file's text to open in a tab: as `read_text`, and not more than the editor can lay out.
 pub fn open_text(p: &Path) -> Result<String, String> {
     if std::fs::metadata(p).is_ok_and(|m| m.len() > OPEN_MAX_BYTES) {
-        return Err("it's over 8 MB, more than Rivet Edit can open for now".into());
+        return Err(t!("open-too-big").into());
     }
     let text = read_text(p)?;
     if text.bytes().filter(|&b| b == b'\n').count() >= OPEN_MAX_LINES {
-        return Err("it has over 200,000 lines, more than Rivet Edit can open for now".into());
+        return Err(t!("open-too-long").into());
     }
     Ok(text)
 }
@@ -115,12 +117,12 @@ pub fn trash(src: &Path) -> Result<(), String> {
         i += 1;
     }
     let abs = std::fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
-    let date = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S");
+    let date = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S"); // check-app: allow (the Trash's .trashinfo format, not words)
     let info_path = info.join(format!("{tname}.trashinfo"));
     std::fs::write(&info_path, format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", places::percent_encode_path(&abs))).map_err(|e| e.to_string())?;
     if let Err(e) = std::fs::rename(src, files.join(&tname)) {
         let _ = std::fs::remove_file(&info_path);
-        return Err(if e.raw_os_error() == Some(18) { "it's on another disk than the Trash".into() } else { e.to_string() });
+        return Err(if e.raw_os_error() == Some(18) { t!("trash-other-disk").into() } else { e.to_string() });
     }
     Ok(())
 }

@@ -30,9 +30,13 @@ pub enum Mode {
 pub enum Effect {
     Save,
     SaveAll,
-    Close { force: bool },
+    Close {
+        force: bool,
+    },
     SaveClose,
-    QuitAll { force: bool },
+    QuitAll {
+        force: bool,
+    },
     Undo(usize),
     Redo(usize),
     /// Words for the status bar (`bad` ones in red).
@@ -786,10 +790,13 @@ impl Vim {
                     }
                     *cur = p;
                 } else if matches!(m, Motion::SearchNext(_)) {
-                    fx.push(Effect::Message(match &self.search {
-                        Some((pat, _)) => format!("Pattern not found: {pat}"),
-                        None => "No previous search".into(),
-                    }, true));
+                    fx.push(Effect::Message(
+                        match &self.search {
+                            Some((pat, _)) => rivet_i18n::t!("vim-not-found", pattern = pat.to_string()),
+                            None => rivet_i18n::t!("vim-no-search").into(),
+                        },
+                        true,
+                    ));
                 }
             }
             Parsed::Op(count, op, target) => {
@@ -1200,7 +1207,7 @@ impl Vim {
                     *cur = p;
                     fx.push(Effect::Reveal);
                 }
-                None => fx.push(Effect::Message(format!("Pattern not found: {line}"), true)),
+                None => fx.push(Effect::Message(rivet_i18n::t!("vim-not-found", pattern = line.to_string()), true)),
             }
             return;
         }
@@ -1213,9 +1220,9 @@ impl Vim {
         if let Some(rest) = cmd.strip_prefix("%s").or_else(|| cmd.strip_prefix("s")).filter(|r| r.starts_with('/')) {
             let all = cmd.starts_with('%');
             match substitute(t, *cur, rest, all) {
-                Ok(0) => fx.push(Effect::Message("Pattern not found".into(), true)),
+                Ok(0) => fx.push(Effect::Message(rivet_i18n::t!("vim-not-found-bare").into(), true)),
                 Ok(n) => {
-                    fx.push(Effect::Message(format!("{n} substitution{}", if n == 1 { "" } else { "s" }), false));
+                    fx.push(Effect::Message(rivet_i18n::t!("vim-substitutions", count = n), false));
                     *cur = clamp(t, (*cur).min(t.len()));
                 }
                 Err(e) => fx.push(Effect::Message(e, true)),
@@ -1238,7 +1245,7 @@ impl Vim {
                 *cur = first_nb(t, line_start(t, line_count(t) - 1));
                 fx.push(Effect::Reveal);
             }
-            _ => fx.push(Effect::Message(format!("Not an editor command: {cmd}"), true)),
+            _ => fx.push(Effect::Message(rivet_i18n::t!("vim-not-command", command = cmd.to_string()), true)),
         }
     }
 }
@@ -1260,11 +1267,7 @@ fn search(t: &[char], cur: usize, pat: &str, fwd: bool) -> Option<usize> {
     let re = compile(pat)?;
     let s: String = t.iter().collect();
     let starts: Vec<usize> = re.find_iter(&s).filter(|m| !m.is_empty()).map(|m| s[..m.start()].chars().count()).collect();
-    if fwd {
-        starts.iter().copied().find(|p| *p > cur).or(starts.first().copied())
-    } else {
-        starts.iter().rev().copied().find(|p| *p < cur).or(starts.last().copied())
-    }
+    if fwd { starts.iter().copied().find(|p| *p > cur).or(starts.first().copied()) } else { starts.iter().rev().copied().find(|p| *p < cur).or(starts.last().copied()) }
 }
 
 /// `:s/pat/with/flags` on the cursor's line (or every line with `%`). How many were replaced.
@@ -1296,7 +1299,7 @@ fn substitute(t: &mut Vec<char>, cur: usize, spec: &str, all_lines: bool) -> Res
     if flags.contains('I') {
         pat = pat.trim_start_matches("(?i)").to_string();
     }
-    let re = compile(&pat).ok_or_else(|| format!("Bad pattern: {pat}"))?;
+    let re = compile(&pat).ok_or_else(|| rivet_i18n::t!("vim-bad-pattern", pattern = pat.to_string()))?;
     let global = flags.contains('g');
     let (a, b) = if all_lines { (0, t.len()) } else { (ls(t, cur), le(t, cur)) };
     let region: String = t[a..b].iter().collect();

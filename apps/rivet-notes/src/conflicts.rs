@@ -6,6 +6,7 @@
 //! text before another replaces it. Each resolution can be undone, which puts both files back
 //! as they were. What changes here syncs like any other edit.
 
+use rivet_i18n::t;
 use rivet_merge::compare::{self, Block, Pick, Relation};
 use std::path::{Path, PathBuf};
 
@@ -96,8 +97,8 @@ impl Undo {
     pub fn undo(&self) -> Result<(), String> {
         for (p, bytes) in &self.0 {
             match bytes {
-                Some(b) => std::fs::write(p, b).map_err(|e| format!("Couldn't put {} back: {e}", name_of(p)))?,
-                None if p.exists() => std::fs::remove_file(p).map_err(|e| format!("Couldn't put {} back: {e}", name_of(p)))?,
+                Some(b) => std::fs::write(p, b).map_err(|e| t!("conflict-put-back-failed", name = name_of(p), error = e.to_string()))?,
+                None if p.exists() => std::fs::remove_file(p).map_err(|e| t!("conflict-put-back-failed", name = name_of(p), error = e.to_string()))?,
                 None => {}
             }
         }
@@ -118,17 +119,17 @@ fn name_of(p: &Path) -> String {
 /// Moves a file to the Trash, remembering its bytes. A file that isn't there is left out.
 fn trash(p: &Path) -> Result<Undo, String> {
     let Ok(bytes) = std::fs::read(p) else { return Ok(Undo(vec![(p.to_path_buf(), None)])) };
-    rivet_xdg::trash::trash(p).map_err(|e| format!("Couldn't move {} to the Trash: {e}", name_of(p)))?;
+    rivet_xdg::trash::trash(p).map_err(|e| t!("conflict-trash-failed", name = name_of(p), error = e.to_string()))?;
     Ok(Undo(vec![(p.to_path_buf(), Some(bytes))]))
 }
 
 /// Resolves a conflict. Gives how to undo it, and where the kept text is.
 pub fn resolve(c: &Conflict, keep: &Keep) -> Result<(Undo, PathBuf), String> {
-    let write = |text: &[u8]| std::fs::write(&c.note, text).map_err(|e| format!("Couldn't save {}: {e}", name_of(&c.note)));
+    let write = |text: &[u8]| std::fs::write(&c.note, text).map_err(|e| t!("conflict-save-failed", name = name_of(&c.note), error = e.to_string()));
     match keep {
         Keep::Note => Ok((trash(&c.copy)?, c.note.clone())),
         Keep::Copy => {
-            let text = std::fs::read(&c.copy).map_err(|e| format!("Couldn't read {}: {e}", name_of(&c.copy)))?;
+            let text = std::fs::read(&c.copy).map_err(|e| t!("conflict-read-failed", name = name_of(&c.copy), error = e.to_string()))?;
             let undo = trash(&c.note)?;
             write(&text)?;
             Ok((undo.and(trash(&c.copy)?), c.note.clone()))
@@ -137,8 +138,8 @@ pub fn resolve(c: &Conflict, keep: &Keep) -> Result<(Undo, PathBuf), String> {
             let dir = c.copy.parent().unwrap_or(Path::new(""));
             let parsed = rivet_merge::copy::Copy { note: name_of(&c.note), device: c.device.clone(), day: c.day.clone() };
             let to = dir.join(rivet_merge::copy::kept(&parsed, &|n| dir.join(n).exists()));
-            let bytes = std::fs::read(&c.copy).map_err(|e| format!("Couldn't read {}: {e}", name_of(&c.copy)))?;
-            std::fs::rename(&c.copy, &to).map_err(|e| format!("Couldn't rename {}: {e}", name_of(&c.copy)))?;
+            let bytes = std::fs::read(&c.copy).map_err(|e| t!("conflict-read-failed", name = name_of(&c.copy), error = e.to_string()))?;
+            std::fs::rename(&c.copy, &to).map_err(|e| t!("conflict-rename-failed", name = name_of(&c.copy), error = e.to_string()))?;
             Ok((Undo(vec![(c.copy.clone(), Some(bytes)), (to.clone(), None)]), to))
         }
         Keep::Parts(text) => {
@@ -162,7 +163,7 @@ pub struct Compare {
 
 impl Compare {
     pub fn open(c: &Conflict) -> Result<Compare, String> {
-        let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("Couldn't read {}: {e}", name_of(p)));
+        let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| t!("conflict-read-failed", name = name_of(p), error = e.to_string()));
         let (note, copy) = (read(&c.note)?, read(&c.copy)?);
         let blocks = compare::blocks(&note, &copy);
         let ticks = vec![(false, false); blocks.iter().filter(|b| !b.same).count()];

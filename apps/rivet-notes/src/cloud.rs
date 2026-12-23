@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use burrow_bubble_client::Server;
+use rivet_i18n::t;
 use serde_json::{Value, json};
 
 /// How often an open window looks for changes.
@@ -80,7 +81,7 @@ fn save_journal(root: &Path, j: &Journal) -> Result<(), String> {
     let p = journal_path(root);
     std::fs::create_dir_all(p.parent().expect("a folder")).map_err(|e| e.to_string())?;
     let tmp = p.with_extension("tmp");
-    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| format!("Couldn't keep what was synced: {e}"))
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| t!("sync-keep-failed", error = e.to_string()))
 }
 
 /// Whether this vault syncs.
@@ -103,25 +104,25 @@ pub fn turn_on(root: &Path, server: &Server) -> Result<String, String> {
     // copy the Rivets there never read and AI access treats like any vault. The memories reach
     // the server with the Rivets.
     if crate::vault::is_local_rivet_memories(root) {
-        return Err("Your Rivets' memories go to Burrow Bubble with your Rivets: use Move My Rivets in Riveting.".into());
+        return Err(t!("sync-memories-refused").into());
     }
     if let Some(mut j) = journal(root).filter(|j| j.share.is_some() && server.same(&j.server)) {
         j.on = true;
         save_journal(root, &j)?;
-        return Ok(format!("{} syncs with Burrow Bubble again.", j.vault));
+        return Ok(t!("sync-on-again", name = j.vault.as_str()));
     }
-    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).ok_or("This folder can't be a vault on the server.")?;
+    let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).ok_or(t!("sync-bad-folder"))?;
     server.call("POST", "/api/v1/notes", Some(json!({ "name": name })))?;
     let mut j = journal(root).filter(|j| server.same(&j.server) && j.vault == name).unwrap_or_default();
     (j.on, j.server, j.vault) = (true, server.url.clone(), name.clone());
     save_journal(root, &j)?;
-    Ok(format!("{name} syncs with Burrow Bubble now."))
+    Ok(t!("sync-on", name = name.as_str()))
 }
 
 /// Makes Notes' folder for the Rivet memories on a server and turns its sync on, so the next pass
 /// takes every memory. The vault is there on the server while the Rivets run there.
 pub fn join_memories(root: &Path, server: &str) -> Result<(), String> {
-    std::fs::create_dir_all(root).map_err(|e| format!("Couldn't make a folder for {}: {e}", crate::vault::RIVET_MEMORIES))?;
+    std::fs::create_dir_all(root).map_err(|e| t!("sync-folder-failed", name = crate::vault::RIVET_MEMORIES, error = e.to_string()))?;
     let mut j = journal(root).filter(|j| j.server == server && j.vault == crate::vault::RIVET_MEMORIES).unwrap_or_default();
     (j.on, j.server, j.vault) = (true, server.to_string(), crate::vault::RIVET_MEMORIES.to_string());
     save_journal(root, &j)
@@ -169,11 +170,11 @@ pub fn shared_home(v: &SharedVault) -> PathBuf {
 /// Adds a vault shared with this person: a folder for it and its journal, so the next pass
 /// takes every note.
 pub fn add_shared(root: &Path, v: &SharedVault, server: &Server) -> Result<String, String> {
-    std::fs::create_dir_all(root).map_err(|e| format!("Couldn't make a folder for {}: {e}", v.name))?;
+    std::fs::create_dir_all(root).map_err(|e| t!("sync-folder-failed", name = v.name.as_str(), error = e.to_string()))?;
     let mut j = journal(root).unwrap_or_default();
     (j.on, j.server, j.vault, j.share, j.by, j.read_only, j.ended) = (true, server.url.clone(), v.name.clone(), Some(v.share.clone()), v.by.clone(), v.read_only, false);
     save_journal(root, &j)?;
-    Ok(format!("{} is in Notes now, shared by {}.", v.name, v.by))
+    Ok(t!("sync-shared-added", name = v.name.as_str(), by = v.by.as_str()))
 }
 
 /// Turns sync off. Every file stays here and on the server.
@@ -205,7 +206,7 @@ fn files(root: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut out = BTreeMap::new();
     let mut dirs = vec![root.to_path_buf()];
     while let Some(d) = dirs.pop() {
-        let unread = |e: std::io::Error| format!("Couldn't read {}: {e}", d.display());
+        let unread = |e: std::io::Error| t!("sync-read-failed", path = d.display().to_string(), error = e.to_string());
         for e in std::fs::read_dir(&d).map_err(unread)? {
             let e = e.map_err(unread)?;
             let name = e.file_name().to_string_lossy().into_owned();
@@ -233,7 +234,7 @@ fn enc(s: &str) -> String {
 /// Where this device's copy goes when both changed: beside the note, named for the device and
 /// the day.
 fn conflict_path(rel: &str, device: &str, taken: &dyn Fn(&str) -> bool) -> String {
-    rivet_merge::copy::name(rel, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), taken)
+    rivet_merge::copy::name(rel, device, &chrono::Local::now().format("%Y-%m-%d").to_string(), taken) // check-app: allow (ISO 8601, as the files and their names have it)
 }
 
 /// What one pass did.
@@ -249,18 +250,19 @@ pub struct Pass {
 
 impl Pass {
     pub fn sentence(&self) -> String {
-        let n = |k: usize, one: &str, many: &str| if k == 1 { format!("1 {one}") } else { format!("{k} {many}") };
         let mut s = match (self.sent, self.got) {
-            (0, 0) => "Up to date.".to_string(),
-            (s, 0) => format!("Sent {}.", n(s, "change", "changes")),
-            (0, g) => format!("Got {}.", n(g, "change", "changes")),
-            (s, g) => format!("Sent {s} and got {g} changes."),
+            (0, 0) => t!("sync-up-to-date").to_string(),
+            (s, 0) => t!("sync-sent", count = s),
+            (0, g) => t!("sync-got", count = g),
+            (s, g) => t!("sync-sent-got", sent = s, got = g),
         };
         if self.merged > 0 {
-            s.push_str(&format!(" Merged changes from another device into {}.", n(self.merged, "note", "notes")));
+            s.push(' ');
+            s.push_str(&t!("sync-merged", count = self.merged));
         }
         if !self.conflicts.is_empty() {
-            s.push_str(&format!(" Kept both versions of {}. Choose what to keep from the cloud icon.", n(self.conflicts.len(), "note changed on another device too", "notes changed on other devices too")));
+            s.push(' ');
+            s.push_str(&t!("sync-kept-both", count = self.conflicts.len()));
         }
         s
     }
@@ -292,7 +294,7 @@ impl Drop for Busy {
 /// saves it.
 fn take_move(j: &mut Journal, server: &Server) -> Result<(), String> {
     if !server.same(&j.server) {
-        return Err("This vault syncs with another server. Turn its sync off and on again to use this one.".into());
+        return Err(t!("sync-other-server").into());
     }
     j.server = server.url.clone();
     Ok(())
@@ -300,7 +302,7 @@ fn take_move(j: &mut Journal, server: &Server) -> Result<(), String> {
 
 /// One pass over a vault whose switch is on.
 pub fn sync_vault(root: &Path, server: &Server, device: &str) -> Result<Pass, String> {
-    let mut j = journal(root).filter(|j| j.on).ok_or("Sync is off for this vault.")?;
+    let mut j = journal(root).filter(|j| j.on).ok_or(t!("sync-off"))?;
     take_move(&mut j, server)?;
     let Some(_busy) = Busy::take(root) else { return Ok(Pass::default()) };
     let mut pass = Pass::default();
@@ -328,10 +330,10 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
     let (status, back) = server.send("GET", &format!("{base}/changes?since={}", j.version), None)?;
     if status == 404 && j.share.is_some() {
         (j.on, j.ended) = (false, true);
-        return Err(format!("{} is no longer shared with you. Its notes stay on this computer.", j.vault));
+        return Err(t!("sync-share-ended", name = j.vault.as_str()));
     }
     if status >= 400 {
-        return Err(back["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {status}.")));
+        return Err(back["error"].as_str().map(String::from).unwrap_or_else(|| t!("sync-server-answered", status = status.to_string())));
     }
     (j.read_only, j.ended) = (back["read_only"].as_bool().unwrap_or(false), false);
     let read_only = j.read_only;
@@ -413,7 +415,7 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
                 Ok(())
             }
             409 => keep_both(rel, answer["version"].as_i64().unwrap_or(0), j, pass, extra),
-            _ => Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {status}."))),
+            _ => Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| t!("sync-server-answered", status = status.to_string()))),
         }
     };
 
@@ -455,7 +457,7 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
                 (false, None, _) => {}
                 (false, Some((_, true)), here) => {
                     if here {
-                        rivet_xdg::trash::trash(&root.join(rel)).map_err(|e| format!("Couldn't move {rel} to the Trash: {e}"))?;
+                        rivet_xdg::trash::trash(&root.join(rel)).map_err(|e| t!("sync-trash-failed", path = rel.as_str(), error = e.to_string()))?;
                         pass.got += 1;
                     }
                     j.files.remove(rel);
@@ -472,7 +474,7 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
                         }
                         // Changed on another device since: the edit wins, and comes back.
                         409 => take(rel, answer["version"].as_i64().unwrap_or(0), None, j, pass)?,
-                        s => return Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| format!("The server answered {s}."))),
+                        s => return Err(answer["error"].as_str().map(String::from).unwrap_or_else(|| t!("sync-server-answered", status = s.to_string()))),
                     }
                 }
                 // Removed elsewhere and changed here: the edit wins.
@@ -507,6 +509,9 @@ fn sync_files(root: &Path, server: &Server, device: &str, j: &mut Journal, pass:
     Ok(())
 }
 
+/// The vaults whose last pass kept both versions of a note, and when that pass was.
+pub type Kept = Arc<Mutex<HashMap<PathBuf, SystemTime>>>;
+
 /// What each vault's last pass said, and when.
 pub type Last = Arc<Mutex<HashMap<PathBuf, (SystemTime, Result<String, String>)>>>;
 
@@ -536,6 +541,7 @@ pub struct Progress {
 /// window is open.
 pub struct Syncer {
     pub last: Last,
+    pub kept: Kept,
     pub progress: Arc<Mutex<HashMap<PathBuf, Progress>>>,
     kick: Sender<()>,
 }
@@ -545,6 +551,8 @@ impl Syncer {
         let (kick, rx): (Sender<()>, Receiver<()>) = channel();
         let last: Last = Arc::default();
         let shared = last.clone();
+        let kept: Kept = Arc::default();
+        let kept_here = kept.clone();
         let progress: Arc<Mutex<HashMap<PathBuf, Progress>>> = Arc::default();
         let pr = progress.clone();
         std::thread::Builder::new()
@@ -555,16 +563,18 @@ impl Syncer {
                     let all = burrow_bubble_client::apps::claim(burrow_bubble_client::apps::NOTES.id, true);
                     let vaults = to_sync(all, crate::settings::Settings::load().vaults);
                     if !vaults.is_empty() {
-                        let mut said: Result<String, String> = Ok(if vaults.len() == 1 { "Synced 1 vault.".into() } else { format!("Synced {} vaults.", vaults.len()) });
+                        let mut said: Result<String, String> = Ok(t!("sync-synced-vaults", count = vaults.len()));
                         let server = Server::saved();
                         let device = server.as_ref().map(|s| s.device_name.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| "this computer".into());
                         for v in vaults {
                             pr.lock().unwrap_or_else(|e| e.into_inner()).entry(v.clone()).or_default().since = Some(SystemTime::now());
-                            let r = match &server {
-                                Some(s) => sync_vault(&v, s, &device).map(|p| p.sentence()),
-                                None => Err("This computer isn't paired with a Burrow Bubble server any more. Pair it in Preferences.".into()),
+                            let pass = match &server {
+                                Some(s) => sync_vault(&v, s, &device),
+                                None => Err(t!("sync-not-paired").into()),
                             };
-                            let changed = r.as_ref().is_ok_and(|t| t != "Up to date.");
+                            let changed = pass.as_ref().is_ok_and(|p| *p != Pass::default());
+                            let both = pass.as_ref().is_ok_and(|p| !p.conflicts.is_empty());
+                            let r = pass.map(|p| p.sentence());
                             let left = waiting(&v);
                             {
                                 let mut g = pr.lock().unwrap_or_else(|e| e.into_inner());
@@ -578,7 +588,11 @@ impl Syncer {
                             if let (Err(e), Ok(_)) = (&r, &said) {
                                 said = Err(e.clone());
                             }
-                            shared.lock().unwrap_or_else(|e| e.into_inner()).insert(v, (SystemTime::now(), r));
+                            let at = SystemTime::now();
+                            if both {
+                                kept_here.lock().unwrap_or_else(|e| e.into_inner()).insert(v.clone(), at);
+                            }
+                            shared.lock().unwrap_or_else(|e| e.into_inner()).insert(v, (at, r));
                             if changed {
                                 on_change();
                             }
@@ -599,7 +613,7 @@ impl Syncer {
                 }
             })
             .ok();
-        Syncer { last, progress, kick }
+        Syncer { last, kept, progress, kick }
     }
 
     pub fn kick(&self) {
@@ -680,14 +694,14 @@ impl Ui {
     /// others, and the Rivet memories vault.
     pub fn sample() -> Ui {
         let mode = std::env::var("RIVET_NOTES_CLOUD").unwrap_or_default();
-        let day = chrono::Local::now().format("%Y-%m-%d");
+        let day = chrono::Local::now().format("%Y-%m-%d"); // check-app: allow (ISO 8601, as the files and their names have it)
         Ui {
             server: Some((mode != "none").then(|| "https://cloud.example.org".to_string())),
             page: burrow_bubble_client::ui::page::Page::sample(&mode),
-            status_sample: burrow_bubble_client::status::Status::sample("this vault"),
+            status_sample: burrow_bubble_client::status::Status::sample(t!("sync-this-vault")),
             shared: Some(if mode == "shared" { vec![SharedVault { share: "1".into(), name: "Recipes".into(), by: "Sam".into(), read_only: true }, SharedVault { share: "2".into(), name: "Trip planning".into(), by: "Kim".into(), read_only: false }] } else { Vec::new() }),
             sample: match mode.as_str() {
-                "synced" | "shared" | "ai" => Some((true, "Up to date.".into())),
+                "synced" | "shared" | "ai" => Some((true, t!("sync-up-to-date").into())),
                 "conflict" => Some((true, Pass { sent: 1, got: 1, conflicts: vec![format!("Plans/Q1 goals (conflict, Latitude, {day}).md")], ..Pass::default() }.sentence())),
                 _ => Some((false, String::new())),
             },
@@ -815,11 +829,11 @@ impl Ui {
     pub fn share_line(&self, vault: &Path) -> Option<String> {
         let j = self.shares.get(vault)?;
         Some(if j.ended {
-            format!("{} no longer shares this vault with you. Its notes stay on this computer.", j.by)
+            t!("share-ended", name = j.by.as_str())
         } else if j.read_only {
-            format!("Shared by {}, to read. A note you change here stays on this computer.", j.by)
+            t!("share-read-only", name = j.by.as_str())
         } else {
-            format!("Shared by {}.", j.by)
+            t!("share-by", name = j.by.as_str())
         })
     }
 
@@ -858,7 +872,7 @@ impl Ui {
     /// The vault's last pass, in words, and whether it went wrong.
     pub fn status(&self, vault: &Path) -> Option<(String, bool)> {
         if let Some((_, said)) = &self.sample {
-            return Some((format!("Synced just now. {said}"), false));
+            return Some((format!("{} {said}", t!("sync-just-now")), false));
         }
         let last = self.syncer.as_ref()?.last.lock().unwrap_or_else(|e| e.into_inner());
         let (at, r) = last.get(vault)?;
@@ -872,13 +886,15 @@ impl Ui {
     pub fn news(&mut self) -> Option<String> {
         let syncer = self.syncer.as_ref()?;
         let last = syncer.last.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = syncer.kept.lock().unwrap_or_else(|e| e.into_inner());
         let (vault, at, text) = last.iter().find_map(|(v, (at, r))| {
             let key = (v.clone(), at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
             match r {
-                Ok(t) if t.contains("Kept both versions") && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
+                Ok(t) if kept.get(v) == Some(at) && !self.told.contains(&key) => Some((key.0, key.1, t.clone())),
                 _ => None,
             }
         })?;
+        drop(kept);
         drop(last);
         self.told.insert((vault, at));
         Some(text)
@@ -913,7 +929,7 @@ impl Ui {
         }
         let (server, device) = self.paired.clone()?;
         let on = self.syncs(vault);
-        let s = burrow_bubble_client::status::Status { server, device, on, what: "this vault".into(), conflicts, obvious, ..Default::default() };
+        let s = burrow_bubble_client::status::Status { server, device, on, what: t!("sync-this-vault").into(), conflicts, obvious, ..Default::default() };
         if !on {
             return Some(s);
         }
@@ -926,7 +942,7 @@ impl Ui {
 
 /// When a pass was, in words.
 fn ago(at: SystemTime) -> String {
-    format!("Synced {}.", burrow_bubble_client::status::ago(at, SystemTime::now()))
+    t!("sync-ago", ago = burrow_bubble_client::status::ago(at, SystemTime::now()))
 }
 
 #[cfg(test)]

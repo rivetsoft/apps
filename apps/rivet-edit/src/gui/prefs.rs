@@ -32,15 +32,23 @@ impl Page {
             Page::About => "About",
         }
     }
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        match self {
+            Page::Editor => t!("page-editor"),
+            Page::Window => t!("page-window"),
+            p => prefs::standard_page(p.label()),
+        }
+    }
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::Appearance => "Light or dark, the accent, text size and icons",
-            Page::Editor => "How code looks, and how typing and indenting work",
-            Page::Window => "What the window shows, and your recent folders",
-            Page::Cloud => "Your Burrow, and what syncs with it",
-            Page::Tools => "What AI assistants can use, and when they ask",
-            Page::Keyboard => "Keys and what they do",
+            Page::Appearance => t!("page-appearance-about"),
+            Page::Editor => t!("page-editor-about"),
+            Page::Window => t!("page-window-about"),
+            Page::Cloud => t!("page-cloud-about"),
+            Page::Tools => t!("page-tools-about"),
+            Page::Keyboard => t!("page-keyboard-about"),
             Page::About => "",
         }
     }
@@ -76,7 +84,7 @@ impl EditApp {
         let system_mono = fonts::system_mono_name();
         let before = self.s.clone();
         let page_now = self.prefs_page;
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let mut win = std::mem::replace(&mut self.prefs_win, windows::WinState::new(1, Vec2::ZERO));
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| {
             let v = ui.visuals().clone();
@@ -94,32 +102,32 @@ impl EditApp {
             match page_now {
                 Page::Appearance => {
                     prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
-                    section(ui, "Icons", &mut |ui| {
+                    section(ui, t!("prefs-icons"), &mut |ui| {
                         grid(ui, "edit-icons", &mut |ui| {
-                            ui.label("Icon theme");
+                            ui.label(t!("prefs-icon-theme"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.builtin_icons, true, "Rivet's own");
-                                ui.selectable_value(&mut self.s.builtin_icons, false, "Desktop icon theme");
+                                ui.selectable_value(&mut self.s.builtin_icons, true, t!("prefs-icons-rivet"));
+                                ui.selectable_value(&mut self.s.builtin_icons, false, t!("prefs-icons-desktop"));
                             });
                             ui.end_row();
-                            ui.label("Files and folders");
+                            ui.label(t!("prefs-file-icons"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.typed_icons, true, "By type, in color");
-                                ui.selectable_value(&mut self.s.typed_icons, false, "From the icon theme");
+                                ui.selectable_value(&mut self.s.typed_icons, true, t!("prefs-file-icons-typed"));
+                                ui.selectable_value(&mut self.s.typed_icons, false, t!("prefs-file-icons-theme"));
                             });
                             ui.end_row();
                         });
                         ui.add_space(6.0);
-                        hint(ui, "By type gives each kind of file its own colored icon, tinted toward your accent.");
+                        hint(ui, t!("prefs-file-icons-hint"));
                     });
                 }
                 Page::Editor => {
-                    section(ui, "Color theme", &mut |ui| {
+                    section(ui, t!("prefs-color-theme"), &mut |ui| {
                         grid(ui, "edit-scheme", &mut |ui| {
-                            ui.label("Code colors");
-                            let shown = if self.s.code_scheme.is_empty() { "Follow the app's colors".to_string() } else { self.s.code_scheme.clone() };
+                            ui.label(t!("prefs-code-colors"));
+                            let shown = if self.s.code_scheme.is_empty() { t!("prefs-code-colors-follow").to_string() } else { self.s.code_scheme.clone() };
                             egui::ComboBox::from_id_salt("code-scheme").selected_text(shown).width(240.0).height(420.0).show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.s.code_scheme, String::new(), "Follow the app's colors");
+                                ui.selectable_value(&mut self.s.code_scheme, String::new(), t!("prefs-code-colors-follow"));
                                 for dark in [true, false] {
                                     ui.separator();
                                     ui.label(egui::RichText::new(if dark { "DARK" } else { "LIGHT" }).small().color(weak));
@@ -139,39 +147,39 @@ impl EditApp {
                             ui.end_row();
                         });
                         ui.add_space(6.0);
-                        hint(ui, "Changes only the code, not the tabs or sidebar.");
+                        hint(ui, t!("prefs-code-colors-hint"));
                     });
-                    section(ui, "Text", &mut |ui| {
+                    section(ui, t!("prefs-text"), &mut |ui| {
                         grid(ui, "edit-text", &mut |ui| {
-                            ui.label("Font");
-                            let shown = if self.s.code_font.is_empty() { format!("System ({system_mono})") } else { self.s.code_font.clone() };
+                            ui.label(t!("prefs-font"));
+                            let shown = if self.s.code_font.is_empty() { t!("prefs-font-system", font = system_mono.as_str()) } else { self.s.code_font.clone() };
                             egui::ComboBox::from_id_salt("code-font").selected_text(shown).width(240.0).show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.s.code_font, String::new(), format!("System ({system_mono})"));
+                                ui.selectable_value(&mut self.s.code_font, String::new(), t!("prefs-font-system", font = system_mono.as_str()));
                                 for f in &fams {
                                     ui.selectable_value(&mut self.s.code_font, f.clone(), f.as_str());
                                 }
                             });
                             ui.end_row();
-                            ui.label("Size");
-                            ui.add(egui::Slider::new(&mut self.s.code_size, 8.0..=32.0).step_by(1.0).suffix(" pt")).accessible_name("Size");
+                            ui.label(t!("prefs-size"));
+                            ui.add(egui::Slider::new(&mut self.s.code_size, 8.0..=32.0).step_by(1.0).suffix(" pt")).accessible_name(t!("prefs-size"));
                             ui.end_row();
-                            ui.label("Line height");
-                            ui.add(egui::Slider::new(&mut self.s.line_height, 1.0..=2.0).step_by(0.05).fixed_decimals(2).suffix("×")).accessible_name("Line height").on_hover_text("1.00× is the font's own spacing; 1.50× adds half a line");
+                            ui.label(t!("prefs-line-height"));
+                            ui.add(egui::Slider::new(&mut self.s.line_height, 1.0..=2.0).step_by(0.05).fixed_decimals(2).suffix("×")).accessible_name(t!("prefs-line-height")).on_hover_text(t!("prefs-line-height-tip"));
                             ui.end_row();
                         });
                     });
-                    section(ui, "Indentation", &mut |ui| {
-                        ui.checkbox(&mut self.s.detect_indent, "Follow each file's own indentation");
-                        hint(ui, "Matches tabs or spaces, and their width, to each file you open.");
+                    section(ui, t!("prefs-indentation"), &mut |ui| {
+                        ui.checkbox(&mut self.s.detect_indent, t!("prefs-detect-indent"));
+                        hint(ui, t!("prefs-detect-indent-hint"));
                         ui.add_space(10.0);
                         grid(ui, "edit-indent", &mut |ui| {
-                            ui.label("Otherwise indent with");
+                            ui.label(t!("prefs-indent-with"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.use_tabs, false, "Spaces");
-                                ui.selectable_value(&mut self.s.use_tabs, true, "Tabs");
+                                ui.selectable_value(&mut self.s.use_tabs, false, t!("prefs-spaces"));
+                                ui.selectable_value(&mut self.s.use_tabs, true, t!("prefs-tabs"));
                             });
                             ui.end_row();
-                            ui.label(if self.s.use_tabs { "Tab size" } else { "Spaces" });
+                            ui.label(if self.s.use_tabs { t!("prefs-tab-size") } else { t!("prefs-spaces") });
                             ui.horizontal(|ui| {
                                 for n in [2usize, 4, 8] {
                                     ui.selectable_value(&mut self.s.tab_width, n, n.to_string());
@@ -180,52 +188,52 @@ impl EditApp {
                             ui.end_row();
                         });
                     });
-                    section(ui, "Suggestions and errors", &mut |ui| {
-                        ui.checkbox(&mut self.s.autocomplete, "Suggest as you type");
+                    section(ui, t!("prefs-suggestions"), &mut |ui| {
+                        ui.checkbox(&mut self.s.autocomplete, t!("prefs-autocomplete"));
                         hint(
                             ui,
                             &match self.s.keys.shown(&crate::keys::SUGGESTIONS) {
-                                k if k.is_empty() => "Enter or Tab inserts a suggestion; Esc closes the list.".to_string(),
-                                k => format!("Press {k} for suggestions any time. Enter or Tab inserts one; Esc closes the list."),
+                                k if k.is_empty() => t!("prefs-autocomplete-hint").to_string(),
+                                k => t!("prefs-autocomplete-hint-keys", keys = k.as_str()),
                             },
                         );
                         ui.add_space(8.0);
-                        ui.checkbox(&mut self.s.lsp, "Use language servers");
-                        hint(ui, "Underlines errors and gives smarter suggestions with each language's installed server.");
+                        ui.checkbox(&mut self.s.lsp, t!("prefs-lsp"));
+                        hint(ui, t!("prefs-lsp-hint"));
                     });
-                    section(ui, "Keys", &mut |ui| {
-                        ui.checkbox(&mut self.s.vim_keys, "Vim keys");
-                        hint(ui, "Normal, Insert and Visual modes; the Keyboard page lists every key.");
+                    section(ui, t!("prefs-keys"), &mut |ui| {
+                        ui.checkbox(&mut self.s.vim_keys, t!("prefs-vim"));
+                        hint(ui, t!("prefs-vim-hint"));
                     });
-                    section(ui, "Layout", &mut |ui| {
-                        ui.checkbox(&mut self.s.word_wrap, "Wrap long lines");
-                        ui.checkbox(&mut self.s.line_numbers, "Line numbers");
+                    section(ui, t!("prefs-layout"), &mut |ui| {
+                        ui.checkbox(&mut self.s.word_wrap, t!("prefs-wrap"));
+                        ui.checkbox(&mut self.s.line_numbers, t!("prefs-line-numbers"));
                     });
                 }
                 Page::Window => {
-                    section(ui, "Show", &mut |ui| {
-                        ui.checkbox(&mut self.s.show_menubar, "Menu bar");
+                    section(ui, t!("prefs-show"), &mut |ui| {
+                        ui.checkbox(&mut self.s.show_menubar, t!("prefs-menubar"));
                         hint(
                             ui,
                             &match self.s.keys.shown(&crate::keys::MENU_BAR) {
-                                k if k.is_empty() => "When off, the menus move into the menu button at the top left.".to_string(),
-                                k => format!("When off, the menus move into the menu button at the top left. {k} turns it on or off."),
+                                k if k.is_empty() => t!("prefs-menubar-hint").to_string(),
+                                k => t!("prefs-menubar-hint-keys", keys = k.as_str()),
                             },
                         );
                         ui.add_space(6.0);
-                        ui.checkbox(&mut self.s.show_sidebar, "Sidebar (files, search and Git)");
+                        ui.checkbox(&mut self.s.show_sidebar, t!("prefs-sidebar"));
                         let sidebar_keys = self.s.keys.shown(&crate::keys::SIDEBAR);
                         if !sidebar_keys.is_empty() {
-                            hint(ui, &format!("{sidebar_keys} shows or hides it."));
+                            hint(ui, &t!("prefs-sidebar-hint", keys = sidebar_keys.as_str()));
                         }
                         ui.add_space(6.0);
-                        ui.checkbox(&mut self.s.show_statusbar, "Status bar");
+                        ui.checkbox(&mut self.s.show_statusbar, t!("prefs-statusbar"));
                     });
-                    section(ui, "Recent folders and files", &mut |ui| {
+                    section(ui, t!("prefs-recent"), &mut |ui| {
                         let n = self.s.recent.len();
                         ui.horizontal(|ui| {
-                            ui.label(if n == 0 { "None yet.".to_string() } else { format!("{n} shown on the start page.") });
-                            if n > 0 && ui.button("Clear List").clicked() {
+                            ui.label(if n == 0 { t!("prefs-recent-none").to_string() } else { t!("prefs-recent-count", count = n) });
+                            if n > 0 && ui.button(t!("prefs-recent-clear")).clicked() {
                                 self.s.recent.clear();
                             }
                         });
@@ -233,7 +241,7 @@ impl EditApp {
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());
-                    let app = burrow_bubble_client::ui::page::App { id: "rivet-edit", why: "Pair this computer with your Burrow to keep Edit's settings the same on every computer.", settings: Some("Keeps Edit's look, fonts and keys the same on every paired computer."), status, ai: None };
+                    let app = burrow_bubble_client::ui::page::App { id: "rivet-edit", why: t!("cloud-why"), settings: Some(t!("cloud-settings")), status, ai: None };
                     if self.cloud.show(ui, &section, &app, None) == Some(burrow_bubble_client::ui::page::Did::Sync)
                         && let Some(s) = &self.sync
                     {
@@ -246,7 +254,7 @@ impl EditApp {
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "edit-keys", &mut self.s.keys, crate::keys::FIXED);
                 }
-                Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Edit", env!("CARGO_PKG_VERSION"), "A lightweight code editor for folders and files."),
+                Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Edit", env!("CARGO_PKG_VERSION"), t!("about-line")),
             }
         });
         self.prefs_win = win;

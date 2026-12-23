@@ -148,6 +148,17 @@ fn month_long(t: &DateTime<Local>) -> String {
     crate::t!("month-long", month = t.month())
 }
 
+/// A month's name, for a date an app writes with a message of its own: short ("Mar") or in full
+/// ("March"). `month` is 1 for January.
+pub fn month_name(month: u32, long: bool) -> String {
+    if long { crate::t!("month-long", month = month) } else { crate::t!("month-short", month = month) }
+}
+
+/// A day of the week's name, short ("Thu") or in full ("Thursday"). `day` is 1 for Monday.
+pub fn weekday_name(day: u32, long: bool) -> String {
+    if long { crate::t!("weekday-long", day = day) } else { crate::t!("weekday-short", day = day) }
+}
+
 /// How every catalog writes a number passed to a message: a whole number with the language's
 /// thousands separator, a fraction with its decimal mark.
 pub(crate) fn fluent_number<M>(v: &FluentValue, _: &M) -> Option<String> {

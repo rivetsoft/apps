@@ -4,6 +4,7 @@
 
 use eframe::egui::text::{CCursor, LayoutJob, TextFormat};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::highlight;
 
 use crate::live::{self, Deco, Hide};
@@ -231,7 +232,7 @@ pub(super) fn code_panels(ui: &egui::Ui, text: &str, out: &egui::text_edit::Text
         let hovered = pointer.is_some_and(|q| r.contains(q));
         let code = b.code(text);
         if hovered && !code.is_empty() {
-            let g = p.layout_no_wrap("Copy".into(), font.clone(), look.text);
+            let g = p.layout_no_wrap(t!("text-copy").into(), font.clone(), look.text);
             let br = Rect::from_min_size(Pos2::new(r.right() - g.size().x - 22.0, r.top() + 3.0), g.size() + Vec2::new(14.0, 6.0));
             let over = pointer.is_some_and(|q| br.contains(q));
             p.rect_filled(br, rivet_look::theme::r_sm(), if over { look.weak.gamma_multiply(0.35) } else { look.weak.gamma_multiply(0.18) });
@@ -272,8 +273,8 @@ impl super::NotesApp {
     /// attachments folder and linked at the cursor (or the end of the note).
     pub(super) fn take_drops(&mut self, ctx: &egui::Context) {
         let mut dropped = if self.doc.is_some() {
-            let folder = if self.s.attachments_folder.is_empty() { "the top of the vault".to_string() } else { format!("\"{}\"", self.s.attachments_folder) };
-            rivet_kit::wldrop::show(ctx, self.page_rect.expand(8.0), &format!("Drop to add to {folder}"), "")
+            let words = if self.s.attachments_folder.is_empty() { t!("drop-to-top").to_string() } else { t!("drop-to-folder", folder = self.s.attachments_folder.as_str()) };
+            rivet_kit::wldrop::show(ctx, self.page_rect.expand(8.0), &words, "")
         } else {
             rivet_kit::wldrop::poll(ctx);
             Vec::new()
@@ -297,19 +298,19 @@ impl super::NotesApp {
         for f in dropped.iter().filter(|f| f.is_file()) {
             match crate::attach::copy_in(f, &dest) {
                 Ok(to) => links.push(crate::attach::markdown(&to, &note_dir)),
-                Err(e) => self.note_msg = Some((format!("Couldn't add {}: {e}", f.display()), true)),
+                Err(e) => self.note_msg = Some((t!("drop-add-failed", path = f.display().to_string(), error = e.to_string()), true)),
             }
         }
         // A picture off the clipboard has no file yet: it is saved as one, named for the moment.
         for img in &pasted {
-            let stem = chrono::Local::now().format("Pasted %Y-%m-%d %H.%M.%S").to_string();
+            let stem = t!("pasted-name", stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S").to_string()); // check-app: allow (a file name)
             let saved = std::fs::create_dir_all(&dest).map_err(|e| e.to_string()).and_then(|_| {
                 let to = crate::attach::free_name(&dest, &stem, ".png");
                 rivet_kit::save_png(&to, img).map(|_| to)
             });
             match saved {
                 Ok(to) => links.push(crate::attach::markdown(&to, &note_dir)),
-                Err(e) => self.note_msg = Some((format!("Couldn't save the pasted picture: {e}"), true)),
+                Err(e) => self.note_msg = Some((t!("pasted-failed", error = e.to_string()), true)),
             }
         }
         if links.is_empty() {
@@ -657,7 +658,7 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 if let Some(from) = look.linked.get(id).filter(|v| !v.is_empty()) {
                     let a = at(c);
                     let font = rivet_look::fonts::ui_font(11.0);
-                    let label = if from.len() == 1 { "1 link".to_string() } else { format!("{} links", from.len()) };
+                    let label = t!("bullet-links", count = from.len());
                     let g = p.layout_no_wrap(label, font, look.weak);
                     let r = Rect::from_min_size(Pos2::new(a.left() + 8.0, a.center().y - g.size().y / 2.0 - 2.0), g.size() + Vec2::new(12.0, 4.0));
                     p.rect_filled(r, rivet_look::theme::r_sm(), look.weak.gamma_multiply(0.14));
@@ -785,8 +786,8 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                         x += 4.0;
                     }
                     if over {
-                        let what = if sec.starts_with('^') { "block" } else { "heading" };
-                        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("block-link-card"), r).show(|ui| ui.label(format!("That {what} isn't in {} anymore.", link.target)));
+                        let words = if sec.starts_with('^') { t!("link-block-gone", note = link.target.as_str()) } else { t!("link-heading-gone", note = link.target.as_str()) };
+                        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("block-link-card"), r).show(|ui| ui.label(words));
                     }
                 }
                 // There: where it is and its first lines.

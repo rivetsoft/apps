@@ -15,6 +15,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::settings::Settings;
+use rivet_i18n::t;
 
 /// How often the settings file is looked at again.
 const EVERY: Duration = Duration::from_secs(5);
@@ -50,15 +51,14 @@ fn status(folders: &[PathBuf], home: &Path) -> Value {
     };
     let mut menu: Vec<Value> = folders.iter().map(|p| row(p, false)).collect();
     if folders.is_empty() {
-        menu.push(json!({"label": "No recent folders yet: open one in Rivet Edit", "quiet": true}));
+        menu.push(json!({"label": t!("shell-no-recent-yet"), "quiet": true}));
     }
     menu.push(json!({"heading": true, "label": ""}));
-    menu.push(json!({"id": "window", "label": "New Window", "icon": "rivet-edit"}));
+    menu.push(json!({"id": "window", "label": t!("quick-new-window"), "icon": "rivet-edit"}));
     let launcher: Vec<Value> = folders.iter().map(|p| row(p, true)).collect();
     let tooltip = match folders.len() {
-        0 => "No recent folders".to_string(),
-        1 => "1 recent folder".to_string(),
-        n => format!("{n} recent folders"),
+        0 => t!("shell-no-recent").to_string(),
+        n => t!("shell-recent", count = n),
     };
     json!({"icon": "rivet-edit", "text": "", "tooltip": tooltip, "menu": menu, "launcher": launcher})
 }

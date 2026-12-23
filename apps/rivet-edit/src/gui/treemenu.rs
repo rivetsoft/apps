@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 
 use super::*;
+use rivet_i18n::t;
 
 /// What was chosen. Paths are inside the workspace ("" is the workspace itself).
 #[derive(Clone, Debug, PartialEq)]
@@ -39,34 +40,34 @@ pub(crate) fn tree_menu(m: &mut rivet_menu::Menus, rel: &str, is_dir: bool, sear
         }
     };
     if !is_dir && !whole {
-        pick(m, "Open", "", TreeAct::Open(r.clone()));
+        pick(m, t!("tree-open"), "", TreeAct::Open(r.clone()));
         m.separator();
     }
-    pick(m, "New File…", "", TreeAct::NewFile(here.clone()));
-    pick(m, "New Folder…", "", TreeAct::NewFolder(here.clone()));
+    pick(m, t!("tree-new-file"), "", TreeAct::NewFile(here.clone()));
+    pick(m, t!("tree-new-folder"), "", TreeAct::NewFolder(here.clone()));
     if !whole {
         m.separator();
-        pick(m, "Rename…", "", TreeAct::Rename(r.clone()));
-        pick(m, "Move to Trash…", "", TreeAct::Delete(r.clone(), is_dir));
+        pick(m, t!("tree-rename"), "", TreeAct::Rename(r.clone()));
+        pick(m, t!("tree-trash"), "", TreeAct::Delete(r.clone(), is_dir));
     }
     m.separator();
-    pick(m, "Copy Path", "", TreeAct::CopyPath(r.clone()));
+    pick(m, t!("tree-copy-path"), "", TreeAct::CopyPath(r.clone()));
     if !whole {
-        pick(m, "Copy Relative Path", "", TreeAct::CopyRel(r.clone()));
+        pick(m, t!("tree-copy-relative-path"), "", TreeAct::CopyRel(r.clone()));
     }
     m.separator();
     if is_dir || whole {
-        pick(m, if whole { "Search the Folder" } else { "Search in This Folder" }, if whole { search_keys } else { "" }, TreeAct::Search(r.clone()));
+        pick(m, if whole { t!("context-search-folder") } else { t!("tree-search-here") }, if whole { search_keys } else { "" }, TreeAct::Search(r.clone()));
     }
-    pick(m, if is_dir || whole { "Open in File Manager" } else { "Show in File Manager" }, "", TreeAct::Reveal(if is_dir || whole { r.clone() } else { here.clone() }));
-    pick(m, "Open Terminal Here", "", TreeAct::Terminal(here));
+    pick(m, if is_dir || whole { t!("tree-open-in-files") } else { t!("tree-show-in-files") }, "", TreeAct::Reveal(if is_dir || whole { r.clone() } else { here.clone() }));
+    pick(m, t!("tree-terminal"), "", TreeAct::Terminal(here));
     if is_dir && !whole {
-        pick(m, "Open in New Window", "", TreeAct::NewWindow(r.clone()));
+        pick(m, t!("tree-new-window"), "", TreeAct::NewWindow(r.clone()));
     }
     if whole {
         m.separator();
-        pick(m, "Collapse All Folders", "", TreeAct::CollapseAll);
-        pick(m, "Reload Files", "", TreeAct::Refresh);
+        pick(m, t!("tree-collapse-all"), "", TreeAct::CollapseAll);
+        pick(m, t!("tree-reload"), "", TreeAct::Refresh);
     }
 }
 
@@ -105,7 +106,7 @@ impl EditApp {
                 self.prompt = Some(Prompt::Rename { rel, name });
             }
             TreeAct::Delete(rel, dir) => self.prompt = Some(Prompt::Trash { rel, dir }),
-            TreeAct::CopyPath(rel) | TreeAct::CopyRel(rel) if shot => self.note = Some((format!("Would copy {rel}"), false)),
+            TreeAct::CopyPath(rel) | TreeAct::CopyRel(rel) if shot => self.note = Some((t!("tree-would-copy", path = rel.as_str()), false)),
             TreeAct::CopyPath(rel) => {
                 if let Some(p) = self.abs(&rel) {
                     self.copy_out(ctx, p.display().to_string());
@@ -117,19 +118,19 @@ impl EditApp {
                 self.search.rerun();
                 self.open_search();
             }
-            TreeAct::Reveal(rel) | TreeAct::Terminal(rel) if shot => self.note = Some((format!("Would open {}", if rel.is_empty() { "the workspace" } else { &rel }), false)),
+            TreeAct::Reveal(rel) | TreeAct::Terminal(rel) if shot => self.note = Some((if rel.is_empty() { t!("tree-would-open-workspace").to_string() } else { t!("tree-would-open", path = rel.as_str()) }, false)),
             TreeAct::Reveal(rel) => {
                 if let Some(p) = self.abs(&rel)
                     && let Err(e) = rivet_xdg::launch::open_url(&p.to_string_lossy())
                 {
-                    self.note = Some((format!("Couldn't open the file manager: {e}"), true));
+                    self.note = Some((t!("tree-files-failed", error = e.to_string()), true));
                 }
             }
             TreeAct::Terminal(rel) => {
                 if let Some(p) = self.abs(&rel)
                     && let Err(e) = rivet_xdg::launch::open_terminal(&p)
                 {
-                    self.note = Some((format!("Couldn't open a terminal: {e}"), true));
+                    self.note = Some((t!("tree-terminal-failed", error = e.to_string()), true));
                 }
             }
             TreeAct::NewWindow(rel) => {
@@ -144,7 +145,7 @@ impl EditApp {
 
     fn copy_out(&mut self, ctx: &egui::Context, text: String) {
         ctx.copy_text(text.clone());
-        self.note = Some((format!("Copied {text}"), false));
+        self.note = Some((t!("tree-copied", text = text.as_str()), false));
     }
 
     /// Make a folder (and any folders on the way).
@@ -168,14 +169,14 @@ impl EditApp {
                 }
                 self.rescan();
             }
-            Err(e) => self.note = Some((format!("Couldn't make {}: {e}", p.display()), true)),
+            Err(e) => self.note = Some((t!("msg-make-failed", path = p.display().to_string(), error = e.to_string()), true)),
         }
     }
 
     /// Rename a file or folder in place (a new name, not a move); open tabs follow it.
     pub(crate) fn rename_path(&mut self, rel: &str, name: &str) {
         let Some(name) = clean(name).filter(|n| !n.contains('/')) else {
-            self.note = Some(("A name can't have / in it".into(), true));
+            self.note = Some((t!("tree-no-slash").into(), true));
             return;
         };
         let Some(from) = self.abs(rel) else { return };
@@ -184,7 +185,7 @@ impl EditApp {
             return;
         }
         if to.exists() {
-            self.note = Some((format!("There's already a {name} there"), true));
+            self.note = Some((t!("tree-taken", name = name), true));
             return;
         }
         match std::fs::rename(&from, &to) {
@@ -196,9 +197,9 @@ impl EditApp {
                 };
                 self.open_dirs = self.open_dirs.iter().map(|d| if d == rel || d.starts_with(&format!("{rel}/")) { format!("{new_rel}{}", &d[rel.len()..]) } else { d.clone() }).collect();
                 self.rescan();
-                self.note = Some((format!("Renamed to {name}"), false));
+                self.note = Some((t!("tree-renamed", name = name), false));
             }
-            Err(e) => self.note = Some((format!("Couldn't rename: {e}"), true)),
+            Err(e) => self.note = Some((t!("tree-rename-failed", error = e.to_string()), true)),
         }
     }
 
@@ -235,9 +236,9 @@ impl EditApp {
                 }
                 self.rescan();
                 let name = rel.rsplit('/').next().unwrap_or(rel);
-                self.note = Some((if kept == 0 { format!("Moved {name} to the Trash") } else { format!("Moved {name} to the Trash. Tabs with unsaved changes stay open.") }, false));
+                self.note = Some((if kept == 0 { t!("tree-trashed", name = name) } else { t!("tree-trashed-kept", name = name) }, false));
             }
-            Err(e) => self.note = Some((format!("Couldn't move it to the Trash: {e}"), true)),
+            Err(e) => self.note = Some((t!("tree-trash-failed", error = e.to_string()), true)),
         }
     }
 }
