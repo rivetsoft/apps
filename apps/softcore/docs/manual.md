@@ -468,11 +468,11 @@ stay as they are and can be used.
 
 ## Fingers and pens
 
-Three fingers on a touchpad grab the strip. Sideways, the columns follow them; up and down,
-the workspaces do, since they're stacked that way. Four fingers up pull the overview open and
-four down push it shut. Everything tracks the fingers as they go, and when they let go it
-keeps their speed and springs into place: a quick flick goes a column or a workspace further
-than a slow push. The column with the focus keeps it if it's still in full view, otherwise
+Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
+the workspaces do, since they're stacked that way. Four fingers up open the overview, and
+four down close it. Everything tracks the fingers as they go, and when they lift it
+keeps their speed and settles into place: a fast swipe goes a column or a workspace further
+than a slow one. The column with the focus keeps it if it's still in full view, otherwise
 the one nearest the middle takes it. Two-finger scrolling, pinches and anything with five
 fingers belong to the app under the pointer.
 
@@ -481,7 +481,7 @@ overview, and four move the workspaces. `gesture_speed` sets how far things move
 the fingers go (1 is one to one), and `gestures=off` hands every swipe to the apps.
 
 On a touchscreen, one and two fingers belong to the apps, and three are Softcore's: the
-moment the third one lands, the apps are told the touch was taken back, and the three move
+moment the third one lands, the apps are told the touch is canceled, and the three move
 the strip and the workspaces (or the overview) the same way as on a touchpad, pixel for
 pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't take touch
 gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
@@ -491,7 +491,7 @@ A pen moves the pointer and gives the app under it pressure, tilt and its button
 that doesn't take pens gets clicks instead: the tip is the left button, and the pen's two
 buttons are the right and the middle.
 
-A touchscreen or tablet lies over the laptop's own screen (eDP, LVDS or DSI), or the first
+A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first
 display when there isn't one, and follows that display when it is turned or flipped. To put
 it on another display, name the device; `*` stands for anything:
 
