@@ -549,15 +549,15 @@ rule.films=app-id=mpv sdr-white=300
 aren't HDR look as they did, with their white at `sdr_white` nits (cd/m²): 203 unless you say
 otherwise, the level BT.2408 suggests. A display's `sdr-white` sets it for that display, and a
 window rule's `sdr-white` for those windows. HDR video and games are shown as they ask, and
-anything brighter than the display can go is rolled off gently to its peak, which the display
-says itself. A window with the whole display that draws in HDR still goes to the screen as it
-is, so games keep direct scanout and tearing.
+anything brighter than the display can go is rolled off gently to the peak the display
+reports. A window with the whole display that draws in HDR still goes to the screen as it
+is, so games keep direct scanout, and tearing where it's on.
 
 HDR needs the GPU's driver to offer `Colorspace` and `HDR_OUTPUT_METADATA` for the display's
 connector, the display to say it takes PQ, and 10-bit frames. When something is missing the
 display stays SDR, and `softcore msg outputs` says why (`color.hdr_why`).
 
-`icc=` gives a display its color profile, as DisplayCAL or colord make them. A name without a
+`icc=` gives a display its color profile, as DisplayCAL and ArgyllCMS make them. A name without a
 folder is looked for in `~/.local/share/icc` and the system's color folders. The profile's
 calibration curves and, for a matrix profile, its colors and tone curves go into the display
 hardware's own color tables, so they apply to everything on the display, full-screen games
@@ -977,7 +977,7 @@ and moving workspaces aren't offered, as Softcore makes and drops them itself.
 ## What isn't built yet
 
 - **Not yet checked on hardware.** Touchscreens, pens and tablets; three- and four-finger
-  gestures; input methods; machines with more than one GPU; HDR displays. They are written and none has
+  gestures; input methods; machines with more than one GPU; HDR displays; ICC profiles on calibrated panels. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the

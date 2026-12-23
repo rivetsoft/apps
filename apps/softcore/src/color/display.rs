@@ -191,7 +191,7 @@ fn set(surface: &DrmSurface, owner: PropertyOwner, name: &'static str, value: Op
 /// Read a color profile: `~` is the home folder, and a bare name is looked for in the usual
 /// places for ICC profiles.
 pub fn read_profile(path: &std::path::Path) -> Result<(Profile, PathBuf), String> {
-    let found = locate(path).ok_or_else(|| format!("{} isn't there", path.display()))?;
+    let found = locate(path).ok_or_else(|| format!("{} doesn't exist", path.display()))?;
     let bytes = std::fs::read(&found).map_err(|e| format!("couldn't read {}: {e}", found.display()))?;
     let profile = super::icc::parse(&bytes).map_err(|e| format!("{} isn't a color profile Softcore can use: {e}", found.display()))?;
     Ok((profile, found))
@@ -336,9 +336,9 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
 
 /// Set the legacy gamma ramp again, after another program had the display.
 pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
-    if let (true, Some(profile)) = (applied.legacy, profile) {
-        if let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma) {
-            let _ = dev.set_gamma(crtc, &r, &g, &b);
-        }
+    if let (true, Some(profile)) = (applied.legacy, profile)
+        && let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma)
+    {
+        let _ = dev.set_gamma(crtc, &r, &g, &b);
     }
 }

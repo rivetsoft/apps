@@ -2,7 +2,9 @@
 //! its white, the panel's colorants and tone curves (a matrix and shaper profile), and the
 //! calibration curves Apple's `vcgt` tag holds for the video card's gamma table.
 
-#![allow(dead_code)]
+// Parts of a profile Softcore doesn't use yet are read too, and checked by the tests.
+#![cfg_attr(not(test), allow(dead_code))]
+
 
 /// One channel's tone curve: from 0 to 1 of signal to 0 to 1 of light.
 #[derive(Clone, Debug, PartialEq)]
@@ -217,7 +219,7 @@ fn curve(d: &Bytes) -> Result<Curve, String> {
     if t == sig(b"curv") {
         let n = d.u32(8)? as usize;
         let data = d.slice(12, n.checked_mul(2).ok_or("curv is too long")?)?;
-        let v: Vec<f64> = data.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]) as f64).collect();
+        let v: Vec<f64> = data.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c) as f64).collect();
         return Ok(match n {
             0 => Curve::Identity,
             1 => Curve::Gamma(v[0] / 256.0),
@@ -257,7 +259,7 @@ fn description(d: &Bytes) -> Result<String, String> {
         }
         let (len, off) = (d.u32(20)? as usize, d.u32(24)? as usize);
         let s = d.slice(off, len)?;
-        let units: Vec<u16> = s.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = s.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
         return Ok(String::from_utf16_lossy(&units).trim_end_matches('\0').to_string());
     }
     Err("desc is neither textDescription nor mluc".into())
@@ -288,7 +290,7 @@ fn vcgt(d: &Bytes) -> Result<[Vec<f64>; 3], String> {
             for (c, table) in out.iter_mut().enumerate() {
                 let at = 12 + 12 * c;
                 let (g, lo, hi) = (d.s15(at)?, d.s15(at + 4)?, d.s15(at + 8)?);
-                if !(g > 0.0) {
+                if g.is_nan() || g <= 0.0 {
                     return Err(format!("vcgt gamma {g}"));
                 }
                 *table = (0..1024).map(|i| (lo + (hi - lo) * (i as f64 / 1023.0).powf(g)).clamp(0.0, 1.0)).collect();

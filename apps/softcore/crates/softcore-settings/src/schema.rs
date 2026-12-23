@@ -132,7 +132,7 @@ pub const SETTINGS: &[Setting] = &[
     s("screenshot_edit", Group::Look, "Marks screenshots up", "The program E opens a screenshot in, as it is chosen. The picture's file is added to the end. Empty: none.", Kind::Text, "rivet-snip --replace"),
     s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: the desktop's.", Kind::Text, ""),
     s("cursor_size", Group::Pointer, "Cursor size", "In pixels.", Kind::Int { min: 8, max: 256 }, "24"),
-    s("sdr_white", Group::Look, "White on HDR displays", "How bright white is in windows and pictures that aren't HDR, on a display showing HDR, in nits (cd/m²). 203 is the usual. A display's line or a window rule can say otherwise (sdr-white=).", Kind::Int { min: 80, max: 600 }, "203"),
+    s("sdr_white", Group::Look, "White on HDR displays", "How bright white is, in nits, in windows that aren't HDR while a display shows HDR. 203 is usual.", Kind::Int { min: 80, max: 600 }, "203"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {

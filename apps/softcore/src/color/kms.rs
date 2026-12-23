@@ -3,7 +3,6 @@
 //! CRTC, made from a display's ICC profile; and the HDR output metadata blob that tells an HDR
 //! display what's coming.
 
-#![allow(dead_code)]
 
 use std::mem::{offset_of, size_of};
 
@@ -108,10 +107,11 @@ pub fn plan(profile: &Profile, caps: &Caps) -> Plan {
         return none("the display has no gamma table");
     }
     if let (Some(colorants), Some(trc)) = (&profile.colorants, &profile.trc) {
-        if caps.ctm && caps.degamma_size >= 2 {
-            if let Some(ctm) = srgb_to_panel(colorants) {
-                return Plan { degamma: Some(ramp(caps.degamma_size, |_, x| decode(Tf::Srgb, x))), ctm: Some(ctm), gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(x)))), what: Correction::Full };
-            }
+        if caps.ctm
+            && caps.degamma_size >= 2
+            && let Some(ctm) = srgb_to_panel(colorants)
+        {
+            return Plan { degamma: Some(ramp(caps.degamma_size, |_, x| decode(Tf::Srgb, x))), ctm: Some(ctm), gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(x)))), what: Correction::Full };
         }
         return Plan { degamma: None, ctm: None, gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(decode(Tf::Srgb, x))))), what: Correction::Curves };
     }

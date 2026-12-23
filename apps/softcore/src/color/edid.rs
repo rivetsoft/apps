@@ -2,7 +2,6 @@
 //! extension blocks after it: its primaries, whether it takes BT.2020 and HDR signals, and how
 //! bright it gets.
 
-#![allow(dead_code)]
 
 use super::Primaries;
 
@@ -33,7 +32,7 @@ pub fn parse(bytes: &[u8]) -> Edid {
     }
     edid.primaries = primaries(&bytes[25..35]);
     let extensions = bytes[126] as usize;
-    for block in bytes[128..].chunks_exact(128).take(extensions) {
+    for block in bytes[128..].as_chunks::<128>().0.iter().take(extensions) {
         if block[0] == 0x02 {
             cta(block, &mut edid);
         }

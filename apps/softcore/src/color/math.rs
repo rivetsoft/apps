@@ -2,7 +2,8 @@
 //! tone mapping, and the `Conversion` from one image description to another, both as the
 //! uniforms and GLSL a shader runs and as the same steps on the CPU (`Conversion::apply`).
 
-#![allow(dead_code)]
+// The CPU's side of each step is what the tests hold the shader to; Softcore itself draws on the GPU.
+#![cfg_attr(not(test), allow(dead_code))]
 
 use super::{Description, Primaries, Tf};
 
@@ -54,18 +55,13 @@ impl Mat3 {
         Some(Mat3([[c(1, 1, 2, 2) / d, -c(0, 1, 2, 2) / d, c(0, 1, 1, 2) / d], [-c(1, 0, 2, 2) / d, c(0, 0, 2, 2) / d, -c(0, 0, 1, 2) / d], [c(1, 0, 2, 1) / d, -c(0, 0, 2, 1) / d, c(0, 0, 1, 1) / d]]))
     }
 
-    pub fn transpose(&self) -> Mat3 {
-        let m = &self.0;
-        Mat3([[m[0][0], m[1][0], m[2][0]], [m[0][1], m[1][1], m[2][1]], [m[0][2], m[1][2], m[2][2]]])
-    }
-
     /// Whether every entry is within `eps` of `o`'s.
     pub fn near(&self, o: &Mat3, eps: f64) -> bool {
         (0..3).all(|i| (0..3).all(|j| (self.0[i][j] - o.0[i][j]).abs() <= eps))
     }
 
     /// Column by column, as GL takes a mat3 uniform.
-    pub fn to_gl(&self) -> [f32; 9] {
+    pub fn to_gl(self) -> [f32; 9] {
         let m = &self.0;
         [m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]].map(|v| v as f32)
     }
