@@ -35,6 +35,8 @@ raw-window-handle = "0.6"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+# The keyboard layout's own symbols for keys (keys/layout.rs), loaded at run time as winit does.
+xkbcommon-dl = "0.4"
 
 [dev-dependencies]
 # The tests build alone (eframe needs a windowing backend to compile).

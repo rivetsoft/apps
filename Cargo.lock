@@ -4473,6 +4473,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
+ "xkbcommon-dl",
 ]
 
 [[package]]

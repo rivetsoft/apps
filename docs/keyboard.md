@@ -24,7 +24,12 @@ the standard keymap, the exceptions, and how an app declares its keys.
 
 Matching is the same in every app: the modifiers must be exactly the ones written (Ctrl+N
 doesn't fire with Shift held), the letter typed counts before the key's place on the keyboard
-(so AZERTY and QWERTZ get the letters on their keys), and digits count by their place.
+(so AZERTY and QWERTZ get the letters on their keys), digits count by their place, and with
+Shift held a symbol key counts as what the layout types on it without Shift: German's + key is
+Ctrl+Shift++, Russian's . key is Ctrl+Shift+. (Shift makes it a comma). A key whose
+symbol isn't Latin counts as the Latin one another layout in the keymap puts there, else by its
+place. The layout comes from the compositor (keys/layout.rs in rivet-look); away from Wayland,
+symbols count by what was typed, then by place.
 
 Rivet Edit's terminal panel is the one place inside another app where programs run. While it has
 the keyboard, Edit keeps only Ctrl+Shift chords, its terminal keys (Ctrl+`, copy and paste), next
@@ -58,7 +63,7 @@ program.
 | Peek (the preview pane) | F11 | |
 | Full Screen | F11 | Files, Notes: F11 is Peek. Terminal: Ctrl+Shift+F11. Cinema, Long Shot: F too |
 | Zen Mode | F12 | Edit: F12 goes to a definition |
-| Zoom In / Zoom Out / Usual Size | Ctrl+= (Ctrl++) / Ctrl+- / Ctrl+0 | Terminal: Ctrl+Shift+= / - / Backspace |
+| Zoom In / Zoom Out / Usual Size | Ctrl+= (Ctrl++) / Ctrl+- / Ctrl+0 | Terminal: Ctrl+Shift+= (Ctrl+Shift++) / - / Backspace |
 | Reload | F5 | Long Shot: F5 is the slideshow. Mail: F5 checks for mail |
 | New (the app's main thing) | Ctrl+N | Files, FTP: Ctrl+N is New Window |
 | New Window / New Folder | Ctrl+Shift+N | Files, FTP: New Window is Ctrl+N, New Folder Ctrl+Shift+N |

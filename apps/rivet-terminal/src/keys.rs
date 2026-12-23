@@ -39,7 +39,7 @@ pub const SCROLL_PAGE_UP: Action = Action::new("scroll_page_up", "Scroll Up a Pa
 pub const SCROLL_PAGE_DOWN: Action = Action::new("scroll_page_down", "Scroll Down a Page", TEXT, "Shift+PgDn");
 pub const SCROLL_TOP: Action = Action::new("scroll_top", "Scroll to the Top", TEXT, "Ctrl+Shift+Home");
 pub const SCROLL_BOTTOM: Action = Action::new("scroll_bottom", "Scroll to the Bottom", TEXT, "Ctrl+Shift+End");
-pub const BIGGER: Action = standard::ZOOM_IN.keys("Ctrl+Shift+=").titled("Bigger Text").group(TEXT);
+pub const BIGGER: Action = standard::ZOOM_IN.keys("Ctrl+Shift+=, Ctrl+Shift++").titled("Bigger Text").group(TEXT);
 pub const SMALLER: Action = standard::ZOOM_OUT.keys("Ctrl+Shift+-").titled("Smaller Text").group(TEXT);
 pub const USUAL_SIZE: Action = standard::ZOOM_RESET.keys("Ctrl+Shift+Backspace").titled("Usual Text Size").group(TEXT);
 
@@ -141,6 +141,56 @@ mod tests {
         assert_eq!(press(Key::Tab, Key::Tab, Modifiers::COMMAND), vec!["next_tab"]);
         // Plain Ctrl and a letter is the program's.
         assert!(press(Key::T, Key::T, Modifiers::COMMAND).is_empty());
+    }
+
+    #[test]
+    fn a_plus_key_makes_text_bigger_wherever_it_is() {
+        // Dvorak: the = and + key sits where QWERTY has ].
+        assert_eq!(press(Key::Plus, Key::CloseBracket, CS), vec!["zoom_in"]);
+        // A Rivet's computer asked for ctrl+shift+plus: a key with no place.
+        let mut events = vec![Event::Key { key: Key::Plus, physical_key: None, pressed: true, repeat: false, modifiers: CS }];
+        assert_eq!(Keymap::new(ALL).take_from(&mut events, Modifiers::NONE, |_| true), vec!["zoom_in"]);
+    }
+
+    /// Ctrl+Shift and the key at US `place` on a real `layout`, egui naming it `typed`.
+    fn on(layout: &str, variant: &str, typed: Key, place: Key) -> Vec<&'static str> {
+        let layout = rivet_look::keys::layout::Layout::from_names(layout, variant).expect("the layout compiles (libxkbcommon and xkeyboard-config)");
+        let mut events = vec![Event::Key { key: typed, physical_key: Some(place), pressed: true, repeat: false, modifiers: CS }];
+        Keymap::new(ALL).take_from_on(Some(&layout), &mut events, Modifiers::NONE, |_| true, |_, _| true)
+    }
+
+    #[test]
+    fn symbol_keys_follow_the_layout() {
+        // US, as before.
+        assert_eq!(on("us", "", Key::Plus, Key::Equals), vec!["zoom_in"]);
+        assert_eq!(on("us", "", Key::Minus, Key::Minus), vec!["zoom_out"]);
+        assert_eq!(on("us", "", Key::CloseCurlyBracket, Key::CloseBracket), vec!["next_pane"]);
+        assert_eq!(on("us", "", Key::Period, Key::Period), vec!["move_tab_right"]);
+        assert_eq!(on("us", "", Key::Comma, Key::Comma), vec!["move_tab_left"]);
+        assert_eq!(on("us", "", Key::Questionmark, Key::Slash), vec!["keyboard_shortcuts"]);
+        assert_eq!(on("us", "", Key::T, Key::T), vec!["new_tab"]);
+        // German: + at US ] (Shift "*"), - at US / (Shift "_"), . and , where US has them.
+        assert_eq!(on("de", "", Key::CloseBracket, Key::CloseBracket), vec!["zoom_in"]);
+        assert_eq!(on("de", "", Key::Slash, Key::Slash), vec!["zoom_out"]);
+        assert_eq!(on("de", "", Key::Colon, Key::Period), vec!["move_tab_right"]);
+        assert_eq!(on("de", "", Key::Semicolon, Key::Comma), vec!["move_tab_left"]);
+        assert_eq!(on("de", "", Key::Z, Key::Y), vec!["zoom_pane"]);
+        // French: - at US 6 (Shift "6"), = at US = (Shift "+"), ; and , at US , and M.
+        assert_eq!(on("fr", "", Key::Num6, Key::Num6), vec!["zoom_out"]);
+        assert_eq!(on("fr", "", Key::Plus, Key::Equals), vec!["zoom_in"]);
+        assert_eq!(on("fr", "", Key::Questionmark, Key::M), vec!["move_tab_left"]);
+        assert_eq!(on("fr", "", Key::A, Key::Q), vec!["select_all"]);
+        // Russian: . at US / (Shift ","), and letters by their US place.
+        assert_eq!(on("ru", "", Key::Comma, Key::Slash), vec!["move_tab_right"]);
+        assert_eq!(on("ru", "", Key::C, Key::C), vec!["copy"]);
+        assert_eq!(on("us,ru", "", Key::C, Key::C), vec!["copy"]);
+        assert_eq!(on("ru", "", Key::Minus, Key::Minus), vec!["zoom_out"]);
+        // Dvorak: - at US ' (Shift "_"), , at US W (Shift "<"), = at US ] (Shift "+").
+        assert_eq!(on("us", "dvorak", Key::Quote, Key::Quote), vec!["zoom_out"]);
+        assert_eq!(on("us", "dvorak", Key::W, Key::W), vec!["move_tab_left"]);
+        assert_eq!(on("us", "dvorak", Key::E, Key::E), vec!["move_tab_right"]);
+        assert_eq!(on("us", "dvorak", Key::Plus, Key::CloseBracket), vec!["zoom_in"]);
+        assert_eq!(on("us", "dvorak", Key::C, Key::I), vec!["copy"]);
     }
 
     #[test]
