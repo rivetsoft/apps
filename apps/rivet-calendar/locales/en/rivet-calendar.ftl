@@ -234,6 +234,13 @@ agenda-empty = Nothing in the { $days } days from { $day }
 agenda-empty-line = Events you add show here, day by day.
 # Today's heading. $day is like "Thursday 18 December".
 agenda-today = Today · { $day }
+# The search box in the toolbar.
+search-hint = Search events
+# $query is what was typed.
+search-none = No events match “{ $query }”
+search-none-line = Search looks at titles, places, notes and who's invited.
+search-upcoming = Upcoming
+search-earlier = Earlier
 # An event that is in several calendars. $names are joined with "and".
 in-calendars = In { $names }
 

@@ -163,6 +163,11 @@ more-on = { $day } 还有 { $count } 个日程
 agenda-empty = 从 { $day } 起的 { $days } 天内没有日程
 agenda-empty-line = 你添加的日程会按天显示在这里。
 agenda-today = 今天 · { $day }
+search-hint = 搜索日程
+search-none = 没有与“{ $query }”匹配的日程
+search-none-line = 搜索范围包括标题、地点、备注和受邀者。
+search-upcoming = 即将到来
+search-earlier = 更早
 in-calendars = 在 { $names } 中
 
 ## The event editor.

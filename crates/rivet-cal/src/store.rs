@@ -116,6 +116,19 @@ fn read_calendar(dir: &Path) -> Calendar {
     c
 }
 
+/// Whether every word (already in lower case) is in the event's title, place, notes or people.
+fn holds_every(ev: &Event, words: &[String]) -> bool {
+    let people = ev.people();
+    let mut text = [ev.summary.as_str(), ev.location.as_str(), ev.description.as_str()].join("\n").to_lowercase();
+    for p in &people {
+        text.push('\n');
+        text.push_str(&p.name.to_lowercase());
+        text.push(' ');
+        text.push_str(&p.email.to_lowercase());
+    }
+    words.iter().all(|w| text.contains(w.as_str()))
+}
+
 /// A file name for an event: its UID, with what can't go in a name replaced.
 pub(crate) fn file_name(uid: &str) -> String {
     let safe: String = uid.chars().map(|c| if c.is_ascii_alphanumeric() || "-_.@".contains(c) { c } else { '_' }).collect();
@@ -287,6 +300,49 @@ impl Store {
             }
         }
         out
+    }
+
+    /// The events whose title, place, notes or people hold every word of `query`, in any case,
+    /// each once: at its next occurrence from `today`, else its last (within three years either
+    /// way), rolled up across calendars as `occurrences` does. Upcoming ones come first, soonest
+    /// first, then earlier ones, latest first; at most `most`.
+    pub fn search(&self, query: &str, hidden: &[String], today: NaiveDate, most: usize) -> Vec<Occurrence> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let now = today.and_time(NaiveTime::MIN);
+        let reach = chrono::Duration::days(3 * 366);
+        let mut found = Vec::new();
+        for (ci, cal) in self.calendars.iter().enumerate() {
+            if hidden.contains(&cal.id) {
+                continue;
+            }
+            for (ii, item) in cal.items.iter().enumerate() {
+                let moved: Vec<NaiveDateTime> = item.events.iter().filter_map(|e| e.recurrence_id.as_ref()).map(When::local).collect();
+                for (ei, ev) in item.events.iter().enumerate() {
+                    if ev.cancelled() || !holds_every(ev, &words) {
+                        continue;
+                    }
+                    let repeats = ev.rrule.is_some() || ev.recurrence_id.is_some();
+                    let kept = |h: &Hit| ev.recurrence_id.is_some() || !moved.contains(&h.original.local());
+                    let hit = if ev.rrule.is_none() && ev.rdates.is_empty() {
+                        Some(Hit { start: ev.start.local(), end: ev.end.local(), original: ev.start.clone() })
+                    } else {
+                        hits(ev, now, now + reach).into_iter().find(|h| kept(h)).or_else(|| hits(ev, now - reach, now).into_iter().rfind(|h| kept(h)))
+                    };
+                    if let Some(Hit { start, end, original }) = hit {
+                        found.push(Occurrence { cal: ci, item: ii, ev: ei, start, end, all_day: ev.all_day(), original, repeats, also: Vec::new() });
+                    }
+                }
+            }
+        }
+        found.sort_by_key(|o| (o.start, o.end));
+        let (mut upcoming, mut earlier): (Vec<Occurrence>, Vec<Occurrence>) = self.roll_up(found).into_iter().partition(|o| o.end > now || o.start >= now);
+        earlier.reverse();
+        upcoming.append(&mut earlier);
+        upcoming.truncate(most);
+        upcoming
     }
 
     pub fn event(&self, o: &Occurrence) -> Option<&Event> {
@@ -709,6 +765,38 @@ mod tests {
         assert_ne!(file_name("a/b"), file_name("a:b"));
         assert_eq!(file_name("plain-1@example.org"), "plain-1@example.org.ics");
         assert!(file_name("").len() > 4);
+    }
+
+    #[test]
+    fn search_finds_each_event_once_at_its_next_occurrence() {
+        let root = tmp("search");
+        let mut s = Store::open(&root);
+        let (work, mine) = (s.create_calendar("Work", [1, 1, 1]).unwrap(), s.create_calendar("Mine", [2, 2, 2]).unwrap());
+        let at = |d: u32, h: u32| When::Floating(day(d).and_hms_opt(h, 0, 0).unwrap());
+        let mut standup = Event::new("Team standup", at(1, 9), at(1, 10));
+        standup.rrule = Some("FREQ=WEEKLY;BYDAY=TU".into());
+        s.save(&work, &standup).unwrap();
+        // An invitation in both calendars, with the people on it.
+        let mut review = Event::new("Design review", at(30, 14), at(30, 15));
+        review.comp.props.push(crate::ics::Prop::new("ATTENDEE", "mailto:ada@example.org").with_param("CN", "Ada Lovelace"));
+        s.save(&work, &review).unwrap();
+        s.save(&mine, &review).unwrap();
+        let mut old = Event::new("Old team lunch", at(2, 12), at(2, 13));
+        old.location = "Canteen".into();
+        s.save(&mine, &old).unwrap();
+        let mut gone = Event::new("Team party", at(28, 18), at(28, 20));
+        gone.comp.set(crate::ics::Prop::new("STATUS", "CANCELLED"));
+        s.save(&mine, &gone).unwrap();
+        let today = day(24);
+        let titles = |q: &str| s.search(q, &[], today, 50).iter().map(|o| (s.event(o).unwrap().summary.clone(), o.start.day())).collect::<Vec<_>>();
+        // Upcoming first (the standup, today), then earlier ones, latest first.
+        assert_eq!(titles("TEAM"), [("Team standup".to_string(), 24), ("Old team lunch".to_string(), 2)]);
+        assert_eq!(titles("lovelace"), [("Design review".to_string(), 30)]);
+        assert_eq!(s.search("lovelace", &[], today, 50)[0].also.len(), 1, "one result for both calendars");
+        assert_eq!(titles("team canteen"), [("Old team lunch".to_string(), 2)], "every word, from any field");
+        assert!(titles("   ").is_empty() && titles("nothing like it").is_empty());
+        assert!(s.search("team", &[s.calendars[0].id.clone(), s.calendars[1].id.clone()], today, 50).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

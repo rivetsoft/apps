@@ -178,6 +178,7 @@ impl CalendarApp {
                 }
             }
             m.separator();
+            run(self, m, &keys::FIND, true);
             run(self, m, &keys::TODAY, true);
             run(self, m, &keys::LATER, true);
             run(self, m, &keys::EARLIER, true);

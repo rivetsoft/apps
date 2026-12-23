@@ -163,6 +163,11 @@ more-on = { $day }にさらに{ $count }件の予定
 agenda-empty = { $day }から{ $days }日間、予定はありません
 agenda-empty-line = 追加した予定が日ごとにここに表示されます。
 agenda-today = 今日 · { $day }
+search-hint = 予定を検索
+search-none = 「{ $query }」に一致する予定はありません
+search-none-line = タイトル、場所、メモ、招待した人から検索します。
+search-upcoming = 今後
+search-earlier = 過去
 in-calendars = { $names }内
 
 ## The event editor.

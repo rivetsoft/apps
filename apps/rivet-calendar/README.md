@@ -21,6 +21,8 @@ Your events show on Rivet Shell's panel calendar too.
 - **Repeating events.** Every day, weekday, week, month or year from the editor; a rule made in
   another program is kept as it is and said in words ("Monthly on the third Thursday"). Change
   or delete one occurrence, or all of them.
+- **Search.** Ctrl+F or the toolbar's magnifier finds events in every calendar shown, by title,
+  place, notes and who's invited: upcoming ones first, then earlier ones.
 - **Subscriptions.** Subscribe to a feed (holidays, a shared calendar, any `webcal://` link)
   from + beside Calendars, or by opening the link with Rivet Calendar. It's kept as a calendar
   folder like the others, read-only, and read again every 6 hours. Opening an `.ics` file adds
@@ -48,7 +50,7 @@ Your events show on Rivet Shell's panel calendar too.
   accounts (as + beside Calendars does), switches views and opens Preferences: General,
   Accounts, Burrow Bubble and Keyboard. The view button at the right of the toolbar switches
   views too, and the foot of the sidebar says when your accounts last synced.
-- **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+,
+- **Keys.** T today, Left and Right back and on, D W M A for the views, N for a new event, Ctrl+F to search, Ctrl+,
   for Preferences, Esc to close a window.
 
 ```sh
