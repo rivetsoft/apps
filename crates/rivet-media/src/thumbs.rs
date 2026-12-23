@@ -5,7 +5,8 @@
 //! * pictures are made here, and so are PDFs' and comic zips' first pages with the `doc`
 //!   feature; anything else (videos, fonts, office files, books…) by the
 //!   thumbnailers installed on the system (`/usr/share/thumbnailers/*.thumbnailer`);
-//! * what's made goes back into the shared cache, and failures into `fail/rivet-files/`, so
+//! * what's made goes back into the shared cache, and failures into `fail/rivet-files/` (`fail/rivet-files-doc/` for
+//!   documents drawn here), so
 //!   nothing slow is tried twice.
 //!
 //! All on background threads; the view asks with [`Thumbnailer::get`] and repaints when ready.
@@ -171,15 +172,18 @@ fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
             return Some(to_color_image(&fit(backdrop(img, &job.mime), job.px)));
         }
     }
-    // Tried before and failed (and the file hasn't changed since).
-    let fail = cache.join("fail/rivet-files").join(&name);
+    // Tried before and failed (and the file hasn't changed since). Documents drawn here keep
+    // their failures apart, so one a thumbnailer failed on before still gets its first page.
+    let doc = doc_cover(&job.mime);
+    let fail_dir = cache.join(if doc { "fail/rivet-files-doc" } else { "fail/rivet-files" });
+    let fail = fail_dir.join(&name);
     if cached_mtime(&fail) == Some(mtime) {
         return None;
     }
     // 2. Make it: pictures and documents here, the rest with the system's thumbnailers.
     let made = if can_thumbnail(&job.mime) {
         make_picture(&job.path)
-    } else if doc_cover(&job.mime) {
+    } else if doc {
         make_cover(job, &uri).ok()?
     } else {
         run_thumbnailer(&job.path, &job.mime, &uri)
@@ -188,7 +192,7 @@ fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
     if !NO_WRITE.load(Ordering::Relaxed) {
         match &made {
             Some(img) => write_png(&cache.join("large").join(&name), img, &uri, mtime),
-            None => write_png(&cache.join("fail/rivet-files").join(&name), &egui::ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT]), &uri, mtime),
+            None => write_png(&fail, &egui::ColorImage::new([1, 1], vec![egui::Color32::TRANSPARENT]), &uri, mtime),
         }
     }
     made.map(|i| to_color_image(&fit(backdrop(i, &job.mime), job.px)))

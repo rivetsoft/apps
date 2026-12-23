@@ -4,12 +4,14 @@
 //! [`fetch`] draws in a process of its own: the program runs itself with [`HELPER_ARG`], so
 //! the app must call [`helper`] first thing in `main`. PDFium is then only ever loaded there, a
 //! file that crashes or hangs it takes that process and not the window, and what it used goes
-//! back to the system when it ends.
+//! back to the system when it ends. A few run at once at most; the helper holds its own memory
+//! to a limit and ends itself if its parent is gone or it runs too long.
 
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::{Bitmap, OpenError, PdfiumStatus};
@@ -20,6 +22,14 @@ pub const HELPER_ARG: &str = "--doc-cover";
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// The longest edge a cover can be asked for.
 const MAX_PX: u32 = 4096;
+/// Helpers drawing at once; the rest wait their turn.
+const AT_ONCE: usize = 3;
+/// The most memory a helper may take for its data: room for a scanned page's pictures, not for a
+/// file built to eat the computer.
+const MEMORY: u64 = 1 << 30;
+
+/// Set once PDFium was found but wouldn't load in a helper, so PDFs stop asking for covers.
+static PDFIUM_BROKEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Cover {
     pub bitmap: Bitmap,
@@ -67,7 +77,7 @@ fn is_comic_zip(mime: &str) -> bool {
 /// here (looked for once).
 pub fn supported(mime: &str) -> bool {
     static PDFIUM: OnceLock<bool> = OnceLock::new();
-    is_comic_zip(mime) || (is_pdf(mime) && *PDFIUM.get_or_init(|| crate::pdfium_status() != PdfiumStatus::Missing))
+    is_comic_zip(mime) || (is_pdf(mime) && !PDFIUM_BROKEN.load(Ordering::Relaxed) && *PDFIUM.get_or_init(|| crate::pdfium_status() != PdfiumStatus::Missing))
 }
 
 /// The cover's size: the page's shape with its longest edge `px`.
@@ -80,8 +90,10 @@ pub(crate) fn fit(width: f32, height: f32, px: u32) -> (u32, u32) {
 /// helper process, which has one.
 pub fn draw(path: &Path, px: u32) -> Result<Cover, CoverError> {
     let px = px.clamp(1, MAX_PX);
-    let comic = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("cbz"));
-    if comic { crate::comic::cover(path, px) } else { crate::pdf::cover(path, px) }
+    // By what the file holds, not its name: a zip is a comic, anything else goes to PDFium.
+    let mut head = [0u8; 4];
+    let zipped = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head == *b"PK\x03\x04";
+    if zipped { crate::comic::cover(path, px) } else { crate::pdf::cover(path, px) }
 }
 
 /// In `main`: when the program was started to draw a cover, draw it and give the code to exit
@@ -93,6 +105,7 @@ pub fn helper() -> Option<i32> {
     }
     let px = args.next().and_then(|p| p.to_str()?.parse().ok());
     let (Some(px), Some(path)) = (px, args.next()) else { return Some(CoverError::Failed.code()) };
+    limit_self();
     Some(match draw(Path::new(&path), px) {
         Ok(cover) => match write(&cover, &mut std::io::stdout().lock()) {
             Ok(()) => 0,
@@ -100,6 +113,40 @@ pub fn helper() -> Option<i32> {
         },
         Err(e) => e.code(),
     })
+}
+
+/// Hold the helper to its memory, and have it end on its own a little after its parent would
+/// have stopped it, even when the parent is gone.
+fn limit_self() {
+    #[cfg(unix)]
+    unsafe {
+        let data = libc::rlimit { rlim_cur: MEMORY as libc::rlim_t, rlim_max: MEMORY as libc::rlim_t };
+        libc::setrlimit(libc::RLIMIT_DATA, &data);
+        libc::alarm(TIMEOUT.as_secs() as libc::c_uint + 5);
+    }
+}
+
+/// One of the few places to draw a cover in, held until dropped.
+struct Turn;
+
+static TURNS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+impl Turn {
+    fn wait() -> Turn {
+        let mut busy = TURNS.0.lock().unwrap_or_else(|e| e.into_inner());
+        while *busy >= AT_ONCE {
+            busy = TURNS.1.wait(busy).unwrap_or_else(|e| e.into_inner());
+        }
+        *busy += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *TURNS.0.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        TURNS.1.notify_one();
+    }
 }
 
 /// Three lines (width, height and pages; the title; the author) and then the pixels.
@@ -126,11 +173,25 @@ fn read(mut bytes: &[u8]) -> Option<Cover> {
 
 /// Draw the cover in a process of its own. Slow: call it from a background thread.
 pub fn fetch(path: &Path, px: u32) -> Result<Cover, CoverError> {
-    let px = px.clamp(1, MAX_PX);
+    let result = run_helper(path, px.clamp(1, MAX_PX));
+    if result.as_ref().err() == Some(&CoverError::NoPdfium) {
+        PDFIUM_BROKEN.store(true, Ordering::Relaxed);
+    }
+    result
+}
+
+fn run_helper(path: &Path, px: u32) -> Result<Cover, CoverError> {
+    let _turn = Turn::wait();
     // The running program, even after an update has replaced its file.
     let program = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { std::env::current_exe().map_err(|_| CoverError::Failed)? };
     let mut child = Command::new(program).arg(HELPER_ARG).arg(px.to_string()).arg(path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| CoverError::Failed)?;
-    let out = child.stdout.take().ok_or(CoverError::Failed)?;
+    let Some(out) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(CoverError::Failed);
+    };
+    // Read while it writes, so a big cover can't fill the pipe and stall it. More than a cover
+    // can be closes the pipe, which ends the helper.
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let _ = out.take(u64::from(px) * u64::from(px) * 4 + 4096).read_to_end(&mut bytes);

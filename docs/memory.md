@@ -124,6 +124,23 @@ The read monospace font was Files' own (`load_mono`, for previews and terminal m
 at ten sizes grew egui's glyph atlas from 8192×32 to 8192×64 pixels, 1 to 2 MB. With no CJK font
 installed (fontconfig limited to Noto Sans) Japanese was 24 MB PSS, with boxes for every kana.
 
+## Document covers in Rivet Files
+
+Rivet Files draws the first page of a PDF or a comic zip (`rivet_doc::cover`) in a copy of
+itself started for that one file (`rivet-files --doc-cover PX FILE`), never in the window's
+process. PDFium is loaded only there, and everything the page needed goes back to the system
+when the copy ends. The pages it draws are thumbnails like any other: the shared cache on disk,
+and `rivet_media::thumbs`' 128 MB `ByteCache` in memory.
+
+- **Only the first page is read.** PDFium reads a PDF through a file reader, a part at a time,
+  and a comic zip gives up one entry (at most 64 MB). A 300 MB PDF of 200 pages peaked at
+  13.6 MB in the helper, the same as a 23 kB one.
+- **Each helper is held to 1 GB of data** (`RLIMIT_DATA`) and ends itself after 20 seconds, even
+  when Files has quit. Files stops waiting after 15 seconds and kills it.
+- **At most three run at once.** Thumbnails, Peek and Preview take turns, so scrolling through a
+  folder of PDFs can't start one helper for each. A helper takes about 35 ms for a simple page
+  on the Latitude E7270 (debug build), so one per file costs less than keeping one running.
+
 ## Found on the way
 
 - **A Terminal window covered by another doesn't close when its command ends.** The compositor

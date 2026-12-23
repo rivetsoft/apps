@@ -1,7 +1,7 @@
 //! PDFs, through PDFium. PDFium is loaded when the first PDF opens, from the first of: the file
 //! RIVET_PDFIUM names, a copy beside the program (lib/rivet-reader/libpdfium.so next to or above
 //! its folder, where the release archive, the AppImage and `rivet-dev pdfium` put it), Rivet
-//! Reader's copy where it is installed (~/.local/lib or /usr/lib), or the system's own. Everything
+//! Reader's copy where it is installed (~/.local/lib, /usr/lib or /usr/local/lib), or the system's own. Everything
 //! here runs on one thread: the worker, or the only one of a cover's process.
 
 use std::cell::OnceCell;
@@ -34,11 +34,15 @@ fn bundled() -> Vec<PathBuf> {
         out.push(dir.join("../lib/rivet-reader").join(LIB));
         out.push(dir.join("lib/rivet-reader").join(LIB));
     }
-    // An installed Rivet Reader's, for a program that runs from somewhere else (an AppImage).
+    // An installed Rivet Reader's, for a program that runs from somewhere else (an AppImage, a
+    // Flatpak): Rivet Manager's, a package's, Rivet's computer image's, and a package's seen
+    // from inside a Flatpak. Each is the pinned, self-contained build utilities/lib/pdfium.sh fetches.
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         out.push(home.join(".local/lib/rivet-reader").join(LIB));
     }
-    out.push(Path::new("/usr/lib/rivet-reader").join(LIB));
+    for dir in ["/usr/lib", "/usr/local/lib", "/run/host/usr/lib"] {
+        out.push(Path::new(dir).join("rivet-reader").join(LIB));
+    }
     out
 }
 
