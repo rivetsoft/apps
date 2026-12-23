@@ -1,0 +1,1 @@
+- **Plugins run in a sandbox.** A plugin's program sees its own folder and the files it's given, not the rest of your home, and gets no network unless its row says Network. It uses bubblewrap where that's installed, and the kernel's Landlock otherwise; where neither works, a plugin waits until you let it run without one.

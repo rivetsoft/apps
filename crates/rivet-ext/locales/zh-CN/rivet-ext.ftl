@@ -9,6 +9,9 @@ needs = 需要 { $what }
 tag-changes = 修改
 tag-reads = 读取
 tag-network = 网络
+tag-no-sandbox = 无沙盒
+no-sandbox-hint = 此处没有沙盒：请安装 bubblewrap，或在无沙盒的情况下运行
+run-unsandboxed = 无沙盒运行
 plugins-go-in = 插件放在 { $path }
 newer-app = 此应用的更新版本
 

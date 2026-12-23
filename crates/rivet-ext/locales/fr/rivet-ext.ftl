@@ -9,6 +9,9 @@ needs = Nécessite { $what }
 tag-changes = Modifie
 tag-reads = Lit
 tag-network = Réseau
+tag-no-sandbox = Sans bac à sable
+no-sandbox-hint = Pas de bac à sable ici : installez bubblewrap, ou lancez-la sans
+run-unsandboxed = Lancer sans bac à sable
 plugins-go-in = Les extensions vont dans { $path }
 newer-app = une version plus récente de cette application
 

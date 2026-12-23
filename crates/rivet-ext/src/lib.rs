@@ -16,6 +16,7 @@ pub mod host;
 pub mod manifest;
 pub mod places;
 pub mod rpc;
+pub mod sandbox;
 pub mod state;
 pub mod store;
 #[cfg(feature = "ui")]

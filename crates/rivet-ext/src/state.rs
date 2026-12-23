@@ -16,6 +16,8 @@ pub struct State {
     pub on: Vec<String>,
     /// Settings: (plugin, key, value).
     pub values: Vec<(String, String, String)>,
+    /// The plugins allowed to run without a sandbox where there's none: `unsandboxed.ID=allowed`.
+    pub unsandboxed: Vec<String>,
     /// Lines kept as they were.
     other: Vec<String>,
 }
@@ -24,6 +26,12 @@ impl State {
     pub fn parse(text: &str) -> State {
         let mut s = State::default();
         for line in text.lines() {
+            if let Some((id, v)) = line.trim().strip_prefix("unsandboxed.").and_then(|r| r.split_once('='))
+                && v.trim() == "allowed"
+            {
+                s.allow_unsandboxed(id.trim(), true);
+                continue;
+            }
             let rest = line.trim().strip_prefix("plugin.").and_then(|r| r.split_once('='));
             match rest {
                 Some((k, v)) => match k.trim().split_once('.') {
@@ -46,6 +54,9 @@ impl State {
         }
         for id in &self.on {
             out.push_str(&format!("plugin.{id}=on\n"));
+        }
+        for id in &self.unsandboxed {
+            out.push_str(&format!("unsandboxed.{id}=allowed\n"));
         }
         for (id, k, v) in &self.values {
             out.push_str(&format!("plugin.{id}.{k}={}\n", v.replace('\n', " ")));
@@ -75,6 +86,17 @@ impl State {
         self.on.retain(|x| x != id);
         if on {
             self.on.push(id.to_string());
+        }
+    }
+
+    pub fn allows_unsandboxed(&self, id: &str) -> bool {
+        self.unsandboxed.iter().any(|x| x == id)
+    }
+
+    pub fn allow_unsandboxed(&mut self, id: &str, allow: bool) {
+        self.unsandboxed.retain(|x| x != id);
+        if allow {
+            self.unsandboxed.push(id.to_string());
         }
     }
 
@@ -109,6 +131,15 @@ mod tests {
         let again = State::parse(&s.text());
         assert_eq!(again, s);
         assert!(s.text().starts_with("# mine\nlater=1\n"));
+    }
+
+    #[test]
+    fn allowed_without_a_sandbox() {
+        let mut s = State::parse("plugin.peek=on\nunsandboxed.peek=allowed\nunsandboxed.other=no\n");
+        assert!(s.allows_unsandboxed("peek") && !s.allows_unsandboxed("other"));
+        assert_eq!(State::parse(&s.text()), s);
+        s.allow_unsandboxed("peek", false);
+        assert!(!s.text().contains("unsandboxed.peek"));
     }
 
     #[test]

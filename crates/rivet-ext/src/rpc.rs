@@ -81,10 +81,15 @@ pub struct Process {
 impl Process {
     /// Starts `argv` in `dir` with `env` added, and sends it `initialize` with `init`.
     pub fn start(argv: &[String], dir: &Path, env: &[(String, String)], init: Value) -> Result<Process, String> {
-        let prog = argv.first().ok_or(t!("plugin-no-program"))?;
-        let local = dir.join(prog);
-        let path = if prog.contains('/') || local.is_file() { local } else { crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str()))? };
-        let mut child = Command::new(&path).args(&argv[1..]).current_dir(dir).envs(env.iter().cloned()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| t!("cant-start", program = prog.as_str(), error = e.to_string()))?;
+        let path = resolve(argv, dir)?;
+        let mut c = Command::new(&path);
+        c.args(&argv[1..]).current_dir(dir).envs(env.iter().cloned());
+        Process::spawn(c, &argv[0], init)
+    }
+
+    /// Starts `c`, the command for the program `prog`, and sends it `initialize` with `init`.
+    pub fn spawn(mut c: Command, prog: &str, init: Value) -> Result<Process, String> {
+        let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
         let stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
         let stdout = child.stdout.take().ok_or(t!("no-pipe"))?;
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
@@ -136,6 +141,14 @@ impl Drop for Process {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Where a plugin's program is: in its folder when it names a path or a file there, else on the
+/// PATH.
+pub fn resolve(argv: &[String], dir: &Path) -> Result<std::path::PathBuf, String> {
+    let prog = argv.first().ok_or(t!("plugin-no-program"))?;
+    let local = dir.join(prog);
+    if prog.contains('/') || local.is_file() { Ok(local) } else { crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str())) }
 }
 
 /// Reads what the plugin prints: answers go to the calls waiting for them, notifications to
