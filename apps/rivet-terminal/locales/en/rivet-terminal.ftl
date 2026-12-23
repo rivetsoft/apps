@@ -184,7 +184,7 @@ prefs-behavior = Behavior
 prefs-appearance-about = Light or dark, the accent, text size and the menu bar
 prefs-terminal-about = The terminal's colors, font and cursor
 prefs-behavior-about = What runs in a new tab, the scrollback, and closing
-# "Burrow" is what Burrow Bubble calls your server.
+# "Burrow" is what Burrow Bubble calls your server. "Burrow" is a name: keep it as it is, capitalized.
 prefs-cloud-about = Your Burrow, and what syncs with it
 prefs-keyboard-about = Click a row to change its keys
 # Card title.
@@ -192,7 +192,7 @@ section-window = Window
 # Checkbox.
 menu-bar = Menu bar
 # Under the checkbox.
-menu-bar-hint = Hidden, its menus fold into the menu button. Ctrl+Shift+M switches.
+menu-bar-hint = When it's hidden, its menus fold into the menu button. Ctrl+Shift+M shows or hides it.
 # Card title.
 section-colors = Colors
 # Label beside the list of themes.
@@ -244,7 +244,7 @@ section-closing = Closing
 confirm-close = Ask before closing while a program is running
 # "shell" and "ssh" are programs.
 confirm-close-hint = Only when something other than the shell is running (an editor, a build, ssh…).
-# On the Burrow Bubble page. "Burrow" is your server.
+# On the Burrow Bubble page. "Burrow" is your server. "Burrow" is a name: keep it as it is, capitalized.
 cloud-why = Pair this computer with your Burrow to keep Terminal's settings the same on every computer.
 # On the Burrow Bubble page: what syncing covers.
 cloud-settings = Keeps Terminal's look, fonts and keys the same on every paired computer.
