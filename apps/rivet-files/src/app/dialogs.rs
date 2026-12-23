@@ -1280,7 +1280,8 @@ impl RivetApp {
                     prefs::card(ui, t!("prefs-toolbar"), |ui| {
                 let fg = ui.visuals().text_color();
                 let icons = &mut self.icons;
-                changed |= rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &ToolItem::ALL, &ToolItem::default_layout(), |ui, r, item| {
+                let all: Vec<ToolItem> = ToolItem::ALL.into_iter().filter(|t| *t != ToolItem::Terminal || !places::in_flatpak()).collect();
+                changed |= rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &all, &ToolItem::default_layout(), |ui, r, item| {
                     let (names, fb) = item.icons();
                     let px = (16.0 * ui.ctx().pixels_per_point()) as u32;
                     let tex = if names.is_empty() { None } else { icons.texture(ui.ctx(), names, px) };

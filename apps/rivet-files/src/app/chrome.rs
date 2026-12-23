@@ -207,16 +207,16 @@ impl RivetApp {
             if m.action(&self.s.keys, &keys::NEW_TAB, true) {
                 self.pending.push(Action::NewTab);
             }
-            if !places::in_flatpak() {
-                if m.action(&self.s.keys, &keys::OPEN_IN_TERMINAL, in_dir.is_some())
-                    && let Some(d) = in_dir.clone() {
-                        self.pending.push(Action::Terminal(d));
-                    }
-                m.separator();
-                if m.action(&self.s.keys, &keys::PROPERTIES, true) {
-                    let first = self.tab().selected_entries().first().map(|e| e.path.clone());
-                    self.pending.push(Action::Properties(first));
-                }
+            if !places::in_flatpak()
+                && m.action(&self.s.keys, &keys::OPEN_IN_TERMINAL, in_dir.is_some())
+                && let Some(d) = in_dir.clone()
+            {
+                self.pending.push(Action::Terminal(d));
+            }
+            m.separator();
+            if m.action(&self.s.keys, &keys::PROPERTIES, true) {
+                let first = self.tab().selected_entries().first().map(|e| e.path.clone());
+                self.pending.push(Action::Properties(first));
             }
             if in_trash && m.item(t!("menu-empty-trash"), "", true) {
                 self.pending.push(Action::EmptyTrash);
@@ -608,6 +608,10 @@ impl RivetApp {
         let mut layout = self.s.toolbar.clone();
         if self.s.zen && !layout.contains(&ToolItem::Menu) {
             layout.insert(0, ToolItem::Menu);
+        }
+        // The settings are shared with an install outside the Flatpak, so the layout keeps it.
+        if places::in_flatpak() {
+            layout.retain(|t| *t != ToolItem::Terminal);
         }
         // Right-click on empty toolbar space to customize it.
         let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, t!("a11y-toolbar"));

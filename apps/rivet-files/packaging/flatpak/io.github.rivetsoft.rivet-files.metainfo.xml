@@ -75,10 +75,10 @@
       <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.13.0</url>
       <description>
         <ul>
-          <li>Rivet Files' command is now rivet-files.</li>
-          <li>The Rivet look.</li>
-          <li>Preferences looks like Rivet Shell's Settings.</li>
-          <li>Menus on the panel.</li>
+          <li>The command is now rivet-files. The first start copies your settings from the old rivet folders.</li>
+          <li>The Rivet look: selected files get a tint and a thin accent edge, and menus, dialogs and buttons match the other Rivet apps.</li>
+          <li>Preferences looks like Rivet Shell's Settings, with a search field that finds a page.</li>
+          <li>With Rivet Shell's App Menu item on a panel, the menus show there instead of in the window.</li>
         </ul>
       </description>
     </release>
@@ -86,10 +86,9 @@
       <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.12.0</url>
       <description>
         <ul>
-          <li>Buttons in Preferences, the filter bar and the network view use Title Case (Make Default, Turn Off, Search Subfolders), message dialogs close with Close instead of OK, and hints and messages read as plain sentences.</li>
-          <li>Flexible spaces on the toolbar.</li>
+          <li>Buttons use Title Case, message dialogs close with Close instead of OK, and hints read as plain sentences.</li>
+          <li>Flexible spaces on the toolbar push the buttons after them to the right.</li>
           <li>The desktop's default apps: Open uses the apps your desktop ships as defaults, such as GNOME's on Arch Linux.</li>
-          <li>Your terminal: Open in Terminal opens the terminal chosen in Rivet Shell's Default Apps page, or the desktop's own choice elsewhere.</li>
         </ul>
       </description>
     </release>
@@ -116,9 +115,7 @@
       <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.10.0</url>
       <description>
         <ul>
-          <li>./install.sh --uninstall in the downloaded archive takes Rivet Files back off: the program in ~/.local/bin, its app launcher entry and its icons.</li>
           <li>A new icon: the pink folder with the rivet through it, drawn in the website's colors with a plum outline and a hard shadow.</li>
-          <li>Open in Rivet Vice: right-click an archive to look inside it before taking anything out.</li>
           <li>On Arch Linux under X11, the message about a missing keyboard library names the right package to install, libxkbcommon-x11, instead of libxkbcommon, which doesn't include it on Arch.</li>
         </ul>
       </description>
