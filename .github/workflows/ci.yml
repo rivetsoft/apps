@@ -35,6 +35,9 @@ jobs:
       # Line numbers in backtraces, without the full debug info that makes every test binary slow
       # to link and the cache several times bigger.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Plain output, so the Test step's annotation finds the FAILED and error lines: in color
+      # they start with escape codes, and a failure on a self-hosted runner came out with no text.
+      CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@v4
 
