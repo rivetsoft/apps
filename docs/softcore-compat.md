@@ -90,7 +90,7 @@ versions. "(new)" marks what this round added to Softcore.
 | `wl_shm` | 2 | 2 | 2 | yes |
 | `wl_subcompositor` | 1 | 1 | 1 | yes |
 | `wp_alpha_modifier_v1` | — | 1 | — | yes |
-| `wp_color_manager_v1` | — | — | — | yes |
+| `wp_color_manager_v1` | 1 | — | — | yes |
 | `wp_color_representation_manager_v1` | — | 1 | — | — |
 | `wp_commit_timing_manager_v1` | — | — | — | yes |
 | `wp_content_type_manager_v1` | 1 | 1 | — | yes |
@@ -148,8 +148,6 @@ What the others offer and Softcore doesn't yet, with what it holds back:
 - **wlr-gamma-control**: wlsunset and gammastep (night light).
 - **xdg-foreign v2**: portal dialogs (file choosers, screen sharing) sitting on top of the app
   that opened them.
-- **wp-color-management-v1**: programs saying what their colors mean (HDR, wide gamut). Being
-  added separately.
 - **ext-transient-seat**, **wp-alpha-modifier**, **wp-fifo** and **wp-commit-timing**,
   **xdg-toplevel-tag**, **xdg-system-bell**, **xdg-dialog**, **wl_fixes**,
   **wp-drm-lease** (VR headsets), **wlr-export-dmabuf** (the old wlrobs OBS plugin) and
