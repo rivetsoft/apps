@@ -24,6 +24,7 @@ and names the crate behind each part of an app's window.
 - [Glass](glass.md): the third style, its look-file keys, and how text stays readable on it
 - [Accessibility](accessibility.md): the rule every hand-drawn control follows so screen readers and the keyboard alone can use it
 - [App tools](app-tools.md): how every app offers tools to AI assistants, and the Preferences page where a person decides what they may use
+- [Plugins for the apps](extensions.md): what a plugin can add to Notes, Edit, Files and the shell, how its program runs, its permissions, and how plugins are listed and installed
 - [App actions](app-actions.md): the earlier design for letting AI work inside a running app, superseded in part by app tools
 - [Copy](copy.md): one source for every app's public words, and the command that writes the rest from it
 - [Memory](memory.md): what every app does about memory, from returning freed memory to the thumbnail cache

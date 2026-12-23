@@ -616,6 +616,7 @@ qa-group-editor = Editor
 qa-group-theme = Theme
 qa-group-app = App
 qa-group-vault = Vault
+qa-group-plugin = Plugin
 qa-new-note = New Note
 qa-new-folder = New Folder
 qa-new-from-template = New Note from Template…
@@ -651,6 +652,7 @@ page-sidebar = Sidebar
 page-vaults = Vaults
 # Parts of the app that can be turned on or off.
 page-modules = Modules
+page-plugins = Plugins
 page-appearance-about = Light or dark, the accent, icons and the note's width
 page-editor-about = Live or source editing, fonts, spelling and attachments
 page-sidebar-about = How folders and tags share the sidebar
@@ -659,6 +661,7 @@ page-modules-about = Super todos, journal blocks, daily notes and templates
 # Burrow Bubble is a server people host; "your Burrow" is theirs.
 page-cloud-about = Your Burrow, and what syncs with it
 page-tools-about = What AI assistants can use, and when they ask
+page-plugins-about = What plugins add to Notes, and which are on
 page-keyboard-about = Keys and what they do
 page-appearance-keywords = theme dark light colors menu bar headings
 page-editor-keywords = markdown font spacing properties frontmatter save zen focus dim spelling spell check dictionary language
@@ -667,6 +670,7 @@ page-vaults-keywords = folders open add shared
 page-modules-keywords = todo daily journal templates
 page-cloud-keywords = sync server pair
 page-tools-keywords = ai assistant agent tools claude codex
+page-plugins-keywords = plugins extensions add-ons panels templates commands
 page-keyboard-keywords = shortcuts keys
 page-about-keywords = version
 # The About page's line under the app's name.

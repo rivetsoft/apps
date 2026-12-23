@@ -29,12 +29,17 @@ default-members = ["apps/rivet-files"]
 
 # Debug builds run close to release speed and still rebuild as fast: our own crates at
 # opt-level 1 (keeping debug assertions and debuginfo), dependencies at 2, compiled once and
-# cached. Numbers in docs/development.md.
+# cached. Debuginfo stays in the object files (unpacked), so linking after an edit is quick.
+# Dependencies keep line numbers only and build in 4 codegen units: a clean build does less
+# work. Numbers in docs/development.md.
 [profile.dev]
 opt-level = 1
+split-debuginfo = "unpacked"
 
 [profile.dev.package."*"]
 opt-level = 2
+debug = "line-tables-only"
+codegen-units = 4
 
 # The software renderer (screenshots, Rivet Shell) is slow unoptimised, even in debug builds.
 [profile.dev.package.rivet-kit]
@@ -57,4 +62,4 @@ opt-level = 3
 [profile.dist]
 inherits = "release"
 lto = "fat"
-codegen-units = 1
+codegen-units = 4

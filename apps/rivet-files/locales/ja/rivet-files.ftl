@@ -8,6 +8,7 @@ prefs-behavior = 動作
 prefs-menu = メニュー
 prefs-modules = モジュール
 prefs-system = システム
+prefs-plugins = プラグイン
 prefs-menu-title = メニューとツールバー
 prefs-appearance-about = Rivet Filesの見た目: スタイル、色、アイコン、フォント
 prefs-views-about = フォルダー内のファイルの表示方法
@@ -16,6 +17,7 @@ prefs-menu-about = メニューバーの表示と、ツールバーのボタン
 prefs-modules-about = オン・オフを切り替えられる追加ツール
 prefs-system-about = デスクトップやターミナルとRivet Filesの連携
 prefs-ai-tools-about = AIアシスタントが使えるものと、確認するタイミング
+prefs-plugins-about = プラグインがRivet Filesに加えるものと、オンになっているもの
 prefs-keyboard-about = キーとその操作
 
 ## Messages after an action: short lines in the status bar.

@@ -15,12 +15,13 @@ pub(crate) enum Page {
     Window,
     Cloud,
     Tools,
+    Plugins,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
+    const ALL: [Page; 8] = [Page::Appearance, Page::Editor, Page::Window, Page::Cloud, Page::Tools, Page::Plugins, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -28,6 +29,7 @@ impl Page {
             Page::Window => "Window",
             Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
+            Page::Plugins => "Plugins",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -37,6 +39,7 @@ impl Page {
         match self {
             Page::Editor => t!("page-editor"),
             Page::Window => t!("page-window"),
+            Page::Plugins => t!("page-plugins"),
             p => prefs::standard_page(p.label()),
         }
     }
@@ -48,6 +51,7 @@ impl Page {
             Page::Window => t!("page-window-about"),
             Page::Cloud => t!("page-cloud-about"),
             Page::Tools => t!("page-tools-about"),
+            Page::Plugins => t!("page-plugins-about"),
             Page::Keyboard => t!("page-keyboard-about"),
             Page::About => "",
         }
@@ -59,6 +63,7 @@ impl Page {
             Page::Window => &["preferences-system-windows-symbolic", "view-dual-symbolic", "window-new-symbolic", "view-grid-symbolic"],
             Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
+            Page::Plugins => rivet_ext::ui::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -168,6 +173,10 @@ impl EditApp {
                             ui.end_row();
                         });
                     });
+                    section(ui, t!("prefs-formatting"), &mut |ui| {
+                        ui.checkbox(&mut self.s.format_on_save, t!("prefs-format-on-save"));
+                        hint(ui, t!("prefs-format-on-save-hint"));
+                    });
                     section(ui, t!("prefs-indentation"), &mut |ui| {
                         ui.checkbox(&mut self.s.detect_indent, t!("prefs-detect-indent"));
                         hint(ui, t!("prefs-detect-indent-hint"));
@@ -250,6 +259,9 @@ impl EditApp {
                 }
                 Page::Tools => {
                     prefs::tools(ui, "Rivet Edit", "edit", &crate::mcp::tools(), &mut self.s.ai);
+                }
+                Page::Plugins => {
+                    rivet_ext::ui::page(ui, &mut self.plugins.host, "Rivet Edit");
                 }
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "edit-keys", &mut self.s.keys, crate::keys::FIXED);

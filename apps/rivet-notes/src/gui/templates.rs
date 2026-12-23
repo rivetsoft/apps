@@ -27,9 +27,22 @@ impl NotesApp {
         }
     }
 
-    /// The vault's templates, by name, with their files.
-    pub(super) fn template_list(&self) -> Vec<(String, PathBuf)> {
+    /// The vault's own templates, by name, with their files.
+    pub(super) fn vault_templates(&self) -> Vec<(String, PathBuf)> {
         let mut out: Vec<(String, PathBuf)> = self.notes.iter().filter(|n| self.is_template(n)).map(|n| (templates::name(&n.rel, &self.s.templates_folder), n.path.clone())).collect();
+        out.sort_by_key(|(n, _)| n.to_lowercase());
+        out
+    }
+
+    /// The vault's templates and the plugins', by name, with their files.
+    pub(super) fn template_list(&self) -> Vec<(String, PathBuf)> {
+        let mut out = self.vault_templates();
+        // Plugins' templates too, after a vault's own of the same name.
+        for (name, file) in self.plugin_templates() {
+            if !out.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                out.push((name, file));
+            }
+        }
         out.sort_by_key(|(n, _)| n.to_lowercase());
         out
     }
@@ -56,7 +69,7 @@ impl NotesApp {
             return;
         };
         let rel = template.strip_prefix(&v).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-        let name = templates::name(&rel, &self.s.templates_folder);
+        let name = self.plugin_template_name(template).unwrap_or_else(|| templates::name(&rel, &self.s.templates_folder));
         let in_templates = templates::is_template(&format!("{}/x.md", self.current_folder), &self.s.templates_folder);
         let folder = if in_templates { String::new() } else { self.current_folder.clone() };
         match templates::create(&v.join(&folder), &text, &name, chrono::Local::now().naive_local()) {

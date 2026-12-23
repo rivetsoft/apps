@@ -1,0 +1,1 @@
+- Apps from your system's packages or Flatpak show where they came from in `rivetctl list` ("0.8.0 (package)") instead of "(elsewhere)", along with a newer release when there is one. `rivetctl update` names those newer releases and where to update them, instead of saying every app is up to date.

@@ -65,6 +65,8 @@ pub struct Cast {
     last_frame: Instant,
     /// What the reader was last sent, kept on the GPU so the next frame draws only changes.
     canvas: Option<Canvas>,
+    /// Frames sent, for each frame's number in its header.
+    sent: u64,
 }
 
 #[derive(Default)]
@@ -96,6 +98,56 @@ fn format_pod(size: (u32, u32)) -> Vec<u8> {
         spa::pod::property!(FormatProperties::VideoFramerate, Fraction, spa::utils::Fraction { num: 0, denom: 1 }),
         spa::pod::property!(FormatProperties::VideoMaxFramerate, Choice, Range, Fraction, spa::utils::Fraction { num: 30, denom: 1 }, spa::utils::Fraction { num: 1, denom: 1 }, spa::utils::Fraction { num: 60, denom: 1 }),
     )))
+}
+
+/// Each buffer carries a header with its frame's time and number. Recorders time frames by it:
+/// without one, every frame has the same time and all but the first are taken as repeats.
+fn header_pod() -> Vec<u8> {
+    use spa::pod::{Property, PropertyFlags, Value};
+    let prop = |key: u32, value: Value| Property { key, flags: PropertyFlags::empty(), value };
+    pod(Value::Object(spa::pod::Object {
+        type_: spa::utils::SpaTypes::ObjectParamMeta.as_raw(),
+        id: spa::param::ParamType::Meta.as_raw(),
+        properties: vec![
+            prop(spa::sys::SPA_PARAM_META_type, Value::Id(spa::utils::Id(spa::sys::SPA_META_Header))),
+            prop(spa::sys::SPA_PARAM_META_size, Value::Int(std::mem::size_of::<spa::sys::spa_meta_header>() as i32)),
+        ],
+    }))
+}
+
+/// Copies a frame into a buffer taken from the stream, with its header when the buffer has one.
+///
+/// # Safety
+/// `raw` is a buffer this stream handed out and hasn't been given back yet.
+unsafe fn fill(raw: *mut pw::sys::pw_buffer, rgba: &[u8], stride: u32, alpha: bool, seq: u64) -> bool {
+    let b = unsafe { (*raw).buffer };
+    if b.is_null() || unsafe { (*b).n_datas == 0 || (*b).datas.is_null() } {
+        return false;
+    }
+    let data = unsafe { &mut *((*b).datas as *mut spa::buffer::Data) };
+    let bytes = rgba.len();
+    let Some(out) = data.data().filter(|o| o.len() >= bytes) else { return false };
+    out[..bytes].copy_from_slice(rgba);
+    if alpha {
+        for px in out[..bytes].as_chunks_mut::<4>().0 {
+            px[3] = 255;
+        }
+    }
+    let chunk = data.chunk_mut();
+    *chunk.offset_mut() = 0;
+    *chunk.size_mut() = bytes as u32;
+    *chunk.stride_mut() = stride as i32;
+    let header = unsafe { spa::sys::spa_buffer_find_meta_data(b, spa::sys::SPA_META_Header, std::mem::size_of::<spa::sys::spa_meta_header>()) } as *mut spa::sys::spa_meta_header;
+    if let Some(h) = unsafe { header.as_mut() } {
+        let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+        h.flags = 0;
+        h.offset = 0;
+        h.pts = now.tv_sec * 1_000_000_000 + now.tv_nsec;
+        h.dts_offset = 0;
+        h.seq = seq;
+    }
+    true
 }
 
 /// The buffers frames are copied into: plain shared memory, one block, whole frames.
@@ -182,9 +234,9 @@ pub fn start(state: &mut State, source: Source, cursor: bool, owner: UnixStream)
                 s.size = Some(size);
                 s.alpha = info.format() == spa::param::video::VideoFormat::RGBA;
                 drop(s);
-                let bytes = buffers_pod(size);
-                if let Some(p) = Pod::from_bytes(&bytes) {
-                    let _ = stream.update_params(&mut [p]);
+                let (buffers, header) = (buffers_pod(size), header_pod());
+                if let (Some(b), Some(h)) = (Pod::from_bytes(&buffers), Pod::from_bytes(&header)) {
+                    let _ = stream.update_params(&mut [b, h]);
                 }
             })
             .register()?;
@@ -201,7 +253,7 @@ pub fn start(state: &mut State, source: Source, cursor: bool, owner: UnixStream)
     state.casts.next += 1;
     let id = state.casts.next;
     let hangup = crate::state::Hangup::new(&state.handle, &owner);
-    state.casts.list.push(Cast { id, source, cursor, stream, _listener: listener, shared, owner: Some(owner), _hangup: hangup, told: false, offered: size, last_frame: Instant::now() - FRAME_GAP, canvas: None });
+    state.casts.list.push(Cast { id, source, cursor, stream, _listener: listener, shared, owner: Some(owner), _hangup: hangup, told: false, offered: size, last_frame: Instant::now() - FRAME_GAP, canvas: None, sent: 0 });
     state.queue_redraw();
     Ok(())
 }
@@ -313,27 +365,20 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
         }
         // Drawn into the cast's own canvas, so an unchanged source sends nothing, and copied
         // from the GPU's pixels straight into the stream's buffer.
-        let stream = &c.stream;
+        let (stream, seq) = (&c.stream, c.sent);
         let sent = read_back(state, renderer, &c.source, c.cursor, false, Some(&mut c.canvas), |rgba, w, _| {
             // A buffer handed back is sent, so one is only taken with a frame to put in it.
-            let Some(mut buffer) = stream.dequeue_buffer() else { return false };
-            let Some(data) = buffer.datas_mut().first_mut() else { return false };
-            let bytes = rgba.len();
-            let Some(out) = data.data().filter(|o| o.len() >= bytes) else { return false };
-            out[..bytes].copy_from_slice(rgba);
-            if alpha {
-                for px in out[..bytes].as_chunks_mut::<4>().0 {
-                    px[3] = 255;
-                }
+            let raw = unsafe { stream.dequeue_raw_buffer() };
+            if raw.is_null() {
+                return false;
             }
-            let chunk = data.chunk_mut();
-            *chunk.offset_mut() = 0;
-            *chunk.size_mut() = bytes as u32;
-            *chunk.stride_mut() = w * 4;
-            true
+            let filled = unsafe { fill(raw, rgba, w as u32 * 4, alpha, seq) };
+            unsafe { stream.queue_raw_buffer(raw) };
+            filled
         });
         match sent {
             Some(true) => {
+                c.sent += 1;
                 let _ = c.stream.trigger_process();
                 c.last_frame = Instant::now();
             }
