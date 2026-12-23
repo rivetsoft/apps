@@ -88,7 +88,14 @@ impl Cursors {
     pub fn new(theme: &str, size: u32, style: rivet_look::style::Style, accent: [u8; 3]) -> Cursors {
         let key = Key { choice: Choice::parse(theme), size, look: Look::parse(style.name()).unwrap_or_default(), accent };
         let system = (key.choice != Choice::System).then(Theme::system);
-        Cursors { theme: Theme::choose(&key.choice, key.look, accent), system, key, loaded: HashMap::new() }
+        let theme = match &key.choice {
+            Choice::Theme(id) => Theme::open(id, accent).unwrap_or_else(|| {
+                tracing::warn!("cursor_theme={id}: there's no such cursor theme here, so the pointer is drawn from {}", if id.contains('/') || id.starts_with("rivet-") { "the style's" } else { "the desktop's Xcursor theme" });
+                Theme::fallback(id, key.look, accent)
+            }),
+            c => Theme::choose(c, key.look, accent),
+        };
+        Cursors { theme, system, key, loaded: HashMap::new() }
     }
 
     /// Draws them again when the setting, the style or the accent changed. True when it did.

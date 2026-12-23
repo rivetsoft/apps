@@ -89,11 +89,14 @@ impl Pick {
     fn texture(&mut self, ctx: &egui::Context, id: &str, name: &'static str, accent: [u8; 3]) -> Option<egui::TextureHandle> {
         let ppp = ctx.pixels_per_point().max(1.0);
         let scale = (ppp * 100.0).round() as u32;
-        let key = (id.to_string(), name, accent, scale);
+        // Match style is the style's own theme, so its pictures are kept under that theme's id
+        // and a new style shows its cursors.
+        let id = if id.is_empty() { rivet_cursor::rivet_id(current_look()) } else { id.to_string() };
+        let key = (id.clone(), name, accent, scale);
         if let Some(t) = self.textures.get(&key) {
             return t.clone();
         }
-        let theme = if id.is_empty() { Some(Theme::rivet(current_look(), accent)) } else { Theme::open(id, accent) };
+        let theme = Theme::open(&id, accent);
         let tex = theme.and_then(|t| t.image(name, &[], 24, ppp as f64)).map(|img| {
             let rgba: Vec<u8> = img.pixels.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
             let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &rgba);

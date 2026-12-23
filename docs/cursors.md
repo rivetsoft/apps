@@ -37,7 +37,7 @@ Softcore's `cursor_theme=` is a `rivet_cursor::Choice`:
 | `PLUGIN/ID` | a plugin's theme |
 | anything else | an Xcursor theme by its folder's name (`Adwaita`, `breeze_cursors`) |
 
-A theme that's gone falls back to the style's. A shape the chosen theme doesn't have comes from the
+A plugin's theme that's gone falls back to the style's. An Xcursor theme's name that isn't installed falls back to the desktop's Xcursor theme, and Softcore logs it. Xcursor themes are looked for where Xcursor looks: `XCURSOR_PATH` when it's set, else `~/.local/share/icons`, `~/.icons`, each of `XDG_DATA_DIRS`' `icons` and `/usr/share/pixmaps`. A shape the chosen theme doesn't have comes from the
 desktop's Xcursor theme (`XCURSOR_THEME`), then the theme's arrow, so a plugin theme can draw only
 the main shapes. Softcore already watches the look file and the
 desktop's colors (`src/watch.rs`), so choosing Retro on Appearance switches the cursor in the same
