@@ -4,7 +4,7 @@
 ## The command line: rivet-ftp --help and what the commands print. Keep the commands, options, NAME, ADDRESS, KEY, FOLDER, TEXT and COMMAND as they are.
 
 help =
-    Rivet FTP：SFTPでサーバーとの間でファイルを並べてコピーします
+    Rivet FTP: SFTP、FTP、FTPS でサーバーとのファイルを左右に並べてコピー
 
     使い方：
       rivet-ftp                          ウィンドウを開きます
@@ -19,6 +19,8 @@ help =
           --note TEXT                    自分用のメモ
           --category NAME                サイドバーでのグループ
           --replace                      同じ名前の接続を置き換えます
+          --implicit                     最初から TLS を使う FTPS（ポート 990）
+          --active                       FTP のアクティブモード（サーバーから接続）
       rivet-ftp remove NAME              接続を削除します
       rivet-ftp show NAME                接続について保存されたすべての情報
       rivet-ftp url NAME                 ほかのプログラム用のアドレス
@@ -55,6 +57,8 @@ cli-needs-value = { $option }には値が必要です
 cli-unknown-option = 不明なオプション{ $option }
 cli-add-usage = 使い方：rivet-ftp add NAME ADDRESS（例：rivet-ftp add "Work site" sftp://me@example.com/var/www）
 cli-key-sftp = --keyはSFTP（SSH）接続用です
+cli-implicit-ftps = --implicit は FTPS 接続用です
+cli-active-ftp = --active は FTP と FTPS の接続用です
 cli-no-key-file = キーファイル{ $path }はありません（rivet-ftp keysを参照）
 cli-saved = 「{ $name }」を保存しました（{ $address }）。
 cli-log-in-with = ログイン：  { $command }
@@ -79,6 +83,8 @@ cli-show-remote = リモート
 cli-show-local = ローカル
 cli-show-category = カテゴリー
 cli-show-note = メモ
+cli-show-tls = 暗号化
+cli-show-mode = モード
 cli-show-from-terminal = ターミナルから：{ $command }   （Include行があれば{ $alias }。rivet-ftp ssh-configを参照）
 cli-not-found-none = 「{ $name }」という接続はありません（まだ保存されていません）
 cli-not-found = 「{ $name }」という接続はありません。保存済み：{ $saved }
@@ -254,6 +260,16 @@ form-type = 種類
 form-sftp-tip = SSH経由のファイル：キーとssh agent
 form-ftps-tip = TLS経由のFTP（暗号化）
 form-ftp-tip = 通常のFTP（暗号化されません）
+form-tls = 暗号化
+form-tls-explicit = 明示的
+form-tls-explicit-tip = 接続後に TLS を開始します（AUTH TLS）。通常はポート 21
+form-tls-implicit = 暗黙的
+form-tls-implicit-tip = 最初から TLS を使います。通常はポート 990
+form-mode = モード
+form-mode-passive = パッシブ
+form-mode-passive-tip = このコンピューターがデータ接続を開きます。ほとんどのルーターで使えます。
+form-mode-active = アクティブ
+form-mode-active-tip = データ用にサーバーがこのコンピューターへ接続します
 form-address = アドレス
 form-port-hint = ポート{ $port }
 form-user = ユーザー
@@ -275,7 +291,6 @@ form-remote-hint = サーバーのホームフォルダー
 form-local = このコンピューター
 form-local-hint = ホームフォルダー
 form-sftp-line = sshと同じように、SSHキーかssh agentでログインします。
-form-ftp-line = FTPとFTPSの閲覧は今後対応します。今すぐ保存はできます。パスワードはキーリングに保存されます。
 form-save-connect = 保存して接続
 form-save = 保存
 form-no-name = 接続に名前を付けてください。
@@ -416,7 +431,6 @@ said-cant-save = 保存できませんでした：{ $error }
 said-no-folder = フォルダー{ $path }はありません
 said-cant-open-it = 開けませんでした：{ $error }
 said-no-connection = 「{ $name }」という保存した接続はありません。
-said-ftp-later = 「{ $name }」を保存しました。FTPとFTPSの閲覧は今後対応します。今のところRivet FTPはSFTPで接続します。
 said-connecting = { $target }に接続中…
 said-connected = { $target }に接続しました。
 said-connected-no-keyring = 接続しましたが、キーリングに保存できませんでした：{ $error }
@@ -604,3 +618,15 @@ shell-none-yet = 接続はまだありません：Rivet FTPで追加してくだ
 shell-open = Rivet FTPを開く
 shell-no-connections = 接続なし
 shell-connections = { $count }件の接続
+
+ftp-refused-login = サーバーがログインを拒否しました: { $error }
+ftp-wants-password = サーバーがパスワードを求めています。
+ftp-no-tls = サーバーが接続の暗号化を拒否しました: { $error }
+ftp-tls-untrusted = サーバーの証明書を信頼できませんでした: { $error }
+ftp-tls-failed = 安全な接続を確立できませんでした: { $error }
+ftp-no-authorities = このコンピューターには認証局がありません。ca-certificates をインストールしてください。
+ftp-not-ftp = このサーバーは FTP サーバーとして応答しませんでした。
+ftp-data = データを転送できませんでした: { $error }
+ftp-short = 転送が途中で止まりました: { $total } バイト中 { $got } バイトが届きました。
+ftp-bad-name = 改行を含む名前は FTP で送れません。
+ftp-too-deep = フォルダーの階層が深すぎてたどれません。

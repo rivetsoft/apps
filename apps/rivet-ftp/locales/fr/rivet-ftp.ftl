@@ -4,7 +4,7 @@
 ## The command line: rivet-ftp --help and what the commands print. Keep the commands, options, NAME, ADDRESS, KEY, FOLDER, TEXT and COMMAND as they are.
 
 help =
-    Rivet FTP : copiez des fichiers vers et depuis des serveurs par SFTP, côte à côte
+    Rivet FTP : copiez des fichiers vers et depuis des serveurs en SFTP, FTP et FTPS, côte à côte
 
     Utilisation :
       rivet-ftp                          Ouvre la fenêtre
@@ -19,6 +19,8 @@ help =
           --note TEXT                    Une note pour vous
           --category NAME                Un groupe pour elle dans la barre latérale
           --replace                      Remplace une connexion du même nom
+          --implicit                     FTPS avec TLS dès le départ (port 990)
+          --active                       Mode FTP actif : le serveur se reconnecte à vous
       rivet-ftp remove NAME              Oublie une connexion
       rivet-ftp show NAME                Tout ce qui est enregistré sur une connexion
       rivet-ftp url NAME                 Son adresse, pour d’autres programmes
@@ -58,6 +60,8 @@ cli-needs-value = { $option } a besoin d’une valeur
 cli-unknown-option = option inconnue { $option }
 cli-add-usage = utilisation : rivet-ftp add NAME ADDRESS (par exemple : rivet-ftp add "Work site" sftp://me@example.com/var/www)
 cli-key-sftp = --key est pour les connexions SFTP (SSH)
+cli-implicit-ftps = --implicit est réservé aux connexions FTPS
+cli-active-ftp = --active est réservé aux connexions FTP et FTPS
 cli-no-key-file = aucun fichier de clé { $path } (voir rivet-ftp keys)
 cli-saved = « { $name } » enregistrée ({ $address }).
 cli-log-in-with = Connectez-vous avec :  { $command }
@@ -82,6 +86,8 @@ cli-show-remote = Distant
 cli-show-local = Local
 cli-show-category = Catégorie
 cli-show-note = Note
+cli-show-tls = Chiffrement
+cli-show-mode = Mode
 cli-show-from-terminal = Depuis un terminal : { $command }   (ou { $alias } avec la ligne Include ; voir rivet-ftp ssh-config)
 cli-not-found-none = aucune connexion nommée « { $name } » (aucune enregistrée pour l’instant)
 cli-not-found = aucune connexion nommée « { $name } » ; enregistrées : { $saved }
@@ -291,6 +297,16 @@ form-type = Type
 form-sftp-tip = Fichiers par SSH : vos clés et l’agent ssh
 form-ftps-tip = FTP sur TLS (chiffré)
 form-ftp-tip = FTP simple (rien n’est chiffré)
+form-tls = Chiffrement
+form-tls-explicit = Explicite
+form-tls-explicit-tip = Lance TLS après la connexion (AUTH TLS), en général sur le port 21
+form-tls-implicit = Implicite
+form-tls-implicit-tip = TLS dès le départ, en général sur le port 990
+form-mode = Mode
+form-mode-passive = Passif
+form-mode-passive-tip = Cet ordinateur ouvre chaque connexion de données. Passe la plupart des routeurs.
+form-mode-active = Actif
+form-mode-active-tip = Le serveur se reconnecte à cet ordinateur pour les données
 form-address = Adresse
 form-port-hint = Port { $port }
 form-user = Utilisateur
@@ -312,7 +328,6 @@ form-remote-hint = Votre dossier personnel là-bas
 form-local = Sur cet ordinateur
 form-local-hint = Votre dossier personnel
 form-sftp-line = Se connecte avec vos clés SSH ou l’agent ssh, comme le fait ssh.
-form-ftp-line = La navigation FTP et FTPS arrive ensuite ; vous pouvez enregistrer ceci dès maintenant. Les mots de passe seront gardés dans votre trousseau.
 form-save-connect = Enregistrer et se connecter
 form-save = Enregistrer
 form-no-name = Donnez un nom à la connexion.
@@ -462,7 +477,6 @@ said-cant-save = Impossible d’enregistrer : { $error }
 said-no-folder = Le dossier { $path } n’existe pas
 said-cant-open-it = Impossible de l’ouvrir : { $error }
 said-no-connection = Aucune connexion enregistrée nommée « { $name } ».
-said-ftp-later = « { $name } » est enregistrée. La navigation FTP et FTPS arrive ensuite ; pour l’instant, Rivet FTP se connecte par SFTP.
 said-connecting = Connexion à { $target }…
 said-connected = Connecté à { $target }.
 said-connected-no-keyring = Connecté, mais impossible de l’enregistrer dans le trousseau : { $error }
@@ -659,3 +673,15 @@ shell-connections = { $count ->
     [one] { $count } connexion
    *[other] { $count } connexions
 }
+
+ftp-refused-login = Le serveur a refusé la connexion : { $error }
+ftp-wants-password = Le serveur demande un mot de passe.
+ftp-no-tls = Le serveur a refusé de chiffrer la connexion : { $error }
+ftp-tls-untrusted = Impossible de faire confiance au certificat du serveur : { $error }
+ftp-tls-failed = Impossible d’établir une connexion sécurisée : { $error }
+ftp-no-authorities = Cet ordinateur n’a aucune autorité de certification. Installez ca-certificates.
+ftp-not-ftp = Ce serveur n’a pas répondu comme un serveur FTP.
+ftp-data = Impossible de transférer les données : { $error }
+ftp-short = Le transfert s’est arrêté trop tôt : { $got } octets sur { $total } sont arrivés.
+ftp-bad-name = FTP ne peut pas envoyer un nom contenant un saut de ligne.
+ftp-too-deep = Ces dossiers sont trop imbriqués pour être suivis.

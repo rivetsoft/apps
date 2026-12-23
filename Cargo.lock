@@ -4313,6 +4313,8 @@ dependencies = [
  "rivet-media",
  "rivet-menu",
  "rivet-xdg",
+ "rustls",
+ "rustls-native-certs",
  "serde_json",
 ]
 

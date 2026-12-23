@@ -17,7 +17,7 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 | Passwords and key passphrases | ✅ | Asked when needed, handed to ssh privately (askpass) |
 | Remember them in the desktop keyring | ✅ | Secret Service via `secret-tool`; never in Rivet FTP's files |
 | New servers trusted on first use; changed keys refused | ✅ | |
-| FTP and FTPS | ⬜ | Saved already; browsing needs an FTP client (next big item) |
+| FTP and FTPS | ✅ | Explicit and implicit TLS, passive and active; certificates checked against the system (no trust prompt yet) |
 | WebDAV, S3, cloud drives (Dropbox, Google Drive, OneDrive…) | ⬜ | Each is its own protocol; WebDAV and S3 first |
 | Reconnect after a drop | ⬜ | Open edits already pause and resume |
 | Import bookmarks from other clients | ⬜ | FileZilla's sitemanager.xml is the common one |
@@ -46,7 +46,7 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 | Queue with progress | 🟡 | Downloads: amount, speed, time left; uploads: time so far (sftp doesn't report upload progress in batch mode); finished: size, time taken, speed |
 | If it's already there: ask, replace, skip | ✅ | "Replace if newer" and "rename" still to come |
 | Retry a failed transfer | ✅ | |
-| Pause and resume, resume a partial file | ⬜ | `reget` / `reput` |
+| Pause and resume, resume a partial file | ⬜ | FTP and FTPS: Retry resumes a part-sent file. No pause; SFTP has `reget` / `reput` to use |
 | Bandwidth limit | ✅ | Preferences, Transfers: speed limit in Kbit/s, off by default (`sftp -l`) |
 | Several transfers at once | ⬜ | One transfer session today |
 | Synchronize folders (compare, then upload/download/mirror) | ⬜ | |
@@ -72,9 +72,8 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 
 ## Suggested order for what's left
 
-1. FTP/FTPS browsing and transfers (the protocols already in the editor).
-2. Upload progress, pause/resume, several transfers at once.
-3. Folder sync.
-4. Reconnect, transfer log, bookmark import.
-5. WebDAV and S3.
-6. Rivet's views, Peek and filters in the panes (after the shared-widgets refactor).
+1. Upload progress, pause/resume, several transfers at once.
+2. Folder sync.
+3. Reconnect, transfer log, bookmark import.
+4. WebDAV and S3.
+5. Rivet's views, Peek and filters in the panes (after the shared-widgets refactor).

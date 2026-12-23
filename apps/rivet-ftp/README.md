@@ -6,10 +6,9 @@ Part of [Rivet Apps](../../README.md).
 
 > **Alpha.** Rivet FTP is young: things may still change or break, and its releases are
 > pre-releases ([every version](https://rivetsoft.org/releases/?app=ftp)).
-> **SFTP works; FTP and FTPS aren't built yet.**
 
 <!-- copy:lead -->
-**Move them files across the web.** This computer on one side, the server on the other, and a transfer queue underneath. SFTP today; FTP and FTPS aren't built yet.
+**Move them files across the web.** This computer on one side, the server on the other, and a transfer queue underneath. SFTP, FTP and FTPS.
 <!-- /copy:lead -->
 
 See the [plan and keys](../../docs/rivet-ftp.md).
@@ -78,6 +77,26 @@ SFTP goes through your system's own `sftp` program (OpenSSH), so your keys, ssh 
 `~/.ssh/config` and known_hosts all apply. Drag files between the panes, double-click a file to
 send it across, or use Upload and Download.
 
+## FTP and FTPS
+
+FTP and FTPS are built in, with TLS from [rustls](https://github.com/rustls/rustls).
+
+- **FTPS** is explicit (`AUTH TLS`, usually port 21) or implicit (TLS from the start, usually
+  port 990). The server's certificate has to be one your system trusts; for a server with its own
+  authority, name that authority's file in `RIVET_FTP_CA`. There's no "trust this certificate"
+  question yet.
+- **FTP** sends your password and files unencrypted.
+- **Passive** mode by default; **Active** is there for servers that need it.
+- Files are copied in binary, and keep their dates when the server allows it.
+- **Retry** on a file that stopped partway carries on from where it got to. Folders start over.
+- A login with no user name is anonymous.
+
+```sh
+rivet-ftp add Mirror ftps://me@files.example.org/pub          # explicit
+rivet-ftp add Old ftps://me@files.example.org:990             # implicit (or --implicit)
+rivet-ftp add Scanner ftp://me@192.168.1.9 --active
+```
+
 ## Saved connections
 
 ```sh
@@ -90,7 +109,7 @@ rivet-ftp remove Pi
 ```
 
 Addresses look like `sftp://user@server:port/folder`, `ftp://…` or `ftps://…`. Passwords are
-never saved in the connections file. The window will keep them in your keyring, and SSH uses
+never saved in the connections file. The window keeps them in your keyring, and SSH uses
 your keys or ssh agent.
 
 ## Editing files on the server

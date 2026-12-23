@@ -4,14 +4,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use eframe::egui::{self, Key};
-use rivet_connections::{Connection, Protocol, Store};
+use rivet_connections::{Connection, Store};
 use rivet_look::icons::{self, IconTheme};
 use rivet_xdg::mime::MimeDb;
 
 use super::*;
 use crate::settings::OnExists;
 use crate::listing::{self, Entry};
-use crate::sftp::{self, Reply, Request, Session};
+use crate::session::{self, Reply, Request, Session};
 
 impl FtpApp {
     pub fn new(cc: &eframe::CreationContext, open: Option<String>, screenshot: Option<std::path::PathBuf>) -> FtpApp {
@@ -169,10 +169,6 @@ impl FtpApp {
 
     pub(super) fn connect(&mut self, c: Connection, ctx: &egui::Context) {
         self.disconnect();
-        if c.protocol != Protocol::Sftp {
-            self.say(t!("said-ftp-later", name = c.name.as_str()), true);
-            return;
-        }
         if let Some(l) = &c.local {
             let p = expand(l);
             if p.is_dir() {
@@ -185,14 +181,14 @@ impl FtpApp {
             None
         } else {
             use rivet_connections::secrets::{Kind, lookup};
-            let s = crate::sftp::Secret { password: lookup(&c.name, Kind::Password), passphrase: lookup(&c.name, Kind::Passphrase) };
+            let s = crate::session::Secret { password: lookup(&c.name, Kind::Password), passphrase: lookup(&c.name, Kind::Passphrase) };
             (s.password.is_some() || s.passphrase.is_some()).then_some(s)
         };
         self.open_session(c, secret, ctx);
     }
 
     /// Log in with this password/passphrase (or none).
-    pub(super) fn open_session(&mut self, c: Connection, secret: Option<crate::sftp::Secret>, ctx: &egui::Context) {
+    pub(super) fn open_session(&mut self, c: Connection, secret: Option<crate::session::Secret>, ctx: &egui::Context) {
         self.browse = Some(Session::open(&c, ctx.clone(), secret.clone(), self.s.speed_limit_kbit));
         self.secret = secret;
         self.connecting = true;
@@ -308,8 +304,8 @@ impl FtpApp {
                     }
                     self.reload_remote();
                 }
-                // Browsing never asks for one file's details.
-                Reply::Stat(..) => {}
+                // Browsing never asks for one file's details, or copies.
+                Reply::Stat(..) | Reply::Started(_) => {}
                 Reply::AuthFailed(why) => {
                     use rivet_connections::secrets::Kind;
                     let Some(c) = self.conn.clone() else { continue };
@@ -344,6 +340,11 @@ impl FtpApp {
                 match r {
                     Reply::Done(id, err) => done.push((id, err)),
                     Reply::Stat(id, e) => stats.push((id, e)),
+                    Reply::Started(id) => {
+                        if let Some(j) = self.queue.iter_mut().find(|j| j.id == id) {
+                            j.resumable = true;
+                        }
+                    }
                     Reply::Closed(why) => closed = Some(why),
                     _ => {}
                 }
@@ -507,7 +508,7 @@ impl FtpApp {
             }
             Side::Remote => {
                 if !self.remote.path.is_empty() && self.remote.path != "/" {
-                    let p = sftp::parent(&self.remote.path);
+                    let p = session::parent(&self.remote.path);
                     self.open_remote(p);
                 }
             }
@@ -537,7 +538,7 @@ impl FtpApp {
                     self.open_local(p.to_string_lossy().into_owned());
                 }
                 Side::Remote => {
-                    let p = sftp::join(&self.remote.path, &e.name);
+                    let p = session::join(&self.remote.path, &e.name);
                     self.open_remote(p);
                 }
             }
@@ -624,21 +625,21 @@ impl FtpApp {
             let (req, to, local_target) = match p.dir {
                 Dir::Up => {
                     let src = Path::new(&p.from_dir).join(&e.name);
-                    let dst = sftp::join(&p.to_dir, &e.name);
-                    (Request::Put(src, dst.clone(), e.is_dir), dst, None)
+                    let dst = session::join(&p.to_dir, &e.name);
+                    (Request::Put(src, dst.clone(), e.is_dir, false), dst, None)
                 }
                 Dir::Down => {
-                    let src = sftp::join(&p.from_dir, &e.name);
+                    let src = session::join(&p.from_dir, &e.name);
                     let dst = Path::new(&p.to_dir).join(&e.name);
-                    (Request::Get(src, dst.clone(), e.is_dir), dst.to_string_lossy().into_owned(), (!e.is_dir).then_some(dst))
+                    (Request::Get(src, dst.clone(), e.is_dir, false), dst.to_string_lossy().into_owned(), (!e.is_dir).then_some(dst))
                 }
             };
             let id = t.send(req);
             let from = match p.dir {
                 Dir::Up => Path::new(&p.from_dir).join(&e.name).to_string_lossy().into_owned(),
-                Dir::Down => sftp::join(&p.from_dir, &e.name),
+                Dir::Down => session::join(&p.from_dir, &e.name),
             };
-            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default() });
+            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default(), resumable: false });
         }
     }
 
@@ -659,7 +660,7 @@ impl FtpApp {
                 Err(e) => self.say(t!("said-cant-make-folder", error = e.to_string()), true),
             },
             Side::Remote => {
-                let p = sftp::join(&self.remote.path, name);
+                let p = session::join(&self.remote.path, name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Mkdir(p));
                     self.pending.insert(id, (t!("said-made-folder", name = name), Op::Mkdir));
@@ -689,7 +690,7 @@ impl FtpApp {
                 }
             }
             Side::Remote => {
-                let (a, b) = (sftp::join(&self.remote.path, old), sftp::join(&self.remote.path, new));
+                let (a, b) = (session::join(&self.remote.path, old), session::join(&self.remote.path, new));
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Rename(a, b));
                     self.pending.insert(id, (t!("said-renamed", name = new), Op::Rename));
@@ -703,7 +704,7 @@ impl FtpApp {
         let dir = self.remote.path.clone();
         let Some(s) = self.browse.as_mut() else { return };
         for (i, e) in items.iter().enumerate() {
-            let id = s.send(Request::Remove(sftp::join(&dir, &e.name), e.is_dir && !e.is_link));
+            let id = s.send(Request::Remove(session::join(&dir, &e.name), e.is_dir && !e.is_link));
             let what = match (i + 1 == n, n) {
                 (true, 1) => t!("said-deleted-one", name = e.name.as_str()),
                 (true, _) => t!("said-deleted-many", count = n),
@@ -782,6 +783,7 @@ impl FtpApp {
                 started: Some(std::time::Instant::now() - std::time::Duration::from_secs(4)),
                 took: took.map(std::time::Duration::from_secs_f64),
                 samples: Default::default(),
+                resumable: false,
             };
             self.queue.push(job);
         };
@@ -797,8 +799,8 @@ impl FtpApp {
         let Some(t) = self.transfer.as_mut() else { return };
         let j = &mut self.queue[i];
         let req = match j.dir {
-            Dir::Up => Request::Put(std::path::PathBuf::from(&j.from), j.to.clone(), j.is_dir),
-            Dir::Down => Request::Get(j.from.clone(), std::path::PathBuf::from(&j.to), j.is_dir),
+            Dir::Up => Request::Put(std::path::PathBuf::from(&j.from), j.to.clone(), j.is_dir, j.resumable),
+            Dir::Down => Request::Get(j.from.clone(), std::path::PathBuf::from(&j.to), j.is_dir, j.resumable),
         };
         j.id = t.send(req);
         j.state = JobState::Waiting;
@@ -814,7 +816,7 @@ impl FtpApp {
             Side::Remote => match &self.conn {
                 Some(c) => {
                     let mut c = c.clone();
-                    c.remote = Some(sftp::join(&self.remote.path, &e.name));
+                    c.remote = Some(session::join(&self.remote.path, &e.name));
                     c.url()
                 }
                 None => return,
@@ -837,7 +839,7 @@ impl FtpApp {
                 self.reload_local();
             }
             Side::Remote => {
-                let path = sftp::join(&self.remote.path, &e.name);
+                let path = session::join(&self.remote.path, &e.name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Chmod(path, mode, recursive && e.is_dir));
                     self.pending.insert(id, (t!("said-permissions", name = e.name.as_str()), Op::Chmod));

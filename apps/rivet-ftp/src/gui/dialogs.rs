@@ -180,7 +180,7 @@ impl FtpApp {
             ui.add_space(18.0);
 
             let mut enter = false;
-            let labels = [t!("form-name"), t!("form-category"), t!("form-type"), t!("form-address"), t!("form-user"), t!("form-key"), t!("form-password"), t!("form-remote"), t!("form-local")];
+            let labels = [t!("form-name"), t!("form-category"), t!("form-type"), t!("form-address"), t!("form-user"), t!("form-key"), t!("form-password"), t!("form-remote"), t!("form-local"), t!("form-tls"), t!("form-mode")];
             let label_w = labels.iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), rivet_look::fonts::ui_font(13.5), Color32::WHITE).size().x + 12.0).fold(104.0, f32::max);
             let row = |ui: &mut egui::Ui, label: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
@@ -241,8 +241,16 @@ impl FtpApp {
                     ui.selectable_value(&mut form.protocol, p, label).on_hover_text(tip);
                 }
             });
+            if form.protocol == Protocol::Ftps {
+                row(ui, t!("form-tls"), &mut |ui| {
+                    ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
+                    ui.selectable_value(&mut form.implicit, false, t!("form-tls-explicit")).on_hover_text(t!("form-tls-explicit-tip"));
+                    ui.selectable_value(&mut form.implicit, true, t!("form-tls-implicit")).on_hover_text(t!("form-tls-implicit-tip"));
+                });
+            }
             row(ui, t!("form-address"), &mut |ui| {
-                let port_hint = t!("form-port-hint", port = form.protocol.default_port().to_string());
+                let usual = if form.protocol == Protocol::Ftps && form.implicit { rivet_connections::IMPLICIT_PORT } else { form.protocol.default_port() };
+                let port_hint = t!("form-port-hint", port = usual.to_string());
                 let port_w = ui.painter().layout_no_wrap(port_hint.clone(), rivet_look::fonts::ui_font(13.5), Color32::WHITE).size().x + 44.0;
                 let w = ui.available_width() - port_w.max(88.0) - 4.0;
                 enter |= raised(ui, "f-host", &mut form.host, "example.com", w, accent, false);
@@ -251,6 +259,13 @@ impl FtpApp {
                 enter |= raised(ui, "f-port", &mut form.port, &port_hint, w, accent, false);
             });
             row(ui, t!("form-user"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-user", &mut form.user, t!("form-user-hint"), w, accent, false) });
+            if form.protocol != Protocol::Sftp {
+                row(ui, t!("form-mode"), &mut |ui| {
+                    ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
+                    ui.selectable_value(&mut form.active, false, t!("form-mode-passive")).on_hover_text(t!("form-mode-passive-tip"));
+                    ui.selectable_value(&mut form.active, true, t!("form-mode-active")).on_hover_text(t!("form-mode-active-tip"));
+                });
+            }
             if form.protocol == Protocol::Sftp {
                 row(ui, t!("form-key"), &mut |ui| {
                     // A key from ~/.ssh, the usual ones, or a file typed in.
@@ -328,13 +343,10 @@ impl FtpApp {
             row(ui, t!("form-remote"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-remote", &mut form.remote, t!("form-remote-hint"), w, accent, false) });
             row(ui, t!("form-local"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "f-local", &mut form.local, t!("form-local-hint"), w, accent, false) });
 
-            ui.add_space(6.0);
-            let hint = if form.protocol == Protocol::Sftp {
-                t!("form-sftp-line")
-            } else {
-                t!("form-ftp-line")
-            };
-            ui.add(egui::Label::new(egui::RichText::new(hint).size(12.0).color(weak)).wrap());
+            if form.protocol == Protocol::Sftp {
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(egui::RichText::new(t!("form-sftp-line")).size(12.0).color(weak)).wrap());
+            }
             if let Some(e) = &form.error {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(e).color(status(ctx).danger));
@@ -585,8 +597,8 @@ impl FtpApp {
                     });
                     if (ok || enter || test.is_some()) && !ask.text.is_empty() {
                         let secret = match ask.kind {
-                            Kind::Password => crate::sftp::Secret { password: Some(ask.text.clone()), passphrase: None },
-                            Kind::Passphrase => crate::sftp::Secret { password: None, passphrase: Some(ask.text.clone()) },
+                            Kind::Password => crate::session::Secret { password: Some(ask.text.clone()), passphrase: None },
+                            Kind::Passphrase => crate::session::Secret { password: None, passphrase: Some(ask.text.clone()) },
                         };
                         if ask.remember {
                             self.remember.push((ask.conn.name.clone(), ask.kind, ask.text.clone()));
