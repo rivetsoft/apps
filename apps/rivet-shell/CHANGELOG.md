@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- In a narrow Settings window, the Simple and Advanced switch gets a row of its own, so it no longer covers the Settings heading or a page's title.
+- A new wallpaper fades in with fewer dropped frames: the login screen's copy of it is made once per wallpaper instead of twice, at the lowest priority.
+- **Rivet Shell speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese**, picked from the system's language: the panels, pop-ups, launcher, notifications, widgets, lock screen and Settings, whose search finds settings by their names in your language as well as in English. The first translations were drafted by machine and are waiting for native speakers to review them. Rivet Greeter's login screen stays in English for now, and so do `rivet-shell` commands, your plugins' own words, and the settings Softcore lists on Settings' Softcore page.
+
 ## 0.8.0
 
 Settings for people who don't want every knob, a HUD that does a third of the work, and colors that fade instead of flashing.

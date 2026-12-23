@@ -1,1 +1,0 @@
-- A new wallpaper fades in with fewer dropped frames: the login screen's copy of it is made once per wallpaper instead of twice, at the lowest priority.
