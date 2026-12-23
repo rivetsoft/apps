@@ -39,6 +39,7 @@ smithay::backend::renderer::element::render_elements! {
     Piece=crate::blur::Piece,
     Color=crate::color::render::ColorElement,
     Encode=crate::color::render::Encode,
+    Jelly=crate::wobbly::JellyElement,
 }
 
 /// A ring with round outer corners, and inner corners rounded by the same centre: drawn over
@@ -737,6 +738,19 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         // and shadow go round both.
         let bar = if t.rect.w > 0 { (t.bar as f64 * t.zoom * rect.w as f64 / t.rect.w as f64).round() as i32 } else { 0 };
         let outer = Rect::new(rect.x, rect.y - bar, rect.w, rect.h + bar);
+        // Bending as it's dragged: drawn into a picture with its border, bar and shadow, and
+        // that drawn on a mesh.
+        if grow.is_none()
+            && let Some(mut jelly) = state.jelly.take()
+        {
+            let bent = (jelly.id == t.id).then(|| jelly_element(state, renderer, &mut win, t, &edges, &mut jelly, &surface, rect, outer, bar, scale, alpha)).flatten();
+            state.jelly = Some(jelly);
+            if let Some(e) = bent {
+                out.push(Elem::Jelly(e));
+                state.wins.insert(t.id, win);
+                return;
+            }
+        }
         out.extend(edges.border(state, &mut win.deco, outer));
         if bar > 0 {
             bar_element(state, renderer, &mut win, t, Rect::new(rect.x, rect.y - bar, rect.w, bar), scale, alpha, out);
@@ -793,6 +807,36 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         out.extend(edges.shadow(state, &mut win.deco, outer));
     }
     state.wins.insert(t.id, win);
+}
+
+/// A window bending as it's dragged: it, its border, title bar and shadow drawn into a
+/// picture, with room round them for a glow, and the picture on the jelly's mesh.
+#[allow(clippy::too_many_arguments)]
+fn jelly_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::state::Win, t: &Tile, edges: &Edges, jelly: &mut crate::wobbly::Jelly, surface: &WlSurface, rect: Rect, outer: Rect, bar: i32, scale: Scale<f64>, alpha: f32) -> Option<crate::wobbly::JellyElement> {
+    let c = &state.config;
+    let m = c.layout.border.max(0) + 34.max(c.shadow_size + c.shadow_offset.abs() + 2);
+    let pic = Rect::new(outer.x - m, outer.y - m, outer.w + 2 * m, outer.h + 2 * m);
+    let local = |r: Rect| Rect::new(r.x - pic.x, r.y - pic.y, r.w, r.h);
+    let mut parts = Vec::new();
+    parts.extend(edges.border(state, &mut win.deco, local(outer)));
+    if bar > 0 {
+        bar_element(state, renderer, win, t, local(Rect::new(rect.x, rect.y - bar, rect.w, bar)), scale, alpha, &mut parts);
+    }
+    let geo = win.window.geometry();
+    surface_elements(renderer, surface, Point::<i32, Logical>::from((rect.x - pic.x, rect.y - pic.y)) - geo.loc, scale, alpha, &mut parts);
+    parts.extend(edges.shadow(state, &mut win.deco, local(outer)));
+    let size: smithay::utils::Size<i32, Physical> = smithay::utils::Size::<i32, Logical>::from((pic.w, pic.h)).to_physical_precise_round(scale);
+    // The picture from the frame before, while the size is the same.
+    let mut texture = match jelly.picture.take().filter(|t| t.size().w == size.w && t.size().h == size.h) {
+        Some(t) => t,
+        None => renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).ok()?,
+    };
+    {
+        let mut fb = renderer.bind(&mut texture).ok()?;
+        OutputDamageTracker::new(size, scale, Transform::Normal).render_output(renderer, &mut fb, 0, &parts, [0.0, 0.0, 0.0, 0.0]).ok()?;
+    }
+    jelly.picture = Some(texture.clone());
+    Some(crate::wobbly::JellyElement::new(jelly, texture, pic, scale, 1.0))
 }
 
 /// A window's title bar, drawn at `at`: painted again only when what it shows changed.

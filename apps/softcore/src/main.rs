@@ -45,6 +45,7 @@ mod tearing;
 mod titlebar;
 mod udev;
 mod watch;
+mod wobbly;
 mod workspaces;
 mod wlr_toplevels;
 mod xwayland;
