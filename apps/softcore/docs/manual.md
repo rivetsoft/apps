@@ -371,8 +371,8 @@ shell's panels, and a program can ask for the same (and for a display by name, w
 moves to). It grows from where the window stood and shrinks back there. Only one window on a
 workspace can be full screen at a time, and full screen ends when the focus goes to another
 window, by a key or a click, or when the same program opens a new window on that workspace:
-the focus is never on something out of sight. Another program's new window opens behind it
-without the focus, so a game keeps the display, unless that window's rule says `focus=true`.
+the focus is never on something out of sight. Another program's new window, other than a dialog
+for it, opens behind it without the focus, so a game keeps the display, unless that window's rule says `focus=true`.
 Notifications and the launcher never end it.
 
 Mod+Ctrl+Shift+F (`toggle-windowed-fullscreen`, niri's name) tells the program it has the
@@ -1251,7 +1251,7 @@ fails when a new global isn't on one side or the other.
   which is showing, not what they are. In the overview, dragging a window to
   another workspace, and a corner of the screen that opens it.
   A dialog opens in the
-  middle of the screen, not over its parent. text-input v1 (only older Chromium and Electron, before
+  middle of the screen, not centered on its parent. text-input v1 (only older Chromium and Electron, before
   they took up text-input v3) and wlr-export-dmabuf (replaced by screencopy and
   ext-image-copy-capture) aren't offered. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
