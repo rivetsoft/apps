@@ -415,7 +415,7 @@ impl Project {
             if !self.deps.iter().any(|d| d == "rivet-i18n") {
                 say("i18n = true needs rivet-i18n, which holds its words (docs/i18n.md)".into());
             }
-            for l in ["en", "es", "de", "fr", "pt-BR"] {
+            for l in ["en", "es", "de", "fr", "pt-BR", "ja", "zh-CN"] {
                 if !self.dir.join(format!("locales/{l}/{}.ftl", m.program)).is_file() {
                     say(format!("i18n = true but there's no locales/{l}/{}.ftl", m.program));
                 }

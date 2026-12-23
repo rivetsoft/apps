@@ -2,7 +2,15 @@ use super::*;
 
 static TEST: Catalog = Catalog::new(
     "test",
-    &[("en", "hello = Hello\nbye = Goodbye\nfiles = { $count ->\n    [one] { $count } file\n   *[other] { $count } files\n}\n"), ("es", "hello = Hola\n"), ("de", "hello = Hallo\nfiles = { $count ->\n    [one] { $count } Datei\n   *[other] { $count } Dateien\n}\n"), ("fr", ""), ("pt-BR", "")],
+    &[
+        ("en", "hello = Hello\nbye = Goodbye\nfiles = { $count ->\n    [one] { $count } file\n   *[other] { $count } files\n}\n"),
+        ("es", "hello = Hola\n"),
+        ("de", "hello = Hallo\nfiles = { $count ->\n    [one] { $count } Datei\n   *[other] { $count } Dateien\n}\n"),
+        ("fr", ""),
+        ("pt-BR", ""),
+        ("ja", ""),
+        ("zh-CN", ""),
+    ],
 );
 
 fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -17,9 +25,25 @@ fn the_language_comes_from_the_locale() {
     assert_eq!(pick(&wanted_of(&[("LANG", "pt_PT.UTF-8")])), "pt-BR");
     assert_eq!(pick(&wanted_of(&[("LANG", "es_MX.UTF-8@euro")])), "es");
     assert_eq!(pick(&wanted_of(&[("LANG", "C.UTF-8"), ("LANGUAGE", "de")])), "en");
-    assert_eq!(pick(&wanted_of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "ja:fr")])), "fr");
-    assert_eq!(pick(&wanted_of(&[("LANG", "ja_JP.UTF-8")])), "en");
+    assert_eq!(pick(&wanted_of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "ko:fr")])), "fr");
+    assert_eq!(pick(&wanted_of(&[("LANG", "ja_JP.UTF-8")])), "ja");
+    assert_eq!(pick(&wanted_of(&[("LANG", "zh_CN.UTF-8")])), "zh-CN");
+    assert_eq!(pick(&wanted_of(&[("LANG", "zh_SG.UTF-8")])), "zh-CN");
+    assert_eq!(pick(&wanted_of(&[("LANG", "zh_TW.UTF-8")])), "en");
+    assert_eq!(pick(&wanted_of(&[("LANG", "zh_HK.UTF-8"), ("LANGUAGE", "zh_TW:ja")])), "ja");
+    assert_eq!(pick(&wanted_of(&[("LANG", "ko_KR.UTF-8")])), "en");
     assert_eq!(pick(&wanted_of(&[])), "en");
+}
+
+#[test]
+fn the_cjk_fonts_follow_any_locale_in_chinese_japanese_or_korean() {
+    let cjk = |pairs: &'static [(&'static str, &'static str)]| lang::cjk_in(&env(pairs));
+    assert_eq!(cjk(&[("LANG", "en_US.UTF-8")]), None);
+    assert_eq!(cjk(&[("LANG", "ja_JP.UTF-8")]), Some("ja"));
+    assert_eq!(cjk(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "en:zh_TW")]), Some("zh-tw"));
+    assert_eq!(cjk(&[("LC_CTYPE", "zh_HK.UTF-8"), ("LANG", "en_GB.UTF-8")]), Some("zh-hk"));
+    assert_eq!(cjk(&[("LANG", "zh_CN.UTF-8")]), Some("zh-cn"));
+    assert_eq!(cjk(&[("LANG", "ko_KR.UTF-8")]), Some("ko"));
 }
 
 fn wanted_of(pairs: &'static [(&'static str, &'static str)]) -> Vec<String> {
@@ -55,7 +79,7 @@ fn the_checks_find_what_a_translation_lacks() {
     let p = TEST.problems();
     assert!(p.contains(&"locales/es/test.ftl: bye isn't translated".to_string()), "{p:?}");
     assert!(p.contains(&"locales/fr/test.ftl: hello isn't translated".to_string()), "{p:?}");
-    let bad: &'static [(&str, &str)] = &[("en", "a = A { $x }\n"), ("de", "a = A { $y }\nb = B\n"), ("es", "a = { \n"), ("fr", "a = A\n"), ("pt-BR", "a = A\n")];
+    let bad: &'static [(&str, &str)] = &[("en", "a = A { $x }\n"), ("de", "a = A { $y }\nb = B\n"), ("es", "a = { \n"), ("fr", "a = A\n"), ("pt-BR", "a = A\n"), ("ja", "a = A\n"), ("zh-CN", "a = A\n")];
     let p = check::problems("bad", bad);
     assert!(p.contains(&"locales/de/bad.ftl: a uses $y, which English doesn't pass".to_string()), "{p:?}");
     assert!(p.contains(&"locales/de/bad.ftl: b isn't in English".to_string()), "{p:?}");
@@ -89,6 +113,14 @@ fn dates_and_sizes_read_in_each_language() {
     assert_eq!(with("en", "time", &clock(1)), "2:05 PM");
     assert_eq!(with("en", "time", &clock(0)), "14:05");
     assert_eq!(with("de", "time", &clock(1)), "14:05");
+    assert_eq!(with("ja", "time", &clock(1)), "14:05");
+    for l in ["ja", "zh-CN"] {
+        let march = with(l, "month-short", &[("month", arg(3))]);
+        assert_eq!(march, "3月");
+        assert_eq!(with(l, "date", &[("day", s("5")), ("month", s(&march)), ("year", s("2026"))]), "2026年3月5日");
+    }
+    assert_eq!(with("ja", "date-long", &[("weekday", s("木曜日")), ("day", s("5")), ("month", s("3月")), ("year", s("2026"))]), "2026年3月5日木曜日");
+    assert_eq!(with("zh-CN", "size-bytes", &[("count", arg(1))]), "1 字节");
 }
 
 #[test]
