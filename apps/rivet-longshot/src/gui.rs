@@ -29,6 +29,7 @@ use crate::loader::{Loader, Ready};
 use crate::prefs::{Page, Prefs};
 use crate::save::{self, How};
 use crate::settings::Settings;
+use rivet_i18n::{fmt, t};
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-longshot", retro: include_str!("../data/rivet-longshot.svg"), modern: include_str!("../data/rivet-longshot-modern.svg") };
 
@@ -112,13 +113,10 @@ pub struct ViewApp {
     bar_right: f32,
 }
 
-/// A time on this computer's clock: "2026-11-27 13:05".
+/// A time on this computer's clock, the person's way: "Nov 27, 2026, 1:05 PM".
 fn local_time(t: std::time::SystemTime) -> String {
-    let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as libc::time_t).unwrap_or(0);
-    // SAFETY: localtime_r only writes into the tm it's given.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe { libc::localtime_r(&secs, &mut tm) };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
+    let t: chrono::DateTime<chrono::Local> = t.into();
+    t!("details-changed-value", date = fmt::date(&t), time = fmt::time(&t))
 }
 
 /// Rivet Shell's socket in this session, as the shell itself names it.
@@ -191,7 +189,7 @@ impl ViewApp {
                         let pick = std::env::var("RIVET_LONGSHOT_PICK").ok().and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
                         path = made.get(pick.min(made.len().saturating_sub(1))).cloned();
                     }
-                    Err(e) => eprintln!("rivet-longshot: couldn't make the sample pictures: {e}"),
+                    Err(e) => eprintln!("rivet-longshot: {}", t!("error-samples", error = e.to_string())),
                 }
             }
         }
@@ -302,7 +300,7 @@ impl ViewApp {
                             if self.current().is_some_and(|i| i.path == path) {
                                 self.stage.reset();
                             }
-                            self.say(ctx, "Saved turned.", false);
+                            self.say(ctx, t!("said-saved-turned"), false);
                         }
                         Err(e) => self.say(ctx, e, true),
                     }
@@ -318,7 +316,7 @@ impl ViewApp {
                             self.anim_start = ctx.input(|i| i.time);
                         }
                         self.loader.forget(&item.path);
-                        self.lines.say(ctx, Line::undo(format!("Moved “{}” to the trash.", item.name)));
+                        self.lines.say(ctx, Line::undo(t!("said-trashed", name = item.name.as_str())));
                         self.trashed = Some((item, at, trashed));
                     }
                     Err(e) => self.say(ctx, e, true),
@@ -364,10 +362,10 @@ impl ViewApp {
         }
         let start = self.current().and_then(|i| i.path.parent().map(PathBuf::from));
         let (want, ask) = if folder {
-            (Want::Folder, Ask::folder("Open a Folder"))
+            (Want::Folder, Ask::folder(t!("picker-open-folder")))
         } else {
-            let pictures = Filter::new("Pictures").exts(rivet_media::picture::EXTENSIONS).mimes(rivet_media::picture::MIME_TYPES);
-            (Want::Picture, Ask::open("Open a Picture").filter(pictures).filter(Filter::all()))
+            let pictures = Filter::new(t!("picker-pictures")).exts(rivet_media::picture::EXTENSIONS).mimes(rivet_media::picture::MIME_TYPES);
+            (Want::Picture, Ask::open(t!("picker-open-picture")).filter(pictures).filter(Filter::all()))
         };
         self.chooser.ask(want, ask.in_folder(start.as_deref()));
     }
@@ -375,9 +373,9 @@ impl ViewApp {
     /// Ask where to save a copy of the picture shown.
     fn ask_copy(&mut self) {
         let Some(item) = self.current().cloned() else { return };
-        let mut ask = Ask::save("Save a Copy", &item.name).in_folder(item.path.parent());
+        let mut ask = Ask::save(t!("picker-save-copy"), &item.name).in_folder(item.path.parent());
         if let Some(ext) = item.path.extension().and_then(|e| e.to_str()) {
-            ask = ask.filter(Filter::new(&format!("{} pictures", ext.to_uppercase())).exts(&[ext])).filter(Filter::all());
+            ask = ask.filter(Filter::new(&t!("picker-kind-pictures", kind = ext.to_uppercase())).exts(&[ext])).filter(Filter::all());
         }
         self.chooser.ask(Want::Copy(item.path), ask);
     }
@@ -395,8 +393,8 @@ impl ViewApp {
                 std::thread::spawn(move || {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let _ = tx.send(match std::fs::copy(&from, &path) {
-                        Ok(_) => Msg::Said(format!("Saved a copy as “{name}”."), false),
-                        Err(e) => Msg::Said(format!("Couldn't save a copy as “{name}”: {e}."), true),
+                        Ok(_) => Msg::Said(t!("said-copy-saved", name = name.as_str()), false),
+                        Err(e) => Msg::Said(t!("error-copy-save", name = name.as_str(), error = e.to_string()), true),
                     });
                     c.request_repaint();
                 });
@@ -466,7 +464,7 @@ impl ViewApp {
         let Some(item) = self.current().cloned() else { return };
         let (tx, c, at) = (self.tx.clone(), ctx.clone(), self.idx);
         std::thread::spawn(move || {
-            let r = rivet_xdg::trash::trash(&item.path).map_err(|e| format!("“{}” couldn't be moved to the trash ({e}).", item.name));
+            let r = rivet_xdg::trash::trash(&item.path).map_err(|e| t!("error-trash", name = item.name.as_str(), error = e.to_string()));
             let _ = tx.send(Msg::Trashed(item, at, r));
             c.request_repaint();
         });
@@ -477,9 +475,9 @@ impl ViewApp {
         let (tx, c) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
             let r = if item.path.exists() {
-                Err(format!("“{}” is in the trash still: another file has its name now.", item.name))
+                Err(t!("error-restore-taken", name = item.name.as_str()))
             } else {
-                std::fs::rename(&trashed, &item.path).map_err(|e| format!("“{}” couldn't be put back ({e}).", item.name)).map(|()| {
+                std::fs::rename(&trashed, &item.path).map_err(|e| t!("error-restore", name = item.name.as_str(), error = e.to_string())).map(|()| {
                     if let (Some(files), Some(name)) = (trashed.parent(), trashed.file_name()) {
                         let info = files.with_file_name("info").join(format!("{}.trashinfo", name.to_string_lossy()));
                         let _ = std::fs::remove_file(info);
@@ -499,7 +497,7 @@ impl ViewApp {
         std::thread::spawn(move || {
             let r = copy_picture(&item, &c);
             let _ = tx.send(match r {
-                Ok(()) => Msg::Said(format!("Copied “{}”.", item.name), false),
+                Ok(()) => Msg::Said(t!("said-copied", name = item.name.as_str()), false),
                 Err(e) => Msg::Said(e, true),
             });
             c.request_repaint();
@@ -511,8 +509,8 @@ impl ViewApp {
         let shell = launch::rivet_program("rivet-shell").unwrap_or_else(|| PathBuf::from("rivet-shell"));
         let args = ["msg".to_string(), "wallpaper".into(), item.path.to_string_lossy().to_string()];
         match launch::spawn(&shell, &args) {
-            Ok(()) => self.say(ctx, format!("“{}” is the wallpaper now.", item.name), false),
-            Err(_) => self.say(ctx, "Rivet Shell couldn't be reached to change the wallpaper.", true),
+            Ok(()) => self.say(ctx, t!("said-wallpaper", name = item.name.as_str()), false),
+            Err(_) => self.say(ctx, t!("error-wallpaper"), true),
         }
     }
 
@@ -637,25 +635,28 @@ impl ViewApp {
     fn flip_tip(&self) -> String {
         let (h, v) = (self.s.keys.shown(&keys::FLIP_ACROSS), self.s.keys.shown(&keys::FLIP_DOWN));
         match (h.is_empty(), v.is_empty()) {
-            (false, false) => format!("Flip across ({h}); {v} flips top to bottom"),
-            (false, true) => format!("Flip across ({h})"),
-            _ => "Flip across".to_string(),
+            (false, false) => t!("tip-flip-keys", across = h, down = v),
+            (false, true) => t!("tip-flip-key", across = h),
+            _ => t!("tip-flip").to_string(),
         }
     }
 
     /// The zoom level's tip, with the keys that fit the window and show the actual size now.
     fn zoom_tip(&self) -> String {
         let (fit, one) = (self.s.keys.shown(&keys::FIT), self.s.keys.shown(&keys::ACTUAL_SIZE));
-        let fit = if fit.is_empty() { String::new() } else { format!(" ({fit})") };
-        let one = if one.is_empty() { String::new() } else { format!(" ({one})") };
-        format!("Fit the window{fit} or show at 100%{one}")
+        match (fit.is_empty(), one.is_empty()) {
+            (false, false) => t!("tip-zoom-keys", fit = fit, actual = one),
+            (false, true) => t!("tip-zoom-fit-key", fit = fit),
+            (true, false) => t!("tip-zoom-actual-key", actual = one),
+            (true, true) => t!("tip-zoom").to_string(),
+        }
     }
 
     /// A tooltip's words, with the action's key now after them when it has one.
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
         match self.s.keys.shown(a) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-with-keys", tip = text, keys = k),
         }
     }
 
@@ -685,20 +686,20 @@ impl ViewApp {
         let (n, idx) = (self.items.len(), self.idx);
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if Self::tool_button(ui, Glyph::Open, &self.tip("Open a picture", &keys::OPEN), true, false) {
+            if Self::tool_button(ui, Glyph::Open, &self.tip(t!("tip-open"), &keys::OPEN), true, false) {
                 self.pick(false);
             }
             Self::divider(ui);
-            if Self::tool_button(ui, Glyph::Back, &self.tip("Previous", &keys::PREVIOUS), idx > 0, false) {
+            if Self::tool_button(ui, Glyph::Back, &self.tip(t!("tip-previous"), &keys::PREVIOUS), idx > 0, false) {
                 self.step(&ctx, -1);
             }
-            if Self::tool_button(ui, Glyph::Forward, &self.tip("Next", &keys::NEXT), idx + 1 < n, false) {
+            if Self::tool_button(ui, Glyph::Forward, &self.tip(t!("tip-next"), &keys::NEXT), idx + 1 < n, false) {
                 self.step(&ctx, 1);
             }
             ui.add_space(8.0);
             if let Some(item) = self.current().cloned() {
                 let v = ui.visuals().clone();
-                let count = format!("{} of {}", idx + 1, n);
+                let count = t!("count", place = idx + 1, total = n);
                 let font = egui::TextStyle::Body.resolve(ui.style());
                 let count_w = ui.painter().layout_no_wrap(count.clone(), font, v.weak_text_color()).size().x;
                 let room = ui.available_width() - self.bar_right - toolbar::GROUP_GAP;
@@ -717,35 +718,35 @@ impl ViewApp {
             let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if hamburger {
-                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                     ui.add_space(toolbar::GROUP_GAP);
                 }
-                if Self::tool_button(ui, Glyph::Info, &self.tip("Details", &keys::DETAILS), has, false) {
+                if Self::tool_button(ui, Glyph::Info, &self.tip(t!("tip-details"), &keys::DETAILS), has, false) {
                     self.toggle_details();
                 }
-                if Self::tool_button(ui, Glyph::Play, &self.tip("Slideshow", &keys::SLIDESHOW), has, false) {
+                if Self::tool_button(ui, Glyph::Play, &self.tip(t!("tip-slideshow"), &keys::SLIDESHOW), has, false) {
                     self.start_slideshow(&ctx);
                 }
                 Self::divider(ui);
                 if Self::tool_button(ui, Glyph::Flip, &self.flip_tip(), has, false) {
                     self.stage.flip_across();
                 }
-                if Self::tool_button(ui, Glyph::RotateRight, &self.tip("Turn right", &keys::TURN_RIGHT), has, false) {
+                if Self::tool_button(ui, Glyph::RotateRight, &self.tip(t!("tip-turn-right"), &keys::TURN_RIGHT), has, false) {
                     self.stage.turn_right();
                 }
-                if Self::tool_button(ui, Glyph::RotateLeft, &self.tip("Turn left", &keys::TURN_LEFT), has, false) {
+                if Self::tool_button(ui, Glyph::RotateLeft, &self.tip(t!("tip-turn-left"), &keys::TURN_LEFT), has, false) {
                     self.stage.turn_left();
                 }
                 Self::divider(ui);
-                if Self::tool_button(ui, Glyph::ZoomIn, &self.tip("Zoom in", &keys::ZOOM_IN), has, false) {
+                if Self::tool_button(ui, Glyph::ZoomIn, &self.tip(t!("tip-zoom-in"), &keys::ZOOM_IN), has, false) {
                     self.stage.zoom_by(1.25);
                 }
                 let pct = match (self.stage.zoom, self.stage.shown_scale()) {
-                    (Zoom::Fit, _) => "Fit".to_string(),
-                    (_, Some(s)) => format!("{:.0}%", s * 100.0),
-                    _ => "Fit".to_string(),
+                    (Zoom::Fit, _) => t!("zoom-fit").to_string(),
+                    (_, Some(s)) => t!("zoom-percent", percent = (s * 100.0).round() as i64),
+                    _ => t!("zoom-fit").to_string(),
                 };
-                let zoom_name = format!("Zoom, {pct}");
+                let zoom_name = t!("zoom-name", level = pct.as_str());
                 let b = egui::Button::new(pct).frame(false).min_size(Vec2::new(52.0, 28.0));
                 if ui.add_enabled(has, b).accessible_name(zoom_name).on_hover_text(self.zoom_tip()).clicked() {
                     if self.stage.zoom == Zoom::Fit {
@@ -754,7 +755,7 @@ impl ViewApp {
                         self.stage.fit();
                     }
                 }
-                if Self::tool_button(ui, Glyph::ZoomOut, &self.tip("Zoom out", &keys::ZOOM_OUT), has, false) {
+                if Self::tool_button(ui, Glyph::ZoomOut, &self.tip(t!("tip-zoom-out"), &keys::ZOOM_OUT), has, false) {
                     self.stage.zoom_by(0.8);
                 }
                 ui.min_rect().width()
@@ -781,13 +782,13 @@ impl ViewApp {
                 this.act(ctx, a.id);
             }
         };
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             run(self, m, &keys::OPEN, true);
             run(self, m, &keys::OPEN_FOLDER, true);
             if let Some(cur) = self.current().cloned() {
                 let choices: Vec<DesktopApp> = launch::apps_for(&self.apps, &cur.mime).into_iter().filter(|a| a.id != "rivet-longshot.desktop").cloned().collect();
                 if !choices.is_empty() {
-                    m.menu("Open With", |m| {
+                    m.menu(t!("menu-open-with"), |m| {
                         for a in &choices {
                             if m.item(&a.name, "", true)
                                 && let Err(e) = launch::launch_app(a, std::slice::from_ref(&cur.path))
@@ -802,7 +803,7 @@ impl ViewApp {
             let pending = self.turn_pending();
             run(self, m, &keys::SAVE, pending);
             run(self, m, &keys::SAVE_COPY, has);
-            if m.item("Copy", "Ctrl+C", has) {
+            if m.item(t!("menu-copy"), "Ctrl+C", has) {
                 self.copy(ctx);
             }
             if self.shell {
@@ -813,7 +814,7 @@ impl ViewApp {
             run(self, m, &keys::CLOSE_WINDOW, true);
             run(self, m, &keys::QUIT, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             run(self, m, &keys::TURN_LEFT, has);
             run(self, m, &keys::TURN_RIGHT, has);
             run(self, m, &keys::FLIP_ACROSS, has);
@@ -821,7 +822,7 @@ impl ViewApp {
             m.separator();
             run(self, m, &keys::PREFERENCES, true);
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             run(self, m, &keys::PREVIOUS, idx > 0);
             run(self, m, &keys::NEXT, idx + 1 < n);
             run(self, m, &keys::FIRST, idx > 0);
@@ -837,9 +838,9 @@ impl ViewApp {
             check(self, m, &keys::STRIP, strip);
             run(self, m, &keys::FULL_SCREEN, has);
             run(self, m, &keys::SLIDESHOW, has);
-            m.menu("Slideshow Speed", |m| {
+            m.menu(t!("menu-slideshow-speed"), |m| {
                 for secs in [3, 5, 10, 20] {
-                    if m.radio(&format!("Every {secs} Seconds"), "", self.s.slideshow_seconds == secs) {
+                    if m.radio(&t!("menu-every-seconds", seconds = secs), "", self.s.slideshow_seconds == secs) {
                         self.s.slideshow_seconds = secs;
                         self.s.save();
                     }
@@ -853,7 +854,7 @@ impl ViewApp {
             m.separator();
             run(self, m, &keys::QUICK_ACTIONS, true);
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             run(self, m, &keys::KEYBOARD_SHORTCUTS, true);
             run(self, m, &keys::ABOUT, true);
         });
@@ -874,7 +875,7 @@ impl ViewApp {
         let px = (cell.y * ctx.pixels_per_point() * 1.4) as u32;
         let mut go = None;
         let retro = rivet_look::style::retro(&ctx);
-        ui.scope_builder(a11y::area(Role::ListBox, "Pictures in this folder"), |ui| {
+        ui.scope_builder(a11y::area(Role::ListBox, t!("strip-name")), |ui| {
             for i in first..first + shown {
                 let it = &self.items[i];
                 let r = Rect::from_min_size(Pos2::new(x, area.top()), cell);
@@ -944,30 +945,30 @@ impl ViewApp {
         ui.add_space(4.0);
         ui.add(egui::Label::new(RichText::new(&item.name).size(fonts::ui_font(16.0).size).strong().color(v.strong_text_color())).wrap());
         let kind = self.mime.as_ref().map(|db| db.describe(&item.mime)).unwrap_or_default();
-        ui.label(RichText::new(format!("{kind} · {}", rivet_xdg::text::human_size(item.size))).color(v.weak_text_color()));
+        ui.label(RichText::new(t!("details-kind-size", kind = kind, size = fmt::size(item.size))).color(v.weak_text_color()));
         let mut rows: Vec<(String, String)> = Vec::new();
         if let Some(r) = &ready {
-            rows.push(("Size".into(), format!("{} × {} pixels", r.width, r.height)));
-            rows.push(("Kind".into(), r.format.clone()));
+            rows.push((t!("details-size").into(), t!("details-pixels", width = r.width, height = r.height)));
+            rows.push((t!("details-kind").into(), r.format.clone()));
             if let Some(c) = &r.color {
-                rows.push(("Color".into(), c.clone()));
+                rows.push((t!("details-color").into(), c.clone()));
             }
             if r.animated() {
-                rows.push(("Frames".into(), format!("{}, {:.1} seconds", r.frames.len(), r.length().as_secs_f64())));
+                rows.push((t!("details-frames").into(), t!("details-frames-value", frames = r.frames.len(), seconds = fmt::decimal(r.length().as_secs_f64(), 1))));
             }
         }
-        rows.push(("File size".into(), rivet_xdg::text::human_size(item.size)));
+        rows.push((t!("details-file-size").into(), fmt::size(item.size)));
         if let Some(m) = item.modified {
-            rows.push(("Changed".into(), local_time(m)));
+            rows.push((t!("details-changed").into(), local_time(m)));
         }
         if let Some(d) = item.path.parent() {
-            rows.push(("Folder".into(), rivet_xdg::text::tidy_path(d)));
+            rows.push((t!("details-folder").into(), rivet_xdg::text::tidy_path(d)));
         }
-        section(ui, "Picture", 0, &rows);
+        section(ui, t!("details-picture"), 0, &rows);
         if let Some(r) = &ready
             && !r.exif.is_empty()
         {
-            section(ui, "Camera", 1, &r.exif);
+            section(ui, t!("details-camera"), 1, &r.exif);
         }
     }
 
@@ -1011,7 +1012,7 @@ impl ViewApp {
             }
         } else if let Some(err) = self.loader.error(&item.path) {
             let err = err.to_string();
-            ui.painter().text(area.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, format!("“{}” can't be shown", item.name), fonts::ui_font(15.0), v.strong_text_color());
+            ui.painter().text(area.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, t!("picture-cant-show", name = item.name.as_str()), fonts::ui_font(15.0), v.strong_text_color());
             ui.painter().text(area.center() + Vec2::new(0.0, 14.0), Align2::CENTER_CENTER, err, fonts::ui_font(13.0), v.weak_text_color());
         } else {
             rivet_look::widgets::paint_spinner(ui, area.center(), true);
@@ -1024,7 +1025,7 @@ impl ViewApp {
             let at = Pos2::new(area.center().x, area.top() + 20.0);
             egui::Area::new(ui.scope_id().with("paused")).fixed_pos(at).pivot(Align2::CENTER_TOP).order(rivet_look::windows::OVER_CONTENT).show(&ctx, |ui| {
                 dialog::frame(&ctx).inner_margin(egui::Margin::symmetric(16, 8)).show(ui, |ui| {
-                    ui.label(RichText::new("Slideshow paused").color(v.strong_text_color()));
+                    ui.label(RichText::new(t!("picture-paused")).color(v.strong_text_color()));
                 });
             });
         }
@@ -1033,7 +1034,7 @@ impl ViewApp {
     fn empty(&mut self, ui: &mut egui::Ui, area: Rect) {
         let ctx = ui.ctx().clone();
         let icon = self.icons.symbol(&ctx, &["image-x-generic-symbolic", "folder-pictures-symbolic"], rivet_look::empty::ICON);
-        let pressed = ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center)), |ui| rivet_look::empty::page(ui, icon.as_ref(), "No picture open", "Open one, or drop one here, to look through its folder.", "Open…")).inner;
+        let pressed = ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center)), |ui| rivet_look::empty::page(ui, icon.as_ref(), t!("empty-title"), t!("empty-line"), t!("empty-open"))).inner;
         if pressed {
             self.pick(false);
         }
@@ -1056,7 +1057,7 @@ impl ViewApp {
             if !near {
                 continue;
             }
-            let resp = ui.interact(r, ui.scope_id().with(("arrow", dir)), Sense::CLICK).role(Role::Button, if dir < 0 { "Previous picture" } else { "Next picture" });
+            let resp = ui.interact(r, ui.scope_id().with(("arrow", dir)), Sense::CLICK).role(Role::Button, if dir < 0 { t!("arrow-previous") } else { t!("arrow-next") });
             if retro {
                 // Retro: a solid round sticker with a hard shadow, in place of the see-through one.
                 ui.painter().circle_filled(r.center() + Vec2::splat(3.0), 23.0, retro_ink(&v));
@@ -1067,7 +1068,7 @@ impl ViewApp {
                 ui.painter().circle_filled(r.center(), 23.0, Color32::from_black_alpha(if resp.hovered() { 190 } else { 120 }));
                 glyphs::paint(ui.painter(), r.shrink(14.0), if dir < 0 { Glyph::Back } else { Glyph::Forward }, Color32::from_gray(240)); // check-app: allow (light on the dark bubble over the picture, in every theme)
             }
-            if resp.on_hover_text(if dir < 0 { "Previous (Left)" } else { "Next (Right)" }).clicked() {
+            if resp.on_hover_text(if dir < 0 { t!("arrow-previous-tip") } else { t!("arrow-next-tip") }).clicked() {
                 go = Some(target as usize);
             }
         }
@@ -1081,8 +1082,13 @@ impl ViewApp {
         let Some(how) = self.how_to_save() else { return };
         let ctx = ui.ctx().clone();
         let v = ui.visuals().clone();
-        let text = if how == How::No { "Turned for viewing only: this kind of picture can't be saved turned." } else { "Turned for viewing. Save it this way?" };
-        let w = if how == How::No { 600.0 } else { 440.0 };
+        let text = if how == How::No { t!("turn-view-only") } else { t!("turn-ask") };
+        // As wide as its words and buttons in the person's language, within the picture's area.
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let width_of = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), v.text_color()).size().x;
+        let pad = ui.spacing().button_padding.x * 2.0 + ui.spacing().item_spacing.x;
+        let buttons = width_of(t!("turn-back")) + pad + if how == How::No { 0.0 } else { width_of(t!("turn-save")) + pad };
+        let w = (width_of(text) + buttons + 28.0 + 24.0).min(area.width() - 24.0);
         let r = Rect::from_center_size(Pos2::new(area.center().x, area.bottom() - 40.0), Vec2::new(w, 44.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(Layout::left_to_right(Align::Center)));
         dialog::frame(&ctx).inner_margin(egui::Margin::symmetric(14, 6)).show(&mut child, |ui| {
@@ -1091,12 +1097,12 @@ impl ViewApp {
             ui.label(RichText::new(text).color(v.strong_text_color()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if how != How::No {
-                    let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Save").color(v.selection.stroke.color).strong())).corner_radius(r_button());
-                    if ui.add_enabled(!self.saving, b).on_hover_text("Ctrl+S").clicked() {
+                    let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(t!("turn-save")).color(v.selection.stroke.color).strong())).corner_radius(r_button());
+                    if ui.add_enabled(!self.saving, b).on_hover_text(self.s.keys.shown(&keys::SAVE)).clicked() {
                         self.save_turn(&ctx);
                     }
                 }
-                if ui.add(egui::Button::new("Turn Back").corner_radius(r_button())).clicked() {
+                if ui.add(egui::Button::new(t!("turn-back")).corner_radius(r_button())).clicked() {
                     self.stage.orient = rivet_media::picture::Orient::NONE;
                     self.stage.fit();
                 }
@@ -1110,18 +1116,18 @@ impl ViewApp {
         let how = self.how_to_save();
         let exif = self.ready().is_some_and(|r| !r.exif.is_empty());
         let body = match how {
-            Some(How::Note) => "Only the note saying which way is up changes, so no pixel is lost.".to_string(),
+            Some(How::Note) => t!("ask-note-only").to_string(),
             Some(How::Rewrite(f)) => {
                 let name = f.extensions_str().first().map(|e| e.to_uppercase()).unwrap_or_default();
-                if exif { format!("It's written again as a {name} with the same pixels. Its camera details aren't kept.") } else { format!("It's written again as a {name} with the same pixels.") }
+                if exif { t!("ask-rewrite-camera", kind = name) } else { t!("ask-rewrite", kind = name) }
             }
             _ => {
                 self.ask = None;
                 return;
             }
         };
-        let q = Question::new("Save the turned picture?", "Save Turned").line(&body);
-        let answer = dialog::choose(ctx, "rivet-longshot-save", &q, "Leave As It Was").map(|c| match c {
+        let q = Question::new(t!("ask-title"), t!("ask-save")).line(&body);
+        let answer = dialog::choose(ctx, "rivet-longshot-save", &q, t!("ask-leave")).map(|c| match c {
             dialog::Choice::Yes => Some(true),
             dialog::Choice::Lose => Some(false),
             dialog::Choice::Keep => None,
@@ -1151,10 +1157,10 @@ fn copy_picture(item: &Item, ctx: &egui::Context) -> Result<(), String> {
     use std::process::{Command, Stdio};
     let direct = matches!(item.mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp");
     let (bytes, mime) = if direct {
-        (std::fs::read(&item.path).map_err(|e| format!("The picture couldn't be read ({e})."))?, item.mime.clone())
+        (std::fs::read(&item.path).map_err(|e| t!("error-read", error = e.to_string()))?, item.mime.clone())
     } else {
         let p = rivet_media::picture::decode(&item.path, 8192)?;
-        let f = p.frames.into_iter().next().ok_or("The picture couldn't be read.")?;
+        let f = p.frames.into_iter().next().ok_or_else(|| t!("error-read-plain").to_string())?;
         (rivet_kit::png_bytes(&f.image)?, "image/png".to_string())
     };
     let has = |bin: &str| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()));
@@ -1167,13 +1173,13 @@ fn copy_picture(item: &Item, ctx: &egui::Context) -> Result<(), String> {
     };
     let Some(cmd) = cmd else {
         // The window's own clipboard, which holds it while Rivet Long Shot is open.
-        let img = image::load_from_memory(&bytes).map_err(|_| "The picture couldn't be copied.".to_string())?.into_rgba8();
+        let img = image::load_from_memory(&bytes).map_err(|_| t!("error-copy").to_string())?.into_rgba8();
         ctx.copy_image(egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()));
         return Ok(());
     };
-    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_| "The picture couldn't be copied.".to_string())?;
+    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|_| t!("error-copy").to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(&bytes).map_err(|_| "The picture couldn't be copied.".to_string())?;
+        stdin.write_all(&bytes).map_err(|_| t!("error-copy").to_string())?;
     }
     // wl-copy and xclip stay behind to offer it; they're waited for off to the side.
     std::thread::spawn(move || {
@@ -1212,7 +1218,7 @@ impl eframe::App for ViewApp {
         }
         self.loader.poll(&ctx);
         self.thumbs.poll(&ctx);
-        if let Some(p) = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), "Drop to open", "").into_iter().next() {
+        if let Some(p) = rivet_kit::wldrop::show(&ctx, ctx.content_rect(), t!("drop-to-open"), "").into_iter().next() {
             self.open(&ctx, p);
         }
         // Read the picture shown first, then those either side, the way the next step goes.
@@ -1238,7 +1244,7 @@ impl eframe::App for ViewApp {
             }
             ctx.request_repaint_after(std::time::Duration::from_secs_f64((sl.next_at - now).max(0.05)));
         }
-        let title = self.current().map(|i| format!("{} – Rivet Long Shot", i.name)).unwrap_or_else(|| "Rivet Long Shot".into());
+        let title = self.current().map(|i| t!("window-title", name = i.name.as_str())).unwrap_or_else(|| "Rivet Long Shot".into());
         if title != self.title && self.shot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
         }

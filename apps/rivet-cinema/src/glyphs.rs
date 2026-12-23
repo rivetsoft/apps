@@ -37,6 +37,6 @@ pub fn big_button(ui: &mut egui::Ui, playing: bool, size: f32, accent: Color32) 
     let g = if playing { Glyph::Pause } else { Glyph::Play };
     let inner = Rect::from_center_size(r.center() + Vec2::new(if playing { 0.0 } else { size * 0.03 }, 0.0), Vec2::splat(size * 0.4));
     glyphs::paint(ui.painter(), inner, g, rivet_look::theme::on(accent));
-    let resp = resp.role(Role::Button, if playing { "Pause" } else { "Play" }).described("Space");
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
+    let resp = resp.role(Role::Button, if playing { crate::t!("tip-pause") } else { crate::t!("tip-play") }).described(crate::t!("described-space"));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if playing { crate::t!("tip-pause-space") } else { crate::t!("tip-play-space") })
 }

@@ -31,7 +31,7 @@ impl Screen {
             return;
         }
         let Some(proc) = proc.cloned() else {
-            self.failed = Some("This window can't show video: it has no OpenGL.".into());
+            self.failed = Some(crate::t!("video-no-opengl").into());
             return;
         };
         let wake = ctx.clone();

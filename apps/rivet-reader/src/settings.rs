@@ -115,7 +115,7 @@ impl Settings {
     pub fn save(&mut self) {
         self.store();
         if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
         }
     }
 }

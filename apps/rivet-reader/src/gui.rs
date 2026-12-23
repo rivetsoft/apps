@@ -2,6 +2,7 @@
 //! outline. Every document lives on rivet-doc's worker thread; the window asks it for pages at
 //! the size they're shown, draws what has come back, and never waits for it.
 
+use rivet_i18n::{fmt, t};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -446,11 +447,11 @@ impl DocsApp {
                 return;
             }
             Err(OpenError::NoPdfium(_)) => {
-                self.failed = Some(Failed { title: "PDFium isn't installed".into(), line: "Install it with your package manager, or get Rivet Reader from Rivet Manager.".into() });
+                self.failed = Some(Failed { title: t!("no-pdfium-title").into(), line: t!("no-pdfium-line").into() });
                 return;
             }
             Err(OpenError::Failed(why)) => {
-                self.failed = Some(Failed { title: format!("{} couldn't be opened", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), line: why });
+                self.failed = Some(Failed { title: t!("failed-title", name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), line: why });
                 return;
             }
         };
@@ -538,8 +539,8 @@ impl DocsApp {
             return;
         }
         let start = self.doc.as_ref().and_then(|d| d.path.parent().map(PathBuf::from)).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
-        let pictures = Filter::new("Pictures").exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
-        self.chooser.ask((), Ask::open("Open a Document").filter(Filter::documents()).filter(pictures).filter(Filter::all()).in_folder(start.as_deref()));
+        let pictures = Filter::new(t!("picker-pictures")).exts(&["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+        self.chooser.ask((), Ask::open(t!("picker-open")).filter(Filter::documents()).filter(pictures).filter(Filter::all()).in_folder(start.as_deref()));
     }
 
     fn print(&mut self) {
@@ -608,9 +609,9 @@ impl DocsApp {
                 Msg::Printed(r) => {
                     self.printing = false;
                     match r {
-                        Ok(true) => self.say(Line::done("Sent to the printer.")),
+                        Ok(true) => self.say(Line::done(t!("said-printed"))),
                         Ok(false) => {}
-                        Err(e) => self.say(Line::problem("The document didn't print.", e, "")),
+                        Err(e) => self.say(Line::problem(t!("error-print"), e, "")),
                     }
                 }
                 Msg::CanPrint(yes) => self.can_print = yes,
@@ -771,7 +772,7 @@ impl DocsApp {
     fn tip(&self, text: &str, cmd: Cmd) -> String {
         match self.key_of(cmd) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-with-keys", tip = text, keys = k),
         }
     }
 
@@ -912,10 +913,10 @@ impl DocsApp {
         let doc = self.doc.as_ref().map(|d| (d.info.title.clone().filter(|t| t.len() < 80).unwrap_or_else(|| d.name()), d.path.display().to_string(), d.kind));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
-            if doc.is_some() && tool(ui, Glyph::Sidebar, &self.tip("Sidebar", Cmd::Sidebar), true, false).clicked() {
+            if doc.is_some() && tool(ui, Glyph::Sidebar, &self.tip(t!("tip-sidebar"), Cmd::Sidebar), true, false).clicked() {
                 self.run(Cmd::Sidebar);
             }
-            if tool(ui, Glyph::Open, &self.tip("Open a document", Cmd::Open), !self.chooser.busy(), false).clicked() {
+            if tool(ui, Glyph::Open, &self.tip(t!("tip-open"), Cmd::Open), !self.chooser.busy(), false).clicked() {
                 self.pick();
             }
             if let Some((name, path, _)) = &doc {
@@ -931,23 +932,23 @@ impl DocsApp {
             let right = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = toolbar::SPACING;
                 if hamburger {
-                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                 }
                 if let Some((_, _, kind)) = doc {
-                    if tool(ui, Glyph::Find, &self.tip("Find", Cmd::Find), true, self.find.open).clicked() {
+                    if tool(ui, Glyph::Find, &self.tip(t!("tip-find"), Cmd::Find), true, self.find.open).clicked() {
                         if self.find.open {
                             self.find.open = false;
                         } else {
                             self.run(Cmd::Find);
                         }
                     }
-                    if kind == Kind::Pdf && tool(ui, Glyph::DarkPage, "Dark Pages: light text on dark pages", true, self.dark_pages.is_some()).clicked() {
+                    if kind == Kind::Pdf && tool(ui, Glyph::DarkPage, t!("tip-dark-pages"), true, self.dark_pages.is_some()).clicked() {
                         self.run(Cmd::DarkPages);
                     }
-                    if tool(ui, Glyph::SinglePage, "Single Page: one page at a time, instead of a scroll", true, !self.continuous).clicked() {
+                    if tool(ui, Glyph::SinglePage, t!("tip-single-page"), true, !self.continuous).clicked() {
                         self.run(Cmd::Continuous);
                     }
-                    if tool(ui, Glyph::RotateRight, &self.tip("Rotate", Cmd::RotateRight), true, false).clicked() {
+                    if tool(ui, Glyph::RotateRight, &self.tip(t!("tip-rotate"), Cmd::RotateRight), true, false).clicked() {
                         self.run(Cmd::RotateRight);
                     }
                 }
@@ -970,7 +971,7 @@ impl DocsApp {
             if !self.page_field_on {
                 self.page_field = (self.current + 1).to_string();
             }
-            let field = ui.add(egui::TextEdit::singleline(&mut self.page_field).desired_width(38.0).align(Align2::CENTER_CENTER)).accessible_name("Page number");
+            let field = ui.add(egui::TextEdit::singleline(&mut self.page_field).desired_width(38.0).align(Align2::CENTER_CENTER)).accessible_name(t!("page-field"));
             self.page_field_on = field.has_focus();
             if field.lost_focus()
                 && ui.input(|i| i.key_pressed(Key::Enter))
@@ -978,20 +979,20 @@ impl DocsApp {
             {
                 self.follow(p.clamp(1, n.max(1)) - 1, None);
             }
-            ui.label(egui::RichText::new(format!("of {n}")).color(v.weak_text_color()));
+            ui.label(egui::RichText::new(t!("page-of", total = n)).color(v.weak_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = toolbar::SPACING;
-                if tool(ui, Glyph::ZoomIn, &self.tip("Zoom In", Cmd::ZoomIn), true, false).clicked() {
+                if tool(ui, Glyph::ZoomIn, &self.tip(t!("tip-zoom-in"), Cmd::ZoomIn), true, false).clicked() {
                     self.run(Cmd::ZoomIn);
                 }
                 let label = match self.zoom {
-                    Zoom::Width => "Fit Width".to_string(),
-                    Zoom::Page => "Fit Page".to_string(),
-                    Zoom::Scale(s) => format!("{:.0} %", s * 100.0),
+                    Zoom::Width => t!("zoom-fit-width").to_string(),
+                    Zoom::Page => t!("zoom-fit-page").to_string(),
+                    Zoom::Scale(s) => t!("zoom-percent", percent = (s * 100.0).round() as i64),
                 };
                 let chevron = self.icons.symbol(&ctx, &["pan-down-symbolic", "go-down-symbolic"], 12.0);
-                toolbar::choice_button(ui, &label, chevron.as_ref(), "Zoom", |ui| self.zoom_items(&mut Menus::popup(ui)));
-                if tool(ui, Glyph::ZoomOut, &self.tip("Zoom Out", Cmd::ZoomOut), true, false).clicked() {
+                toolbar::choice_button(ui, &label, chevron.as_ref(), t!("menu-zoom"), |ui| self.zoom_items(&mut Menus::popup(ui)));
+                if tool(ui, Glyph::ZoomOut, &self.tip(t!("tip-zoom-out"), Cmd::ZoomOut), true, false).clicked() {
                     self.run(Cmd::ZoomOut);
                 }
                 ui.add_space(toolbar::GROUP_GAP);
@@ -1005,15 +1006,15 @@ impl DocsApp {
 
     /// The zoom's choices: the menus' View > Zoom and the toolbar's zoom button.
     fn zoom_items(&mut self, m: &mut Menus) {
-        if m.radio("Fit Width", &self.key_of(Cmd::FitWidth), self.zoom == Zoom::Width) {
+        if m.radio(t!("zoom-fit-width"), &self.key_of(Cmd::FitWidth), self.zoom == Zoom::Width) {
             self.run(Cmd::FitWidth);
         }
-        if m.radio("Fit Page", &self.key_of(Cmd::FitPage), self.zoom == Zoom::Page) {
+        if m.radio(t!("zoom-fit-page"), &self.key_of(Cmd::FitPage), self.zoom == Zoom::Page) {
             self.run(Cmd::FitPage);
         }
         m.separator();
         for s in ZOOMS {
-            if m.radio(&format!("{:.0} %", s * 100.0), &if s == 1.0 { self.key_of(Cmd::ActualSize) } else { String::new() }, self.zoom == Zoom::Scale(s)) {
+            if m.radio(&t!("zoom-percent", percent = (s * 100.0).round() as i64), &if s == 1.0 { self.key_of(Cmd::ActualSize) } else { String::new() }, self.zoom == Zoom::Scale(s)) {
                 self.set_zoom(Zoom::Scale(s));
             }
         }
@@ -1027,7 +1028,7 @@ impl DocsApp {
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let has = self.doc.is_some();
         let pdf = self.doc.as_ref().is_some_and(|d| d.kind == Kind::Pdf);
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             let busy = self.chooser.busy();
             self.item(m, Cmd::Open, !busy);
             let print = pdf && self.can_print && !self.printing;
@@ -1037,8 +1038,8 @@ impl DocsApp {
             m.separator();
             self.item(m, Cmd::Quit, true);
         });
-        m.menu("Edit", |m| {
-            if m.item("Copy", "Ctrl+C", self.selection.is_some())
+        m.menu(t!("menu-edit"), |m| {
+            if m.item(t!("menu-copy"), "Ctrl+C", self.selection.is_some())
                 && let Some(text) = self.selected_text()
             {
                 ctx.copy_text(text);
@@ -1052,7 +1053,7 @@ impl DocsApp {
             m.separator();
             self.item(m, Cmd::Preferences, true);
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             let side = self.sidebar != Side::Hidden;
             if self.check(m, Cmd::Sidebar, side) && has {
                 self.run(Cmd::Sidebar);
@@ -1065,8 +1066,8 @@ impl DocsApp {
             if self.check(m, Cmd::StatusBar, status) {
                 self.run(Cmd::StatusBar);
             }
-            m.menu("Dark Pages", |m| {
-                for (label, what) in [("With the Desktop", DarkPages::Auto), ("Always", DarkPages::On), ("Never", DarkPages::Off)] {
+            m.menu(t!("menu-dark-pages"), |m| {
+                for (label, what) in [(t!("dark-with-desktop"), DarkPages::Auto), (t!("dark-always"), DarkPages::On), (t!("dark-never"), DarkPages::Off)] {
                     if m.radio(label, "", self.settings.dark_pages == what) {
                         self.settings.dark_pages = what;
                         self.save_settings();
@@ -1074,7 +1075,7 @@ impl DocsApp {
                 }
             });
             m.separator();
-            m.menu("Zoom", |m| self.zoom_items(m));
+            m.menu(t!("menu-zoom"), |m| self.zoom_items(m));
             self.item(m, Cmd::RotateRight, has);
             self.item(m, Cmd::RotateLeft, has);
             let full = self.fullscreen;
@@ -1089,13 +1090,13 @@ impl DocsApp {
                 self.toggle_menubar();
             }
         });
-        m.menu("Go", |m| {
+        m.menu(t!("menu-go"), |m| {
             self.item(m, Cmd::First, has);
             self.item(m, Cmd::Last, has);
             let back = !self.history.is_empty();
             self.item(m, Cmd::Back, back);
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, Cmd::Keyboard, true);
             self.item(m, Cmd::About, true);
         });
@@ -1106,7 +1107,7 @@ impl DocsApp {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = toolbar::SPACING;
             let focus = std::mem::take(&mut self.find.focus);
-            let out = SearchBox::new(&mut self.find.query, "docs-find", "Find in the document").width(280.0).focus(focus).show(ui);
+            let out = SearchBox::new(&mut self.find.query, "docs-find", t!("find-hint")).width(280.0).focus(focus).show(ui);
             if out.changed {
                 self.find.changed = Some(Instant::now());
             }
@@ -1117,14 +1118,14 @@ impl DocsApp {
                 edit.request_focus();
             }
             let n = self.find.hits.len();
-            let tip = |text: &str, fixed: &str, k: String| if k.is_empty() { format!("{text} ({fixed})") } else { format!("{text} ({fixed}, {k})") };
-            if tool(ui, Glyph::Up, &tip("Previous", "Shift+Enter", self.key_of(Cmd::FindPrevious)), n > 0, false).clicked() || (enter && back) {
+            let tip = |text: &str, fixed: &str, k: String| if k.is_empty() { t!("tip-with-keys", tip = text, keys = fixed) } else { t!("tip-with-keys", tip = text, keys = format!("{fixed}, {k}")) };
+            if tool(ui, Glyph::Up, &tip(t!("find-previous"), "Shift+Enter", self.key_of(Cmd::FindPrevious)), n > 0, false).clicked() || (enter && back) {
                 self.find_step(false);
             }
-            if tool(ui, Glyph::Down, &tip("Next", "Enter", self.key_of(Cmd::FindNext)), n > 0, false).clicked() || (enter && !back) {
+            if tool(ui, Glyph::Down, &tip(t!("find-next"), "Enter", self.key_of(Cmd::FindNext)), n > 0, false).clicked() || (enter && !back) {
                 self.find_step(true);
             }
-            if toggle(ui, "Match Case", "Match upper and lower case", self.find.match_case).clicked() {
+            if toggle(ui, t!("find-match-case"), t!("find-match-case-tip"), self.find.match_case).clicked() {
                 self.find.match_case = !self.find.match_case;
                 self.find.changed = Some(Instant::now() - Duration::from_secs(1));
             }
@@ -1132,16 +1133,20 @@ impl DocsApp {
             let says = if self.find.sent.0.is_empty() {
                 String::new()
             } else if n == 0 && self.find.done {
-                "Not found".to_string()
+                t!("find-not-found").to_string()
             } else if n == 0 {
-                format!("Searching page {} of {total}…", self.find.searched.max(1))
+                t!("find-searching", page = self.find.searched.max(1), total = total)
             } else {
-                let at = self.find.current.map_or(String::new(), |c| format!("{} of ", c + 1));
-                if self.find.done { format!("{at}{n}") } else { format!("{at}{n}, searching…") }
+                match (self.find.current, self.find.done) {
+                    (Some(c), true) => t!("find-at", at = c + 1, count = n),
+                    (Some(c), false) => t!("find-at-searching", at = c + 1, count = n),
+                    (None, true) => t!("find-count", count = n),
+                    (None, false) => t!("find-count-searching", count = n),
+                }
             };
             ui.label(egui::RichText::new(says).color(v.weak_text_color()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if tool(ui, Glyph::Close, "Close (Esc)", true, false).clicked() {
+                if tool(ui, Glyph::Close, t!("find-close"), true, false).clicked() {
                     self.find.open = false;
                 }
             });
@@ -1152,14 +1157,14 @@ impl DocsApp {
         let has_outline = self.doc.as_ref().is_some_and(|d| !d.outline.is_empty());
         if has_outline {
             let mut side = if self.sidebar == Side::Outline { Side::Outline } else { Side::Pages };
-            if widgets::segmented(ui, &mut side, &[(Side::Pages, "Pages"), (Side::Outline, "Outline")]).changed() {
+            if widgets::segmented(ui, &mut side, &[(Side::Pages, t!("side-pages")), (Side::Outline, t!("side-outline"))]).changed() {
                 self.sidebar = side;
                 self.settings.sidebar = side;
                 self.thumbs_at = usize::MAX;
                 self.save_settings();
             }
         } else {
-            sidebar::heading(ui, "Pages");
+            sidebar::heading(ui, t!("side-pages"));
         }
         ui.add_space(6.0);
         if self.sidebar == Side::Outline && has_outline {
@@ -1186,12 +1191,12 @@ impl DocsApp {
         let retro = rivet_look::style::retro(ui.ctx());
         let mut go = None;
         let mut wanted = Vec::new();
-        ui.scope_builder(a11y::area(Role::ListBox, "Pages"), |ui| {
+        ui.scope_builder(a11y::area(Role::ListBox, t!("side-pages")), |ui| {
         area.show_rows(ui, row_h, n, |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for p in range {
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::CLICK);
-                let resp = resp.role(Role::ListBoxOption, format!("Page {}", p + 1)).selected(p == self.current);
+                let resp = resp.role(Role::ListBoxOption, t!("page-number", page = p + 1)).selected(p == self.current);
                 let size = sizes[p];
                 let [w, h] = view::turned(size, rot);
                 let fit = (THUMB_BOX.x / w.max(1.0)).min(THUMB_BOX.y / h.max(1.0));
@@ -1246,7 +1251,7 @@ impl DocsApp {
         let here = all.iter().filter(|r| r.page.is_some_and(|p| p <= self.current)).max_by_key(|r| r.page).map(|r| r.path.clone());
         let mut toggle = None;
         let mut go = None;
-        ui.scope_builder(a11y::area(Role::Tree, "Outline"), |ui| {
+        ui.scope_builder(a11y::area(Role::Tree, t!("side-outline")), |ui| {
         egui::ScrollArea::vertical().id_salt("docs-outline").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for row in &rows {
@@ -1299,11 +1304,11 @@ impl DocsApp {
 impl DocsApp {
     fn pages_view(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let rect = ui.available_rect_before_wrap();
-        let resp = ui.interact(rect, egui::Id::unique("docs-pages"), Sense::CLICK | Sense::DRAG).role(Role::Document, self.doc.as_ref().map_or("Pages".to_string(), |d| d.name()));
+        let resp = ui.interact(rect, egui::Id::unique("docs-pages"), Sense::CLICK | Sense::DRAG).role(Role::Document, self.doc.as_ref().map_or(t!("pages-name").to_string(), |d| d.name()));
         let v = ui.visuals().clone();
         let Some(d) = &self.doc else {
             if let Some((_, p)) = &self.opening {
-                let title = format!("Opening {}…", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                let title = t!("opening", name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
                 empty::page(ui, None, &title, "", "");
                 widgets::paint_spinner(ui, Pos2::new(rect.center().x, rect.top() + rect.height() * empty::TOP - 24.0), true);
                 return;
@@ -1312,9 +1317,9 @@ impl DocsApp {
             let icon = self.icons.symbol(&ctx, &["x-office-document-symbolic", "text-x-generic-symbolic"], empty::ICON);
             let (title, line) = match &self.failed {
                 Some(f) => (f.title.clone(), f.line.clone()),
-                None => ("No document open".to_string(), "Open a PDF or a comic, or drop one here.".to_string()),
+                None => (t!("empty-title").to_string(), t!("empty-line").to_string()),
             };
-            if empty::page(ui, icon.as_ref(), &title, &line, "Open…") {
+            if empty::page(ui, icon.as_ref(), &title, &line, t!("empty-open")) {
                 self.pick();
             }
             return;
@@ -1544,7 +1549,7 @@ impl DocsApp {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 self.hover_link = Some(match &l.to {
                     Target::Url(u) => u.clone(),
-                    Target::Page(n, _) => format!("Page {}", n + 1),
+                    Target::Page(n, _) => t!("page-number", page = n + 1),
                 });
             } else if let Some(t) = text
                 && t.boxes.iter().any(|b| at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3])
@@ -1600,7 +1605,7 @@ impl DocsApp {
                 if self.live()
                     && let Err(e) = rivet_xdg::launch::open_url(&u)
                 {
-                    self.say(Line::problem("The link didn't open.", e.to_string(), ""));
+                    self.say(Line::problem(t!("error-link"), e.to_string(), ""));
                 }
             }
             None => {}
@@ -1614,7 +1619,7 @@ impl DocsApp {
             let max = lay.size.y - view.y;
             let top = track.top() + self.scroll.y / max * room;
             let thumb = Rect::from_min_size(Pos2::new(track.left(), top), Vec2::new(track.width(), h));
-            let bar = ui.interact(track.expand2(Vec2::new(3.0, 0.0)), egui::Id::unique("docs-scroll"), Sense::CLICK | Sense::DRAG).role(Role::ScrollBar, "Position in the document");
+            let bar = ui.interact(track.expand2(Vec2::new(3.0, 0.0)), egui::Id::unique("docs-scroll"), Sense::CLICK | Sense::DRAG).role(Role::ScrollBar, t!("scroll-name"));
             if bar.dragged() {
                 self.scroll.y = (self.scroll.y + bar.drag_delta().y / room * max).clamp(0.0, max);
             } else if bar.clicked()
@@ -1662,9 +1667,9 @@ impl DocsApp {
     fn password_window(&mut self, ctx: &egui::Context) {
         let Some(mut pw) = self.password.take() else { return };
         let name = pw.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let title = format!("{name} is locked");
-        let line = if pw.wrong { "That password didn't open it. Try again." } else { "Type its password to open it." };
-        let answer = dialog::ask_secret(ctx, "docs-password", &Question::new(&title, "Open").line(line), &mut pw.text, "Password");
+        let title = t!("password-title", name = name.as_str());
+        let line = if pw.wrong { t!("password-wrong") } else { t!("password-line") };
+        let answer = dialog::ask_secret(ctx, "docs-password", &Question::new(&title, t!("password-open")).line(line), &mut pw.text, t!("password-field"));
         if answer == Some(Answer::Yes) && !pw.text.is_empty() {
             self.open(pw.path, Some(pw.text));
         } else if answer != Some(Answer::No) {
@@ -1680,24 +1685,24 @@ impl DocsApp {
             self.properties = false;
             return;
         };
-        let mut rows: Vec<(&str, String)> = vec![("File", d.name()), ("Folder", d.path.parent().map(|p| p.display().to_string()).unwrap_or_default())];
-        for (label, value) in [("Title", &d.info.title), ("Author", &d.info.author), ("Subject", &d.info.subject), ("Made with", &d.info.producer)] {
+        let mut rows: Vec<(&str, String)> = vec![(t!("props-file"), d.name()), (t!("props-folder"), d.path.parent().map(|p| p.display().to_string()).unwrap_or_default())];
+        for (label, value) in [(t!("props-doc-title"), &d.info.title), (t!("props-author"), &d.info.author), (t!("props-subject"), &d.info.subject), (t!("props-made-with"), &d.info.producer)] {
             if let Some(v) = value {
                 rows.push((label, v.clone()));
             }
         }
         if let Some(v) = &d.info.version {
-            rows.push(("PDF version", v.clone()));
+            rows.push((t!("props-pdf-version"), v.clone()));
         }
-        rows.push(("Pages", d.sizes.len().to_string()));
+        rows.push((t!("props-pages"), fmt::integer(d.sizes.len() as i64)));
         if d.kind == Kind::Pdf {
             let [w, h] = d.size(self.current);
-            rows.push(("Page size", format!("{:.0} × {:.0} mm ({:.1} × {:.1} in)", w / 72.0 * 25.4, h / 72.0 * 25.4, w / 72.0, h / 72.0)));
+            rows.push((t!("props-page-size"), t!("props-page-size-value", width = fmt::decimal((w / 72.0 * 25.4) as f64, 0), height = fmt::decimal((h / 72.0 * 25.4) as f64, 0), width_in = fmt::decimal((w / 72.0) as f64, 1), height_in = fmt::decimal((h / 72.0) as f64, 1))));
         }
         if let Ok(m) = std::fs::metadata(&d.path) {
-            rows.push(("File size", rivet_xdg::text::human_size(m.len())));
+            rows.push((t!("props-file-size"), fmt::size(m.len())));
         }
-        let close = dialog::info(ctx, "docs-properties", "Properties", |ui| {
+        let close = dialog::info(ctx, "docs-properties", t!("props-title"), |ui| {
             egui::Grid::new("docs-props").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 for (k, v) in &rows {
                     ui.label(egui::RichText::new(*k).color(ui.visuals().weak_text_color()));
@@ -1719,7 +1724,7 @@ impl DocsApp {
         if let Ok(p) = q.parse::<usize>()
             && (1..=n).contains(&p)
         {
-            cmds.push(("Go".into(), format!("Go to Page {p}"), String::new(), Cmd::Page(p - 1)));
+            cmds.push((rivet_look::keys::group_words("Go").into(), t!("quick-go-to-page", page = p), String::new(), Cmd::Page(p - 1)));
         }
         let mut list: Vec<(&str, Cmd)> = vec![("File", Cmd::Open)];
         if n > 0 {
@@ -1751,7 +1756,7 @@ impl DocsApp {
             }
         }
         list.extend([("View", Cmd::FullScreen), ("View", Cmd::MenuBar), ("Window", Cmd::Preferences), ("Window", Cmd::Keyboard), ("Window", Cmd::About), ("File", Cmd::Quit)]);
-        cmds.extend(list.into_iter().filter_map(|(g, c)| action_of(c).map(|a| (g.to_string(), a.label.to_string(), self.settings.keys.shown(a), c))));
+        cmds.extend(list.into_iter().filter_map(|(g, c)| action_of(c).map(|a| (rivet_look::keys::group_words(g).to_string(), a.words().to_string(), self.settings.keys.shown(a), c))));
         let mut ranked: Vec<(i32, QuickRow, Cmd)> = cmds
             .into_iter()
             .filter_map(|(g, l, k, c)| {
@@ -1773,7 +1778,7 @@ impl DocsApp {
             outline_rows(&d.outline, &mut Vec::new(), None, &mut all);
             for r in all {
                 if let (Some(p), Some(s)) = (r.page, fuzzy_score(&r.title, &q)) {
-                    ranked.push((s - 50, QuickRow::Item { icon: None, name: r.title, sub: format!("Page {}", p + 1) }, Cmd::Page(p)));
+                    ranked.push((s - 50, QuickRow::Item { icon: None, name: r.title, sub: t!("page-number", page = p + 1) }, Cmd::Page(p)));
                 }
             }
         }
@@ -1785,7 +1790,7 @@ impl DocsApp {
             QuickRow::Command { group, label, keys, state } => QuickRow::Command { group: group.clone(), label: label.clone(), keys: keys.clone(), state: *state },
             QuickRow::Item { name, sub, .. } => QuickRow::Item { icon: None, name: name.clone(), sub: sub.clone() },
         }).collect();
-        let text = QuickText { hint: "Type a command, a section or a page number…", empty: "Nothing matches", legend: "Up/Down choose   ·   Enter run   ·   Esc close", none: "" };
+        let text = QuickText { hint: t!("quick-hint"), empty: t!("quick-empty"), legend: t!("quick-legend"), none: "" };
         match panel.show(ctx, "docs-quick", &rows, &text, None) {
             Some(QuickEvent::Pick(i)) => {
                 if let Some((_, _, c)) = ranked.get(i) {
@@ -1847,7 +1852,7 @@ impl eframe::App for DocsApp {
         }
         self.poll(&ctx);
         self.shortcuts(&ctx);
-        let title = self.doc.as_ref().map_or("Rivet Reader".to_string(), |d| format!("{} - Rivet Reader", d.name()));
+        let title = self.doc.as_ref().map_or("Rivet Reader".to_string(), |d| t!("window-title", name = d.name()));
         if self.live() && title != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
@@ -1874,7 +1879,7 @@ impl eframe::App for DocsApp {
         // Retro: the pages sit in the Retro box, clear of the window's edges so the shadow shows.
         let middle = if rivet_look::style::retro(&ctx) { rivet_look::ink::retro_frame(middle, &v).outer_margin(egui::Margin { left: 0, top: 0, right: 6, bottom: 6 }) } else { middle };
         let area = egui::CentralPanel::default().frame(middle).show(ui, |ui| self.pages_view(ui, accent)).response.rect;
-        let dropped = rivet_kit::wldrop::show(&ctx, area, "Drop to open", "");
+        let dropped = rivet_kit::wldrop::show(&ctx, area, t!("drop-to-open"), "");
         if let Some(p) = dropped.into_iter().find(|p| rivet_doc::can_open(p)) {
             self.open(p, None);
         }

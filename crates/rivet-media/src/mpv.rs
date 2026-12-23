@@ -14,8 +14,13 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, OnceLock};
 
-/// What to tell a person when libmpv isn't there.
+/// What to tell a person when libmpv isn't there, in English; [missing_words] is in their language.
 pub const MISSING: &str = "Install mpv-libs (Fedora), libmpv2 (Debian, Ubuntu), libmpv1 (Ubuntu 22.04) or mpv (Arch) to play video and audio.";
+
+/// [MISSING] in the person's language.
+pub fn missing_words() -> &'static str {
+    rivet_i18n::t!("mpv-missing")
+}
 
 const FORMAT_NONE: c_int = 0;
 const FORMAT_STRING: c_int = 1;
@@ -207,11 +212,11 @@ impl Failure {
     /// One sentence for the window, under [`MISSING`].
     fn reason(&self, mpv_installed: bool) -> String {
         match self {
-            Failure::TurnedOff => "RIVET_CINEMA_NO_MPV is set.".into(),
-            Failure::NotFound(_) if mpv_installed => "The mpv player is installed, but not libmpv, its library.".into(),
-            Failure::NotFound(_) => "No libmpv was found on this computer.".into(),
-            Failure::WontOpen(name, err) => format!("{name} is installed but wouldn't open. {err}"),
-            Failure::Symbol(name, _) => format!("This libmpv is too old for Rivet Cinema: it has no {name}."),
+            Failure::TurnedOff => rivet_i18n::t!("mpv-turned-off").into(),
+            Failure::NotFound(_) if mpv_installed => rivet_i18n::t!("mpv-player-only").into(),
+            Failure::NotFound(_) => rivet_i18n::t!("mpv-not-found").into(),
+            Failure::WontOpen(name, err) => rivet_i18n::t!("mpv-wont-open", name = name.as_str(), error = err.as_str()),
+            Failure::Symbol(name, _) => rivet_i18n::t!("mpv-too-old", name = name.as_str()),
         }
     }
 }
@@ -288,7 +293,7 @@ fn mpv_on_path() -> bool {
 /// None when it loaded.
 pub fn missing() -> Option<String> {
     let f = loaded().as_ref().err()?;
-    Some(format!("{MISSING}\n{}", f.reason(mpv_on_path())))
+    Some(format!("{}\n{}", missing_words(), f.reason(mpv_on_path())))
 }
 
 /// Whether libmpv could be loaded on this computer.
@@ -449,10 +454,10 @@ impl Player {
     /// Start mpv with these options (set before it starts; see mpv's manual), calling `wake`
     /// after each event so the window looks at it.
     pub fn new(options: &[(&str, &str)], wake: impl Fn() + Send + 'static) -> Result<Player, String> {
-        let lib = lib().ok_or_else(|| MISSING.to_string())?;
+        let lib = lib().ok_or_else(|| missing_words().to_string())?;
         let ptr = unsafe { (lib.create)() };
         if ptr.is_null() {
-            return Err("mpv couldn't start".into());
+            return Err(rivet_i18n::t!("mpv-wont-start").into());
         }
         let h = Arc::new(Handle { lib, ptr });
         for (k, v) in options {

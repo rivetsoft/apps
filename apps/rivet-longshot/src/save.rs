@@ -44,22 +44,22 @@ pub fn how(path: &Path, animated: bool) -> How {
 pub fn save(path: &Path, had: Orient, turn: Orient, animated: bool) -> Result<(), String> {
     match how(path, animated) {
         How::Note => {
-            let bytes = std::fs::read(path).map_err(|e| format!("The picture couldn't be read again ({e})."))?;
-            let out = with_orientation(&bytes, had.then(turn).exif()).ok_or("This JPEG's details are laid out in a way that can't be changed safely, so it was left as it was.")?;
+            let bytes = std::fs::read(path).map_err(|e| crate::t!("error-read-again", error = e.to_string()))?;
+            let out = with_orientation(&bytes, had.then(turn).exif()).ok_or_else(|| crate::t!("error-jpeg-layout").to_string())?;
             replace(path, &out)
         }
         How::Rewrite(format) => {
-            let reader = image::ImageReader::open(path).map_err(|e| format!("The picture couldn't be read again ({e})."))?.with_guessed_format().map_err(|e| e.to_string())?;
-            let mut dec = reader.into_decoder().map_err(|e| format!("The picture couldn't be read again ({e})."))?;
+            let reader = image::ImageReader::open(path).map_err(|e| crate::t!("error-read-again", error = e.to_string()))?.with_guessed_format().map_err(|e| e.to_string())?;
+            let mut dec = reader.into_decoder().map_err(|e| crate::t!("error-read-again", error = e.to_string()))?;
             use image::ImageDecoder;
             let own = dec.orientation().map(|o| Orient::from_exif(o.to_exif() as u16)).unwrap_or_default();
-            let img = image::DynamicImage::from_decoder(dec).map_err(|e| format!("The picture couldn't be read again ({e})."))?;
+            let img = image::DynamicImage::from_decoder(dec).map_err(|e| crate::t!("error-read-again", error = e.to_string()))?;
             let img = own.then(turn).apply(img);
             let mut out = std::io::Cursor::new(Vec::new());
-            img.write_to(&mut out, format).map_err(|e| format!("The turned picture couldn't be written ({e})."))?;
+            img.write_to(&mut out, format).map_err(|e| crate::t!("error-write-turned", error = e.to_string()))?;
             replace(path, &out.into_inner())
         }
-        How::No => Err("This kind of picture can't be saved turned.".into()),
+        How::No => Err(crate::t!("error-cant-turn-kind").into()),
     }
 }
 
@@ -70,8 +70,8 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let fail = |e: std::io::Error| {
         let _ = std::fs::remove_file(&tmp);
         match e.kind() {
-            std::io::ErrorKind::PermissionDenied => "You don't have permission to change this picture.".to_string(),
-            _ => format!("The turned picture couldn't be saved ({e})."),
+            std::io::ErrorKind::PermissionDenied => crate::t!("error-permission").to_string(),
+            _ => crate::t!("error-save-turned", error = e.to_string()),
         }
     };
     std::fs::write(&tmp, bytes).map_err(fail)?;

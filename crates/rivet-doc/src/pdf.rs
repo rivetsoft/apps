@@ -84,12 +84,12 @@ pub fn open(path: &Path, password: Option<&str>) -> Result<Pdf, OpenError> {
     let pdfium = pdfium().map_err(OpenError::NoPdfium)?;
     let doc = pdfium.load_pdf_from_file(path, password).map_err(|e| match e {
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => OpenError::NeedsPassword { wrong: password.is_some() },
-        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => OpenError::Failed("It isn't a PDF, or it is damaged.".into()),
-        other => OpenError::Failed(format!("PDFium couldn't read it ({other:?}).")),
+        PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::FormatError) => OpenError::Failed(rivet_i18n::t!("error-not-pdf").into()),
+        other => OpenError::Failed(rivet_i18n::t!("error-pdfium", error = format!("{other:?}"))),
     })?;
     let count = doc.pages().len() as usize;
     if count == 0 {
-        return Err(OpenError::Failed("There are no pages in it.".into()));
+        return Err(OpenError::Failed(rivet_i18n::t!("error-no-pages").into()));
     }
     // A page whose size can't be read is drawn at Letter size, so every page has one.
     let mut sizes: Vec<[f32; 2]> = doc.pages().page_sizes().map(|v| v.iter().map(|r| [r.width().value, r.height().value]).collect()).unwrap_or_default();

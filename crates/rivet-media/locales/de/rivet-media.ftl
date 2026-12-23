@@ -32,7 +32,7 @@ needs-ffmpeg-details = Installiere ffmpeg, um Details zu sehen
 
 close-esc = Schließen (Esc)
 open-with-other = Mit anderer Anwendung öffnen…
-open-return = { $action } (Eingabe)
+open-return = { $action } (Return)
 pause = Pause
 play-muted = Abspielen (stumm)
 no-preview = Keine Vorschau für diese Datei
@@ -81,3 +81,13 @@ exif-location = Ort
 exif-software = Software
 exif-artist = Fotograf
 exif-copyright = Copyright
+
+## Playback through libmpv (Rivet Cinema): when it can't play, what to install and why.
+
+mpv-missing = Installiere mpv-libs (Fedora), libmpv2 (Debian, Ubuntu), libmpv1 (Ubuntu 22.04) oder mpv (Arch), um Video und Audio abzuspielen.
+mpv-turned-off = RIVET_CINEMA_NO_MPV ist gesetzt.
+mpv-player-only = Der mpv-Player ist installiert, aber nicht libmpv, seine Bibliothek.
+mpv-not-found = Auf diesem Computer wurde kein libmpv gefunden.
+mpv-wont-open = { $name } ist installiert, ließ sich aber nicht öffnen. { $error }
+mpv-wont-start = libmpv ist installiert, mpv ließ sich aber nicht starten.
+mpv-too-old = Dieses libmpv ist zu alt für Rivet Cinema: Ihm fehlt { $name }.

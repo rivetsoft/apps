@@ -30,13 +30,22 @@ impl Page {
         }
     }
 
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        match self {
+            Page::Playback => crate::t!("prefs-playback"),
+            Page::Tracks => crate::t!("prefs-tracks"),
+            p => prefs::standard_page(p.label()),
+        }
+    }
+
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::Playback => "Where files start, and how video is decoded",
-            Page::Tracks => "Which tracks play, and the subtitles' size",
-            Page::Appearance => "Colors, style and text size",
-            Page::Keyboard => "Keys and what they do",
+            Page::Playback => crate::t!("prefs-playback-about"),
+            Page::Tracks => crate::t!("prefs-tracks-about"),
+            Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -86,7 +95,7 @@ impl PlayApp {
         let before = self.settings.clone();
         let weak = ctx.global_style().visuals.weak_text_color();
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.symbol(ctx, p.icons(), 16.0)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
         let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
@@ -97,25 +106,25 @@ impl PlayApp {
         };
         let mut keys_changed = false;
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), page != Page::About, |ui| match page {
-            Page::Playback => card(ui, "Playback", |ui| {
-                ui.checkbox(&mut s.resume, "Start where you left off");
-                hint(ui, "For files over a minute long.");
+            Page::Playback => card(ui, crate::t!("prefs-card-playback"), |ui| {
+                ui.checkbox(&mut s.resume, crate::t!("prefs-resume"));
+                hint(ui, crate::t!("prefs-resume-hint"));
                 ui.add_space(8.0);
-                ui.checkbox(&mut s.hardware, "Decode video with the graphics card");
-                hint(ui, "Turn this off if video shows blocks, green frames or nothing at all.");
+                ui.checkbox(&mut s.hardware, crate::t!("prefs-hardware"));
+                hint(ui, crate::t!("prefs-hardware-hint"));
             }),
             Page::Tracks => {
-                card(ui, "Languages", |ui| {
-                    let audio_label = ui.label("Audio languages");
-                    ui.add(egui::TextEdit::singleline(&mut s.audio_lang).hint_text("en, fr").desired_width(200.0)).labelled_by(audio_label.id);
+                card(ui, crate::t!("prefs-languages"), |ui| {
+                    let audio_label = ui.label(crate::t!("prefs-audio-langs"));
+                    ui.add(egui::TextEdit::singleline(&mut s.audio_lang).hint_text("en, fr").desired_width(200.0)).labelled_by(audio_label.id); // check-app: allow (language codes, not words)
                     ui.add_space(6.0);
-                    let sub_label = ui.label("Subtitle languages");
-                    ui.add(egui::TextEdit::singleline(&mut s.sub_lang).hint_text("en").desired_width(200.0)).labelled_by(sub_label.id);
-                    hint(ui, "Language codes, first choice first.");
+                    let sub_label = ui.label(crate::t!("prefs-sub-langs"));
+                    ui.add(egui::TextEdit::singleline(&mut s.sub_lang).hint_text("en").desired_width(200.0)).labelled_by(sub_label.id); // check-app: allow (a language code, not a word)
+                    hint(ui, crate::t!("prefs-langs-hint"));
                 });
-                card(ui, "Subtitles", |ui| {
+                card(ui, crate::t!("prefs-subtitles"), |ui| {
                     ui.horizontal(|ui| {
-                        let size_label = ui.label("Subtitle size");
+                        let size_label = ui.label(crate::t!("prefs-sub-size"));
                         let mut pct = s.sub_scale * 100.0;
                         if ui.add(egui::Slider::new(&mut pct, 50.0..=300.0).suffix("%").step_by(5.0)).labelled_by(size_label.id).changed() {
                             s.sub_scale = pct / 100.0;
@@ -125,14 +134,14 @@ impl PlayApp {
             }
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut s.look);
-                card(ui, "Window", |ui| {
-                    ui.checkbox(&mut s.show_menubar, "Show the menu bar");
+                card(ui, crate::t!("prefs-window"), |ui| {
+                    ui.checkbox(&mut s.show_menubar, crate::t!("prefs-menubar"));
                 });
             }
             Page::Keyboard => {
                 keys_changed = rivet_look::keys::page(ui, "cinema-keys", &mut s.keys, crate::keys::FIXED);
             }
-            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Cinema", env!("CARGO_PKG_VERSION"), "Play videos and music."),
+            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Cinema", env!("CARGO_PKG_VERSION"), crate::t!("about-line")),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {

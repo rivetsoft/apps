@@ -57,10 +57,10 @@ pub fn open(path: &Path) -> Result<Comic, OpenError> {
         }
         None => {
             let dir = crate::scratch_dir("comic");
-            std::fs::create_dir_all(&dir).map_err(|e| OpenError::Failed(format!("There's no room to open it ({e}).")))?;
+            std::fs::create_dir_all(&dir).map_err(|e| OpenError::Failed(rivet_i18n::t!("error-no-room", error = e.to_string())))?;
             let made = rivet_archive::extract(path, &dir, &AtomicBool::new(false), &rivet_archive::free_name).map_err(|e| {
                 let _ = std::fs::remove_dir_all(&dir);
-                OpenError::Failed(format!("The pages couldn't be taken out ({e})."))
+                OpenError::Failed(rivet_i18n::t!("error-unpack", error = e.to_string()))
             })?;
             let made = if made.is_dir() { made } else { dir.clone() };
             let mut pages = Vec::new();
@@ -78,7 +78,7 @@ pub fn open(path: &Path) -> Result<Comic, OpenError> {
         }
     };
     if comic.pages.is_empty() {
-        return Err(OpenError::Failed("There are no pictures in it.".into()));
+        return Err(OpenError::Failed(rivet_i18n::t!("error-no-pictures").into()));
     }
     // A page whose size couldn't be read takes the size of the first one that could.
     let known = comic.sizes.iter().copied().find(|s| s[0] > 0.0).unwrap_or([1000.0, 1500.0]);
@@ -111,7 +111,7 @@ impl Comic {
             self.decoded.push_front(hit);
             return Ok(&self.decoded[0].1);
         }
-        let name = self.pages.get(i).ok_or("There's no such page.")?;
+        let name = self.pages.get(i).ok_or(rivet_i18n::t!("error-no-page"))?;
         let mut bytes = Vec::new();
         match &mut self.source {
             Source::Zip(z) => {

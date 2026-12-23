@@ -10,10 +10,10 @@ const EDIT: &str = "Edit";
 const VIEW: &str = "View";
 const WINDOW: &str = "Window";
 
-pub const OPEN: Action = standard::OPEN.titled("Open…");
-pub const OPEN_FOLDER: Action = standard::OPEN_FOLDER.titled("Open Folder…");
-pub const SAVE: Action = standard::SAVE.titled("Save the Turned Picture");
-pub const SAVE_COPY: Action = standard::SAVE_AS.titled("Save a Copy…");
+pub const OPEN: Action = standard::OPEN.titled("Open…"); // check-app: allow (its words are action-ID in locales)
+pub const OPEN_FOLDER: Action = standard::OPEN_FOLDER.titled("Open Folder…"); // check-app: allow (its words are action-ID in locales)
+pub const SAVE: Action = standard::SAVE.titled("Save the Turned Picture"); // check-app: allow (its words are action-ID in locales)
+pub const SAVE_COPY: Action = standard::SAVE_AS.titled("Save a Copy…"); // check-app: allow (its words are action-ID in locales)
 pub const WALLPAPER: Action = Action::new("set_wallpaper", "Set as Wallpaper", FILE, "");
 pub const TRASH: Action = standard::TRASH.group(FILE);
 pub const CLOSE_WINDOW: Action = standard::CLOSE_WINDOW.keys("Ctrl+W");
@@ -35,7 +35,7 @@ pub const FIT: Action = Action::new("fit", "Fit the Window", VIEW, "0, Ctrl+0").
 pub const ACTUAL_SIZE: Action = Action::new("actual_size", "Actual Size", VIEW, "1, Ctrl+1").browse();
 pub const DETAILS: Action = Action::new("details", "Details", VIEW, "I").browse();
 pub const STRIP: Action = Action::new("strip", "Strip of Pictures", VIEW, "");
-pub const FULL_SCREEN: Action = standard::FULL_SCREEN.keys("F11, F").titled("Full Screen").browse();
+pub const FULL_SCREEN: Action = standard::FULL_SCREEN.keys("F11, F").titled("Full Screen").browse(); // check-app: allow (rivet-look's action-full_screen has these words)
 pub const SLIDESHOW: Action = Action::new("slideshow", "Slideshow", VIEW, "F5").browse();
 pub const MENU_BAR: Action = standard::MENU_BAR.group(VIEW);
 

@@ -14,8 +14,8 @@ const TRACKS: &str = "Audio and subtitles";
 const VIEW: &str = "View";
 const WINDOW: &str = "Window";
 
-pub const OPEN: Action = standard::OPEN.titled("Open File…");
-pub const OPEN_FOLDER: Action = standard::OPEN_FOLDER.titled("Open Folder…");
+pub const OPEN: Action = standard::OPEN.titled("Open File…"); // check-app: allow (its words are action-ID in locales)
+pub const OPEN_FOLDER: Action = standard::OPEN_FOLDER.titled("Open Folder…"); // check-app: allow (its words are action-ID in locales)
 pub const DETAILS: Action = Action::new("details", "Details", FILE, "I").browse();
 pub const CLOSE_WINDOW: Action = standard::CLOSE_WINDOW.keys("Ctrl+W");
 pub const QUIT: Action = standard::QUIT;
@@ -51,8 +51,8 @@ pub const SUBTITLES_LATER: Action = Action::new("subtitles_later", "Subtitles La
 
 pub const QUEUE: Action = Action::new("queue", "Queue", VIEW, "Q").browse();
 pub const ON_TOP: Action = Action::new("on_top", "Keep on Top", VIEW, "T").browse();
-pub const FULL_SCREEN: Action = standard::FULL_SCREEN.keys("F, F11").titled("Full Screen").browse();
-pub const MENU_BAR: Action = standard::MENU_BAR.titled("Show Menu Bar").group(VIEW);
+pub const FULL_SCREEN: Action = standard::FULL_SCREEN.keys("F, F11").titled("Full Screen").browse(); // check-app: allow (rivet-look's action-full_screen has these words)
+pub const MENU_BAR: Action = standard::MENU_BAR.titled("Show Menu Bar").group(VIEW); // check-app: allow (its words are action-ID in locales)
 
 pub const QUICK_ACTIONS: Action = standard::QUICK_ACTIONS;
 pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS;

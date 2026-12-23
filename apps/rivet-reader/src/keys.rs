@@ -11,12 +11,12 @@ const VIEW: &str = "View";
 const GO: &str = "Go";
 const WINDOW: &str = "Window";
 
-pub const OPEN: Action = standard::OPEN.titled("Open…");
-pub const PRINT: Action = Action::new("print", "Print…", FILE, "Ctrl+P");
+pub const OPEN: Action = standard::OPEN.titled("Open…"); // check-app: allow (its words are action-ID in locales)
+pub const PRINT: Action = Action::new("print", "Print…", FILE, "Ctrl+P"); // check-app: allow (its words are action-ID in locales)
 pub const PROPERTIES: Action = standard::PROPERTIES;
 pub const QUIT: Action = standard::QUIT;
 
-pub const SELECT_ALL: Action = standard::SELECT_ALL.titled("Select the Page's Text");
+pub const SELECT_ALL: Action = standard::SELECT_ALL.titled("Select the Page's Text"); // check-app: allow (its words are action-ID in locales)
 pub const FIND: Action = standard::FIND;
 pub const FIND_NEXT: Action = standard::FIND_NEXT;
 pub const FIND_PREVIOUS: Action = standard::FIND_PREVIOUS;
@@ -34,7 +34,7 @@ pub const ZOOM_OUT: Action = standard::ZOOM_OUT;
 pub const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate Right", VIEW, "Ctrl+R");
 pub const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate Left", VIEW, "Ctrl+Shift+R");
 pub const FULL_SCREEN: Action = standard::FULL_SCREEN;
-pub const MENU_BAR: Action = standard::MENU_BAR.titled("Show Menu Bar").group(VIEW);
+pub const MENU_BAR: Action = standard::MENU_BAR.titled("Show Menu Bar").group(VIEW); // check-app: allow (its words are action-ID in locales)
 
 pub const FIRST: Action = Action::new("first_page", "First Page", GO, "Home, Ctrl+Home").browse();
 pub const LAST: Action = Action::new("last_page", "Last Page", GO, "End, Ctrl+End").browse();
