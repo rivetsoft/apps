@@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
 
 use rivet_git::{Change, Hunk, Repo, Status};
+use rivet_i18n::t;
 
 /// Files bigger than this get no gutter marks (comparing them on every edit would be slow).
 const MAX_DIFF: usize = 1_500_000;
@@ -33,11 +34,21 @@ pub(crate) enum Op {
     StageAll,
     UnstageAll,
     /// Put tracked files back as staged, and delete new ones.
-    Discard { tracked: Vec<String>, untracked: Vec<String> },
+    Discard {
+        tracked: Vec<String>,
+        untracked: Vec<String>,
+    },
     /// Commit what's staged; `all` stages every change first.
-    Commit { message: String, amend: bool, all: bool },
+    Commit {
+        message: String,
+        amend: bool,
+        all: bool,
+    },
     UndoCommit,
-    Checkout { name: String, remote: bool },
+    Checkout {
+        name: String,
+        remote: bool,
+    },
     CreateBranch(String),
     Fetch,
     Pull,
@@ -45,25 +56,29 @@ pub(crate) enum Op {
     /// Pull, then push.
     Sync,
     /// Write a file's staged copy (staging or unstaging one hunk).
-    SetIndex { path: String, text: String, what: &'static str },
+    SetIndex {
+        path: String,
+        text: String,
+        what: &'static str,
+    },
 }
 
 impl Op {
     /// What's happening, for the status bar ("Pushing…").
     pub fn doing(&self) -> &'static str {
         match self {
-            Op::Init(_) => "Creating a repository…",
-            Op::Stage(_) | Op::StageAll => "Staging…",
-            Op::Unstage(_) | Op::UnstageAll => "Unstaging…",
-            Op::Discard { .. } => "Discarding changes…",
-            Op::Commit { .. } => "Committing…",
-            Op::UndoCommit => "Undoing the last commit…",
-            Op::Checkout { .. } | Op::CreateBranch(_) => "Switching branch…",
-            Op::Fetch => "Fetching…",
-            Op::Pull => "Pulling…",
-            Op::Push => "Pushing…",
-            Op::Sync => "Syncing…",
-            Op::SetIndex { .. } => "Staging…",
+            Op::Init(_) => t!("git-doing-init"),
+            Op::Stage(_) | Op::StageAll => t!("git-doing-stage"),
+            Op::Unstage(_) | Op::UnstageAll => t!("git-doing-unstage"),
+            Op::Discard { .. } => t!("git-doing-discard"),
+            Op::Commit { .. } => t!("git-doing-commit"),
+            Op::UndoCommit => t!("git-doing-undo-commit"),
+            Op::Checkout { .. } | Op::CreateBranch(_) => t!("git-doing-switch"),
+            Op::Fetch => t!("git-doing-fetch"),
+            Op::Pull => t!("git-doing-pull"),
+            Op::Push => t!("git-doing-push"),
+            Op::Sync => t!("git-doing-sync"),
+            Op::SetIndex { .. } => t!("git-doing-stage"),
         }
     }
 
@@ -450,7 +465,7 @@ impl Git {
         if let Op::Init(dir) = &op {
             let dir = dir.clone();
             self.spawn(move || {
-                let r = Repo::init(&dir).map(|_| "Created a Git repository".to_string());
+                let r = Repo::init(&dir).map(|_| t!("git-did-init").to_string());
                 Done::Op(o, r)
             });
             // Look for it again once made.
@@ -483,30 +498,30 @@ impl Git {
 }
 
 fn run_op(repo: &Repo, op: &Op, branch: &rivet_git::Branch) -> rivet_git::Result<String> {
-    let n = |v: &[String]| if v.len() == 1 { v[0].rsplit('/').next().unwrap_or(&v[0]).to_string() } else { format!("{} files", v.len()) };
+    let name = |v: &[String]| v[0].rsplit('/').next().unwrap_or(&v[0]).to_string();
     Ok(match op {
         Op::Init(_) => unreachable!(),
         Op::Stage(p) => {
             repo.stage(p)?;
-            format!("Staged {}", n(p))
+            if p.len() == 1 { t!("git-did-stage", name = name(p)) } else { t!("git-did-stage-files", count = p.len()) }
         }
         Op::Unstage(p) => {
             repo.unstage(p)?;
-            format!("Unstaged {}", n(p))
+            if p.len() == 1 { t!("git-did-unstage", name = name(p)) } else { t!("git-did-unstage-files", count = p.len()) }
         }
         Op::StageAll => {
             repo.stage_all()?;
-            "Staged every change".into()
+            t!("git-did-stage-all").into()
         }
         Op::UnstageAll => {
             repo.unstage_all()?;
-            "Unstaged everything".into()
+            t!("git-did-unstage-all").into()
         }
         Op::Discard { tracked, untracked } => {
             repo.discard(tracked)?;
             repo.remove_untracked(untracked)?;
             let all: Vec<String> = tracked.iter().chain(untracked).cloned().collect();
-            format!("Discarded the changes to {}", n(&all))
+            if all.len() == 1 { t!("git-did-discard", name = name(&all)) } else { t!("git-did-discard-files", count = all.len()) }
         }
         Op::Commit { message, amend, all } => {
             if *all {
@@ -514,38 +529,38 @@ fn run_op(repo: &Repo, op: &Op, branch: &rivet_git::Branch) -> rivet_git::Result
             }
             repo.commit(message, *amend)?;
             let first = message.lines().next().unwrap_or("").trim();
-            if *amend { format!("Amended the last commit: {first}") } else { format!("Committed: {first}") }
+            if *amend { t!("git-did-amend", message = first) } else { t!("git-did-commit", message = first) }
         }
         Op::UndoCommit => {
             repo.undo_commit()?;
-            "Undid the last commit. Its changes are staged.".into()
+            t!("git-did-undo-commit").into()
         }
         Op::Checkout { name, remote } => {
             repo.checkout(name, *remote)?;
-            format!("On {}", if *remote { name.split_once('/').map(|x| x.1).unwrap_or(name) } else { name })
+            t!("git-did-switch", branch = if *remote { name.split_once('/').map(|x| x.1).unwrap_or(name) } else { name })
         }
         Op::CreateBranch(name) => {
             repo.create_branch(name)?;
-            format!("Created branch {name} and switched to it")
+            t!("git-did-create-branch", branch = name.as_str())
         }
         Op::Fetch => {
             repo.fetch()?;
-            "Fetched".into()
+            t!("git-did-fetch").into()
         }
         Op::Pull => {
             repo.pull()?;
-            "Pulled".into()
+            t!("git-did-pull").into()
         }
         Op::Push => {
             repo.push(branch)?;
-            "Pushed".into()
+            t!("git-did-push").into()
         }
         Op::Sync => {
             if branch.upstream.is_some() {
                 repo.pull()?;
             }
             repo.push(branch)?;
-            "Synced".into()
+            t!("git-did-sync").into()
         }
         Op::SetIndex { path, text, what } => {
             repo.set_index_text(path, text)?;

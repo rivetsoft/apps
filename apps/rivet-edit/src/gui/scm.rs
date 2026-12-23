@@ -20,6 +20,7 @@ use rivet_look::{fonts, palette};
 
 use super::*;
 use crate::vcs::Op;
+use rivet_i18n::t;
 
 const ROW_H: f32 = 26.0;
 
@@ -89,6 +90,15 @@ impl List {
             List::Changes => "CHANGES",
         }
     }
+
+    /// Its heading in the person's language (`title` names it inside the app).
+    fn shown(self) -> &'static str {
+        match self {
+            List::Conflicts => t!("git-list-conflicts"),
+            List::Staged => t!("git-list-staged"),
+            List::Changes => t!("git-list-changes"),
+        }
+    }
 }
 
 /// What a click in the panel asked for.
@@ -115,15 +125,15 @@ impl EditApp {
         let small = |s: &str| egui::RichText::new(s.to_string()).color(weak);
         ui.add_space(6.0);
         if self.git.looking {
-            ui.label(small("Looking for a repository…"));
+            ui.label(small(t!("git-looking")));
             return;
         }
         let Some(repo) = self.git.repo.clone() else {
-            ui.label(small("This folder isn't a Git repository yet."));
+            ui.label(small(t!("git-no-repo")));
             ui.add_space(8.0);
             let busy = self.git.running.is_some();
-            let b = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new("Initialize Repository").color(v.selection.stroke.color))).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
-            if ui.add_enabled(!busy && self.root.is_some(), b).on_hover_text("Runs git init in this folder").clicked()
+            let b = rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new(t!("git-init")).color(v.selection.stroke.color))).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
+            if ui.add_enabled(!busy && self.root.is_some(), b).on_hover_text(t!("git-init-tip")).clicked()
                 && let Some(r) = self.root.clone()
             {
                 self.git.run(Op::Init(r));
@@ -131,7 +141,7 @@ impl EditApp {
             return;
         };
         let Some(st) = self.git.status.clone() else {
-            ui.label(egui::RichText::new(self.git.error.clone().unwrap_or_else(|| "Reading the status…".into())).color(if self.git.error.is_some() { status(&ctx).danger } else { weak }));
+            ui.label(egui::RichText::new(self.git.error.clone().unwrap_or_else(|| t!("git-reading").into())).color(if self.git.error.is_some() { status(&ctx).danger } else { weak }));
             return;
         };
         let busy = self.git.running.is_some();
@@ -148,12 +158,12 @@ impl EditApp {
                 (true, a, b) => format!("  {}{}", if b > 0 { format!("↓{b} ") } else { String::new() }, if a > 0 { format!("↑{a}") } else { String::new() }),
             };
             let tip = match &st.branch.upstream {
-                Some(u) => format!("On {label}, tracking {u}. Click to switch branch."),
-                None => format!("On {label}, not pushed to a remote yet. Click to switch branch."),
+                Some(u) => t!("git-branch-tip", branch = label.as_str(), upstream = u.as_str()),
+                None => t!("git-branch-tip-local", branch = label.as_str()),
             };
             let buttons = 2.0 * (24.0 + ui.spacing().item_spacing.x);
             let (r, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - buttons).max(60.0), 24.0), Sense::click());
-            let resp = resp.role(Role::Button, format!("Git branch {label}")).described(tip.as_str());
+            let resp = resp.role(Role::Button, t!("status-branch", branch = label.as_str())).described(tip.as_str());
             if resp.hovered() {
                 ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
             }
@@ -168,51 +178,51 @@ impl EditApp {
                 ask = Some(Ask::Branches);
             }
             let sync_tip = if self.git.syncing() {
-                "Working…".to_string()
+                t!("git-working").to_string()
             } else if st.branch.upstream.is_none() {
-                "Publish: push this branch to the remote".into()
+                t!("git-publish-tip").into()
             } else {
-                format!("Sync: pull{}, then push{}", if st.branch.behind > 0 { format!(" {}", st.branch.behind) } else { String::new() }, if st.branch.ahead > 0 { format!(" {}", st.branch.ahead) } else { String::new() })
+                t!("git-sync-tip", behind = st.branch.behind, ahead = st.branch.ahead)
             };
             if small_button(ui, Glyph::Refresh, &sync_tip, !busy && st.branch.head.is_some()).clicked() {
                 ask = Some(Ask::Op(Op::Sync));
             }
-            let more = small_button(ui, Glyph::More, "More Git commands", true);
+            let more = small_button(ui, Glyph::More, t!("git-more"), true);
             egui::Popup::menu(&more).show(|ui| {
                 let m = &mut rivet_menu::Menus::popup(ui);
                 let staged = st.staged().count() > 0;
                 let unstaged = st.unstaged().count() > 0;
                 let has_head = st.branch.oid.is_some();
-                if m.item("Fetch", "", !busy) {
+                if m.item(t!("git-fetch"), "", !busy) {
                     ask = Some(Ask::Op(Op::Fetch));
                 }
-                if m.item("Pull", "", !busy && st.branch.upstream.is_some()) {
+                if m.item(t!("git-pull"), "", !busy && st.branch.upstream.is_some()) {
                     ask = Some(Ask::Op(Op::Pull));
                 }
-                if m.item(if st.branch.upstream.is_some() { "Push" } else { "Publish Branch" }, "", !busy && st.branch.head.is_some()) {
+                if m.item(if st.branch.upstream.is_some() { t!("git-push") } else { t!("git-publish") }, "", !busy && st.branch.head.is_some()) {
                     ask = Some(Ask::Op(Op::Push));
                 }
                 m.separator();
-                if m.item("Switch Branch…", "", !busy) {
+                if m.item(t!("git-switch-branch"), "", !busy) {
                     ask = Some(Ask::Branches);
                 }
                 m.separator();
-                if m.item("Stage All Changes", "", !busy && unstaged) {
+                if m.item(t!("git-stage-all-changes"), "", !busy && unstaged) {
                     ask = Some(Ask::Op(Op::StageAll));
                 }
-                if m.item("Unstage All", "", !busy && staged) {
+                if m.item(t!("git-unstage-all"), "", !busy && staged) {
                     ask = Some(Ask::Op(Op::UnstageAll));
                 }
-                if m.item("Discard All Changes…", "", !busy && unstaged) {
+                if m.item(t!("git-discard-all-changes"), "", !busy && unstaged) {
                     let (t, u) = split(st.unstaged());
                     ask = Some(Ask::Discard(t, u));
                 }
                 m.separator();
                 let amend = self.git.amend;
-                if m.item(if amend { "✓ Amend Last Commit" } else { "Amend Last Commit" }, "", !busy && has_head) {
+                if m.item(&if amend { format!("✓ {}", t!("git-amend")) } else { t!("git-amend").to_string() }, "", !busy && has_head) {
                     ask = Some(Ask::Amend(!amend));
                 }
-                if m.item("Undo Last Commit", "", !busy && has_head) {
+                if m.item(t!("git-undo-commit"), "", !busy && has_head) {
                     ask = Some(Ask::Op(Op::UndoCommit));
                 }
             });
@@ -225,7 +235,7 @@ impl EditApp {
             ask = Some(Ask::Commit);
         }
         let focused = ui.memory(|m| m.has_focus(mid));
-        let hint = if self.git.amend { "Message (leave empty to keep the last one)".to_string() } else { format!("Message (Ctrl+Enter to commit on {})", st.branch.label()) };
+        let hint = if self.git.amend { t!("git-message-amend").to_string() } else { t!("git-message", branch = st.branch.label()) };
         egui::Frame::NONE
             .fill(palette::mix(v.extreme_bg_color, v.text_color(), 0.05))
             .stroke(if focused {
@@ -245,21 +255,21 @@ impl EditApp {
         let unstaged_n = st.unstaged().count();
         let conflicts = st.conflicted().count();
         let (label, can) = if self.git.amend {
-            ("Amend Last Commit", true)
+            (t!("git-amend"), true)
         } else if staged_n > 0 {
-            ("Commit", true)
+            (t!("git-commit"), true)
         } else if unstaged_n > 0 {
-            ("Commit All", true)
+            (t!("git-commit-all"), true)
         } else {
-            ("Commit", false)
+            (t!("git-commit"), false)
         };
         let can = can && !busy && conflicts == 0 && (self.git.amend || !self.git.message.trim().is_empty());
         let tip = if conflicts > 0 {
-            "Resolve the merge conflicts first"
+            t!("git-resolve-first")
         } else if staged_n == 0 && unstaged_n > 0 && !self.git.amend {
-            "Nothing is staged, so this stages every change, then commits"
+            t!("git-commit-all-tip")
         } else {
-            "Commits what's staged (Ctrl+Enter in the message)"
+            t!("git-commit-tip")
         };
         let fg = if can { v.selection.stroke.color } else { weak };
         let b = egui::Button::new(egui::RichText::new(label).color(fg).strong()).fill(if can { v.selection.bg_fill } else { palette::mix(v.panel_fill, v.text_color(), 0.06) }).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
@@ -292,7 +302,7 @@ impl EditApp {
         }
         let open_rel = self.tabs.get(self.active).and_then(|t| t.path.as_ref()).and_then(|p| repo.rel(p));
         if counts.iter().all(|n| *n == 0) {
-            ui.label(small("No changes."));
+            ui.label(small(t!("git-no-changes")));
         }
         let retro = rivet_look::style::retro(&ctx);
         egui::ScrollArea::vertical().id_salt("git-files").auto_shrink([false, false]).show(ui, |ui| {
@@ -305,23 +315,38 @@ impl EditApp {
                 let folded = self.git.folded.contains(list.title());
                 // The section's title, with buttons for all its files on hover.
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
-                let resp = resp.role(Role::Button, format!("{}, {n}", list.title())).expanded(!folded);
+                let resp = resp.role(Role::Button, format!("{}, {n}", list.shown())).expanded(!folded);
                 let hover = ui.rect_contains_pointer(rect);
                 let c = Pos2::new(rect.left() + 8.0, rect.center().y);
                 let pts = if !folded { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
                 ui.painter().add(egui::Shape::convex_polygon(pts, weak, Stroke::NONE));
-                if !retro {
-                    ui.painter().text(Pos2::new(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, list.title(), fonts::ui_font(11.0), weak);
-                }
                 // The count, in a little pill.
                 let g = ui.painter().layout_no_wrap(n.to_string(), fonts::ui_font(10.5), v.text_color());
                 let pill = Rect::from_center_size(Pos2::new(rect.right() - 6.0 - (g.size().x + 10.0) / 2.0, rect.center().y), Vec2::new(g.size().x + 10.0, 16.0));
+                // The title, cut short with … when a long one would run into the pill.
+                let room = pill.left() - 6.0 - (rect.left() + 20.0);
+                let fit = |font: egui::FontId, pad: f32| {
+                    let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), weak).size().x + pad;
+                    let mut s = list.shown().to_string();
+                    if wide(&s) > room {
+                        while !s.is_empty() && wide(&format!("{}…", s.trim_end())) > room {
+                            s.pop();
+                        }
+                        s = format!("{}…", s.trim_end());
+                    }
+                    s
+                };
+                let font = if retro { rivet_look::ink::mono(10.5) } else { fonts::ui_font(11.0) };
+                let title = fit(font.clone(), if retro { rivet_look::ink::tag_size(ui.painter(), "", font.clone()).x } else { 0.0 });
+                let resp = if title != list.shown() { resp.on_hover_text(list.shown()) } else { resp };
+                if !retro {
+                    ui.painter().text(Pos2::new(rect.left() + 20.0, rect.center().y), Align2::LEFT_CENTER, &title, font.clone(), weak);
+                }
                 if retro {
                     // Retro: the title on a tag, and the pill outlined in ink.
                     let i = list as usize;
-                    let font = rivet_look::ink::mono(10.5);
-                    let w = rivet_look::ink::tag_size(ui.painter(), list.title(), font.clone()).x;
-                    rivet_look::ink::tag(ui.painter(), Pos2::new(rect.left() + 18.0 + w / 2.0, rect.center().y - 1.0), list.title(), font, rivet_look::style::drawn(&ctx).bold(i), [-1.5, 1.0, -1.0][i % 3]);
+                    let w = rivet_look::ink::tag_size(ui.painter(), &title, font.clone()).x;
+                    rivet_look::ink::tag(ui.painter(), Pos2::new(rect.left() + 18.0 + w / 2.0, rect.center().y - 1.0), &title, font, rivet_look::style::drawn(&ctx).bold(i), [-1.5, 1.0, -1.0][i % 3]);
                     ui.painter().rect(pill, r_button(), palette::mix(v.panel_fill, v.text_color(), 0.12), Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
                 } else {
                     ui.painter().rect_filled(pill, r_lg(), palette::mix(v.panel_fill, v.text_color(), 0.12));
@@ -344,21 +369,21 @@ impl EditApp {
                     };
                     match list {
                         List::Staged => {
-                            if btn(ui, Glyph::Remove, "Unstage all", "u") {
+                            if btn(ui, Glyph::Remove, t!("git-unstage-all-tip"), "u") {
                                 ask = Some(Ask::Op(Op::UnstageAll));
                             }
                         }
                         List::Changes => {
-                            if btn(ui, Glyph::Add, "Stage all changes", "s") {
+                            if btn(ui, Glyph::Add, t!("git-stage-all-tip"), "s") {
                                 ask = Some(Ask::Op(Op::StageAll));
                             }
-                            if btn(ui, Glyph::Undo, "Discard all changes…", "d") {
+                            if btn(ui, Glyph::Undo, t!("git-discard-all-tip"), "d") {
                                 let (t, u) = split(st.unstaged());
                                 ask = Some(Ask::Discard(t, u));
                             }
                         }
                         List::Conflicts => {
-                            if btn(ui, Glyph::Add, "Mark all resolved (stages them)", "s") {
+                            if btn(ui, Glyph::Add, t!("git-resolve-all-tip"), "s") {
                                 ask = Some(Ask::Op(Op::Stage(st.conflicted().map(|e| e.path.clone()).collect())));
                             }
                         }
@@ -404,7 +429,7 @@ impl EditApp {
                     let g = ui.painter().layout_job(job);
                     ui.painter().with_clip_rect(text_clip).galley(Pos2::new(x + 22.0, rect.center().y - g.size().y / 2.0), g, v.text_color());
                     let words = match &e.from {
-                        Some(f) => format!("{}\n{} (from {f})", e.path, change.words()),
+                        Some(f) => format!("{}\n{}", e.path, t!("git-renamed-from", change = change.words(), from = f.as_str())),
                         None => format!("{}\n{}", e.path, change.words()),
                     };
                     if hover && !busy {
@@ -421,15 +446,15 @@ impl EditApp {
                         };
                         match list {
                             List::Staged => {
-                                if btn(ui, Glyph::Remove, "Unstage", "u") {
+                                if btn(ui, Glyph::Remove, t!("git-unstage"), "u") {
                                     ask = Some(Ask::Op(Op::Unstage(vec![e.path.clone()])));
                                 }
                             }
                             List::Changes | List::Conflicts => {
-                                if btn(ui, Glyph::Add, if list == List::Conflicts { "Mark resolved (stages it)" } else { "Stage" }, "s") {
+                                if btn(ui, Glyph::Add, if list == List::Conflicts { t!("git-resolve-tip") } else { t!("git-stage") }, "s") {
                                     ask = Some(Ask::Op(Op::Stage(vec![e.path.clone()])));
                                 }
-                                if list == List::Changes && btn(ui, Glyph::Undo, if e.untracked() { "Delete this untracked file…" } else { "Discard changes…" }, "d") {
+                                if list == List::Changes && btn(ui, Glyph::Undo, if e.untracked() { t!("git-delete-untracked-tip") } else { t!("git-discard-tip") }, "d") {
                                     let (t, u) = split(std::iter::once(e));
                                     ask = Some(Ask::Discard(t, u));
                                 }
@@ -438,28 +463,28 @@ impl EditApp {
                     }
                     let resp = resp.on_hover_text(words);
                     rivet_menu::context(&resp, |m| {
-                        if m.item("Open File", "", change != Change::Deleted) {
+                        if m.item(t!("git-open-file"), "", change != Change::Deleted) {
                             ask = Some(Ask::Open(e.path.clone(), true));
                         }
                         m.separator();
                         match list {
                             List::Staged => {
-                                if m.item("Unstage", "", !busy) {
+                                if m.item(t!("git-unstage"), "", !busy) {
                                     ask = Some(Ask::Op(Op::Unstage(vec![e.path.clone()])));
                                 }
                             }
                             _ => {
-                                if m.item("Stage", "", !busy) {
+                                if m.item(t!("git-stage"), "", !busy) {
                                     ask = Some(Ask::Op(Op::Stage(vec![e.path.clone()])));
                                 }
-                                if list == List::Changes && m.item(if e.untracked() { "Delete File…" } else { "Discard Changes…" }, "", !busy) {
+                                if list == List::Changes && m.item(if e.untracked() { t!("git-delete-file") } else { t!("git-discard-changes") }, "", !busy) {
                                     let (t, u) = split(std::iter::once(e));
                                     ask = Some(Ask::Discard(t, u));
                                 }
                             }
                         }
                         m.separator();
-                        if m.item("Copy Path", "", true) {
+                        if m.item(t!("tree-copy-path"), "", true) {
                             ask = Some(Ask::Copy(repo.root.join(&e.path).display().to_string()));
                         }
                     });
@@ -471,7 +496,7 @@ impl EditApp {
                 }
                 let more = n.saturating_sub(MAX_ROWS);
                 if more > 0 {
-                    ui.label(small(&format!("and {more} more")));
+                    ui.label(small(&t!("git-and-more", count = more)));
                 }
                 ui.add_space(6.0);
             }
@@ -484,7 +509,7 @@ impl EditApp {
             Some(Ask::Open(rel, keep)) => {
                 let p = repo.root.join(&rel);
                 if !p.exists() {
-                    self.note = Some((format!("{rel} is deleted"), false));
+                    self.note = Some((t!("git-is-deleted", path = rel.as_str()), false));
                 } else if keep {
                     self.open_file(&p);
                 } else {
@@ -516,19 +541,19 @@ impl EditApp {
     pub(crate) fn commit(&mut self) {
         let Some(st) = &self.git.status else { return };
         if st.conflicted().count() > 0 {
-            self.note = Some(("Resolve the merge conflicts first".into(), true));
+            self.note = Some((t!("git-resolve-first").into(), true));
             return;
         }
         let amend = self.git.amend;
         let all = st.staged().count() == 0;
         if !amend && all && st.unstaged().count() == 0 {
-            self.note = Some(("There's nothing to commit".into(), false));
+            self.note = Some((t!("git-nothing-to-commit").into(), false));
             return;
         }
         if !amend && self.git.message.trim().is_empty() {
             self.side = editing::Side::Git;
             self.s.show_sidebar = true;
-            self.note = Some(("Write a message for the commit first".into(), true));
+            self.note = Some((t!("git-write-message").into(), true));
             return;
         }
         let message = self.git.message.trim_end().to_string();
@@ -538,7 +563,7 @@ impl EditApp {
     /// The branch list (Switch Branch).
     pub(crate) fn open_branches(&mut self) {
         if self.git.repo.is_none() {
-            self.note = Some(("This folder isn't a Git repository".into(), true));
+            self.note = Some((t!("git-not-repo").into(), true));
             return;
         }
         self.git.branches = None;
@@ -549,11 +574,11 @@ impl EditApp {
     /// Stage (or unstage) the open file as it is on disk.
     pub(crate) fn stage_open(&mut self, stage: bool) {
         let Some(rel) = self.tabs.get(self.active).and_then(|t| t.path.as_ref()).and_then(|p| self.git.rel(p)) else {
-            self.note = Some(("This file isn't in the folder's Git repository".into(), true));
+            self.note = Some((t!("git-not-in-repo").into(), true));
             return;
         };
         if self.tabs.get(self.active).is_some_and(Tab::dirty) {
-            self.note = Some(("Staged the saved file. Unsaved edits aren't included.".into(), false));
+            self.note = Some((t!("git-staged-saved").into(), false));
         }
         self.git.run(if stage { Op::Stage(vec![rel]) } else { Op::Unstage(vec![rel]) });
     }
@@ -589,7 +614,7 @@ impl EditApp {
         let cur = t.line_col.0.saturating_sub(1);
         let here = hunks.iter().position(|h| h.new.start <= cur && cur < h.new.end.max(h.new.start + 1)).or_else(|| hunks.iter().position(|h| h.new.start >= cur)).or(hunks.first().map(|_| 0));
         let Some(k) = here else {
-            self.note = Some(("No changes in this file".into(), false));
+            self.note = Some((t!("git-no-changes-file").into(), false));
             return;
         };
         self.goto = Some(hunks[k].new.start + 1);
@@ -602,7 +627,7 @@ impl EditApp {
         let Some(t) = self.tabs.get(self.active) else { return };
         let hunks = &t.gutter.hunks;
         if hunks.is_empty() {
-            self.note = Some(("No changes in this file".into(), false));
+            self.note = Some((t!("git-no-changes-file").into(), false));
             return;
         }
         let cur = t.line_col.0.saturating_sub(1);
@@ -699,7 +724,7 @@ impl EditApp {
         let v = ctx.global_style().visuals.clone();
         let rel = t.path.as_ref().and_then(|p| self.git.rel(p));
         let mut act: Option<&str> = None;
-        let (next_tip, prev_tip) = (self.tip("Next change", &crate::keys::NEXT_CHANGE), self.tip("Previous change", &crate::keys::PREVIOUS_CHANGE));
+        let (next_tip, prev_tip) = (self.tip(t!("git-next-change"), &crate::keys::NEXT_CHANGE), self.tip(t!("git-previous-change"), &crate::keys::PREVIOUS_CHANGE));
         let area = egui::Area::new(egui::Id::unique("git-peek")).order(egui::Order::Foreground).fixed_pos(Pos2::new(text_left, at.bottom() + 2.0));
         let resp = area.show(ctx, |ui| {
             egui::Frame::popup(&ctx.global_style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
@@ -707,14 +732,14 @@ impl EditApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     let what = match h.kind() {
-                        HunkKind::Added => format!("{} new line{}", h.new.len(), if h.new.len() == 1 { "" } else { "s" }),
-                        HunkKind::Deleted => format!("{} line{} deleted", h.old.len(), if h.old.len() == 1 { "" } else { "s" }),
-                        HunkKind::Modified => format!("{} line{} changed", h.old.len().max(h.new.len()), if h.old.len().max(h.new.len()) == 1 { "" } else { "s" }),
+                        HunkKind::Added => t!("git-hunk-added", count = h.new.len()),
+                        HunkKind::Deleted => t!("git-hunk-deleted", count = h.old.len()),
+                        HunkKind::Modified => t!("git-hunk-changed", count = h.old.len().max(h.new.len())),
                     };
-                    ui.label(egui::RichText::new(format!("Change {} of {total}", peek.hunk + 1)).strong().color(v.strong_text_color()));
-                    ui.label(egui::RichText::new(format!("  {what}, since staged")).color(v.weak_text_color()));
+                    ui.label(egui::RichText::new(t!("git-hunk-at", at = peek.hunk + 1, count = total)).strong().color(v.strong_text_color()));
+                    ui.label(egui::RichText::new(format!("  {}", t!("git-hunk-since-staged", what = what))).color(v.weak_text_color()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if small_button(ui, Glyph::Close, "Close (Esc)", true).clicked() {
+                        if small_button(ui, Glyph::Close, t!("find-close"), true).clicked() {
                             act = Some("close");
                         }
                         if small_button(ui, Glyph::Down, &next_tip, total > 1).clicked() {
@@ -724,14 +749,14 @@ impl EditApp {
                             act = Some("prev");
                         }
                         ui.add_space(6.0);
-                        let revert = ui.add(egui::Button::new("Revert").corner_radius(r_button()));
+                        let revert = ui.add(egui::Button::new(t!("git-revert")).corner_radius(r_button()));
                         if peek.keys {
                             revert.request_focus();
                         }
-                        if revert.on_hover_text("Restores the staged lines. Ctrl+Z undoes this.").clicked() {
+                        if revert.on_hover_text(t!("git-revert-tip")).clicked() {
                             act = Some("revert");
                         }
-                        if rel.is_some() && ui.add_enabled(self.git.running.is_none(), egui::Button::new("Stage").corner_radius(r_button())).on_hover_text("Stages only this change").clicked() {
+                        if rel.is_some() && ui.add_enabled(self.git.running.is_none(), egui::Button::new(t!("git-stage")).corner_radius(r_button())).on_hover_text(t!("git-stage-hunk-tip")).clicked() {
                             act = Some("stage");
                         }
                     });
@@ -782,7 +807,7 @@ impl EditApp {
             Some("stage") => {
                 if let (Some(rel), Some(t)) = (rel, self.tabs.get(self.active)) {
                     let text = rivet_git::diff::apply(&base, &t.text, &h);
-                    self.git.run(Op::SetIndex { path: rel, text, what: "Staged the change" });
+                    self.git.run(Op::SetIndex { path: rel, text, what: t!("git-did-stage-hunk") });
                 }
                 self.peek = None;
             }

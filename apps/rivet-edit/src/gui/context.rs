@@ -13,6 +13,7 @@ use super::navigate::NavCmd;
 use super::*;
 use crate::find::Query;
 use crate::keys;
+use rivet_i18n::t;
 
 /// What was chosen in the menu.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +55,7 @@ impl EditApp {
         rivet_menu::context(resp, |m| {
             run(m, &keys::GO_TO_DEFINITION, on_word, &mut act);
             run(m, &keys::FIND_REFERENCES, on_word, &mut act);
-            if lsp && m.item("Show What It Is", if self.s.vim_keys { "K" } else { "" }, on_word) {
+            if lsp && m.item(t!("context-show-what"), if self.s.vim_keys { "K" } else { "" }, on_word) {
                 act = Some(Act::Nav(NavCmd::Hover));
             }
             if lsp {
@@ -69,17 +70,17 @@ impl EditApp {
                 run(m, &keys::FORWARD, can_fwd, &mut act);
             }
             m.separator();
-            if m.item("Cut", "Ctrl+X", has_sel) {
+            if m.item(t!("context-cut"), "Ctrl+X", has_sel) {
                 act = Some(Act::Cut);
             }
-            if m.item("Copy", "Ctrl+C", has_sel) {
+            if m.item(t!("context-copy"), "Ctrl+C", has_sel) {
                 act = Some(Act::Copy);
             }
-            if m.item("Paste", "Ctrl+V", true) {
+            if m.item(t!("context-paste"), "Ctrl+V", true) {
                 act = Some(Act::Paste);
             }
             m.separator();
-            if m.item("Select All", "Ctrl+A", true) {
+            if m.item(t!("context-select-all"), "Ctrl+A", true) {
                 act = Some(Act::SelectAll);
             }
             // Ctrl+D is Vim's half page in Normal mode; the rest work in either.
@@ -91,8 +92,8 @@ impl EditApp {
             m.separator();
             run(m, &keys::FIND_IN_FILE, true, &mut act);
             let label = match &word {
-                Some(w) => format!("Search the Folder for “{}”", w.chars().take(24).collect::<String>()),
-                None => "Search the Folder".to_string(),
+                Some(w) => t!("context-search-folder-for", words = w.chars().take(24).collect::<String>()),
+                None => t!("context-search-folder").to_string(),
             };
             if m.item(&label, &map.shown(&keys::SEARCH_FOLDER), self.root.is_some()) {
                 act = Some(Act::SearchFolder(word.clone().unwrap_or_default()));
@@ -109,7 +110,7 @@ impl EditApp {
             Act::Copy => self.inject.push(egui::Event::Copy),
             Act::Paste => match self.clipboard_text() {
                 Some(t) if !t.is_empty() => self.inject.push(egui::Event::Paste(t)),
-                _ => self.note = Some(("Nothing to paste".into(), false)),
+                _ => self.note = Some((t!("msg-nothing-to-paste").into(), false)),
             },
             Act::SelectAll => self.inject.push(egui::Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND }),
             Act::Run("find") => self.find_pending = Some(false),

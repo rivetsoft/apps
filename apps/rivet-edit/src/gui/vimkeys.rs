@@ -6,6 +6,7 @@ use eframe::egui::{self, Key, Modifiers};
 use super::*;
 use crate::ops::Sel;
 use crate::vim::{self, Effect, Mode};
+use rivet_i18n::t;
 
 impl EditApp {
     /// Before the text box: Vim's keys for the open file.
@@ -209,7 +210,7 @@ impl EditApp {
         let pos = r.center() - g.size() / 2.0;
         ui.painter().galley(pos, g.clone(), fg);
         ui.painter().galley(pos + egui::Vec2::new(0.45, 0.0), g, fg);
-        resp.on_hover_text("Vim keys: Esc for Normal, i for Insert, v or V to select, : for commands");
+        resp.on_hover_text(t!("vim-tip"));
     }
 
     /// Whether something shows in the middle of the status bar (the `:` / `/` line, or a
@@ -226,7 +227,7 @@ impl EditApp {
         }
         let typed = self.vim.typed();
         let (prompt, line, hint, editing) = match &self.vim.cmdline {
-            Some((k, line)) => (k.to_string(), line.clone(), if *k == ':' { "Enter runs it · Esc cancels" } else { "Enter searches · Esc cancels" }, true),
+            Some((k, line)) => (k.to_string(), line.clone(), if *k == ':' { t!("vim-cmd-hint") } else { t!("vim-search-hint") }, true),
             None if !typed.is_empty() => (String::new(), typed.clone(), pending_hint(&typed), false),
             None => return,
         };
@@ -272,19 +273,19 @@ fn pending_hint(typed: &str) -> &'static str {
     let op = typed.trim_start_matches(|c: char| c.is_ascii_digit());
     let mut cs = op.chars();
     match (cs.next(), cs.next()) {
-        (None, _) => "a count: now a motion or command",
-        (Some('d'), None) => "delete: a motion (w, $, j…), iw, i( …, or d for the line",
-        (Some('c'), None) => "change: a motion, iw, i\" …, or c for the line",
-        (Some('y'), None) => "copy: a motion, iw, i( …, or y for the line",
-        (Some('>'), None) => "indent: a motion, or > for the line",
-        (Some('<'), None) => "outdent: a motion, or < for the line",
-        (Some(_), Some('i')) => "inside: w, \", ', (, {, [, <",
-        (Some(_), Some('a')) => "around: w, \", ', (, {, [, <",
-        (Some('g'), _) => "g: g for the top, J to join without a space",
-        (Some('f' | 't' | 'F' | 'T'), _) => "to the next character you type",
-        (Some('r'), _) => "replace with the character you type",
-        (Some('z'), _) => "z: z to bring the line into view",
-        (Some(_), Some('f' | 't' | 'F' | 'T')) => "to the character you type",
-        _ => "Esc cancels",
+        (None, _) => t!("vim-wait-count"),
+        (Some('d'), None) => t!("vim-wait-delete"),
+        (Some('c'), None) => t!("vim-wait-change"),
+        (Some('y'), None) => t!("vim-wait-copy"),
+        (Some('>'), None) => t!("vim-wait-indent"),
+        (Some('<'), None) => t!("vim-wait-outdent"),
+        (Some(_), Some('i')) => t!("vim-wait-inside"),
+        (Some(_), Some('a')) => t!("vim-wait-around"),
+        (Some('g'), _) => t!("vim-wait-g"),
+        (Some('f' | 't' | 'F' | 'T'), _) => t!("vim-wait-find"),
+        (Some('r'), _) => t!("vim-wait-replace"),
+        (Some('z'), _) => t!("vim-wait-z"),
+        (Some(_), Some('f' | 't' | 'F' | 'T')) => t!("vim-wait-find-to"),
+        _ => t!("vim-wait-cancel"),
     }
 }

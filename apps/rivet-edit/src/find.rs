@@ -28,7 +28,7 @@ impl Query {
         if !self.case {
             p = format!("(?i){p}");
         }
-        regex::RegexBuilder::new(&p).multi_line(true).build().map(Some).map_err(|e| e.to_string().lines().last().unwrap_or("not a valid expression").trim().to_string())
+        regex::RegexBuilder::new(&p).multi_line(true).build().map(Some).map_err(|e| e.to_string().lines().last().unwrap_or(rivet_i18n::t!("find-bad-pattern")).trim().to_string())
     }
 }
 
@@ -114,8 +114,8 @@ pub struct FileHits {
 
 /// Files never searched (pictures, archives, fonts and other binaries), by extension.
 const SKIP: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "icns", "tif", "tiff", "psd", "avif", "heic", "pdf", "zip", "gz", "tgz", "xz", "bz2", "zst", "7z", "rar", "jar", "war", "so", "dll", "dylib", "exe", "o", "a", "lib", "rlib", "rmeta", "class", "pyc", "wasm", "bin", "dat", "db",
-    "sqlite", "mdb", "woff", "woff2", "ttf", "otf", "eot", "mp3", "mp4", "m4a", "ogg", "wav", "flac", "mov", "avi", "mkv", "webm", "glb", "gltf", "fbx", "blend", "iso", "dmg", "deb", "rpm", "flatpak", "lock",
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "icns", "tif", "tiff", "psd", "avif", "heic", "pdf", "zip", "gz", "tgz", "xz", "bz2", "zst", "7z", "rar", "jar", "war", "so", "dll", "dylib", "exe", "o", "a", "lib", "rlib", "rmeta", "class", "pyc", "wasm", "bin", "dat", "db", "sqlite", "mdb",
+    "woff", "woff2", "ttf", "otf", "eot", "mp3", "mp4", "m4a", "ogg", "wav", "flac", "mov", "avi", "mkv", "webm", "glb", "gltf", "fbx", "blend", "iso", "dmg", "deb", "rpm", "flatpak", "lock",
 ];
 
 fn skipped(rel: &str) -> bool {
