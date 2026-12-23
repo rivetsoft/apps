@@ -603,7 +603,9 @@ included, and cost nothing to draw. A GPU without a color matrix gets the curves
 colors, and one with only the old gamma ramp gets them through that. `softcore msg outputs`
 says how much of the profile is in use (`color.icc_applied`: `full`, `curves` or
 `calibration`), or why none of it is (`color.icc_why`). A display showing HDR doesn't use its
-profile.
+profile. Softcore takes the profile off the display when it quits or you switch to another TTY,
+and puts it back when you switch back. Tables an earlier session left on a
+display are cleared as Softcore starts, so a display with no `icc=` shows none.
 
 Programs say what their colors mean through the color-management protocol
 (wp-color-management-v1): HDR, wide-gamut and linear pictures are turned into what each
@@ -1005,7 +1007,7 @@ xdg-shell with server-side decorations, layer-shell, session lock, the clipboard
 selection and data-control (ext and wlr), drag and drop, idle notify and idle inhibit, xdg-activation,
 foreign-toplevel-list and wlr-foreign-toplevel-management, ext-workspace (see below), display
 configuration (wlr-output-management), screen capture (ext-image-copy-capture, of displays and of
-windows, and wlr-screencopy, of displays),
+windows, and wlr-screencopy, of displays, into shared memory or, when drawing on a GPU, a dmabuf),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
 cursor-shape, security-context (see *Sandboxed apps*), single-pixel buffers, buffers straight from the GPU (linux-dmabuf) with explicit
@@ -1024,7 +1026,9 @@ it floating on the workspace in view.
 
 wlr-randr, kanshi and other display tools see every display, on or off, and can change its mode,
 position, rotation, scale and variable refresh rate. What they apply lasts until Softcore stops,
-and is kept when the settings file is read again, but is never written to it. A mode the display
+and is kept when the settings file is read again, but is never written to it. Only what the tool
+changed is kept: the display's other settings in the file (`icc`, `hdr`, `sdr-white`, `tearing`,
+`scroll`, `layout`) still change as soon as the file does. A mode the display
 doesn't have, or a configuration that would turn every display off, is refused.
 
 `docs/softcore-compat.md` in the repository lists the standalone tools that were
@@ -1058,9 +1062,13 @@ Whatever the rules say, an app keeps running while:
   Xwayland's bridge (so X11 apps are never frozen), the portals, PipeWire and Softcore
   itself.
 
-An app in a systemd scope or service of its own (a Flatpak, or one started with
-`systemd-run --user --scope`) is frozen whole by the cgroup freezer. Any other is stopped
-with SIGSTOP, its own process and what it started, leaving out other apps and the desktop.
+A Flatpak is frozen whole by the cgroup freezer, sandbox and all. So is an app in a systemd
+scope or service of its own (one started with `systemd-run --user --scope`), but only while
+that unit holds nothing but the app's process and what it started. A launcher's scope can
+also hold the shell that started the app, a job in the background, or a tray app that opened
+the window, and freezing the scope would pause those too. In that case, and for any other app,
+Softcore stops the app's own process and what it started with SIGSTOP, leaving out other apps
+and the desktop.
 A frozen app can't answer anything, so a notification it sent can't be acted on until one
 of its windows shows. `softcore msg windows` says which are frozen (`is_frozen`). Softcore
 wakes every app as it leaves, and a Softcore started after one that crashed wakes what that

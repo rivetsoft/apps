@@ -1,10 +1,13 @@
 //! wlr-screencopy: the older way programs capture a display, which grim before 1.5,
 //! wf-recorder, wayvnc before 0.9, hyprlock and others still use. Filled the same way
-//! ext-image-copy-capture's frames are (`capture::read_back`), into shared-memory buffers.
+//! ext-image-copy-capture's frames are (`capture::read_back`), into shared-memory buffers,
+//! or on the GPU into a dmabuf (`capture::blit_back`). Version 3 offers both where the
+//! renderer can draw into dmabufs; hyprlock takes only a dmabuf.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use smithay::backend::allocator::{Buffer as _, Fourcc};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::output::Output;
 use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::{self, ZwlrScreencopyFrameV1};
@@ -15,6 +18,7 @@ use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource};
 use smithay::utils::{Physical, Rectangle};
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shm::with_buffer_contents_mut;
 use smithay::wayland::{Dispatch2, GlobalDispatch2};
 
@@ -25,6 +29,8 @@ const FORMAT: wl_shm::Format = wl_shm::Format::Xrgb8888;
 
 #[derive(Default)]
 pub struct Screencopy {
+    /// The dmabuf format frames are offered in, when the renderer can fill one.
+    pub dmabuf: Option<Fourcc>,
     /// Frames to fill after the next draw, and whether only a change fills them.
     waiting: Vec<(ZwlrScreencopyFrameV1, WlBuffer, bool)>,
     /// What each program was last sent of each display, so a copy with damage waits for a
@@ -88,6 +94,9 @@ fn start(state: &mut State, frame: New<ZwlrScreencopyFrameV1>, cursor: i32, outp
     let obj = data_init.init(frame, FrameData { output: output.name(), region, cursor: cursor != 0, size, used: Mutex::new(false) });
     obj.buffer(FORMAT, size.0 as u32, size.1 as u32, size.0 as u32 * 4);
     if obj.version() >= 3 {
+        if let Some(code) = state.screencopy.dmabuf {
+            obj.linux_dmabuf(code as u32, size.0 as u32, size.1 as u32);
+        }
         obj.buffer_done();
     }
 }
@@ -119,7 +128,10 @@ impl Dispatch2<ZwlrScreencopyFrameV1, State> for FrameData {
             return;
         }
         *used = true;
-        let fits = smithay::wayland::shm::with_buffer_contents(&buffer, |_, len, d| d.format == FORMAT && d.width == self.size.0 && d.height == self.size.1 && d.stride >= d.width * 4 && (d.offset + d.stride * d.height) as usize <= len).unwrap_or(false);
+        let fits = match smithay::wayland::shm::with_buffer_contents(&buffer, |_, len, d| d.format == FORMAT && d.width == self.size.0 && d.height == self.size.1 && d.stride >= d.width * 4 && (d.offset + d.stride * d.height) as usize <= len) {
+            Ok(fits) => fits,
+            Err(_) => get_dmabuf(&buffer).is_ok_and(|d| dmabuf_fits(d.format().code, d.size().w, d.size().h, state.screencopy.dmabuf, self.size)),
+        };
         if !fits {
             resource.post_error(zwlr_screencopy_frame_v1::Error::InvalidBuffer, "the buffer isn't the one asked for");
             return;
@@ -145,25 +157,29 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
         let mut canvas = if with_damage { state.screencopy.canvases.remove(&key).unwrap_or(None) } else { None };
         let region = data.region;
         let source = Source::Output(data.output.clone());
-        let written = crate::capture::read_back(state, renderer, &source, data.cursor, false, with_damage.then_some(&mut canvas), |rgba, w, _| {
-            with_buffer_contents_mut(&buffer, |ptr, len, d| {
-                let area = region.unwrap_or(Rectangle::from_size((d.width, d.height).into()));
-                if (d.offset + d.stride * d.height) as usize > len || area.loc.x + area.size.w > w {
-                    return false;
-                }
-                // Safety: the rows written are inside the pool, checked above.
-                let out = unsafe { std::slice::from_raw_parts_mut(ptr.add(d.offset as usize), (d.stride * d.height) as usize) };
-                let row_len = area.size.w as usize * 4;
-                let src_rows = rgba.chunks_exact(w as usize * 4).skip(area.loc.y as usize).take(area.size.h as usize);
-                for (row, dst) in src_rows.zip(out.chunks_mut(d.stride as usize)) {
-                    let row = &row[area.loc.x as usize * 4..][..row_len];
-                    for (px, s) in dst[..row_len].as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
-                        *px = [s[2], s[1], s[0], 255];
+        let written = if let Ok(dmabuf) = get_dmabuf(&buffer).cloned() {
+            crate::capture::blit_back(state, renderer, &source, data.cursor, false, with_damage.then_some(&mut canvas), region, &dmabuf).map(Ok)
+        } else {
+            crate::capture::read_back(state, renderer, &source, data.cursor, false, with_damage.then_some(&mut canvas), |rgba, w, _| {
+                with_buffer_contents_mut(&buffer, |ptr, len, d| {
+                    let area = region.unwrap_or(Rectangle::from_size((d.width, d.height).into()));
+                    if (d.offset + d.stride * d.height) as usize > len || area.loc.x + area.size.w > w {
+                        return false;
                     }
-                }
-                true
+                    // Safety: the rows written are inside the pool, checked above.
+                    let out = unsafe { std::slice::from_raw_parts_mut(ptr.add(d.offset as usize), (d.stride * d.height) as usize) };
+                    let row_len = area.size.w as usize * 4;
+                    let src_rows = rgba.chunks_exact(w as usize * 4).skip(area.loc.y as usize).take(area.size.h as usize);
+                    for (row, dst) in src_rows.zip(out.chunks_mut(d.stride as usize)) {
+                        let row = &row[area.loc.x as usize * 4..][..row_len];
+                        for (px, s) in dst[..row_len].as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+                            *px = [s[2], s[1], s[0], 255];
+                        }
+                    }
+                    true
+                })
             })
-        });
+        };
         match written {
             // Nothing changed for this program since its last copy: wait for something to.
             None if with_damage && state.output_named(&data.output).is_some() => {
@@ -197,9 +213,32 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
     }
 }
 
+/// Whether a program's dmabuf is the frame offered: its format, and the size asked for.
+fn dmabuf_fits(code: Fourcc, w: i32, h: i32, offered: Option<Fourcc>, size: (i32, i32)) -> bool {
+    offered == Some(code) && (w, h) == size
+}
+
+/// The format to offer dmabuf frames in: one the renderer draws into, opaque first.
+pub fn pick_dmabuf_format(renderable: impl IntoIterator<Item = Fourcc>) -> Option<Fourcc> {
+    let codes: Vec<Fourcc> = renderable.into_iter().collect();
+    [Fourcc::Xrgb8888, Fourcc::Argb8888].into_iter().find(|c| codes.contains(c))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dmabuf_frame_is_offered_in_a_format_the_renderer_draws() {
+        assert_eq!(pick_dmabuf_format([Fourcc::Abgr8888, Fourcc::Argb8888, Fourcc::Xrgb8888]), Some(Fourcc::Xrgb8888));
+        assert_eq!(pick_dmabuf_format([Fourcc::Argb8888]), Some(Fourcc::Argb8888));
+        // Software drawing has no dmabufs: shared memory only.
+        assert_eq!(pick_dmabuf_format([]), None);
+        assert!(dmabuf_fits(Fourcc::Xrgb8888, 1920, 1080, Some(Fourcc::Xrgb8888), (1920, 1080)));
+        assert!(!dmabuf_fits(Fourcc::Argb8888, 1920, 1080, Some(Fourcc::Xrgb8888), (1920, 1080)));
+        assert!(!dmabuf_fits(Fourcc::Xrgb8888, 1280, 720, Some(Fourcc::Xrgb8888), (1920, 1080)));
+        assert!(!dmabuf_fits(Fourcc::Xrgb8888, 1920, 1080, None, (1920, 1080)));
+    }
 
     #[test]
     fn a_region_is_cut_to_the_display_in_its_pixels() {

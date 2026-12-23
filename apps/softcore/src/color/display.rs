@@ -261,17 +261,19 @@ pub fn set_hdr<D: ControlDevice>(dev: &D, surface: &DrmSurface, connector: conne
 pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::Handle, caps: &Caps, applied: &mut Applied, profile: Option<&Profile>) -> Result<Correction, String> {
     let crtc_owner = PropertyOwner::Crtc;
     let Some(profile) = profile else {
-        if applied.luts {
-            for name in ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"] {
-                if surface.has_property(crtc_owner, name) {
-                    set(surface, crtc_owner, name, Some(0))?;
-                }
+        // Held at 0 rather than left alone, so every full commit (the first, and the one after
+        // the TTY comes back) takes off whatever tables another program left.
+        for name in TABLES {
+            if surface.has_property(crtc_owner, name)
+                && let Err(e) = set(surface, crtc_owner, name, Some(0))
+                && applied.luts
+            {
+                return Err(e);
             }
-            applied.luts = false;
         }
+        applied.luts = false;
         if applied.legacy {
-            let n = caps.legacy_gamma.max(2);
-            let ramp: Vec<u16> = (0..n).map(|i| (i * 0xffff / (n - 1)) as u16).collect();
+            let ramp = identity_ramp(caps.legacy_gamma);
             let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
             applied.legacy = false;
         }
@@ -334,11 +336,91 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
     Err("the GPU's driver has no gamma table for this display".into())
 }
 
-/// Set the legacy gamma ramp again, after another program had the display.
+/// The CRTC's color tables, in the order the hardware applies them.
+const TABLES: [&str; 3] = ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"];
+
+fn identity_ramp(n: usize) -> Vec<u16> {
+    let n = n.max(2);
+    (0..n).map(|i| (i * 0xffff / (n - 1)) as u16).collect()
+}
+
+/// Set the legacy gamma ramp again, after another program had the display: the profile's,
+/// or a straight one when the driver has only the legacy ramp and there is no profile. The
+/// atomic tables need nothing here: smithay's state is reset when the TTY comes back, so the
+/// next frame is a full commit that sets them again.
 pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
     if let (true, Some(profile)) = (applied.legacy, profile)
         && let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma)
     {
         let _ = dev.set_gamma(crtc, &r, &g, &b);
+    } else if caps.gamma_size == 0 && caps.legacy_gamma >= 2 {
+        let ramp = identity_ramp(caps.legacy_gamma);
+        let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
     }
+}
+
+/// Take the color tables Softcore set off a CRTC now, in a commit of its own: before another
+/// TTY gets the display, and when Softcore quits, so neither sees this profile. Smithay still
+/// counts them as set; `restore_legacy` and the next full commit put them back.
+pub fn take_off<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied) {
+    if applied.luts
+        && let Err(e) = zero_tables(dev, &[crtc], true)
+    {
+        tracing::warn!("couldn't take the color tables off the display: {e}");
+    }
+    if applied.legacy {
+        let ramp = identity_ramp(caps.legacy_gamma);
+        let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
+    }
+}
+
+/// At start, before smithay notes the display's state to restore on quitting: take off any
+/// color tables an earlier program left on any CRTC (a Softcore that crashed, or another
+/// compositor), so a display with no `icc=` shows none. Says how many CRTCs had some.
+pub fn clear_left_over<D: ControlDevice>(dev: &D) -> usize {
+    let Ok(res) = dev.resource_handles() else { return 0 };
+    let crtcs = res.crtcs();
+    if dev.set_client_capability(smithay::reexports::drm::ClientCapability::Atomic, true).is_ok() {
+        return zero_tables(dev, crtcs, false).unwrap_or_else(|e| {
+            tracing::warn!("couldn't take off the color tables an earlier program left: {e}");
+            0
+        });
+    }
+    // Only the legacy ramp: put a straight one wherever it isn't.
+    let mut cleared = 0;
+    for crtc in crtcs {
+        let n = dev.get_crtc(*crtc).map(|c| c.gamma_length() as usize).unwrap_or(0);
+        if n < 2 {
+            continue;
+        }
+        let (mut r, mut g, mut b) = (vec![0u16; n], vec![0u16; n], vec![0u16; n]);
+        let straight = identity_ramp(n);
+        if dev.get_gamma(*crtc, &mut r, &mut g, &mut b).is_ok() && (r != straight || g != straight || b != straight) && dev.set_gamma(*crtc, &straight, &straight, &straight).is_ok() {
+            cleared += 1;
+        }
+    }
+    cleared
+}
+
+/// One atomic commit setting every color table on the CRTCs to none: all of them, or only
+/// those that hold one now. Says how many CRTCs it changed.
+fn zero_tables<D: ControlDevice>(dev: &D, crtcs: &[crtc::Handle], all: bool) -> Result<usize, String> {
+    use smithay::reexports::drm::control::AtomicCommitFlags;
+    use smithay::reexports::drm::control::atomic::AtomicModeReq;
+    let mut req = AtomicModeReq::new();
+    let mut changed = 0;
+    for crtc in crtcs {
+        let mut any = false;
+        for (name, info, value) in props(dev, *crtc) {
+            if TABLES.contains(&name.as_str()) && (all || value != 0) {
+                req.add_raw_property((*crtc).into(), info.handle(), 0);
+                any = true;
+            }
+        }
+        changed += any as usize;
+    }
+    if changed > 0 {
+        dev.atomic_commit(AtomicCommitFlags::empty(), req).map_err(|e| e.to_string())?;
+    }
+    Ok(changed)
 }

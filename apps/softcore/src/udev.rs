@@ -170,6 +170,11 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
     let node = DrmNode::from_path(&gpu).map_err(|e| format!("couldn't use {}: {e}", gpu.display()))?;
     let fd = session.open(&gpu, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK).map_err(|e| format!("couldn't open {}: {e}", gpu.display()))?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
+    // Before smithay notes the state to put back on quitting, so that isn't a stale profile.
+    let cleared = crate::color::display::clear_left_over(&fd);
+    if cleared > 0 {
+        tracing::info!("took off color tables an earlier program left on {cleared} display(s)");
+    }
     let (drm, drm_events) = DrmDevice::new(fd.clone(), true).map_err(|e| format!("couldn't use {}: {e}", gpu.display()))?;
     let syncobj_fd = fd.clone();
     let gbm = GbmDevice::new(fd).map_err(|e| format!("couldn't use {}: {e}", gpu.display()))?;
@@ -233,6 +238,8 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
             SessionEvent::PauseSession => {
                 libinput.suspend();
                 with_udev(state, |u, _| {
+                    // While the display is still Softcore's: the next TTY doesn't get its profile.
+                    u.take_off_color();
                     u.active = false;
                     u.manager.pause();
                 });
@@ -343,6 +350,17 @@ impl Udev {
     /// display to show the frame it has (its vblank draws the next).
     pub fn waiting(&self) -> bool {
         !self.active || (!self.screens.is_empty() && self.screens.values().all(|s| s.pending))
+    }
+
+    /// Take this Softcore's color tables off every display, while it still has them: before
+    /// another TTY takes them, and on quitting.
+    pub fn take_off_color(&mut self) {
+        if !self.active {
+            return;
+        }
+        for (crtc, s) in &self.screens {
+            crate::color::display::take_off(self.manager.device(), *crtc, &s.caps, &s.applied);
+        }
     }
 
     pub fn change_vt(&mut self, vt: i32) {
