@@ -107,7 +107,8 @@ fn formatters_comes_with_edit_and_filters() {
     assert!(m.dropped.is_empty(), "{:?}", m.dropped);
     assert_eq!(m.formatters.len(), 8);
     h.set_on("formatters", true);
-    if !rivet_ext::manifest::program_here("rustfmt") {
+    // A rustup proxy without its component is on the PATH but can't format.
+    if !std::process::Command::new("rustfmt").arg("--version").output().is_ok_and(|o| o.status.success()) {
         eprintln!("no rustfmt: skipped");
         return;
     }
