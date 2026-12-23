@@ -370,8 +370,14 @@ fn a_terminal_runs_a_real_shell_and_leaves_nothing_behind() {
     r.app.close_terminal(&ctx, id, false);
     assert!(matches!(r.app.prompt, Some(super::Prompt::CloseTerminal(_))), "closing asks first");
     assert_eq!(r.app.term.tabs.len(), 1);
-    r.app.prompt = None;
-    r.app.close_terminal(&ctx, id, true);
+    // N keeps it, and Y closes it.
+    r.step(Vec::new());
+    r.step(vec![press(Key::N, Modifiers::NONE)]);
+    assert!(r.app.prompt.is_none() && r.app.term.tabs.len() == 1);
+    r.app.close_terminal(&ctx, id, false);
+    r.step(Vec::new());
+    r.step(Vec::new());
+    r.step(vec![press(Key::Y, Modifiers::NONE)]);
     assert!(r.app.term.tabs.is_empty() && !r.app.term.open);
     assert!(until(&mut r, |_| !alive(pid)), "the shell is gone, not left as a zombie");
 

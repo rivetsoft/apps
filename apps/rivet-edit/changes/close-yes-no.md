@@ -1,0 +1,1 @@
+- **Y or N.** Closing a terminal, or quitting, while a program runs in it now takes Y to go ahead and N to keep it.

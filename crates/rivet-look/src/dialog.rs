@@ -4,6 +4,7 @@
 //! danger button beside "Keep It". Esc and a click outside keep things as they are, and Return
 //! never confirms a destructive question: it keeps, unless the person moved the keyboard to the
 //! action's own button first. `choose` adds a third answer that loses something (Don't Save),
+//! A question made with `letters` also takes Y for its action and N for the other button.
 //! `ask_secret` asks for a password, `info` shows facts with one Close button, and `modal` is a
 //! dialog the app lays out itself, in the same frame.
 
@@ -77,18 +78,20 @@ pub struct Question<'a> {
     pub yes: &'a str,
     pub no: &'a str,
     pub danger: bool,
+    /// Y answers Yes and N answers No, and the buttons show them.
+    pub letters: bool,
 }
 
 impl<'a> Question<'a> {
     /// A question whose action is `yes`, beside Cancel. Return answers it with `yes`.
     pub fn new(title: &'a str, yes: &'a str) -> Question<'a> {
-        Question { title, line: "", yes, no: cancel(), danger: false }
+        Question { title, line: "", yes, no: cancel(), danger: false, letters: false }
     }
 
     /// A question whose action removes or loses something: `yes` is an outlined danger button,
     /// beside Keep It, and Return keeps.
     pub fn danger(title: &'a str, yes: &'a str) -> Question<'a> {
-        Question { title, line: "", yes, no: keep(), danger: true }
+        Question { title, line: "", yes, no: keep(), danger: true, letters: false }
     }
 
     /// The line under the title.
@@ -99,6 +102,12 @@ impl<'a> Question<'a> {
     /// The other button, named for what it keeps ("Keep Editing") when Keep It or Cancel doesn't fit.
     pub fn no(self, no: &'a str) -> Question<'a> {
         Question { no, ..self }
+    }
+
+    /// Y for the action and N for the other button, as terminals ask before closing. Only for
+    /// a question with no text field, and not for one that deletes files.
+    pub fn letters(self) -> Question<'a> {
+        Question { letters: true, ..self }
     }
 }
 
@@ -254,6 +263,9 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
         (true, false) if ready => Some(Answer::Yes),
         _ => None,
     };
+    if q.letters && ready {
+        answer = letter(ctx, id).or(answer);
+    }
     let shown = egui::Modal::new(id).frame(frame(ctx)).show(ctx, |ui| {
         ui.set_width(width(ui));
         heading(ui, q.title, q.line);
@@ -264,11 +276,16 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
         ui.add_space(18.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().button_padding = Vec2::new(16.0, 7.0);
-            let yes = ui.add_enabled_ui(ready, |ui| if q.danger { crate::widgets::danger_button(ui, q.yes) } else { primary(ui, q.yes) }).inner;
+            let hint = |k: &'static str| q.letters.then_some(k);
+            let yes = ui.add_enabled_ui(ready, |ui| if q.danger { crate::widgets::danger_button_hinted(ui, q.yes, hint("Y")) } else { primary_hinted(ui, q.yes, hint("Y")) }).inner;
             if yes.clicked() {
                 answer = Some(Answer::Yes);
             }
-            if ui.add(egui::Button::new(q.no).corner_radius(r_button())).clicked() {
+            let mut no = egui::Button::new(q.no).corner_radius(r_button());
+            if let Some(k) = hint("N") {
+                no = no.shortcut_text(k);
+            }
+            if ui.add(no).clicked() {
                 answer = Some(Answer::No);
             }
         });
@@ -279,10 +296,34 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
     answer
 }
 
+/// The answer a Y or N press gives a `letters` question, taken out of the input with the text
+/// it typed, so nothing under the dialog gets it. A press in the dialog's first frame was meant
+/// for what was there before.
+fn letter(ctx: &egui::Context, id: egui::Id) -> Option<Answer> {
+    if opening(ctx, id.with("letters")) {
+        return None;
+    }
+    ctx.input_mut(|i| {
+        let yes = i.consume_key(Modifiers::NONE, Key::Y);
+        let no = i.consume_key(Modifiers::NONE, Key::N);
+        i.events.retain(|e| !matches!(e, egui::Event::Text(t) if matches!(t.as_str(), "y" | "Y" | "n" | "N")));
+        if no { Some(Answer::No) } else { yes.then_some(Answer::Yes) }
+    })
+}
+
 /// The action of a question that loses nothing: filled with the accent.
 fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    primary_hinted(ui, text, None)
+}
+
+/// `primary` with the key that presses it beside its words.
+fn primary_hinted(ui: &mut egui::Ui, text: &str, key: Option<&str>) -> egui::Response {
     let accent = ui.visuals().selection.bg_fill;
-    ui.add(egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button()))
+    let mut button = egui::Button::new(egui::RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button());
+    if let Some(k) = key {
+        button = button.shortcut_text(egui::RichText::new(k).color(StatusColors::on(accent)));
+    }
+    ui.add(button)
 }
 
 #[cfg(test)]
@@ -317,7 +358,7 @@ mod tests {
 
     #[test]
     fn a_destructive_question_offers_keep_it_and_others_cancel() {
-        assert_eq!(Question::danger("Delete?", "Delete"), Question { title: "Delete?", line: "", yes: "Delete", no: KEEP, danger: true });
+        assert_eq!(Question::danger("Delete?", "Delete"), Question { title: "Delete?", line: "", yes: "Delete", no: KEEP, danger: true, letters: false });
         assert_eq!(Question::new("Rename?", "Rename").no, CANCEL);
         assert_eq!(Question::new("Close?", "Close").no("Keep Editing").no, "Keep Editing");
     }
@@ -364,6 +405,30 @@ mod tests {
         frame(&ctx, vec![key(Key::Tab)], delete);
         frame(&ctx, vec![], delete);
         assert_eq!(frame(&ctx, vec![key(Key::Enter)], delete), Some(Answer::No));
+    }
+
+    #[test]
+    fn y_and_n_answer_a_question_that_takes_them_and_no_other() {
+        fn close(ctx: &egui::Context) -> Option<Answer> {
+            confirm(ctx, "close", &Question::danger("Close the pane?", "Close Pane").letters())
+        }
+        for (k, answer) in [(Key::Y, Answer::Yes), (Key::N, Answer::No)] {
+            let ctx = egui::Context::default();
+            // A letter already on its way when the question opens doesn't answer it.
+            assert_eq!(frame(&ctx, vec![key(k)], close), None);
+            frame(&ctx, vec![], close);
+            assert_eq!(frame(&ctx, vec![key(k)], close), Some(answer));
+        }
+        // Without `letters` they're no answer, and Ctrl+Y never is.
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], delete);
+        frame(&ctx, vec![], delete);
+        assert_eq!(frame(&ctx, vec![key(Key::Y)], delete), None);
+        let ctx = egui::Context::default();
+        frame(&ctx, vec![], close);
+        frame(&ctx, vec![], close);
+        let ctrl = Event::Key { key: Key::Y, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND };
+        assert_eq!(frame(&ctx, vec![ctrl], close), None);
     }
 
     #[test]

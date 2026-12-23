@@ -118,6 +118,11 @@ pub fn switch_row_with(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &
 /// A button for an action that removes or deletes something: outlined in the theme's danger
 /// color, with a faint tint on hover, so it reads as a warning without shouting.
 pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    danger_button_hinted(ui, text, None)
+}
+
+/// `danger_button` with the key that presses it beside its words.
+pub(crate) fn danger_button_hinted(ui: &mut egui::Ui, text: &str, key: Option<&str>) -> egui::Response {
     let danger = crate::theme::status(ui.ctx()).danger;
     let label = crate::palette::mix(ui.visuals().text_color(), danger, 0.6);
     ui.scope(|ui| {
@@ -128,7 +133,11 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         w.hovered.bg_stroke = Stroke::new(1.0, danger);
         w.active.weak_bg_fill = danger.gamma_multiply(0.24);
         w.active.bg_stroke = Stroke::new(1.0, danger);
-        ui.add(egui::Button::new(egui::RichText::new(text).color(label)).corner_radius(crate::theme::r_sm()))
+        let mut button = egui::Button::new(egui::RichText::new(text).color(label)).corner_radius(crate::theme::r_sm());
+        if let Some(k) = key {
+            button = button.shortcut_text(egui::RichText::new(k).color(label));
+        }
+        ui.add(button)
     })
     .inner
 }
