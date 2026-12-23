@@ -2,6 +2,7 @@
 //! as you move through them.
 
 use eframe::egui;
+use rivet_i18n::t;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
 use rivet_look::theme::Mode;
 
@@ -119,47 +120,47 @@ impl TermApp {
         let layout = self.w.tabs.get(self.w.active).map(|t| t.layout).unwrap_or_default();
         let mut out = Vec::new();
         let mut add = |group, label: &str, state, cmd| out.push(Action { group, label: label.to_string(), keys: self.key_of(cmd), state, cmd });
-        add("File", "New Tab", None, Cmd::NewTab);
-        add("File", "New Pane", None, Cmd::NewPane);
-        add("File", "New Window", None, Cmd::NewWindow);
+        add(t!("menu-file"), crate::keys::NEW_TAB.words(), None, Cmd::NewTab);
+        add(t!("menu-file"), crate::keys::NEW_PANE.words(), None, Cmd::NewPane);
+        add(t!("menu-file"), crate::keys::NEW_WINDOW.words(), None, Cmd::NewWindow);
         if self.w.panes() > 1 {
-            add("File", "Detach Pane", None, Cmd::Detach);
+            add(t!("menu-file"), t!("menu-detach-pane"), None, Cmd::Detach);
         }
         for (vp, name) in self.window_names() {
-            add("File", &format!("Move Pane To {name}"), None, Cmd::MoveTo(vp));
+            add(t!("menu-file"), &t!("quick-move-pane-to", name = name.as_str()), None, Cmd::MoveTo(vp));
         }
-        add("File", "Close Pane", None, Cmd::ClosePane);
-        add("File", "Close Tab", None, Cmd::CloseTab);
-        add("File", "Close Window", None, Cmd::CloseWindow);
-        add("Go", "Next Tab", None, Cmd::NextTab);
-        add("Go", "Previous Tab", None, Cmd::PrevTab);
-        add("Go", "Next Pane", None, Cmd::NextPane);
-        add("Go", "Previous Pane", None, Cmd::PrevPane);
+        add(t!("menu-file"), crate::keys::CLOSE_PANE.words(), None, Cmd::ClosePane);
+        add(t!("menu-file"), crate::keys::CLOSE_TAB.words(), None, Cmd::CloseTab);
+        add(t!("menu-file"), crate::keys::CLOSE_WINDOW.words(), None, Cmd::CloseWindow);
+        add(t!("quick-group-go"), crate::keys::NEXT_TAB.words(), None, Cmd::NextTab);
+        add(t!("quick-group-go"), crate::keys::PREVIOUS_TAB.words(), None, Cmd::PrevTab);
+        add(t!("quick-group-go"), crate::keys::NEXT_PANE.words(), None, Cmd::NextPane);
+        add(t!("quick-group-go"), crate::keys::PREVIOUS_PANE.words(), None, Cmd::PrevPane);
         if self.w.tabs.get(self.w.active).is_some_and(|t| t.panes.len() > 1) {
-            add("Layout", "Move Pane Forward", None, Cmd::PaneForward);
-            add("Layout", "Move Pane Back", None, Cmd::PaneBack);
+            add(t!("quick-group-layout"), t!("quick-move-pane-forward"), None, Cmd::PaneForward);
+            add(t!("quick-group-layout"), t!("quick-move-pane-back"), None, Cmd::PaneBack);
         }
-        add("Layout", "Next Layout", None, Cmd::NextLayout);
+        add(t!("quick-group-layout"), crate::keys::NEXT_LAYOUT.words(), None, Cmd::NextLayout);
         for l in Layout::ALL {
-            add("Layout", l.name(), Some(layout == l), Cmd::Layout(l));
+            add(t!("quick-group-layout"), l.name(), Some(layout == l), Cmd::Layout(l));
         }
-        add("Layout", "Zoom Pane", Some(layout == Layout::One), Cmd::Zoom);
-        add("Edit", "Copy", None, Cmd::Copy);
-        add("Edit", "Paste", None, Cmd::Paste);
-        add("Edit", "Select All", None, Cmd::SelectAll);
-        add("Edit", "Find in Scrollback", None, Cmd::Find);
-        add("Edit", "Clear Scrollback", None, Cmd::Clear);
-        add("Edit", "Copy on Select", Some(self.s.copy_on_select), Cmd::CopyOnSelect);
-        add("View", "Bigger Text", None, Cmd::Bigger);
-        add("View", "Smaller Text", None, Cmd::Smaller);
-        add("View", "Usual Text Size", None, Cmd::UsualSize);
-        add("View", "Color Theme…", None, Cmd::Themes);
-        add("View", "Menu Bar", Some(self.s.show_menubar), Cmd::MenuBar);
-        add("Theme", "Follow System", Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System));
-        add("Theme", "Light", Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light));
-        add("Theme", "Dark", Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark));
-        add("Edit", "Preferences", None, Cmd::Preferences);
-        add("App", "Keyboard Shortcuts", None, Cmd::Keyboard);
+        add(t!("quick-group-layout"), crate::keys::ZOOM_PANE.words(), Some(layout == Layout::One), Cmd::Zoom);
+        add(t!("menu-edit"), crate::keys::COPY.words(), None, Cmd::Copy);
+        add(t!("menu-edit"), crate::keys::PASTE.words(), None, Cmd::Paste);
+        add(t!("menu-edit"), crate::keys::SELECT_ALL.words(), None, Cmd::SelectAll);
+        add(t!("menu-edit"), crate::keys::FIND.words(), None, Cmd::Find);
+        add(t!("menu-edit"), crate::keys::CLEAR_SCROLLBACK.words(), None, Cmd::Clear);
+        add(t!("menu-edit"), t!("quick-copy-on-select"), Some(self.s.copy_on_select), Cmd::CopyOnSelect);
+        add(t!("menu-view"), crate::keys::BIGGER.words(), None, Cmd::Bigger);
+        add(t!("menu-view"), crate::keys::SMALLER.words(), None, Cmd::Smaller);
+        add(t!("menu-view"), crate::keys::USUAL_SIZE.words(), None, Cmd::UsualSize);
+        add(t!("menu-view"), t!("quick-color-theme"), None, Cmd::Themes);
+        add(t!("menu-view"), t!("menu-bar"), Some(self.s.show_menubar), Cmd::MenuBar);
+        add(t!("quick-group-theme"), t!("quick-follow-system"), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System));
+        add(t!("quick-group-theme"), t!("quick-light"), Some(self.s.look.mode == Mode::Light && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Light));
+        add(t!("quick-group-theme"), t!("quick-dark"), Some(self.s.look.mode == Mode::Dark && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::Dark));
+        add(t!("menu-edit"), crate::keys::PREFERENCES.words(), None, Cmd::Preferences);
+        add(t!("quick-group-app"), crate::keys::KEYBOARD_SHORTCUTS.words(), None, Cmd::Keyboard);
         out
     }
 
@@ -268,7 +269,7 @@ impl TermApp {
                     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
                 }
                 let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: a.group.to_string(), label: a.label.clone(), keys: a.keys.clone(), state: a.state }).collect();
-                let text = QuickText { hint: "Run a command…", empty: "No matching commands", legend: "Up/Down choose   ·   Enter run   ·   Esc close", none: "" };
+                let text = QuickText { hint: t!("quick-hint"), empty: t!("quick-empty"), legend: t!("quick-legend"), none: "" };
                 match panel.show(ctx, "term-quick-commands", &rows, &text, search.as_ref()) {
                     Some(QuickEvent::Pick(i)) => {
                         if let Some((_, a)) = ranked.into_iter().nth(i) {
@@ -282,16 +283,16 @@ impl TermApp {
             }
             QuickKind::Themes => {
                 let mut names: Vec<(String, &'static str)> = vec![(String::new(), "Rivet")];
-                names.extend(rivet_look::schemes::SCHEMES.iter().filter(|s| s.dark).map(|s| (s.name.to_string(), "Dark")));
-                names.extend(rivet_look::schemes::SCHEMES.iter().filter(|s| !s.dark).map(|s| (s.name.to_string(), "Light")));
-                let shown = |n: &str| if n.is_empty() { "Follow the App's Colors".to_string() } else { n.to_string() };
+                names.extend(rivet_look::schemes::SCHEMES.iter().filter(|s| s.dark).map(|s| (s.name.to_string(), t!("quick-dark"))));
+                names.extend(rivet_look::schemes::SCHEMES.iter().filter(|s| !s.dark).map(|s| (s.name.to_string(), t!("quick-light"))));
+                let shown = |n: &str| if n.is_empty() { t!("theme-follow-app").to_string() } else { n.to_string() };
                 let mut ranked: Vec<(i32, usize)> = names.iter().enumerate().filter_map(|(i, (n, g))| fuzzy_score(&shown(n), &q).max(fuzzy_score(&format!("{g} {}", shown(n)), &q).map(|v| v - 200)).map(|v| (v, i))).collect();
                 if !q.is_empty() {
                     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
                 }
                 let current = self.s.scheme.clone();
                 let rows: Vec<QuickRow> = ranked.iter().map(|(_, i)| QuickRow::Command { group: names[*i].1.to_string(), label: shown(&names[*i].0), keys: String::new(), state: Some(names[*i].0 == current) }).collect();
-                let text = QuickText { hint: "Choose a color theme for the terminal…", empty: "No matching themes", legend: "Up/Down preview   ·   Enter choose   ·   Esc keep the current one", none: "" };
+                let text = QuickText { hint: t!("themes-hint"), empty: t!("themes-empty"), legend: t!("themes-legend"), none: "" };
                 let ev = panel.show(ctx, "term-quick-themes", &rows, &text, search.as_ref());
                 let hi = ranked.get(panel.sel).map(|(_, i)| names[*i].0.clone());
                 if self.scheme_preview != hi {

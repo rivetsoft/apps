@@ -5,27 +5,13 @@ mod instance;
 mod keys;
 mod settings;
 
+rivet_i18n::catalog!("rivet-terminal");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use gui::Start;
-
-const HELP: &str = "Rivet Terminal: a terminal with tabs and split panes, in your desktop's colors
-
-Usage:
-  rivet-terminal                    Open a window with your shell
-  rivet-terminal -d, --directory DIR
-                                    Start in DIR
-  rivet-terminal -e PROGRAM [ARGS...]
-                                    Run PROGRAM instead of the shell (everything after -e)
-  rivet-terminal --separate         Open a window that doesn't join the Rivet Terminal already
-                                    running (its tabs and panes can't move to the others)
-  rivet-terminal --install-desktop-entry
-                                    Add Rivet Terminal to the app launcher (for this user)
-  rivet-terminal -h, --help         This help
-  rivet-terminal -V, --version      The version
-
-In the window: Ctrl+Shift+T a new tab, Ctrl+Shift+Enter a new pane, Ctrl+Shift+P every command.";
 
 /// A small project and a script that draws a believable session, for screenshot runs (checks
 /// never show the person's own shell, files or history). The argument picks which pane.
@@ -88,7 +74,7 @@ exec sleep 600
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-find-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-terminal.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-terminal.svg");
@@ -97,7 +83,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -118,6 +104,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Te
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
@@ -133,7 +120,7 @@ fn main() -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" | "help" => {
-                println!("{HELP}");
+                println!("{}", t!("help"));
                 return ExitCode::SUCCESS;
             }
             "-V" | "--version" | "version" => {
@@ -143,7 +130,7 @@ fn main() -> ExitCode {
             "--install-desktop-entry" => {
                 return match install_desktop_entry() {
                     Ok(p) => {
-                        println!("Added {}", p.display());
+                        println!("{}", t!("cli-added", path = p.display().to_string()));
                         ExitCode::SUCCESS
                     }
                     Err(e) => {
@@ -165,7 +152,7 @@ fn main() -> ExitCode {
             }
             other if !other.starts_with('-') && std::path::Path::new(other).is_dir() => start.cwd = Some(PathBuf::from(other)),
             other => {
-                eprintln!("rivet-terminal: unknown option {other} (see --help)");
+                eprintln!("rivet-terminal: {}", t!("cli-unknown", option = other));
                 return ExitCode::FAILURE;
             }
         }
@@ -205,7 +192,7 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-terminal: couldn't open the window: {e}");
+            eprintln!("rivet-terminal: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -213,6 +200,11 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+
     use super::*;
 
     /// A launch with no folder named, handed to the Rivet Terminal already running, opens where

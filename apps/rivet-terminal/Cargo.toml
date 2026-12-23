@@ -13,6 +13,7 @@ name = "rivet-terminal"
 path = "src/main.rs"
 
 [dependencies]
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look" }
@@ -32,6 +33,7 @@ icon = "rivet-terminal"
 desktop = "rivet-terminal.desktop"
 launcher = true
 kind = "gui"
+i18n = true
 aliases = ["term", "rivet-terminal"]
 system-deps = ["xkbcommon"]
 keys-exceptions = ["new_tab", "close_tab", "quit", "next_pane", "previous_pane", "select_all", "find", "zoom_in", "zoom_out", "zoom_reset", "keyboard_shortcuts", "menu_bar", "full_screen"]
