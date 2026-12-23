@@ -356,7 +356,7 @@ impl SettingsApp {
                 }
                 if let Some(c) = &o.color {
                     let mut hdr = c.hdr_supported && d.hdr.unwrap_or(c.hdr);
-                    ui.label("HDR");
+                    ui.label(t!("set-displays-hdr"));
                     let turned = ui.add_enabled_ui(c.hdr_supported, |ui| super::controls::switch(ui, &mut hdr, t!("set-displays-show-hdr"))).inner;
                     if turned.changed() {
                         d.hdr = Some(hdr);

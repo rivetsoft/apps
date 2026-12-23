@@ -1313,6 +1313,7 @@ set-displays-leave-the-screens-to = 画面の設定を{ $comp }に任せる
 set-displays-stop-setting-screens-here = ここでの画面の設定をやめ、再び{ $comp }に管理させます
 set-displays-sets-the-screens-again = 画面は再び{ $comp }が設定します。
 set-displays-hz = { $hz } Hz
+set-displays-hdr = HDR
 set-displays-show-hdr = この画面を HDR で表示
 set-displays-hdr-unavailable = HDR は使えません: { $why }
 set-displays-sdr-white = SDR の白

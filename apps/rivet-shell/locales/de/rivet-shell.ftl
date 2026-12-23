@@ -1364,6 +1364,7 @@ set-displays-leave-the-screens-to = Bildschirme { $comp } überlassen
 set-displays-stop-setting-screens-here = Bildschirme nicht mehr hier einstellen und sie wieder { $comp } überlassen
 set-displays-sets-the-screens-again = { $comp } stellt die Bildschirme wieder ein.
 set-displays-hz = { $hz } Hz
+set-displays-hdr = HDR
 set-displays-show-hdr = Diesen Bildschirm in HDR anzeigen
 set-displays-hdr-unavailable = HDR ist nicht verfügbar: { $why }
 set-displays-sdr-white = SDR-Weiß

@@ -1316,6 +1316,7 @@ set-displays-leave-the-screens-to = 将屏幕交给 { $comp }
 set-displays-stop-setting-screens-here = 不再在此设置屏幕，重新交由 { $comp } 管理
 set-displays-sets-the-screens-again = 已由 { $comp } 重新设置屏幕。
 set-displays-hz = { $hz } Hz
+set-displays-hdr = HDR
 set-displays-show-hdr = 以 HDR 显示此屏幕
 set-displays-hdr-unavailable = 无法使用 HDR：{ $why }
 set-displays-sdr-white = SDR 白色
