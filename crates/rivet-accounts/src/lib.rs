@@ -21,6 +21,10 @@ pub mod signins;
 pub mod store;
 #[cfg(feature = "ui")]
 pub mod ui;
+
+// The words of the accounts interface; the rest of the crate has none of its own yet.
+#[cfg(feature = "ui")]
+rivet_i18n::catalog!("rivet-accounts");
 pub mod verify;
 pub mod xml;
 

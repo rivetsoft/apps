@@ -1,11 +1,12 @@
 //! The introduction: five short steps, with Rivet the mascot, shown the first time the window
-//! opens and again from Settings. Its words are in STEPS; each step's drawing is one of the
+//! opens and again from Settings. Its words are messages named in STEPS; each step's drawing is one of the
 //! mascot's poses from docs/mascot/scenes-retro/bare, the set the website and Riveting use.
 
 use eframe::egui::{self, Align, Key, Layout, RichText, Vec2};
+use rivet_i18n::t;
 use rivet_look::{fonts, icons, palette};
 
-/// A step: the pose, its heading and what it says.
+/// A step: the pose, and the messages of its heading and of what it says.
 pub struct Step {
     pub pose: &'static str,
     svg: &'static str,
@@ -13,12 +14,22 @@ pub struct Step {
     pub body: &'static str,
 }
 
+impl Step {
+    pub fn heading(&self) -> &'static str {
+        crate::I18N.text(self.heading)
+    }
+
+    pub fn body(&self) -> &'static str {
+        crate::I18N.text(self.body)
+    }
+}
+
 pub const STEPS: [Step; 5] = [
-    Step { pose: "welcome", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/welcome.svg"), heading: "Hello, I'm Rivet", body: "Rivet Manager installs the Rivet apps and keeps them up to date. Here's the short tour." },
-    Step { pose: "files", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/files.svg"), heading: "Install and update", body: "Pick an app on the Apps page and choose Install. When a new version is out, Update shows on its card, and the tray icon lets you know." },
-    Step { pose: "docs", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/docs.svg"), heading: "Ask the Doctor", body: "Some apps do more with a program or two from your system. The Doctor page lists what's missing and the command that adds it." },
-    Step { pose: "island", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/island.svg"), heading: "Burrow Bubble, if you want it", body: "Burrow Bubble is a server you host yourself, so your apps stay the same on every computer. Every app works without it." },
-    Step { pose: "hello", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/hello.svg"), heading: "Find it all later", body: "Settings has the tray, updates and the look. This tour waits there too, under Show the Introduction." },
+    Step { pose: "welcome", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/welcome.svg"), heading: "intro-welcome-heading", body: "intro-welcome-body" },
+    Step { pose: "files", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/files.svg"), heading: "intro-files-heading", body: "intro-files-body" },
+    Step { pose: "docs", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/docs.svg"), heading: "intro-docs-heading", body: "intro-docs-body" },
+    Step { pose: "island", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/island.svg"), heading: "intro-island-heading", body: "intro-island-body" },
+    Step { pose: "hello", svg: include_str!("../../../../docs/mascot/scenes-retro/bare/hello.svg"), heading: "intro-hello-heading", body: "intro-hello-body" },
 ];
 
 /// What the person chose.
@@ -62,22 +73,22 @@ pub fn show(ui: &mut egui::Ui, at: &mut usize, textures: &mut std::collections::
                         ui.add(egui::Image::new(&t).fit_to_exact_size(size * scale));
                     }
                     ui.add_space(14.0);
-                    ui.label(RichText::new(step.heading).font(fonts::ui_font(21.0)).strong().color(v.strong_text_color()));
+                    ui.label(RichText::new(step.heading()).font(fonts::ui_font(21.0)).strong().color(v.strong_text_color()));
                     ui.add_space(6.0);
-                    ui.add(egui::Label::new(RichText::new(step.body).font(fonts::ui_font(14.0))).wrap());
+                    ui.add(egui::Label::new(RichText::new(step.body()).font(fonts::ui_font(14.0))).wrap());
                     ui.add_space(14.0);
                     dots(ui, *at);
                     ui.add_space(14.0);
                 });
                 ui.horizontal(|ui| {
-                    if !last && ui.button("Skip").clicked() {
+                    if !last && ui.button(t!("intro-skip")).clicked() {
                         done = Some(Done::Close);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if super::primary(ui, if last { "Get Started" } else { "Next" }) {
+                        if super::primary(ui, if last { t!("intro-get-started") } else { t!("intro-next") }) {
                             forward = true;
                         }
-                        if *at > 0 && ui.button("Back").clicked() {
+                        if *at > 0 && ui.button(t!("intro-back")).clicked() {
                             *at -= 1;
                         }
                     });
@@ -115,12 +126,20 @@ fn dots(ui: &mut egui::Ui, at: usize) {
 mod tests {
     use super::*;
 
+    /// A message's English words, from the source file.
+    fn english(id: &str) -> String {
+        let src = include_str!("../../locales/en/rivet-manager.ftl");
+        let line = src.lines().find_map(|l| l.strip_prefix(id).and_then(|r| r.strip_prefix(" = ")));
+        line.unwrap_or_else(|| panic!("{id} isn't in English")).to_string()
+    }
+
     #[test]
     fn each_step_is_short() {
         for s in &STEPS {
-            assert!(s.heading.len() <= 32, "{}", s.heading);
-            assert!(s.body.len() <= 160, "{}", s.body);
-            assert!(!s.body.contains('!') && !s.body.contains(" just ") && !s.body.contains("simply"), "{}", s.body);
+            let (heading, body) = (english(s.heading), english(s.body));
+            assert!(heading.len() <= 32, "{heading}");
+            assert!(body.len() <= 160, "{body}");
+            assert!(!body.contains('!') && !body.contains(" just ") && !body.contains("simply"), "{body}");
         }
     }
 }

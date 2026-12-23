@@ -159,7 +159,7 @@ impl<'a> Row<'a> {
             if let Some(open) = open {
                 let tri = Rect::from_center_size(Pos2::new(x + 6.0, r.center().y), Vec2::splat(16.0));
                 let t = ui.interact(tri, resp.id.with("open"), Sense::click());
-                let t = t.role(Role::Button, if *open { "Collapse" } else { "Expand" }).expanded(*open);
+                let t = t.role(Role::Button, if *open { rivet_i18n::t!("list-collapse") } else { rivet_i18n::t!("list-expand") }).expanded(*open);
                 if t.clicked() {
                     *open = !*open;
                 }

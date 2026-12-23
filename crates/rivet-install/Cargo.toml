@@ -11,6 +11,8 @@ publish = false
 # rivetctl's own tools for AI assistants, listed by rivetctl and Rivet Manager.
 rivet-tools = { path = "../rivet-tools" }
 rivet-xdg = { path = "../rivet-xdg" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../rivet-i18n" }
 # The releases list (GitHub's API answers in JSON).
 serde_json = "1"
 # The fetched catalog: its Ed25519 signature and its icons' sha256 (docs/catalog.md).

@@ -24,6 +24,8 @@
 mod page;
 
 use std::collections::BTreeSet;
+
+use rivet_i18n::t;
 use std::fmt;
 
 use eframe::egui::{self, Event, Key, Modifiers};
@@ -91,6 +93,20 @@ impl Action {
     /// The same action with other words.
     pub const fn titled(self, label: &'static str) -> Action {
         Action { label, ..self }
+    }
+
+    /// Its words in the person's language: the message `action-ID` from the app's catalog
+    /// (registered with rivet_i18n::register), else rivet-look's for a standard action the app
+    /// didn't rename with [Action::titled], else its English label.
+    pub fn words(&self) -> &'static str {
+        let id = format!("action-{}", self.id);
+        if let Some(w) = rivet_i18n::find(&id) {
+            return w;
+        }
+        match crate::I18N.english(&id) {
+            Some(en) if en == self.label => crate::I18N.get(&id).unwrap_or(self.label),
+            _ => self.label,
+        }
     }
 
     /// The same action on another card of the Keyboard page.
@@ -381,14 +397,21 @@ pub enum Refusal {
     Softcore,
 }
 
+/// A Keyboard page group's name ("Tabs") in the person's language: the message `group-SLUG`
+/// from the app's catalog or rivet-look's, else as it is.
+pub fn group_words(group: &str) -> &str {
+    let id = format!("group-{}", rivet_i18n::slug(group));
+    rivet_i18n::find(&id).or_else(|| crate::I18N.get(&id)).unwrap_or(group)
+}
+
 impl Refusal {
     /// What the Keyboard page says.
     pub fn words(self) -> &'static str {
         match self {
-            Refusal::Desktop => "Your desktop uses these keys.",
-            Refusal::Types => "Add Ctrl or Alt, so typing never sets it off.",
-            Refusal::NeedsShift => "Add Shift: programs in the terminal use Ctrl and a letter.",
-            Refusal::Softcore => "Softcore uses these keys.",
+            Refusal::Desktop => t!("keys-taken-by-desktop"),
+            Refusal::Types => t!("keys-needs-ctrl-or-alt"),
+            Refusal::NeedsShift => t!("keys-needs-shift"),
+            Refusal::Softcore => t!("keys-taken-by-softcore"),
         }
     }
 }
@@ -675,16 +698,16 @@ pub fn quick_actions(ctx: &egui::Context, panel: &mut crate::quick::QuickPanel, 
         .iter()
         .filter(|a| !leave_out.contains(&a.id))
         .filter_map(|a| {
-            let label = a.label.trim_end_matches('…');
-            fuzzy_score(label, &q).max(fuzzy_score(&format!("{} {label}", a.group), &q).map(|v| v - 200)).map(|v| (v, a))
+            let label = a.words().trim_end_matches('…');
+            fuzzy_score(label, &q).max(fuzzy_score(&format!("{} {label}", group_words(a.group)), &q).map(|v| v - 200)).map(|v| (v, a))
         })
         .collect();
     if !q.is_empty() {
         ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
     }
-    let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: a.group.to_string(), label: a.label.to_string(), keys: map.shown(a), state: state(a) }).collect();
-    let keys = legend(&[("Up/Down", "choose"), ("Enter", "run"), ("Esc", "close")]);
-    let text = QuickText { hint: "Type a command or option…", empty: "No matching commands", legend: &keys, none: "" };
+    let rows: Vec<QuickRow> = ranked.iter().map(|(_, a)| QuickRow::Command { group: group_words(a.group).to_string(), label: a.words().to_string(), keys: map.shown(a), state: state(a) }).collect();
+    let keys = legend(&[("Up/Down", t!("quick-choose")), ("Enter", t!("quick-run")), ("Esc", t!("quick-close"))]);
+    let text = QuickText { hint: t!("quick-actions-hint"), empty: t!("quick-actions-none"), legend: &keys, none: "" };
     match panel.show(ctx, "rivet-quick-actions", &rows, &text, None)? {
         QuickEvent::Pick(i) => ranked.get(i).map(|(_, a)| Quick::Run(a.id)).or(Some(Quick::Close)),
         QuickEvent::Close => Some(Quick::Close),

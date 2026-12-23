@@ -65,13 +65,13 @@ pub fn forget(id: &str) -> Result<(), String> {
 fn write(id: &str, v: Option<&Version>) -> Result<(), String> {
     let p = path();
     let dir = p.parent().map(PathBuf::from).unwrap_or_default();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't make {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| rivet_i18n::t!("error-make-folder", path = dir.display().to_string(), error = e.to_string()))?;
     let guard = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(dir.join(".pins.lock"))
-        .map_err(|e| format!("couldn't make the lock for {}: {e}", p.display()))?;
+        .map_err(|e| rivet_i18n::t!("error-pin-lock", path = p.display().to_string(), error = e.to_string()))?;
     // SAFETY: flock on a file descriptor this File owns; it lets go when the File is dropped.
     unsafe { libc::flock(guard.as_raw_fd(), libc::LOCK_EX) };
     let mut all = std::fs::read_to_string(&p)
@@ -86,7 +86,7 @@ fn write(id: &str, v: Option<&Version>) -> Result<(), String> {
         .and_then(|()| std::fs::rename(&tmp, &p))
         .map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("couldn't write {}: {e}", p.display())
+            rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
         })
 }
 

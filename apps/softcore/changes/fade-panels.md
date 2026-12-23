@@ -1,2 +1,0 @@
-- Title bars and Softcore's own panels (the keys panel, the chord panel, Leave Softcore?, the window switcher, the screenshot bar and the sharing picker) fade to new colors along with the borders.
-- A panel that was open when the theme changed could keep the old colors. It now changes with everything else.

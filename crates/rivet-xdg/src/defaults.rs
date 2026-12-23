@@ -28,17 +28,17 @@ impl Role {
 
     pub fn label(self) -> &'static str {
         match self {
-            Role::Browser => "Web browser",
-            Role::Email => "Email",
-            Role::Files => "Files",
-            Role::Terminal => "Terminal",
-            Role::Editor => "Text editor",
-            Role::Music => "Music",
-            Role::Video => "Video",
-            Role::Pictures => "Pictures",
-            Role::Documents => "Documents",
-            Role::Archives => "Archives",
-            Role::Calendar => "Calendar",
+            Role::Browser => rivet_i18n::t!("role-browser"),
+            Role::Email => rivet_i18n::t!("role-email"),
+            Role::Files => rivet_i18n::t!("role-files"),
+            Role::Terminal => rivet_i18n::t!("role-terminal"),
+            Role::Editor => rivet_i18n::t!("role-editor"),
+            Role::Music => rivet_i18n::t!("role-music"),
+            Role::Video => rivet_i18n::t!("role-video"),
+            Role::Pictures => rivet_i18n::t!("role-pictures"),
+            Role::Documents => rivet_i18n::t!("role-documents"),
+            Role::Archives => rivet_i18n::t!("role-archives"),
+            Role::Calendar => rivet_i18n::t!("role-calendar"),
         }
     }
 

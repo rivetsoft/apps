@@ -1,1 +1,0 @@
-- Rivet Calc opens floating. A window rule with `tiled` puts it in a column instead.

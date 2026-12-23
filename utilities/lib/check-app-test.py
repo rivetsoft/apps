@@ -234,5 +234,43 @@ class Structure(unittest.TestCase):
         self.assertEqual(self.run_main("greeter", "--strict"), 1)
 
 
+class Translated(unittest.TestCase):
+    """The i18n rule, for apps converted to rivet-i18n."""
+
+    def findings(self, code, ftl="hello = Hello\n", main="fn main() { rivet_i18n::register(&I18N); }"):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "locales", "en"))
+        os.makedirs(os.path.join(d, "src"))
+        with open(os.path.join(d, "locales", "en", "rivet-demo.ftl"), "w") as f:
+            f.write(ftl)
+        with open(os.path.join(d, "src", "main.rs"), "w") as f:
+            f.write(main)
+        app = Found()
+        app.dir, app.program = d, "rivet-demo"
+        ca.check_i18n(app, [(os.path.join(d, "src", "gui.rs"), code)])
+        return [t for _, _, r, t in app.findings if r in ("i18n", "copy")]
+
+    def test_words_in_the_code_are_found(self):
+        self.assertTrue(self.findings('ui.label("Hello");'))
+        self.assertTrue(self.findings('ui.button(format!("Open {name}"));'))
+        self.assertTrue(self.findings('resp.on_hover_text("Close");'))
+        self.assertTrue(self.findings('x.accessible_name("Folder");'))
+
+    def test_words_from_the_catalog_pass(self):
+        self.assertEqual(self.findings('ui.label(t!("hello"));'), [])
+        self.assertEqual(self.findings('ui.label("…");'), [])
+        self.assertEqual(self.findings('ui.label("{n}");'), [])
+        self.assertEqual(self.findings('ui.label("PDF"); // check-app: allow'), [])
+        self.assertEqual(self.findings('const A: Action = Action::new("hello", "Hello", "File", "");', ftl="action-hello = Hello\n"), [])
+        self.assertTrue(self.findings('const B: Action = Action::new("other", "Other", "File", "");'))
+
+    def test_a_missing_message_and_english_ways_are_found(self):
+        self.assertTrue(self.findings('ui.label(t!("goodbye"));'))
+        self.assertTrue(self.findings("let s = human_size(n);"))
+        self.assertTrue(self.findings('let d = t.format("%-d %b %Y");'))
+        self.assertTrue(self.findings('ui.label(t!("hello"));', main="fn main() {}"))
+        self.assertTrue(self.findings('ui.label(t!("hello"));', ftl="hello = Just do it!\n"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

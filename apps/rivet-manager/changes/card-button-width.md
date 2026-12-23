@@ -1,1 +1,0 @@
-- In a wide window a card's buttons keep to a sensible size at its right, under the version, instead of stretching across the card.

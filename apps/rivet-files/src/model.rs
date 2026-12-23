@@ -1,5 +1,6 @@
 //! Folder contents, tabs and navigation history.
 
+use rivet_i18n::t;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -29,17 +30,17 @@ impl Location {
         match self {
             Location::Dir(p) => {
                 if *p == places::home() {
-                    "Home".into()
+                    t!("place-home").into()
                 } else if p == Path::new("/") {
-                    "File System".into()
+                    t!("place-file-system").into()
                 } else {
                     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.display().to_string())
                 }
             }
-            Location::Trash => "Trash".into(),
-            Location::Recent => "Recent".into(),
-            Location::Network => "Network".into(),
-            Location::Search { query, .. } => format!("Search: {query}"),
+            Location::Trash => t!("place-trash").into(),
+            Location::Recent => t!("place-recent").into(),
+            Location::Network => t!("place-network").into(),
+            Location::Search { query, .. } => t!("tab-search", query = query.as_str()),
         }
     }
     pub fn dir(&self) -> Option<&Path> {
@@ -257,9 +258,9 @@ impl Tab {
                     }
                     Err(e) => {
                         self.error = Some(match e.kind() {
-                            std::io::ErrorKind::PermissionDenied => "You do not have permission to view this folder.".into(),
-                            std::io::ErrorKind::NotFound => "This folder no longer exists.".into(),
-                            _ => format!("Could not open this folder: {e}"),
+                            std::io::ErrorKind::PermissionDenied => t!("folder-error-permission").into(),
+                            std::io::ErrorKind::NotFound => t!("folder-error-gone").into(),
+                            _ => t!("folder-error-other", error = e.to_string()),
                         })
                     }
                 }

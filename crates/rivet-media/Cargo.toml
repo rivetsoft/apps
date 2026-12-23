@@ -12,6 +12,7 @@ publish = false
 mpv = ["dep:libc"]
 
 [dependencies]
+rivet-i18n = { path = "../rivet-i18n" }
 rivet-look = { path = "../rivet-look" }
 rivet-mem = { path = "../rivet-mem" }
 rivet-xdg = { path = "../rivet-xdg" }

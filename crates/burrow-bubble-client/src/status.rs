@@ -2,11 +2,18 @@
 //! in, and the words for it. The `ui` feature draws it as the cloud icon on an app's status bar
 //! and its popover; the words are here, so an app without a window says the same.
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-/// The sentence every app uses when the server can't be reached.
+/// The sentence every app uses when the server can't be reached, in English, as errors carry it
+/// ([unreachable] looks for it). Show [unreachable_text] instead.
 pub const UNREACHABLE: &str = "Burrow Bubble can't be reached.";
+
+/// [UNREACHABLE] in the person's language, to show.
+pub fn unreachable_text() -> &'static str {
+    t!("unreachable")
+}
 
 /// Where a sync stands. When more than one is true, the first in this order that applies shows:
 /// off, syncing, offline, problem, waiting, synced.
@@ -102,18 +109,14 @@ pub fn unreachable(error: &str) -> bool {
 pub fn ago(at: SystemTime, now: SystemTime) -> String {
     let s = now.duration_since(at).map_or(0, |d| d.as_secs());
     match s {
-        0..60 => "just now".into(),
-        60..120 => "a minute ago".into(),
-        120..3600 => format!("{} minutes ago", s / 60),
-        3600..7200 => "an hour ago".into(),
-        7200..86400 => format!("{} hours ago", s / 3600),
-        86400..172800 => "yesterday".into(),
-        _ => format!("{} days ago", s / 86400),
+        0..60 => t!("ago-now").into(),
+        60..120 => t!("ago-minute").into(),
+        120..3600 => t!("ago-minutes", count = s / 60),
+        3600..7200 => t!("ago-hour").into(),
+        7200..86400 => t!("ago-hours", count = s / 3600),
+        86400..172800 => t!("ago-yesterday").into(),
+        _ => t!("ago-days", count = s / 86400),
     }
-}
-
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
 }
 
 impl Status {
@@ -196,13 +199,13 @@ impl Status {
     /// The popover's heading.
     pub fn headline(&self, state: State) -> String {
         match state {
-            State::Synced => "Synced".into(),
-            State::Syncing => "Syncing…".into(),
-            State::Waiting => format!("{} waiting to send", count(self.waiting, "change", "changes")),
-            State::Offline => "Can't reach Burrow Bubble".into(),
-            State::Problem if self.error.is_none() => format!("{} to resolve", count(self.conflicts.len(), "conflict", "conflicts")),
-            State::Problem => "Couldn't sync".into(),
-            State::Off => "Sync is off".into(),
+            State::Synced => t!("headline-synced").into(),
+            State::Syncing => t!("headline-syncing").into(),
+            State::Waiting => t!("headline-waiting", count = self.waiting),
+            State::Offline => t!("headline-offline").into(),
+            State::Problem if self.error.is_none() => t!("headline-conflicts", count = self.conflicts.len()),
+            State::Problem => t!("headline-problem").into(),
+            State::Off => t!("headline-off").into(),
         }
     }
 
@@ -211,15 +214,15 @@ impl Status {
         match (state, self.synced) {
             (State::Synced, Some(_)) => self.last(now),
             (State::Off | State::Syncing, _) | (_, None) => self.headline(state),
-            (_, Some(_)) => format!("{}. {}", self.headline(state), self.last(now)),
+            (_, Some(_)) => t!("tooltip", headline = self.headline(state), last = self.last(now)),
         }
     }
 
     /// When the last pass that worked was.
     pub fn last(&self, now: SystemTime) -> String {
         match self.synced {
-            Some(at) => format!("Synced {}.", ago(at, now)),
-            None => "Not synced yet.".into(),
+            Some(at) => t!("last-synced", ago = ago(at, now)),
+            None => t!("last-never").into(),
         }
     }
 
@@ -227,13 +230,13 @@ impl Status {
     pub fn lines(&self, state: State, now: SystemTime) -> Vec<(String, Tone)> {
         let mut out = Vec::new();
         if state == State::Off {
-            let what = if self.what.is_empty() { String::new() } else { format!(" for {}", self.what) };
-            out.push((format!("Turn it on{what} in Burrow Bubble Preferences."), Tone::Plain));
+            let line = if self.what.is_empty() { t!("off-line").into() } else { t!("off-line-for", what = self.what.as_str()) };
+            out.push((line, Tone::Plain));
             return out;
         }
         out.push((self.last(now), Tone::Plain));
         if state == State::Offline {
-            out.push((format!("{UNREACHABLE} Changes made here are sent when it's back."), Tone::Plain));
+            out.push((t!("offline-line").into(), Tone::Plain));
         } else if let Some(e) = &self.error {
             out.push((e.clone(), Tone::Problem));
         }
@@ -241,10 +244,10 @@ impl Status {
             out.push((d.to_string(), Tone::Detail));
         }
         if self.waiting > 0 && state != State::Waiting {
-            out.push((format!("{} waiting to send.", count(self.waiting, "change", "changes")), Tone::Plain));
+            out.push((t!("waiting-line", count = self.waiting), Tone::Plain));
         }
         if !self.conflicts.is_empty() {
-            out.push(("Changed on two devices, and both versions were kept. Choose what to keep.".into(), Tone::Plain));
+            out.push((t!("conflicts-line").into(), Tone::Plain));
         }
         out
     }
@@ -272,6 +275,11 @@ mod tests {
     fn at(secs: u64) -> (SystemTime, SystemTime) {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
         (now - Duration::from_secs(secs), now)
+    }
+
+    #[test]
+    fn every_language_has_the_words() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 
     #[test]
