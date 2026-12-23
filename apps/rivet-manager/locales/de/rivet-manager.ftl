@@ -4,6 +4,7 @@
 ## The window's views, in the toolbar and the View menu.
 
 view-apps = Apps
+view-plugins = Plugins
 view-doctor = Doktor
 view-cloud = Burrow Bubble
 view-settings = Einstellungen
@@ -165,6 +166,29 @@ note-keep-failed = { $app } konnte nicht bei dieser Version gehalten werden: { $
 note-allow-failed = Updates für { $app } konnten nicht erlaubt werden: { $error }
 note-picker-on = Andere Apps öffnen und speichern Dateien wieder mit Rivet Files
 note-picker-failed = Rivet Files konnte die Dateiauswahl nicht einrichten. Versuche es in den Einstellungen von Rivet Files unter „System“.
+
+## The Plugins view
+
+plugins-lead = Plugins erweitern Rivet Notes, Edit und Files. Eine Installation erreicht jede App, die ein Plugin erweitert, und jedes ist aus, bis du es einschaltest.
+plugins-looking = Plugin-Liste wird gelesen …
+plugins-here = Installiert
+plugins-none-here = Noch keine Plugins
+plugins-in-list = In der Plugin-Liste
+plugins-list-unread = Die Plugin-Liste erscheint hier, sobald sie gelesen ist
+plugins-all-here = Jedes Plugin der Liste ist installiert
+plugins-foot = Rivetsoft prüft jedes Plugin und jedes Update, bevor es in die Liste kommt. Ein eingeschaltetes Plugin läuft mit deinen Rechten.
+plugin-revoked = Von der Plugin-Liste ausgeschaltet: { $reason }
+plugin-needs = Braucht { $what }
+plugin-came-with = Kommt mit Rivet { $app }
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = Installieren
+plugin-remove = Entfernen
+plugin-update = Auf { $version } aktualisieren
+plugin-updated = { $name } ist auf { $version } aktualisiert.
+plugin-installed = { $name } ist installiert. Schalte es ein, um es zu nutzen.
+plugin-installed-on = { $name } ist installiert und eingeschaltet, wie bevor du es entfernt hast.
+plugin-removed = { $name } ist entfernt.
 
 ## The Doctor view.
 
@@ -368,6 +392,14 @@ tool-remove_app = Eine App entfernen
 tool-remove_app-about = Eine Rivet-App entfernen, die der Benutzer dieses Computers installiert hat: ihr Programm, ihren Starter-Eintrag und ihre Symbole.
 tool-doctor = Diesen Computer prüfen
 tool-doctor-about = Für jede installierte Rivet-App die Programme und Bibliotheken, die ihr hier fehlen (etwa libmpv für Rivet Cinema), und was jede hinzufügt, dazu PATH, Anmeldebildschirm, Dateiauswahl und Infobereich, jeweils mit dem Installationsbefehl für dieses System oder dem, was zu tun ist.
+tool-list_plugins = Plugins auflisten
+tool-list_plugins-about = Die Plugins für Rivet Notes, Rivet Edit und Rivet Files: die installierten oder mit einer App gelieferten und die in der Plugin-Liste, mit den Apps, die jedes erweitert, seiner Version, ob es eingeschaltet ist und ob es ein Update gibt.
+tool-install_plugin = Ein Plugin installieren
+tool-install_plugin-about = Installiert ein Plugin aus der Plugin-Liste oder aktualisiert es, wenn es installiert ist. Es bleibt aus, bis es eingeschaltet wird.
+tool-turn_plugin = Ein Plugin ein- oder ausschalten
+tool-turn_plugin-about = Schaltet ein installiertes Plugin in jeder App, die es erweitert, ein oder aus.
+tool-remove_plugin = Ein Plugin entfernen
+tool-remove_plugin-about = Entfernt ein Plugin, das die Person installiert hat. Seine Einstellungen bleiben.
 
 ## Keyboard page groups of Rivet Manager's own.
 
