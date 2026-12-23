@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use rivet_accounts::{Provider, Service, signins};
+use rivet_accounts::{Error, ErrorKind, Provider, Service, signins};
 
 /// How a connection is made secure.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,18 +157,19 @@ impl Account {
     }
 
     /// Its password or a current token, for signing in.
-    pub fn credential(&self) -> Result<Credential, String> {
+    pub fn credential(&self) -> Result<Credential, Error> {
+        let not_kept = |why: &str| Error::new(ErrorKind::NotSignedIn, why);
         match &self.auth {
             Auth::Password(_) if !self.shared.is_empty() => {
-                let pass = rivet_accounts::passwords::password(&self.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+                let pass = rivet_accounts::passwords::password(&self.shared).ok_or_else(|| not_kept("Its password isn't in the keyring: add the account again."))?;
                 Ok(Credential::Password { user: self.user().to_string(), pass })
             }
             Auth::Password(_) => {
-                let pass = rivet_xdg::keyring::lookup(&password_attrs(&self.id)).ok_or("Its password isn't in the keyring: enter it again in the account's settings.")?;
+                let pass = rivet_xdg::keyring::lookup(&password_attrs(&self.id)).ok_or_else(|| not_kept("Its password isn't in the keyring: enter it again in the account's settings."))?;
                 Ok(Credential::Password { user: self.user().to_string(), pass })
             }
             Auth::SignIn(p) => {
-                let s = signins::find(*p, &self.email).filter(|s| s.covers(Service::Mail)).ok_or("It isn't signed in: sign in again in the account's settings.")?;
+                let s = signins::find(*p, &self.email).filter(|s| s.covers(Service::Mail)).ok_or_else(|| not_kept("It isn't signed in: sign in again in the account's settings."))?;
                 Ok(Credential::Token { user: self.email.clone(), token: signins::access(&s, Service::Mail)? })
             }
         }

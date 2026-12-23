@@ -26,6 +26,11 @@ Matching is the same in every app: the modifiers must be exactly the ones writte
 doesn't fire with Shift held), the letter typed counts before the key's place on the keyboard
 (so AZERTY and QWERTZ get the letters on their keys), and digits count by their place.
 
+Rivet Edit's terminal panel is the one place inside another app where programs run. While it has
+the keyboard, Edit keeps only Ctrl+Shift chords, its terminal keys (Ctrl+`, copy and paste), next
+and previous tab (they go between terminals), Preferences and zoom; every other key goes to the
+program.
+
 ## The standard keymap
 
 | Action | Key | Exceptions |

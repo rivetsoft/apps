@@ -27,6 +27,8 @@ pub struct Settings {
     pub show_menubar: bool,
     pub show_sidebar: bool,
     pub show_statusbar: bool,
+    /// The terminal panel's height, as last dragged. It stays on each computer.
+    pub terminal_height: f32,
     /// The code font (a monospace family; empty: the system's).
     pub code_font: String,
     pub code_size: f32,
@@ -125,6 +127,7 @@ impl Settings {
             show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
             show_sidebar: f.flag("show_sidebar", true),
             show_statusbar: f.flag("show_statusbar", true),
+            terminal_height: f.value("terminal_height", 240.0f32).clamp(100.0, 2000.0),
             code_font: f.text_or("code_font", ""),
             code_size: f.value("code_size", 14.0f32).clamp(8.0, 32.0),
             line_height: f.value("line_height", 1.0f32).clamp(1.0, 2.0),
@@ -156,6 +159,7 @@ impl Settings {
         f.set(rivet_menu::bar::KEY, self.show_menubar);
         f.set("show_sidebar", self.show_sidebar);
         f.set("show_statusbar", self.show_statusbar);
+        f.set("terminal_height", self.terminal_height);
         f.set("code_font", &self.code_font);
         f.set("code_size", self.code_size);
         f.set("line_height", self.line_height);
@@ -209,6 +213,15 @@ mod tests {
         let mut out = rivet_xdg::settings::Settings::default();
         s.keys.store(&mut out);
         assert_eq!(out.get("keys.save_as"), Some(""));
+    }
+
+    #[test]
+    fn the_terminal_keeps_its_height() {
+        assert_eq!(Settings::default().terminal_height, 240.0);
+        let s = Settings::from_file(&rivet_xdg::settings::Settings::parse("terminal_height=312\n"));
+        assert_eq!(s.terminal_height, 312.0);
+        assert_eq!(Settings::from_file(&rivet_xdg::settings::Settings::parse("terminal_height=5\n")).terminal_height, 100.0);
+        assert!(!portable().keys.contains(&"terminal_height"), "each computer keeps its own");
     }
 
     #[test]

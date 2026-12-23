@@ -200,6 +200,43 @@ fn night_light_is_one_programs_at_a_time_and_comes_off_when_it_quits() {
     assert_eq!(sc.output()["gamma"], Value::Null);
 }
 
+/// Frames drawn for the display once nothing has changed for a while.
+fn settled_frames(sc: &Softcore) -> u64 {
+    let mut last = sc.output()["frames"].as_u64().unwrap();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let now = sc.output()["frames"].as_u64().unwrap();
+        if now == last {
+            return now;
+        }
+        last = now;
+    }
+}
+
+/// A display's gamma tables reach the hardware with a commit, and on a real display only a
+/// frame commits: a ramp set or taken off with nothing moving on screen has to bring one.
+#[test]
+#[ignore = "starts a headless Softcore"]
+fn a_ramp_set_or_taken_off_on_an_idle_display_brings_a_frame() {
+    let sc = start("gamma-idle", false);
+    let mut a = sc.connect();
+    let control = a.gamma.get_gamma_control(&a.output, &a.queue.handle(), ());
+    a.roundtrip();
+    let before = settled_frames(&sc);
+    assert_eq!(settled_frames(&sc), before, "the display kept drawing with nothing moving");
+
+    let file = table(256, [1.0, 0.8, 0.5], 768);
+    control.set_gamma(file.as_fd());
+    a.roundtrip();
+    let set = settled_frames(&sc);
+    assert!(set > before, "setting a ramp on an idle display drew no frame");
+
+    control.destroy();
+    a.roundtrip();
+    assert_eq!(sc.output()["gamma"], Value::Null);
+    assert!(settled_frames(&sc) > set, "taking a ramp off an idle display drew no frame");
+}
+
 #[test]
 #[ignore = "starts a headless Softcore"]
 fn a_display_showing_hdr_takes_no_ramp() {

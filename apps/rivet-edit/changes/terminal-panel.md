@@ -1,0 +1,3 @@
+- A terminal panel under the editor: Ctrl+` shows and hides it, Ctrl+Shift+` opens another, and each one starts in the folder you have open, in your editor's font and colors.
+- Open Terminal Here in the file tree now opens in that panel instead of a separate terminal window.
+- While the terminal has the keyboard, keys like Ctrl+W, Ctrl+P and Ctrl+R go to your shell. Closing a terminal or quitting with a program still running asks first.

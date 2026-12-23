@@ -93,6 +93,11 @@ action-push = Push
 # Push, for a branch the server doesn't have yet.
 action-publish_branch = Publish Branch
 action-about = About Rivet Edit
+action-toggle_terminal = Terminal
+action-new_terminal = New Terminal
+action-close_terminal = Close Terminal
+action-terminal_copy = Copy
+action-terminal_paste = Paste
 
 ## The Keyboard page's groups, and the rows on it that can't change.
 
@@ -100,6 +105,7 @@ group-find = Find
 group-cursors-and-lines = Cursors and lines
 group-code = Code
 group-git = Git
+group-terminal = Terminal
 # Vim's keys work only while Vim keys are on in Preferences.
 group-vim-keys-when-on = Vim keys (when on)
 key-another-cursor = Another cursor
@@ -209,6 +215,10 @@ ask-cancel = Cancel
 ask-quit-title = Quit with changes not saved?
 ask-save-all = Save All
 ask-quit-anyway = Quit Anyway
+ask-close-terminal-title = Close this terminal while { $what } is running?
+ask-close-terminal-line = It will be stopped.
+ask-quit-running-title = Quit while { $what } is running?
+ask-quit-running-line = Everything running in the terminal will be stopped.
 # Replace in files, from the Search tab.
 ask-replace-title = { $files ->
     [one] { $matches ->
@@ -422,6 +432,9 @@ tree-search-here = Search in This Folder
 tree-open-in-files = Open in File Manager
 tree-show-in-files = Show in File Manager
 tree-terminal = Open Terminal Here
+terminal-hide = Hide Terminal
+# Stands in for a program's name in the questions about a terminal.
+terminal-a-program = a program
 tree-new-window = Open in New Window
 tree-collapse-all = Collapse All Folders
 tree-reload = Reload Files
@@ -430,7 +443,6 @@ tree-would-copy = Would copy { $path }
 tree-would-open = Would open { $path }
 tree-would-open-workspace = Would open the workspace
 tree-files-failed = Couldn't open the file manager: { $error }
-tree-terminal-failed = Couldn't open a terminal: { $error }
 tree-copied = Copied { $text }
 tree-no-slash = A name can't have / in it
 tree-taken = There's already a { $name } there

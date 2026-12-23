@@ -1,6 +1,8 @@
 //! Sending mail over SMTP (RFC 5321): TLS from the start or STARTTLS, signing in with a password
 //! (PLAIN or LOGIN) or a token (XOAUTH2), then the message to each person.
 
+use rivet_accounts::{Error, ErrorKind};
+
 use crate::account::{Credential, Security, Server};
 use crate::codec;
 use crate::net::Conn;
@@ -63,8 +65,9 @@ pub fn dot_stuff(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Send a message to everyone in `to` (To, Cc and Bcc together), from `from`.
-pub fn send(server: &Server, cred: &Credential, from: &str, to: &[String], message: &[u8]) -> Result<(), String> {
+/// Send a message to everyone in `to` (To, Cc and Bcc together), from `from`. A sign-in the
+/// server turns down is an error of kind `Refused`.
+pub fn send(server: &Server, cred: &Credential, from: &str, to: &[String], message: &[u8]) -> Result<(), Error> {
     if server.security == Security::Plain && !crate::imap::is_local(&server.host) {
         return Err("Rivet Mail only connects without TLS to a server on this computer.".into());
     }
@@ -78,7 +81,7 @@ pub fn send(server: &Server, cred: &Credential, from: &str, to: &[String], messa
     let mut caps = s.cmd(&format!("EHLO {me}"), 250)?;
     if server.security == Security::StartTls {
         if !caps.iter().any(|c| c.eq_ignore_ascii_case("STARTTLS")) {
-            return Err(format!("{} can't make the connection secure: choose TLS in the account's settings.", server.host));
+            return Err(format!("{} can't make the connection secure: choose TLS in the account's settings.", server.host).into());
         }
         s.cmd("STARTTLS", 220)?;
         s.conn = s.conn.start_tls(&server.host)?;
@@ -93,7 +96,7 @@ pub fn send(server: &Server, cred: &Credential, from: &str, to: &[String], messa
         Credential::Password { user, pass } if auth.iter().any(|m| m == "PLAIN") || auth.is_empty() => s.cmd(&format!("AUTH PLAIN {}", codec::b64(format!("\0{user}\0{pass}").as_bytes())), 235).map(|_| ()),
         Credential::Password { user, pass } => s.cmd("AUTH LOGIN", 334).and_then(|_| s.cmd(&codec::b64(user.as_bytes()), 334)).and_then(|_| s.cmd(&codec::b64(pass.as_bytes()), 235)).map(|_| ()),
     };
-    signed.map_err(|e| format!("The mail server didn't take the sign-in: {e}"))?;
+    signed.map_err(|e| Error::new(ErrorKind::Refused, format!("The mail server didn't take the sign-in: {e}")))?;
     let smtputf8 = caps.iter().any(|c| c.eq_ignore_ascii_case("SMTPUTF8")) && (!from.is_ascii() || to.iter().any(|t| !t.is_ascii()));
     s.cmd(&format!("MAIL FROM:<{from}>{}", if smtputf8 { " SMTPUTF8" } else { "" }), 250).map_err(|e| format!("The mail server won't send from {from}: {e}"))?;
     for t in to {

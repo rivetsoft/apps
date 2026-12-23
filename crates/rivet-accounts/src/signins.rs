@@ -11,6 +11,7 @@
 
 use std::path::PathBuf;
 
+use crate::error::{Error, ErrorKind};
 use crate::oauth::{self, Client, Provider, Service, Tokens};
 
 /// A sign-in to an account at Google or Microsoft.
@@ -193,10 +194,10 @@ pub fn client_secret(s: &SignIn) -> Option<String> {
 }
 
 /// A current access token from a sign-in, for `service`.
-pub fn access(s: &SignIn, service: Service) -> Result<String, String> {
+pub fn access(s: &SignIn, service: Service) -> Result<String, Error> {
     let p = s.provider.ok_or("This sign-in has no provider.")?;
     let client = client_of(s, p)?;
-    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&s.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&s.id)).ok_or_else(|| Error::new(ErrorKind::NotSignedIn, "It isn't signed in: remove the account and add it again."))?;
     let id = s.id.clone();
     let user = s.user.clone();
     oauth::access_token(&cache_key(&s.id, service), p, &client, service, &refresh, |new| {

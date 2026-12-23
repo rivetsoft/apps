@@ -405,6 +405,7 @@ pub fn outputs(state: &State) -> Value {
                 "missed_frames": scanout.map_or(0, |s| s.2),
                 "tearing": scanout.is_some_and(|s| s.3),
                 "torn_frames": scanout.map_or(0, |s| s.4),
+                "frames": state.backend.as_ref().and_then(|b| b.frames(&o.name())).unwrap_or(0),
                 "tearing_allowed": state.config.outputs.iter().find(|r| r.name == o.name()).is_some_and(|r| r.tearing),
                 "color": color,
                 "power": if state.display_on(o) { "on" } else { "off" },
