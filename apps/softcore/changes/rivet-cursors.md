@@ -1,5 +1,5 @@
-- **Rivet's own cursors.** The pointer now matches the desktop's style: Modern's dark arrow with a white edge, Retro's pixel-sharp paper arrow with an ink outline and a hard shadow in the accent, and Glass's see-through one. Change the style and the cursor changes with it.
-- **Sharp at any scale.** Cursors are drawn for each display's exact scale, 1.5x included, so they stay crisp on HiDPI screens instead of being stretched. The busy cursor turns.
+- **Rivet's own cursors.** The pointer now matches the desktop's style in apps that let Softcore draw it (GTK 4, Qt 6, Firefox, Chromium and the Rivet apps): Modern's dark arrow with a white edge, Retro's pixel-sharp paper arrow with an ink outline and a solid shadow in the accent, and Glass's see-through one. Change the style and the cursor changes with it.
+- **Sharp at any scale.** Cursors are drawn for each display's exact scale, 1.5× included, so they stay crisp on HiDPI screens instead of being stretched. The busy cursor spins. Not yet checked on a real display.
 - A shape your cursor theme doesn't have now comes from the desktop's Xcursor theme.
 - `cursor_theme` takes `rivet-modern`, `rivet-retro`, `rivet-glass`, a plugin's theme or an Xcursor theme's name. Leave it empty to follow the style. `system` uses the desktop's Xcursor theme, which is what empty used to mean.
-- Plugins can add cursor themes made of SVG files (docs/cursors.md).
+- Plugins can add cursor themes made of SVG files (docs/cursors.md); for now they're installed by copying their folder.
