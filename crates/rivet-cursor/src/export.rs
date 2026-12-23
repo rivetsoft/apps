@@ -135,7 +135,7 @@ pub fn png(img: &crate::Image) -> Vec<u8> {
         raw.push(0);
         for p in row.chunks(4) {
             let (b, g, r, a) = (p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32);
-            let un = |c: u32| if a == 0 { 0 } else { ((c * 255 + a / 2) / a).min(255) as u8 };
+            let un = |c: u32| (c * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
             raw.extend_from_slice(&[un(r), un(g), un(b), a as u8]);
         }
     }
