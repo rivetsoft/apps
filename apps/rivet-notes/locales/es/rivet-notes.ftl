@@ -259,7 +259,7 @@ legend-open = abrir
 legend-create = crear
 legend-insert = insertar
 legend-run = ejecutar
-legend-enter-or-tab = Intro o Tab
+legend-enter-or-tab = Enter o Tab
 
 ## Questions.
 

@@ -153,7 +153,7 @@ repeat-tip-one = Wiederholen: dieses
 repeat-tip = Wiederholen
 shuffle-on = Zufällig: an
 shuffle-off = Zufällig: aus
-described-space = Leertaste
+described-space = Space
 
 ## The video.
 
@@ -161,7 +161,7 @@ video-name = Video
 video-ended = Bis zum Ende der Warteschlange abgespielt
 video-no-opengl = Dieses Fenster kann kein Video zeigen: Es hat kein OpenGL.
 pip-name = Video in kleinem Fenster
-pip-described = Die Leertaste pausiert. Escape führt zurück zum großen Fenster.
+pip-described = Space pausiert. Escape führt zurück zum großen Fenster.
 drop-title = Zum Abspielen loslassen
 drop-line = Ordner und Playlists kommen in die Warteschlange.
 empty-title = Nichts wird abgespielt

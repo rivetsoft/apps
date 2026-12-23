@@ -32,7 +32,7 @@ needs-ffmpeg-details = Installiere ffmpeg, um Details zu sehen
 
 close-esc = Schließen (Esc)
 open-with-other = Mit anderer Anwendung öffnen…
-open-return = { $action } (Eingabe)
+open-return = { $action } (Return)
 pause = Pause
 play-muted = Abspielen (stumm)
 no-preview = Keine Vorschau für diese Datei
@@ -89,4 +89,5 @@ mpv-turned-off = RIVET_CINEMA_NO_MPV ist gesetzt.
 mpv-player-only = Der mpv-Player ist installiert, aber nicht libmpv, seine Bibliothek.
 mpv-not-found = Auf diesem Computer wurde kein libmpv gefunden.
 mpv-wont-open = { $name } ist installiert, ließ sich aber nicht öffnen. { $error }
+mpv-wont-start = libmpv ist installiert, mpv ließ sich aber nicht starten.
 mpv-too-old = Dieses libmpv ist zu alt für Rivet Cinema: Ihm fehlt { $name }.
