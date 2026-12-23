@@ -379,6 +379,26 @@ fn body_of(ev: &Event) -> Value {
     })
 }
 
+/// The parts of `now` that differ from `was`, as Graph takes them. Only these are sent: the rest
+/// stays as Microsoft has it (the notes' formatting, which it gives here as plain text, and the
+/// joining details of an online meeting that are part of them).
+fn changes(was: Option<&Event>, now: &Event) -> Value {
+    let mut body = body_of(now);
+    let Some(was) = was else { return body };
+    let old = body_of(was);
+    if let Some(map) = body.as_object_mut() {
+        let times = ["start", "end", "isAllDay"];
+        let moved = times.iter().any(|k| old[*k] != map[*k]);
+        map.retain(|k, v| if times.contains(&k.as_str()) { moved } else { old[k.as_str()] != *v });
+    }
+    body
+}
+
+/// The events in a file's text.
+fn events_of(text: &str) -> Vec<Event> {
+    crate::ics::parse(text).iter().flat_map(|c| c.subs("VEVENT").filter_map(Event::from_component).collect::<Vec<_>>()).collect()
+}
+
 /// An event's `.ics` file from Graph: the event, and for a series its changed occurrences, and
 /// its deleted ones as `EXDATE`s.
 fn to_ics(m: &Value, instances: &[Value]) -> Option<String> {
@@ -465,20 +485,27 @@ fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Re
 
 /// Send a file up: as a new event (`id` None) or over the one it is. Its changed and deleted
 /// occurrences go up too. Gives the event's id.
-fn push(l: &Link, login: &Login, text: &str, id: Option<&str>) -> Result<String, String> {
-    let events: Vec<Event> = crate::ics::parse(text).iter().flat_map(|c| c.subs("VEVENT").filter_map(Event::from_component).collect::<Vec<_>>()).collect();
+fn push(l: &Link, login: &Login, text: &str, id: Option<&str>, was: Option<&str>) -> Result<String, String> {
+    let events = events_of(text);
     let master = events.iter().find(|e| e.recurrence_id.is_none()).ok_or(rivet_i18n::t!("event-no-start"))?;
-    let mut body = body_of(master);
-    match &master.rrule {
-        Some(r) => body["recurrence"] = recurrence_of(r, &master.start)?,
-        None if id.is_some() => body["recurrence"] = Value::Null,
-        None => {}
+    // What both had when they last matched (none for a new event).
+    let was: Vec<Event> = was.filter(|_| id.is_some()).map(events_of).unwrap_or_default();
+    let was_master = was.iter().find(|e| e.recurrence_id.is_none());
+    let mut body = changes(was_master, master);
+    if was_master.is_none_or(|w| w.rrule != master.rrule) {
+        match &master.rrule {
+            Some(r) => body["recurrence"] = recurrence_of(r, &master.start)?,
+            None if id.is_some() => body["recurrence"] = Value::Null,
+            None => {}
+        }
     }
     let id = match id {
         Some(id) => {
-            let (status, _) = call("PATCH", &format!("{GRAPH}/me/events/{}", encode(id)), login, Some(&body))?;
-            if status == 404 {
-                return Err("gone".into());
+            if body.as_object().is_some_and(|m| !m.is_empty()) {
+                let (status, _) = call("PATCH", &format!("{GRAPH}/me/events/{}", encode(id)), login, Some(&body))?;
+                if status == 404 {
+                    return Err("gone".into());
+                }
             }
             id.to_string()
         }
@@ -504,9 +531,19 @@ fn push(l: &Link, login: &Login, text: &str, id: Option<&str>) -> Result<String,
         for ev in changed {
             let rid = ev.recurrence_id.as_ref().map(When::local);
             let Some(i) = instances.iter().find(|i| at(i) == rid) else { continue };
-            let same = event_of(i, None).is_some_and(|there| there.summary == ev.summary && there.location == ev.location && there.start.local() == ev.start.local() && there.end.local() == ev.end.local());
-            if !same {
-                call("PATCH", &format!("{GRAPH}/me/events/{}", encode(i["id"].as_str().unwrap_or(""))), login, Some(&body_of(ev)))?;
+            let Some(there) = event_of(i, None) else { continue };
+            // The list of occurrences gives only the start of the notes, so whether they were
+            // changed here is told by what this file had before.
+            let before = was.iter().find(|w| w.recurrence_id == ev.recurrence_id).or(was_master);
+            let mut body = changes(Some(&there), ev);
+            if let Some(m) = body.as_object_mut() {
+                m.remove("body");
+                if before.is_none_or(|w| w.description != ev.description) {
+                    m.insert("body".into(), body_of(ev)["body"].clone());
+                }
+                if !m.is_empty() {
+                    call("PATCH", &format!("{GRAPH}/me/events/{}", encode(i["id"].as_str().unwrap_or(""))), login, Some(&body))?;
+                }
             }
         }
     }
@@ -578,7 +615,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                 if m.text == there {
                     done.down += 1;
                 } else {
-                    match push(l, login, &m.text, Some(id)) {
+                    match push(l, login, &m.text, Some(id), Some(&there)) {
                         Err(e) if e == "gone" => {}
                         r => {
                             r?;
@@ -589,7 +626,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                     done.merged += 1;
                 }
                 if let Some((name, copy)) = m.copy {
-                    let id = push(l, login, &copy, None)?;
+                    let id = push(l, login, &copy, None, None)?;
                     fetch.push((id, name));
                     done.up += 1;
                 }
@@ -600,7 +637,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                 done.down += 1;
             }
             Some(text) if hash(text) != old_hash => {
-                match push(l, login, text, Some(id)) {
+                match push(l, login, text, Some(id), base(dir, &file).as_deref()) {
                     Err(e) if e == "gone" => {}
                     r => {
                         r?;
@@ -627,7 +664,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         drop_base(dir, &file);
         match local.get(&file) {
             Some(text) if hash(text) != old_hash => {
-                let id = push(l, login, text, None)?;
+                let id = push(l, login, text, None, None)?;
                 fetch.push((id, file));
                 done.up += 1;
             }
@@ -643,7 +680,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f)).collect();
     new.sort();
     for (file, text) in new {
-        let id = push(l, login, text, None)?;
+        let id = push(l, login, text, None, None)?;
         fetch.push((id, file.clone()));
         done.up += 1;
     }
@@ -681,6 +718,20 @@ mod tests {
         assert_eq!(people, vec![("Jo Park".into(), crate::Answer::Yes), ("Sam Ortiz".into(), crate::Answer::Yes), ("kit@example.com".into(), crate::Answer::Waiting)]);
         // What goes back up is only what Rivet edits.
         assert!(body_of(&ev).get("attendees").is_none());
+    }
+
+    #[test]
+    fn only_what_changed_goes_back_up() {
+        let at = |h: u32| When::Floating(NaiveDate::from_ymd_opt(2026, 11, 24).unwrap().and_hms_opt(h, 0, 0).unwrap());
+        let mut was = Event::new("Review", at(9), at(10));
+        was.description = "Join the meeting: https://teams.microsoft.com/l/x".into();
+        let mut now = was.clone();
+        now.summary = "Quarterly review".into();
+        assert_eq!(changes(Some(&was), &now), json!({ "subject": "Quarterly review" }), "the notes and their meeting stay as they are there");
+        now.start = at(8);
+        let keys: Vec<String> = changes(Some(&was), &now).as_object().unwrap().keys().cloned().collect();
+        assert_eq!(keys, ["end", "isAllDay", "start", "subject"]);
+        assert_eq!(changes(None, &now), body_of(&now));
     }
 
     #[test]

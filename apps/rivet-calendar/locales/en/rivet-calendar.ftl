@@ -146,9 +146,11 @@ key-earlier-or-later = Earlier or later
 key-move-between-days-in-the-month = Move between days in the month
 key-open-the-day-s-event-or-make-one = Open the day's event, or make one
 key-close-the-event-or-a-dialog = Close the event or a dialog
+key-delete-the-open-event = Delete the open event
 # The arrow keys, by name.
 keys-left-right = Left / Right
 keys-arrows = Arrows
+keys-delete = Delete
 # In the tooltips of the toolbar's arrows.
 keys-left = Left
 keys-right = Right
@@ -246,6 +248,7 @@ field-all-day = All day
 field-starts = Starts
 field-ends = Ends
 field-calendar = Calendar
+calendar-all-only = To move the series to another calendar, choose Every One.
 field-repeats = Repeats
 field-place = Place
 # People to invite.

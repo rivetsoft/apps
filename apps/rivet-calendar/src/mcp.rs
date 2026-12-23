@@ -320,7 +320,8 @@ fn change_event(ctx: &Ctx, args: &Value) -> Value {
         ev.rrule = Some(r.trim().to_string()).filter(|r| !r.is_empty());
     }
     let (dir, name) = (store.calendars[to].dir.clone(), store.calendars[to].name.clone());
-    match store.save(&dir, &ev) {
+    let from = store.calendars[ci].dir.clone();
+    match store.move_event(&from, &dir, &ev.uid).and_then(|()| store.save_series(&dir, &ev)) {
         Ok(()) => answer(format!("Changed {} in {name}.", ev.summary), json!({ "event": event_json(&ev, &name) })),
         Err(e) => refused(format!("The event couldn't be saved: {e}")),
     }
