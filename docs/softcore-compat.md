@@ -8,6 +8,8 @@ tools were checked, how they did, and which protocols Softcore offers next to th
 How it was checked: each tool ran against `softcore --headless` (a display in memory, GPU
 drawing) on CachyOS, with Arch's packages of the tools, on 2026-12-23, from the branch that added
 wlr-output-management, wlr-foreign-toplevel-management, wlr-screencopy and ext-data-control.
+wlsunset, gammastep and wlopm were checked the same way later that day, from the branch that
+added wlr-gamma-control and wlr-output-power-management, and wayvnc again with them.
 "Works" means the tool connected, did its job and the result was checked: a screenshot of what
 it drew, the file it wrote, or the state it reported back. Anything that needs a person (typing a
 password, clicking, a real monitor) is noted where it wasn't exercised.
@@ -35,17 +37,22 @@ password, clicking, a real monitor) is noted where it wasn't exercised.
 | slurp | 1.5.0 | Screenshot | Works | layer-shell | Its selection overlay draws; picking an area with the pointer wasn't exercised. |
 | wf-recorder | 0.6.0 | Recording | Works | wlr-screencopy | Didn't start before; now records, a new frame whenever the screen changes. |
 | OBS Studio | 33.0.3 | Recording | Not tested | xdg-desktop-portal ScreenCast (`softcore portal`), PipeWire | Needs a PipeWire session and a click in Softcore's sharing picker, which a headless check can't give. It's the same portal browsers use to share a screen. |
-| wayvnc | 0.10.2 | Remote desktop | Works | ext-image-copy-capture-v1, virtual keyboard and pointer | A VNC client got the whole screen. It warns that it can't turn displays off and on (wlr-output-power-management). |
+| wayvnc | 0.10.2 | Remote desktop | Works | ext-image-copy-capture-v1, virtual keyboard and pointer, wlr-output-power-management | A VNC client got the whole screen. With the displays off, a VNC client connecting turned them back on. |
 | wtype | 0.4 | Typing | Works | virtual-keyboard | Sends its keys; which window gets them is up to the keyboard focus. |
 | wlrctl | — | Automation | Not tested | virtual-keyboard, virtual-pointer, wlr-foreign-toplevel-management | Only in the AUR. Every protocol it uses is offered. |
 | wl-clipboard | 2.3.0 | Clipboard | Works | ext-data-control-v1 (wlr-data-control for older builds) | `wl-copy` and `wl-paste`, including `--watch`. |
 | cliphist | 0.7.0 | Clipboard history | Works | through `wl-paste --watch` | Keeps every copy, newest first. |
 | wlr-randr | 0.5.0 | Displays | Works | wlr-output-management | Lists displays, on and off; changes position, scale and rotation; turns a display off and on again. A mode the display doesn't have, or turning every display off, is refused. |
 | kanshi | 1.9.0 | Displays | Works | wlr-output-management | Applies a profile when its displays are there. |
+| wlopm | 1.0.0 | Display power | Works | wlr-output-power-management | Lists each display on or off, turns one or all (`'*'`) off and on, and sees `softcore msg action power-off-monitors` too. |
+| wlsunset | 0.4.0 | Night light | Works | wlr-gamma-control | Sets its ramp, which `softcore msg outputs` reports (white at 3500 K: red 1.0, green 0.77, blue 0.50), and it comes off when wlsunset quits. On a display showing HDR it's told the display can't. |
+| gammastep | 2.0.11 | Night light | Works | wlr-gamma-control | `-m wayland -O 3000` sets and holds its ramp. While another program has the display, it says the display doesn't support gamma. |
 
 Changing a real monitor's resolution or refresh rate through wlr-randr or kanshi, and variable
 refresh rate, go through the same code as `output.NAME=mode=` in the settings, but were only
-checked headless, where a display has one mode.
+checked headless, where a display has one mode. In the same way, a night light's tint on a real
+display's gamma table and a real display going dark were only checked headless, where a display
+in memory keeps the ramp without showing it and draws black while off.
 
 What a display tool applies lasts until Softcore stops, and is kept when the settings file is
 read again; it is never written to the file. Put it in `~/.config/softcore/settings` to keep it.
@@ -57,7 +64,7 @@ niri were each started and asked; Sway headless with its software renderer (so n
 linux-dmabuf), niri nested in a window (so without the globals it only offers on a display of
 its own, like DRM leasing and gamma control). Hyprland needs a GPU and a newer xdg-shell than the
 nested host had, so its column lists the global interfaces compiled into Hyprland 0.57, without
-versions. "(new)" marks what this round added to Softcore.
+versions. "(new)" marks what Softcore added in December 2026.
 
 | Global | Softcore | sway 1.12 | niri 26.04 | Hyprland 0.57 |
 | --- | --- | --- | --- | --- |
@@ -114,10 +121,10 @@ versions. "(new)" marks what this round added to Softcore.
 | `zwlr_data_control_manager_v1` | 2 | 2 | 2 | yes |
 | `zwlr_export_dmabuf_manager_v1` | — | 1 | — | — |
 | `zwlr_foreign_toplevel_manager_v1` | 3 (new) | 3 | 3 | yes |
-| `zwlr_gamma_control_manager_v1` | — | 1 | — | yes |
+| `zwlr_gamma_control_manager_v1` | 1 (new) | 1 | — | yes |
 | `zwlr_layer_shell_v1` | 5 | 5 | 5 | yes |
 | `zwlr_output_manager_v1` | 4 (new) | 4 | 4 | yes |
-| `zwlr_output_power_manager_v1` | — | 1 | — | yes |
+| `zwlr_output_power_manager_v1` | 1 (new) | 1 | — | yes |
 | `zwlr_screencopy_manager_v1` | 3 (new) | 3 | 3 | yes |
 | `zwlr_virtual_pointer_manager_v1` | 2 | 2 | 2 | yes |
 | `zwp_idle_inhibit_manager_v1` | 1 | 1 | 1 | yes |
@@ -143,9 +150,6 @@ versions. "(new)" marks what this round added to Softcore.
 
 What the others offer and Softcore doesn't yet, with what it holds back:
 
-- **wlr-output-power-management**: `wlopm`, and wayvnc turning displays back on. Softcore has
-  `softcore msg action power-off-monitors` for swayidle and hypridle.
-- **wlr-gamma-control**: wlsunset and gammastep (night light).
 - **xdg-foreign v2**: portal dialogs (file choosers, screen sharing) sitting on top of the app
   that opened them.
 - **ext-transient-seat**, **wp-alpha-modifier**, **wp-fifo** and **wp-commit-timing**,

@@ -810,7 +810,7 @@ fn switcher_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Ou
 pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output, cursor: bool, panels: bool) -> (Vec<Elem>, [f32; 4]) {
     let scale = Scale::from(output.current_scale().fractional_scale());
     let mut out = Vec::new();
-    if state.monitors_off {
+    if !state.display_on(output) {
         return (out, [0.0, 0.0, 0.0, 1.0]);
     }
     if cursor {

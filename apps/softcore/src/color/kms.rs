@@ -3,7 +3,6 @@
 //! CRTC, made from a display's ICC profile; and the HDR output metadata blob that tells an HDR
 //! display what's coming.
 
-
 use std::mem::{offset_of, size_of};
 
 use super::edid::Edid;
@@ -72,7 +71,7 @@ fn u16_of(v: f64) -> u16 {
     (v.clamp(0.0, 1.0) * 65535.0).round() as u16
 }
 
-fn ramp(size: usize, f: impl Fn(usize, f64) -> f64) -> Vec<[u16; 3]> {
+fn ramp_of(size: usize, f: impl Fn(usize, f64) -> f64) -> Vec<[u16; 3]> {
     let last = size.saturating_sub(1).max(1) as f64;
     (0..size).map(|i| [0, 1, 2].map(|c| u16_of(f(c, i as f64 / last)))).collect()
 }
@@ -99,33 +98,56 @@ fn srgb_to_panel(colorants: &[[f64; 3]; 3]) -> Option<Mat3> {
     Some(panel.inverse()?.mul(&scale).mul(&adapt).mul(&rgb_to_xyz(&Primaries::SRGB)))
 }
 
+/// A gamma ramp a program set (wlr-gamma-control): red, green and blue, the same number of
+/// entries each, from black to white.
+pub type Ramp = [Vec<u16>; 3];
+
 /// What to put on the CRTC for `profile`, given what it can do. Every gamma value goes through
 /// the calibration curves last.
+#[cfg(test)]
 pub fn plan(profile: &Profile, caps: &Caps) -> Plan {
+    plan_with(Some(profile), caps, None)
+}
+
+/// What to put on the CRTC for a profile and a program's gamma ramp, either or both. The ramp
+/// comes first, on the picture as it is sent (sRGB), as if the display were a standard one;
+/// then the profile turns that into what this display needs, with its calibration curves
+/// last, as they were when it was measured. So a warmer white from a night light program is
+/// still the white the profile makes, just warmer.
+pub fn plan_with(profile: Option<&Profile>, caps: &Caps, ramp: Option<&Ramp>) -> Plan {
     let none = |why| Plan { degamma: None, ctm: None, gamma: None, what: Correction::None(why) };
     if caps.gamma_size < 2 {
         return none("the display has no gamma table");
     }
+    let pre: Option<[Vec<f64>; 3]> = ramp.map(|r| r.each_ref().map(|c| c.iter().map(|v| *v as f64 / 65535.0).collect()));
+    let pre = |c: usize, x: f64| match &pre {
+        Some(r) => lut_eval(&r[c], x),
+        None => x,
+    };
+    let only_ramp = |why| match ramp {
+        Some(_) => Plan { degamma: None, ctm: None, gamma: Some(ramp_of(caps.gamma_size, pre)), what: Correction::None(why) },
+        None => none(why),
+    };
+    let Some(profile) = profile else { return only_ramp("no profile") };
     if let (Some(colorants), Some(trc)) = (&profile.colorants, &profile.trc) {
         if caps.ctm
             && caps.degamma_size >= 2
             && let Some(ctm) = srgb_to_panel(colorants)
         {
-            return Plan { degamma: Some(ramp(caps.degamma_size, |_, x| decode(Tf::Srgb, x))), ctm: Some(ctm), gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(x)))), what: Correction::Full };
+            return Plan { degamma: Some(ramp_of(caps.degamma_size, |c, x| decode(Tf::Srgb, pre(c, x)))), ctm: Some(ctm), gamma: Some(ramp_of(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(x)))), what: Correction::Full };
         }
-        return Plan { degamma: None, ctm: None, gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(decode(Tf::Srgb, x))))), what: Correction::Curves };
+        return Plan { degamma: None, ctm: None, gamma: Some(ramp_of(caps.gamma_size, |c, x| vcgt(profile, c, trc[c].eval_inverse(decode(Tf::Srgb, pre(c, x)))))), what: Correction::Curves };
     }
     if profile.vcgt.is_some() {
-        return Plan { degamma: None, ctm: None, gamma: Some(ramp(caps.gamma_size, |c, x| vcgt(profile, c, x))), what: Correction::Calibration };
+        return Plan { degamma: None, ctm: None, gamma: Some(ramp_of(caps.gamma_size, |c, x| vcgt(profile, c, pre(c, x)))), what: Correction::Calibration };
     }
-    none("the profile has neither a matrix and curves nor calibration curves")
+    only_ramp("the profile has neither a matrix and curves nor calibration curves")
 }
 
-/// For drivers with only the legacy gamma ioctl: `size` entries per channel of what `plan`
-/// puts in gamma for `Correction::Curves` (a matrix and shaper profile) or
-/// `Correction::Calibration` (calibration only). None when the profile has neither.
-pub fn legacy_ramp(profile: &Profile, size: usize) -> Option<[Vec<u16>; 3]> {
-    let p = plan(profile, &Caps { gamma_size: size, degamma_size: 0, ctm: false });
+/// For drivers with only the legacy gamma ioctl: `size` entries per channel of what
+/// `plan_with` puts in gamma with no color matrix. None when there is nothing to put there.
+pub fn legacy_ramp(profile: Option<&Profile>, size: usize, ramp: Option<&Ramp>) -> Option<[Vec<u16>; 3]> {
+    let p = plan_with(profile, &Caps { gamma_size: size, degamma_size: 0, ctm: false }, ramp);
     let gamma = p.gamma?;
     Some([0, 1, 2].map(|c| gamma.iter().map(|e| e[c]).collect()))
 }
@@ -254,7 +276,7 @@ mod tests {
         for (i, e) in curves.gamma.unwrap().iter().enumerate() {
             assert!((e[2] as f64 / 65535.0 - i as f64 / 1023.0).abs() < 1e-3, "{i} {e:?}");
         }
-        let legacy = legacy_ramp(&p, 256).unwrap();
+        let legacy = legacy_ramp(Some(&p), 256, None).unwrap();
         assert!(legacy.iter().all(|c| c.len() == 256 && (c[128] as i32 - 32896).abs() < 100));
     }
 
@@ -276,7 +298,7 @@ mod tests {
         lut.colorants = None;
         lut.trc = None;
         assert!(matches!(plan(&lut, &CAPS).what, Correction::None(_)));
-        assert!(legacy_ramp(&lut, 256).is_none());
+        assert!(legacy_ramp(Some(&lut), 256, None).is_none());
         lut.vcgt = Some([vec![0.0, 0.5], vec![0.0, 1.0], vec![0.2, 1.0]]);
         let p = plan(&lut, &CAPS);
         assert_eq!(p.what, Correction::Calibration);
@@ -289,6 +311,58 @@ mod tests {
         let g = plan(&cal, &CAPS).gamma.unwrap();
         assert_eq!(g[1023][0], 32768);
         assert!((g[200][0] as f64 / 65535.0 - 0.5 * encode(Tf::Srgb, 200.0 / 1023.0)).abs() < 1e-3);
+    }
+
+    /// A night light's ramp: red as it is, green at 0.8 and blue at half, straight lines.
+    fn warm(size: usize) -> Ramp {
+        [1.0, 0.8, 0.5].map(|top| (0..size).map(|i| (top * i as f64 / (size - 1) as f64 * 65535.0).round() as u16).collect())
+    }
+
+    fn at(table: &[[u16; 3]], c: usize, x: f64) -> f64 {
+        lut_eval(&table.iter().map(|e| e[c] as f64 / 65535.0).collect::<Vec<_>>(), x)
+    }
+
+    #[test]
+    fn a_ramp_alone_is_the_gamma_table() {
+        let p = plan_with(None, &CAPS, Some(&warm(256)));
+        assert!(p.degamma.is_none() && p.ctm.is_none());
+        assert_eq!(p.what, Correction::None("no profile"));
+        let g = p.gamma.unwrap();
+        assert_eq!(g.len(), 1024);
+        assert_eq!(g[1023], [65535, 52428, 32768]);
+        assert!((at(&g, 2, 0.5) - 0.25).abs() < 1e-3);
+        assert!(plan_with(None, &CAPS, None).gamma.is_none());
+        let [r, _, b] = legacy_ramp(None, 256, Some(&warm(256))).unwrap();
+        assert_eq!((r[255], b[255]), (65535, 32768));
+    }
+
+    #[test]
+    fn the_ramp_goes_before_the_profile() {
+        // Through degamma, the matrix and gamma, an sRGB profile changes nothing, so what comes
+        // out is the ramp.
+        let p = icc::parse(&icc::tests::srgb_profile()).unwrap();
+        let full = plan_with(Some(&p), &CAPS, Some(&warm(256)));
+        assert_eq!(full.what, Correction::Full);
+        let (de, ga, ctm) = (full.degamma.unwrap(), full.gamma.unwrap(), full.ctm.unwrap());
+        for (c, top) in [1.0, 0.8, 0.5].into_iter().enumerate() {
+            for x in [0.25, 0.5, 1.0] {
+                let lin = ctm.mul_vec([0, 1, 2].map(|k| at(&de, k, x)));
+                let out = at(&ga, c, lin[c]);
+                assert!((out - top * x).abs() < 3e-3, "channel {c} at {x}: {out}");
+            }
+        }
+        // Calibration last: a profile that halves red, under a ramp that keeps it.
+        let mut cal = profile(icc::tests::srgb_colorants());
+        cal.colorants = None;
+        cal.trc = None;
+        cal.vcgt = Some([vec![0.0, 0.5], vec![0.0, 1.0], vec![0.0, 1.0]]);
+        let g = plan_with(Some(&cal), &CAPS, Some(&warm(256))).gamma.unwrap();
+        assert_eq!(g[1023], [32768, 52428, 32768]);
+        // A profile with nothing usable still lets the ramp through.
+        let mut empty = cal.clone();
+        empty.vcgt = None;
+        let p = plan_with(Some(&empty), &CAPS, Some(&warm(256)));
+        assert!(matches!(p.what, Correction::None(_)) && p.gamma.unwrap()[1023] == [65535, 52428, 32768]);
     }
 
     #[test]

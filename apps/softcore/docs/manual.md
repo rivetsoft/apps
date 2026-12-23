@@ -574,6 +574,18 @@ own (`gaps`, `border`, `radius`, …), into `rivet-shell.settings` next to the s
 which includes it with one line at its end: `include=rivet-shell.settings`. What you write
 after that line still wins.
 
+### Turning displays off
+
+`softcore msg action power-off-monitors` turns every display off and `power-on-monitors` turns
+them back on; Rivet Shell's idle settings, swayidle and hypridle can run them. wlopm, wayvnc
+and other tools can turn one display off or on (wlr-output-power-management). A display that's
+off gets no picture at all (DPMS), so it can sleep, and keeps its place, workspaces and windows.
+`softcore msg outputs` still lists it, with `power` saying `off`. Any key, pointer movement or
+click turns every display back on. Nothing is drawn on a display while it's off, so programs on
+it wait, and a capture of it waits until it's back. A display that's off stays off when it's
+unplugged and plugged in again, as some monitors do when they go to sleep, until something
+turns it on.
+
 ## HDR and color profiles
 
 ```
@@ -609,6 +621,19 @@ back. A switch made from outside Softcore, such as `chvt`, leaves the other TTY 
 profile still on, because Softcore no longer has the display by the time it hears of it. Tables
 an earlier session left on a display are cleared as Softcore starts, so a display with no `icc=`
 shows none.
+
+Night light programs such as wlsunset and gammastep set a display's gamma ramp
+(wlr-gamma-control). One program has a display at a time; a second is told no. The ramp goes
+into the display hardware's tables with the color profile: the ramp first, as if the display
+were a standard sRGB one, then the profile, with its calibration curves last. So a profiled
+display warms up the same way an unprofiled one does, and stays calibrated while it does. A
+display showing HDR takes no ramp, because a ramp made for SDR would bend HDR's brightness curve
+instead of tinting it: the program is told the display can't, and one holding a ramp is told
+so when the display switches to HDR. The ramp comes off when its program quits, and like the
+profile, it comes off when Softcore quits or switches TTY and goes back on when you switch back.
+`softcore msg outputs` says which program has a display's ramp and what white comes out as
+(`gamma`). A display in memory (`--headless`) keeps a ramp so night light programs can be
+tried, but shows it nowhere, just as a screenshot of a real display doesn't.
 
 Programs say what their colors mean through the color-management protocol
 (wp-color-management-v1): HDR, wide-gamut and linear pictures are turned into what each
@@ -1009,7 +1034,8 @@ display, or the first one.
 xdg-shell with server-side decorations, layer-shell, session lock, the clipboard, primary
 selection and data-control (ext and wlr), drag and drop, idle notify and idle inhibit, xdg-activation,
 foreign-toplevel-list and wlr-foreign-toplevel-management, ext-workspace (see below), display
-configuration (wlr-output-management), screen capture (ext-image-copy-capture, of displays and of
+configuration (wlr-output-management), night light (wlr-gamma-control), turning displays off
+and on (wlr-output-power-management), screen capture (ext-image-copy-capture, of displays and of
 windows, and wlr-screencopy, of displays, into shared memory or, when drawing on a GPU, a dmabuf),
 virtual keyboards and pointers, pointer constraints and relative pointer, pointer gestures,
 tablet, text-input and input-method, blur behind a surface (ext-background-effect), fractional scale, viewporter,
@@ -1096,6 +1122,8 @@ offered the protocols that would let it reach past its own windows:
 | wlr-foreign-toplevel-management | lists every window, and focuses, closes or fullscreens it |
 | wlr-output-management | changes every display's mode, place and scale, or turns it off |
 | wlr-screencopy | copies the screen |
+| wlr-gamma-control | tints or darkens every display, and could make it unreadable |
+| wlr-output-power-management | turns displays off |
 | security-context | would let an app make itself a socket outside its sandbox |
 
 Everything else an app needs is there: windows, input while it has the focus, copy and paste
@@ -1108,7 +1136,7 @@ fails when a new global isn't on one side or the other.
 ## What isn't built yet
 
 - **Not yet checked on hardware.** Touchscreens, pens and tablets; three- and four-finger
-  gestures; input methods; machines with more than one GPU; HDR displays; ICC profiles on calibrated panels. They are written and none has
+  gestures; input methods; machines with more than one GPU; HDR displays; ICC profiles on calibrated panels; a night light's ramp on a real display's gamma table; displays really going dark and waking. They are written and none has
   met a real device yet. A touchscreen or tablet can't be given a display of its own choosing.
 - Sharing more than one thing in one request, and remembering a choice.
 - Behind a shell surface, blur doesn't follow its round corners; it fills each rectangle the

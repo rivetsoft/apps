@@ -132,9 +132,8 @@ impl State {
     pub fn process_input<I: InputBackend>(&mut self, event: InputEvent<I>, output: Option<&Output>) {
         self.idle_notifier_state.notify_activity(&self.seat);
         // Any key or movement brings blanked displays back.
-        if self.monitors_off && matches!(event, InputEvent::Keyboard { .. } | InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } | InputEvent::PointerButton { .. }) {
-            self.monitors_off = false;
-            self.queue_redraw();
+        if self.output_power.any_off() && matches!(event, InputEvent::Keyboard { .. } | InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } | InputEvent::PointerButton { .. }) {
+            crate::output_power::set(self, None, true);
         }
         match event {
             InputEvent::Keyboard { event, .. } => {

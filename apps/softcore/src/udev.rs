@@ -68,6 +68,10 @@ struct Screen {
     applied: crate::color::display::Applied,
     status: crate::color::display::Status,
     profile: Option<crate::color::icc::Profile>,
+    /// The gamma ramp a program set on it (wlr-gamma-control: night light).
+    gamma: Option<crate::color::kms::Ramp>,
+    /// Turned off (DPMS) by wlr-output-power-management or `power-off-monitors`.
+    off: bool,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -254,10 +258,17 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                     if let Err(e) = u.manager.lock().activate(false) {
                         tracing::warn!("couldn't take the display back: {e}");
                     }
+                    let dev = u.manager.device();
                     for (crtc, s) in u.screens.iter_mut() {
                         s.pending = false;
+                        // Turned off again on the next frame, if it still should be.
+                        s.off = false;
+                        if s.gamma.is_some() {
+                            // Changed while another TTY had the display, maybe.
+                            let _ = Udev::put_tables(dev, *crtc, s);
+                        }
                         // The gamma ramp is the hardware's, and another program may have changed it.
-                        crate::color::display::restore_legacy(u.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref());
+                        crate::color::display::restore_legacy(dev, *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
                     }
                 });
                 state.queue_redraw();
@@ -373,7 +384,7 @@ impl Udev {
             return;
         }
         for (crtc, s) in &self.screens {
-            crate::color::display::put_back(self.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref());
+            crate::color::display::put_back(self.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
         }
     }
 
@@ -562,6 +573,8 @@ impl Udev {
             applied: Default::default(),
             status: Default::default(),
             profile: None,
+            gamma: None,
+            off: false,
         };
         self.screens.insert(crtc, screen);
         self.apply_color(state, crtc);
@@ -643,10 +656,14 @@ impl Udev {
         } else if want.icc.is_some() {
             s.status.icc_why = Some("not used while the display shows HDR".into());
         }
-        let profile = s.profile.as_ref();
-        match s.surface.with_compositor(|c| display::set_profile(dev, c.surface(), crtc, &s.caps, &mut s.applied, profile)) {
-            Ok(c) => s.status.icc_applied = profile.map(|_| c),
-            Err(why) => s.status.icc_why = Some(why),
+        if hdr {
+            // A night light's ramp is for SDR; the program was told it failed.
+            s.gamma = None;
+        }
+        if let Err(why) = Self::put_tables(dev, crtc, s)
+            && s.gamma.is_some()
+        {
+            tracing::warn!("{name}: the gamma ramp isn't applied: {why}");
         }
         if let Some(why) = &s.status.icc_why {
             tracing::warn!("{name}: the color profile isn't applied: {why}");
@@ -668,6 +685,53 @@ impl Udev {
         state.queue_redraw();
     }
 
+    /// Put the display's profile and gamma ramp in its color tables, noting how much of the
+    /// profile is in use.
+    fn put_tables(dev: &DrmDevice, crtc: crtc::Handle, s: &mut Screen) -> Result<(), String> {
+        use crate::color::kms::Correction;
+        let profile = s.profile.as_ref();
+        let result = s.surface.with_compositor(|c| crate::color::display::set_tables(dev, c.surface(), crtc, &s.caps, &mut s.applied, profile, s.gamma.as_ref()));
+        match &result {
+            Ok(Correction::None(why)) if profile.is_some() => {
+                s.status.icc_applied = None;
+                s.status.icc_why = Some(why.to_string());
+            }
+            Ok(c) => s.status.icc_applied = profile.map(|_| c.clone()),
+            Err(why) if profile.is_some() => s.status.icc_why = Some(why.clone()),
+            Err(_) => {}
+        }
+        result.map(|_| ())
+    }
+
+    /// How many entries a program's gamma ramp for this display has: None when it can't take
+    /// one (no gamma table, or showing HDR).
+    pub fn gamma_size(&self, name: &str) -> Option<usize> {
+        let s = self.screens.values().find(|s| s.output.name() == name)?;
+        if s.status.hdr {
+            return None;
+        }
+        s.surface.with_compositor(|c| crate::color::display::gamma_size(c.surface(), &s.caps))
+    }
+
+    /// Set a program's gamma ramp on a display, laid under its color profile, or take it off.
+    pub fn set_gamma(&mut self, name: &str, ramp: Option<crate::color::kms::Ramp>) -> Result<(), String> {
+        let Some((crtc, s)) = self.screens.iter_mut().find(|(_, s)| s.output.name() == name) else { return Err(format!("no display {name}")) };
+        if s.gamma.is_none() && ramp.is_none() {
+            return Ok(());
+        }
+        s.gamma = ramp;
+        if !self.active {
+            // Set when the display comes back.
+            return Ok(());
+        }
+        let result = Self::put_tables(self.manager.device(), *crtc, s);
+        if result.is_err() && s.gamma.is_some() {
+            s.gamma = None;
+            let _ = Self::put_tables(self.manager.device(), *crtc, s);
+        }
+        result
+    }
+
     /// What a display is doing with color, for `softcore msg outputs`.
     pub fn color(&self, name: &str) -> Option<serde_json::Value> {
         let s = self.screens.values().find(|s| s.output.name() == name)?;
@@ -680,6 +744,24 @@ impl Udev {
         }
         let now = Instant::now();
         for screen in self.screens.values_mut() {
+            if !state.display_on(&screen.output) {
+                if !screen.off {
+                    // DPMS off: the CRTC off with nothing on its planes, until the next frame.
+                    screen.off = true;
+                    screen.pending = false;
+                    match screen.surface.with_compositor(|c| c.clear()) {
+                        Ok(()) => tracing::info!("{}: off", screen.output.name()),
+                        Err(e) => tracing::warn!("couldn't turn {} off: {e}", screen.output.name()),
+                    }
+                }
+                continue;
+            }
+            if screen.off {
+                screen.off = false;
+                // Every pixel drawn again: the frame that turns it on has to show something.
+                screen.surface.reset_buffers();
+                tracing::info!("{}: on", screen.output.name());
+            }
             if screen.pending {
                 // Its turn comes when the frame before is shown.
                 state.redraw = true;

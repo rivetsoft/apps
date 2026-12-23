@@ -48,6 +48,27 @@ impl Backend {
         }
     }
 
+    /// How many entries a gamma ramp for this display has, when a program may set one
+    /// (wlr-gamma-control). A display in memory keeps a ramp of 256 as a real one would, so
+    /// night light programs can be tried, and shows it nowhere, as a real one's isn't in
+    /// screenshots either. A window on another desktop has no gamma of its own.
+    pub fn gamma_size(&self, name: &str) -> Option<usize> {
+        match self {
+            Backend::Udev(u) => u.gamma_size(name),
+            Backend::Headless(h) => (h.screens.iter().any(|s| s.output.name() == name) && !headless_hdr()).then_some(256),
+            _ => None,
+        }
+    }
+
+    /// Set a program's gamma ramp on a display, or take it off.
+    pub fn set_gamma(&mut self, name: &str, ramp: Option<crate::color::kms::Ramp>) -> Result<(), String> {
+        match self {
+            Backend::Udev(u) => u.set_gamma(name, ramp),
+            _ if ramp.is_none() || self.gamma_size(name).is_some() => Ok(()),
+            _ => Err(format!("{name} has no gamma table")),
+        }
+    }
+
     /// Softcore is quitting: leave the displays without its color profile.
     pub fn leave(&mut self) {
         if let Backend::Udev(u) = self
