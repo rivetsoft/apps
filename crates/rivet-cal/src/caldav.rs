@@ -1291,7 +1291,7 @@ mod tests {
 
         // Forgotten: the local copy stays, the account says to pair again.
         server.forget().unwrap();
-        assert_eq!(sync(&cal).unwrap_err(), "This computer isn't paired with that Burrow Bubble server any more. Pair it again to sync.");
+        assert_eq!(sync(&cal).unwrap_err(), "This computer isn't paired with that Burrow Bubble server anymore. Pair it again to sync.");
         assert!(cal.is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }

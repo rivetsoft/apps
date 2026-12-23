@@ -46,7 +46,7 @@ nth = { $n ->
 }
 nth-last = dernier
 nth-second-last = avant-dernier
-nth-from-last = { $n }e en partant de la fin
+nth-from-last = { $nth }e en partant de la fin
 on-day = le { $nth }
 on-last-day = le dernier jour
 on-weekday = { $day ->

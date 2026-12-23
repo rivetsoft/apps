@@ -22,7 +22,7 @@ help-refresh = Read every subscribed feed again now
 help-account-add = Add a CalDAV account (the password is read from input)
 # Three lines.
 help-account-sign-in =
-    Add a Google or Microsoft account, signing in in the
+    Add a Google or Microsoft account, signing in through the
     browser; with your own client ID (a Google client
     secret is then read from input)
 help-accounts = The accounts
@@ -220,7 +220,7 @@ all-day-event = All day, { $title }
 times-to = { $from } to { $to }
 # What screen readers say on a day of the month view.
 month-cell-help = Arrow keys move between days, and Enter opens the first event.
-# A day of the month with more events than fit: "+3 more". Short.
+# A day of the month with more events than fit: "3 more". Short.
 more = { $count } more
 # What screen readers say for it. $day is a day in full.
 more-on = { $count ->
@@ -373,7 +373,7 @@ cant-save-calendar = Couldn't save the calendar: { $error }
 cant-save-read-only = Couldn't save the calendar: the folder can only be read.
 # $name is the calendar.
 unsubscribe-ask = Unsubscribe from “{ $name }”?
-unsubscribe-line = Its events go from your calendar. Subscribe again to have them back.
+unsubscribe-line = Its events are removed from your calendar. Subscribe again to have them back.
 unsubscribe-button = Unsubscribe
 trash-ask = Move “{ $name }” to the Trash?
 trash-line = Its events go with it. Put it back from the Trash to have them again.
