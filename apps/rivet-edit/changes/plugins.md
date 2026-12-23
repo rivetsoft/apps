@@ -1,0 +1,3 @@
+- Plugins: turn them on in Preferences, Plugins. A plugin can format files and add commands to Quick Actions.
+- Formatters comes with Edit and stays off until you turn it on: Format Document uses rustfmt, gofmt, Ruff, Black, shfmt, clang-format, Prettier or Taplo when you have them installed, with or without a language server.
+- Format on save, in Preferences, Editor: Save formats the file with a formatter plugin first.

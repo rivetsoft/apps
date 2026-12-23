@@ -172,7 +172,7 @@ clicked). At most 200 rows.
 `message` (shown where the app shows its notes), `copy` (put on the clipboard), `open` (a file to
 open, an absolute path), and, only for a plugin with `permissions=write`, `replace` (the open
 text's new whole text) and `insert` (put in at the cursor, over the selection). A change from a
-plugin without `write` is left out. A change made this way can be undone like typing.
+plugin without `write` is left out.
 
 **Limits.** A panel has 5 seconds, a format 10, a command or click 30, a Files action 60; then the
 call fails with a message saying it took too long, and the program keeps running for the next.

@@ -4147,6 +4147,7 @@ dependencies = [
  "chrono",
  "eframe",
  "regex",
+ "rivet-ext",
  "rivet-git",
  "rivet-kit",
  "rivet-look",
