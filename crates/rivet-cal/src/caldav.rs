@@ -586,7 +586,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                     }
                 } else if let Some(text) = here {
                     if hash(text) != old_hash {
-                        match put(dir, l, login, &file, href, text, Some(etag)) {
+                        match put(dir, l, login, &file, href, text, Some(etag))? {
                             Ok(()) => done.up += 1,
                             Err(e) => refused = Some(e),
                         }
@@ -617,7 +617,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
         drop_base(dir, &file);
         match local.get(&file) {
-            Some(text) if hash(text) != old_hash => match put(dir, l, login, &file, &href_for(l, &file), text, None) {
+            Some(text) if hash(text) != old_hash => match put(dir, l, login, &file, &href_for(l, &file), text, None)? {
                 Ok(()) => done.up += 1,
                 Err(e) => refused = Some(e),
             },
@@ -632,7 +632,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let fetching: std::collections::HashSet<String> = fetch.iter().chain(&clash).map(|(_, f)| f.clone()).collect();
     for (file, text) in &local {
         if !l.items.contains_key(file) && !fetching.contains(file) {
-            match put(dir, l, login, file, &href_for(l, file), text, None) {
+            match put(dir, l, login, file, &href_for(l, file), text, None)? {
                 Ok(()) => done.up += 1,
                 Err(e) => refused = Some(e),
             }
@@ -672,12 +672,12 @@ fn settle(dir: &Path, l: &mut Link, login: &Login, clash: &[(String, String)], l
             if m.text == there {
                 done.down += 1;
             } else {
-                put(dir, l, login, &file, &href, &m.text, Some(&etag))?;
+                put(dir, l, login, &file, &href, &m.text, Some(&etag))??;
                 done.up += 1;
                 done.merged += 1;
             }
             if let Some((name, text)) = &m.copy {
-                put(dir, l, login, name, &href_for(l, name), text, None)?;
+                put(dir, l, login, name, &href_for(l, name), text, None)??;
                 done.up += 1;
             }
         }
@@ -686,7 +686,8 @@ fn settle(dir: &Path, l: &mut Link, login: &Login, clash: &[(String, String)], l
 }
 
 /// Send a file up: as new (`If-None-Match: *`) or over the server's version it was based on.
-fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &str, etag: Option<&str>) -> Result<(), String> {
+/// The outer error is the server out of reach; the inner one, the server turning this one down.
+fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &str, etag: Option<&str>) -> Result<Result<(), String>, String> {
     let cond = match etag {
         Some(e) if !e.is_empty() => ("If-Match", e),
         _ => ("If-None-Match", "*"),
@@ -695,10 +696,10 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
     if r.status == 412 {
         // Changed on the server meanwhile: its version is brought down at the next sync.
         l.items.insert(file.to_string(), (href.to_string(), String::new(), String::new()));
-        return Ok(());
+        return Ok(Ok(()));
     }
     if !r.ok() {
-        return Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string()));
+        return Ok(Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string())));
     }
     let etag = match r.header("ETag") {
         Some(e) => e.to_string(),
@@ -706,7 +707,7 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
     };
     l.items.insert(file.to_string(), (href.to_string(), etag, hash(text)));
     keep_base(dir, file, text);
-    Ok(())
+    Ok(Ok(()))
 }
 
 fn etag_of(href: &str, login: &Login) -> Option<String> {

@@ -137,11 +137,12 @@ fn which_weekday(n: i32, day: usize) -> String {
     t!("on-weekday", n = n, nth = nth(n), weekday = weekday_name(day, true), day = day as u32 + 1)
 }
 
-/// A repeat rule in words, for an event that starts on `start`: "Weekly on Thursday", "Every 2
+/// A repeat rule in words, for an event that starts on `start`, in `zone` (none for floating or
+/// this computer's), on whose clock its last day is read: "Weekly on Thursday", "Every 2
 /// weeks on Monday and Wednesday", "Monthly on the third Thursday", "Yearly on December 18,
 /// 10 times". A rule too unusual to say reads "Repeats on a custom schedule". In the person's
 /// language once a program has registered its words (rivet_i18n), else in English.
-pub fn repeat_words(rule: &str, start: chrono::NaiveDate) -> String {
+pub fn repeat_words(rule: &str, start: chrono::NaiveDate, zone: Option<chrono_tz::Tz>) -> String {
     use chrono::Datelike;
     let mut m: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for part in rule.trim().trim_start_matches("RRULE:").split(';') {
@@ -249,7 +250,7 @@ pub fn repeat_words(rule: &str, start: chrono::NaiveDate) -> String {
     if let Some(until) = m.get("UNTIL").and_then(|u| crate::event::When::parse(u, None)) {
         let d = match until {
             crate::event::When::Date(d) => d,
-            w => w.local().date(),
+            w => crate::expand::wall(&w, zone).date(),
         };
         return t!("repeat-until", head = head, date = date_words(d, true));
     }
@@ -352,9 +353,12 @@ mod tests {
             ("FREQ=WEEKLY;BYDAY=TH;UNTIL=20270331T235959Z", "Weekly on Thursday, until Mar 31, 2027"),
             ("FREQ=HOURLY", "Repeats on a custom schedule"),
         ];
+        // Google writes the last day as its end in the event's zone, in UTC.
+        let ny = Some(chrono_tz::America::New_York);
+        assert_eq!(repeat_words("FREQ=WEEKLY;BYDAY=TH;UNTIL=20270401T035959Z", thu, ny), "Weekly on Thursday, until Mar 31, 2027");
         for (rule, want) in cases {
             let start = if rule == "FREQ=WEEKLY" { thu + chrono::Duration::days(1) } else { thu };
-            assert_eq!(repeat_words(rule, start), want, "{rule}");
+            assert_eq!(repeat_words(rule, start, Some(chrono_tz::UTC)), want, "{rule}");
         }
     }
 

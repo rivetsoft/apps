@@ -77,7 +77,13 @@ pub fn calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
     let mut out = Vec::new();
     for c in all(&format!("{GRAPH}/me/calendars?$select=id,name,hexColor,canEdit&$top=100"), login)? {
         let Some(id) = c["id"].as_str() else { continue };
-        out.push(Remote { url: format!("{GRAPH}/me/calendars/{}", encode(id)), name: c["name"].as_str().unwrap_or("Calendar").to_string(), color: c["hexColor"].as_str().and_then(crate::store::parse_color), read_only: c["canEdit"].as_bool() == Some(false), ai: None });
+        out.push(Remote {
+            url: format!("{GRAPH}/me/calendars/{}", encode(id)),
+            name: c["name"].as_str().unwrap_or("Calendar").to_string(),
+            color: c["hexColor"].as_str().and_then(crate::store::parse_color),
+            read_only: c["canEdit"].as_bool() == Some(false),
+            ai: None,
+        });
     }
     if out.is_empty() {
         return Err(rivet_i18n::t!("microsoft-no-calendars").into());
@@ -572,7 +578,12 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
         })
         .collect();
     // ---- what's here: file → its text
-    let local: HashMap<String, String> = std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "ics")).filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?))).collect();
+    let local: HashMap<String, String> = std::fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "ics"))
+        .filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), std::fs::read_to_string(e.path()).ok()?)))
+        .collect();
     let by_id: HashMap<String, String> = l.items.iter().map(|(f, (h, _, _))| (h.clone(), f.clone())).collect();
     let mut fetch: Vec<(String, String)> = Vec::new(); // (id, file)
     let (device, day) = copy_named();

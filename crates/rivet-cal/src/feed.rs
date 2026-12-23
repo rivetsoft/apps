@@ -65,7 +65,11 @@ pub fn download(url: &str) -> Result<String, String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(rivet_i18n::t!("feed-not-address").into());
     }
-    let out = Command::new("curl").args(["-sSfL", "--max-time", "30", "--max-filesize", MOST_BYTES, "-H", "Accept: text/calendar, */*", "--", &url]).stdin(Stdio::null()).output().map_err(|_| rivet_i18n::t!("feed-needs-curl").to_string())?;
+    let out = Command::new("curl")
+        .args(["-sSfL", "--max-time", "30", "--max-filesize", MOST_BYTES, "-H", "Accept: text/calendar, */*", "--", &url])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| rivet_i18n::t!("feed-needs-curl").to_string())?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         let why = why.trim().trim_start_matches("curl: ").trim_start_matches(|c: char| c == '(' || c.is_ascii_digit() || c == ')').trim();

@@ -254,7 +254,7 @@ impl CalendarApp {
         let meeting = meeting::of(&ev);
         let rule = self.rule_of(&o, &ev);
         let when = rivet_cal::face::span_words(o.start, o.end, o.all_day, self.s.clock_24, Local::now().year());
-        let repeats = rule.as_deref().map(|r| rivet_cal::face::repeat_words(r, o.start.date()));
+        let repeats = rule.as_deref().map(|r| rivet_cal::face::repeat_words(r, o.start.date(), ev.start.zone()));
         let people = ev.people();
         let (notes, joining) = notes_and_joining(&ev.description, meeting.as_ref());
         let notes_doc = (!notes.trim().is_empty()).then(|| doc_of(&notes));

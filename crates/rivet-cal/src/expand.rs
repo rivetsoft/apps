@@ -79,12 +79,20 @@ pub fn hits(ev: &Event, from: NaiveDateTime, to: NaiveDateTime) -> Vec<Hit> {
     if let Some(rule) = ev.rrule.as_deref()
         && let Some(set) = rule_set(rule, start, zone)
     {
+        // COUNT counts the start as the first even when the rule doesn't land on it, so the
+        // rule gives one fewer of its own. A rule with COUNT is walked from its start.
+        let count = set.get_rrule().first().and_then(|r| r.get_count()).map(|n| n as usize);
+        let off_rule = count.is_some() && (&set).into_iter().next().map(|d| d.naive_utc()) != Some(start);
+        let most_steps = match count {
+            Some(n) if off_rule => n.saturating_sub(1).min(STEPS),
+            _ => STEPS,
+        };
         let set = match closer(&set, start, lo).and_then(|nearer| rule_set(rule, nearer, zone)) {
             Some(nearer) => nearer,
             None => set,
         };
         let mut ruled = 0;
-        for at in (&set.limit()).into_iter().take(STEPS) {
+        for at in (&set.limit()).into_iter().take(most_steps) {
             let at = at.naive_utc();
             if at > hi || ruled >= MOST {
                 break;
@@ -259,6 +267,17 @@ mod tests {
         let e = event(When::Floating(at(2026, 11, 7, 9)), When::Floating(at(2026, 11, 7, 10)), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
         let found = hits(&e, at(2026, 11, 7, 0), at(2026, 11, 10, 0));
         assert_eq!(found.iter().map(|h| h.start).collect::<Vec<_>>(), vec![at(2026, 11, 7, 9), at(2026, 11, 9, 9)]);
+    }
+
+    #[test]
+    fn count_takes_in_a_start_the_rule_does_not_land_on() {
+        // Three times, every weekday, made on a Saturday: the Saturday and the next two weekdays.
+        let e = event(When::Floating(at(2026, 11, 7, 9)), When::Floating(at(2026, 11, 7, 10)), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=3"));
+        let found = hits(&e, at(2026, 11, 1, 0), at(2026, 12, 1, 0));
+        assert_eq!(found.iter().map(|h| h.start).collect::<Vec<_>>(), vec![at(2026, 11, 7, 9), at(2026, 11, 9, 9), at(2026, 11, 10, 9)]);
+        // Months on, the start's day doesn't come back.
+        let e = event(When::Floating(at(2026, 11, 7, 9)), When::Floating(at(2026, 11, 7, 10)), Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+        assert_eq!(hits(&e, at(2027, 2, 6, 0), at(2027, 2, 9, 0)).iter().map(|h| h.start).collect::<Vec<_>>(), vec![at(2027, 2, 8, 9)]);
     }
 
     #[test]

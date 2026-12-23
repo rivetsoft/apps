@@ -215,9 +215,9 @@ impl Repeat {
     }
 
     /// Its name in the editor: an offered one's, or the rule in words for one it doesn't make.
-    fn label(&self, start: Option<NaiveDate>) -> String {
+    fn label(&self, start: Option<NaiveDate>, was: Option<&When>) -> String {
         if let (Repeat::Other(r), Some(d)) = (self, start) {
-            return rivet_cal::face::repeat_words(r, d);
+            return rivet_cal::face::repeat_words(r, d, was.and_then(When::zone));
         }
         let id = match self {
             Repeat::Never => "never",
@@ -2617,8 +2617,9 @@ impl CalendarApp {
                 ui.end_row();
                 ui.label(t!("field-repeats"));
                 let first = parse_date(&ed.start_date);
+                let was = ed.was.as_ref().map(|(ev, _, _)| &ev.start);
                 egui::ComboBox::from_id_salt("event-repeat")
-                    .selected_text(ed.repeat.label(first))
+                    .selected_text(ed.repeat.label(first, was))
                     .width(200.0)
                     .show_ui(ui, |ui| {
                         let mut options = vec![Repeat::Never, Repeat::Daily, Repeat::Weekdays, Repeat::Weekly, Repeat::Monthly, Repeat::Yearly];
@@ -2626,7 +2627,7 @@ impl CalendarApp {
                             options.push(Repeat::Other(r.clone()));
                         }
                         for r in options {
-                            let label = r.label(first);
+                            let label = r.label(first, was);
                             ui.selectable_value(&mut ed.repeat, r, label);
                         }
                     })
