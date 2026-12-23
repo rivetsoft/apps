@@ -35,13 +35,13 @@ not-text = { $program } がテキストではないものを出力しました
 
 ## Installing plugins from the plugin list
 
-the-apps = Rivet のアプリ
-revoked-hint = オフにされました: { $reason }
+revoked-hint = プラグイン一覧によってオフにされました: { $reason }
 list-unreadable = プラグイン一覧を今は読み込めません
 revoked-unreadable = 取り下げられたプラグインの一覧を今は読み込めません
 cant-read = { $path } を読み込めませんでした: { $error }
 no-list = プラグイン一覧を取得できませんでした。接続を確認して、もう一度お試しください。
-no-release = { $name } には、このバージョンの { $app } 向けのリリースがありません
+no-release = { $name } には、このバージョンの { $app } 向けのリリースがありません。
+no-release-apps = { $name } には、まだ Rivet のアプリ向けのリリースがありません。
 not-matching = ダウンロードがプラグイン一覧と一致しないため、何もインストールしませんでした。後でもう一度お試しください。
 not-a-source = { $source } はファイルでもフォルダでもアドレスでもありません
 download-failed = ダウンロードに失敗しました。接続を確認して、もう一度お試しください。
@@ -50,7 +50,7 @@ cant-run = { $program } を実行できませんでした: { $error }
 not-a-plugin = そのファイルはプラグインではありません。plugin.conf を含む .tar.gz である必要があります。
 bad-id = 「{ $id }」はプラグインのフォルダ名にできません。小文字、数字、ダッシュを使ってください。
 no-conf = そのフォルダには plugin.conf がありません。
-needs-newer = { $name } には、このアプリの新しいバージョンが必要です。
+needs-newer = { $name } には、新しいバージョンの { $app } が必要です。
 adds-nothing = plugin.conf がアプリに何も追加しないため、インストールできません。
 link-outside = そのプラグインには自身のフォルダの外を指すリンクがあるため、インストールしませんでした。
 not-a-file = そのプラグインにはファイルでもフォルダでもないものが含まれているため、インストールしませんでした。

@@ -61,17 +61,17 @@ not-text = { $program } printed something that isn't text
 ## Manager's Plugins view, rivetctl plugin). Some are shown after "Couldn't install X:" and so
 ## start in lowercase, as Rivet Shell's always have.
 
-# Who a list's plugins are for, used in no-release. Rivet Shell's list says "Rivet Shell".
-the-apps = the Rivet apps
 # Under a plugin that was taken back from the list. $reason is the list's own sentence, in English.
-revoked-hint = Turned off: { $reason }
+revoked-hint = Turned off by the plugin list: { $reason }
 list-unreadable = the plugin list isn't readable just now
 revoked-unreadable = the list of revoked plugins isn't readable just now
 # $path is a file. $error is the system's reason, in English.
 cant-read = couldn't read { $path }: { $error }
 no-list = Couldn't get the plugin list. Check your connection and try again.
-# $name is the plugin's name. $app is the-apps, or "Rivet Shell".
-no-release = { $name } has no release for this version of { $app }
+# $name is the plugin's name. $app is the one app the list is for, such as Rivet Shell.
+no-release = { $name } has no release for this version of { $app }.
+# $name is the plugin's name.
+no-release-apps = { $name } has no release for the Rivet apps yet.
 not-matching = The download doesn't match the plugin list, so nothing was installed. Try again later.
 # $source is what was typed: a file, a folder or an address.
 not-a-source = { $source } isn't a file, a folder or an address
@@ -84,8 +84,8 @@ not-a-plugin = That file isn't a plugin: it should be a .tar.gz with a plugin.co
 # $id is the name it would be installed as.
 bad-id = "{ $id }" can't be a plugin's folder name: use small letters, digits and dashes.
 no-conf = That folder has no plugin.conf in it.
-# $name is the plugin's name.
-needs-newer = { $name } needs a newer version of this app.
+# $name is the plugin's name. $app is an app's name, such as Rivet Notes.
+needs-newer = { $name } needs a newer version of { $app }.
 adds-nothing = Its plugin.conf doesn't add anything to the apps, so it can't be installed.
 link-outside = That plugin has a link to somewhere outside its own folder, so it wasn't installed.
 not-a-file = That plugin has something in it that isn't a file or a folder, so it wasn't installed.

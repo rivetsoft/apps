@@ -230,8 +230,8 @@ pub struct Store {
     pub kept: PathBuf,
     /// The address an official plugin's folder is under.
     pub official_home: String,
-    /// What the list is for, for a person: "Rivet Shell", "the Rivet apps".
-    pub for_whom: String,
+    /// The one app the list is for, for a person ("Rivet Shell"); None for the apps' list.
+    pub for_whom: Option<String>,
     /// Sent with each download.
     pub agent: String,
 }
@@ -246,7 +246,7 @@ impl Store {
             dir: crate::places::user_dir(),
             kept: rivet_xdg::places::state_home().join("rivet-plugins/revoked.json"),
             official_home: "https://github.com/rivetsoft/plugins/tree/main/apps/plugins/".into(),
-            for_whom: t!("the-apps").into(),
+            for_whom: None,
             agent: concat!("rivet-ext/", env!("CARGO_PKG_VERSION")).into(),
         }
     }
@@ -348,7 +348,10 @@ impl Store {
     /// The folder it's installed in (off until it's turned on).
     pub fn install(&self, l: &Listing, check: Check) -> Result<PathBuf, String> {
         if l.download.is_empty() {
-            return Err(t!("no-release", name = l.name.as_str(), app = self.for_whom.as_str()));
+            return Err(match &self.for_whom {
+                Some(app) => t!("no-release", name = l.name.as_str(), app = app.as_str()),
+                None => t!("no-release-apps", name = l.name.as_str()),
+            });
         }
         let stage = Staging::new(&self.dir)?;
         let file = stage.0.join("download.tar.gz");
@@ -451,14 +454,29 @@ impl Store {
 /// a plugin API this crate speaks.
 pub fn check_app_plugin(id: &str, root: &Path, text: &str) -> Result<String, String> {
     let m = Manifest::parse(id, root, text);
+    let first = m.commands.iter().map(|c| &c.apps).chain(m.panels.iter().map(|c| &c.apps)).chain(m.templates.iter().map(|c| &c.apps)).chain(m.formatters.iter().map(|c| &c.apps)).chain(m.actions.iter().map(|c| &c.apps)).flatten().next();
+    let Some(first) = first else { return Err(t!("adds-nothing").into()) };
     if m.api > crate::API {
-        return Err(t!("needs-newer", name = m.name.as_str()));
-    }
-    let adds = !(m.commands.is_empty() && m.panels.is_empty() && m.templates.is_empty() && m.formatters.is_empty() && m.actions.is_empty());
-    if !adds {
-        return Err(t!("adds-nothing").into());
+        return Err(t!("needs-newer", name = m.name.as_str(), app = app_name(first)));
     }
     Ok(m.version)
+}
+
+/// An app's name from its id, for a person: `notes` is Rivet Notes.
+pub fn app_name(id: &str) -> String {
+    match id {
+        "ftp" => "Rivet FTP".into(),
+        "longshot" => "Rivet Long Shot".into(),
+        "shell" => "Rivet Shell".into(),
+        "rivetctl" => "rivetctl".into(),
+        _ => {
+            let mut c = id.chars();
+            match c.next() {
+                Some(f) => format!("Rivet {}{}", f.to_uppercase(), c.as_str()),
+                None => String::new(),
+            }
+        }
+    }
 }
 
 fn no_curl(e: std::io::Error) -> String {

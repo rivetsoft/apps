@@ -41,13 +41,13 @@ not-text = { $program } a renvoyé quelque chose qui n’est pas du texte
 
 ## Installing plugins from the plugin list
 
-the-apps = les apps Rivet
-revoked-hint = Désactivée : { $reason }
+revoked-hint = Désactivée par la liste des extensions : { $reason }
 list-unreadable = la liste des extensions est illisible pour le moment
 revoked-unreadable = la liste des extensions retirées est illisible pour le moment
 cant-read = impossible de lire { $path } : { $error }
 no-list = Impossible d’obtenir la liste des extensions. Vérifiez votre connexion et réessayez.
-no-release = { $name } n’a pas de version pour cette version de { $app }
+no-release = { $name } n’a pas de version pour cette version de { $app }.
+no-release-apps = { $name } n’a pas encore de version pour les apps Rivet.
 not-matching = Le téléchargement ne correspond pas à la liste des extensions, rien n’a donc été installé. Réessayez plus tard.
 not-a-source = { $source } n’est ni un fichier, ni un dossier, ni une adresse
 download-failed = Le téléchargement a échoué. Vérifiez votre connexion et réessayez.
@@ -56,7 +56,7 @@ cant-run = impossible d’exécuter { $program } : { $error }
 not-a-plugin = Ce fichier n’est pas une extension : il devrait s’agir d’un .tar.gz contenant un plugin.conf.
 bad-id = « { $id } » ne peut pas être le nom du dossier d’une extension : utilisez des minuscules, des chiffres et des tirets.
 no-conf = Ce dossier ne contient pas de plugin.conf.
-needs-newer = { $name } nécessite une version plus récente de cette application.
+needs-newer = { $name } nécessite une version plus récente de { $app }.
 adds-nothing = Son plugin.conf n’ajoute rien aux apps, elle ne peut donc pas être installée.
 link-outside = Cette extension contient un lien vers un emplacement hors de son propre dossier, elle n’a donc pas été installée.
 not-a-file = Cette extension contient quelque chose qui n’est ni un fichier ni un dossier, elle n’a donc pas été installée.

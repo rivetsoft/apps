@@ -26,7 +26,7 @@ fn shell_store() -> Store {
         dir: user_dir(),
         kept: rivet_xdg::places::state_home().join("rivet-shell/revoked.json"),
         official_home: "https://github.com/rivetsoft/plugins/tree/main/shell/plugins/".into(),
-        for_whom: "Rivet Shell".into(),
+        for_whom: Some("Rivet Shell".into()),
         agent: concat!("rivet-shell/", env!("CARGO_PKG_VERSION")).into(),
     }
 }

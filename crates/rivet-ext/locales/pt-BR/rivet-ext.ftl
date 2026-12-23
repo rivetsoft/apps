@@ -41,13 +41,13 @@ not-text = { $program } devolveu algo que não é texto
 
 ## Installing plugins from the plugin list
 
-the-apps = os apps do Rivet
-revoked-hint = Desativado: { $reason }
+revoked-hint = Desativado pela lista de plugins: { $reason }
 list-unreadable = a lista de plugins não pode ser lida agora
 revoked-unreadable = a lista de plugins revogados não pode ser lida agora
 cant-read = não foi possível ler { $path }: { $error }
 no-list = Não foi possível obter a lista de plugins. Verifique sua conexão e tente de novo.
-no-release = { $name } não tem uma versão para esta versão de { $app }
+no-release = { $name } não tem uma versão para esta versão de { $app }.
+no-release-apps = { $name } ainda não tem uma versão para os apps do Rivet.
 not-matching = O download não corresponde à lista de plugins, então nada foi instalado. Tente mais tarde.
 not-a-source = { $source } não é um arquivo, uma pasta nem um endereço
 download-failed = O download falhou. Verifique sua conexão e tente de novo.
@@ -56,7 +56,7 @@ cant-run = não foi possível executar { $program }: { $error }
 not-a-plugin = Esse arquivo não é um plugin: deveria ser um .tar.gz com um plugin.conf dentro.
 bad-id = “{ $id }” não pode ser o nome da pasta de um plugin: use letras minúsculas, dígitos e hifens.
 no-conf = Essa pasta não tem um plugin.conf.
-needs-newer = { $name } precisa de uma versão mais recente deste aplicativo.
+needs-newer = { $name } precisa de uma versão mais recente de { $app }.
 adds-nothing = O plugin.conf dele não adiciona nada aos apps, então ele não pode ser instalado.
 link-outside = Esse plugin tem um link para um lugar fora da própria pasta, então não foi instalado.
 not-a-file = Esse plugin tem algo que não é um arquivo nem uma pasta, então não foi instalado.
