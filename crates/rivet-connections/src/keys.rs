@@ -197,13 +197,13 @@ pub enum KeyType {
 /// A key name that's safe as a file name in `~/.ssh` (letters, digits, `._-`).
 pub fn valid_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
-        return Err("Give the key a file name.".into());
+        return Err(rivet_i18n::t!("key-no-name").into());
     }
     if name.starts_with('.') || name.ends_with(".pub") || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
-        return Err("Use letters, numbers, dots, dashes and underscores for the file name.".into());
+        return Err(rivet_i18n::t!("key-bad-name").into());
     }
     if ["config", "known_hosts", "authorized_keys", "environment"].contains(&name) {
-        return Err(format!("\"{name}\" is one of ssh's own files."));
+        return Err(rivet_i18n::t!("key-ssh-file", name = name));
     }
     Ok(())
 }
@@ -214,7 +214,7 @@ pub fn generate(dir: &Path, name: &str, kind: KeyType, comment: &str, passphrase
     valid_name(name)?;
     let path = dir.join(name);
     if path.exists() || PathBuf::from(format!("{}.pub", path.display())).exists() {
-        return Err(format!("There's already a key called \"{name}\"."));
+        return Err(rivet_i18n::t!("key-taken", name = name));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     // ~/.ssh must not be readable by others, or ssh refuses to use it.
@@ -235,10 +235,10 @@ pub fn generate(dir: &Path, name: &str, kind: KeyType, comment: &str, passphrase
     // ssh-keygen only takes a new passphrase on its command line (-N); it's gone again in
     // well under a second.
     args.extend(["-N".into(), passphrase.to_string()]);
-    let out = Command::new("ssh-keygen").args(&args).stdin(Stdio::null()).output().map_err(|e| format!("couldn't run ssh-keygen ({e}); is OpenSSH installed?"))?;
+    let out = Command::new("ssh-keygen").args(&args).stdin(Stdio::null()).output().map_err(|e| rivet_i18n::t!("key-no-keygen", error = e.to_string()))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(err.lines().last().unwrap_or("ssh-keygen failed").to_string());
+        return Err(err.lines().last().unwrap_or(rivet_i18n::t!("key-keygen-failed")).to_string());
     }
     Ok(path)
 }

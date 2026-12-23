@@ -67,7 +67,7 @@ impl FtpApp {
         let Some(first) = sel.iter().find(|e| !e.is_dir).cloned() else { return };
         let entries: Vec<crate::listing::Entry> = pane.entries.iter().filter(|e| !e.is_dir && lightbox::viewable(&self.mime_of(&e.name))).cloned().collect();
         if !entries.iter().any(|e| e.name == first.name) {
-            self.say(format!("There's no preview for \"{}\".", first.name), false);
+            self.say(t!("said-no-preview", name = first.name.as_str()), false);
             return;
         }
         let (folder, base) = match side {
@@ -75,7 +75,7 @@ impl FtpApp {
             Side::Remote => match preview_folder() {
                 Ok(f) => (Some(f.clone()), f),
                 Err(e) => {
-                    self.say(format!("Couldn't make a folder for the preview: {e}"), true);
+                    self.say(t!("said-cant-make-preview", error = e.to_string()), true);
                     return;
                 }
             },
@@ -169,9 +169,9 @@ impl FtpApp {
             if a.icon.starts_with('/') { self.icons.texture_from_path(ctx, Path::new(&a.icon), px) } else { self.icons.texture(ctx, &[a.icon.as_str(), "application-x-executable"], px) }
         });
         let label = match (&app, side) {
-            (Some(a), Side::Local) => format!("Open with {}", a.name),
-            (Some(a), Side::Remote) => format!("Edit in {}", a.name),
-            (None, _) => "Open".into(),
+            (Some(a), Side::Local) => t!("preview-open-with", app = a.name.as_str()),
+            (Some(a), Side::Remote) => t!("preview-edit-in", app = a.name.as_str()),
+            (None, _) => t!("item-open").into(),
         };
         let opener = Opener { label, icon, choose: false };
         let Some(p) = self.preview.as_mut() else { return };
@@ -190,7 +190,7 @@ impl FtpApp {
                     Side::Local => {
                         let apps = self.apps().to_vec();
                         if let Err(e) = rivet_xdg::launch::open_default(&apps, &cur.mime, &cur.path) {
-                            self.say(format!("Couldn't open it: {e}"), true);
+                            self.say(t!("said-cant-open-it", error = e.to_string()), true);
                         }
                     }
                     Side::Remote => {

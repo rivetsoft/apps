@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::t;
+
 /// One line beside the logo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fact {
@@ -14,48 +16,56 @@ pub struct Fact {
     pub percent: Option<f64>,
     /// Text after the percentage.
     pub after: Option<String>,
+    /// A battery's charge, where fuller is better and the percentage comes first.
+    pub charge: bool,
 }
 
 impl Fact {
     fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
-        Fact { key: key.into(), value: value.into(), percent: None, after: None }
+        Fact { key: key.into(), value: value.into(), percent: None, after: None, charge: false }
     }
 }
 
 /// Every module, in the order shown when the settings don't choose.
-pub const MODULES: [(&str, &str); 25] = [
-    ("title", "user and host name"),
-    ("separator", "a line under the title"),
-    ("os", "the system's name and version"),
-    ("host", "the computer's model"),
-    ("kernel", "the kernel's version"),
-    ("uptime", "how long since the computer started"),
-    ("packages", "installed packages, by package manager"),
-    ("shell", "the shell rivetfetch runs in"),
-    ("display", "each screen's size and refresh rate"),
-    ("wm", "the window manager or desktop"),
-    ("theme", "the GTK theme"),
-    ("icons", "the icon theme"),
-    ("font", "the interface font"),
-    ("cursor", "the cursor theme"),
-    ("terminal", "the terminal rivetfetch runs in"),
-    ("cpu", "the processor"),
-    ("gpu", "the graphics cards"),
-    ("memory", "memory in use"),
-    ("swap", "swap in use"),
-    ("disk", "space used on the root drive"),
-    ("battery", "the battery's charge"),
-    ("locale", "the language setting"),
-    ("rivet", "which Rivet apps are installed"),
-    ("rivet-memory", "memory each running Rivet app uses"),
-    ("colors", "the terminal's 16 colors"),
-];
+pub const MODULES: [&str; 25] = ["title", "separator", "os", "host", "kernel", "uptime", "packages", "shell", "display", "wm", "theme", "icons", "font", "cursor", "terminal", "cpu", "gpu", "memory", "swap", "disk", "battery", "locale", "rivet", "rivet-memory", "colors"];
+
+/// What a module shows, for --list-modules.
+pub fn about(module: &str) -> &'static str {
+    match module {
+        "title" => t!("module-title"),
+        "separator" => t!("module-separator"),
+        "os" => t!("module-os"),
+        "host" => t!("module-host"),
+        "kernel" => t!("module-kernel"),
+        "uptime" => t!("module-uptime"),
+        "packages" => t!("module-packages"),
+        "shell" => t!("module-shell"),
+        "display" => t!("module-display"),
+        "wm" => t!("module-wm"),
+        "theme" => t!("module-theme"),
+        "icons" => t!("module-icons"),
+        "font" => t!("module-font"),
+        "cursor" => t!("module-cursor"),
+        "terminal" => t!("module-terminal"),
+        "cpu" => t!("module-cpu"),
+        "gpu" => t!("module-gpu"),
+        "memory" => t!("module-memory"),
+        "swap" => t!("module-swap"),
+        "disk" => t!("module-disk"),
+        "battery" => t!("module-battery"),
+        "locale" => t!("module-locale"),
+        "rivet" => t!("module-rivet"),
+        "rivet-memory" => t!("module-rivet-memory"),
+        "break" => t!("module-break"),
+        _ => t!("module-colors"),
+    }
+}
 
 /// What's shown when the settings don't choose: the essentials. The rest is a `modules=` away.
 pub const DEFAULT: &str = "os,host,kernel,uptime,packages,shell,wm,cpu,gpu,memory";
 
 pub fn known(name: &str) -> bool {
-    name == "break" || MODULES.iter().any(|(n, _)| *n == name)
+    name == "break" || MODULES.contains(&name)
 }
 
 /// The facts of one module. `colors` and `separator` are drawn by the caller.
@@ -66,28 +76,28 @@ pub fn gather(module: &str, gtk: &Gtk) -> Vec<Fact> {
     let one = |key: &str, v: Option<String>| v.map(|v| vec![Fact::new(key, v)]).unwrap_or_default();
     match module {
         "title" => vec![Fact::new("", title())],
-        "os" => one("OS", os()),
-        "host" => one("Host", host()),
-        "kernel" => one("Kernel", kernel()),
-        "uptime" => one("Uptime", uptime()),
-        "packages" => one("Packages", packages()),
-        "shell" => one("Shell", shell()),
+        "os" => one(t!("key-os"), os()),
+        "host" => one(t!("key-host"), host()),
+        "kernel" => one(t!("key-kernel"), kernel()),
+        "uptime" => one(t!("key-uptime"), uptime()),
+        "packages" => one(t!("key-packages"), packages()),
+        "shell" => one(t!("key-shell"), shell()),
         "display" => display(),
-        "wm" => one("WM", wm()),
-        "theme" => one("Theme", gtk.theme.clone()),
-        "icons" => one("Icons", gtk.icons.clone()),
-        "font" => one("Font", gtk.font.clone()),
-        "cursor" => one("Cursor", gtk.cursor.clone()),
-        "terminal" => one("Terminal", terminal()),
-        "cpu" => one("CPU", cpu()),
-        "gpu" => gpu().into_iter().map(|g| Fact::new("GPU", g)).collect(),
-        "memory" => rivet_xdg::system::memory().map(|m| vec![used("Memory", m.used(), m.total)]).unwrap_or_default(),
-        "swap" => rivet_xdg::system::memory().filter(|m| m.swap_total > 0).map(|m| vec![used("Swap", m.swap_total.saturating_sub(m.swap_free), m.swap_total)]).unwrap_or_default(),
+        "wm" => one(t!("key-wm"), wm()),
+        "theme" => one(t!("key-theme"), gtk.theme.clone()),
+        "icons" => one(t!("key-icons"), gtk.icons.clone()),
+        "font" => one(t!("key-font"), gtk.font.clone()),
+        "cursor" => one(t!("key-cursor"), gtk.cursor.clone()),
+        "terminal" => one(t!("key-terminal"), terminal()),
+        "cpu" => one(t!("key-cpu"), cpu()),
+        "gpu" => gpu().into_iter().map(|g| Fact::new(t!("key-gpu"), g)).collect(),
+        "memory" => rivet_xdg::system::memory().map(|m| vec![used(t!("key-memory"), m.used(), m.total)]).unwrap_or_default(),
+        "swap" => rivet_xdg::system::memory().filter(|m| m.swap_total > 0).map(|m| vec![used(t!("key-swap"), m.swap_total.saturating_sub(m.swap_free), m.swap_total)]).unwrap_or_default(),
         "disk" => disk(),
         "battery" => battery(),
-        "locale" => one("Locale", ["LC_ALL", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))),
-        "rivet" => one("Rivet", rivet()),
-        "rivet-memory" => one("Rivet memory", rivet_memory()),
+        "locale" => one(t!("key-locale"), ["LC_ALL", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))),
+        "rivet" => one(t!("key-rivet"), rivet()),
+        "rivet-memory" => one(t!("key-rivet-memory"), rivet_memory()),
         _ => Vec::new(),
     }
 }
@@ -103,34 +113,34 @@ fn demo(module: &str) -> Vec<Fact> {
     let one = |key: &str, v: &str| vec![Fact::new(key, v)];
     match module {
         "title" => vec![Fact::new("", title())],
-        "os" => one("OS", "Arch Linux x86_64"),
-        "host" => one("Host", "Laptop 13"),
-        "kernel" => one("Kernel", "Linux 6.17.8-arch1-1"),
-        "uptime" => one("Uptime", "3 hours, 12 mins"),
-        "packages" => one("Packages", "1184 (pacman), 12 (flatpak)"),
-        "shell" => one("Shell", "bash 5.3.3"),
-        "display" => one("Display (eDP-1)", "2880x1920 in 14\", 120 Hz [Built-in]"),
-        "wm" => one("WM", "softcore (Wayland)"),
-        "theme" => one("Theme", "adw-gtk3-dark"),
-        "icons" => one("Icons", "Papirus-Dark"),
-        "font" => one("Font", "Inter (11pt)"),
-        "cursor" => one("Cursor", "Bibata-Modern-Classic"),
-        "terminal" => one("Terminal", "rivet-terminal"),
-        "cpu" => one("CPU", "AMD Ryzen 7 7840U (16) @ 5.13 GHz"),
-        "gpu" => one("GPU", "AMD Radeon 780M [Integrated]"),
-        "memory" => vec![used("Memory", 7_344_394_240, 32_943_521_792)],
-        "swap" => vec![used("Swap", 0, 8 * GIB)],
-        "disk" => vec![Fact { after: Some(" - btrfs".into()), ..used("Disk (/)", 201_234_567_168, 998_052_462_592) }],
-        "battery" => vec![Fact { key: "Battery".into(), value: "[Discharging]".into(), percent: Some(86.0), after: None }],
-        "locale" => one("Locale", "en_US.UTF-8"),
-        "rivet" => one("Rivet", "Files, Shell, Edit, Terminal, Notes, FTP, Snip (Shell running)"),
-        "rivet-memory" => one("Rivet memory", "Shell 118.40 MiB, Files 86.12 MiB, Terminal 61.03 MiB"),
+        "os" => one(t!("key-os"), "Arch Linux x86_64"),
+        "host" => one(t!("key-host"), "Laptop 13"),
+        "kernel" => one(t!("key-kernel"), "Linux 6.17.8-arch1-1"),
+        "uptime" => one(t!("key-uptime"), &duration(3 * 3600 + 12 * 60)),
+        "packages" => one(t!("key-packages"), "1184 (pacman), 12 (flatpak)"),
+        "shell" => one(t!("key-shell"), "bash 5.3.3"),
+        "display" => one(&t!("key-display-named", name = "eDP-1"), &format!("{}, 120 Hz [{}]", t!("display-inches", size = "2880x1920", inches = 14), t!("display-builtin"))),
+        "wm" => one(t!("key-wm"), "softcore (Wayland)"),
+        "theme" => one(t!("key-theme"), "adw-gtk3-dark"),
+        "icons" => one(t!("key-icons"), "Papirus-Dark"),
+        "font" => one(t!("key-font"), "Inter (11pt)"),
+        "cursor" => one(t!("key-cursor"), "Bibata-Modern-Classic"),
+        "terminal" => one(t!("key-terminal"), "rivet-terminal"),
+        "cpu" => one(t!("key-cpu"), "AMD Ryzen 7 7840U (16) @ 5.13 GHz"),
+        "gpu" => one(t!("key-gpu"), "AMD Radeon 780M [Integrated]"),
+        "memory" => vec![used(t!("key-memory"), 7_344_394_240, 32_943_521_792)],
+        "swap" => vec![used(t!("key-swap"), 0, 8 * GIB)],
+        "disk" => vec![Fact { after: Some(" - btrfs".into()), ..used(&t!("key-disk", path = "/"), 201_234_567_168, 998_052_462_592) }],
+        "battery" => vec![Fact { key: t!("key-battery").into(), value: format!("[{}]", t!("battery-discharging")), percent: Some(86.0), after: None, charge: true }],
+        "locale" => one(t!("key-locale"), "en_US.UTF-8"),
+        "rivet" => one(t!("key-rivet"), &t!("shell-running", apps = "Files, Shell, Edit, Terminal, Notes, FTP, Snip")),
+        "rivet-memory" => one(t!("key-rivet-memory"), &format!("Shell {}, Files {}, Terminal {}", bytes(124_151_398), bytes(90_302_136), bytes(63_994_675))),
         _ => Vec::new(),
     }
 }
 
 fn used(key: &str, used: u64, total: u64) -> Fact {
-    Fact { key: key.into(), value: format!("{} / {}", bytes(used), bytes(total)), percent: Some(used as f64 * 100.0 / total.max(1) as f64), after: None }
+    Fact { key: key.into(), value: format!("{} / {}", bytes(used), bytes(total)), percent: Some(used as f64 * 100.0 / total.max(1) as f64), after: None, charge: false }
 }
 
 pub fn bytes(b: u64) -> String {
@@ -138,7 +148,7 @@ pub fn bytes(b: u64) -> String {
         return "0 B".into();
     }
     let gib = b as f64 / (1u64 << 30) as f64;
-    if gib >= 1.0 { format!("{gib:.2} GiB") } else { format!("{:.2} MiB", b as f64 / (1u64 << 20) as f64) }
+    if gib >= 1.0 { format!("{} GiB", rivet_i18n::fmt::decimal(gib, 2)) } else { format!("{} MiB", rivet_i18n::fmt::decimal(b as f64 / (1u64 << 20) as f64, 2)) }
 }
 
 fn read(path: impl AsRef<Path>) -> Option<String> {
@@ -227,18 +237,17 @@ fn uptime() -> Option<String> {
 
 pub fn duration(secs: u64) -> String {
     let (d, h, m) = (secs / 86400, secs / 3600 % 24, secs / 60 % 60);
-    let unit = |n: u64, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
     let mut parts = Vec::new();
     if d > 0 {
-        parts.push(unit(d, "day"));
+        parts.push(t!("uptime-days", count = d));
     }
     if h > 0 {
-        parts.push(unit(h, "hour"));
+        parts.push(t!("uptime-hours", count = h));
     }
     if m > 0 || parts.is_empty() {
-        parts.push(unit(m, "min"));
+        parts.push(t!("uptime-minutes", count = m));
     }
-    parts.join(", ")
+    parts.join(&*t!("uptime-separator"))
 }
 
 fn count_dirs(dir: impl AsRef<Path>, skip: &[&str]) -> usize {
@@ -404,15 +413,15 @@ fn display() -> Vec<Fact> {
         .into_iter()
         .filter(|s| s.width > 0)
         .map(|s| {
-            let key = if s.name.is_empty() { "Display".to_string() } else { format!("Display ({})", s.name) };
+            let key = if s.name.is_empty() { t!("key-display").to_string() } else { t!("key-display-named", name = s.name.as_str()) };
             let mut v = format!("{}x{}", s.width, s.height);
             if s.inches > 0 {
-                v.push_str(&format!(" in {}\"", s.inches));
+                v = t!("display-inches", size = v, inches = s.inches);
             }
             if s.refresh > 0 {
                 v.push_str(&format!(", {} Hz", (s.refresh as f64 / 1000.0).round()));
             }
-            v.push_str(if s.builtin { " [Built-in]" } else { " [External]" });
+            v.push_str(&format!(" [{}]", if s.builtin { t!("display-builtin") } else { t!("display-external") }));
             Fact::new(key, v)
         })
         .collect()
@@ -511,8 +520,8 @@ fn terminal() -> Option<String> {
     let past_shell = list.iter().position(|(_, n, _)| is_shell(n)).unwrap_or(0);
     let (_, name, _) = list[past_shell..].iter().find(|(_, n, _)| !is_shell(n) && !WRAPPERS.contains(&n.as_str()))?;
     Some(match name.as_str() {
-        "login" | "agetty" => read_tty().unwrap_or_else(|| "console".into()),
-        "sshd" | "sshd-session" => "SSH session".into(),
+        "login" | "agetty" => read_tty().unwrap_or_else(|| t!("terminal-console").into()),
+        "sshd" | "sshd-session" => t!("terminal-ssh").into(),
         "rivet-terminal" => "Rivet Terminal".into(),
         "gnome-terminal-" | "gnome-terminal-server" => "GNOME Terminal".into(),
         other => other.to_string(),
@@ -677,7 +686,7 @@ fn disk() -> Vec<Fact> {
         let p: Vec<&str> = l.split_whitespace().collect();
         (p.get(1) == Some(&"/")).then(|| p.get(2).map(|s| s.to_string())).flatten()
     })).or_else(root_fs_type);
-    let mut f = used("Disk (/)", total.saturating_sub(free), total);
+    let mut f = used(&t!("key-disk", path = "/"), total.saturating_sub(free), total);
     f.after = fs.map(|fs| format!(" - {fs}"));
     vec![f]
 }
@@ -710,14 +719,14 @@ fn battery() -> Vec<Fact> {
         .filter_map(|p| {
             let capacity: f64 = read(p.join("capacity"))?.parse().ok()?;
             let status = match read(p.join("status")).as_deref() {
-                Some("Charging") => "Charging",
-                Some("Discharging") => "Discharging",
-                _ if ac => "AC Connected",
+                Some("Charging") => t!("battery-charging"),
+                Some("Discharging") => t!("battery-discharging"),
+                _ if ac => t!("battery-ac"),
                 _ => "",
             };
-            let key = read(p.join("model_name")).map(|m| format!("Battery ({m})")).unwrap_or_else(|| "Battery".into());
+            let key = read(p.join("model_name")).map(|m| t!("key-battery-named", model = m)).unwrap_or_else(|| t!("key-battery").into());
             let value = if status.is_empty() { String::new() } else { format!("[{status}]") };
-            Some(Fact { key, value, percent: Some(capacity), after: None })
+            Some(Fact { key, value, percent: Some(capacity), after: None, charge: true })
         })
         .collect()
 }
@@ -728,12 +737,12 @@ fn acpi_battery() -> Vec<Fact> {
     let Some(life) = get("hw.acpi.battery.life").filter(|l| (0..=100).contains(l)) else { return Vec::new() };
     // state: 1 discharging, 2 charging; acline: 1 on the mains.
     let status = match (get("hw.acpi.battery.state").unwrap_or(0), get("hw.acpi.acline")) {
-        (s, _) if s & 2 != 0 => "[Charging]",
-        (s, _) if s & 1 != 0 => "[Discharging]",
-        (_, Some(1)) => "[AC Connected]",
-        _ => "",
+        (s, _) if s & 2 != 0 => format!("[{}]", t!("battery-charging")),
+        (s, _) if s & 1 != 0 => format!("[{}]", t!("battery-discharging")),
+        (_, Some(1)) => format!("[{}]", t!("battery-ac")),
+        _ => String::new(),
     };
-    vec![Fact { key: "Battery".into(), value: status.into(), percent: Some(life as f64), after: None }]
+    vec![Fact { key: t!("key-battery").into(), value: status, percent: Some(life as f64), after: None, charge: true }]
 }
 
 /// The Rivet apps on this computer, by the names people know them by.
@@ -755,11 +764,8 @@ fn rivet() -> Option<String> {
         return None;
     }
     let shell_running = rivet_xdg::system::running("rivet-shell");
-    let mut s = installed.join(", ");
-    if shell_running {
-        s.push_str(" (Shell running)");
-    }
-    Some(s)
+    let s = installed.join(", ");
+    Some(if shell_running { t!("shell-running", apps = s) } else { s })
 }
 
 /// The memory the running Rivet apps use, largest first. Each app's processes are added up

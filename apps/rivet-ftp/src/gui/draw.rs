@@ -3,6 +3,7 @@
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
+use rivet_i18n::{fmt, t};
 use rivet_look::a11y::Access;
 use rivet_look::fonts;
 use rivet_look::glyphs::Glyph;
@@ -23,8 +24,8 @@ impl FtpApp {
         let waiting = self.queue.iter().filter(|j| j.state == JobState::Waiting).count();
         let edits = self.edits.len();
         let hidden = !self.s.show_queue;
-        self.keep_line("Transfers", (hidden && waiting > 0).then(|| format!("{waiting} to go")));
-        self.keep_line("Editing", (hidden && edits > 0).then(|| format!("{edits} file{}, saved back to the server", if edits == 1 { "" } else { "s" })));
+        self.keep_line(t!("status-transfers"), (hidden && waiting > 0).then(|| t!("queue-to-go", count = waiting)));
+        self.keep_line(t!("status-editing"), (hidden && edits > 0).then(|| t!("status-editing-files", count = edits)));
         self.lines.panel(ui, "ftp-status");
     }
 
@@ -41,16 +42,16 @@ impl FtpApp {
         let ctx = ui.ctx().clone();
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            sidebar::heading(ui, "Connections");
+            sidebar::heading(ui, t!("side-connections"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if toolbar::icon_button(ui, Glyph::Add, "+", &self.tip("New connection", super::menus::Cmd::NewConnection), true, false, true, toolbar::SMALL_BUTTON).clicked() {
+                if toolbar::icon_button(ui, Glyph::Add, "+", &self.tip(t!("tip-new-connection"), super::menus::Cmd::NewConnection), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                     self.form = Some(Form::blank());
                 }
             });
         });
         ui.add_space(2.0);
         if self.store.items.is_empty() {
-            sidebar::empty(ui, "No saved connections", "Add one with the + button");
+            sidebar::empty(ui, t!("side-empty"), t!("side-empty-line"));
             return;
         }
         let server_icon = self.named_icon(&ctx, &["network-server-symbolic", "network-workgroup-symbolic", "folder-remote-symbolic"]);
@@ -76,14 +77,14 @@ impl FtpApp {
                         fold = Some(k.clone());
                     }
                     rivet_menu::context(&resp, |m| {
-                        if m.item(if open { "Collapse" } else { "Expand" }, "", true) {
+                        if m.item(if open { t!("cat-collapse") } else { t!("cat-expand") }, "", true) {
                             fold = Some(k.clone());
                         }
                         m.separator();
-                        if m.item("New Connection Here…", "", true) {
+                        if m.item(t!("cat-new-here"), "", true) {
                             new_in = Some(k.clone());
                         }
-                        if m.item("Rename Category…", "", true) {
+                        if m.item(t!("cat-rename"), "", true) {
                             rename = Some(k.clone());
                         }
                     });
@@ -108,20 +109,20 @@ impl FtpApp {
                     let in_tab = self.tab_with(&c.name).is_some();
                     let mut todo: Option<u8> = None;
                     rivet_menu::context(&resp, |m| {
-                        if m.item("Connect", "", true) {
+                        if m.item(t!("conn-connect"), "", true) {
                             todo = Some(0);
                         }
-                        if !in_tab && m.item("Connect in New Tab", "", true) {
+                        if !in_tab && m.item(t!("conn-connect-tab"), "", true) {
                             todo = Some(1);
                         }
-                        if m.item("Edit…", "", true) {
+                        if m.item(t!("conn-edit"), "", true) {
                             todo = Some(2);
                         }
-                        if c.protocol == Protocol::Sftp && m.item("Copy SSH Command", "", true) {
+                        if c.protocol == Protocol::Sftp && m.item(t!("conn-copy-ssh"), "", true) {
                             todo = Some(3);
                         }
-                        m.menu("Move to Category", |m| {
-                            if m.radio("None", "", c.category.is_none()) {
+                        m.menu(t!("conn-move"), |m| {
+                            if m.radio(t!("conn-category-none"), "", c.category.is_none()) {
                                 move_to = Some((c.name.clone(), None));
                             }
                             if !cats.is_empty() {
@@ -134,12 +135,12 @@ impl FtpApp {
                                 }
                             }
                             m.separator();
-                            if m.item("New Category…", "", true) {
+                            if m.item(t!("conn-new-category"), "", true) {
                                 ask_new = Some(c.name.clone());
                             }
                         });
                         m.separator();
-                        if m.item("Remove", "", true) {
+                        if m.item(t!("conn-remove"), "", true) {
                             todo = Some(4);
                         }
                     });
@@ -150,13 +151,13 @@ impl FtpApp {
                         Some(3) => {
                             let cmd = format!("rivet-ftp ssh {}", c.alias());
                             ctx.copy_text(cmd.clone());
-                            self.say(format!("Copied: {cmd}"), false);
+                            self.say(t!("said-copied-command", command = cmd.as_str()), false);
                         }
                         Some(4) => {
                             if let Some(gone) = self.store.remove(&c.name) {
                                 match self.store.save() {
-                                    Ok(()) => self.say(format!("Removed \"{}\".", gone.name), false),
-                                    Err(e) => self.say(format!("Couldn't save: {e}"), true),
+                                    Ok(()) => self.say(t!("said-removed", name = gone.name.as_str()), false),
+                                    Err(e) => self.say(t!("said-cant-save", error = e.to_string()), true),
                                 }
                             }
                         }
@@ -206,8 +207,8 @@ impl FtpApp {
 
         // Header: which side, the filter, up, refresh, and the folder.
         let title = match side {
-            Side::Local => "This computer".to_string(),
-            Side::Remote => self.conn.as_ref().map(|c| c.title()).unwrap_or_else(|| "Server".into()),
+            Side::Local => t!("pane-local").to_string(),
+            Side::Remote => self.conn.as_ref().map(|c| c.title()).unwrap_or_else(|| t!("pane-server").into()),
         };
         let live = side == Side::Local || (self.browse.is_some() && !self.connecting);
         ui.horizontal(|ui| {
@@ -216,14 +217,14 @@ impl FtpApp {
             // connecting, grey not connected.
             if side == Side::Remote {
                 let (dot, state) = match (&self.conn, self.connecting) {
-                    (Some(_), true) => (status(&ctx).warning, "Connecting…"),
-                    (Some(_), false) => (status(&ctx).success, "Connected"),
-                    (None, _) => (v.weak_text_color(), "Not connected"),
+                    (Some(_), true) => (status(&ctx).warning, t!("state-connecting")),
+                    (Some(_), false) => (status(&ctx).success, t!("state-connected")),
+                    (None, _) => (v.weak_text_color(), t!("state-not-connected")),
                 };
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(12.0, 18.0), Sense::hover());
                 ui.painter().circle_filled(r.center(), 4.0, dot);
                 let tip = match &self.conn {
-                    Some(c) => format!("{state}: {}", c.url()),
+                    Some(c) => t!("state-at", state = state, address = c.url()),
                     None => state.to_string(),
                 };
                 let title_resp = ui.label(egui::RichText::new(title).strong());
@@ -233,16 +234,16 @@ impl FtpApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if live {
-                    if toolbar::icon_button(ui, Glyph::Refresh, "Refresh", &self.tip("Refresh", super::menus::Cmd::Refresh), true, false, true, toolbar::SMALL_BUTTON).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Refresh, t!("tip-refresh"), &self.tip(t!("tip-refresh"), super::menus::Cmd::Refresh), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.reload(side);
                     }
-                    if toolbar::icon_button(ui, Glyph::Up, "Up", "Up a folder (Backspace)", true, false, true, toolbar::SMALL_BUTTON).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Up, t!("toolbar-up"), &t!("tip-with-keys", tip = t!("tip-up"), keys = "Backspace"), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.go_up(side);
                     }
                     let find = self.named_icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"]);
                     let w = (ui.available_width() - 8.0).clamp(0.0, 200.0);
                     if w >= 90.0 {
-                        let hint = if side == Side::Local { "Filter this folder" } else { "Filter the server folder" };
+                        let hint = if side == Side::Local { t!("filter-local") } else { t!("filter-server") };
                         let pane = self.pane(side);
                         let out = rivet_look::search::SearchBox::new(&mut pane.filter, ("ftp-filter", side as u8), hint).width(w).size(toolbar::SMALL_BUTTON.y, 13.0).icon(find.as_ref()).show(ui);
                         if out.changed {
@@ -266,7 +267,11 @@ impl FtpApp {
             use crate::listing::{Sort, SortCol};
             let now = self.pane_ref(side).sort;
             let mut sort = list::Sort { key: now.col, descending: now.desc };
-            let columns = [list::Column { title: "Name", width: cols.0 + 6.0, sort: Some(SortCol::Name) }, list::Column { title: "Size", width: cols.1, sort: Some(SortCol::Size) }, list::Column { title: "Modified", width: (row_w - cols.0 - cols.1 - 6.0).max(0.0), sort: Some(SortCol::Modified) }];
+            let columns = [
+                list::Column { title: t!("column-name"), width: cols.0 + 6.0, sort: Some(SortCol::Name) },
+                list::Column { title: t!("column-size"), width: cols.1, sort: Some(SortCol::Size) },
+                list::Column { title: t!("column-modified"), width: (row_w - cols.0 - cols.1 - 6.0).max(0.0), sort: Some(SortCol::Modified) },
+            ];
             if list::header(ui, &columns, &mut sort) {
                 self.pane(side).resort(Sort { col: sort.key, desc: sort.descending });
             }
@@ -282,7 +287,7 @@ impl FtpApp {
         let pane = self.pane_ref(side);
         let mut spin = false;
         let message: Option<(String, String)> = if side == Side::Remote && self.browse.is_none() {
-            Some(("Not connected".into(), "Pick a saved connection, or type an address above".into()))
+            Some((t!("state-not-connected").into(), t!("pane-not-connected-line").into()))
         } else if pane.loading && pane.entries.is_empty() {
             // A quick local read shows nothing rather than flashing a spinner.
             if pane.loading_since.is_some_and(|t| t.elapsed().as_secs_f32() < 0.25) {
@@ -292,16 +297,16 @@ impl FtpApp {
             }
             Some((String::new(), String::new()))
         } else if let Some(e) = &pane.error {
-            Some(("Couldn't open this folder".into(), first_line(e).to_string()))
+            Some((t!("pane-cant-open").into(), first_line(e).to_string()))
         } else if pane.entries.is_empty() && !pane.filter.trim().is_empty() {
-            Some(("Nothing matches".into(), String::new()))
+            Some((t!("pane-no-match").into(), String::new()))
         } else if pane.entries.is_empty() {
-            Some(("This folder is empty".into(), String::new()))
+            Some((t!("pane-empty").into(), String::new()))
         } else {
             None
         };
         // The list area: click to focus (and clear the selection), right-click for the menu.
-        let bg = ui.interact(list_rect, egui::Id::unique(("pane-bg", side as u8)), Sense::click()).role(Role::ListBox, if side == Side::Local { "Files on this computer" } else { "Files on the server" });
+        let bg = ui.interact(list_rect, egui::Id::unique(("pane-bg", side as u8)), Sense::click()).role(Role::ListBox, if side == Side::Local { t!("pane-local-name") } else { t!("pane-server-name") });
         rivet_look::a11y::ring_inside(&ctx, bg.id);
         ui.memory_mut(|m| m.set_focus_lock_filter(bg.id, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false }));
         if bg.gained_focus() {
@@ -332,7 +337,7 @@ impl FtpApp {
             && p.from != side
             && ctx.pointer_hover_pos().is_some_and(|pos| list_rect.contains(pos))
         {
-            rivet_kit::wldrop::highlight(&ctx, list_rect, if side == Side::Remote { "Drop to upload" } else { "Drop to download" }, "");
+            rivet_kit::wldrop::highlight(&ctx, list_rect, if side == Side::Remote { t!("drop-upload") } else { t!("drop-download") }, "");
             if ctx.input(|i| i.pointer.any_released()) {
                 egui::DragAndDrop::clear_payload(&ctx);
                 self.transfer_items(p.from, p.items.clone());
@@ -344,23 +349,24 @@ impl FtpApp {
         let pane = self.pane_ref(side);
         let sel = pane.selected.len();
         let count = match (sel, pane.entries.len()) {
-            (0, 1) => "1 item".to_string(),
-            (0, n) => format!("{n} items"),
-            (s, n) => format!("{s} of {n} selected"),
+            (0, n) => t!("pane-items", count = n),
+            (s, n) => t!("pane-selected", selected = s, count = n),
         };
         if self.browse.is_some() || side == Side::Local {
             ui.painter().text(Pos2::new(foot.left() + 2.0, foot.center().y), Align2::LEFT_CENTER, count, fonts::ui_font(12.0), weak);
         }
         let (label, arrow): (&str, &[&str]) = match side {
-            Side::Local => ("Upload", &["go-next-symbolic", "go-next"]),
-            Side::Remote => ("Download", &["go-previous-symbolic", "go-previous"]),
+            Side::Local => (t!("send-upload"), &["go-next-symbolic", "go-next"]),
+            Side::Remote => (t!("send-download"), &["go-previous-symbolic", "go-previous"]),
         };
         let arrow_tex = self.icon_named(&ctx, arrow);
         let can = sel > 0 && self.transfer.is_some();
-        let br = Rect::from_min_size(Pos2::new(foot.right() - 116.0, foot.top()), Vec2::new(116.0, foot.height() - 2.0));
+        let text_w = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x;
+        let bw = (text_w + 14.0 + ui.spacing().icon_spacing + ui.spacing().button_padding.x * 2.0 + 8.0).max(116.0);
+        let br = Rect::from_min_size(Pos2::new(foot.right() - bw, foot.top()), Vec2::new(bw, foot.height() - 2.0));
         let mut bui = ui.new_child(egui::UiBuilder::new().max_rect(br));
         let (fill, text_c) = if can { (v.selection.bg_fill, v.selection.stroke.color) } else { (v.widgets.inactive.weak_bg_fill, weak) };
-        let tip = if self.transfer.is_none() { "Connect to a server first" } else { "Select files first" };
+        let tip = if self.transfer.is_none() { t!("tip-connect-first") } else { t!("tip-select-first") };
         let text = egui::RichText::new(label).color(text_c);
         let button = match &arrow_tex {
             Some(t) => {
@@ -386,7 +392,7 @@ impl FtpApp {
             ui.set_width(ui.available_width());
             let pane = self.pane(side);
             if let Some(text) = pane.editing.as_mut() {
-                let r = ui.add(egui::TextEdit::singleline(text).frame(egui::Frame::NONE).desired_width(f32::INFINITY)).accessible_name("Path");
+                let r = ui.add(egui::TextEdit::singleline(text).frame(egui::Frame::NONE).desired_width(f32::INFINITY)).accessible_name(t!("path-name"));
                 if r.lost_focus() {
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
                         go = Some(text.clone());
@@ -402,10 +408,10 @@ impl FtpApp {
                 let home = rivet_xdg::places::home().to_string_lossy().into_owned();
                 let mut crumbs: Vec<(String, String, &str)> = Vec::new();
                 let rest = if side == Side::Local && (path == home || path.starts_with(&format!("{home}/"))) {
-                    crumbs.push(("Home".into(), home.clone(), "user-home"));
+                    crumbs.push((t!("crumb-home").into(), home.clone(), "user-home"));
                     path[home.len()..].to_string()
                 } else {
-                    crumbs.push((if side == Side::Local { "File System".into() } else { "/".into() }, "/".into(), if side == Side::Local { "drive-harddisk" } else { "network-server" }));
+                    crumbs.push((if side == Side::Local { t!("crumb-file-system").into() } else { "/".into() }, "/".into(), if side == Side::Local { "drive-harddisk" } else { "network-server" }));
                     path.clone()
                 };
                 let mut acc = crumbs[0].1.trim_end_matches('/').to_string();
@@ -429,7 +435,7 @@ impl FtpApp {
                                 go = Some(target.clone());
                             }
                         }
-                        let rest = ui.allocate_response(Vec2::new(ui.available_width().max(24.0), 22.0), Sense::click()).role(Role::Button, "Type a path").on_hover_cursor(egui::CursorIcon::Text);
+                        let rest = ui.allocate_response(Vec2::new(ui.available_width().max(24.0), 22.0), Sense::click()).role(Role::Button, t!("path-type")).on_hover_cursor(egui::CursorIcon::Text);
                         if rest.clicked() {
                             pane.editing = Some(path.clone());
                         }
@@ -445,7 +451,7 @@ impl FtpApp {
                     if p.is_dir() {
                         self.open_local(p.to_string_lossy().into_owned());
                     } else {
-                        self.say(format!("There's no folder {}", p.display()), true);
+                        self.say(t!("said-no-folder", path = p.display().to_string()), true);
                     }
                 }
                 Side::Remote => {
@@ -488,7 +494,7 @@ impl FtpApp {
                 }
                 let selected = self.pane_ref(side).selected.contains(&e.name);
                 let resp = resp.role(Role::ListBoxOption, e.name.as_str()).selected(selected);
-                let resp = if e.is_dir { resp.described("Folder") } else { resp };
+                let resp = if e.is_dir { resp.described(t!("kind-folder")) } else { resp };
                 if self.pane_ref(side).cursor == Some(i) {
                     ctx.accesskit_node_builder(egui::Id::unique(("pane-bg", side as u8)), |n| n.set_active_descendant(resp.id.accesskit_id()));
                     rivet_look::a11y::menu_at(&ctx, egui::Id::unique(("pane-bg", side as u8)), resp.rect.center());
@@ -504,9 +510,9 @@ impl FtpApp {
                 let galley = ui.painter().layout_no_wrap(e.name.clone(), fonts::ui_font(13.0), fg);
                 ui.painter().with_clip_rect(name_rect).galley(Pos2::new(name_rect.left(), rect.center().y - galley.size().y / 2.0), galley, fg);
                 if !e.is_dir {
-                    ui.painter().text(Pos2::new(rect.left() + name_w + size_w, rect.center().y), Align2::RIGHT_CENTER, rivet_xdg::text::human_size(e.size), fonts::ui_font(12.0), weak);
+                    ui.painter().text(Pos2::new(rect.left() + name_w + size_w, rect.center().y), Align2::RIGHT_CENTER, fmt::size(e.size), fonts::ui_font(12.0), weak);
                 }
-                ui.painter().text(Pos2::new(rect.left() + name_w + size_w + 16.0, rect.center().y), Align2::LEFT_CENTER, &e.modified, fonts::ui_font(12.0), weak);
+                ui.painter().text(Pos2::new(rect.left() + name_w + size_w + 16.0, rect.center().y), Align2::LEFT_CENTER, crate::listing::shown_date(e), fonts::ui_font(12.0), weak);
                 if resp.double_clicked() {
                     activated = Some(i);
                 } else if resp.clicked() {
@@ -566,7 +572,7 @@ impl FtpApp {
             && p.from == side
             && let Some(pos) = ctx.pointer_hover_pos()
         {
-            let text = if p.items.len() == 1 { p.items[0].name.clone() } else { format!("{} items", p.items.len()) };
+            let text = if p.items.len() == 1 { p.items[0].name.clone() } else { t!("items", count = p.items.len()) };
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drag-label")));
             let g = painter.layout_no_wrap(text, fonts::ui_font(12.5), v.selection.stroke.color);
             let r = Rect::from_min_size(pos + Vec2::new(14.0, 10.0), g.size() + Vec2::new(16.0, 8.0));
@@ -591,29 +597,29 @@ impl FtpApp {
         let can = side == Side::Local || connected;
         if !sel.is_empty() {
             // ---- look at it
-            if sel.iter().any(|e| !e.is_dir) && can && m.item("Preview", "Space", true) {
+            if sel.iter().any(|e| !e.is_dir) && can && m.item(t!("action-preview"), "Space", true) {
                 self.open_preview(side);
             }
             // ---- open
-            if sel.len() == 1 && sel[0].is_dir && m.item("Open", "", true) {
+            if sel.len() == 1 && sel[0].is_dir && m.item(t!("item-open"), "", true) {
                 self.activate(side, &sel[0]);
             }
-            if side == Side::Local && one_file && m.item("Open", "", true) {
+            if side == Side::Local && one_file && m.item(t!("item-open"), "", true) {
                 let path = std::path::Path::new(&self.local.path).join(&sel[0].name);
                 let mime = self.mime.guess_by_name(&path).unwrap_or_else(|| "application/octet-stream".into());
                 let apps = self.apps().to_vec();
                 if let Err(e) = rivet_xdg::launch::open_default(&apps, &mime, &path) {
-                    self.say(format!("Couldn't open it: {e}"), true);
+                    self.say(t!("said-cant-open-it", error = e.to_string()), true);
                 }
             }
             if side == Side::Remote && one_file && connected {
-                if m.item("Open in Editor", &self.shortcut_for(Cmd::EditRemote), true) {
+                if m.item(t!("action-open_in_editor"), &self.shortcut_for(Cmd::EditRemote), true) {
                     self.edit_remote(&sel[0], None);
                 }
                 let apps = self.editors_for(&sel[0].name);
-                m.menu("Open With", |m| {
+                m.menu(t!("item-open-with"), |m| {
                     if apps.is_empty() {
-                        m.note("No apps for this kind of file");
+                        m.note(t!("item-no-apps"));
                     }
                     for a in apps {
                         if m.item(&a.name, "", true) {
@@ -625,10 +631,10 @@ impl FtpApp {
             m.separator();
             // ---- send across
             let label = match (side, sel.len()) {
-                (Side::Local, 1) => format!("Upload \"{}\"", sel[0].name),
-                (Side::Local, n) => format!("Upload {n} Items"),
-                (Side::Remote, 1) => format!("Download \"{}\"", sel[0].name),
-                (Side::Remote, n) => format!("Download {n} Items"),
+                (Side::Local, 1) => t!("item-upload-one", name = sel[0].name.as_str()),
+                (Side::Local, n) => t!("item-upload-many", count = n),
+                (Side::Remote, 1) => t!("item-download-one", name = sel[0].name.as_str()),
+                (Side::Remote, n) => t!("item-download-many", count = n),
             };
             let sc = self.shortcut_for(if side == Side::Local { Cmd::Upload } else { Cmd::Download });
             if m.item(&label, &sc, connected) {
@@ -636,35 +642,35 @@ impl FtpApp {
             }
             m.separator();
             // ---- about it
-            if m.item("Copy Location", "", true) {
+            if m.item(t!("action-copy_location"), "", true) {
                 self.run(Cmd::CopyLocation, &ctx);
             }
-            if m.item("Properties", &self.shortcut_for(Cmd::Properties), true) {
+            if m.item(t!("item-properties"), &self.shortcut_for(Cmd::Properties), true) {
                 self.show_info(side);
             }
             m.separator();
             // ---- change it
-            if m.item("Rename…", &self.shortcut_for(Cmd::Rename), sel.len() == 1 && can) {
+            if m.item(t!("action-rename"), &self.shortcut_for(Cmd::Rename), sel.len() == 1 && can) {
                 self.run(Cmd::Rename, &ctx);
             }
-            if side == Side::Remote && m.item("Delete from Server…", &self.shortcut_for(Cmd::Delete), connected) {
+            if side == Side::Remote && m.item(t!("action-delete"), &self.shortcut_for(Cmd::Delete), connected) {
                 self.run(Cmd::Delete, &ctx);
             }
             m.separator();
         }
         // ---- the folder
-        if m.item("Create New Folder…", &self.shortcut_for(Cmd::NewFolder), can) {
+        if m.item(t!("item-new-folder"), &self.shortcut_for(Cmd::NewFolder), can) {
             self.prompt = Some(Prompt::NewFolder(side, String::new()));
         }
-        if m.item("Reload", &self.shortcut_for(Cmd::Refresh), can) {
+        if m.item(t!("item-reload"), &self.shortcut_for(Cmd::Refresh), can) {
             self.reload(side);
         }
-        if sel.is_empty() && m.item("Select All", &self.shortcut_for(Cmd::SelectAll), can) {
+        if sel.is_empty() && m.item(t!("item-select-all"), &self.shortcut_for(Cmd::SelectAll), can) {
             self.focus = side;
             self.run(Cmd::SelectAll, &ctx);
         }
         m.separator();
-        if m.check("Show Hidden Files", &self.shortcut_for(Cmd::ToggleHidden), self.s.show_hidden) {
+        if m.check(t!("action-hidden_files"), &self.shortcut_for(Cmd::ToggleHidden), self.s.show_hidden) {
             self.toggle_hidden();
         }
     }
@@ -718,25 +724,25 @@ impl FtpApp {
         let mut retry_failed = false;
         ui.horizontal(|ui| {
             ui.set_height(24.0);
-            ui.label(egui::RichText::new("Transfers").strong());
+            ui.label(egui::RichText::new(t!("queue-title")).strong());
             ui.spacing_mut().item_spacing.x = 6.0;
             if waiting > 0 {
-                ui.label(egui::RichText::new(format!("{waiting} to go")).color(weak));
+                ui.label(egui::RichText::new(t!("queue-to-go", count = waiting)).color(weak));
             } else if done > 0 {
-                ui.label(egui::RichText::new(format!("{done} done")).color(weak));
+                ui.label(egui::RichText::new(t!("queue-done", count = done)).color(weak));
             }
             if failed > 0 {
                 if waiting > 0 || done > 0 {
                     ui.label(egui::RichText::new("·").color(weak));
                 }
-                ui.label(egui::RichText::new(format!("{failed} failed")).color(st.danger));
+                ui.label(egui::RichText::new(t!("queue-failed", count = failed)).color(st.danger));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let flat = |label: &str| egui::Button::new(label).frame_when_inactive(false).corner_radius(r_button());
-                if waiting < n && ui.add(flat("Clear Finished")).clicked() {
+                if waiting < n && ui.add(flat(t!("queue-clear"))).clicked() {
                     self.queue.retain(|j| j.state == JobState::Waiting);
                 }
-                if failed > 0 && self.transfer.is_some() && ui.add(flat("Retry Failed")).clicked() {
+                if failed > 0 && self.transfer.is_some() && ui.add(flat(t!("queue-retry-failed"))).clicked() {
                     retry_failed = true;
                 }
             });
@@ -745,7 +751,7 @@ impl FtpApp {
         if waiting > 0 {
             ui.add_space(2.0);
             let frac = ((n - waiting) as f32 + current_frac.unwrap_or(0.0)) / n as f32;
-            rivet_look::widgets::progress_bar(ui, frac, 3.0, "Transfers");
+            rivet_look::widgets::progress_bar(ui, frac, 3.0, t!("queue-title"));
             ui.add_space(2.0);
         } else {
             ui.separator();
@@ -754,7 +760,7 @@ impl FtpApp {
         self.edits_panel(ui);
 
         if n == 0 {
-            sidebar::empty(ui, "No transfers yet", "Drag files between the panes, or use Upload and Download");
+            sidebar::empty(ui, t!("queue-empty"), t!("queue-empty-line"));
             return;
         }
 
@@ -802,12 +808,16 @@ impl FtpApp {
                 let (text, col) = match &j.state {
                     JobState::Done => {
                         mark_icon(p, &ok, mark, st.success);
-                        let mut text = if j.is_dir { "Done".to_string() } else { rivet_xdg::text::human_size(j.size) };
-                        if let Some(t) = j.took {
-                            text.push_str(&format!(" in {}", fmt_secs(t.as_secs_f64())));
-                            if !j.is_dir && t.as_secs_f64() > 0.2 {
-                                text.push_str(&format!(" · {}/s", rivet_xdg::text::human_size((j.size as f64 / t.as_secs_f64()) as u64)));
-                            }
+                        let what = if j.is_dir { t!("job-done").to_string() } else { fmt::size(j.size) };
+                        let mut text = match j.took {
+                            Some(took) => t!("job-took", what = what, time = fmt_secs(took.as_secs_f64())),
+                            None => what,
+                        };
+                        if let Some(took) = j.took
+                            && !j.is_dir
+                            && took.as_secs_f64() > 0.2
+                        {
+                            text.push_str(&format!(" · {}", t!("job-speed", speed = fmt::size((j.size as f64 / took.as_secs_f64()) as u64))));
                         }
                         (text, weak)
                     }
@@ -816,7 +826,7 @@ impl FtpApp {
                         if self.transfer.is_some() {
                             let b = Rect::from_min_max(Pos2::new(text_right - 76.0, rect.top() + 3.0), Pos2::new(text_right, rect.bottom() - 3.0));
                             // In a child of its own, so the button doesn't move the next row. Wide enough that Retry stays one word.
-                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new("Retry").wrap_mode(egui::TextWrapMode::Extend).corner_radius(r_button())).clicked() {
+                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new(t!("job-retry")).wrap_mode(egui::TextWrapMode::Extend).corner_radius(r_button())).clicked() {
                                 retry = Some(idx);
                             }
                             text_right = b.left() - 8.0;
@@ -831,22 +841,21 @@ impl FtpApp {
                                 let bar = Rect::from_min_max(Pos2::new(rect.left() + 4.0, rect.bottom() - 3.0), Pos2::new(rect.right() - 4.0, rect.bottom() - 1.0));
                                 ui.painter().rect_filled(bar, r_xs(), v.widgets.noninteractive.bg_stroke.color);
                                 ui.painter().rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac, bar.height())), r_xs(), accent);
-                                let mut text = format!("{} of {}", rivet_xdg::text::human_size(got.min(j.size)), rivet_xdg::text::human_size(j.size));
+                                let mut text = t!("job-of", got = fmt::size(got.min(j.size)), total = fmt::size(j.size));
                                 if speed > 0.0 {
-                                    text.push_str(&format!(" · {}/s · {} left", rivet_xdg::text::human_size(speed as u64), fmt_secs(j.size.saturating_sub(got) as f64 / speed)));
+                                    text.push_str(&format!(" · {} · {}", t!("job-speed", speed = fmt::size(speed as u64)), t!("job-left", time = fmt_secs(j.size.saturating_sub(got) as f64 / speed))));
                                 }
                                 text
                             }
                             // Uploads and folders: the time so far.
                             _ => {
-                                let what = if j.dir == Dir::Up { "Uploading" } else { "Downloading" };
-                                let elapsed = j.started.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
-                                format!("{what} · {}", fmt_secs(elapsed))
+                                let elapsed = fmt_secs(j.started.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0));
+                                if j.dir == Dir::Up { t!("job-uploading", time = elapsed) } else { t!("job-downloading", time = elapsed) }
                             }
                         };
                         (text, v.text_color())
                     }
-                    JobState::Waiting => ("Waiting".to_string(), weak),
+                    JobState::Waiting => (t!("job-waiting").to_string(), weak),
                 };
                 let status_rect = Rect::from_min_max(Pos2::new(rect.right() - status_w, rect.top()), Pos2::new(text_right, rect.bottom()));
                 let status_text = text.clone();
@@ -860,25 +869,25 @@ impl FtpApp {
                 let dest = if j.dir == Dir::Up { j.to_dir.clone() } else { rivet_xdg::text::tidy_path(std::path::Path::new(&j.to_dir)) };
                 let mut job = egui::text::LayoutJob::default();
                 job.append(&j.name, 0.0, egui::TextFormat::simple(fonts::ui_font(13.0), v.text_color()));
-                job.append(&format!("to {dest}"), 8.0, egui::TextFormat::simple(fonts::ui_font(12.0), weak));
+                job.append(&t!("job-to", folder = dest), 8.0, egui::TextFormat::simple(fonts::ui_font(12.0), weak));
                 job.wrap = egui::text::TextWrapping::truncate_at_width(what_rect.width().max(0.0));
                 let g = ui.fonts_mut(|f| f.layout_job(job));
                 ui.painter().galley(Pos2::new(what_rect.left(), cy - g.size().y / 2.0), g, v.text_color());
 
                 let tip = match &j.state {
-                    JobState::Failed(e) => format!("From {}\nTo {}\n\n{e}", j.from, j.to),
-                    _ => format!("From {}\nTo {}", j.from, j.to),
+                    JobState::Failed(e) => format!("{}\n\n{e}", t!("job-from-to", from = j.from.as_str(), to = j.to.as_str())),
+                    _ => t!("job-from-to", from = j.from.as_str(), to = j.to.as_str()),
                 };
-                let resp = resp.role(Role::ListBoxOption, format!("{} {}, {}", if j.dir == Dir::Up { "Upload" } else { "Download" }, j.name, status_text));
+                let resp = resp.role(Role::ListBoxOption, if j.dir == Dir::Up { t!("job-upload-name", name = j.name.as_str(), status = status_text) } else { t!("job-download-name", name = j.name.as_str(), status = status_text) });
                 let finished = j.state != JobState::Waiting;
                 let can_retry = matches!(j.state, JobState::Failed(_)) && self.transfer.is_some();
                 let resp = resp.on_hover_text(tip);
                 if finished {
                     rivet_menu::context(&resp, |m| {
-                        if can_retry && m.item("Retry", "", true) {
+                        if can_retry && m.item(t!("job-retry"), "", true) {
                             retry = Some(idx);
                         }
-                        if m.item("Remove from List", "", true) {
+                        if m.item(t!("job-remove"), "", true) {
                             remove = Some(idx);
                         }
                     });
@@ -941,7 +950,7 @@ fn category_header(ui: &mut egui::Ui, name: &str, count: usize, open: bool, conn
     let text_rect = Rect::from_min_max(Pos2::new(rect.left() + 22.0, rect.top()), Pos2::new(n.left() - 18.0, rect.bottom()));
     ui.painter().with_clip_rect(text_rect).text(Pos2::new(text_rect.left(), rect.center().y), Align2::LEFT_CENTER, name, fonts::ui_font(13.5), col);
     ui.add_space(1.0);
-    resp.role(Role::Button, format!("{name}, {count} connection{}", if count == 1 { "" } else { "s" })).expanded(open).on_hover_text(if open { "Click to fold up · right-click for more" } else { "Click to open · right-click for more" })
+    resp.role(Role::Button, t!("cat-name", name = name, count = count)).expanded(open).on_hover_text(if open { t!("cat-tip-open") } else { t!("cat-tip-closed") })
 }
 
 /// Everything about a saved connection, for its tooltip.
@@ -955,16 +964,16 @@ fn connection_tooltip(ui: &mut egui::Ui, c: &rivet_connections::Connection) {
             ui.label(v);
             ui.end_row();
         };
-        row("Server", c.target());
-        row("Type", format!("{}, port {}", c.protocol.scheme().to_uppercase(), c.port()));
+        row(t!("conn-tip-server"), c.target());
+        row(t!("conn-tip-type"), t!("conn-tip-type-port", kind = c.protocol.scheme().to_uppercase(), port = c.port().to_string()));
         if let Some(k) = &c.key {
-            row("SSH key", std::path::Path::new(k).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| k.clone()));
+            row(t!("conn-tip-key"), std::path::Path::new(k).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| k.clone()));
         }
         if let Some(r) = &c.remote {
-            row("Server folder", r.clone());
+            row(t!("conn-tip-remote"), r.clone());
         }
         if let Some(l) = &c.local {
-            row("Local folder", l.clone());
+            row(t!("conn-tip-local"), l.clone());
         }
     });
     ui.add_space(2.0);
@@ -986,12 +995,12 @@ fn mark_icon(p: &egui::Painter, t: &Option<egui::TextureHandle>, at: Pos2, col: 
 /// 75 → "1 min 15 s", 4 → "4 s", 0.3 → "under a second".
 fn fmt_secs(s: f64) -> String {
     if !s.is_finite() || s < 1.0 {
-        return "under a second".into();
+        return t!("time-under-second").into();
     }
     let s = s.round() as u64;
     match s {
-        0..=59 => format!("{s} s"),
-        60..=3599 => format!("{} min {} s", s / 60, s % 60),
-        _ => format!("{} h {} min", s / 3600, (s % 3600) / 60),
+        0..=59 => t!("time-s", s = s),
+        60..=3599 => t!("time-min-s", min = s / 60, s = s % 60),
+        _ => t!("time-h-min", h = s / 3600, min = (s % 3600) / 60),
     }
 }

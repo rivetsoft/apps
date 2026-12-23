@@ -9,44 +9,14 @@ mod settings;
 mod sftp;
 mod shell;
 
+rivet_i18n::catalog!("rivet-ftp");
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use rivet_i18n::t;
+
 use rivet_connections::{Connection, Store};
-
-const HELP: &str = "Rivet FTP: copy files to and from servers over SFTP, side by side
-
-Usage:
-  rivet-ftp                          Open the window
-  rivet-ftp open NAME                Open the window and connect
-  rivet-ftp list                     Show saved connections
-  rivet-ftp add NAME ADDRESS [options]
-                                     Save a connection, for example
-                                       rivet-ftp add \"Work site\" sftp://me@example.com/var/www
-      --key KEY                      SSH key to log in with: a name from
-                                     rivet-ftp keys (id_ed25519), or a file
-      --local FOLDER                 Folder to open on this computer
-      --note TEXT                    A note for yourself
-      --category NAME                A group for it in the sidebar
-      --replace                      Replace a connection with the same name
-  rivet-ftp remove NAME              Forget a connection
-  rivet-ftp show NAME                Everything saved about a connection
-  rivet-ftp url NAME                 Its address, for other programs
-  rivet-ftp ssh NAME [COMMAND...]    Log in with ssh, in the saved remote folder
-                                     (or run COMMAND there)
-  rivet-ftp sftp NAME                Open the sftp command line there
-  rivet-ftp keys                     Your SSH keys, and which connections use them
-  rivet-ftp shell-plugin             Run as Rivet Shell's FTP plugin (the shell starts this)
-  rivet-ftp --install-desktop-entry  Add Rivet FTP to the app launcher (for this user)
-  rivet-ftp ssh-config               How to reach saved connections from plain ssh,
-                                     scp, rsync and git by name
-
-  ssh and sftp take --print to show the command instead of running it.
-  NAME can be the name or its short ssh form (\"Work site\" or work-site).
-
-Addresses look like sftp://user@server:port/folder, ftp://… or ftps://…; user@server
-alone means SFTP. Passwords are never saved in the connections file
-(~/.config/rivet-ftp/connections.conf); SSH logins use your keys or ssh agent.";
 
 /// When the process started (for RIVET_FRAME_STATS).
 pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -56,6 +26,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet FT
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     STARTED.get_or_init(std::time::Instant::now);
     // Run by ssh as its askpass helper: answer and exit.
     sftp::askpass_main();
@@ -111,7 +82,7 @@ fn window(open: Option<String>, screenshot: Option<PathBuf>) -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-ftp: couldn't open the window: {e}");
+            eprintln!("rivet-ftp: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -120,7 +91,7 @@ fn window(open: Option<String>, screenshot: Option<PathBuf>) -> ExitCode {
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-ftp.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-ftp.svg");
@@ -129,7 +100,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -139,20 +110,20 @@ fn run(args: &[String]) -> Result<(), String> {
     let Some(cmd) = args.first() else { return Ok(()) };
     let rest = &args[1..];
     match cmd.as_str() {
-        "help" | "-h" | "--help" => println!("{HELP}"),
+        "help" | "-h" | "--help" => println!("{}", t!("help")),
         "-V" | "--version" | "version" => println!("rivet-ftp {}", env!("CARGO_PKG_VERSION")),
         "list" | "ls" => list(&Store::load()),
         "--install-desktop-entry" => {
             let p = install_desktop_entry()?;
-            println!("Added {}", p.display());
+            println!("{}", t!("cli-added", path = p.display().to_string()));
         }
         "add" => add(rest)?,
         "remove" | "rm" | "delete" => {
             let name = one_name(rest, "remove")?;
             let mut store = Store::load();
             let gone = store.remove(name).ok_or_else(|| not_found(name, &store))?;
-            store.save().map_err(|e| format!("couldn't save {}: {e}", store.path.display()))?;
-            println!("Removed \"{}\".", gone.name);
+            store.save().map_err(|e| t!("cli-cant-save", path = store.path.display().to_string(), error = e.to_string()))?;
+            println!("{}", t!("cli-removed", name = gone.name.as_str()));
         }
         "show" | "info" => {
             let store = Store::load();
@@ -169,7 +140,7 @@ fn run(args: &[String]) -> Result<(), String> {
             if words.first().is_some_and(|w| w == "--") {
                 words.remove(0);
             }
-            let Some(name) = words.first().cloned() else { return Err(format!("which connection? (rivet-ftp {cmd} NAME)")) };
+            let Some(name) = words.first().cloned() else { return Err(t!("cli-which", command = cmd.as_str())) };
             let mut command = words[1..].to_vec();
             if command.first().is_some_and(|w| w == "--") {
                 command.remove(0);
@@ -178,7 +149,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let c = find(&store, &name)?;
             let argv = if cmd == "ssh" { c.ssh_args(&command)? } else {
                 if !command.is_empty() {
-                    return Err("sftp takes no command; use rivet-ftp ssh NAME COMMAND".into());
+                    return Err(t!("cli-sftp-no-command").into());
                 }
                 c.sftp_args()?
             };
@@ -189,7 +160,7 @@ fn run(args: &[String]) -> Result<(), String> {
             use std::os::unix::process::CommandExt;
             // Replaces this process, so the terminal belongs to ssh.
             let err = std::process::Command::new(cmd).args(&argv).exec();
-            return Err(format!("couldn't start {cmd}: {err}"));
+            return Err(t!("cli-cant-start", command = cmd.as_str(), error = err.to_string()));
         }
         "keys" => keys(),
         "ssh-config" => {
@@ -199,14 +170,14 @@ fn run(args: &[String]) -> Result<(), String> {
                 let _ = store.save();
             }
             let n = store.items.iter().filter(|c| c.ssh_config_block().is_some()).count();
-            println!("Rivet FTP keeps an ssh config with your {n} SFTP connection(s) at\n  {}\n", store.ssh_config_path().display());
-            println!("To reach them by name from ssh, scp, rsync and git, add this line near the top of ~/.ssh/config:\n");
+            println!("{}\n  {}\n", t!("cli-ssh-config-kept", count = n), store.ssh_config_path().display());
+            println!("{}\n", t!("cli-ssh-config-add"));
             println!("  Include {}\n", rivet_xdg::text::tidy_path(&store.ssh_config_path()));
             if let Some(c) = store.items.iter().find(|c| c.ssh_config_block().is_some()) {
-                println!("Then, for example:  ssh {}", c.alias());
+                println!("{}", t!("cli-ssh-config-example", command = format!("ssh {}", c.alias())));
             }
         }
-        other => return Err(format!("unknown command \"{other}\" (see rivet-ftp --help)")),
+        other => return Err(t!("cli-unknown-command", command = other)),
     }
     Ok(())
 }
@@ -216,23 +187,23 @@ fn add(rest: &[String]) -> Result<(), String> {
     let (mut key, mut local, mut note, mut category, mut replace) = (None, None, None, None, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
-        let mut value = |flag: &str| it.next().cloned().ok_or_else(|| format!("{flag} needs a value"));
+        let mut value = |flag: &str| it.next().cloned().ok_or_else(|| t!("cli-needs-value", option = flag));
         match a.as_str() {
             "--key" => key = Some(value("--key")?),
             "--local" => local = Some(value("--local")?),
             "--note" => note = Some(value("--note")?),
             "--category" => category = Some(value("--category")?).filter(|s: &String| !s.trim().is_empty()),
             "--replace" => replace = true,
-            f if f.starts_with("--") => return Err(format!("unknown option {f}")),
+            f if f.starts_with("--") => return Err(t!("cli-unknown-option", option = f)),
             _ => pos.push(a.clone()),
         }
     }
     let [name, address] = pos.as_slice() else {
-        return Err("usage: rivet-ftp add NAME ADDRESS (for example: rivet-ftp add \"Work site\" sftp://me@example.com/var/www)".into());
+        return Err(t!("cli-add-usage").into());
     };
     let mut c = Connection::from_url(name, address)?;
     if key.is_some() && c.protocol != rivet_connections::Protocol::Sftp {
-        return Err("--key is for SFTP (SSH) connections".into());
+        return Err(t!("cli-key-sftp").into());
     }
     // Keep paths under home as ~/…, so the file still works after a move to another account.
     // A bare key name means the key of that name in ~/.ssh.
@@ -243,7 +214,7 @@ fn add(rest: &[String]) -> Result<(), String> {
     if let Some(k) = &key
         && !std::path::Path::new(&expand_tilde(k)).is_file()
     {
-        return Err(format!("there's no key file {k} (see rivet-ftp keys)"));
+        return Err(t!("cli-no-key-file", path = k.as_str()));
     }
     c.key = key.map(|k| rivet_xdg::text::tidy_path(std::path::Path::new(&k)));
     c.local = local.map(|l| rivet_xdg::text::tidy_path(std::path::Path::new(&l)));
@@ -251,10 +222,10 @@ fn add(rest: &[String]) -> Result<(), String> {
     c.category = category;
     let mut store = Store::load();
     store.add(c.clone(), replace)?;
-    store.save().map_err(|e| format!("couldn't save {}: {e}", store.path.display()))?;
-    println!("Saved \"{}\" ({}).", c.name, c.url());
+    store.save().map_err(|e| t!("cli-cant-save", path = store.path.display().to_string(), error = e.to_string()))?;
+    println!("{}", t!("cli-saved", name = c.name.as_str(), address = c.url()));
     if c.ssh_config_block().is_some() {
-        println!("Log in with:  rivet-ftp ssh {}", c.alias());
+        println!("{}", t!("cli-log-in-with", command = format!("rivet-ftp ssh {}", c.alias())));
     }
     Ok(())
 }
@@ -262,20 +233,25 @@ fn add(rest: &[String]) -> Result<(), String> {
 fn keys() {
     let keys = rivet_connections::keys::list();
     if keys.is_empty() {
-        println!("No SSH keys in {}. Make one in Rivet FTP (Preferences, SSH Keys) or with ssh-keygen.", rivet_connections::keys::ssh_dir().display());
+        println!("{}", t!("cli-no-keys", folder = rivet_connections::keys::ssh_dir().display().to_string()));
         return;
     }
     let store = Store::load();
-    let w = keys.iter().map(|k| k.name.chars().count()).max().unwrap_or(3).max(3);
-    println!("{:<w$}  {:<9}  {:<10}  {:<5}  USED BY", "KEY", "TYPE", "PASSPHRASE", "AGENT");
+    let heads = [t!("cli-col-key"), t!("cli-col-type"), t!("cli-col-passphrase"), t!("cli-col-agent")];
+    let (yes, no) = (t!("cli-yes"), t!("cli-no"));
+    let w = keys.iter().map(|k| width(&k.name)).chain([width(heads[0])]).max().unwrap_or(3);
+    let w2 = width(heads[1]).max(9);
+    let w3 = width(heads[2]).max(width(yes)).max(width(no));
+    let w4 = width(heads[3]).max(width(yes)).max(width(no));
+    println!("{}  {}  {}  {}  {}", pad(heads[0], w), pad(heads[1], w2), pad(heads[2], w3), pad(heads[3], w4), t!("cli-col-used-by"));
     for k in &keys {
         let used: Vec<&str> = store.items.iter().filter(|c| c.key.as_deref().is_some_and(|p| expand_tilde(p) == k.path.to_string_lossy())).map(|c| c.name.as_str()).collect();
         let pass = match k.passphrase {
-            Some(true) => "yes",
-            Some(false) => "no",
+            Some(true) => yes,
+            Some(false) => no,
             None => "?",
         };
-        println!("{:<w$}  {:<9}  {:<10}  {:<5}  {}", k.name, k.kind_label(), pass, if k.in_agent { "yes" } else { "no" }, used.join(", "));
+        println!("{}  {}  {}  {}  {}", pad(&k.name, w), pad(&k.kind_label(), w2), pad(pass, w3), pad(if k.in_agent { yes } else { no }, w4), used.join(", "));
     }
 }
 
@@ -288,11 +264,13 @@ fn expand_tilde(p: &str) -> String {
 
 fn list(store: &Store) {
     if store.items.is_empty() {
-        println!("No saved connections yet. Add one with:\n  rivet-ftp add NAME sftp://user@server/folder");
+        println!("{}\n  rivet-ftp add NAME sftp://user@server/folder", t!("cli-none-saved"));
         return;
     }
-    let w = store.items.iter().map(|c| c.name.chars().count()).max().unwrap_or(4).max(4);
-    println!("{:<w$}  {:<5}  ADDRESS", "NAME", "TYPE");
+    let (name, kind) = (t!("cli-col-name"), t!("cli-col-type"));
+    let w = store.items.iter().map(|c| width(&c.name)).chain([width(name)]).max().unwrap_or(4);
+    let w2 = width(kind).max(5);
+    println!("{}  {}  {}", pad(name, w), pad(kind, w2), t!("cli-col-address"));
     for c in &store.items {
         let mut addr = c.target();
         if c.port.is_some_and(|p| p != c.protocol.default_port()) {
@@ -301,43 +279,33 @@ fn list(store: &Store) {
         if let Some(r) = &c.remote {
             addr.push_str(&format!("  {r}"));
         }
-        println!("{:<w$}  {:<5}  {addr}", c.name, c.protocol.scheme());
+        println!("{}  {}  {addr}", pad(&c.name, w), pad(c.protocol.scheme(), w2));
     }
 }
 
 fn show(c: &Connection) {
     println!("{}", c.name);
-    println!("  Address:      {}", c.url());
-    println!("  Type:         {}", c.protocol.scheme().to_uppercase());
-    println!("  Server:       {}  (port {})", c.host, c.port());
-    if let Some(u) = &c.user {
-        println!("  User:         {u}");
+    let mut rows = vec![(t!("cli-show-address"), c.url()), (t!("cli-show-type"), c.protocol.scheme().to_uppercase()), (t!("cli-show-server"), t!("cli-show-server-port", server = c.host.as_str(), port = c.port().to_string()))];
+    for (label, value) in [(t!("cli-show-user"), &c.user), (t!("cli-show-key"), &c.key), (t!("cli-show-remote"), &c.remote), (t!("cli-show-local"), &c.local), (t!("cli-show-category"), &c.category), (t!("cli-show-note"), &c.note)] {
+        if let Some(v) = value {
+            rows.push((label, v.clone()));
+        }
     }
-    if let Some(k) = &c.key {
-        println!("  SSH key:      {k}");
-    }
-    if let Some(r) = &c.remote {
-        println!("  Remote:       {r}");
-    }
-    if let Some(l) = &c.local {
-        println!("  Local:        {l}");
-    }
-    if let Some(k) = &c.category {
-        println!("  Category:     {k}");
-    }
-    if let Some(n) = &c.note {
-        println!("  Note:         {n}");
+    // The values line up after the longest label: column 16 in English.
+    let w = rows.iter().map(|(l, _)| width(l) + 1).max().unwrap_or(0).max(13);
+    for (label, value) in rows {
+        println!("  {} {value}", pad(&format!("{label}:"), w));
     }
     if c.ssh_config_block().is_some() {
-        println!("  From a terminal: rivet-ftp ssh {}   (or ssh {} with the Include line; see rivet-ftp ssh-config)", c.alias(), c.alias());
+        println!("  {}", t!("cli-show-from-terminal", command = format!("rivet-ftp ssh {}", c.alias()), alias = format!("ssh {}", c.alias())));
     }
 }
 
 fn one_name<'a>(rest: &'a [String], cmd: &str) -> Result<&'a str, String> {
     match rest {
         [n] => Ok(n),
-        [] => Err(format!("which connection? (rivet-ftp {cmd} NAME)")),
-        _ => Err(format!("rivet-ftp {cmd} takes one name; put names with spaces in quotes")),
+        [] => Err(t!("cli-which", command = cmd)),
+        _ => Err(t!("cli-one-name", command = cmd)),
     }
 }
 
@@ -347,11 +315,21 @@ fn find<'a>(store: &'a Store, name: &str) -> Result<&'a Connection, String> {
 
 fn not_found(name: &str, store: &Store) -> String {
     if store.items.is_empty() {
-        format!("no connection called \"{name}\" (none saved yet)")
+        t!("cli-not-found-none", name = name)
     } else {
         let names: Vec<&str> = store.items.iter().map(|c| c.name.as_str()).collect();
-        format!("no connection called \"{name}\"; saved: {}", names.join(", "))
+        t!("cli-not-found", name = name, saved = names.join(", "))
     }
+}
+
+/// How many columns a terminal gives text: two for each CJK character, one for the rest.
+fn width(s: &str) -> usize {
+    s.chars().map(|c| if matches!(c as u32, 0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6) { 2 } else { 1 }).sum()
+}
+
+/// Text padded with spaces to `w` columns.
+fn pad(s: &str, w: usize) -> String {
+    format!("{s}{}", " ".repeat(w.saturating_sub(width(s))))
 }
 
 fn quote_for_display(a: &str) -> String {
@@ -362,3 +340,10 @@ fn quote_for_display(a: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

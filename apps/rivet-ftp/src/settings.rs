@@ -2,6 +2,7 @@
 //! `rivet_xdg::settings`, which keeps keys it doesn't know. Checks (screenshot runs) start from the
 //! defaults and never save.
 
+use rivet_i18n::t;
 use rivet_look::live::Appearance;
 
 pub const PROGRAM: &str = "rivet-ftp";
@@ -89,24 +90,24 @@ impl Tool {
     pub fn label(self) -> &'static str {
         use Tool::*;
         match self {
-            Menu => "Menu (when the menu bar is hidden)",
-            Connections => "Saved Connections",
-            NewConnection => "New Connection",
-            QuickConnect => "Quick Connect",
-            Disconnect => "Disconnect",
-            Up => "Up",
-            Refresh => "Reload",
-            Home => "Home Folder",
-            ServerHome => "Server Home",
-            NewFolder => "New Folder",
-            Upload => "Upload",
-            Download => "Download",
-            EditRemote => "Open in Editor",
-            Properties => "Properties",
-            ShowHidden => "Show Hidden Files",
-            Transfers => "Transfers",
-            Preferences => "Preferences",
-            Separator => "Separator",
+            Menu => t!("toolbar-menu"),
+            Connections => t!("toolbar-connections"),
+            NewConnection => t!("toolbar-new-connection"),
+            QuickConnect => t!("toolbar-quick-connect"),
+            Disconnect => t!("toolbar-disconnect"),
+            Up => t!("toolbar-up"),
+            Refresh => t!("toolbar-refresh"),
+            Home => t!("toolbar-home"),
+            ServerHome => t!("toolbar-server-home"),
+            NewFolder => t!("toolbar-new-folder"),
+            Upload => t!("toolbar-upload"),
+            Download => t!("toolbar-download"),
+            EditRemote => t!("toolbar-edit"),
+            Properties => t!("toolbar-properties"),
+            ShowHidden => t!("toolbar-show-hidden"),
+            Transfers => t!("toolbar-transfers"),
+            Preferences => t!("toolbar-preferences"),
+            Separator => t!("toolbar-separator"),
         }
     }
 
@@ -296,7 +297,7 @@ impl Settings {
         f.set("toolbar", self.toolbar.iter().map(|t| t.id()).collect::<Vec<_>>().join(","));
         f.set("collapsed", self.collapsed.iter().map(|c| c.replace(['\n', '\u{1f}'], " ")).collect::<Vec<_>>().join("\u{1f}"));
         if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+            eprintln!("{PROGRAM}: {}", t!("error-settings", error = e.to_string()));
         }
     }
 }

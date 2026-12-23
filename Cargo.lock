@@ -4174,6 +4174,7 @@ dependencies = [
 name = "rivet-connections"
 version = "0.1.0"
 dependencies = [
+ "rivet-i18n",
  "rivet-xdg",
 ]
 
@@ -4265,6 +4266,7 @@ name = "rivet-fetch"
 version = "0.1.1"
 dependencies = [
  "libc",
+ "rivet-i18n",
  "rivet-mem",
  "rivet-xdg",
  "wayland-client",
@@ -4305,6 +4307,7 @@ dependencies = [
  "chrono",
  "eframe",
  "rivet-connections",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-media",

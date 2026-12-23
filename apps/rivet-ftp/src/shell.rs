@@ -12,6 +12,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
 use rivet_connections::{Connection, Store};
+use rivet_i18n::t;
 use serde_json::{Value, json};
 
 /// How often the connections file is looked at again.
@@ -44,15 +45,14 @@ fn status(items: &[Connection]) -> Value {
         menu.extend(items.iter().filter(|c| c.category.as_deref() == Some(g)).map(row));
     }
     if items.is_empty() {
-        menu.push(json!({"label": "No connections yet: add one in Rivet FTP", "quiet": true}));
+        menu.push(json!({"label": t!("shell-none-yet"), "quiet": true}));
     }
     menu.push(json!({"heading": true, "label": ""}));
-    menu.push(json!({"id": "window", "label": "Open Rivet FTP", "icon": "rivet-ftp"}));
+    menu.push(json!({"id": "window", "label": t!("shell-open"), "icon": "rivet-ftp"}));
     let launcher: Vec<Value> = items.iter().map(|c| json!({"id": format!("open:{}", c.name), "label": c.title(), "sub": about(c), "icon": "rivet-ftp"})).collect();
     let tooltip = match items.len() {
-        0 => "No connections".to_string(),
-        1 => "1 connection".to_string(),
-        n => format!("{n} connections"),
+        0 => t!("shell-no-connections").to_string(),
+        n => t!("shell-connections", count = n),
     };
     json!({"icon": "rivet-ftp", "text": "", "tooltip": tooltip, "menu": menu, "launcher": launcher})
 }

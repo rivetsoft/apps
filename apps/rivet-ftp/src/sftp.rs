@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui;
 use rivet_connections::Connection;
+use rivet_i18n::t;
 
 use crate::listing::Entry;
 
@@ -251,7 +252,7 @@ impl Proc {
                 cmd.env("RIVET_FTP_SECRET_KEY", pp);
             }
         }
-        let mut child = cmd.spawn().map_err(|e| format!("couldn't start sftp ({e}); is OpenSSH installed?"))?;
+        let mut child = cmd.spawn().map_err(|e| t!("sftp-cant-start", error = e.to_string()))?;
         drop(cmd); // closes our copies of the write end, so a dead sftp ends the reads
         let stdin = child.stdin.take().ok_or("no stdin")?;
         Ok(Proc { child, stdin, out: BufReader::new(reader) })
@@ -294,19 +295,19 @@ impl Proc {
         let _ = self.child.wait();
         let text = lines.join("\n");
         if text.contains("Permission denied") {
-            format!("{AUTH}The server refused the login. Check the user name, password or key, and that the key was added to the server (Preferences, SSH Keys, Add to Server).")
+            format!("{AUTH}{}", t!("sftp-refused-login"))
         } else if text.contains("Host key verification failed") || text.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") {
-            "The server's identity has changed since you last connected, so Rivet FTP stopped. If you expected this, remove the old entry from ~/.ssh/known_hosts.".into()
+            t!("sftp-host-changed").into()
         } else if text.contains("Could not resolve hostname") {
-            "Couldn't find that server. Check the address.".into()
+            t!("sftp-no-server").into()
         } else if text.contains("Connection refused") {
-            "The server refused the connection. Check the address and port.".into()
+            t!("sftp-refused").into()
         } else if text.contains("timed out") {
-            "The server didn't answer in time.".into()
+            t!("sftp-timed-out").into()
         } else if text.trim().is_empty() {
-            "The connection closed.".into()
+            t!("sftp-closed").into()
         } else {
-            text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("The connection closed.").to_string()
+            text.lines().rfind(|l| !l.trim().is_empty()).unwrap_or(t!("sftp-closed")).to_string()
         }
     }
 
@@ -370,7 +371,7 @@ impl Proc {
         if out.iter().any(|l| l.contains("not found")) {
             return Ok(None);
         }
-        Err(out.iter().find(|l| !l.trim().is_empty()).cloned().unwrap_or_else(|| "couldn't read the file's details".into()))
+        Err(out.iter().find(|l| !l.trim().is_empty()).cloned().unwrap_or_else(|| t!("sftp-no-details").into()))
     }
 
     /// sftp has no recursive delete: empty a folder first, deepest first.

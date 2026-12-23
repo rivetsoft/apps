@@ -110,7 +110,7 @@ impl FtpApp {
                 {
                     let r = std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
                     if let Err(e) = r {
-                        self.say(format!("Couldn't open a window: {e}"), true);
+                        self.say(t!("said-cant-open-window", error = e.to_string()), true);
                     }
                 }
             }
@@ -119,7 +119,7 @@ impl FtpApp {
                 if let Some(c) = &self.conn {
                     let name = c.name.clone();
                     self.disconnect();
-                    self.say(format!("Disconnected from {name}."), false);
+                    self.say(t!("said-disconnected", name = name), false);
                 }
             }
             Cmd::Preferences => self.prefs_open = !self.prefs_open,
@@ -187,7 +187,7 @@ impl FtpApp {
                 };
                 if !text.is_empty() {
                     ctx.copy_text(text.clone());
-                    self.say(format!("Copied {text}"), false);
+                    self.say(t!("said-copied", text = text.as_str()), false);
                 }
             }
             Cmd::SortBy(col) => {
@@ -290,7 +290,7 @@ impl FtpApp {
     pub(super) fn tip(&self, text: &str, cmd: Cmd) -> String {
         match self.shortcut_for(cmd) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-with-keys", tip = text, keys = k),
         }
     }
 
@@ -321,7 +321,7 @@ impl FtpApp {
         let focus = self.focus;
         let sel_focus = self.pane_ref(focus).selected.len();
         let can_edit = focus == Side::Local || connected;
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             self.item(m, ctx, Cmd::NewFolder, can_edit);
             let one_file = focus == Side::Remote && connected && self.remote.selected_entries().first().is_some_and(|e| !e.is_dir) && sel_remote && self.remote.selected.len() == 1;
             self.item(m, ctx, Cmd::Preview, sel_focus > 0 && (focus == Side::Local || connected));
@@ -331,9 +331,9 @@ impl FtpApp {
             self.item(m, ctx, Cmd::NewWindow, true);
             self.item(m, ctx, Cmd::NewTab, true);
             self.item(m, ctx, Cmd::NewConnection, true);
-            m.menu("Connect To", |m| {
+            m.menu(t!("menu-connect-to"), |m| {
                 if self.store.items.is_empty() {
-                    m.note("No saved connections");
+                    m.note(t!("side-empty"));
                 }
                 for c in self.store.items.clone() {
                     if m.item(&c.name, "", true) {
@@ -345,13 +345,13 @@ impl FtpApp {
             self.item(m, ctx, Cmd::EditConnection, saved_conn);
             self.item(m, ctx, Cmd::Disconnect, self.conn.is_some());
             m.separator();
-            let label = if self.tab_count() > 1 { "Close Tab" } else { "Close Tab (Disconnect)" };
+            let label = if self.tab_count() > 1 { t!("menu-close-tab") } else { t!("menu-close-tab-disconnect") };
             if m.item(label, &self.s.keys.shown(&keys::CLOSE_TAB), self.tab_count() > 1 || self.conn.is_some()) {
                 self.run(Cmd::CloseTab, ctx);
             }
             self.item(m, ctx, Cmd::Quit, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             self.item(m, ctx, Cmd::SelectAll, true);
             self.item(m, ctx, Cmd::CopyLocation, focus == Side::Local || connected);
             m.separator();
@@ -360,7 +360,7 @@ impl FtpApp {
             m.separator();
             self.item(m, ctx, Cmd::Preferences, true);
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             self.item(m, ctx, Cmd::Refresh, true);
             m.separator();
             self.toggle(m, ctx, self.s.show_hidden, Cmd::ToggleHidden);
@@ -371,9 +371,9 @@ impl FtpApp {
                 self.toggle(m, ctx, self.s.show_menubar, Cmd::ToggleMenubar);
             }
             m.separator();
-            m.menu("Sort Items", |m| {
+            m.menu(t!("menu-sort"), |m| {
                 let sort = self.pane_ref(focus).sort;
-                for (col, label) in [(SortCol::Name, "By Name"), (SortCol::Size, "By Size"), (SortCol::Modified, "By Modification Date")] {
+                for (col, label) in [(SortCol::Name, t!("menu-sort-name")), (SortCol::Size, t!("menu-sort-size")), (SortCol::Modified, t!("menu-sort-modified"))] {
                     if m.radio(label, &self.shortcut_for(Cmd::SortBy(col)), sort.col == col) {
                         self.run(Cmd::SortBy(col), ctx);
                     }
@@ -382,7 +382,7 @@ impl FtpApp {
                 self.toggle(m, ctx, sort.desc, Cmd::SortReverse);
             });
         });
-        m.menu("Go", |m| {
+        m.menu(t!("menu-go"), |m| {
             self.item(m, ctx, Cmd::Up, true);
             m.separator();
             self.item(m, ctx, Cmd::LocalHome, true);
@@ -391,14 +391,14 @@ impl FtpApp {
             self.item(m, ctx, Cmd::TypePath, focus == Side::Local || connected);
             self.item(m, ctx, Cmd::SwitchPane, true);
         });
-        m.menu("Transfer", |m| {
+        m.menu(t!("menu-transfer"), |m| {
             self.item(m, ctx, Cmd::Upload, connected && sel_local);
             self.item(m, ctx, Cmd::Download, connected && sel_remote);
             m.separator();
             let finished = self.queue.iter().any(|j| j.state != JobState::Waiting);
             self.item(m, ctx, Cmd::ClearFinished, finished);
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, ctx, Cmd::Shortcuts, true);
             m.separator();
             self.item(m, ctx, Cmd::About, true);
