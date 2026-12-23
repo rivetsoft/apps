@@ -552,6 +552,7 @@ places-pop-day-month = { $month }{ $day }日
 
 plugin-store-couldnt-get-the-plugin-list-check-your-connectio = プラグインの一覧を取得できませんでした。接続を確認して、もう一度お試しください。
 plugin-store-couldnt-run-curl = curlを実行できませんでした: { $e }
+plugin-store-couldnt-read = { $file }を読み込めませんでした: { $e }
 plugin-store-couldnt-put-the-plugin-in = プラグインを{ $dir }に配置できませんでした: { $e }
 plugin-store-install-curl-to-download-plugins = プラグインをダウンロードするにはcurlをインストールしてください。
 plugin-store-the-download-doesnt-match-the-plugin-list-so-not = ダウンロードしたものがプラグインの一覧と一致しないため、何もインストールしませんでした。後でもう一度お試しください。
@@ -2504,3 +2505,4 @@ find-about-rivet-shell-words = バージョン ライセンス
 search-no-settings-match = 一致する設定はありません
 search-results = { $count }件の結果
 search-in-advanced = { $place }（詳細）
+ipc-not-running = このセッションではRivet Shellが動いていません

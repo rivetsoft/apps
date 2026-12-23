@@ -14,7 +14,7 @@ pub fn socket() -> PathBuf {
 
 /// Send a command to the running shell.
 pub fn send(line: &str) -> Result<(), String> {
-    let mut s = UnixStream::connect(socket()).map_err(|_| "Rivet Shell isn't running in this session".to_string())?;
+    let mut s = UnixStream::connect(socket()).map_err(|_| rivet_i18n::t!("ipc-not-running").to_string())?;
     writeln!(s, "{line}").map_err(|e| e.to_string())
 }
 

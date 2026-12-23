@@ -591,6 +591,7 @@ places-pop-day-month = { $day } de { $month }
 
 plugin-store-couldnt-get-the-plugin-list-check-your-connectio = Não foi possível obter a lista de plugins. Verifique sua conexão e tente novamente.
 plugin-store-couldnt-run-curl = não foi possível executar o curl: { $e }
+plugin-store-couldnt-read = não foi possível ler { $file }: { $e }
 plugin-store-couldnt-put-the-plugin-in = não foi possível colocar o plugin em { $dir }: { $e }
 plugin-store-install-curl-to-download-plugins = Instale o curl para baixar plugins.
 plugin-store-the-download-doesnt-match-the-plugin-list-so-not = O download não corresponde à lista de plugins, então nada foi instalado. Tente novamente mais tarde.
@@ -2570,3 +2571,4 @@ search-results = { $count ->
        *[other] { $count } resultados
     }
 search-in-advanced = { $place }, em Avançado
+ipc-not-running = O Rivet Shell não está em execução nesta sessão

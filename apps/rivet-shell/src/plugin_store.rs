@@ -246,7 +246,7 @@ pub fn check_revoked() -> Option<Vec<Revocation>> {
 /// with the release this shell would install. The revocations beside it are read too.
 pub fn fetch() -> Result<Vec<Listing>, String> {
     let (from, local) = source();
-    let text = if local { std::fs::read_to_string(&from).map_err(|e| format!("couldn't read {from}: {e}"))? } else { get(&from).ok_or(t!("plugin-store-couldnt-get-the-plugin-list-check-your-connectio"))? };
+    let text = if local { std::fs::read_to_string(&from).map_err(|e| t!("plugin-store-couldnt-read", file = from.as_str(), e = e.to_string()))? } else { get(&from).ok_or(t!("plugin-store-couldnt-get-the-plugin-list-check-your-connectio"))? };
     let list = parse(&text, local)?;
     let revoked = check_revoked().unwrap_or_else(revoked);
     Ok(chosen(list, env!("CARGO_PKG_VERSION"), &revoked))

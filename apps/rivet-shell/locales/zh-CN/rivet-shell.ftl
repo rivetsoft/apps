@@ -552,6 +552,7 @@ places-pop-day-month = { $month }{ $day }日
 
 plugin-store-couldnt-get-the-plugin-list-check-your-connectio = 无法获取插件列表。请检查网络连接后重试。
 plugin-store-couldnt-run-curl = 无法运行 curl：{ $e }
+plugin-store-couldnt-read = 无法读取 { $file }：{ $e }
 plugin-store-couldnt-put-the-plugin-in = 无法将插件放入 { $dir }：{ $e }
 plugin-store-install-curl-to-download-plugins = 请安装 curl 以下载插件。
 plugin-store-the-download-doesnt-match-the-plugin-list-so-not = 下载的内容与插件列表不符，因此未安装任何内容。请稍后重试。
@@ -2507,3 +2508,4 @@ find-about-rivet-shell-words = 版本 许可证 协议
 search-no-settings-match = 没有匹配的设置
 search-results = { $count } 个结果
 search-in-advanced = { $place }（位于“高级”中）
+ipc-not-running = Rivet Shell 未在此会话中运行
