@@ -7,6 +7,9 @@ mod keys;
 mod prefs;
 mod settings;
 
+rivet_i18n::catalog!("rivet-vice");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
@@ -16,32 +19,44 @@ use rivet_archive::Format;
 /// Crash reports, kept on this computer and shown once on the next start.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Vice", id: "vice", state: "rivet-vice", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
-const HELP: &str = "Rivet Vice: open archives, extract from them and make new ones
-
-Usage:
-  rivet-vice                        Open with no archive: open one, or drop files in
-  rivet-vice ARCHIVE                Open an archive and show what is in it
-  rivet-vice FILE… (not archives)   Open ready to compress them
-  rivet-vice --extract-here ARCHIVE…
-                                    Extract each archive beside itself, with no window
-  rivet-vice --extract-to FOLDER ARCHIVE…
-                                    Extract each archive into FOLDER, with no window
-  rivet-vice --compress [--format zip|tar.gz|tar.xz|tar.zst|7z] FILE…
-                                    Make one archive of the files, beside the first of
-                                    them, with no window, and print where it is
-  rivet-vice --install-desktop-entry
-                                    Add Rivet Vice to the app launcher (for this user)
-  rivet-vice -h, --help             This help
-  rivet-vice -V, --version          The version
-
-An archive with one thing at its top is extracted as that thing; one with several gets a
-folder named after the archive. Nothing already there is written over: a name that is
-taken gets a number after it.";
+/// `rivet-vice --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-vice", t!("help-open-empty")),
+        ("rivet-vice ARCHIVE", t!("help-open-archive")),
+        ("rivet-vice FILE… (not archives)", t!("help-open-files")),
+        ("rivet-vice --extract-here ARCHIVE…", t!("help-extract-here")),
+        ("rivet-vice --extract-to FOLDER ARCHIVE…", t!("help-extract-to")),
+        ("rivet-vice --compress [--format zip|tar.gz|tar.xz|tar.zst|7z] FILE…", t!("help-compress")),
+        ("rivet-vice --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-vice -h, --help", t!("help-help")),
+        ("rivet-vice -V, --version", t!("help-version")),
+    ];
+    let (col, under) = (36, 36);
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the lines under it.
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-names"));
+    out
+}
 
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-vice.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-vice.svg");
@@ -50,7 +65,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -66,13 +81,13 @@ fn path_of(arg: &str) -> PathBuf {
 fn headless(extract_to: Option<Option<PathBuf>>, compress: Option<Format>, files: &[PathBuf]) -> ExitCode {
     let go = AtomicBool::new(false);
     if files.is_empty() {
-        eprintln!("rivet-vice: nothing was named (see --help)");
+        eprintln!("rivet-vice: {}", t!("error-nothing-named"));
         return ExitCode::FAILURE;
     }
     let mut failed = false;
     if let Some(format) = compress {
         if !format.available() {
-            eprintln!("rivet-vice: the tool that makes {} archives isn't installed", format.ext());
+            eprintln!("rivet-vice: {}", t!("error-no-tool", kind = format.ext()));
             return ExitCode::FAILURE;
         }
         let dir = files[0].parent().map(PathBuf::from).unwrap_or_default();
@@ -87,7 +102,7 @@ fn headless(extract_to: Option<Option<PathBuf>>, compress: Option<Format>, files
     } else if let Some(to) = extract_to {
         for a in files {
             if !a.is_file() {
-                eprintln!("rivet-vice: {}: there is no such file", a.display());
+                eprintln!("rivet-vice: {}", t!("error-no-file", path = a.display().to_string()));
                 failed = true;
                 continue;
             }
@@ -105,6 +120,7 @@ fn headless(extract_to: Option<Option<PathBuf>>, compress: Option<Format>, files
 }
 
 fn main() -> ExitCode {
+    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -123,7 +139,7 @@ fn main() -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" | "help" => {
-                println!("{HELP}");
+                println!("{}", help());
                 return ExitCode::SUCCESS;
             }
             "-V" | "--version" | "version" => {
@@ -133,7 +149,7 @@ fn main() -> ExitCode {
             "--install-desktop-entry" => {
                 return match install_desktop_entry() {
                     Ok(p) => {
-                        println!("Added {}", p.display());
+                        println!("{}", t!("cli-added", path = p.display().to_string()));
                         ExitCode::SUCCESS
                     }
                     Err(e) => {
@@ -148,7 +164,7 @@ fn main() -> ExitCode {
                 match args.get(i) {
                     Some(dir) => extract_to = Some(Some(path_of(dir))),
                     None => {
-                        eprintln!("rivet-vice: --extract-to takes a folder");
+                        eprintln!("rivet-vice: {}", t!("error-extract-to"));
                         return ExitCode::FAILURE;
                     }
                 }
@@ -160,13 +176,13 @@ fn main() -> ExitCode {
                 match Format::ALL.into_iter().find(|f| f.ext().trim_start_matches('.') == id) {
                     Some(f) => format = Some(f),
                     None => {
-                        eprintln!("rivet-vice: --format takes zip, tar.gz, tar.xz, tar.zst or 7z");
+                        eprintln!("rivet-vice: {}", t!("error-format"));
                         return ExitCode::FAILURE;
                     }
                 }
             }
             other if other.starts_with('-') && other.len() > 1 => {
-                eprintln!("rivet-vice: unknown option {other} (see --help)");
+                eprintln!("rivet-vice: {}", t!("error-unknown-option", option = other));
                 return ExitCode::FAILURE;
             }
             other => files.push(path_of(other)),
@@ -207,8 +223,16 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-vice: couldn't open the window: {e}");
+            eprintln!("rivet-vice: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

@@ -4694,6 +4694,7 @@ version = "0.3.0"
 dependencies = [
  "eframe",
  "rivet-archive",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",

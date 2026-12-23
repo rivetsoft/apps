@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Vec2};
 use rivet_archive::{Entry, Format};
+use rivet_i18n::{fmt, t};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::builtin_icons::BuiltinColors;
 use rivet_look::chooser::{self, Chooser, Filter};
@@ -27,7 +28,7 @@ use rivet_look::theme::paint_tex;
 use rivet_look::{empty, sidebar, toolbar};
 use rivet_menu::{AppMenu, Menus, Placement};
 use rivet_xdg::mime::MimeDb;
-use rivet_xdg::text::{human_size, tidy_path};
+use rivet_xdg::text::tidy_path;
 
 use crate::keys;
 use crate::prefs::{Page, Prefs};
@@ -148,10 +149,9 @@ pub fn when(stamp: i64) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", secs / 3600, secs % 3600 / 60)
 }
 
-
 /// "1 item", "3 items".
 fn items(n: usize) -> String {
-    if n == 1 { "1 item".to_string() } else { format!("{n} items") }
+    t!("items", count = n)
 }
 
 /// Each entry's file type, from its name, for its icon and its Type.
@@ -230,7 +230,6 @@ fn demo() -> Vec<Entry> {
     ]
 }
 
-
 impl ViceApp {
     pub fn new(cc: &eframe::CreationContext, start: Start, screenshot: Option<PathBuf>) -> ViceApp {
         let (tx, rx) = channel();
@@ -292,12 +291,12 @@ impl ViceApp {
             }
             match scene.as_str() {
                 "compress" => app.making = Some(Making { sources: vec![PathBuf::from("/home/sam/Documents/Trip")], name: "Trip".into(), format: Format::TarGz }),
-                "busy" => app.busy = Some(("Extracting Trip.zip…".into(), Arc::default())),
+                "busy" => app.busy = Some((t!("work-extracting", name = "Trip.zip"), Arc::default())),
                 "selected" => {
                     app.folder = "Trip/Photos".into();
                     app.selected = ["Trip/Photos/harbor.jpg", "Trip/Photos/low tide.jpg"].into_iter().map(String::from).collect();
                 }
-                "done" => app.say(&cc.egui_ctx, Line::done("Extracted to ~/Documents/Trip."), Some(PathBuf::from("/home/sam/Documents/Trip"))),
+                "done" => app.say(&cc.egui_ctx, Line::done(t!("said-extracted", place = "~/Documents/Trip")), Some(PathBuf::from("/home/sam/Documents/Trip"))),
                 "find" => {
                     app.finding = true;
                     app.find = "pdf".into();
@@ -321,7 +320,7 @@ impl ViceApp {
 
     /// Put up the line along the bottom; one about something made gets Show in Files.
     fn say(&mut self, ctx: &egui::Context, line: Line, show: Option<PathBuf>) {
-        let line = if show.is_some() && line.mark == status::Mark::Done { Line { fix: SHOW.into(), ..line } } else { line };
+        let line = if show.is_some() && line.mark == status::Mark::Done { Line { fix: show_words().into(), ..line } } else { line };
         self.shown = show;
         self.lines.say(ctx, line);
     }
@@ -378,11 +377,11 @@ impl ViceApp {
         }
         let start = self.archive.as_ref().and_then(|a| a.parent().map(PathBuf::from)).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
         let question = match ask {
-            Ask::Archive => chooser::Ask::open("Open an Archive").filter(Filter::archives()).filter(Filter::all()),
-            Ask::ExtractAll | Ask::ExtractSome => chooser::Ask::folder("Extract Into"),
-            Ask::Folder => chooser::Ask::folder("Folder to Compress"),
-            Ask::Files => chooser::Ask::open_many("Files to Compress"),
-            Ask::Add => chooser::Ask::open_many("Add to the Archive"),
+            Ask::Archive => chooser::Ask::open(t!("picker-archive")).filter(Filter::archives()).filter(Filter::all()),
+            Ask::ExtractAll | Ask::ExtractSome => chooser::Ask::folder(t!("picker-extract")),
+            Ask::Folder => chooser::Ask::folder(t!("picker-folder")),
+            Ask::Files => chooser::Ask::open_many(t!("picker-files")),
+            Ask::Add => chooser::Ask::open_many(t!("picker-add")),
         };
         self.chooser.ask(ask, question.in_folder(start.as_deref()));
     }
@@ -416,14 +415,14 @@ impl ViceApp {
         if only_selected {
             let paths: Vec<String> = self.selected.iter().cloned().collect();
             let count = paths.len();
-            self.work(format!("Extracting from {name}…"), move |stop| match rivet_archive::extract_some(&archive, &paths, &into, stop) {
-                Ok(_) => Msg::Said(Line::done(format!("Extracted {} into {}.", items(count), tidy_path(&into))), Some(into)),
-                Err(e) => Msg::Said(trouble("Couldn't extract.", &e), None),
+            self.work(t!("work-extracting-from", name = name.as_str()), move |stop| match rivet_archive::extract_some(&archive, &paths, &into, stop) {
+                Ok(_) => Msg::Said(Line::done(t!("said-extracted-some", count = count, place = tidy_path(&into))), Some(into)),
+                Err(e) => Msg::Said(trouble(t!("error-extract"), &e), None),
             });
         } else {
-            self.work(format!("Extracting {name}…"), move |stop| match rivet_archive::extract(&archive, &into, stop, &rivet_archive::free_name) {
-                Ok(made) => Msg::Said(Line::done(format!("Extracted to {}.", tidy_path(&made))), Some(made)),
-                Err(e) => Msg::Said(trouble("Couldn't extract.", &e), None),
+            self.work(t!("work-extracting", name = name.as_str()), move |stop| match rivet_archive::extract(&archive, &into, stop, &rivet_archive::free_name) {
+                Ok(made) => Msg::Said(Line::done(t!("said-extracted", place = tidy_path(&made))), Some(made)),
+                Err(e) => Msg::Said(trouble(t!("error-extract"), &e), None),
             });
         }
     }
@@ -439,9 +438,9 @@ impl ViceApp {
         let name = self.archive_name();
         let place = if folder.is_empty() { name.clone() } else { folder.clone() };
         self.keep = Some(folder.clone());
-        self.work(format!("Adding to {name}…"), move |stop| match rivet_archive::add(&archive, &files, &folder, &existing, stop) {
-            Ok(added) => Msg::Added(archive, format!("Added {} to {place}.", items(added.len()))),
-            Err(e) => Msg::Said(trouble("Couldn't add to the archive.", &e), None),
+        self.work(t!("work-adding", name = name.as_str()), move |stop| match rivet_archive::add(&archive, &files, &folder, &existing, stop) {
+            Ok(added) => Msg::Added(archive, t!("said-added", count = added.len(), place = place.as_str())),
+            Err(e) => Msg::Said(trouble(t!("error-add"), &e), None),
         });
     }
 
@@ -458,9 +457,9 @@ impl ViceApp {
         let dir = m.sources[0].parent().map(PathBuf::from).unwrap_or_default();
         let archive = rivet_archive::free_name(&dir, &dir.join(format!("{}{}", m.name.trim(), m.format.ext())));
         let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.work(format!("Making {name}…"), move |stop| match rivet_archive::compress(&m.sources, &archive, m.format, stop) {
+        self.work(t!("work-making", name = name.as_str()), move |stop| match rivet_archive::compress(&m.sources, &archive, m.format, stop) {
             Ok(()) => Msg::Made(archive),
-            Err(e) => Msg::Said(trouble("Couldn't make the archive.", &e), None),
+            Err(e) => Msg::Said(trouble(t!("error-make"), &e), None),
         });
     }
 
@@ -489,7 +488,7 @@ impl ViceApp {
                         }
                         Err(e) => {
                             self.archive = None;
-                            let line = trouble(&format!("Couldn't open {}.", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), &e);
+                            let line = trouble(&t!("error-open", name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), &e);
                             self.say(ctx, line, None);
                         }
                     }
@@ -502,7 +501,7 @@ impl ViceApp {
                 Msg::Made(archive) => {
                     self.busy = None;
                     self.open(archive.clone());
-                    self.say(ctx, Line::done(format!("Made {}.", tidy_path(&archive))), archive.parent().map(PathBuf::from));
+                    self.say(ctx, Line::done(t!("said-made", place = tidy_path(&archive))), archive.parent().map(PathBuf::from));
                 }
                 Msg::Added(archive, says) => {
                     self.busy = None;
@@ -524,11 +523,11 @@ impl ViceApp {
     fn drops(&mut self, ctx: &egui::Context, area: Rect) {
         let (title, hint) = if self.addable() {
             let place = if self.folder.is_empty() { self.archive_name() } else { self.folder.rsplit('/').next().unwrap_or_default().to_string() };
-            (format!("Drop to add to {place}"), format!("Nothing in {} is written over.", self.archive_name()))
+            (t!("drop-add", place = place), t!("drop-add-line", archive = self.archive_name()))
         } else if self.archive.is_some() && !self.loading {
-            ("Drop to open or make an archive".to_string(), format!("Vice can't add to {}, so other files become a new archive.", self.archive_name()))
+            (t!("drop-open").to_string(), t!("drop-cant-add", archive = self.archive_name()))
         } else {
-            ("Drop to open or make an archive".to_string(), "An archive opens; other files become a new one.".to_string())
+            (t!("drop-open").to_string(), t!("drop-open-line").to_string())
         };
         let dropped = rivet_kit::wldrop::show(ctx, area, &title, &hint);
         if !dropped.is_empty() && self.busy.is_none() && self.making.is_none() {
@@ -661,25 +660,25 @@ impl ViceApp {
         let n = self.selected.len();
         let (b, gap) = (toolbar::BUTTON, toolbar::GROUP_GAP);
         let hamburger = self.appmenu.placement(self.s.show_menubar) == Placement::Hamburger;
-        ui.scope_builder(a11y::area(Role::Toolbar, "Toolbar"), |ui| {
+        ui.scope_builder(a11y::area(Role::Toolbar, t!("toolbar-name")), |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = toolbar::SPACING;
                 let icon = self.icon(&ctx, &["go-up-symbolic", "go-up"], 16.0);
-                if toolbar::icon_button(ui, icon_or(&icon, Glyph::Up), "", &self.tip("Up a folder", &keys::UP), has && !self.folder.is_empty() && !self.finding, false, true, b).clicked() {
+                if toolbar::icon_button(ui, icon_or(&icon, Glyph::Up), "", &self.tip(t!("tip-up"), &keys::UP), has && !self.folder.is_empty() && !self.finding, false, true, b).clicked() {
                     self.up();
                 }
                 ui.add_space(gap);
                 let icon = self.icon(&ctx, &["document-open-symbolic", "document-open"], 16.0);
-                if toolbar::icon_button(ui, icon_or(&icon, Glyph::Open), "", &self.tip("Open an archive", &keys::OPEN), free, false, true, b).clicked() {
+                if toolbar::icon_button(ui, icon_or(&icon, Glyph::Open), "", &self.tip(t!("tip-open"), &keys::OPEN), free, false, true, b).clicked() {
                     self.pick(Ask::Archive);
                 }
                 let icon = self.icon(&ctx, &["rivet-archive-new-symbolic"], 16.0);
-                toolbar::icon_menu_button(ui, icon.as_ref(), "New", "New archive", free, |ui| self.new_menu(ui));
+                toolbar::icon_menu_button(ui, icon.as_ref(), t!("toolbar-new"), t!("tip-new"), free, |ui| self.new_menu(ui));
                 let icon = self.icon(&ctx, &["rivet-archive-add-symbolic"], 16.0);
                 let (addable, why) = match self.archive_name() {
-                    _ if !has => (false, "Open an archive to add to it".to_string()),
-                    _ if self.addable() => (true, format!("Add files to {} (or drop them here)", if self.folder.is_empty() { self.archive_name() } else { self.folder.rsplit('/').next().unwrap_or_default().to_string() })),
-                    name => (false, format!("Vice can't add to {} archives yet: zip, 7z and tar only", rivet_archive::archive_ext(&name).unwrap_or(".tar.gz"))),
+                    _ if !has => (false, t!("tip-add-closed").to_string()),
+                    _ if self.addable() => (true, t!("tip-add", place = if self.folder.is_empty() { self.archive_name() } else { self.folder.rsplit('/').next().unwrap_or_default().to_string() })),
+                    name => (false, t!("tip-add-cant", kind = rivet_archive::archive_ext(&name).unwrap_or(".tar.gz"))),
                 };
                 if toolbar::icon_button(ui, icon_or(&icon, Glyph::Add), "", &why, addable && free, false, true, b).on_disabled_hover_text(&why).clicked() {
                     self.pick(Ask::Add);
@@ -703,23 +702,23 @@ impl ViceApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Right to left: the last button first.
                     if hamburger {
-                        rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                        rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                     }
                     let icon = self.icon(&ctx, &["view-sort-ascending-symbolic", "view-sort-ascending"], 16.0);
-                    toolbar::icon_menu_button(ui, icon.as_ref(), "Sort", "Sort", has, |ui| self.sort_menu(ui));
+                    toolbar::icon_menu_button(ui, icon.as_ref(), t!("menu-sort"), t!("menu-sort"), has, |ui| self.sort_menu(ui));
                     ui.add_space(gap);
                     let icon = self.icon(&ctx, &["rivet-extract-symbolic"], 16.0);
-                    if toolbar::icon_button(ui, icon.as_ref(), "Extract", &self.tip("Extract everything", &keys::EXTRACT_ALL), has && free, false, true, b).clicked() {
+                    if toolbar::icon_button(ui, icon.as_ref(), t!("toolbar-extract"), &self.tip(t!("tip-extract"), &keys::EXTRACT_ALL), has && free, false, true, b).clicked() {
                         self.pick(Ask::ExtractAll);
                     }
                     let icon = self.icon(&ctx, &["rivet-extract-selected-symbolic"], 16.0);
-                    let tip = if n == 0 { "Select items to extract only those".to_string() } else { format!("Extract the {} selected", items(n)) };
-                    if toolbar::icon_button(ui, icon.as_ref(), "Some", &tip, has && free && n > 0, false, true, b).on_disabled_hover_text(&tip).clicked() {
+                    let tip = if n == 0 { t!("tip-some-none").to_string() } else { t!("tip-some", count = n) };
+                    if toolbar::icon_button(ui, icon.as_ref(), t!("toolbar-some"), &tip, has && free && n > 0, false, true, b).on_disabled_hover_text(&tip).clicked() {
                         self.pick(Ask::ExtractSome);
                     }
                     ui.add_space(gap);
                     let icon = self.icon(&ctx, &["edit-find-symbolic", "system-search-symbolic", "edit-find"], 16.0);
-                    if toolbar::icon_button(ui, icon_or(&icon, Glyph::Find), "", &self.tip("Find in this archive", &keys::FIND), has, self.finding, true, b).clicked() {
+                    if toolbar::icon_button(ui, icon_or(&icon, Glyph::Find), "", &self.tip(t!("tip-find"), &keys::FIND), has, self.finding, true, b).clicked() {
                         if self.finding {
                             self.close_find();
                         } else {
@@ -742,14 +741,14 @@ impl ViceApp {
     }
 
     fn sort_items(&mut self, m: &mut Menus) {
-        for (by, label) in [(Sort::Name, "By Name"), (Sort::Size, "By Size"), (Sort::Type, "By Type"), (Sort::Changed, "By Modification Date")] {
+        for (by, label) in [(Sort::Name, t!("sort-name")), (Sort::Size, t!("sort-size")), (Sort::Type, t!("sort-type")), (Sort::Changed, t!("sort-changed"))] {
             if m.radio(label, "", self.sort.key == by) {
                 self.sort.key = by;
                 self.stale = true;
             }
         }
         m.separator();
-        if m.check("Reversed Order", "", self.sort.descending) {
+        if m.check(t!("sort-reversed"), "", self.sort.descending) {
             self.sort.descending = !self.sort.descending;
             self.stale = true;
         }
@@ -776,7 +775,7 @@ impl ViceApp {
     fn menus(&mut self, m: &mut Menus, ctx: &egui::Context) {
         let has = self.archive.is_some() && !self.loading;
         let free = self.busy.is_none() && !self.chooser.busy();
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             self.item(m, ctx, &keys::OPEN, free);
             self.new_items(m, ctx, free);
             self.item(m, ctx, &keys::ADD_FILES, free && self.addable());
@@ -788,24 +787,24 @@ impl ViceApp {
             m.separator();
             self.item(m, ctx, &keys::QUIT, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             self.item(m, ctx, &keys::SELECT_ALL, has);
             self.item(m, ctx, &keys::CLEAR_SELECTION, !self.selected.is_empty());
             self.item(m, ctx, &keys::FIND, has);
             m.separator();
             self.item(m, ctx, &keys::PREFERENCES, true);
         });
-        m.menu("View", |m| {
-            m.menu("Sort", |m| self.sort_items(m));
+        m.menu(t!("menu-view"), |m| {
+            m.menu(t!("menu-sort"), |m| self.sort_items(m));
             m.separator();
             if m.action_check(&self.s.keys, &keys::MENU_BAR, self.s.show_menubar) {
                 self.toggle_menubar();
             }
         });
-        m.menu("Go", |m| {
+        m.menu(t!("menu-go"), |m| {
             self.item(m, ctx, &keys::UP, has && !self.folder.is_empty() && !self.finding);
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             self.item(m, ctx, &keys::QUICK_ACTIONS, true);
             self.item(m, ctx, &keys::KEYBOARD_SHORTCUTS, true);
             self.item(m, ctx, &keys::ABOUT, true);
@@ -818,7 +817,7 @@ impl ViceApp {
         let ctx = ui.ctx().clone();
         let Some(archive) = self.archive.clone() else {
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("No archive open").color(ui.visuals().weak_text_color()));
+            ui.label(egui::RichText::new(t!("no-archive")).color(ui.visuals().weak_text_color()));
             return;
         };
         let mut steps = vec![(self.archive_name(), String::new())];
@@ -860,7 +859,7 @@ impl ViceApp {
         let ctx = ui.ctx().clone();
         let icon = self.icon(&ctx, &["edit-find-symbolic", "system-search-symbolic", "edit-find"], 16.0);
         let focus = std::mem::take(&mut self.find_focus);
-        if SearchBox::new(&mut self.find, "vice-find", "Find in this archive").icon(icon.as_ref()).focus(focus).show(ui).changed {
+        if SearchBox::new(&mut self.find, "vice-find", t!("find-hint")).icon(icon.as_ref()).focus(focus).show(ui).changed {
             self.selected.clear();
             self.stale = true;
         }
@@ -875,7 +874,7 @@ impl ViceApp {
             ui.vertical_centered(|ui| {
                 rivet_look::widgets::page_spinner(ui);
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new("Reading the archive…").color(v.weak_text_color()));
+                ui.label(egui::RichText::new(t!("reading")).color(v.weak_text_color()));
             });
             return;
         }
@@ -907,21 +906,21 @@ impl ViceApp {
         let name_w = (full_w - 16.0 - size_w - type_w - date_w).max(0.0);
         // The headings: click one to sort by it, again to turn the order round.
         let columns = [
-            Column { title: "Name", width: name_w + 4.0, sort: Some(Sort::Name) },
-            Column { title: "Size", width: size_w, sort: Some(Sort::Size) },
-            if found { Column { title: "Folder", width: type_w, sort: None } } else { Column { title: "Type", width: type_w, sort: Some(Sort::Type) } },
-            Column { title: "Date Modified", width: date_w, sort: Some(Sort::Changed) },
+            Column { title: t!("column-name"), width: name_w + 4.0, sort: Some(Sort::Name) },
+            Column { title: t!("column-size"), width: size_w, sort: Some(Sort::Size) },
+            if found { Column { title: t!("column-folder"), width: type_w, sort: None } } else { Column { title: t!("column-type"), width: type_w, sort: Some(Sort::Type) } },
+            Column { title: t!("column-changed"), width: date_w, sort: Some(Sort::Changed) },
         ];
         if list::header(ui, &columns, &mut self.sort) {
             self.stale = true;
         }
         if self.rows.is_empty() {
             if found {
-                sidebar::empty(ui, &format!("Nothing in this archive matches “{}”", self.find.trim()), "");
+                sidebar::empty(ui, &t!("list-no-match", find = self.find.trim()), "");
             } else if self.finding {
-                sidebar::empty(ui, "Type to find names anywhere in this archive", "");
+                sidebar::empty(ui, t!("list-type-to-find"), "");
             } else {
-                sidebar::empty(ui, "This folder is empty", "");
+                sidebar::empty(ui, t!("list-empty-folder"), "");
             }
             return;
         }
@@ -929,7 +928,7 @@ impl ViceApp {
         let mut extract_row = None;
         let rows = self.rows.clone();
         let archive_name = self.archive_name();
-        ui.scope_builder(a11y::area(Role::ListBox, "Archive contents"), |ui| {
+        ui.scope_builder(a11y::area(Role::ListBox, t!("list-name")), |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, rows.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for k in range {
@@ -938,8 +937,8 @@ impl ViceApp {
                     let (row, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
                     let on = self.selected.contains(&e.path);
                     let (files, _) = if e.dir { inside(&self.entries, &e.path) } else { (0, 0) };
-                    let size = if e.dir { if files == 1 { "1 file".to_string() } else { format!("{files} files") } } else { human_size(e.size) };
-                    let detail = if e.dir { format!("Folder, {size}") } else { format!("{size}, {}", when(e.modified)) };
+                    let size = if e.dir { t!("files", count = files) } else { fmt::size(e.size) };
+                    let detail = if e.dir { t!("row-folder", files = files) } else { t!("row-file", size = size.as_str(), date = when(e.modified)) };
                     let resp = resp.role(Role::ListBoxOption, e.name()).selected(on).described(detail);
                     if resp.gained_focus() && !ui.input(|i| i.pointer.any_down()) && !on {
                         self.selected = BTreeSet::from([e.path.clone()]);
@@ -991,11 +990,11 @@ impl ViceApp {
                         }
                     }
                     rivet_menu::context(&resp, |m| {
-                        if e.dir && m.item("Open", "", true) {
+                        if e.dir && m.item(t!("menu-open"), "", true) {
                             enter = Some(e.path.clone());
                         }
                         let n = self.selected.len().max(1);
-                        if m.item(&if n == 1 { "Extract…".to_string() } else { format!("Extract {}…", items(n)) }, "", true) {
+                        if m.item(&if n == 1 { t!("menu-extract").to_string() } else { t!("menu-extract-many", count = n) }, "", true) {
                             extract_row = Some(e.path.clone());
                         }
                     });
@@ -1019,7 +1018,7 @@ impl ViceApp {
         let ctx = ui.ctx().clone();
         let icon = self.icon(&ctx, &["package-x-generic", "application-x-archive"], empty::ICON);
         let free = self.busy.is_none() && !self.chooser.busy();
-        let pressed = empty::page(ui, icon.as_ref(), "Open an archive or drop one here", "Drop other files or a folder to make a new archive.", if free { "Open Archive…" } else { "" });
+        let pressed = empty::page(ui, icon.as_ref(), t!("welcome-title"), t!("welcome-line"), if free { t!("welcome-open") } else { "" });
         if pressed {
             self.pick(Ask::Archive);
         }
@@ -1028,7 +1027,7 @@ impl ViceApp {
     /// The line along the bottom: work under way, what last happened, or what is here.
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         if let Some((says, stop)) = &self.busy {
-            let line = Line { fix: "Stop".into(), ..Line::working(says.clone()) };
+            let line = Line { fix: t!("status-stop").into(), ..Line::working(says.clone()) };
             if status::panel(ui, "vice-status", &[line]).is_some() {
                 stop.store(true, Ordering::Relaxed);
             }
@@ -1036,7 +1035,7 @@ impl ViceApp {
         }
         if !self.lines.is_empty() {
             if let Some(line) = self.lines.panel(ui, "vice-status")
-                && line.fix == SHOW
+                && line.fix == show_words()
                 && let Some(p) = self.shown.clone()
                 && self.live()
             {
@@ -1064,13 +1063,12 @@ impl ViceApp {
         } else {
             self.selected.iter().filter_map(|p| self.entries.iter().find(|e| e.path == *p)).fold((0, 0), |(n, s), e| if e.dir { let (m, t) = inside(&self.entries, &e.path); (n + m, s + t) } else { (n + 1, s + e.size) })
         };
-        let what = if files == 1 { "1 file".to_string() } else { format!("{files} files") };
         if !self.selected.is_empty() {
-            format!("{what} selected, {}", human_size(bytes))
+            t!("status-selected", files = files, size = fmt::size(bytes))
         } else if self.finding && !self.find.trim().is_empty() {
-            format!("{} found", items(self.rows.len()))
+            t!("status-found", count = self.rows.len())
         } else {
-            format!("{what}, {} unpacked", human_size(bytes))
+            t!("status-total", files = files, size = fmt::size(bytes))
         }
     }
 
@@ -1081,14 +1079,14 @@ impl ViceApp {
             [one] => one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
             many => items(many.len()),
         };
-        let line = format!("Compress {what}");
+        let line = t!("making-line-one", name = what);
         let ok = !m.name.trim().is_empty() && !m.name.contains('/') && m.format.available();
         let mut enter = false;
-        let answer = dialog::confirm_with(ctx, "vice-new-archive", &Question::new("New Archive", "Make Archive").line(&line), |ui| {
+        let answer = dialog::confirm_with(ctx, "vice-new-archive", &Question::new(t!("making-title"), t!("making-button")).line(&line), |ui| {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             ui.horizontal(|ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut m.name).desired_width((ui.available_width() - 70.0).max(120.0))).accessible_name("Archive name");
+                let field = ui.add(egui::TextEdit::singleline(&mut m.name).desired_width((ui.available_width() - 70.0).max(120.0))).accessible_name(t!("making-name"));
                 if ui.memory(|mem| mem.focused().is_none()) {
                     field.request_focus();
                 }
@@ -1157,11 +1155,13 @@ fn cmd_of(id: &str) -> Option<Cmd> {
 }
 
 /// The button on a line about something made, which opens its folder.
-const SHOW: &str = "Show in Files";
+fn show_words() -> &'static str {
+    t!("show-in-files")
+}
 
 /// What went wrong, with the archive tool's own words after it, or that it was stopped.
 fn trouble(what: &str, e: &str) -> Line {
-    if e == "Cancelled" { Line::done("Stopped.") } else { Line::problem(what, e.trim_end_matches('.'), "") }
+    if e == "Cancelled" { Line::done(t!("said-stopped")) } else { Line::problem(what, e.trim_end_matches('.'), "") }
 }
 
 /// A toolbar button's icon from the icon theme, else Rivet's glyph for it.

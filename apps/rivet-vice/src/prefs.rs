@@ -28,11 +28,16 @@ impl Page {
         }
     }
 
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        prefs::standard_page(self.label())
+    }
+
     fn about(self) -> &'static str {
         match self {
-            Page::General => "How Rivet Vice behaves",
-            Page::Appearance => "Colors, style and text size",
-            Page::Keyboard => "Keys and what they do",
+            Page::General => crate::t!("prefs-general-about"),
+            Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -76,7 +81,7 @@ impl ViceApp {
             return;
         }
         let icons: Vec<Option<egui::TextureHandle>> = Page::ALL.iter().map(|p| self.icons.symbol(ctx, p.icons(), 16.0)).collect();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let page = self.prefs.page;
         let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
@@ -84,8 +89,8 @@ impl ViceApp {
         let mut keys_changed = false;
         let mut win = std::mem::replace(&mut self.prefs.win, WinState::new(48, Vec2::ZERO));
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), page != Page::About, |ui| match page {
-            Page::General => card(ui, "Window", |ui| {
-                ui.checkbox(&mut self.s.show_menubar, "Show the menu bar");
+            Page::General => card(ui, crate::t!("prefs-window"), |ui| {
+                ui.checkbox(&mut self.s.show_menubar, crate::t!("prefs-menubar"));
             }),
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
@@ -93,7 +98,7 @@ impl ViceApp {
             Page::Keyboard => {
                 keys_changed = rivet_look::keys::page(ui, "vice-keys", &mut self.s.keys, crate::keys::FIXED);
             }
-            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Vice", env!("CARGO_PKG_VERSION"), "Open archives, extract from them and make new ones."),
+            Page::About => prefs::about(ui, app_icon.as_ref(), "Rivet Vice", env!("CARGO_PKG_VERSION"), crate::t!("about-line")),
         });
         self.prefs.win = win;
         if let Some(i) = shown.picked {
