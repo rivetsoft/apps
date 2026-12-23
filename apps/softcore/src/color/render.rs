@@ -244,12 +244,12 @@ pub struct OutputColor {
     pub hdr: bool,
     /// How bright SDR white is while it shows HDR, in cd/m².
     pub sdr_white: f64,
-    offscreen: Option<Frame>,
+    offscreen: Option<HdrFrame>,
     /// Whether the last frame skipped the half-float buffer: a window in PQ with the whole display.
     pub passthrough: bool,
 }
 
-struct Frame {
+struct HdrFrame {
     texture: GlesTexture,
     size: Size<i32, Physical>,
     tracker: OutputDamageTracker,
@@ -377,7 +377,7 @@ pub fn prepare(state: &State, renderer: &mut GlesRenderer, oc: &mut OutputColor,
     let size: Size<i32, Physical> = output.current_mode().map(|m| output.current_transform().transform_size(m.size)).unwrap_or_default();
     if oc.offscreen.as_ref().is_none_or(|o| o.size != size) {
         match renderer.create_buffer(Fourcc::Abgr16161616f, size.to_logical(1).to_buffer(1, Transform::Normal)) {
-            Ok(texture) => oc.offscreen = Some(Frame { texture, size, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), id: Id::new(), bag: DamageBag::new(4), drawn: false }),
+            Ok(texture) => oc.offscreen = Some(HdrFrame { texture, size, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), id: Id::new(), bag: DamageBag::new(4), drawn: false }),
             Err(e) => {
                 tracing::warn!("{}: couldn't make the half-float buffer HDR is put together in ({e:?})", output.name());
                 return (elements, clear);
@@ -399,30 +399,28 @@ pub fn prepare(state: &State, renderer: &mut GlesRenderer, oc: &mut OutputColor,
             if c.is_identity() { e } else { wrap(e, &programs.convert, &c) }
         })
         .collect();
-    let damage = {
-        let Ok(mut fb) = renderer.bind(&mut off.texture) else { return (Vec::new(), [0.0, 0.0, 0.0, 1.0]) };
-        let age = if off.drawn { 1 } else { 0 };
-        match off.tracker.render_output(renderer, &mut fb, age, &elements, clear) {
-            Ok(r) => r.damage.cloned(),
-            Err(e) => {
-                tracing::warn!("{}: couldn't put the HDR frame together ({e:?})", output.name());
-                return (Vec::new(), [0.0, 0.0, 0.0, 1.0]);
-            }
+    let encode = Conversion::new(&into, &oc.description, ConvertOpts { reference: None, extended: false, tone_map: true });
+    match compose(renderer, off, &elements, clear, &programs.convert, &encode) {
+        Ok(element) => (vec![Elem::Encode(element)], [0.0, 0.0, 0.0, 1.0]),
+        Err(e) => {
+            tracing::warn!("{}: couldn't put the HDR frame together ({e})", output.name());
+            (Vec::new(), [0.0, 0.0, 0.0, 1.0])
         }
+    }
+}
+
+/// Draw the elements into the half-float frame, and give back the element that draws it
+/// onto the display through `encode`.
+fn compose(renderer: &mut GlesRenderer, off: &mut HdrFrame, elements: &[Elem], clear: [f32; 4], program: &GlesTexProgram, encode: &Conversion) -> Result<Encode, String> {
+    let damage = {
+        let mut fb = renderer.bind(&mut off.texture).map_err(|e| format!("{e:?}"))?;
+        let age = if off.drawn { 1 } else { 0 };
+        off.tracker.render_output(renderer, &mut fb, age, elements, clear).map_err(|e| format!("{e:?}"))?.damage.cloned()
     };
-    let damage = if off.drawn { damage.unwrap_or_default() } else { vec![Rectangle::from_size(size)] };
+    let damage = if off.drawn { damage.unwrap_or_default() } else { vec![Rectangle::from_size(off.size)] };
     off.drawn = true;
     off.bag.add(damage);
-    let encode = Conversion::new(&into, &oc.description, ConvertOpts { reference: None, extended: false, tone_map: true });
-    let element = Encode {
-        id: off.id.clone(),
-        texture: off.texture.clone(),
-        size,
-        damage: off.bag.snapshot(),
-        program: programs.convert.clone(),
-        uniforms: uniforms(&encode),
-    };
-    (vec![Elem::Encode(element)], [0.0, 0.0, 0.0, 1.0])
+    Ok(Encode { id: off.id.clone(), texture: off.texture.clone(), size: off.size, damage: off.bag.snapshot(), program: program.clone(), uniforms: uniforms(encode) })
 }
 
 #[cfg(test)]
@@ -483,6 +481,49 @@ mod tests {
                     assert!((gpu[k] - cpu[k] as f32).abs() <= tolerance, "{what}: pixel {i} {p:?}: GPU {gpu:?}, CPU {cpu:?}");
                 }
             }
+        }
+    }
+
+    /// The HDR frame is drawn the right way up: an element through the half-float frame
+    /// lands where it lands drawn straight onto the display.
+    #[test]
+    fn the_hdr_frame_keeps_its_orientation() {
+        use smithay::backend::renderer::element::texture::TextureRenderElement;
+        let Ok(mut renderer) = crate::backend::software_renderer() else {
+            eprintln!("skipped: no software EGL here");
+            return;
+        };
+        let programs = Programs::compile(&mut renderer).unwrap();
+        // White on top, black below, on a frame 1 wide and 2 tall.
+        let source = renderer.import_memory(&[255, 255, 255, 255, 0, 0, 0, 255], Fourcc::Abgr8888, (1, 2).into(), false).unwrap();
+        let size: Size<i32, Physical> = (1, 2).into();
+        let context = renderer.context_id();
+        let element = || Elem::Texture(TextureRenderElement::from_static_texture(Id::new(), context.clone(), (0.0, 0.0), source.clone(), 1, Transform::Normal, None, None, None, None, Kind::Unspecified));
+        let read = |renderer: &mut GlesRenderer, elements: &[Elem]| -> Vec<f32> {
+            let mut target: GlesTexture = renderer.create_buffer(Fourcc::Abgr16161616f, (1, 2).into()).unwrap();
+            let mut tracker = OutputDamageTracker::new(size, 1.0, Transform::Normal);
+            let mut out = vec![0f32; 8];
+            let mut fb = renderer.bind(&mut target).unwrap();
+            tracker.render_output(renderer, &mut fb, 0, elements, [0.0, 0.0, 0.0, 1.0]).unwrap();
+            let mut frame = renderer.render(&mut fb, size, Transform::Normal).unwrap();
+            frame
+                .with_context(|gl| unsafe {
+                    use smithay::backend::renderer::gles::ffi;
+                    gl.ReadPixels(0, 0, 1, 2, ffi::RGBA, ffi::FLOAT, out.as_mut_ptr() as *mut _);
+                })
+                .unwrap();
+            let _ = frame.finish();
+            out
+        };
+        let straight = read(&mut renderer, &[element()]);
+        let texture = renderer.create_buffer(Fourcc::Abgr16161616f, (1, 2).into()).unwrap();
+        let mut off = HdrFrame { texture, size, tracker: OutputDamageTracker::new(size, 1.0, Transform::Normal), id: Id::new(), bag: DamageBag::new(4), drawn: false };
+        let same = Conversion::new(&composition(203.0), &composition(203.0), ConvertOpts::default());
+        let encode = compose(&mut renderer, &mut off, &[element()], [0.0, 0.0, 0.0, 1.0], &programs.convert, &same).unwrap();
+        let through = read(&mut renderer, &[Elem::Encode(encode)]);
+        assert!(straight[0] != straight[4], "the two rows differ: {straight:?}");
+        for (a, b) in straight.iter().zip(&through) {
+            assert!((a - b).abs() < 1e-3, "straight {straight:?}, through the HDR frame {through:?}");
         }
     }
 }
