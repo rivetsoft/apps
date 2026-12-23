@@ -178,7 +178,14 @@ fn cli_list(o: &Opts) -> ExitCode {
             (None, false) => r
                 .newer_elsewhere()
                 .zip(r.installed.as_ref())
-                .map(|((_, v), i)| format!("  {} is out, {}", v.short(), i.origin()))
+                .map(|((_, v), i)| {
+                    let how = match i.source() {
+                        rivet_install::local::Source::Package => "update it with your system's packages".to_string(),
+                        rivet_install::local::Source::Flatpak => "update it with Flatpak".to_string(),
+                        rivet_install::local::Source::Elsewhere => format!("yours is {}", i.origin()),
+                    };
+                    format!("  {} is out: {how}", v.short())
+                })
                 .unwrap_or_default(),
         };
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
