@@ -5,29 +5,30 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
+use rivet_i18n::t;
 use serde_json::json;
 
 fn send(sock: &mut UnixStream, msg: &serde_json::Value) -> Result<serde_json::Value, String> {
     let body = msg.to_string();
-    sock.write_all(&(body.len() as u32).to_ne_bytes()).and_then(|_| sock.write_all(body.as_bytes())).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
+    sock.write_all(&(body.len() as u32).to_ne_bytes()).and_then(|_| sock.write_all(body.as_bytes())).map_err(|_| t!("login-service-stopped-answering"))?;
     let mut len = [0u8; 4];
-    sock.read_exact(&mut len).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
+    sock.read_exact(&mut len).map_err(|_| t!("login-service-stopped-answering"))?;
     let mut buf = vec![0u8; u32::from_ne_bytes(len) as usize];
-    sock.read_exact(&mut buf).map_err(|_| "Couldn't sign in. The login service stopped answering. Try again.")?;
-    serde_json::from_slice(&buf).map_err(|_| "Couldn't sign in. The login service sent something unexpected. Try again.".to_string())
+    sock.read_exact(&mut buf).map_err(|_| t!("login-service-stopped-answering"))?;
+    serde_json::from_slice(&buf).map_err(|_| t!("login-service-sent-something-unexpected").to_string())
 }
 
 /// Sign in as `login` with `password`, then have greetd start `session`. On success greetd
 /// starts it when the greeter leaves; on failure the attempt is cancelled, ready for another.
 pub fn sign_in(login: &str, password: &str, session: &[String]) -> Result<(), String> {
-    let path = std::env::var("GREETD_SOCK").map_err(|_| "This isn't running as the login screen, so it can't sign anyone in.".to_string())?;
+    let path = std::env::var("GREETD_SOCK").map_err(|_| t!("not-the-login-screen").to_string())?;
     sign_in_at(Path::new(&path), login, password, session)?;
     crate::handoff::remember(login, session);
     Ok(())
 }
 
 fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> Result<(), String> {
-    let mut sock = UnixStream::connect(path).map_err(|_| "Couldn't reach the login service. Try again.")?;
+    let mut sock = UnixStream::connect(path).map_err(|_| t!("couldnt-reach-the-login-service"))?;
     let mut reply = send(&mut sock, &json!({ "type": "create_session", "username": login }))?;
     let mut answered = false;
     // What the system said along the way, such as an account locked after too many wrong
@@ -51,7 +52,7 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
                 } else if secret {
                     // A second question (a code, say) this screen can't ask.
                     let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
-                    return Err("This account asks for more than a password".into());
+                    return Err(t!("asks-for-more-than-a-password").into());
                 } else {
                     serde_json::Value::Null
                 };
@@ -59,17 +60,17 @@ fn sign_in_at(path: &Path, login: &str, password: &str, session: &[String]) -> R
             }
             _ => {
                 let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
-                return Err(if reply["error_type"].as_str() == Some("auth_error") { if said.is_empty() { "Wrong password".into() } else { said.join(" ") } } else { reply["description"].as_str().unwrap_or("Sign-in was refused. Try again.").to_string() });
+                return Err(if reply["error_type"].as_str() == Some("auth_error") { if said.is_empty() { crate::wrong_password().into() } else { said.join(" ") } } else { reply["description"].as_str().unwrap_or("Sign-in was refused. Try again.").to_string() });
             }
         }
     }
     if session.is_empty() {
         let _ = send(&mut sock, &json!({ "type": "cancel_session" }));
-        return Err("No session to start: install a Wayland desktop".into());
+        return Err(t!("no-session-to-start").into());
     }
     let (cmd, env) = crate::handoff::launch(session);
     let reply = send(&mut sock, &json!({ "type": "start_session", "cmd": cmd, "env": env }))?;
-    if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or("Couldn't start the session. Try again.").to_string()) }
+    if reply["type"].as_str() == Some("success") { Ok(()) } else { Err(reply["description"].as_str().unwrap_or(t!("couldnt-start-the-session")).to_string()) }
 }
 
 #[cfg(test)]

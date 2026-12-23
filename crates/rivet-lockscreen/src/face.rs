@@ -7,14 +7,22 @@
 use rivet_look::a11y::{Access, Role};
 use std::time::Duration;
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 
 use crate::look::Layout;
+use rivet_i18n::t;
 use rivet_look::ink::{self, Sticker};
 
+/// The day as the screen writes it under the time: "Wednesday, December 23".
+pub(crate) fn long_date(now: &DateTime<Local>) -> String {
+    t!("weekday-month-day", weekday = rivet_i18n::fmt::weekday_name(now.weekday().number_from_monday(), true), month = rivet_i18n::fmt::month_name(now.month(), true), day = now.day().to_string())
+}
+
 /// The login screen's hint while there's more than one account and nothing is typed.
-pub const ANOTHER: &str = "Press Up or Down to sign in as someone else";
+pub fn another() -> &'static str {
+    t!("press-up-or-down")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LockAct {
@@ -32,13 +40,13 @@ pub enum LockAct {
 impl LockAct {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            LockAct::Suspend => "Suspend",
-            LockAct::Restart => "Restart",
-            LockAct::ShutDown => "Shut Down",
-            LockAct::Previous => "Previous",
-            LockAct::PlayPause => "Play or Pause",
-            LockAct::Next => "Next",
-            LockAct::NextSession => "Change Desktop",
+            LockAct::Suspend => t!("act-suspend"),
+            LockAct::Restart => t!("act-restart"),
+            LockAct::ShutDown => t!("act-shut-down"),
+            LockAct::Previous => t!("act-previous"),
+            LockAct::PlayPause => t!("act-play-or-pause"),
+            LockAct::Next => t!("act-next"),
+            LockAct::NextSession => t!("act-change-desktop"),
         }
     }
 
@@ -221,7 +229,7 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
     ink::sticker(p, clock, &kit.card(v.accent, -2.5, 12.0, kit.r_card));
     ink::text(p, clock.center(), &time, font, rivet_look::theme::on(v.accent), -2.5, 1.4 * k);
     if v.date {
-        let date = v.now.format("%A, %B %-d").to_string().to_uppercase();
+        let date = long_date(&v.now).to_uppercase();
         let dw = ink::measure(p, &date, ink::mono(20.0 * k)).x;
         kit.tag(Pos2::new(clock.right() - dw / 2.0 + 10.0 * k, clock.bottom() + 8.0 * k), &date, v.third, 3.0, 20.0);
     }
@@ -241,7 +249,7 @@ fn sticker_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>)
         let name = fit(p, v.name, &ink::heavy(30.0 * k), card.right() - pad - ar.right() - 18.0 * k);
         p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y - 2.0 * k), egui::Align2::LEFT_BOTTOM, name, ink::heavy(30.0 * k), kit.text);
         if v.locked {
-            p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y + 4.0 * k), egui::Align2::LEFT_TOP, "Locked", ink::mono(15.0 * k), kit.weak);
+            p.text(Pos2::new(ar.right() + 18.0 * k, ar.center().y + 4.0 * k), egui::Align2::LEFT_TOP, t!("locked"), ink::mono(15.0 * k), kit.weak);
         }
     }
     let field = Rect::from_min_size(Pos2::new(card.left() + pad, card.top() + pad + top), Vec2::new(w - 2.0 * pad, fh));
@@ -271,7 +279,7 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
     ink::sticker(p, slab, &kit.card(kit.surface, 0.0, 14.0, kit.r_card));
     let pad = 48.0 * k;
     let left = slab.left() + pad;
-    let day = v.now.format("%A").to_string().to_uppercase();
+    let day = rivet_i18n::fmt::weekday_name(v.now.weekday().number_from_monday(), true).to_uppercase();
     let ds = if v.date { kit.tag(Pos2::new(left + ink::measure(p, &day, ink::mono(22.0 * k)).x / 2.0 + 13.0 * k, slab.top() + pad + 14.0 * k), &day, v.accent, -3.0, 22.0) } else { Vec2::new(0.0, 20.0 * k) };
     let (hh, mm) = split_time(&v.now.format(time_part(v.clock_format)).to_string());
     let font = ink::heavy(250.0 * k);
@@ -281,7 +289,7 @@ fn poster_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) 
     let ms = ink::measure(p, &mm, font.clone());
     ink::text(p, Pos2::new(left + ms.x / 2.0 + 4.0 * k, y + hs.y * 1.5 - 48.0 * k), &mm, font, v.accent, 0.0, 1.8 * k);
     if v.date {
-        p.text(Pos2::new(left, y + hs.y * 2.0 - 60.0 * k), egui::Align2::LEFT_TOP, v.now.format("%B %-d").to_string(), ink::mono(24.0 * k), kit.weak);
+        p.text(Pos2::new(left, y + hs.y * 2.0 - 60.0 * k), egui::Align2::LEFT_TOP, t!("month-day", month = rivet_i18n::fmt::month_name(v.now.month(), true), day = v.now.day().to_string()), ink::mono(24.0 * k), kit.weak);
     }
 
     // At the foot: power, then the field, then who, built upward.
@@ -326,7 +334,7 @@ fn desk_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Vec<LockAct>) {
     let tc = Pos2::new(full.left() + m + ts.x / 2.0, full.top() + m + ts.y / 2.0);
     ink::text_lifted(p, tc, &time, font, Color32::WHITE, kit.shadow, 9.0 * k, 1.6 * k);
     if v.date {
-        let date = v.now.format("%A, %B %-d").to_string().to_uppercase();
+        let date = long_date(&v.now).to_uppercase();
         let dw = ink::measure(p, &date, ink::mono(22.0 * k)).x;
         kit.tag(Pos2::new(full.left() + m + dw / 2.0 + 16.0 * k, tc.y + ts.y / 2.0 + 14.0 * k), &date, v.accent, -2.0, 22.0);
     }
@@ -388,7 +396,7 @@ pub fn password_id() -> egui::Id {
 /// The password field in the screen reader's tree. It has the keyboard whenever no button does,
 /// so a screen reader starts there and comes back to it after Escape.
 pub(crate) fn password_node(ui: &mut egui::Ui, field: Rect) {
-    let r = ui.interact(field, password_id(), Sense::focusable_noninteractive()).role(Role::PasswordInput, "Password");
+    let r = ui.interact(field, password_id(), Sense::focusable_noninteractive()).role(Role::PasswordInput, t!("password"));
     // Tab moves to the next button. When the field is the last control (the Sidebar layout),
     // that leaves nothing focused until the next frame, and asking for focus here would take
     // the keyboard straight back.
@@ -426,7 +434,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<
         }
         ui.ctx().request_repaint_after(Duration::from_millis(50));
     } else if v.typed == 0 {
-        p.text(Pos2::new(field.left() + 24.0 * k, c.y), egui::Align2::LEFT_CENTER, "Password", ink::mono(18.0 * k), kit.weak);
+        p.text(Pos2::new(field.left() + 24.0 * k, c.y), egui::Align2::LEFT_CENTER, t!("password"), ink::mono(18.0 * k), kit.weak);
     } else {
         let step = 18.0 * k;
         let room = ((field.width() - pill - 48.0 * k) / step) as usize;
@@ -447,7 +455,7 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     let name = &fit(p, name, &font, field.width() * 0.4);
     let w = ink::measure(p, name, font.clone()).x + 44.0 * k;
     let r = Rect::from_min_max(Pos2::new(field.right() - inset - w, field.top() + inset), Pos2::new(field.right() - inset, field.bottom() - inset));
-    let resp = ui.interact(r, egui::Id::unique("lock-session"), Sense::click()).role(Role::Button, format!("Desktop: {name}"));
+    let resp = ui.interact(r, egui::Id::unique("lock-session"), Sense::click()).role(Role::Button, t!("desktop-name", name = name));
     let col = if modern {
         let fill = rivet_look::palette::mix(kit.well, kit.text, if resp.hovered() { 0.16 } else { 0.08 });
         p.rect_filled(r, egui::CornerRadius::same((kit.r_ctl * 0.7).clamp(0.0, 255.0).round() as u8), fill);
@@ -465,7 +473,7 @@ pub(crate) fn session_pill(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, 
     p.line_segment([Pos2::new(cx, cy - 2.0 * k - s), Pos2::new(cx + s, cy - 2.0 * k)], stroke);
     p.line_segment([Pos2::new(cx - s, cy + 2.0 * k), Pos2::new(cx, cy + 2.0 * k + s)], stroke);
     p.line_segment([Pos2::new(cx, cy + 2.0 * k + s), Pos2::new(cx + s, cy + 2.0 * k)], stroke);
-    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Click, or press Left or Right, to change the desktop that starts").clicked() {
+    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("change-the-desktop")).clicked() {
         acts.push(LockAct::NextSession);
     }
     w + inset
@@ -501,14 +509,14 @@ fn under_field(kit: &Kit, v: &View, at: Pos2, room: f32, up: bool) {
         }
     }
     if v.caps_lock {
-        kit.tag(Pos2::new(at.x, y), "Caps Lock is on", v.third, 1.0, 15.0);
+        kit.tag(Pos2::new(at.x, y), t!("caps-lock-is-on"), v.third, 1.0, 15.0);
     }
 }
 
 /// The battery's charge on a tag ending at `top_right`.
 fn status(kit: &Kit, v: &View, top_right: Pos2) {
     if let Some(b) = v.battery {
-        let t = format!("Battery {b}%");
+        let t = t!("battery-percent", percent = b.to_string());
         let w = ink::measure(&kit.p, &t, ink::mono(17.0 * kit.k)).x + 26.0 * kit.k;
         kit.tag(Pos2::new(top_right.x - w / 2.0, top_right.y + 16.0 * kit.k), &t, v.second, 2.0, 17.0);
     }

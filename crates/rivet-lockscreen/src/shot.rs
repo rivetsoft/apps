@@ -92,7 +92,7 @@ impl eframe::App for Shot {
             typed: env("RIVET_LOCK_TYPED").and_then(|v| v.parse().ok()).unwrap_or(0),
             caps_lock: error,
             busy: false,
-            message: error.then_some(("Wrong password", true)).or(self.greeter.then_some((face::ANOTHER, false))),
+            message: error.then_some((crate::wrong_password(), true)).or(self.greeter.then_some((face::another(), false))),
             since_error: error.then_some(Duration::from_secs(1)),
             power: self.look.power,
             confirm: (env("RIVET_LOCK_CONFIRM").as_deref() == Some("1")).then_some(LockAct::ShutDown),

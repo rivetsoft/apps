@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+rivet-i18n = { path = "../rivet-i18n" }
 rivet-kit = { path = "../rivet-kit" }
 rivet-look = { path = "../rivet-look" }
 eframe = { version = "0.37.0", default-features = false }

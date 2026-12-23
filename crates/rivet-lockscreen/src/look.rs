@@ -63,11 +63,11 @@ impl Layout {
     /// What it's called in Settings.
     pub fn label(self) -> &'static str {
         match self {
-            Layout::Widgets => "Widgets",
-            Layout::Sidebar => "Sidebar",
-            Layout::Sticker => "Sticker",
-            Layout::Poster => "Poster",
-            Layout::Desk => "Desk",
+            Layout::Widgets => rivet_i18n::t!("layout-widgets"),
+            Layout::Sidebar => rivet_i18n::t!("layout-sidebar"),
+            Layout::Sticker => rivet_i18n::t!("layout-sticker"),
+            Layout::Poster => rivet_i18n::t!("layout-poster"),
+            Layout::Desk => rivet_i18n::t!("layout-desk"),
         }
     }
 
