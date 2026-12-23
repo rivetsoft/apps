@@ -267,7 +267,7 @@ remind-days = { $n ->
     [one] { $n } day before
    *[other] { $n } days before
 }
-# For a whole-day event; $time is 09:00 or 9:00 AM.
+# For an all-day event; $time is 09:00 or 9:00 AM.
 remind-on-the-day = On the day at { $time }
 remind-day-before = The day before at { $time }
 # Reminders made in another program that the list doesn't offer.
@@ -507,9 +507,9 @@ show-menu-bar = Show the menu bar
 reminders = Reminders
 show-reminders = Show reminders
 show-reminders-hint = They show as notifications, even when Calendar is closed.
-# A reminder notification's buttons. Snooze shows it again in 10 minutes.
+# A reminder notification's buttons.
 reminder-open = Open
-reminder-snooze = Snooze
+reminder-snooze = Snooze 10 Minutes
 reminder-dismiss = Dismiss
 # Accounts' cards.
 your-accounts = Your accounts

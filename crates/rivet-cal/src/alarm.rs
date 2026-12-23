@@ -262,7 +262,7 @@ mod tests {
         assert!(still_worth_it(&d, at(10, 9, 19)), "half an hour after it went off");
         assert!(!still_worth_it(&d, at(10, 9, 21)));
         let day = Due { all_day: true, at: at(9, 9, 0), start: at(10, 0, 0), end: at(11, 0, 0), ..d };
-        assert!(still_worth_it(&day, at(10, 18, 0)), "a whole-day event's reminder lasts through its day");
+        assert!(still_worth_it(&day, at(10, 18, 0)), "an all-day event's reminder lasts through its day");
         assert!(!still_worth_it(&day, at(11, 0, 1)));
     }
 }

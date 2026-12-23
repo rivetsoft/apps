@@ -242,8 +242,8 @@ impl Repeat {
     }
 }
 
-/// The reminders the editor offers: for an event at a time, how long before it starts; for a
-/// whole-day one, a time on the day or the day before.
+/// The reminders the editor offers: for an event at a time, how long before it starts; for an
+/// all-day one, a time on the day or the day before.
 fn reminder_choices(all_day: bool) -> Vec<Reminder> {
     let before = |m: i64| Reminder::Before(Duration::minutes(m));
     if all_day { vec![Reminder::None, before(-9 * 60), before(15 * 60)] } else { vec![Reminder::None, before(0), before(5), before(10), before(15), before(30), before(60), before(24 * 60)] }
