@@ -1,0 +1,3 @@
+- **The Flatpak asks for less.** It no longer asks for the computer's system folders on top of your files.
+- **Unmount works in the Flatpak.** It asks the system's disk service directly.
+- **No dead ends in the Flatpak.** Menu items and settings that can't work in the sandbox, such as Open With, Open in Terminal and Connect to Server, are hidden.

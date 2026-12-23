@@ -9,8 +9,11 @@ pub fn home() -> PathBuf {
 /// True when this process is the Flatpak sandbox. Flatpak redirects
 /// `XDG_CONFIG_HOME` and `XDG_DATA_HOME` into `~/.var/app/<id>/`, which would
 /// hide the desktop's Trash, bookmarks, icon theme and color files.
+/// `/.flatpak-info` exists only inside a sandbox; `FLATPAK_ID` can be passed on to a program a
+/// Flatpak app starts outside it.
 pub fn in_flatpak() -> bool {
-    std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").is_file()
+    static IN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IN.get_or_init(|| Path::new("/.flatpak-info").is_file())
 }
 
 /// `~/.config` or `~/.local/share`, ignoring Flatpak's per-app XDG overrides.

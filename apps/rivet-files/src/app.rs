@@ -225,6 +225,8 @@ pub struct RivetApp {
     apps: Vec<DesktopApp>,
     /// The installed apps, while they're still being read at startup (see `apps_ready`).
     apps_rx: Option<std::sync::mpsc::Receiver<Vec<DesktopApp>>>,
+    /// A drive being unmounted, off the window's thread: UDisks may ask for a password first.
+    unmounting: Option<(Mount, std::sync::mpsc::Receiver<Unmounted>)>,
     tabs: Vec<Tab>,
     active: usize,
     clipboard: Option<(Vec<PathBuf>, bool)>,
@@ -555,6 +557,7 @@ impl RivetApp {
             installed_themes: Vec::new(),
             thumbs: Thumbnailer::new(ctx.clone()),
             apps: Vec::new(),
+            unmounting: None,
             apps_rx: Some({
                 let (tx, rx) = std::sync::mpsc::channel();
                 let ctx = ctx.clone();
@@ -1327,6 +1330,29 @@ impl RivetApp {
         }
     }
 
+    /// What came of the unmount started by `Action::Unmount`, once it's over.
+    fn unmount_done(&mut self) {
+        let Some((m, rx)) = &self.unmounting else { return };
+        let done = match rx.try_recv() {
+            Ok(done) => done,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Unmounted::Failed,
+        };
+        let m = m.clone();
+        self.unmounting = None;
+        match done {
+            Unmounted::Done => {
+                self.flash(&t!("flash-safe-to-remove", name = m.label.as_str()));
+                self.mounts = places::mounts();
+                if self.tab().loc.dir().is_some_and(|d| d.starts_with(&m.path)) {
+                    self.navigate(Location::Dir(places::home()));
+                }
+            }
+            Unmounted::Dismissed => {}
+            Unmounted::Failed => self.message(t!("error-eject-title"), &t!("error-eject", name = m.label.as_str())),
+        }
+    }
+
     fn close_tab(&mut self, i: usize, ctx: &egui::Context) {
         if self.tabs.len() <= 1 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1569,19 +1595,14 @@ impl RivetApp {
                     self.flash(t!("flash-location-copied"));
                 }
                 Action::Unmount(m) => {
-                    let quiet = |c: &mut std::process::Command| {
-                        c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
-                    };
-                    let ok = quiet(std::process::Command::new("udisksctl").args(["unmount", "-b", &m.device]))
-                        || quiet(std::process::Command::new("umount").arg(&m.path));
-                    if ok {
-                        self.flash(&t!("flash-safe-to-remove", name = m.label.as_str()));
-                        self.mounts = places::mounts();
-                        if self.tab().loc.dir().is_some_and(|d| d.starts_with(&m.path)) {
-                            self.navigate(Location::Dir(places::home()));
-                        }
-                    } else {
-                        self.message(t!("error-eject-title"), &t!("error-eject", name = m.label.as_str()));
+                    if self.unmounting.is_none() {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        let (device, path, ctx) = (m.device.clone(), m.path.clone(), ctx.clone());
+                        std::thread::spawn(move || {
+                            let _ = tx.send(unmount(&device, &path));
+                            ctx.request_repaint();
+                        });
+                        self.unmounting = Some((m, rx));
                     }
                 }
                 Action::CloseTab(i) => self.close_tab(i, ctx),
@@ -2339,7 +2360,7 @@ impl RivetApp {
             if self.current_dir().is_some() {
                 self.pending.push(Action::NewFile(None));
             }
-        } else if is(&k::OPEN_IN_TERMINAL) {
+        } else if is(&k::OPEN_IN_TERMINAL) && !places::in_flatpak() {
             if let Some(d) = self.current_dir() {
                 self.pending.push(Action::Terminal(d));
             }
@@ -2503,6 +2524,7 @@ impl eframe::App for RivetApp {
     /// scheme is picked up even when the file manager is in the background.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.plugins_tick(ctx);
+        self.unmount_done();
         if let (Some(secs), Some(t)) = (crate::MEASURE_SECS.get(), crate::STARTED.get()) {
             let left = secs - t.elapsed().as_secs_f64();
             if left <= 0.0 {
@@ -2845,4 +2867,39 @@ impl RivetApp {
             ctx.request_repaint();
         }
     }
+}
+
+/// How an unmount ended.
+enum Unmounted {
+    Done,
+    /// The person closed the password window.
+    Dismissed,
+    Failed,
+}
+
+/// Unmount a drive through UDisks, which asks for a password when the system wants one (and works
+/// from inside the Flatpak), else with `umount`, for what UDisks doesn't manage, such as network
+/// shares in fstab.
+fn unmount(device: &str, path: &Path) -> Unmounted {
+    match unmount_udisks(device) {
+        Ok(()) => return Unmounted::Done,
+        Err(zbus::Error::MethodError(name, _, _)) if name.as_str() == "org.freedesktop.UDisks2.Error.NotAuthorizedDismissed" => return Unmounted::Dismissed,
+        Err(_) => {}
+    }
+    let ok = std::process::Command::new("umount").arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    if ok { Unmounted::Done } else { Unmounted::Failed }
+}
+
+/// Ask UDisks to unmount the filesystem on `device`, over the system bus.
+fn unmount_udisks(device: &str) -> zbus::Result<()> {
+    use std::collections::HashMap;
+    use zbus::zvariant::{OwnedObjectPath, Value};
+    const SERVICE: &str = "org.freedesktop.UDisks2";
+    let bus = zbus::blocking::Connection::system()?;
+    let manager = zbus::blocking::Proxy::new(&bus, SERVICE, "/org/freedesktop/UDisks2/Manager", "org.freedesktop.UDisks2.Manager")?;
+    let spec = HashMap::from([("path", Value::from(device))]);
+    let found: Vec<OwnedObjectPath> = manager.call("ResolveDevice", &(spec, HashMap::<&str, Value>::new()))?;
+    let Some(block) = found.into_iter().next() else { return Err(zbus::Error::Failure(format!("UDisks knows no {device}"))) };
+    let filesystem = zbus::blocking::Proxy::new(&bus, SERVICE, block, "org.freedesktop.UDisks2.Filesystem")?;
+    filesystem.call("Unmount", &(HashMap::<&str, Value>::new(),))
 }

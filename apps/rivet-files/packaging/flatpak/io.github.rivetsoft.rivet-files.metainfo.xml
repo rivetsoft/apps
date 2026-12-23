@@ -17,9 +17,13 @@
   </provides>
   <launchable type="desktop-id">io.github.rivetsoft.rivet-files.desktop</launchable>
   <content_rating type="oars-1.1"/>
-  <url type="homepage">https://github.com/rivetsoft/apps</url>
+  <url type="homepage">https://rivetsoft.org/files/</url>
   <url type="bugtracker">https://github.com/rivetsoft/apps/issues</url>
   <url type="vcs-browser">https://github.com/rivetsoft/apps</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#f4b7d2</color>
+    <color type="primary" scheme_preference="dark">#a8326f</color>
+  </branding>
   <description>
     <p>
       The file manager your friends will want. Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.
@@ -30,55 +34,127 @@
   </description>
   <screenshots>
     <screenshot type="default">
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/icons-wide.png</image>
-      <caption>Icon view</caption>
+      <caption>Your files in icon view</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/icons-wide.png</image>
     </screenshot>
     <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/list-wide.png</image>
-      <caption>List view</caption>
+      <caption>List view with sizes, types and dates</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/list-wide.png</image>
     </screenshot>
     <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/preferences-wide.png</image>
-      <caption>Preferences</caption>
+      <caption>Peek at a file beside the folder</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/peek-code-wide.png</image>
     </screenshot>
     <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/rivet-icons-wide.png</image>
-      <caption>Built-in icons</caption>
+      <caption>Jump to a folder by typing part of its name</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/quick-open-wide.png</image>
     </screenshot>
     <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/theme-ember-wide.png</image>
-      <caption>Ember color scheme</caption>
+      <caption>Rename many files at once, with a preview</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/bulk-rename-wide.png</image>
     </screenshot>
     <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/theme-moss-wide.png</image>
-      <caption>Moss color scheme</caption>
-    </screenshot>
-    <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/theme-violet-wide.png</image>
-      <caption>Violet color scheme</caption>
-    </screenshot>
-    <screenshot>
-      <image width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/main/docs/screenshots/theme-rose-wide.png</image>
-      <caption>Rose color scheme</caption>
+      <caption>Choose the style and colors</caption>
+      <image type="source" width="1100" height="700">https://raw.githubusercontent.com/rivetsoft/apps/d2604af7075abf7e4c4267f44089f8f8a22275f8/docs/screenshots/preferences-wide.png</image>
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.14.1" date="2026-12-14"/>
-    <release version="0.14.0" date="2026-12-11"/>
-    <release version="0.13.0" date="2026-12-09"/>
-    <release version="0.12.0" date="2026-12-04"/>
-    <release version="0.11.1" date="2026-11-27"/>
-    <release version="0.11.0" date="2026-11-25"/>
-    <release version="0.10.0" date="2026-11-25"/>
-    <release version="0.9.0" date="2026-11-21"/>
-    <release version="0.8.0" date="2026-11-19"/>
-    <release version="0.7.0" date="2026-11-17"/>
-    <release version="0.6.0" date="2026-11-14"/>
-    <release version="0.5.0" date="2026-11-14"/>
-    <release version="0.4.0" date="2026-11-13"/>
-    <release version="0.3.0" date="2026-11-13"/>
-    <release version="0.2.0" date="2026-11-13"/>
-    <release version="0.1.2" date="2026-11-12"/>
+    <release version="0.14.1" date="2026-12-14">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.14.1</url>
+      <description>
+        <p>A folder copied into itself no longer fills the disk trying. Plus safer renames and bookmarks, two crash fixes and a polish pass.</p>
+      </description>
+    </release>
+    <release version="0.14.0" date="2026-12-11">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.14.0</url>
+      <description>
+        <p>Moved the wrong folder? Undo is right there for ten seconds.</p>
+      </description>
+    </release>
+    <release version="0.13.0" date="2026-12-09">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.13.0</url>
+      <description>
+        <ul>
+          <li>The command is now rivet-files. The first start copies your settings from the old rivet folders.</li>
+          <li>The Rivet look: selected files get a tint and a thin accent edge, and menus, dialogs and buttons match the other Rivet apps.</li>
+          <li>Preferences looks like Rivet Shell's Settings, with a search field that finds a page.</li>
+          <li>With Rivet Shell's App Menu item on a panel, the menus show there instead of in the window.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.12.0" date="2026-12-04">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.12.0</url>
+      <description>
+        <ul>
+          <li>Buttons use Title Case, message dialogs close with Close instead of OK, and hints read as plain sentences.</li>
+          <li>Flexible spaces on the toolbar push the buttons after them to the right.</li>
+          <li>The desktop's default apps: Open uses the apps your desktop ships as defaults, such as GNOME's on Arch Linux.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.11.1" date="2026-11-27">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.11.1</url>
+      <description>
+        <ul>
+          <li>Thumbnails take less memory: they're kept at the size they're shown, so a folder of 3,000 photos keeps every thumbnail ready at the default zoom and scrolls back without loading them again.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.11.0" date="2026-11-25">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.11.0</url>
+      <description>
+        <ul>
+          <li>Big folders sort faster: sorting 100,000 files by name or type takes about a tenth of the time it did when they were made in no particular order, as in most real folders, so changing the sort or typing in the filter keeps up.</li>
+          <li>Smoother with many files selected: right-clicking a large selection no longer slows the window down, and Peek reads an item's owner, group and dates once instead of on every frame, so it stays quick on network folders.</li>
+          <li>An idle window follows desktop color changes right away.</li>
+          <li>The Flatpak's app id is now io.github.rivetsoft.rivet-files.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.10.0" date="2026-11-25">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.10.0</url>
+      <description>
+        <ul>
+          <li>A new icon: the pink folder with the rivet through it, drawn in the website's colors with a plum outline and a hard shadow.</li>
+          <li>On Arch Linux under X11, the message about a missing keyboard library names the right package to install, libxkbcommon-x11, instead of libxkbcommon, which doesn't include it on Arch.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.9.0" date="2026-11-21">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.9.0</url>
+      <description>
+        <ul>
+          <li>Crash reports leave out personal details: your user and computer names, file paths and server addresses are taken out before the report is saved.</li>
+          <li>A new icon in Rivet's pink, to match the rest of the apps and the website.</li>
+          <li>Smoother in big folders: selecting files no longer slows the window down.</li>
+          <li>Column view keeps up: the other columns are read in the background, so moving through large folders no longer pauses the window.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.8.0" date="2026-11-19">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.8.0</url>
+    </release>
+    <release version="0.7.0" date="2026-11-17">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.7.0</url>
+    </release>
+    <release version="0.6.0" date="2026-11-14">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.6.0</url>
+    </release>
+    <release version="0.5.0" date="2026-11-14">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.5.0</url>
+    </release>
+    <release version="0.4.0" date="2026-11-13">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.4.0</url>
+    </release>
+    <release version="0.3.0" date="2026-11-13">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.3.0</url>
+    </release>
+    <release version="0.2.0" date="2026-11-13">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.2.0</url>
+    </release>
+    <release version="0.1.2" date="2026-11-12">
+      <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.1.2</url>
+    </release>
   </releases>
   <recommends>
     <control>pointing</control>

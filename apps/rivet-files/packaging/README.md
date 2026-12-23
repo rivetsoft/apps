@@ -4,19 +4,28 @@ The AppImage and the `.tar.gz` archive stay as they are. Flatpak and Arch packag
 
 ## What the sandbox allows
 
-The manifest grants `--filesystem=host` plus `host-os` and `host-etc`, because a file manager has to read and write the computer's files. Inside the sandbox Rivet also ignores Flatpak's private `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, so these stay on the real home directory:
+| Permission | Why |
+| --- | --- |
+| `--share=ipc`, `--socket=fallback-x11` | X11 sessions |
+| `--socket=wayland` | Wayland sessions |
+| `--device=dri` | The window is drawn with OpenGL |
+| `--filesystem=host` | A file manager opens, copies, moves and trashes files anywhere the person can, including other disks and their Trash. The portals hand over one chosen file at a time, so they can't list folders |
+| `--filesystem=xdg-run/gvfs` | Network shares the desktop has already mounted |
+| `--env=DCONF_USER_CONFIG_DIR=.config/dconf` | GNOME keeps the icon theme's name there. The file is read directly, with no dconf bus name |
+| `--system-talk-name=org.freedesktop.UDisks2` | Unmounting a drive |
 
-| Feature | Where it lives | In the Flatpak |
-| --- | --- | --- |
-| Browsing home and other folders | `/home`, and any path you type | Read and write, including `/mnt`, `/media` and `/run/media` |
-| Trash | `~/.local/share/Trash` | The desktop Trash, shared with other file managers |
-| Drives | mount points from `/proc/self/mounts` | Listed when they are mounted in those directories. Unmount calls `udisksctl`, which is not inside the runtime, so Unmount can fail even though the drive opens |
-| Icon theme | `~/.icons`, `~/.local/share/icons`, and the host theme under `/run/host/usr/share/icons` | Read from the host. GNOME's theme name is read from the host dconf |
-| matugen, Noctalia, GTK colors | `~/.config/rivet`, `~/.config/gtk-3.0`, `~/.config/gtk-4.0`, `~/.config/matugen` | Read and watched on the real files, so a theme tool that rewrites them restyles Rivet |
+There is no network access and no session bus name. `host-os` and `host-etc` aren't asked for. Flatpak 1.18 still shows the computer's `/usr` and `/etc` under `/run/host` with `host`, and the sidebar's **Host system files** appears where they're there.
 
-Flatpak cannot put the host's `/usr` and `/etc` at `/usr` and `/etc`, because those paths are the runtime. The sidebar entry **Host system files** opens `/run/host`, which is the computer's `/usr`, `/bin` and `/etc`.
+Inside the sandbox Rivet ignores Flatpak's private `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, so settings, bookmarks, the Trash and the color files are the real ones in the home folder.
 
-Opening a file uses the runtime's `xdg-open`, which asks the desktop portal to launch the usual application. **Open With** a specific program, and **Open in Terminal**, start a host binary by its path. Those binaries are not in the sandbox, so those two actions do not work in the Flatpak. Default open, browsing, copy, and Trash do.
+## What the Flatpak leaves out
+
+The sandbox can't start the computer's programs or reach gvfs, so the Flatpak hides:
+
+- Open With, Run and Open in Terminal. Opening a file still works: the desktop portal launches the usual application.
+- The Network page and Connect to Server. Shares already connected are listed under Network in the sidebar.
+- Preferences → System's launcher entry, default file manager, terminal command and Open and Save window.
+- Open in Rivet Edit, Long Shot and Vice.
 
 Build it from this checkout:
 
@@ -38,60 +47,14 @@ CI does not refresh the list for you, but its Build and test check fails when a 
 
 ## Submitting to Flathub
 
-This needs the GitHub account that owns the app. Flathub will not accept the pull request from anyone else as an upstream submission, and a file manager is only considered when the upstream author asks for it. Do this yourself in a browser. Flathub's policy also says the manifest in the Flathub repository must not be AI-generated content, and that an agent must not open the pull request. Read the manifest, the desktop file and the metainfo, edit anything you want to change, and submit that reviewed copy.
+Read [Flathub's requirements](https://docs.flathub.org/docs/for-app-authors/requirements) and [submission steps](https://docs.flathub.org/docs/for-app-authors/submission) first; they change. Two rules decide how this is done:
 
-Wait until the Flatpak path fixes are in a tagged release. The copy in this repo builds the checkout (`type: dir`). Flathub rejects a `dir` source. The submission has to name a git tag and the full commit of that tag.
+- **The manifest in the Flathub repository must not contain AI-generated or AI-assisted content**, and disclosing it doesn't help. The manifest here is for CI and the release bundles. Don't copy it into a submission.
+- **A person opens the pull request and writes it**, its commit messages and every reply. No AI agent may open, automate or review it. AI-generated material elsewhere in the app has to be disclosed, with the affected parts and roughly how much.
 
-1. Install [GitHub CLI](https://cli.github.com/) and log in as the owner (`gh auth login`), or use the GitHub website for the fork and the pull request.
-2. Confirm two-factor authentication is turned on for that GitHub account. Flathub requires it before they grant write access.
-3. Fork `flathub/flathub`. On the website, uncheck **Copy the master branch only** so the `new-pr` branch exists. With the CLI, from an empty directory:
+Flathub builds from a tagged release, so wait for a release that contains the metainfo, desktop file and Flatpak changes. `cargo-sources.json` is the output of [flatpak-cargo-generator](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo) for that tag's `Cargo.lock`. The manifest, `cargo-sources.json` and nothing else go at the top of a branch off `flathub/flathub`'s `new-pr`.
 
-   ```sh
-   gh repo fork --clone flathub/flathub
-   cd flathub
-   git checkout --track origin/new-pr
-   git checkout -b add-io.github.rivetsoft.rivet-files new-pr
-   ```
-
-4. Copy only these two files into that branch, at the top of the tree (not under `apps/rivet-files/packaging/`):
-
-   - `apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.yml`, renamed to `io.github.rivetsoft.rivet-files.yml`
-   - `apps/rivet-files/packaging/flatpak/cargo-sources.json`
-
-   Do not copy the Rust source, the icons, or a built Flatpak. Flathub builds from the git tag. The desktop file, metainfo and icons are installed from that tag by the manifest's `build-commands`.
-
-5. In the copied manifest, replace the `dir` source with the release you are shipping. `COMMIT` is the full `git rev-parse vX.Y.Z^{}`:
-
-   ```yaml
-       - type: git
-         url: https://github.com/rivetsoft/apps.git
-         tag: vX.Y.Z
-         commit: COMMIT
-       - cargo-sources.json
-   ```
-
-   If `Cargo.lock` on that tag differs from the one used to generate `cargo-sources.json`, regenerate the JSON from that tag first.
-
-6. Lint it the way Flathub does:
-
-   ```sh
-   flatpak install -y flathub org.flatpak.Builder
-   flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest io.github.rivetsoft.rivet-files.yml
-   flatpak run org.flatpak.Builder --force-clean --repo=repo build io.github.rivetsoft.rivet-files.yml
-   flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
-   ```
-
-   Fix every error except the three filesystem permissions in the next step. Those stay.
-
-7. The linter reports three errors for permissions a file manager cannot drop: `finish-args-host-filesystem-access`, `finish-args-host-os-filesystem-access`, and `finish-args-host-etc-filesystem-access`. Flathub only ignores those after an exception is merged in [flathub-infra/flatpak-builder-lint](https://github.com/flathub-infra/flatpak-builder-lint), in `flatpak_builder_lint/staticfiles/exceptions.json`. Open that pull request yourself. Flathub says not to have an agent file exception requests. One entry, with a reason in your own words, along these lines: Rivet is a file manager and has to read and write files outside the home directory, including mounted drives (`host`); host icon themes and the MIME database live on the host `/usr` (`host-os`); host `/etc` is the computer's configuration, not the runtime's (`host-etc`).
-
-8. Commit, push the fork, and open a pull request **against `flathub/flathub`'s `new-pr` branch**, not `master`. Title: `Add io.github.rivetsoft.rivet-files`.
-
-   In the description, state that you are the upstream author and that you will maintain the Flatpak. Explain `filesystem=host`: Rivet has to browse, copy and trash files anywhere on the computer, and it has to read the icon theme and the color files in `~/.config`. Mention the limitations above (host `/usr` is under `/run/host`, Unmount may fail, Open With and Open in Terminal do not launch host programs).
-
-9. Answer review comments on that pull request. When a reviewer asks for a test build, comment `bot, build` on the pull request. Do not close and reopen it to update the branch.
-
-10. After it is merged, Flathub creates `flathub/io.github.rivetsoft.rivet-files` and invites the GitHub account. Accept within a week. Later updates are commits to that repository's `master`, not another submission through `new-pr`.
+After the merge, the owner of the `rivetsoft` organization accepts the invitation to `flathub/io.github.rivetsoft.rivet-files` and verifies the app in the developer portal by signing in with GitHub.
 
 ## The app id
 
