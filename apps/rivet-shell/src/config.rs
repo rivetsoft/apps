@@ -770,6 +770,9 @@ pub fn font_name(v: &str) -> String {
     v.replace([';', '=', '\n', '\t'], "").trim().to_string()
 }
 
+/// The clock formats Settings offers.
+pub const CLOCK_PRESETS: [&str; 6] = ["%H:%M", "%a %b %-d  %H:%M", "%A %-d %B  %H:%M", "%-I:%M %p", "%a %b %-d  %-I:%M %p", "%Y-%m-%d  %H:%M"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     // ---- the look (as every Rivet app)

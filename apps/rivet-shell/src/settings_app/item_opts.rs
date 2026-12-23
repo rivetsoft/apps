@@ -366,12 +366,11 @@ fn app_menu(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
 }
 
 fn clock(ui: &mut egui::Ui, s: &mut Settings) {
-    const PRESETS: [&str; 6] = ["%H:%M", "%a %b %-d  %H:%M", "%A %-d %B  %H:%M", "%-I:%M %p", "%a %b %-d  %-I:%M %p", "%Y-%m-%d  %H:%M"];
     let v = ui.visuals().clone();
     let accent = v.selection.bg_fill;
     let now = chrono::Local::now();
     section(ui, t!("set-item-opts-format"));
-    for f in PRESETS {
+    for f in crate::config::CLOCK_PRESETS {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(WIDTH, 30.0), Sense::click());
         let on = s.clock_format == f;
         let resp = resp.role(Role::RadioButton, f.to_string()).selected(on);
