@@ -188,6 +188,8 @@ pub struct PlayerTab {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Status {
     pub workspaces: Vec<Workspace>,
+    /// The window with the focus fills its screen (where the compositor says).
+    pub fullscreen: bool,
     /// App ids (or window classes) with windows open, lower case, in the order first seen.
     pub running: Vec<String>,
     /// The focused window's title.
@@ -459,7 +461,7 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                     next.running = running(compositor, &s.running);
                     let f = focused(compositor);
                     if f.2.is_some() || !f.1.is_empty() || !l.hold.load(Ordering::Relaxed) {
-                        (next.window, next.focus_app, next.focus_pid, next.focus_ws) = f;
+                        (next.window, next.focus_app, next.focus_pid, next.focus_ws, next.fullscreen) = f;
                     }
                 }
                 if told.audio.due(&mut audio_at) || forced {
@@ -652,7 +654,7 @@ fn running(c: Compositor, before: &[String]) -> Vec<String> {
 }
 
 /// The focused window: its title, app id (lower case), process and workspace's id.
-fn focused(c: Compositor) -> (String, String, Option<u32>, Option<String>) {
+fn focused(c: Compositor) -> (String, String, Option<u32>, Option<String>, bool) {
     let v = match (c, crate::toplevel::windows()) {
         (Compositor::Niri | Compositor::Softcore, _) => json(c.msg(), &["msg", "-j", "focused-window"]),
         (Compositor::Hyprland, _) => json("hyprctl", &["-j", "activewindow"]),
@@ -663,7 +665,7 @@ fn focused(c: Compositor) -> (String, String, Option<u32>, Option<String>) {
             let Some(w) = windows.into_iter().find(|w| w.active) else { return Default::default() };
             // The window list has no process; Sway's own tree does.
             let pid = if c == Compositor::Sway { json("swaymsg", &["-t", "get_tree", "-r"]).as_ref().and_then(sway_focused_pid) } else { None };
-            return (w.title.trim().to_string(), w.app_id.to_lowercase(), pid, None);
+            return (w.title.trim().to_string(), w.app_id.to_lowercase(), pid, None, false);
         }
         _ => None,
     };
@@ -672,7 +674,9 @@ fn focused(c: Compositor) -> (String, String, Option<u32>, Option<String>) {
     let app = text("app_id").or_else(|| text("class")).or_else(|| text("appid")).unwrap_or_default().to_lowercase();
     let pid = w.get("pid").and_then(Value::as_u64).filter(|p| *p > 0).map(|p| p as u32);
     let ws = w.get("workspace_id").or_else(|| w.pointer("/workspace/id")).filter(|x| !x.is_null()).map(|x| x.to_string());
-    (text("title").unwrap_or_default(), app, pid, ws)
+    // Softcore says whether it fills the screen; Hyprland gives a mode, where 2 and up does.
+    let fullscreen = w.get("is_fullscreen").and_then(Value::as_bool) == Some(true) || w.get("fullscreen").and_then(Value::as_u64).is_some_and(|m| m >= 2);
+    (text("title").unwrap_or_default(), app, pid, ws, fullscreen)
 }
 
 /// The focused window's process in Sway's tree.

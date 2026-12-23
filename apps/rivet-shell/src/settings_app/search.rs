@@ -78,6 +78,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Wallpaper, "Wallpaper", "Choose a picture", "file picker browse any image"),
     e(Page::Wallpaper, "Wallpaper", "No wallpaper", "plain background solid colour color none"),
     e(Page::Appearance, "Borders", "Borders: panels, popups and menus, windows", "outline ink line edge frame stroke border panel dock popup menu window softcore retro"),
+    e(Page::Appearance, "Light and motion", "Light on the panels", "glow pointer hover light tracking sweep shine bar panel eye candy effect"),
+    e(Page::Appearance, "Light and motion", "How pop-ups open", "animation motion spring unfold blur soft focus open close popups notifications launcher quick settings calendar"),
     e(Page::Appearance, "Cursor", "Cursor theme and size", "pointer mouse arrow hand theme size bigger smaller retro modern glass xcursor"),
     e(Page::Appearance, "Style", "Style: modern or retro", "look retro modern sticker ink outline shadow tag website classic flat calm loud quiet strong border"),
     e(Page::Appearance, "Colors", "Colors from the wallpaper", "matugen colours dynamic material you scheme generate"),
