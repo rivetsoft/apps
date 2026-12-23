@@ -73,6 +73,13 @@ to the draft and puts how to install it in the notes (`freebsd-attach.sh`). A re
 the job adds it to the release, published or not. Until then, Rivet Manager on FreeBSD keeps
 offering the last version that had one.
 
+A release that went out without one (every release before the FreeBSD downloads, or one whose job
+failed for good) gets it by a backfill: Actions → Release → Run workflow, with *backfill* set to
+`latest` (each app's newest published release that has no FreeBSD download yet) or to tags
+separated by spaces, and *app* left empty. Each is built from the release's own tag, with the
+release scripts of the branch the workflow runs from, and added to the release with its section in
+the notes. No tag or version is made. `utilities/lib/freebsd-backfill.sh` lists what it would build.
+
 An app with `freebsd = false` in its Cargo.toml's release table (`NO_FREEBSD=1` in
 `utilities/lib/apps.sh`, which a test holds to it) has none, and so does one whose `runs-on`
 leaves out FreeBSD: Rivet Shell (its lock screen doesn't check passwords on FreeBSD yet),

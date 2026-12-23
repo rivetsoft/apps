@@ -177,64 +177,66 @@ impl State {
                 let pos = event.position_transformed(g.size) + g.loc.to_f64();
                 self.pointer_moved(pos, event.time());
             }
-            InputEvent::PointerButton { event, .. } => {
-                let pointer = self.seat.get_pointer().unwrap();
-                let serial = SERIAL_COUNTER.next_serial();
-                let pressed = event.state() == ButtonState::Pressed;
-                // A floating window held by the pointer: any button let go lets go of it.
-                if !pressed && let Some(d) = &self.drag {
-                    let quiet = d.quiet;
-                    crate::float::end(self);
-                    if quiet {
-                        return;
-                    }
-                }
-                if self.shooter.is_some() && !self.lock.locked {
-                    crate::shot::button(self, event.button_code(), pressed);
-                    return;
-                }
-                if !pressed && std::mem::take(&mut self.overview.eat_release) {
-                    return;
-                }
-                if !pressed && std::mem::take(&mut self.switcher_eat) {
-                    return;
-                }
-                if pressed && self.switcher.is_some() && !self.lock.locked {
-                    self.switcher_eat = true;
-                    crate::switcher::clicked(self, self.pointer_pos);
-                    return;
-                }
-                if !pressed && std::mem::take(&mut self.bars.eat_release) {
-                    return;
-                }
-                if pressed && self.overview.on && !self.lock.locked && self.ui.panel == Panel::None && self.surface_under(self.pointer_pos).is_none() {
-                    crate::overview::clicked(self, self.pointer_pos);
-                    return;
-                }
-                if pressed && !pointer.is_grabbed() && !self.lock.locked && self.ui.panel == Panel::None && crate::titlebar::pressed(self, event.button_code()) {
-                    return;
-                }
-                if pressed && !pointer.is_grabbed() && !self.lock.locked {
-                    self.clicked(self.pointer_pos);
-                    // Mod and a button on a floating window: left moves it, right resizes it.
-                    let mods = self.seat.get_keyboard().unwrap().modifier_state();
-                    let held = if self.mod_is_alt() { mods.alt } else { mods.logo };
-                    let button = event.button_code();
-                    if held
-                        && (button == 0x110 || button == 0x111)
-                        && self.ui.panel == Panel::None
-                        && let Some(id) = self.window_under(self.pointer_pos)
-                        && crate::float::start(self, id, button == 0x111, None, true)
-                    {
-                        return;
-                    }
-                }
-                pointer.button(self, &ButtonEvent { button: event.button_code(), state: event.state(), serial, time: event.time() });
-                pointer.frame(self);
-            }
+            InputEvent::PointerButton { event, .. } => self.pointer_button(event.button_code(), event.state(), event.time()),
             InputEvent::PointerAxis { event, .. } => self.wheel::<I>(event),
             other => self.device_input(other),
         }
+    }
+
+    /// A pointer button pressed or let go: a mouse's, or a finger's or a pen's working as one.
+    pub fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
+        let pointer = self.seat.get_pointer().unwrap();
+        let serial = SERIAL_COUNTER.next_serial();
+        let pressed = state == ButtonState::Pressed;
+        // A floating window held by the pointer: any button let go lets go of it.
+        if !pressed && let Some(d) = &self.drag {
+            let quiet = d.quiet;
+            crate::float::end(self);
+            if quiet {
+                return;
+            }
+        }
+        if self.shooter.is_some() && !self.lock.locked {
+            crate::shot::button(self, button, pressed);
+            return;
+        }
+        if !pressed && std::mem::take(&mut self.overview.eat_release) {
+            return;
+        }
+        if !pressed && std::mem::take(&mut self.switcher_eat) {
+            return;
+        }
+        if pressed && self.switcher.is_some() && !self.lock.locked {
+            self.switcher_eat = true;
+            crate::switcher::clicked(self, self.pointer_pos);
+            return;
+        }
+        if !pressed && std::mem::take(&mut self.bars.eat_release) {
+            return;
+        }
+        if pressed && self.overview.on && !self.lock.locked && self.ui.panel == Panel::None && self.surface_under(self.pointer_pos).is_none() {
+            crate::overview::clicked(self, self.pointer_pos);
+            return;
+        }
+        if pressed && !pointer.is_grabbed() && !self.lock.locked && self.ui.panel == Panel::None && crate::titlebar::pressed(self, button) {
+            return;
+        }
+        if pressed && !pointer.is_grabbed() && !self.lock.locked {
+            self.clicked(self.pointer_pos);
+            // Mod and a button on a floating window: left moves it, right resizes it.
+            let mods = self.seat.get_keyboard().unwrap().modifier_state();
+            let held = if self.mod_is_alt() { mods.alt } else { mods.logo };
+            if held
+                && (button == 0x110 || button == 0x111)
+                && self.ui.panel == Panel::None
+                && let Some(id) = self.window_under(self.pointer_pos)
+                && crate::float::start(self, id, button == 0x111, None, true)
+            {
+                return;
+            }
+        }
+        pointer.button(self, &ButtonEvent { button, state, serial, time });
+        pointer.frame(self);
     }
 
     /// A finger or a pen put down: the keyboard goes to what it lands on.

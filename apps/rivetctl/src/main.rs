@@ -160,7 +160,7 @@ fn cli_list(o: &Opts) -> ExitCode {
                 "{} ({})",
                 apps::short(i.version.as_ref()),
                 if i.running == rivet_install::local::Running::No {
-                    "elsewhere"
+                    apps::source(i.source())
                 } else {
                     "running"
                 }
@@ -175,7 +175,18 @@ fn cli_list(o: &Opts) -> ExitCode {
                 .available()
                 .map(|(_, v)| format!("  update waiting: {} (kept)", v.short()))
                 .unwrap_or_default(),
-            (None, false) => String::new(),
+            (None, false) => r
+                .newer_elsewhere()
+                .zip(r.installed.as_ref())
+                .map(|((_, v), i)| {
+                    let how = match i.source() {
+                        rivet_install::local::Source::Package => "update it with your system's packages".to_string(),
+                        rivet_install::local::Source::Flatpak => "update it with Flatpak".to_string(),
+                        rivet_install::local::Source::Elsewhere => format!("yours is {}", i.origin()),
+                    };
+                    format!("  {} is out: {how}", v.short())
+                })
+                .unwrap_or_default(),
         };
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");
@@ -366,8 +377,13 @@ fn cli_channel(o: &Opts) -> ExitCode {
             );
             let mut own: Vec<_> = own.into_iter().collect();
             own.sort_by(|a, b| a.0.cmp(&b.0));
+            let known = rivet_install::catalog::known();
             for (id, c) in own {
-                println!("{id} follows {} instead.", c.name());
+                let title = known
+                    .iter()
+                    .find(|e| e.id == id)
+                    .map_or(id.as_str(), |e| e.title.as_str());
+                println!("{title} follows {} instead.", c.name());
             }
             ExitCode::SUCCESS
         }

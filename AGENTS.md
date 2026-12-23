@@ -74,10 +74,11 @@ app, or `--workspace` for everything.
 | `rivet-spell` | Spell checking with no interface: the system's own Hunspell dictionaries (`.aff` and `.dic`, the ones Firefox and LibreOffice use) found in `$DICPATH`, `~/.local/share/hunspell` and the system's `hunspell` and `myspell` folders (`dicts`), the system language (`LC_ALL`, `LC_MESSAGES`, `LANG`) and the closest dictionary to it, the words in text worth checking, skipping addresses, paths and words with digits or capitals inside (`words`), checking and suggestions through spellbook (`Speller`), the person's own words in Enchant's `~/.config/enchant/LANG.dic`, so GTK apps and Rivet's share them (`personal`), and a checker on a thread of its own for a window (`Checker`). The app says which parts of its text aren't prose. |
 | `rivet-i18n` | The words in the person's language, with no interface: each crate's and app's Fluent messages in `locales/LANG/NAME.ftl`, embedded with `catalog!` and shown with `t!` (plurals and arguments), the language picked from `LC_ALL`, `LC_MESSAGES` and `LANG` with English behind every message, the catalogs a shared crate looks an app's words up in (`register`, `find`), numbers, sizes and dates the language's way without ICU (`fmt`), and the checks each catalog's test runs (`problems`). Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese; design in `docs/i18n.md`. |
 | `rivet-usage` | AI plan usage with no interface: how much of each limit is used and when it resets, for Claude, Codex, Grok, OpenRouter and DeepSeek, and Hermes Agent's last week. Logins are only read, never refreshed or written, and keys go to curl on its standard input. |
+| `rivet-ext` | Plugins for the apps, with no interface (its `ui` feature draws the Plugins page and a panel's rows with `rivet-look`): `plugin.conf` read as a manifest of what a plugin adds to each app (commands, panels, Notes templates, Edit formatters, Files actions), the shared folders (`~/.local/share/rivet-plugins`) and the plugins an app comes with, which are on (`~/.config/rivet-plugins/settings`, one switch for every app), and the plugin's program, kept running and spoken to in JSON-RPC over stdio, or a formatter's filter. Design in `docs/extensions.md`. |
 
 Each app has its own `README.md`, `CHANGELOG.md`, `data/` (its `.desktop` file, its Retro icon `PROGRAM.svg` and Modern icon `PROGRAM-modern.svg`, picked by `rivet_look::app_icon`) and a
 `[package.metadata.rivet]` table in its Cargo.toml that says what it is (`docs/cli.md`).
-Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`.
+Longer write-ups are in `docs/`. Rivet Shell's plugin API is in `apps/rivet-shell/PLUGINS.md`; the apps' plugins, which share its `plugin.conf`, are in `docs/extensions.md`.
 
 ## What the apps share, and how
 
@@ -118,6 +119,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-spell` | Notes (its editor; meant for Mail's compose window and Edit's comments and Markdown next) |
 | `rivet-usage` | Shell (its AI item; meant for Riveting next) |
 | `rivet-i18n` | `rivet-look` (and through it `rivet-menu`'s standard actions), Files, Manager; an app is converted when its metadata says `i18n = true` (docs/i18n.md) |
+| `rivet-ext` | Notes (panels in Peek, commands, templates), Edit (formatters, Format on Save, commands), Files (right-click actions); meant for Manager, rivetctl and Shell next (docs/extensions.md) |
 | `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail, Calc (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |
