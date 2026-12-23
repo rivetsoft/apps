@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+Windows that can wobble, melt or burn if you ask them to, cursors of its own, and a pile of protocols you'll only notice once a game needs one.
+
 - **Border styles.** Borders can be more than a line now: `border_style` picks solid (as before), gradient, turning (a gradient that slowly goes around the window), glow or double for the focused window, and `border_style_inactive` for the others. A window rule's `border-style` and `border-style-inactive` set them for the windows it fits. A gradient with no second color makes one from the accent, so it follows the desktop's colors. All of it is off by default, and a plain border draws exactly as before.
 - **A light around the border.** `border_sweep=focus` sends a light around a window's border once as it takes the focus; `loop` keeps it going around. A rule's `sweep` sets it per window. A looping light and a turning gradient take a break on battery, under full-screen windows, while the session is locked or the displays are off, and after five minutes away. Nothing moves while `animations` is off or the desktop asks for less motion. Drawn in software, borders stay plain. Not yet checked on a real display.
 - **Wobbly floating windows.** `wobbly=subtle` makes a floating window you drag bend a little behind the pointer and settle like jelly when you stop; `wobbly=bouncy` bends it further. Its border, title bar and shadow bend with it. Off until set, and it stays still while animations are off or the desktop asks for less motion. Not yet checked on a real display.

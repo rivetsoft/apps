@@ -2,13 +2,15 @@
 
 ## 0.6.0
 
-- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), rivetctl installs most Rivet apps ready-built from their releases. `rivetctl build` still builds the ones with no download yet.
-- Apps from your system's packages or Flatpak show where they came from in `rivetctl list` ("0.8.0 (package)") instead of "(elsewhere)", along with a newer release when there is one. `rivetctl update` names those newer releases and where to update them, instead of saying every app is up to date.
-- `rivetctl channel` names apps on a per-app channel by their names ("Rivet Notes follows alpha instead."), as `rivetctl channel notes alpha` does, instead of by their ids.
+Plugins, source builds that leave you some processor, and a straight answer about where that packaged app came from.
+
 - **Plugins.** `rivetctl plugin` lists, installs, updates, removes and turns on or off the plugins for Rivet Notes, Edit and Files, from the same list as Rivet Manager's Plugins view. Its MCP server gets `list_plugins`, `install_plugin`, `turn_plugin` and `remove_plugin`; the last three ask before they change anything, like the others.
 - Apps set to build from source in Rivet Manager are built from source by rivetctl install and update too.
 - A build compiles half as many crates at once as there are processors, so the computer stays usable.
 - Stopping a build (Ctrl+C, or closing the terminal or window) also stops the compilers it started.
+- Apps from your system's packages or Flatpak show where they came from in `rivetctl list` ("0.8.0 (package)") instead of "(elsewhere)", along with a newer release when there is one. `rivetctl update` names those newer releases and where to update them, instead of saying every app is up to date.
+- `rivetctl channel` names apps on a per-app channel by their names ("Rivet Notes follows alpha instead."), as `rivetctl channel notes alpha` does, instead of by their ids.
+- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), rivetctl installs most Rivet apps ready-built from their releases. `rivetctl build` still builds the ones with no download yet.
 
 ## 0.5.0
 

@@ -2,12 +2,14 @@
 
 ## 0.7.0
 
-- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), Rivet Manager installs most Rivet apps ready-built from their releases. An app with no download yet is still built from source.
+Build apps from source, collect plugins, and read all about it in six more languages.
+
+- Build an app from source instead of downloading it: pick Build from Source on its card, or turn on Build apps from source under Settings → Updates. It lists what the build needs first, shows progress you can cancel, and builds each update from the new release's tag.
+- **Plugins.** A new Plugins view lists the plugins for Rivet Notes, Edit and Files, the ones you have and the ones in the plugin list, with Install, Update, Remove and each one's switch. One install reaches every app a plugin adds to, and each stays off until you turn it on.
 - Speaks Spanish, German, French and Brazilian Portuguese, picked from the system's language. The translations are machine-drafted for now; native speakers will polish them. The apps' names and descriptions stay in English for now.
 - **Rivet Manager speaks Japanese and Simplified Chinese too.** The translations are machine-drafted, not yet reviewed by a native speaker.
 - The Doctor names your system's CJK font package when your language is Chinese, Japanese or Korean and no font for it is installed.
-- **Plugins.** A new Plugins view lists the plugins for Rivet Notes, Edit and Files, the ones you have and the ones in the plugin list, with Install, Update, Remove and each one's switch. One install reaches every app a plugin adds to, and each stays off until you turn it on.
-- Build an app from source instead of downloading it: pick Build from Source on its card, or turn on Build apps from source under Settings → Updates. It lists what the build needs first, shows progress you can cancel, and builds each update from the new release's tag.
+- **FreeBSD downloads, as an early alpha.** On FreeBSD 15 (x86_64), Rivet Manager installs most Rivet apps ready-built from their releases. An app with no download yet is still built from source.
 - **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
 - In Retro, an outlined Delete button no longer shows its shadow through it.
 
