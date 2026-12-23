@@ -33,14 +33,19 @@ pub struct Card {
     pub side: Side,
     /// Joined to a bar along `side`: it only stretches away from it, so the two stay one shape.
     pub joined: bool,
+    /// Room round it for its shadow, in points: what moves with it.
+    pub margin: f32,
+    /// The rest of the picture stays as drawn (a card joining others): only the card's own
+    /// room is cleared and moved.
+    pub rest: bool,
     /// Pixels to a point.
     pub scale: f32,
     /// The accent, in the picture's byte order.
     pub glow: [u8; 3],
 }
 
-/// Room around the card for its shadow, in points.
-const SHADOW: f32 = 56.0;
+/// Room round a card that floats on its own, for its shadow, in points.
+pub const SHADOW: f32 = 56.0;
 
 /// How long it takes, in seconds, opening or closing.
 pub fn seconds(how: Move, closing: bool) -> f32 {
@@ -62,7 +67,7 @@ fn spring(t: f32) -> f32 {
 
 /// The card with its shadow, in whole pixels, inside the picture.
 fn region(card: &Card, w: usize, h: usize) -> [usize; 4] {
-    let m = SHADOW * card.scale;
+    let m = card.margin * card.scale;
     let [x0, y0, x1, y1] = card.rect;
     [((x0 - m).max(0.0) as usize).min(w), ((y0 - m).max(0.0) as usize).min(h), ((x1 + m).ceil().max(0.0) as usize).min(w), ((y1 + m).ceil().max(0.0) as usize).min(h)]
 }
@@ -98,12 +103,21 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
         Move::Focus => (0.95 + 0.05 * e, e),
     };
     // The dim behind the card comes with it, and what the card adds to it is laid on top.
-    let behind = backdrop(img, w, h, card);
+    let behind = if card.rest { [0; 4] } else { backdrop(img, w, h, card) };
     let under = behind.map(|c| (c as f32 * alpha) as u8);
-    for px in out[..w * h * 4].as_chunks_mut::<4>().0 {
-        *px = under;
-    }
     let r = region(card, w, h);
+    if card.rest {
+        out[..w * h * 4].copy_from_slice(&img[..w * h * 4]);
+        for y in r[1]..r[3] {
+            for px in out[(y * w + r[0]) * 4..(y * w + r[2]) * 4].as_chunks_mut::<4>().0 {
+                *px = under;
+            }
+        }
+    } else {
+        for px in out[..w * h * 4].as_chunks_mut::<4>().0 {
+            *px = under;
+        }
+    }
     if r[2] <= r[0] || r[3] <= r[1] || p <= 0.0 {
         return;
     }
@@ -126,7 +140,7 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
     let [x0, y0, x1, y1] = card.rect;
     let depth = if upright { y1 - y0 } else { x1 - x0 };
     let feather = 22.0 * card.scale;
-    let shown = e * (depth + SHADOW * card.scale + feather);
+    let shown = e * (depth + card.margin * card.scale + feather);
     let into = |x: f32, y: f32| match card.side {
         Side::Top => y - y0,
         Side::Bottom => y1 - y,
@@ -147,6 +161,8 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
     let dx1 = ((to(r[2] as f32, cx, sx) + ox).ceil().max(0.0) as usize).min(w);
     let dy0 = (to(r[1] as f32, cy, sy) + oy).floor().max(0.0) as usize;
     let dy1 = ((to(r[3] as f32, cy, sy) + oy).ceil().max(0.0) as usize).min(h);
+    // Among other cards it stays in its own room.
+    let (dx0, dx1, dy0, dy1) = if card.rest { (dx0.max(r[0]), dx1.min(r[2]), dy0.max(r[1]), dy1.min(r[3])) } else { (dx0, dx1, dy0, dy1) };
     let at = |x: isize, y: isize| -> [u8; 4] {
         if x < 0 || y < 0 || x >= rw as isize || y >= rh as isize {
             return behind;
@@ -261,7 +277,7 @@ mod tests {
     }
 
     fn card() -> Card {
-        Card { rect: [60.0, 60.0, 140.0, 120.0], origin: [100.0, 60.0], side: Side::Top, joined: false, scale: 1.0, glow: [255, 0, 0] }
+        Card { rect: [60.0, 60.0, 140.0, 120.0], origin: [100.0, 60.0], side: Side::Top, joined: false, margin: SHADOW, rest: false, scale: 1.0, glow: [255, 0, 0] }
     }
 
     fn covered(out: &[u8]) -> usize {
@@ -299,5 +315,28 @@ mod tests {
         assert!(out[3] > 0 && out[3] < 80);
         // The same dim right beside the card, so no box shows round it.
         assert_eq!(out[(90 * W + 35) * 4 + 3], out[3]);
+    }
+
+    #[test]
+    fn a_card_joining_others_leaves_them_be() {
+        let mut img = picture(0);
+        // Another card below the one coming in.
+        for y in 150..190 {
+            for x in 60..140 {
+                img[(y * W + x) * 4..(y * W + x) * 4 + 4].copy_from_slice(&[200, 10, 30, 255]);
+            }
+        }
+        let joining = Card { margin: 8.0, rest: true, ..card() };
+        for how in [Move::Spring, Move::Unfold, Move::Focus] {
+            let mut out = vec![7; img.len()];
+            compose(&mut out, &img, W, H, &joining, how, 0.3);
+            for y in 150..190 {
+                assert_eq!(out[(y * W + 100) * 4..(y * W + 100) * 4 + 4], [200, 10, 30, 255], "{how:?}");
+            }
+            assert!(out[(90 * W + 100) * 4 + 1] < 200, "{how:?}: the new card is on its way");
+            compose(&mut out, &img, W, H, &joining, how, 0.0);
+            assert_eq!(out[(90 * W + 100) * 4 + 3], 0, "{how:?}");
+            assert_eq!(out[(170 * W + 100) * 4], 200, "{how:?}");
+        }
     }
 }

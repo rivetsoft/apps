@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::Color32;
 pub use rivet_kit::motion::Card;
-use rivet_kit::motion::{Move, Side, compose, seconds};
+use rivet_kit::motion::{Move, SHADOW, Side, compose, seconds};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{KeyboardInteractivity, LayerSurface};
 use smithay_client_toolkit::shm::slot::SlotPool;
@@ -52,11 +52,13 @@ pub fn popup_card(p: &Popup, width: u32, scale: i32, accent: Color32) -> Option<
         Edge::Left => [rect[0], along(rect[1], rect[3])],
         Edge::Right => [rect[2], along(rect[1], rect[3])],
     };
-    Some(Card { rect, origin, side: if from_middle { Side::Bottom } else { side(edge) }, joined: p.join.is_some(), scale: k, glow: bytes(accent) })
+    Some(Card { rect, origin, side: if from_middle { Side::Bottom } else { side(edge) }, joined: p.join.is_some(), margin: SHADOW, rest: false, scale: k, glow: bytes(accent) })
 }
 
-/// The notification cards, which are their whole surface, from the corner they sit in.
-pub fn cards_card(s: &Settings, width: u32, height: u32, scale: i32, accent: Color32) -> Card {
+/// The notification cards, which are their whole surface, from the corner they sit in; or, with
+/// `part`, one card joining those already there (its place and room, in points), which comes
+/// in by itself.
+pub fn cards_card(s: &Settings, width: u32, height: u32, scale: i32, accent: Color32, part: Option<([f32; 4], f32)>) -> Card {
     let (w, h) = (width as f32, height as f32);
     let bottom = match s.note_place {
         NotePlace::ByPanel => s.panels.first().is_some_and(|p| p.edge == Edge::Bottom),
@@ -64,13 +66,21 @@ pub fn cards_card(s: &Settings, width: u32, height: u32, scale: i32, accent: Col
         _ => false,
     };
     let left = matches!(s.note_place, NotePlace::TopLeft | NotePlace::BottomLeft);
-    let origin = [if left { 0.0 } else { w }, if bottom { h } else { 0.0 }];
-    Card { rect: [0.0, 0.0, w, h], origin, side: if bottom { Side::Bottom } else { Side::Top }, joined: false, scale: scale as f32, glow: bytes(accent) }
+    let corner = if left { 0.0 } else { w };
+    let k = scale as f32;
+    if let Some((r, margin)) = part {
+        let rect = r.map(|v| v * k);
+        return Card { rect, origin: [corner, rect[1]], side: Side::Top, joined: false, margin, rest: true, scale: k, glow: bytes(accent) };
+    }
+    let origin = [corner, if bottom { h } else { 0.0 }];
+    Card { rect: [0.0, 0.0, w, h], origin, side: if bottom { Side::Bottom } else { Side::Top }, joined: false, margin: SHADOW, rest: false, scale: k, glow: bytes(accent) }
 }
 
 /// A card on its way in.
 pub struct Opening {
     how: Move,
+    /// A notification card joining others: where it is among them (`cc::card_place`).
+    pub part: Option<([f32; 4], f32)>,
     at: Option<Instant>,
     /// Frames laid out so far: the first may only be finding its sizes.
     laid: u8,
@@ -78,7 +88,12 @@ pub struct Opening {
 
 impl Opening {
     pub fn new(how: Move) -> Opening {
-        Opening { how, at: None, laid: 0 }
+        Opening { how, part: None, at: None, laid: 0 }
+    }
+
+    /// A notification card coming in among those already on screen.
+    pub fn joining(how: Move, part: ([f32; 4], f32)) -> Opening {
+        Opening { part: Some(part), ..Opening::new(how) }
     }
 
     /// Laid out: from here only the picture moves.
@@ -138,6 +153,23 @@ fn show(layer: &LayerSurface, pool: &mut SlotPool, size: (u32, u32), qh: &waylan
     sent
 }
 
+/// Done coming in: drawn as usual from the next frame.
+pub(super) fn finish(surf: &mut Surf) {
+    surf.opening = None;
+    surf.last.clear();
+    surf.marks_over = None;
+    surf.shown = None;
+    surf.dirty = true;
+    surf.repaint_at = None;
+}
+
+/// A click, a key or typing: what a surface on its way in jumps to its place for, rather than
+/// keep a person waiting.
+pub(super) fn wants_now(events: &[eframe::egui::Event]) -> bool {
+    use eframe::egui::Event;
+    events.iter().any(|e| matches!(e, Event::PointerButton { pressed: true, .. } | Event::Key { pressed: true, .. } | Event::Text(_) | Event::Paste(_) | Event::MouseWheel { .. }))
+}
+
 impl Shell {
     /// Whether anything may move: the desktop's animations, and reduced motion.
     pub(super) fn animates(&self) -> bool {
@@ -164,12 +196,7 @@ impl Shell {
             _ => true,
         };
         if done {
-            surf.opening = None;
-            surf.last.clear();
-            surf.marks_over = None;
-            surf.shown = None;
-            surf.dirty = true;
-            surf.repaint_at = None;
+            finish(surf);
         } else {
             surf.dirty = false;
             surf.repaint_at = Some(Instant::now() + Duration::from_millis(16));
@@ -185,7 +212,14 @@ impl Shell {
             && s.last.len() == w as usize * h as usize * 4
             && !s.last.is_empty()
         {
-            let from = s.opening.as_ref().map_or(1.0, Opening::open);
+            let mut from = s.opening.as_ref().map_or(1.0, Opening::open);
+            // All the cards go together, the one still joining them too.
+            let card = if card.rest {
+                from = 1.0;
+                Card { rect: [0.0, 0.0, w as f32, h as f32], margin: SHADOW, rest: false, ..card }
+            } else {
+                card
+            };
             set_input(&mut s, &self.compositor, Some(Vec::new()));
             s.layer.set_keyboard_interactivity(KeyboardInteractivity::None);
             if let Some(effect) = &s.effect {
@@ -205,6 +239,7 @@ impl Shell {
     /// The notification cards are all gone.
     pub(super) fn drop_cards(&mut self) {
         let how = self.motion();
+        self.cards_ids.clear();
         while let Some(i) = self.surfs.iter().position(|s| s.kind == Kind::Cards) {
             let s = self.surfs.remove(i);
             self.retire(s, how);
@@ -238,7 +273,13 @@ impl Shell {
     /// Start a light sweep along the panels when one is due, and keep them drawing while it runs.
     /// None on battery, over a full screen window or with reduced motion.
     pub(super) fn sweep(&mut self, now: Instant) {
-        let on_battery = self.prev_status.power.as_ref().is_some_and(|b| b.charge == crate::upower::Charge::Discharging);
+        // Without UPower, the kernel's files say only charging or not, read as the battery
+        // pop-up reads them.
+        let st = &self.prev_status;
+        let on_battery = match &st.power {
+            Some(b) => b.charge == crate::upower::Charge::Discharging,
+            None => st.battery.is_some_and(|(_, charging)| !charging),
+        };
         if !(self.s.bar_light && self.s.bar_sweep) || !self.animates() || on_battery || self.prev_status.fullscreen {
             self.sweep_next = self.sweep_next.max(now + Duration::from_secs(4));
             return;

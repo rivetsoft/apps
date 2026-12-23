@@ -40,6 +40,14 @@ pub fn cards_height(notes: &[Note]) -> f32 {
     CARD_PAD * 2.0 + notes.iter().map(card_height).sum::<f32>() + CARD_GAP * (notes.len() as f32 - 1.0)
 }
 
+/// Where the card at `at` is on a surface `width` wide (left, top, right, bottom), and the room
+/// it has to itself round it.
+pub fn card_place(notes: &[Note], width: f32, at: usize) -> ([f32; 4], f32) {
+    let top = CARD_PAD + notes.iter().take(at).map(|n| card_height(n) + CARD_GAP).sum::<f32>();
+    let h = notes.get(at).map_or(0.0, card_height);
+    ([CARD_PAD, top, width - CARD_PAD, top + h], CARD_GAP - 2.0)
+}
+
 /// Notifications in the corner, newest on top.
 pub fn cards(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     // The cards' own look over Appearance's: corners, how solid, colour, outline.

@@ -218,6 +218,8 @@ pub struct Shell {
     surfs: Vec<Surf>,
     /// Popups and cards on their way out: only their last picture is left.
     leaving: Vec<motion::Leaving>,
+    /// The notifications the cards show, so one joining them is known.
+    cards_ids: Vec<u32>,
     /// The light sweeping along the panels, and when the next one comes.
     sweep_at: Option<Instant>,
     sweep_next: Instant,
@@ -515,6 +517,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         spare: None,
         prewarmed: false,
         leaving: Vec::new(),
+        cards_ids: Vec::new(),
         sweep_at: None,
         sweep_next: Instant::now() + Duration::from_secs(4),
         exit: false,
@@ -782,17 +785,29 @@ impl Shell {
             return;
         }
         let s = self.s.clone();
+        let ids: Vec<u32> = on_screen.iter().map(|n| n.id).collect();
+        // A card new to the screen comes in by itself; the others are drawn where they now are.
+        let new = on_screen.iter().position(|n| !self.cards_ids.contains(&n.id));
+        let how = self.motion();
+        let width = crate::cc::cards_width(&s);
         let mut have = false;
         for sf in self.surfs.iter_mut().filter(|x| x.kind == Kind::Cards) {
             have = true;
             shape_cards(&sf.layer, &s, &on_screen);
             sf.layer.commit();
+            if sf.opening.is_some() {
+                motion::finish(sf);
+            }
+            if let (Some(at), Some(how)) = (new, how) {
+                sf.opening = Some(motion::Opening::joining(how, crate::cc::card_place(&on_screen, width, at)));
+            }
             sf.dirty = true;
         }
         if !have {
             let c = self.new_surf(Kind::Cards, None, 0);
             self.surfs.push(c);
         }
+        self.cards_ids = ids;
     }
 
     /// Show the on-screen display for a moment.
@@ -1984,9 +1999,12 @@ impl Shell {
             let s = &self.surfs[i];
             if s.dirty && s.configured && !s.waiting_frame {
                 if self.surfs[i].opening.as_ref().is_some_and(motion::Opening::settled) {
-                    self.open_frame(i);
-                    i += 1;
-                    continue;
+                    if !motion::wants_now(&self.surfs[i].events) {
+                        self.open_frame(i);
+                        i += 1;
+                        continue;
+                    }
+                    motion::finish(&mut self.surfs[i]);
                 }
                 let n = self.surfs.len();
                 self.draw(i);
@@ -2387,7 +2405,7 @@ impl Shell {
             if let Some(opening) = surf.opening.as_mut() {
                 surf.card = match kind {
                     Kind::Popup => popup.as_ref().and_then(|p| motion::popup_card(p, pw, scale, surf.kit.accent(settings))),
-                    _ => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings))),
+                    _ => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings), opening.part)),
                 };
                 if let Some(card) = surf.card {
                     opening.present(canvas, &surf.last, pw, ph, &card);
@@ -2396,7 +2414,7 @@ impl Shell {
             } else {
                 surf.card = match kind {
                     Kind::Popup => popup.as_ref().and_then(|p| motion::popup_card(p, pw, scale, surf.kit.accent(settings))),
-                    Kind::Cards => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings))),
+                    Kind::Cards => Some(motion::cards_card(settings, pw, ph, scale, surf.kit.accent(settings), None)),
                     _ => None,
                 };
             }
