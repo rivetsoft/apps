@@ -185,6 +185,9 @@ fn apply_locally(state: &mut State, key: &str, value: Option<&str>) {
     };
 }
 
+/// The key bindings card's key among the open cards, in English as RIVET_SHELL_SOFTCORE names it.
+const BINDINGS: &str = "Key Bindings";
+
 /// A card that folds away: its title with what it holds beside it, and the card under it only
 /// while it is open. Returns true when the title was clicked.
 fn fold(ui: &mut egui::Ui, title: &str, holds: &str, open: bool, body: &mut dyn FnMut(&mut egui::Ui)) -> bool {
@@ -519,25 +522,24 @@ impl SettingsApp {
         let presets_of = |group: &str| -> Vec<&'static super::presets::Softcore> { if simple { super::presets::SOFTCORE.iter().filter(|p| p.group == group && p.keys.iter().all(|k| has(k))).collect() } else { Vec::new() } };
 
         // What is on the page: each name opens its card and goes to it.
-        let mut names = state.groups();
-        names.retain(|g| state.settings.iter().any(|s| s.group == *g && shown(&s.key)) || !presets_of(g).is_empty());
+        let mut names: Vec<(String, String)> = state.groups().into_iter().filter(|g| state.settings.iter().any(|s| s.group == *g && shown(&s.key)) || !presets_of(g).is_empty()).map(|g| (g.clone(), g)).collect();
         if !simple {
-            names.push(t!("set-softcore-page-key-bindings").to_string());
+            names.push((BINDINGS.to_string(), t!("set-softcore-page-key-bindings").to_string()));
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(6.0, 6.0);
-            for name in &names {
+            for (key, name) in &names {
                 if ui.add(egui::Button::new(egui::RichText::new(name).size(12.5)).corner_radius(rivet_look::theme::r_sm())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    page.open.insert(name.clone());
+                    page.open.insert(key.clone());
                     search::reveal(&ctx, name);
                 }
             }
-            let all = names.iter().all(|n| page.open.contains(n));
+            let all = names.iter().all(|(n, _)| page.open.contains(n));
             if ui.add(egui::Button::new(egui::RichText::new(if all { t!("set-softcore-page-close-all") } else { t!("set-softcore-page-open-all") }).size(12.5).color(ui.visuals().weak_text_color())).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if all {
                     page.open.clear();
                 } else {
-                    page.open.extend(names.iter().cloned());
+                    page.open.extend(names.iter().map(|(n, _)| n.clone()));
                 }
             }
         });
@@ -679,7 +681,7 @@ impl SettingsApp {
             }
         }
 
-        let open = page.open.contains(t!("set-softcore-page-key-bindings")) && !simple;
+        let open = page.open.contains(BINDINGS) && !simple;
         let clicked = !simple && fold(ui, t!("set-softcore-page-key-bindings"), &t!("set-softcore-page-of-your-own-n", count = state.binds.len()), open, &mut |ui| {
             hint(ui, t!("set-softcore-page-own-bindings-stay"));
             ui.add_space(6.0);
@@ -730,7 +732,7 @@ impl SettingsApp {
             }
         });
         if clicked {
-            toggled.push(t!("set-softcore-page-key-bindings").to_string());
+            toggled.push(BINDINGS.to_string());
         }
         for name in toggled {
             if !page.open.remove(&name) {
