@@ -101,6 +101,8 @@ enum Cmd {
     Branches,
     Git(crate::vcs::Op),
     Tree(super::folds::TreeCmd),
+    /// Show (true) or hide the terminal panel.
+    ShowTerminal(bool),
     /// Any other action, by its id (crate::keys).
     Act(&'static str),
 }
@@ -237,7 +239,7 @@ impl EditApp {
             add(t!("quick-group-go"), a.words(), k(&a), None, Cmd::Act(a.id), self.tabs.len() > 1);
         }
         add(t!("quick-group-file"), keys::REOPEN_TAB.words(), k(&keys::REOPEN_TAB), None, Cmd::Act(keys::REOPEN_TAB.id), !self.closed.is_empty());
-        add(t!("quick-group-view"), keys::TERMINAL.words(), k(&keys::TERMINAL), Some(self.term.open), Cmd::Act(keys::TERMINAL.id), true);
+        add(t!("quick-group-view"), keys::TERMINAL.words(), k(&keys::TERMINAL), Some(self.term.open), Cmd::ShowTerminal(!self.term.open), true);
         add(t!("quick-group-view"), keys::NEW_TERMINAL.words(), k(&keys::NEW_TERMINAL), None, Cmd::Act(keys::NEW_TERMINAL.id), true);
         add(t!("quick-group-view"), keys::CLOSE_TERMINAL.words(), k(&keys::CLOSE_TERMINAL), None, Cmd::Act(keys::CLOSE_TERMINAL.id), self.term.open);
         add(t!("quick-group-theme"), t!("quick-follow-system"), String::new(), Some(self.s.look.mode == Mode::System && !self.s.look.follow_desktop_colors), Cmd::Theme(Mode::System), true);
@@ -284,6 +286,7 @@ impl EditApp {
     fn run(&mut self, ctx: &egui::Context, cmd: Cmd) {
         match cmd {
             Cmd::Act(id) => self.act(ctx, id),
+            Cmd::ShowTerminal(on) => self.show_terminal(ctx, on),
             Cmd::NewFile => self.new_tab(),
             Cmd::NewFileHere => self.prompt = Some(Prompt::NewFile { folder: String::new(), name: String::new() }),
             Cmd::OpenFolder => self.ask_open(false, false),

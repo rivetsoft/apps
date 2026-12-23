@@ -224,7 +224,11 @@ impl EditApp {
             run(m, &keys::ABOUT, true, None);
         });
         for id in asked {
-            self.act(ctx, id);
+            match id {
+                // The check item shows or hides the panel; its key also moves the keyboard to it.
+                "toggle_terminal" => self.show_terminal(ctx, !self.term.open),
+                id => self.act(ctx, id),
+            }
         }
     }
 
@@ -1084,8 +1088,12 @@ impl EditApp {
                 }
                 Some(1) => {
                     act = Some(Box::new(|a: &mut EditApp| {
-                        a.allow_close = true;
-                        a.quit();
+                        if a.terminal_running().is_some() {
+                            a.prompt = Some(Prompt::QuitRunning);
+                        } else {
+                            a.allow_close = true;
+                            a.quit();
+                        }
                     }))
                 }
                 Some(_) => {}

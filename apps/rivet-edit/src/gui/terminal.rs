@@ -76,17 +76,21 @@ impl EditApp {
 
     /// Show the panel, move the keyboard to it, or hide it when it has the keyboard.
     pub(crate) fn toggle_terminal(&mut self, ctx: &egui::Context) {
-        if self.terminal_has_keyboard(ctx) {
-            self.hide_terminal(ctx);
-        } else if self.term.open && !self.term.tabs.is_empty() {
-            self.term.focus = true;
-            self.term.had_keyboard = true;
-        } else if self.term.tabs.is_empty() {
-            self.new_terminal(ctx, None);
-        } else {
-            self.term.open = true;
-            self.term.focus = true;
-            self.term.had_keyboard = true;
+        let hide = self.terminal_has_keyboard(ctx);
+        self.show_terminal(ctx, !hide);
+    }
+
+    /// Show the panel with the keyboard in it (a terminal is started when there's none), or hide
+    /// it: the View menu's and Quick Actions' check item.
+    pub(crate) fn show_terminal(&mut self, ctx: &egui::Context, on: bool) {
+        match (on, self.term.tabs.is_empty()) {
+            (false, _) => self.hide_terminal(ctx),
+            (true, true) => self.new_terminal(ctx, None),
+            (true, false) => {
+                self.term.open = true;
+                self.term.focus = true;
+                self.term.had_keyboard = true;
+            }
         }
     }
 

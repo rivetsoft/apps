@@ -216,6 +216,15 @@ mod tests {
     }
 
     #[test]
+    fn the_terminal_keeps_its_height() {
+        assert_eq!(Settings::default().terminal_height, 240.0);
+        let s = Settings::from_file(&rivet_xdg::settings::Settings::parse("terminal_height=312\n"));
+        assert_eq!(s.terminal_height, 312.0);
+        assert_eq!(Settings::from_file(&rivet_xdg::settings::Settings::parse("terminal_height=5\n")).terminal_height, 100.0);
+        assert!(!portable().keys.contains(&"terminal_height"), "each computer keeps its own");
+    }
+
+    #[test]
     fn a_new_file_has_the_bar_and_the_orange() {
         let s = Settings::default();
         assert!(s.show_menubar);

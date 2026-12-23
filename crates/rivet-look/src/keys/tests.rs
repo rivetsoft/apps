@@ -339,12 +339,19 @@ fn only_ctrl_q_itself_quits() {
 }
 
 #[test]
-fn only_keeps_the_keys_asked_for_and_still_knows_of_quit() {
+fn take_where_leaves_the_keys_it_turns_down_in_the_input() {
     let map = Keymap::new(&[Action::new("quit", "Quit", "File", "Ctrl+Q"), Action::new("new", "New", "File", "Ctrl+N")]);
-    let less = map.only(|id, _| id == "new");
-    assert_eq!(one(&less, ev(Key::Q, None, C)), None);
-    assert_eq!(one(&less, ev(Key::N, None, C)), Some("new"));
+    let only_new = |a: &Action, _: &Chord| a.id == "new";
+    let mut events = vec![ev(Key::Q, None, C), ev(Key::N, None, C)];
+    assert_eq!(map.take_from_where(&mut events, Modifiers::NONE, |_| true, only_new), vec!["new"]);
+    assert_eq!(events, vec![ev(Key::Q, None, C)]);
+    // Ctrl+Q stays for the control with the keyboard: the window doesn't quit behind the app's back.
     let ctx = egui::Context::default();
     quit_exactly(&ctx);
-    assert!(!quit_frame(&ctx, C, Some(&less)), "the app's own quit key still decides");
+    let mut out = ctx.run_ui(egui::RawInput { events: vec![ev(Key::Q, Some(Key::Q), C)], ..Default::default() }, |ui| {
+        assert!(map.take_where(ui.ctx(), |_| true, only_new).is_empty());
+        assert!(ui.input(|i| i.key_pressed(Key::Q)), "the key is still in the input");
+    });
+    out.textures_delta.clear();
+    assert!(!out.viewport_output.values().any(|v| v.commands.contains(&egui::ViewportCommand::Close)));
 }

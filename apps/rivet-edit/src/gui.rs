@@ -991,8 +991,8 @@ impl EditApp {
         // A terminal with the keyboard keeps most keys for the program in it; the copy and
         // paste keys are only ever the terminal's.
         let in_term = self.terminal_has_keyboard(ctx);
-        let map = self.s.keys.only(|id, chord| if in_term { terminal::terminal_keeps(id, chord) } else { !matches!(id, "terminal_copy" | "terminal_paste") });
-        for id in map.take(ctx, |s| s == rivet_look::keys::Scope::Window) {
+        let keep = |a: &rivet_look::keys::Action, chord: &rivet_look::keys::Chord| if in_term { terminal::terminal_keeps(a.id, chord) } else { !matches!(a.id, "terminal_copy" | "terminal_paste") };
+        for id in self.s.keys.take_where(ctx, |s| s == rivet_look::keys::Scope::Window, keep) {
             match id {
                 "next_tab" | "previous_tab" if in_term => self.step_terminal(id == "previous_tab"),
                 "preferences" if self.prefs_open => self.prefs_open = false,
