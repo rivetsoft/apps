@@ -412,8 +412,8 @@ pub fn os() -> &'static str {
     std::env::consts::OS
 }
 
-/// Whether releases carry builds for this system at all. Only Linux ones are made, so elsewhere
-/// an app is built from source (`rivetctl build`).
+/// Whether every released app has a download for this system. On Linux they do. FreeBSD has
+/// downloads (alpha) for most, so there an app with none is built from source (`rivetctl build`).
 pub fn builds_here() -> bool {
     os() == "linux"
 }
