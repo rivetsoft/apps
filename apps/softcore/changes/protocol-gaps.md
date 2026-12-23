@@ -1,7 +1,0 @@
-- **Games keep vsync without frame callbacks.** Softcore speaks wp-fifo and wp-commit-timing, which Mesa's Vulkan uses for FIFO, so a game's frames wait for the refresh, and one out of sight keeps going at about a frame a second instead of stopping.
-- **Portal dialogs belong to their app.** xdg-foreign, versions 1 and 2: a file chooser or sharing question from the portal opens as the asking app's dialog, on top of it, with the focus, Flatpak apps included.
-- **Modal dialogs keep the keyboard.** A dialog marked modal (xdg-dialog) takes the focus whenever its parent would.
-- **VR headsets can be leased.** On displays of its own, Softcore offers a headset to SteamVR or Monado through wp-drm-lease instead of using it as a display. Not offered to sandboxed apps, and not yet checked with a real headset.
-- **Window rules can match a tag.** `tag=` in a rule matches the tag a program gives a window (xdg-toplevel-tag); `softcore msg windows` shows `tag` and `parent_id`.
-- **The bell marks a window urgent.** A window that rings the bell (xdg-system-bell) without the focus is urgent, and so is its workspace, until it gets the focus.
-- **Smaller protocols.** wp-alpha-modifier and wl_fixes are offered.
