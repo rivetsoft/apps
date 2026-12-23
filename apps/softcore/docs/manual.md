@@ -603,8 +603,8 @@ included, and cost nothing to draw. A GPU without a color matrix gets the curves
 colors, and one with only the old gamma ramp gets them through that. `softcore msg outputs`
 says how much of the profile is in use (`color.icc_applied`: `full`, `curves` or
 `calibration`), or why none of it is (`color.icc_why`). A display showing HDR doesn't use its
-profile. Softcore takes the profile off the display when it quits or another TTY takes the
-screen, and puts it back when the TTY is Softcore's again. Tables an earlier session left on a
+profile. Softcore takes the profile off the display when it quits or you switch to another TTY,
+and puts it back when you switch back. Tables an earlier session left on a
 display are cleared as Softcore starts, so a display with no `icc=` shows none.
 
 Programs say what their colors mean through the color-management protocol
@@ -1027,7 +1027,7 @@ it floating on the workspace in view.
 wlr-randr, kanshi and other display tools see every display, on or off, and can change its mode,
 position, rotation, scale and variable refresh rate. What they apply lasts until Softcore stops,
 and is kept when the settings file is read again, but is never written to it. Only what the tool
-set is kept: the display's other settings in the file (`icc`, `hdr`, `sdr-white`, `tearing`,
+changed is kept: the display's other settings in the file (`icc`, `hdr`, `sdr-white`, `tearing`,
 `scroll`, `layout`) still change as soon as the file does. A mode the display
 doesn't have, or a configuration that would turn every display off, is refused.
 
