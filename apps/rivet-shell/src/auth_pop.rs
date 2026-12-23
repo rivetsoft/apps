@@ -3,6 +3,7 @@
 //! what PAM said, and Cancel and Allow. Esc cancels; a click outside does nothing, so a stray
 //! click can't turn a request away.
 
+use rivet_i18n::t;
 use std::time::Duration;
 
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
@@ -52,8 +53,8 @@ pub fn popup(ui: &mut egui::Ui, typed: &mut String, round: &mut u64, m: &mut Mod
     p.circle_filled(c, 16.0, mix(v.panel_fill, accent, 0.22));
     glyph::lock(&p, c, accent);
     let title = match &a.other_user {
-        Some(u) => format!("Enter {u}'s password"),
-        None => "Enter your password".to_string(),
+        Some(u) => t!("auth-pop-enter-users-password", user = u.as_str()),
+        None => t!("auth-pop-enter-your-password").to_string(),
     };
     p.text(Pos2::new(c.x + 28.0, c.y), Align2::LEFT_CENTER, title, ui_font(16.0), v.strong_text_color());
 
@@ -78,7 +79,7 @@ pub fn popup(ui: &mut egui::Ui, typed: &mut String, round: &mut u64, m: &mut Mod
         ui.ctx().request_repaint_after(Duration::from_millis(50));
     } else {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(field.shrink2(Vec2::new(12.0, 8.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        let te = child.add(egui::TextEdit::singleline(typed).id(egui::Id::unique("auth-field")).password(!a.echo).frame(egui::Frame::NONE).font(ui_font(14.0)).hint_text(a.prompt.as_deref().unwrap_or("Password")).desired_width(f32::INFINITY)).accessible_name(a.prompt.as_deref().unwrap_or("Password"));
+        let te = child.add(egui::TextEdit::singleline(typed).id(egui::Id::unique("auth-field")).password(!a.echo).frame(egui::Frame::NONE).font(ui_font(14.0)).hint_text(a.prompt.as_deref().unwrap_or(t!("auth-pop-password"))).desired_width(f32::INFINITY)).accessible_name(a.prompt.as_deref().unwrap_or(t!("auth-pop-password")));
         if !te.has_focus() {
             te.request_focus();
         }
@@ -107,8 +108,8 @@ pub fn popup(ui: &mut egui::Ui, typed: &mut String, round: &mut u64, m: &mut Mod
         (live && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked(), r.left())
     };
     let ready = !waiting && (!typed.is_empty() || a.echo);
-    let (allow, left) = button(ui, area.right(), "Allow", true, ready);
-    let (cancel, _) = button(ui, left - 8.0, "Cancel", false, true);
+    let (allow, left) = button(ui, area.right(), t!("auth-pop-allow"), true, ready);
+    let (cancel, _) = button(ui, left - 8.0, t!("auth-pop-cancel"), false, true);
     if cancel {
         m.acts.push(Act::Close);
     } else if ready && (allow || enter) {

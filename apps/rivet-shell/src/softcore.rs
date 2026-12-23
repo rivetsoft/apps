@@ -9,6 +9,7 @@
 //! a newer Softcore's settings appear with no change here, and nothing in this module runs
 //! unless Softcore is the compositor.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -120,7 +121,7 @@ impl State {
 pub fn parse_table(json: &str) -> Result<(Vec<Setting>, Option<PathBuf>), String> {
     let v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let text = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let list = v.get("settings").and_then(Value::as_array).ok_or("no settings in the description")?;
+    let list = v.get("settings").and_then(Value::as_array).ok_or(t!("softcore-no-settings-in-the-description"))?;
     let settings = list
         .iter()
         .filter_map(|o| {
@@ -170,7 +171,7 @@ pub fn parse_listing(text: &str, settings: &[Setting]) -> (HashMap<String, Now>,
 
 /// Run Softcore's program; what it printed, or the first line of why not.
 pub fn ask(args: &[&str]) -> Result<String, String> {
-    let out = Command::new("softcore").args(args).stdin(Stdio::null()).output().map_err(|e| format!("Softcore's program couldn't be run ({e})"))?;
+    let out = Command::new("softcore").args(args).stdin(Stdio::null()).output().map_err(|e| rivet_i18n::t!("softcore-program-couldnt-be-run", e = e.to_string()))?;
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }

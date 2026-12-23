@@ -3,6 +3,7 @@
 //! menus are, with shortcuts on the right, and submenus open in place with a Back row. Also
 //! About This Computer, which the Rivet menu opens.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
@@ -95,27 +96,27 @@ fn sep(id: i32) -> MenuItem {
 
 /// The Rivet menu's rows; an entry whose program is missing is left out.
 pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
-    let mut rows = vec![row(ABOUT, "About This Computer"), sep(-30), row(SETTINGS, "Settings…")];
+    let mut rows = vec![row(ABOUT, t!("appmenu-ui-about-this-computer")), sep(-30), row(SETTINGS, t!("appmenu-ui-settings"))];
     if manager().is_some() {
         rows.push(row(MANAGER, "Rivet Manager…"));
     }
     let name = app_name(m);
     if m.status.focus_pid.is_some() && !name.is_empty() {
         rows.push(sep(-31));
-        rows.push(row(FORCE_QUIT, format!("Force Quit {name}")));
+        rows.push(row(FORCE_QUIT, t!("appmenu-ui-force-quit", name = name.as_str())));
     }
     rows.push(sep(-32));
     let systemd = on_path("systemctl");
-    for (p, key, _, _) in crate::power_ui::ACTIONS {
+    for (p, key, _, _) in crate::power_ui::actions() {
         if m.s.power_hide.iter().any(|h| h == key) {
             continue;
         }
         let (id, label) = match p {
-            Power::Lock => (LOCK, "Lock"),
-            Power::Suspend if systemd => (SUSPEND, "Suspend"),
-            Power::LogOut => (LOG_OUT, "Log Out…"),
-            Power::Restart if systemd => (RESTART, "Restart…"),
-            Power::ShutDown if systemd => (SHUT_DOWN, "Shut Down…"),
+            Power::Lock => (LOCK, t!("appmenu-ui-lock")),
+            Power::Suspend if systemd => (SUSPEND, t!("appmenu-ui-suspend")),
+            Power::LogOut => (LOG_OUT, t!("appmenu-ui-log-out")),
+            Power::Restart if systemd => (RESTART, t!("appmenu-ui-restart")),
+            Power::ShutDown if systemd => (SHUT_DOWN, t!("appmenu-ui-shut-down")),
             _ => continue,
         };
         rows.push(row(id, label));
@@ -261,12 +262,12 @@ pub fn menu(ui: &mut egui::Ui, menu: i32, path: &mut Vec<i32>, sel: &mut Option<
     }
     if rows.is_empty() {
         let (r, _) = ui.allocate_exact_size(Vec2::new(w, ROW), Sense::hover());
-        ui.painter().text(Pos2::new(r.left() + 12.0, r.center().y), Align2::LEFT_CENTER, "No menu", ui_font(13.5), v.weak_text_color());
+        ui.painter().text(Pos2::new(r.left() + 12.0, r.center().y), Align2::LEFT_CENTER, t!("appmenu-ui-no-menu"), ui_font(13.5), v.weak_text_color());
         return;
     }
     if !path.is_empty() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(w, ROW), Sense::click());
-        let resp = resp.role(Role::MenuItem, "Back");
+        let resp = resp.role(Role::MenuItem, t!("appmenu-ui-back"));
         if resp.hovered() {
             hover_fill(ui.painter(), r, &v);
         }
@@ -274,7 +275,7 @@ pub fn menu(ui: &mut egui::Ui, menu: i32, path: &mut Vec<i32>, sel: &mut Option<
         let s = Stroke::new(1.6, v.text_color());
         ui.painter().line_segment([c + Vec2::new(3.0, -5.0), c + Vec2::new(-2.0, 0.0)], s);
         ui.painter().line_segment([c + Vec2::new(-2.0, 0.0), c + Vec2::new(3.0, 5.0)], s);
-        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, "Back", ui_font(13.5), v.text_color());
+        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, t!("appmenu-ui-back"), ui_font(13.5), v.text_color());
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             path.pop();
             *sel = None;
@@ -359,23 +360,22 @@ fn facts() -> &'static Facts {
         let system = [field("PRETTY_NAME="), field("NAME=")].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| "Linux".into());
         let model = rivet_xdg::system::cpu_model().unwrap_or_default();
         let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
-        let cpu = if model.is_empty() { format!("{threads} threads") } else { format!("{model}, {threads} threads") };
+        let cpu = if model.is_empty() { t!("appmenu-ui-threads", threads = threads) } else { t!("appmenu-ui-model-threads", model = model.as_str(), threads = threads) };
         Facts { system, logo: field("LOGO="), host: rivet_xdg::system::host_name().unwrap_or_default(), cpu, kernel: rivet_xdg::system::kernel_release().unwrap_or_default() }
     })
 }
 
 fn uptime(secs: u64) -> String {
     let (d, h, mi) = (secs / 86_400, secs / 3600 % 24, secs / 60 % 60);
-    let unit = |n: u64, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
     match (d, h) {
-        (0, 0) => unit(mi, "minute"),
-        (0, _) => format!("{}, {}", unit(h, "hour"), unit(mi, "minute")),
-        _ => format!("{}, {}", unit(d, "day"), unit(h, "hour")),
+        (0, 0) => t!("appmenu-ui-up-minutes", minutes = mi),
+        (0, _) => t!("appmenu-ui-up-hours", hours = h, minutes = mi),
+        _ => t!("appmenu-ui-up-days", days = d, hours = h),
     }
 }
 
 fn gb(bytes: u64) -> String {
-    format!("{:.1} GB", bytes as f64 / 1e9)
+    t!("appmenu-ui-gb", size = rivet_i18n::fmt::decimal(bytes as f64 / 1e9, 1))
 }
 
 const LOGO: f32 = 64.0;
@@ -383,13 +383,13 @@ const LINE: f32 = 24.0;
 
 fn lines(m: &Model) -> Vec<(&'static str, String)> {
     let f = facts();
-    let mut v = vec![("Computer", f.host.clone()), ("Processor", f.cpu.clone())];
+    let mut v = vec![(t!("appmenu-ui-computer"), f.host.clone()), (t!("appmenu-ui-processor"), f.cpu.clone())];
     if m.status.mem.1 > 0 {
-        v.push(("Memory", gb(m.status.mem.1)));
+        v.push((t!("appmenu-ui-memory"), gb(m.status.mem.1)));
     }
-    v.push(("Desktop", format!("Rivet Shell {} on {}", env!("CARGO_PKG_VERSION"), m.compositor.name())));
-    v.push(("Kernel", f.kernel.clone()));
-    v.push(("Up", uptime(crate::sys::uptime())));
+    v.push((t!("appmenu-ui-desktop"), t!("appmenu-ui-desktop-on", version = env!("CARGO_PKG_VERSION"), compositor = m.compositor.name())));
+    v.push((t!("appmenu-ui-kernel"), f.kernel.clone()));
+    v.push((t!("appmenu-ui-up"), uptime(crate::sys::uptime())));
     v.retain(|(_, t)| !t.is_empty());
     v
 }
@@ -427,7 +427,7 @@ pub fn about(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         p.galley(Pos2::new(mid, y - g.size().y / 2.0), g, v.text_color());
         y += LINE;
     }
-    let _ = ui.allocate_rect(r, Sense::hover()).role(Role::Dialog, "About This Computer");
+    let _ = ui.allocate_rect(r, Sense::hover()).role(Role::Dialog, t!("appmenu-ui-about-this-computer"));
 }
 
 #[cfg(test)]

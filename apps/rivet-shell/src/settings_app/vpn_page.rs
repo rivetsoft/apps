@@ -2,6 +2,7 @@
 //! (`vpn.rs`), each with a way to turn it on and off, and which one the VPN block in quick
 //! settings switches. Read on a thread, only while the page shows.
 
+use rivet_i18n::t;
 use std::sync::{Arc, Mutex};
 
 use eframe::egui;
@@ -80,7 +81,7 @@ impl State {
 /// One VPN: its name, its line, and Connect or Disconnect when it can be switched from here.
 fn vpn_row(ui: &mut egui::Ui, v: &Vpn, busy: &Option<String>, labels: (&str, &str)) -> Option<bool> {
     let working = busy.as_deref() == Some(v.key().as_str());
-    let detail = if working { if v.on { "Disconnecting…" } else { "Connecting…" } } else { v.detail.as_str() };
+    let detail = if working { if v.on { t!("set-vpn-page-disconnecting") } else { t!("set-vpn-page-connecting") } } else { v.detail.as_str() };
     let mut want = None;
     let on = v.on;
     row(ui, &|p, c, col| glyph::vpn(p, c, col, on), &v.name, detail, v.on, &mut |ui| {
@@ -110,7 +111,7 @@ impl SettingsApp {
             Err(_) => return,
         };
         if !read {
-            section(ui, "Connections", &mut |ui| quiet(ui, "Reading…"));
+            section(ui, "Connections", &mut |ui| quiet(ui, t!("set-vpn-page-reading")));
             return;
         }
         // ZeroTier's networks are remembered, so one that was left can be joined again.
@@ -126,13 +127,13 @@ impl SettingsApp {
         let mut switch: Option<(String, bool)> = None;
 
         if all.list.is_empty() && !all.zerotier {
-            section(ui, "Connections", &mut |ui| quiet(ui, "No VPNs yet. Add a WireGuard or OpenVPN connection to NetworkManager, or install Tailscale or ZeroTier."));
+            section(ui, "Connections", &mut |ui| quiet(ui, t!("set-vpn-page-no-vpns-yet-add-a-wireguard-or-openvpn-connectio")));
             return;
         }
         if of(Kind::Network).next().is_some() {
             section(ui, "Connections", &mut |ui| {
                 for v in of(Kind::Network) {
-                    if let Some(on) = vpn_row(ui, v, &busy, ("Connect", "Disconnect")) {
+                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect"))) {
                         switch = Some((v.key(), on));
                     }
                 }
@@ -140,29 +141,29 @@ impl SettingsApp {
         }
         if let Some(v) = tailscale {
             section(ui, "Tailscale", &mut |ui| {
-                if let Some(on) = vpn_row(ui, v, &busy, ("Connect", "Disconnect")) {
+                if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect"))) {
                     switch = Some((v.key(), on));
                 }
                 if all.tailscale_signed_out {
-                    hint(ui, "Sign in by running \"tailscale login\" in a terminal.");
+                    hint(ui, t!("set-vpn-page-tailscale-login"));
                 }
-                if error.as_deref() == Some(vpn::TAILSCALE_LOCKED) {
+                if error.as_deref() == Some(vpn::tailscale_locked()) {
                     controls::rule(ui);
                     ui.horizontal(|ui| {
-                        if controls::primary_if(ui, busy.is_none(), controls::Icon::Check, "Allow").clicked() {
+                        if controls::primary_if(ui, busy.is_none(), controls::Icon::Check, t!("set-vpn-page-allow")).clicked() {
                             self.vpn.run(&ctx, "allow", vpn::allow_tailscale);
                         }
-                        hint(ui, "Rivet asks for your password once, to be allowed to turn Tailscale on and off.");
+                        hint(ui, t!("set-vpn-page-password-once-tailscale"));
                     });
                 }
                 if v.on && !all.exits.is_empty() {
                     controls::rule(ui);
                     rivet_look::prefs::grid(ui, "shell-vpn-exit", |ui| {
-                        ui.label("Exit node").on_hover_text("Sends all of this computer's traffic through another computer on your tailnet.");
+                        ui.label(t!("set-vpn-page-exit-node")).on_hover_text(t!("set-vpn-page-sends-all-of-this-computers-traffic-through-anot"));
                         let cur = all.exits.iter().find(|e| e.in_use);
                         let mut pick: Option<String> = None;
-                        egui::ComboBox::from_id_salt("shell-vpn-exit-pick").selected_text(cur.map_or("None", |e| e.name.as_str())).show_ui(ui, |ui| {
-                            if ui.selectable_label(cur.is_none(), "None").clicked() && cur.is_some() {
+                        egui::ComboBox::from_id_salt("shell-vpn-exit-pick").selected_text(cur.map_or(t!("set-vpn-page-none"), |e| e.name.as_str())).show_ui(ui, |ui| {
+                            if ui.selectable_label(cur.is_none(), t!("set-vpn-page-none")).clicked() && cur.is_some() {
                                 pick = Some(String::new());
                             }
                             for e in &all.exits {
@@ -170,7 +171,7 @@ impl SettingsApp {
                                     pick = Some(e.address.clone());
                                 }
                             }
-                        }).response.accessible_name("Exit node");
+                        }).response.accessible_name(t!("set-vpn-page-exit-node"));
                         if let Some(address) = pick {
                             self.vpn.run(&ctx, "exit", move || vpn::set_exit(&address));
                         }
@@ -183,29 +184,29 @@ impl SettingsApp {
             section(ui, "ZeroTier", &mut |ui| {
                 if all.zerotier_locked {
                     ui.horizontal(|ui| {
-                        if controls::primary_if(ui, busy.is_none(), controls::Icon::Check, "Allow").clicked() {
+                        if controls::primary_if(ui, busy.is_none(), controls::Icon::Check, t!("set-vpn-page-allow")).clicked() {
                             self.vpn.run(&ctx, "allow", vpn::allow_zerotier);
                         }
-                        hint(ui, "Rivet asks for your password once, to be allowed to see and join ZeroTier's networks.");
+                        hint(ui, t!("set-vpn-page-password-once-zerotier"));
                     });
                     return;
                 }
                 let joined: Vec<&Vpn> = of(Kind::ZeroTier).collect();
                 for v in &joined {
-                    if let Some(on) = vpn_row(ui, v, &busy, ("Join", "Leave")) {
+                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-join"), t!("set-vpn-page-leave"))) {
                         switch = Some((v.key(), on));
                     }
                 }
                 // The ones left: still here to join again, or to forget.
                 let mut forget = None;
                 for (id, name) in self.s.zerotier_networks.iter().filter(|(id, _)| !joined.iter().any(|v| v.id == *id)) {
-                    let v = Vpn { kind: Kind::ZeroTier, id: id.clone(), name: if name.is_empty() { id.clone() } else { name.clone() }, on: false, switch: true, detail: "Not joined".into() };
+                    let v = Vpn { kind: Kind::ZeroTier, id: id.clone(), name: if name.is_empty() { id.clone() } else { name.clone() }, on: false, switch: true, detail: t!("set-vpn-page-not-joined").into() };
                     let working = busy.as_deref() == Some(v.key().as_str());
-                    row(ui, &|p, c, col| glyph::vpn(p, c, col, false), &v.name, if working { "Joining…" } else { &v.detail }, false, &mut |ui| {
-                        if controls::button_if(ui, busy.is_none(), controls::Icon::Forward, "Join").clicked() {
+                    row(ui, &|p, c, col| glyph::vpn(p, c, col, false), &v.name, if working { t!("set-vpn-page-joining") } else { &v.detail }, false, &mut |ui| {
+                        if controls::button_if(ui, busy.is_none(), controls::Icon::Forward, t!("set-vpn-page-join")).clicked() {
                             switch = Some((v.key(), true));
                         }
-                        if controls::button(ui, controls::Icon::Trash, "Forget").on_hover_text("Takes the network off this list.").clicked() {
+                        if controls::button(ui, controls::Icon::Trash, t!("set-vpn-page-forget")).on_hover_text(t!("set-vpn-page-takes-the-network-off-this-list")).clicked() {
                             forget = Some(id.clone());
                         }
                     });
@@ -217,17 +218,17 @@ impl SettingsApp {
                     controls::rule(ui);
                 }
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.vpn.join).hint_text("Network ID").desired_width(190.0)).accessible_name("Network ID");
+                    ui.add(egui::TextEdit::singleline(&mut self.vpn.join).hint_text(t!("set-vpn-page-network-id")).desired_width(190.0)).accessible_name(t!("set-vpn-page-network-id"));
                     let id = self.vpn.join.trim().to_lowercase();
-                    if controls::button_if(ui, busy.is_none() && vpn::zerotier_id(&id), controls::Icon::Plus, "Join Network").clicked() {
+                    if controls::button_if(ui, busy.is_none() && vpn::zerotier_id(&id), controls::Icon::Plus, t!("set-vpn-page-join-network")).clicked() {
                         switch = Some((format!("zerotier:{id}"), true));
                         self.vpn.join.clear();
                     }
                 });
-                hint(ui, "A network's ID is 16 letters and digits, from whoever runs the network.");
+                hint(ui, t!("set-vpn-page-a-networks-id-is-16-letters-and-digits-from-whoe"));
             });
         }
-        if let Some(e) = error.as_deref().filter(|e| *e != vpn::TAILSCALE_LOCKED) {
+        if let Some(e) = error.as_deref().filter(|e| *e != vpn::tailscale_locked()) {
             trouble(ui, e);
             ui.add_space(12.0);
         }
@@ -242,7 +243,7 @@ impl SettingsApp {
         if choices.len() > 1 && !self.s.settings_simple {
             section(ui, "Quick settings", &mut |ui| {
                 rivet_look::prefs::grid(ui, "shell-vpn-quick", |ui| {
-                    ui.label("The VPN block switches");
+                    ui.label(t!("set-vpn-page-the-vpn-block-switches"));
                     let cur = choices.iter().find(|(k, _)| *k == self.s.quick_vpn).unwrap_or(&choices[0]).clone();
                     egui::ComboBox::from_id_salt("shell-vpn-quick-pick")
                         .selected_text(&cur.1)
@@ -254,7 +255,7 @@ impl SettingsApp {
                             }
                         })
                         .response
-                        .accessible_name("The VPN block switches");
+                        .accessible_name(t!("set-vpn-page-the-vpn-block-switches"));
                     ui.end_row();
                 });
             });

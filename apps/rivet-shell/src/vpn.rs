@@ -3,6 +3,7 @@
 //! (`zerotier-cli`). Each is read and switched with its own program, and a kind whose program
 //! isn't installed is left out. Everything here runs a program and waits: call it from a thread.
 
+use rivet_i18n::t;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -61,7 +62,9 @@ pub struct Vpns {
 }
 
 /// What switching Tailscale says when this user isn't allowed to.
-pub const TAILSCALE_LOCKED: &str = "Tailscale needs your permission first";
+pub fn tailscale_locked() -> &'static str {
+    t!("vpn-tailscale-needs-your-permission-first")
+}
 
 fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
     let out = std::process::Command::new(cmd).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("{cmd}: {e}"))?;
@@ -80,7 +83,7 @@ fn installed(cmd: &str) -> bool {
 
 /// The first line of what a program said went wrong.
 fn short(e: &str) -> String {
-    e.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("it didn't work").trim_start_matches("Error: ").trim_end_matches('.').to_string()
+    e.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(t!("vpn-it-didnt-work")).trim_start_matches("Error: ").trim_end_matches('.').to_string()
 }
 
 // ------------------------------------------------------------------ NetworkManager
@@ -105,8 +108,8 @@ fn network_from(listing: &str) -> Vec<Vpn> {
             // Made by another program (wg-quick and the like): NetworkManager only watches it.
             let outside = f[4].starts_with("/run/");
             let detail = match (on, outside) {
-                (true, true) => format!("Connected · {label} · turned on by another program"),
-                (true, false) => format!("Connected · {label}"),
+                (true, true) => t!("vpn-connected-by-another", label = label),
+                (true, false) => t!("vpn-connected-label", label = label),
                 _ => label.to_string(),
             };
             Some(Vpn { kind: Kind::Network, id: f[1].clone(), name: f[0].clone(), on, switch: !outside, detail })
@@ -127,9 +130,9 @@ fn tailscale_from(json: &str) -> Option<(Vpn, bool, Vec<Exit>)> {
     let first_ip = |v: &Value| v.get("TailscaleIPs").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_str).unwrap_or_default().to_string();
     let mut parts = Vec::new();
     if signed_out {
-        parts.push("Not signed in".to_string());
+        parts.push(t!("vpn-not-signed-in").to_string());
     } else if on {
-        parts.push("Connected".to_string());
+        parts.push(t!("vpn-connected").to_string());
         parts.extend([text(&v, &["CurrentTailnet", "Name"]), first_ip(&v)].into_iter().filter(|p| !p.is_empty()));
     } else {
         parts.extend(Some(text(&v, &["CurrentTailnet", "Name"])).filter(|p| !p.is_empty()));
@@ -149,7 +152,7 @@ pub fn set_exit(address: &str) -> Result<(), String> {
 }
 
 fn tailscale_error(e: &str) -> String {
-    if e.contains("Access denied") || e.contains("--operator") { TAILSCALE_LOCKED.to_string() } else { short(e) }
+    if e.contains("Access denied") || e.contains("--operator") { tailscale_locked().to_string() } else { short(e) }
 }
 
 /// The one-time step for Tailscale: let this user switch it without a password from then on.
@@ -174,10 +177,10 @@ fn zerotier_from(json: &str) -> Vec<Vpn> {
             let address = n.get("assignedAddresses").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_str).map(|a| a.split('/').next().unwrap_or(a).to_string()).unwrap_or_default();
             let status = text("status");
             let mut parts = vec![match status.as_str() {
-                "OK" => "Connected".to_string(),
-                "ACCESS_DENIED" => "Waiting to be let in by the network's owner".to_string(),
-                "NOT_FOUND" => "No network has this ID".to_string(),
-                _ => "Connecting…".to_string(),
+                "OK" => t!("vpn-connected").to_string(),
+                "ACCESS_DENIED" => t!("vpn-waiting-to-be-let-in-by-the-networks-owner").to_string(),
+                "NOT_FOUND" => t!("vpn-no-network-has-this-id").to_string(),
+                _ => t!("vpn-connecting").to_string(),
             }];
             parts.extend(Some(address).filter(|a| !a.is_empty() && status == "OK"));
             let name = text("name");
@@ -194,11 +197,11 @@ fn zerotier_token() -> Option<std::path::PathBuf> {
 /// The one-time step for ZeroTier: give this user a copy of its key, which its program then
 /// reads by itself. Asks for the password.
 pub fn allow_zerotier() -> Result<(), String> {
-    let file = zerotier_token().ok_or("this user's home folder isn't known")?;
+    let file = zerotier_token().ok_or(t!("vpn-this-users-home-folder-isnt-known"))?;
     let file = file.to_string_lossy();
     // The path goes into a shell's single quotes, which only another quote would end.
     if file.contains('\'') {
-        return Err("the home folder's name has a quote in it".to_string());
+        return Err(t!("vpn-the-home-folders-name-has-a-quote-in-it").to_string());
     }
     let uid = unsafe { libc::getuid() };
     as_root(&["sh", "-c", &format!("cat /var/lib/zerotier-one/authtoken.secret > '{file}' && chown {uid} '{file}' && chmod 600 '{file}'")])
@@ -212,11 +215,11 @@ pub fn zerotier_id(text: &str) -> bool {
 // ------------------------------------------------------------------ all of them
 
 fn as_root(command: &[&str]) -> Result<(), String> {
-    let out = std::process::Command::new("pkexec").args(command).stdin(std::process::Stdio::null()).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "pkexec isn't installed".to_string() } else { e.to_string() })?;
+    let out = std::process::Command::new("pkexec").args(command).stdin(std::process::Stdio::null()).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { t!("vpn-pkexec-isnt-installed").to_string() } else { e.to_string() })?;
     match out.status.code() {
         Some(0) => Ok(()),
         // pkexec's own: the password window was closed, or the password was refused.
-        Some(126) | Some(127) => Err("the password wasn't given".to_string()),
+        Some(126) | Some(127) => Err(t!("vpn-the-password-wasnt-given").to_string()),
         _ => Err(short(&String::from_utf8_lossy(&out.stderr))),
     }
 }
@@ -260,7 +263,7 @@ pub fn set(key: &str, on: bool) -> Result<(), String> {
     if let Some(id) = key.strip_prefix("nm:") {
         return run("nmcli", &["connection", if on { "up" } else { "down" }, "uuid", id]).map(|_| ()).map_err(|e| short(&e));
     }
-    Err("no such VPN".to_string())
+    Err(t!("vpn-no-such-vpn").to_string())
 }
 
 /// The VPN quick settings switches: the one chosen in Settings, or the first that can be
@@ -280,7 +283,7 @@ pub fn chosen(list: &[Vpn], key: &str) -> Option<(String, String, bool)> {
 pub fn demo() -> Vpns {
     let vpn = |kind, id: &str, name: &str, on, detail: &str| Vpn { kind, id: id.into(), name: name.into(), on, switch: true, detail: detail.into() };
     Vpns {
-        list: vec![vpn(Kind::Network, "1", "Office", false, "WireGuard"), vpn(Kind::Network, "2", "Travel", false, "VPN"), vpn(Kind::Tailscale, "", "Tailscale", true, "Connected · example.com · 100.64.0.12"), vpn(Kind::ZeroTier, "8056c2e21c000001", "home-lab", true, "Connected · 10.147.20.5")],
+        list: vec![vpn(Kind::Network, "1", t!("vpn-office"), false, "WireGuard"), vpn(Kind::Network, "2", t!("vpn-travel"), false, "VPN"), vpn(Kind::Tailscale, "", "Tailscale", true, t!("vpn-connected-example-com-100-64-0-12")), vpn(Kind::ZeroTier, "8056c2e21c000001", "home-lab", true, t!("vpn-connected-10-147-20-5"))],
         zerotier: true,
         exits: vec![Exit { name: "home-server".into(), address: "100.64.0.2".into(), in_use: false }, Exit { name: "office-gateway".into(), address: "100.64.0.3".into(), in_use: false }],
         ..Default::default()

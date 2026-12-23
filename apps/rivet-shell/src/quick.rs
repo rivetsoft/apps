@@ -4,6 +4,7 @@
 //! accent tint with an accent edge, never a solid block), and what's playing as a plain row
 //! with toolbar buttons. (The notifications have their own panel: notes_pop.rs.)
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -44,44 +45,44 @@ fn toggles(m: &Model) -> Vec<Toggle> {
     let mut t = Vec::new();
     if let Some(on) = st.wifi_on {
         let sub = match (&st.net, on) {
-            (_, false) => "Off".to_string(),
+            (_, false) => t!("quick-off").to_string(),
             (Net::Wifi(ssid), true) if !ssid.is_empty() => ssid.clone(),
-            (Net::Wired, true) => "On · wired in use".into(),
-            _ => "On".into(),
+            (Net::Wired, true) => t!("quick-on-wired-in-use").into(),
+            _ => t!("quick-on").into(),
         };
-        t.push(Toggle { title: "Wi-Fi", sub, on, glyph: |p, c, col, on| if on { glyph::wifi(p, c, col) } else { glyph::wifi_off(p, c, col) }, act: Act::Wifi(!on) });
+        t.push(Toggle { title: t!("quick-wi-fi"), sub, on, glyph: |p, c, col, on| if on { glyph::wifi(p, c, col) } else { glyph::wifi_off(p, c, col) }, act: Act::Wifi(!on) });
     }
     if let Some(on) = st.bluetooth {
-        t.push(Toggle { title: "Bluetooth", sub: if on { "On" } else { "Off" }.into(), on, glyph: glyph::bluetooth, act: Act::Bluetooth(!on) });
+        t.push(Toggle { title: "Bluetooth", sub: if on { t!("quick-on") } else { t!("quick-off") }.into(), on, glyph: glyph::bluetooth, act: Act::Bluetooth(!on) });
     }
     if let Some((key, name, on)) = crate::vpn::chosen(&st.vpns, &m.s.quick_vpn) {
-        t.push(Toggle { title: "VPN", sub: if on && !name.is_empty() { name } else if on { "On".into() } else { "Off".into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
+        t.push(Toggle { title: "VPN", sub: if on && !name.is_empty() { name } else if on { t!("quick-on").into() } else { t!("quick-off").into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
     }
     if let Some(on) = ex.night {
-        t.push(Toggle { title: "Night Light", sub: if on { format!("{} K", m.s.night_kelvin) } else { "Off".into() }, on, glyph: glyph::moon, act: Act::NightLight(!on) });
+        t.push(Toggle { title: t!("quick-night-light"), sub: if on { format!("{} K", m.s.night_kelvin) } else { t!("quick-off").into() }, on, glyph: glyph::moon, act: Act::NightLight(!on) });
     }
     if ex.notifying {
-        t.push(Toggle { title: "Do Not Disturb", sub: if ex.dnd { "On" } else { "Off" }.into(), on: ex.dnd, glyph: |p, c, col, _| glyph::bell(p, c, col, true), act: Act::Dnd(!ex.dnd) });
+        t.push(Toggle { title: t!("quick-do-not-disturb"), sub: if ex.dnd { t!("quick-on") } else { t!("quick-off") }.into(), on: ex.dnd, glyph: |p, c, col, _| glyph::bell(p, c, col, true), act: Act::Dnd(!ex.dnd) });
     }
     if let Some(on) = ex.awake {
-        t.push(Toggle { title: "Keep Awake", sub: if on { "Screen stays on" } else { "Off" }.into(), on, glyph: glyph::cup, act: Act::KeepAwake(!on) });
+        t.push(Toggle { title: t!("quick-keep-awake"), sub: if on { t!("quick-screen-stays-on") } else { t!("quick-off") }.into(), on, glyph: glyph::cup, act: Act::KeepAwake(!on) });
     }
     if let Some(pr) = &st.profile {
         let (sub, glyph): (&str, Draw) = match pr.as_str() {
-            "power-saver" => ("Power saver", |p, c, col, _| glyph::profile(p, c, col, "power-saver")),
-            "performance" => ("Performance", |p, c, col, _| glyph::profile(p, c, col, "performance")),
-            _ => ("Balanced", |p, c, col, _| glyph::profile(p, c, col, "balanced")),
+            "power-saver" => (t!("quick-power-saver"), |p, c, col, _| glyph::profile(p, c, col, "power-saver")),
+            "performance" => (t!("quick-performance"), |p, c, col, _| glyph::profile(p, c, col, "performance")),
+            _ => (t!("quick-balanced"), |p, c, col, _| glyph::profile(p, c, col, "balanced")),
         };
-        t.push(Toggle { title: "Power Mode", sub: sub.into(), on: pr != "balanced", glyph, act: Act::NextProfile });
+        t.push(Toggle { title: t!("quick-power-mode"), sub: sub.into(), on: pr != "balanced", glyph, act: Act::NextProfile });
     }
     if let Some((_, muted)) = st.mic {
-        t.push(Toggle { title: "Microphone", sub: if muted { "Muted" } else { "On" }.into(), on: !muted, glyph: |p, c, col, on| glyph::mic(p, c, col, !on), act: Act::MicMute });
+        t.push(Toggle { title: t!("quick-microphone"), sub: if muted { t!("quick-muted") } else { t!("quick-on") }.into(), on: !muted, glyph: |p, c, col, on| glyph::mic(p, c, col, !on), act: Act::MicMute });
     }
     if let Some(on) = m.status.workspaces.iter().find(|w| w.focused).and_then(|w| w.floating) {
-        t.push(Toggle { title: "Floating Windows", sub: if on { "On for this workspace" } else { "Off" }.into(), on, glyph: glyph::floating, act: Act::FloatingLayout });
+        t.push(Toggle { title: t!("quick-floating-windows"), sub: if on { t!("quick-on-for-this-workspace") } else { t!("quick-off") }.into(), on, glyph: glyph::floating, act: Act::FloatingLayout });
     }
     let dark = m.s.color_mode == Mode::Dark;
-    t.push(Toggle { title: "Dark Style", sub: if dark { "On" } else { "Off" }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
+    t.push(Toggle { title: t!("quick-dark-style"), sub: if dark { t!("quick-on") } else { t!("quick-off") }.into(), on: dark, glyph: |p, c, col, _| glyph::contrast(p, c, col), act: Act::DarkStyle(!dark) });
     t
 }
 
@@ -97,11 +98,11 @@ fn folded(ctx: &egui::Context, name: &str) -> bool {
 fn sections(m: &Model, ctx: &egui::Context) -> Vec<(&'static str, bool)> {
     let mut s = Vec::new();
     if m.status.volume.is_some() || m.status.brightness.is_some() {
-        s.push(("Sound and Display", folded(ctx, "Sound and Display")));
+        s.push((t!("quick-sound-and-display"), folded(ctx, t!("quick-sound-and-display"))));
     }
-    s.push(("Toggles", folded(ctx, "Toggles")));
+    s.push((t!("quick-toggles"), folded(ctx, t!("quick-toggles"))));
     if m.status.media.is_some() {
-        s.push(("Now Playing", folded(ctx, "Now Playing")));
+        s.push((t!("quick-now-playing"), folded(ctx, t!("quick-now-playing"))));
     }
     s
 }
@@ -115,8 +116,8 @@ pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
             continue;
         }
         h += match name {
-            "Sound and Display" => (m.status.volume.is_some() as usize + m.status.brightness.is_some() as usize) as f32 * SLIDER,
-            "Toggles" => toggles(m).len().div_ceil(2) as f32 * (TOGGLE + TGAP),
+            n if n == t!("quick-sound-and-display") => (m.status.volume.is_some() as usize + m.status.brightness.is_some() as usize) as f32 * SLIDER,
+            n if n == t!("quick-toggles") => toggles(m).len().div_ceil(2) as f32 * (TOGGLE + TGAP),
             _ => MEDIA,
         } + 8.0;
     }
@@ -172,9 +173,9 @@ fn slider(ui: &mut egui::Ui, which: u8, value: u32, drag: &mut Option<(u8, u32)>
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::click_and_drag());
     let resp = resp.role(Role::Slider, match which {
-        0 => "Volume",
-        1 => "Brightness",
-        _ => "Level",
+        0 => t!("quick-volume"),
+        1 => t!("quick-brightness"),
+        _ => t!("quick-level"),
     });
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(value as f64);
@@ -223,7 +224,7 @@ fn slider_row(ui: &mut egui::Ui, which: u8, value: u32, muted: bool, draw: &dyn 
         None => draw(ui.painter(), ir.center(), col),
     }
     let shown = drag.filter(|d| d.0 == which).map(|d| d.1).unwrap_or(value);
-    let label = if muted { "Muted".to_string() } else { format!("{shown}%") };
+    let label = if muted { t!("quick-muted").to_string() } else { format!("{shown}%") };
     ui.painter().text(Pos2::new(row.right() - 2.0, row.center().y), Align2::RIGHT_CENTER, label, ui_font(12.5), v.weak_text_color());
     let sr = Rect::from_min_max(Pos2::new(ir.right() + 8.0, row.top()), Pos2::new(row.right() - 50.0, row.bottom()));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(sr).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -261,15 +262,15 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
     let g = one_line(&p, &name, ui_font(15.0), v.strong_text_color(), w - (x - r.left()) - 84.0);
     p.galley(Pos2::new(x, r.top() + 13.0 - g.size().y / 2.0 + 1.0), g, v.strong_text_color());
     let up = crate::sys::uptime();
-    let up_text = if up >= 86400 { format!("Up {} d {} h", up / 86400, up / 3600 % 24) } else { format!("Up {} h {} min", up / 3600, up / 60 % 60) };
+    let up_text = if up >= 86400 { t!("quick-up-days", days = (up / 86400).to_string(), hours = (up / 3600 % 24).to_string()) } else { t!("quick-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()) };
     let g = one_line(&p, &up_text, ui_font(12.0), weak, w - (x - r.left()) - 84.0);
     p.galley(Pos2::new(x, r.top() + 29.0), g, weak);
     let pr = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 21.0), Vec2::new(32.0, 32.0));
-    if tool_button(ui, pr, "power", "Lock, suspend, restart, shut down", &|p, c, col| glyph::power(p, c, col)) {
+    if tool_button(ui, pr, "power", t!("quick-lock-suspend-restart-shut-down"), &|p, c, col| glyph::power(p, c, col)) {
         acts.push(Act::Open(Popup::at(PopupKind::Power { confirm: None }, pr.center().x, m.output)));
     }
     let sr = pr.translate(Vec2::new(-38.0, 0.0));
-    if tool_button(ui, sr, "settings", "Settings", &|p, c, col| glyph::gear(p, c, col)) {
+    if tool_button(ui, sr, "settings", t!("quick-settings"), &|p, c, col| glyph::gear(p, c, col)) {
         acts.push(Act::Close);
         acts.push(Act::Settings);
     }
@@ -281,9 +282,9 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
             continue;
         }
         match name {
-            "Sound and Display" => {
+            n if n == t!("quick-sound-and-display") => {
                 if let Some((vol, muted)) = m.status.volume
-                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { "Unmute" } else { "Mute" })), drag, slide, &mut acts)
+                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { t!("quick-unmute") } else { t!("quick-mute") })), drag, slide, &mut acts)
                 {
                     acts.push(Act::SetVolume(nv));
                 }
@@ -293,7 +294,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                     acts.push(Act::SetBrightness(nv));
                 }
             }
-            "Toggles" => {
+            n if n == t!("quick-toggles") => {
                 let tw = (w - TGAP) / 2.0;
                 for pair in toggles(m).chunks(2) {
                     let (row, _) = ui.allocate_exact_size(Vec2::new(w, TOGGLE + TGAP), Sense::hover());
@@ -325,13 +326,13 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                         let tcol = if t.on { v.strong_text_color() } else { fg };
                         ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
                         // Wi-Fi and Bluetooth: a › at the right opens their list.
-                        let more = match t.title {
-                            "Wi-Fi" => Some((PopupKind::Network { ask: None }, "Networks")),
-                            "Bluetooth" => Some((PopupKind::Bluetooth, "Devices")),
+                        let more = match t.act {
+                            Act::Wifi(_) => Some((PopupKind::Network { ask: None }, t!("quick-networks"))),
+                            Act::Bluetooth(_) => Some((PopupKind::Bluetooth, t!("quick-devices"))),
                             _ => None,
                         };
                         // VPN: its › opens the VPN page in Settings.
-                        let page = (t.title == "VPN").then_some(("VPN", "VPN settings"));
+                        let page = matches!(t.act, Act::Vpn(..)).then_some(("VPN", t!("quick-vpn-settings")));
                         let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
                         // On Retro's solid tile, the line under the title in the title's color, softened.
                         let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else { weak };
@@ -368,12 +369,12 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                 let p = ui.painter().clone();
                 glyph::play(&p, Pos2::new(r.left() + 16.0, r.center().y), !md.playing, playing);
                 let tw = r.width() - 150.0;
-                let g = one_line(&p, if md.title.is_empty() { "Playing" } else { &md.title }, ui_font(13.5), v.strong_text_color(), tw);
+                let g = one_line(&p, if md.title.is_empty() { t!("quick-playing") } else { &md.title }, ui_font(13.5), v.strong_text_color(), tw);
                 p.galley(Pos2::new(r.left() + 38.0, r.top() + 10.0), g, v.strong_text_color());
                 let sub = if md.artist.is_empty() { md.player.clone() } else { md.artist.clone() };
                 let g = one_line(&p, &sub, ui_font(12.0), weak, tw);
                 p.galley(Pos2::new(r.left() + 38.0, r.top() + 31.0), g, weak);
-                for (k, (cmd, tip)) in [("previous", "Previous"), ("play-pause", if md.playing { "Pause" } else { "Play" }), ("next", "Next")].into_iter().enumerate() {
+                for (k, (cmd, tip)) in [("previous", t!("quick-previous")), ("play-pause", if md.playing { t!("quick-pause") } else { t!("quick-play") }), ("next", t!("quick-next"))].into_iter().enumerate() {
                     let br = Rect::from_center_size(Pos2::new(r.right() - 92.0 + k as f32 * 36.0, r.center().y), Vec2::new(30.0, 30.0));
                     let clicked = match k {
                         1 => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::play(p, c, !md.playing, col)),

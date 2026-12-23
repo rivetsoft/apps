@@ -12,6 +12,7 @@
 //! the AI item on the panel (RIVET_SHELL_AI_PINS=claude:5-hour,codex:Weekly pins limits), and
 //! RIVET_SHELL_POPUP=softcore the Softcore item, as on Softcore.
 
+use rivet_i18n::t;
 use std::time::Duration;
 
 use chrono::Local;
@@ -54,7 +55,7 @@ fn demo_power() -> Option<crate::upower::Battery> {
         Ok(n) => (n.parse().unwrap_or(76), Charge::Discharging),
         Err(_) => (76, Charge::Discharging),
     };
-    let devices = vec![Gadget { name: "Wireless Mouse".into(), kind: GadgetKind::Mouse, pct: 64, charging: false }, Gadget { name: "Headphones".into(), kind: GadgetKind::Headset, pct: 12, charging: false }];
+    let devices = vec![Gadget { name: t!("shot-wireless-mouse").into(), kind: GadgetKind::Mouse, pct: 64, charging: false }, Gadget { name: t!("shot-headphones").into(), kind: GadgetKind::Headset, pct: 12, charging: false }];
     Some(Battery { pct, charge, to_full: if charge == Charge::Charging { 65 * 60 } else { 0 }, to_empty: if charge == Charge::Discharging { pct as u64 * 330 } else { 0 }, health: Some(91), devices })
 }
 
@@ -77,16 +78,16 @@ fn demo_ai() -> crate::ai::Quotas {
         providers: vec![
             Provider { id: "claude", state: State::Ok, plan: "Max 5x".into(), windows: vec![w("5-hour", 34.0, 3), w("Weekly", 78.0, 50), w("Weekly · Fable", 12.0, 50)], balance: None, at: now - 40, ..Default::default() },
             Provider { id: "codex", state: State::Ok, plan: "Plus".into(), windows: vec![w("5-hour", 8.0, 4), w("Weekly", 21.0, 120)], balance: None, at: now - 70, ..Default::default() },
-            Provider { id: "openrouter", state: State::Ok, plan: String::new(), windows: vec![w("Credits", 58.0, 0)], balance: Some("$4.20 left of $10.00".into()), at: now - 70, ..Default::default() },
+            Provider { id: "openrouter", state: State::Ok, plan: String::new(), windows: vec![w("Credits", 58.0, 0)], balance: Some(crate::ai::dollars_left(4.2, 10.0)), at: now - 70, ..Default::default() },
             Provider {
                 id: "hermes",
                 state: State::Ok,
-                plan: "Last 7 days".into(),
-                facts: [("Sessions", "83"), ("Messages", "447"), ("Tool calls", "306"), ("Tokens", "6,238,657"), ("Active", "~15h 36m"), ("Cost", "~$3.55")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                plan: t!("shot-last-7-days").into(),
+                facts: [(t!("shot-sessions"), "83"), (t!("shot-messages"), "447"), (t!("shot-tool-calls"), "306"), (t!("shot-tokens"), "6,238,657"), (t!("shot-active"), "~15h 36m"), (t!("shot-cost"), "~$3.55")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
                 at: now - 300,
                 ..Default::default()
             },
-            Provider { id: "deepseek", state: State::Missing("Set DEEPSEEK_API_KEY.".into()), ..Default::default() },
+            Provider { id: "deepseek", state: State::Missing(crate::ai::set_key("DEEPSEEK_API_KEY")), ..Default::default() },
         ],
         claude_code: true,
         claude_sessions: 2,
@@ -99,9 +100,9 @@ pub fn demo_radios() -> crate::radio::Radios {
     let net = |ssid: &str, signal, secure, active, saved| WifiNet { ssid: ssid.into(), signal, secure, active, saved };
     let dev = |name: &str, paired, connected| BtDevice { mac: format!("00:11:22:33:44:{:02X}", name.len()), name: name.into(), paired, connected };
     Radios {
-        wifi: vec![net("Home", 82, true, true, true), net("Home 5G", 64, true, false, true), net("Corner Café", 51, false, false, false), net("Neighbours", 40, true, false, false), net("Library Guest", 22, true, false, false)],
-        wired: vec![crate::radio::Wired { device: "enp3s0".into(), name: "Wired connection 1".into(), link: crate::radio::Link::Connected, address: "192.168.1.24".into(), speed: 1000 }],
-        bt: vec![dev("Headphones", true, true), dev("Keyboard", true, false), dev("Speaker in the Kitchen", false, false)],
+        wifi: vec![net(t!("shot-home"), 82, true, true, true), net(t!("shot-home-5g"), 64, true, false, true), net(t!("shot-corner-caf"), 51, false, false, false), net(t!("shot-neighbours"), 40, true, false, false), net(t!("shot-library-guest"), 22, true, false, false)],
+        wired: vec![crate::radio::Wired { device: "enp3s0".into(), name: t!("shot-wired-connection-1").into(), link: crate::radio::Link::Connected, address: "192.168.1.24".into(), speed: 1000 }],
+        bt: vec![dev(t!("shot-headphones"), true, true), dev(t!("shot-keyboard"), true, false), dev(t!("shot-speaker-in-the-kitchen"), false, false)],
         wifi_read: true,
         bt_read: true,
         ..Default::default()
@@ -160,11 +161,11 @@ pub fn demo_status() -> Status {
             let tab = |bus: &str, name: &str, app: &str, title: &str, playing| crate::sys::PlayerTab { bus: bus.into(), name: name.into(), app: app.into(), title: title.into(), playing };
             let mut v = vec![tab("org.mpris.MediaPlayer2.rivet_cinema", "Rivet Cinema", "rivet-cinema", "Low Tide", true)];
             if std::env::var("RIVET_SHELL_PLAYERS").is_ok_and(|n| n != "1" && n != "0") {
-                v.push(tab("org.mpris.MediaPlayer2.firefox.instance_1_7", "youtube.com", "firefox", "Lighthouse keeping, explained", false));
+                v.push(tab("org.mpris.MediaPlayer2.firefox.instance_1_7", "youtube.com", "firefox", t!("shot-lighthouse-keeping-explained"), false));
             }
             v
         },
-        net: Net::Wifi("Home".into()),
+        net: Net::Wifi(t!("shot-home").into()),
         wifi_on: Some(true),
         bluetooth: Some(false),
         vpns: crate::vpn::demo().list,
@@ -198,9 +199,9 @@ pub fn demo_notes() -> Vec<Note> {
         at: now - chrono::Duration::minutes(mins),
     };
     vec![
-        note(3, "Rivet Files", "rivet-files", "Copy finished", "42 files copied to Backups", 0, &[("open", "Open Folder")]),
-        note(2, "Calendar", "x-office-calendar", "Team check-in in 10 minutes", "", 4, &[]),
-        note(1, "Updates", "system-software-update", "Updates are ready", "Restart when it suits you to finish installing them.", 62, &[]),
+        note(3, "Rivet Files", "rivet-files", t!("shot-copy-finished"), t!("shot-42-files-copied-to-backups"), 0, &[("open", t!("shot-open-folder"))]),
+        note(2, t!("shot-calendar"), "x-office-calendar", t!("shot-team-check-in-in-10-minutes"), "", 4, &[]),
+        note(1, t!("shot-updates"), "system-software-update", t!("shot-updates-are-ready"), t!("shot-restart-when-it-suits-you-to-finish-installing-t"), 62, &[]),
     ]
 }
 
@@ -212,7 +213,7 @@ pub fn demo_screenshot_note() -> Note {
         app: "Softcore".into(),
         icon: concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/screenshots/shell-wide.jpg").into(),
         desktop: String::new(),
-        summary: "Screenshot saved".into(),
+        summary: t!("shot-screenshot-saved").into(),
         body: "/home/me/Pictures/Screenshots/Screenshot from 2026-11-30 10-22-33.png, and on the clipboard".into(),
         actions: Vec::new(),
         urgency: 1,
@@ -496,7 +497,7 @@ impl ShotApp {
             if let Some(sub) = s.panels[i].sub.as_mut() {
                 (sub.stay, sub.open) = (how == "stay", how == "stay");
             }
-            crate::panels::rename_sub(&mut s.panels, i, "Shortcuts");
+            crate::panels::rename_sub(&mut s.panels, i, t!("shot-shortcuts"));
             // RIVET_SHELL_SUB_PLAIN: not a drawer, and its own length.
             if let Some(sub) = s.panels[i].sub.as_mut().filter(|_| std::env::var_os("RIVET_SHELL_SUB_PLAIN").is_some()) {
                 (sub.fit, sub.drawer) = (false, false);
@@ -610,7 +611,7 @@ impl ShotApp {
             ai: demo_ai(),
             weather: match std::env::var("RIVET_SHELL_WEATHER").as_deref() {
                 Ok("none") => Default::default(),
-                Ok("failed") => crate::weather::Weather { state: crate::weather::State::Failed("Couldn't reach the weather service.".into()), place: "Portland, Oregon, United States".into(), ..Default::default() },
+                Ok("failed") => crate::weather::Weather { state: crate::weather::State::Failed(t!("shot-couldnt-reach-the-weather-service").into()), place: "Portland, Oregon, United States".into(), ..Default::default() },
                 Ok("night") => {
                     let mut w = crate::weather::sample();
                     if let Some(n) = &mut w.now {
@@ -667,42 +668,42 @@ impl ShotApp {
                 let ev = |d: i64, title: &str, time: &str, color: [u8; 3]| crate::plugins::DayEvent { id: title.into(), day: Some(today + chrono::Duration::days(d)), title: title.into(), time: time.into(), color: Some(color), ..Default::default() };
                 let (work, home, fam) = ([0x72, 0x87, 0xfd], [0xe0, 0x57, 0x3f], [0x40, 0xa0, 0x2b]);
                 // Today's standup is on Google Meet, so its row has a Join button.
-                let standup = crate::plugins::DayEvent { join: "https://meet.google.com/abc-defg-hij".into(), service: "Google Meet".into(), ..ev(0, "Standup", "09:30", work) };
-                let events = vec![standup, ev(0, "Lunch with Sam", "12:00", home), ev(0, "Design review", "13:00", work), ev(1, "Gym", "18:00", home), ev(2, "Release planning", "10:00", work), ev(3, "Bins out", "", fam), ev(5, "Dentist", "08:30", home), ev(8, "Trip to the coast", "", fam), ev(9, "Trip to the coast", "", fam), ev(-3, "Mum's birthday", "", fam), ev(-1, "Standup", "09:30", work)];
-                vec![("calendar".to_string(), crate::plugins::Item { name: "Calendar".into(), hidden: true, calendar: true, events, ..Default::default() })]
+                let standup = crate::plugins::DayEvent { join: "https://meet.google.com/abc-defg-hij".into(), service: "Google Meet".into(), ..ev(0, t!("shot-standup"), "09:30", work) };
+                let events = vec![standup, ev(0, t!("shot-lunch-with-sam"), "12:00", home), ev(0, t!("shot-design-review"), "13:00", work), ev(1, t!("shot-gym"), "18:00", home), ev(2, t!("shot-release-planning"), "10:00", work), ev(3, t!("shot-bins-out"), "", fam), ev(5, t!("shot-dentist"), "08:30", home), ev(8, t!("shot-trip-to-the-coast"), "", fam), ev(9, t!("shot-trip-to-the-coast"), "", fam), ev(-3, t!("shot-mums-birthday"), "", fam), ev(-1, t!("shot-standup"), "09:30", work)];
+                vec![("calendar".to_string(), crate::plugins::Item { name: t!("shot-calendar").into(), hidden: true, calendar: true, events, ..Default::default() })]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") {
                 // RIVET_SHELL_PLUGIN=bookmarks: a menu whose rows open rows of their own (with
                 // RIVET_SHELL_POPUP=plugin; RIVET_SHELL_PLUGIN_SUB=N opens the Nth row's).
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), icon: "web-browser-symbolic".into(), ..Default::default() };
                 let group = |label: &str, links: Vec<crate::plugins::MenuRow>| crate::plugins::MenuRow { label: label.into(), sub: format!("{} links", links.len()), rows: links, ..Default::default() };
                 let menu = vec![
-                    crate::plugins::MenuRow { id: "start".into(), label: "Open the Start Page".into(), icon: "go-home-symbolic".into(), ..Default::default() },
-                    crate::plugins::MenuRow { heading: true, label: "Groups".into(), ..Default::default() },
-                    group("Daily", vec![row("a", "Mail", "mail.example.org"), row("b", "Calendar", "calendar.example.org"), row("c", "News", "news.example.org")]),
-                    group("Work", vec![row("d", "Tickets", "tickets.example.com"), row("e", "Docs", "docs.example.com"), row("f", "Staging", "staging.example.com"), row("g", "Analytics", "analytics.example.com")]),
-                    group("Projects", vec![row("h", "Rivet Apps", "github.com"), row("i", "Crates", "crates.io")]),
+                    crate::plugins::MenuRow { id: "start".into(), label: t!("shot-open-the-start-page").into(), icon: "go-home-symbolic".into(), ..Default::default() },
+                    crate::plugins::MenuRow { heading: true, label: t!("shot-groups").into(), ..Default::default() },
+                    group(t!("shot-daily"), vec![row("a", t!("shot-mail"), "mail.example.org"), row("b", t!("shot-calendar"), "calendar.example.org"), row("c", t!("shot-news"), "news.example.org")]),
+                    group(t!("shot-work"), vec![row("d", t!("shot-tickets"), "tickets.example.com"), row("e", t!("shot-docs"), "docs.example.com"), row("f", t!("shot-staging"), "staging.example.com"), row("g", t!("shot-analytics"), "analytics.example.com")]),
+                    group(t!("shot-projects"), vec![row("h", "Rivet Apps", "github.com"), row("i", t!("shot-crates"), "crates.io")]),
                 ];
-                vec![("bookmarks".to_string(), crate::plugins::Item { name: "Bookmarks".into(), icon: "bookmark-new-symbolic".into(), tooltip: "Bookmarks: 9 links".into(), menu, ..Default::default() })]
+                vec![("bookmarks".to_string(), crate::plugins::Item { name: t!("shot-bookmarks").into(), icon: "bookmark-new-symbolic".into(), tooltip: t!("shot-bookmarks-9-links").into(), menu, ..Default::default() })]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("island") {
                 // RIVET_SHELL_PLUGIN=island: Notes, Mail, Bookmarks and FTP, as a group of small items.
                 let item = |name: &str, icon: &str, text: &str| crate::plugins::Item { name: name.into(), text: text.into(), icon: icon.into(), tooltip: name.into(), ..Default::default() };
                 vec![
-                    ("notes".into(), item("Notes", "x-office-document-symbolic", "1")),
-                    ("mail".into(), item("Mail", "mail-unread-symbolic", "12")),
-                    ("bookmarks".into(), item("Bookmarks", "bookmark-new-symbolic", "")),
+                    ("notes".into(), item(t!("shot-notes"), "x-office-document-symbolic", "1")),
+                    ("mail".into(), item(t!("shot-mail"), "mail-unread-symbolic", "12")),
+                    ("bookmarks".into(), item(t!("shot-bookmarks"), "bookmark-new-symbolic", "")),
                     ("ftp".into(), item("FTP", "folder-remote-symbolic", "")),
                 ]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("apps") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
                 let item = |name: &str, icon: &str, tip: &str, menu: Vec<crate::plugins::MenuRow>| crate::plugins::Item { name: name.into(), text: name.into(), icon: icon.into(), tooltip: tip.into(), menu, ..Default::default() };
                 vec![
-                    ("notes".into(), item("Notes", "rivet-notes", "3 open todos", vec![row("a", "Reply to Sam", "Today"), row("b", "Ship the shell", "Today"), row("new", "New Note", "")])),
-                    ("ftp".into(), item("FTP", "rivet-ftp", "2 connections", vec![row("work", "Work", "sftp"), row("photos", "Photos", "sftp")])),
-                    ("edit".into(), item("Edit", "rivet-edit", "3 recent folders", vec![row("apps", "apps", "~/src/apps"), row("site", "site", "~/src/site")])),
+                    ("notes".into(), item(t!("shot-notes"), "rivet-notes", t!("shot-3-open-todos"), vec![row("a", t!("shot-reply-to-sam"), t!("shot-today")), row("b", t!("shot-ship-the-shell"), t!("shot-today")), row("new", t!("shot-new-note"), "")])),
+                    ("ftp".into(), item("FTP", "rivet-ftp", t!("shot-2-connections"), vec![row("work", t!("shot-work"), "sftp"), row("photos", t!("shot-photos"), "sftp")])),
+                    ("edit".into(), item(t!("shot-edit"), "rivet-edit", t!("shot-3-recent-folders"), vec![row("apps", "apps", "~/src/apps"), row("site", "site", "~/src/site")])),
                 ]
             } else if on("RIVET_SHELL_PLUGIN") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
-                vec![("disk".to_string(), crate::plugins::Item { name: "Disk Space".into(), text: "212 GB".into(), icon: "drive-harddisk".into(), tooltip: "212 GB free on /".into(), menu: vec![row("/", "/", "212 GB free of 476 GB"), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", "410 MB free of 1 GB")], ..Default::default() })]
+                vec![("disk".to_string(), crate::plugins::Item { name: t!("shot-disk-space").into(), text: "212 GB".into(), icon: "drive-harddisk".into(), tooltip: "212 GB free on /".into(), menu: vec![row("/", "/", t!("shot-212-gb-free-of-476-gb")), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", t!("shot-410-mb-free-of-1-gb"))], ..Default::default() })]
             } else {
                 Vec::new()
             },

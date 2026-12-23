@@ -1,6 +1,7 @@
 //! The person's picture: the file `~/.face`, which the lock screen, the login screen and other
 //! desktops' own read too. Set and taken away from the System User page; shown by the panel's User item.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -30,7 +31,7 @@ fn square(path: &Path, side: u32) -> Result<image::RgbaImage, String> {
     let img = image::ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())?;
     let s = img.width().min(img.height());
     if s == 0 {
-        return Err("the picture is empty".to_string());
+        return Err(t!("user-the-picture-is-empty").to_string());
     }
     Ok(img.crop_imm((img.width() - s) / 2, (img.height() - s) / 2, s, s).resize_exact(side, side, image::imageops::FilterType::Triangle).to_rgba8())
 }

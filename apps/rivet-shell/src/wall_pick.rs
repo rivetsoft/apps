@@ -2,6 +2,7 @@
 //! pictures as a grid of thumbnails. It holds no settings: it's told the folder and the picture
 //! showing, and says what was asked for, so Settings and a panel item can both use it.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::path::{Path, PathBuf};
 
@@ -68,20 +69,20 @@ impl Picker {
         let weak = ui.visuals().weak_text_color();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.label("Folder");
+            ui.label(t!("wall-pick-folder"));
             // The buttons from the right; the field takes what's left.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(dir.is_dir(), egui::Button::new("Open")).on_hover_text("Open the folder in the file manager").clicked() {
+                if ui.add_enabled(dir.is_dir(), egui::Button::new(t!("wall-pick-open"))).on_hover_text(t!("wall-pick-open-the-folder-in-the-file-manager")).clicked() {
                     let _ = std::process::Command::new("xdg-open").arg(dir).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
                 }
-                if ui.add_enabled(can_ask, egui::Button::new("Choose…")).on_hover_text("Pick the folder with the file picker").clicked() {
+                if ui.add_enabled(can_ask, egui::Button::new(t!("wall-pick-choose"))).on_hover_text(t!("wall-pick-pick-the-folder-with-the-file-picker")).clicked() {
                     out.ask_folder = true;
                 }
                 let id = egui::Id::unique("shell-wall-dir");
                 if !ui.memory(|m| m.has_focus(id)) {
                     self.dir_text = rivet_xdg::text::tidy_path(dir);
                 }
-                let r = ui.add(egui::TextEdit::singleline(&mut self.dir_text).id(id).desired_width(ui.available_width()).hint_text("~/Pictures/Wallpapers")).accessible_name("Wallpaper folder");
+                let r = ui.add(egui::TextEdit::singleline(&mut self.dir_text).id(id).desired_width(ui.available_width()).hint_text("~/Pictures/Wallpapers")).accessible_name(t!("wall-pick-wallpaper-folder")); // check-app: allow (a path, as typed)
                 // Taken when typing stops (the line under it says when there's no such folder).
                 if r.lost_focus() && !self.dir_text.trim().is_empty() {
                     out.dir = Some(wall::expand(&self.dir_text));
@@ -95,7 +96,7 @@ impl Picker {
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                for (d, tip) in recent.iter().map(|d| (d, "A folder used before")).chain(usual.iter().map(|d| (d, "A usual place for wallpapers"))).take(6) {
+                for (d, tip) in recent.iter().map(|d| (d, t!("wall-pick-a-folder-used-before"))).chain(usual.iter().map(|d| (d, t!("wall-pick-a-usual-place-for-wallpapers")))).take(6) {
                     if ui.add(egui::Button::new(egui::RichText::new(rivet_xdg::text::tidy_path(d)).small())).on_hover_text(tip).clicked() {
                         out.dir = Some(d.clone());
                     }
@@ -106,25 +107,20 @@ impl Picker {
         // What's in the folder.
         let n = self.gallery.pictures().len();
         let status = if !dir.is_dir() {
-            "This folder doesn't exist.".to_string()
+            t!("wall-pick-this-folder-doesnt-exist").to_string()
         } else if self.gallery.loading() {
-            "Looking for pictures…".to_string()
+            t!("wall-pick-looking-for-pictures").to_string()
         } else if n == 0 {
-            "No JPEG, PNG or WebP pictures here or in its subfolders one level down.".to_string()
+            t!("wall-pick-no-jpeg-png-or-webp-pictures-here-or-in-its-subf").to_string()
         } else {
             let folders = self.gallery.pictures().iter().filter_map(|p| p.path.parent()).filter(|d| *d != dir).collect::<std::collections::HashSet<_>>().len();
-            let inside = match folders {
-                0 => String::new(),
-                1 => ", some in a folder inside".into(),
-                k => format!(", some in {k} folders inside"),
-            };
-            format!("{n} picture{}{inside}", if n == 1 { "" } else { "s" })
+            if folders == 0 { t!("wall-pick-pictures", count = n) } else { t!("wall-pick-pictures-inside", count = n, folders = folders) }
         };
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(status).small().color(weak));
             if n > 12 {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    rivet_look::search::SearchBox::new(&mut self.filter, "shell-wall-filter", "Find by name…").width(180.0).show(ui);
+                    rivet_look::search::SearchBox::new(&mut self.filter, "shell-wall-filter", t!("wall-pick-find-by-name")).width(180.0).show(ui);
                 });
             }
         });

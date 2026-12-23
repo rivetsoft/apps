@@ -10,6 +10,7 @@
 //! and each line from one marks its part to be read again (`follow`). A part whose program
 //! isn't there, or has stopped, is read every second as before.
 
+use rivet_i18n::t;
 use std::io::BufRead;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -75,7 +76,7 @@ impl Compositor {
             Compositor::Hyprland => "Hyprland",
             Compositor::Mango => "mango",
             Compositor::Sway => "Sway",
-            Compositor::Other => "your compositor",
+            Compositor::Other => t!("sys-your-compositor"),
         }
     }
 }

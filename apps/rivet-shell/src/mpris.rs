@@ -6,6 +6,7 @@
 //!
 //! Without a session bus the shell falls back to playerctl, where it's installed (`sys`).
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -63,9 +64,9 @@ impl Repeat {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Repeat::Off => "Repeat: off",
-            Repeat::All => "Repeat: all",
-            Repeat::Track => "Repeat: this track",
+            Repeat::Off => t!("mpris-repeat-off"),
+            Repeat::All => t!("mpris-repeat-all"),
+            Repeat::Track => t!("mpris-repeat-this-track"),
         }
     }
 }

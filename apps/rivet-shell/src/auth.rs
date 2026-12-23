@@ -21,6 +21,7 @@
 //!
 //! `check` reads the stack again on every try, so a stack changed while locked fails closed.
 
+use rivet_i18n::t;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 
@@ -156,9 +157,9 @@ impl Untrusted {
     /// What to tell the person.
     pub fn says(&self) -> &'static str {
         match self {
-            Untrusted::System => "The lock screen can't check passwords on this system yet.",
-            Untrusted::Missing(_) | Untrusted::Broken(_) => "The lock screen can't find this system's password check.",
-            Untrusted::Hole { .. } | Untrusted::Probe => "This system's password check lets wrong passwords through.",
+            Untrusted::System => t!("auth-the-lock-screen-cant-check-passwords-on-this-sys"),
+            Untrusted::Missing(_) | Untrusted::Broken(_) => t!("auth-the-lock-screen-cant-find-this-systems-password"),
+            Untrusted::Hole { .. } | Untrusted::Probe => t!("auth-this-systems-password-check-lets-wrong-passwords"),
         }
     }
 
@@ -404,11 +405,11 @@ pub fn check(user: &str, password: &str) -> Result<(), String> {
         eprintln!("rivet-shell lock: {}", u.detail(service()));
         return Err(u.says().into());
     }
-    let out = authenticate(service(), None, user, password).map_err(|_| "Couldn't check the password. Try again.".to_string())?;
+    let out = authenticate(service(), None, user, password).map_err(|_| t!("auth-couldnt-check-the-password-try-again").to_string())?;
     match out.code {
         PAM_SUCCESS => Ok(()),
         // Authentication failure: the plain words; anything else, what PAM said.
-        PAM_AUTH_ERR => Err(out.said.last().cloned().unwrap_or_else(|| "Wrong password".into())),
+        PAM_AUTH_ERR => Err(out.said.last().cloned().unwrap_or_else(|| rivet_lockscreen::wrong_password().into())),
         _ => Err(out.said.last().cloned().unwrap_or(out.why)),
     }
 }

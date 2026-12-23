@@ -5,6 +5,7 @@
 //! changed by Softcore itself, so what was typed there by hand stays, and a change made by
 //! hand shows here a moment later. Softcore takes a change up by itself.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -220,10 +221,6 @@ fn fold(ui: &mut egui::Ui, title: &str, holds: &str, open: bool, body: &mut dyn 
     resp.clicked()
 }
 
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
 fn rgb(text: &str) -> Option<[u8; 3]> {
     let h = text.trim().strip_prefix('#').filter(|h| h.len() == 6)?;
     let n = u32::from_str_radix(h, 16).ok()?;
@@ -243,13 +240,17 @@ fn tidy(v: f64, step: f64) -> String {
     if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }
 }
 
-/// Rivet Shell's own surfaces that can sit over windows, by the names it gives them, and
-/// what Settings calls each.
-const SHELL_SURFACES: [(&str, &str); 5] = [("rivet-shell-panel", "Panels"), ("rivet-shell-dock", "Dock"), ("rivet-shell-popup", "Menus and pop-ups"), ("rivet-shell-notifications", "Notifications"), ("rivet-shell-osd", "Volume and brightness pop-up")];
-
-/// A surface's name as a person reads it: Rivet's own by what they are, others as named.
+/// A surface's name as a person reads it: Rivet Shell's own (the names it gives the surfaces
+/// that can sit over windows) by what they are, others as named.
 fn surface_label(name: &str) -> &str {
-    SHELL_SURFACES.iter().find(|(n, _)| *n == name).map(|(_, l)| *l).unwrap_or(name)
+    match name {
+        "rivet-shell-panel" => t!("set-softcore-page-surface-panels"),
+        "rivet-shell-dock" => t!("set-softcore-page-surface-dock"),
+        "rivet-shell-popup" => t!("set-softcore-page-surface-popups"),
+        "rivet-shell-notifications" => t!("set-softcore-page-surface-notifications"),
+        "rivet-shell-osd" => t!("set-softcore-page-surface-osd"),
+        _ => name,
+    }
 }
 
 /// The surfaces to blur behind, as tags: each picked one with a way to take it off, and a
@@ -270,12 +271,12 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
                 if label != *name {
                     r.on_hover_text(*name);
                 }
-                if ui.add(egui::Button::new(egui::RichText::new("×").size(14.0).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0))).role(Role::Button, format!("Remove {label}")).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Remove").clicked() {
+                if ui.add(egui::Button::new(egui::RichText::new("×").size(14.0).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0))).role(Role::Button, t!("set-softcore-page-remove-label", label = label)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-softcore-page-remove")).clicked() {
                     next = Some(picked.iter().filter(|n| *n != name).map(|n| n.to_string()).collect());
                 }
             });
         }
-        let add = controls::button(ui, Icon::Plus, "Add");
+        let add = controls::button(ui, Icon::Plus, t!("set-softcore-page-add"));
         egui::Popup::menu(&add).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_width(260.0);
             // The rest on screen now, each that isn't picked yet. Not Rivet's own: the shell asks
@@ -295,10 +296,10 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
                 }
             }
             if offers.is_empty() {
-                ui.label(egui::RichText::new("No other bars or docks are open. Type one's name.").size(12.5).color(ui.visuals().weak_text_color()));
+                ui.label(egui::RichText::new(t!("set-softcore-page-no-other-bars-or-docks-are-open-type-ones-name")).size(12.5).color(ui.visuals().weak_text_color()));
             }
             ui.separator();
-            let r = ui.add(egui::TextEdit::singleline(typed).hint_text("A surface's name, then Enter").desired_width(ui.available_width())).accessible_name("Surface name");
+            let r = ui.add(egui::TextEdit::singleline(typed).hint_text(t!("set-softcore-page-a-surfaces-name-then-enter")).desired_width(ui.available_width())).accessible_name(t!("set-softcore-page-surface-name"));
             let name = typed.trim().to_string();
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.is_empty() && !name.contains(',') {
                 if !picked.contains(&name.as_str()) {
@@ -326,8 +327,8 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
         // A border's first colour has Automatic in its list of colours instead.
         let listed = s.kind == Kind::Color && s.key.starts_with("border_") && !s.key.ends_with("_to") && !theme.is_empty();
         if s.optional && shown.is_empty() && !listed && matches!(s.kind, Kind::Int { .. } | Kind::Color) {
-            ui.label(egui::RichText::new("Follows").color(ui.visuals().weak_text_color()));
-            if controls::button(ui, Icon::Plus, "Set").clicked() {
+            ui.label(egui::RichText::new(t!("set-softcore-page-follows")).color(ui.visuals().weak_text_color()));
+            if controls::button(ui, Icon::Plus, t!("set-softcore-page-set")).clicked() {
                 change = Some(Some(match &s.kind {
                     Kind::Int { min, .. } => min.to_string(),
                     _ => format!("#{:02x}{:02x}{:02x}", accent.r(), accent.g(), accent.b()),
@@ -375,8 +376,8 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                     if let Some(i) = from {
                         dot(ui, theme[i].1);
                     }
-                    egui::ComboBox::from_id_salt(("softcore-color", &s.key)).selected_text(if auto { "Automatic" } else { from.map_or("Custom", |i| theme[i].0) }).width(120.0).show_ui(ui, |ui| {
-                        if listed && ui.selectable_label(auto, "Automatic").clicked() {
+                    egui::ComboBox::from_id_salt(("softcore-color", &s.key)).selected_text(if auto { t!("set-softcore-page-automatic") } else { from.map_or(t!("set-softcore-page-custom"), |i| theme[i].0) }).width(120.0).show_ui(ui, |ui| {
+                        if listed && ui.selectable_label(auto, t!("set-softcore-page-automatic")).clicked() {
                             page.custom.remove(&s.key);
                             page.follow(&s.key, None);
                             if now.in_file {
@@ -401,7 +402,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                                 }
                             });
                         }
-                        if ui.selectable_label(from.is_none() && !auto, "Custom").clicked() {
+                        if ui.selectable_label(from.is_none() && !auto, t!("set-softcore-page-custom")).clicked() {
                             page.custom.insert(s.key.clone());
                             // It starts as the colour it was; with none of its own, the accent.
                             if let Some(i) = from.filter(|_| page.follows) {
@@ -440,7 +441,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
             }
             Kind::Text => {
                 let mut text = shown.clone();
-                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { "Not set" } else { s.default.as_str() })).accessible_name(s.key.as_str());
+                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { t!("set-softcore-page-not-set") } else { s.default.as_str() })).accessible_name(s.key.as_str());
                 if r.changed() {
                     page.edits.insert(s.key.clone(), text.clone());
                 }
@@ -453,7 +454,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                 }
             }
         }
-        if now.in_file && !page.edits.contains_key(&s.key) && controls::reset(ui).on_hover_text("Back to Softcore's own value").clicked() {
+        if now.in_file && !page.edits.contains_key(&s.key) && controls::reset(ui).on_hover_text(t!("set-softcore-page-back-to-softcores-own-value")).clicked() {
             change = Some(None);
         }
     });
@@ -478,16 +479,16 @@ impl SettingsApp {
             Some(Ok(s)) => s.clone(),
             Some(Err(e)) => {
                 section(ui, "Softcore", &mut |ui| {
-                    ui.label(egui::RichText::new("Softcore's settings couldn't be read.").color(rivet_look::theme::status(ui.ctx()).danger));
+                    ui.label(egui::RichText::new(t!("set-softcore-page-settings-couldnt-be-read")).color(rivet_look::theme::status(ui.ctx()).danger));
                     hint(ui, e);
                 });
-                if controls::button(ui, Icon::Reset, "Try Again").clicked() {
+                if controls::button(ui, Icon::Reset, t!("set-softcore-page-try-again")).clicked() {
                     page.state = None;
                 }
                 return;
             }
             None => {
-                hint(ui, "Reading Softcore's settings…");
+                hint(ui, t!("set-softcore-page-reading-softcores-settings"));
                 return;
             }
         };
@@ -505,7 +506,7 @@ impl SettingsApp {
         // Where it can't, a colour is known by its value: without a second and third colour in
         // the theme they are the accent again, and once is enough.
         let mut theme: Vec<(&str, Color32)> = Vec::new();
-        for (name, color) in [("Accent", roles.primary), ("Secondary", roles.secondary), ("Tertiary", roles.tertiary)] {
+        for (name, color) in [(t!("set-softcore-page-accent"), roles.primary), (t!("set-softcore-page-secondary"), roles.secondary), (t!("set-softcore-page-tertiary"), roles.tertiary)] {
             if page.follows || theme.iter().all(|(_, c)| *c != color) {
                 theme.push((name, color));
             }
@@ -521,7 +522,7 @@ impl SettingsApp {
         let mut names = state.groups();
         names.retain(|g| state.settings.iter().any(|s| s.group == *g && shown(&s.key)) || !presets_of(g).is_empty());
         if !simple {
-            names.push("Key Bindings".to_string());
+            names.push(t!("set-softcore-page-key-bindings").to_string());
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(6.0, 6.0);
@@ -532,7 +533,7 @@ impl SettingsApp {
                 }
             }
             let all = names.iter().all(|n| page.open.contains(n));
-            if ui.add(egui::Button::new(egui::RichText::new(if all { "Close All" } else { "Open All" }).size(12.5).color(ui.visuals().weak_text_color())).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if ui.add(egui::Button::new(egui::RichText::new(if all { t!("set-softcore-page-close-all") } else { t!("set-softcore-page-open-all") }).size(12.5).color(ui.visuals().weak_text_color())).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if all {
                     page.open.clear();
                 } else {
@@ -556,10 +557,10 @@ impl SettingsApp {
             let open = page.open.contains(&group);
             let changed = list.iter().filter(|s| state.values.get(&s.key).is_some_and(|n| n.in_file)).count();
             let total = list.len() + presets.len();
-            let holds = if changed == 0 || simple { count(total, "setting", "settings") } else { format!("{} · {changed} changed", count(total, "setting", "settings")) };
+            let holds = if changed == 0 || simple { t!("set-softcore-page-settings-n", count = total) } else { t!("set-softcore-page-settings-changed", count = total, changed = changed) };
             let clicked = fold(ui, &group, &holds, open, &mut |ui| {
                 if hidden {
-                    hint(ui, "Gaps, border width, corners and shadows are set under Window Look on the Appearance page.");
+                    hint(ui, t!("set-softcore-page-gaps-border-width-corners-and-shadows-are-set-un"));
                     if !list.is_empty() {
                         ui.add_space(8.0);
                     }
@@ -590,7 +591,7 @@ impl SettingsApp {
                                 let to_now = state.values.get(&to.key).cloned().unwrap_or_default();
                                 let was = !to_now.text.is_empty() || page.role(&to.key).is_some();
                                 let mut two = was;
-                                super::panel_editor::segmented(ui, &mut two, &[(false, "One Color"), (true, "Two Colors")]);
+                                super::panel_editor::segmented(ui, &mut two, &[(false, t!("set-softcore-page-one-color")), (true, t!("set-softcore-page-two-colors"))]);
                                 if two != was {
                                     // The second colour starts as one of the theme's that the first isn't.
                                     let hex = |c: Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
@@ -601,7 +602,7 @@ impl SettingsApp {
                                         }
                                     } else if page.follows {
                                         let first = page.role(&s.key).unwrap_or("accent").to_string();
-                                        let start = theme.iter().map(|(n, _)| *n).find(|n| !n.eq_ignore_ascii_case(&first)).unwrap_or("Accent");
+                                        let start = theme.iter().map(|(n, _)| *n).find(|n| !n.eq_ignore_ascii_case(&first)).unwrap_or(t!("set-softcore-page-accent"));
                                         page.follow(&to.key, Some(start));
                                     } else {
                                         let start = theme.iter().map(|(_, c)| hex(*c)).find(|h| !h.eq_ignore_ascii_case(now.text.trim())).unwrap_or_else(|| hex(accent));
@@ -626,10 +627,10 @@ impl SettingsApp {
                                 }
                                 match page.refused.get(&s.key).or(page.refused.get(&to.key)) {
                                     Some(why) => {
-                                        ui.add(egui::Label::new(egui::RichText::new(format!("Softcore didn't take that: {why}.")).size(12.0).color(danger)).wrap());
+                                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
                                     }
                                     // Said once, under the first of the two borders.
-                                    None if s.key == "border_active" && !page.follows => hint(ui, "Automatic follows the theme. Accent, Secondary and Tertiary stay as they are now."),
+                                    None if s.key == "border_active" && !page.follows => hint(ui, t!("set-softcore-page-automatic-follows-the-theme-accent-secondary-and")),
                                     None => {}
                                 }
                                 return;
@@ -641,13 +642,13 @@ impl SettingsApp {
                             }
                             match page.refused.get(&s.key) {
                                 Some(why) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(format!("Softcore didn't take that: {why}.")).size(12.0).color(danger)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
                                 }
                                 // Softcore's words are for typing the names; these are for picking them.
                                 // A Rivet surface named here is blurred all over its rectangle, which for a
                                 // panel is its whole edge: the shell blurs them in their shapes instead.
-                                None if s.key == "blur_layers" && now.text.contains("rivet-shell-") => hint(ui, "Leave Rivet's surfaces out: Rivet Shell blurs behind them itself."),
-                                None if s.key == "blur_layers" => hint(ui, "For other bars and docks. All of a surface's rectangle is blurred, so pick ones that fill theirs."),
+                                None if s.key == "blur_layers" && now.text.contains("rivet-shell-") => hint(ui, t!("set-softcore-page-leave-rivets-surfaces-out-rivet-shell-blurs-behi")),
+                                None if s.key == "blur_layers" => hint(ui, t!("set-softcore-page-for-other-bars-and-docks-all-of-a-surfaces-recta")),
                                 None => {
                                     hint(ui, &s.help);
                                 }
@@ -658,7 +659,7 @@ impl SettingsApp {
                     for p in &presets {
                         let value = |k: &str| state.values.get(k).map(|n| n.text.clone()).unwrap_or_default();
                         let matched = p.choices.iter().position(|(_, vals)| p.keys.iter().zip(vals.iter()).all(|(k, v)| v.is_none_or(|v| super::presets::same_value(&value(k), v))));
-                        ui.label(p.label);
+                        ui.label(super::presets::words(p.label));
                         ui.vertical(|ui| {
                             let names: Vec<&str> = p.choices.iter().map(|(n, _)| *n).collect();
                             if let Some(i) = super::presets::row(ui, &names, matched) {
@@ -678,9 +679,9 @@ impl SettingsApp {
             }
         }
 
-        let open = page.open.contains("Key Bindings") && !simple;
-        let clicked = !simple && fold(ui, "Key Bindings", &count(state.binds.len(), "of your own", "of your own"), open, &mut |ui| {
-            hint(ui, "Softcore's own bindings stay too, unless turned off under Keyboard.");
+        let open = page.open.contains(t!("set-softcore-page-key-bindings")) && !simple;
+        let clicked = !simple && fold(ui, t!("set-softcore-page-key-bindings"), &t!("set-softcore-page-of-your-own-n", count = state.binds.len()), open, &mut |ui| {
+            hint(ui, t!("set-softcore-page-own-bindings-stay"));
             ui.add_space(6.0);
             for b in &state.binds {
                 let key = format!("bind.{}", b.keys);
@@ -689,7 +690,7 @@ impl SettingsApp {
                     let (r, _) = ui.allocate_exact_size(egui::Vec2::new(150.0, 24.0), egui::Sense::hover());
                     ui.painter().with_clip_rect(r).text(r.left_center() + egui::Vec2::new(6.0, 0.0), egui::Align2::LEFT_CENTER, &b.keys, egui::TextStyle::Monospace.resolve(ui.style()), ui.visuals().text_color());
                     let mut text = page.edits.get(&key).cloned().unwrap_or_else(|| b.action.clone());
-                    let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width((ui.available_width() - 44.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text("No action")).accessible_name("Action");
+                    let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width((ui.available_width() - 44.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-no-action"))).accessible_name(t!("set-softcore-page-action"));
                     if r.changed() {
                         page.edits.insert(key.clone(), text.clone());
                     }
@@ -699,23 +700,23 @@ impl SettingsApp {
                     {
                         changes.push((key.clone(), Some(typed.trim().to_string())));
                     }
-                    if controls::icon_button(ui, Icon::Trash).tip("Remove this binding").clicked() {
+                    if controls::icon_button(ui, Icon::Trash).tip(t!("set-softcore-page-remove-this-binding")).clicked() {
                         changes.push((key.clone(), None));
                     }
                 });
                 if let Some(why) = page.refused.get(&key) {
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Softcore didn't take that: {why}.")).size(12.0).color(danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
                 }
             }
             if state.binds.is_empty() {
-                hint(ui, "No bindings of your own yet.");
+                hint(ui, t!("set-softcore-page-no-bindings-of-your-own-yet"));
             }
             controls::rule(ui);
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text("Mod+Shift+T")).accessible_name("Keys");
-                ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text("spawn rivet-terminal")).accessible_name("Action");
+                ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-mod-shift-t"))).accessible_name(t!("set-softcore-page-keys"));
+                ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-spawn-rivet-terminal"))).accessible_name(t!("set-softcore-page-action"));
                 let ready = !page.new_keys.trim().is_empty();
-                if controls::button_if(ui, ready, Icon::Plus, "Add").clicked() {
+                if controls::button_if(ui, ready, Icon::Plus, t!("set-softcore-page-add")).clicked() {
                     changes.push((format!("bind.{}", page.new_keys.trim()), Some(page.new_action.trim().to_string())));
                 }
             });
@@ -723,13 +724,13 @@ impl SettingsApp {
             let new_key = format!("bind.{}", page.new_keys.trim());
             match page.refused.get(&new_key) {
                 Some(why) if !state.binds.iter().any(|b| format!("bind.{}", b.keys) == new_key) => {
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Softcore didn't take that: {why}.")).size(12.0).color(danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
                 }
                 _ => {}
             }
         });
         if clicked {
-            toggled.push("Key Bindings".to_string());
+            toggled.push(t!("set-softcore-page-key-bindings").to_string());
         }
         for name in toggled {
             if !page.open.remove(&name) {
@@ -737,7 +738,7 @@ impl SettingsApp {
             }
         }
         ui.add_space(8.0);
-        hint(ui, "Window rules, named workspaces and startup programs are in Softcore's settings file.");
+        hint(ui, t!("set-softcore-page-window-rules-named-workspaces-and-startup-progra"));
 
         for change in changes {
             page.ask(&ctx, Some(change));

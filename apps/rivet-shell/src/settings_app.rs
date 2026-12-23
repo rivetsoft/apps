@@ -2,6 +2,7 @@
 //! Preferences (a sidebar of pages, titled cards). Every change is saved at once; the running
 //! shell notices the file change and follows.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
 
@@ -117,32 +118,42 @@ impl Page {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// Its name's message, or its name when that's never translated.
+    fn label_id(self) -> Result<&'static str, &'static str> {
         match self {
-            Page::User => "System User",
-            Page::Accounts => "Online Accounts",
-            Page::BurrowBubble => "Burrow Bubble",
-            Page::Profiles => "Import / Export",
-            Page::Wallpaper => "Wallpaper",
-            Page::Appearance => "Appearance",
-            Page::Applications => "Applications",
-            Page::Network => "Network",
-            Page::Bluetooth => "Bluetooth",
-            Page::Vpn => "VPN",
-            Page::Sound => "Sound",
-            Page::Panel => "Panels",
-            Page::Dock => "Dock",
-            Page::Widgets => "Widgets",
-            Page::Launcher => "Launcher",
-            Page::Notifications => "Notifications",
-            Page::Clipboard => "Clipboard",
-            Page::DefaultApps => "Default Apps",
-            Page::Displays => "Displays",
-            Page::Idle => "Idle & Lock",
-            Page::Plugins => "Plugins",
-            Page::Softcore => "Softcore",
-            Page::About => "About",
+            Page::User => Ok("settings-system-user"),
+            Page::Accounts => Ok("settings-online-accounts"),
+            Page::BurrowBubble => Err("Burrow Bubble"),
+            Page::Profiles => Ok("settings-import-export"),
+            Page::Wallpaper => Ok("settings-wallpaper"),
+            Page::Appearance => Ok("settings-appearance"),
+            Page::Applications => Ok("settings-applications"),
+            Page::Network => Ok("settings-network"),
+            Page::Bluetooth => Err("Bluetooth"),
+            Page::Vpn => Err("VPN"),
+            Page::Sound => Ok("settings-sound"),
+            Page::Panel => Ok("settings-panels"),
+            Page::Dock => Ok("settings-dock"),
+            Page::Widgets => Ok("settings-widgets"),
+            Page::Launcher => Ok("settings-launcher"),
+            Page::Notifications => Ok("settings-notifications"),
+            Page::Clipboard => Ok("settings-clipboard"),
+            Page::DefaultApps => Ok("settings-default-apps"),
+            Page::Displays => Ok("settings-displays"),
+            Page::Idle => Ok("settings-idle-lock"),
+            Page::Plugins => Ok("settings-plugins"),
+            Page::Softcore => Err("Softcore"),
+            Page::About => Ok("settings-about"),
         }
+    }
+
+    fn label(self) -> &'static str {
+        self.label_id().map_or_else(|name| name, |id| crate::I18N.text(id))
+    }
+
+    /// Its name in English, which search matches too.
+    pub fn english(self) -> &'static str {
+        self.label_id().map_or_else(|name| name, |id| crate::I18N.english(id).unwrap_or(id))
     }
 }
 
@@ -198,6 +209,8 @@ pub struct SettingsApp {
     panel_sel: usize,
     preview_kit: Option<crate::ui::Kit>,
     note: Option<String>,
+    /// Which card made the note, so only that card shows it.
+    note_from: &'static str,
     app_icon: Option<egui::TextureHandle>,
     shot: Option<rivet_kit::Shot>,
     /// Checks: a folder of demo pictures (never the person's).
@@ -318,7 +331,7 @@ impl SettingsApp {
                 if let Some(sub) = s.panels[i].sub.as_mut() {
                     (sub.stay, sub.open) = (how == "stay", how == "stay");
                 }
-                crate::panels::rename_sub(&mut s.panels, i, "Shortcuts");
+                crate::panels::rename_sub(&mut s.panels, i, t!("settings-shortcuts"));
                 s.tidy_panels();
                 sub_sel = Some(i);
             }
@@ -392,7 +405,7 @@ impl SettingsApp {
         // overview of every page, as it does for a person.
         let home = std::env::var("RIVET_SHELL_PAGE").is_err();
         let page = match std::env::var("RIVET_SHELL_PAGE").as_deref() {
-            Ok(p) => Page::ALL.into_iter().find(|x| x.label().eq_ignore_ascii_case(p) && x.shown()).unwrap_or_default(),
+            Ok(p) => Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(p) && x.shown()).unwrap_or_default(),
             _ => Page::default(),
         };
         let mut apps = rivet_xdg::launch::all_apps();
@@ -430,6 +443,7 @@ impl SettingsApp {
             panel_sel: sub_sel.unwrap_or(0),
             preview_kit: None,
             note: None,
+            note_from: "",
             app_icon: None,
             shot: shot.map(rivet_kit::Shot::new),
             demo_dir,
@@ -466,7 +480,7 @@ impl Drop for SettingsApp {
 /// a search picked it.
 fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) {
     let fill = ui.visuals().faint_bg_color;
-    let r = prefs::card_rect(ui, title, |ui| {
+    let r = prefs::card_rect(ui, &search::section_words(title), |ui| {
         on_card(ui.visuals_mut(), fill);
         body(ui);
     });
@@ -504,7 +518,7 @@ const VIEW_W: f32 = 160.0;
 
 /// Simple or Advanced, at the window's top right.
 fn view_switch(ui: &mut egui::Ui, simple: &mut bool) {
-    panel_editor::segmented(ui, simple, &[(true, "Simple"), (false, "Advanced")]).on_hover_text("Simple folds fine controls into presets. Advanced shows every control.");
+    panel_editor::segmented(ui, simple, &[(true, t!("settings-simple")), (false, t!("settings-advanced"))]).on_hover_text(t!("settings-simple-folds-fine-controls-into-presets-advanced"));
 }
 
 fn hint(ui: &mut egui::Ui, text: &str) {
@@ -644,7 +658,7 @@ impl eframe::App for SettingsApp {
             let scroll = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_SCROLL").ok()).and_then(|y| y.parse::<f32>().ok());
             let mut simple = self.s.settings_simple;
             let mut view = |ui: &mut egui::Ui| view_switch(ui, &mut simple);
-            let side = prefs::Side { top: Some(prefs::Tab::new("All Settings", back.as_ref())), query: Some(&mut query), hint: Some("Search settings"), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)) };
+            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)) };
             let mut picked = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
                 picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| match self.page {
@@ -699,12 +713,12 @@ impl eframe::App for SettingsApp {
             self.plugin_overlay(&ctx);
         }
         if let Some(start) = ctx.data_mut(|d| d.remove_temp::<Option<PathBuf>>(egui::Id::unique(item_opts::ASK_LAUNCHER_ICON))) {
-            let icons = Filter::new("Pictures and drawings").exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
-            self.file_picker.ask(Want::LauncherIcon, Ask::open("Launcher Icon").filter(icons).in_folder(start.as_deref()));
+            let icons = Filter::new(t!("settings-pictures-and-drawings")).exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+            self.file_picker.ask(Want::LauncherIcon, Ask::open(t!("settings-launcher-icon")).filter(icons).in_folder(start.as_deref()));
         }
         if let Some(start) = ctx.data_mut(|d| d.remove_temp::<Option<PathBuf>>(egui::Id::unique(item_opts::ASK_RIVET_ICON))) {
-            let icons = Filter::new("Pictures and drawings").exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
-            self.file_picker.ask(Want::RivetIcon, Ask::open("Rivet Menu Icon").filter(icons).in_folder(start.as_deref()));
+            let icons = Filter::new(t!("settings-pictures-and-drawings")).exts(&["png", "jpg", "jpeg", "webp", "svg"]).mimes(&["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
+            self.file_picker.ask(Want::RivetIcon, Ask::open(t!("settings-rivet-menu-icon")).filter(icons).in_folder(start.as_deref()));
         }
         if self.s != before {
             self.s.save();
@@ -819,7 +833,7 @@ impl SettingsApp {
                 self.panel_sel = i;
                 self.open_item = Some(id.to_string());
             } else {
-                self.note_panel = Some(format!("{} isn't on a panel. Add it with \"Add Item\" to change how it shows.", crate::panels::label(id)));
+                self.note_panel = Some(t!("settings-not-on-a-panel", item = crate::panels::label(id)));
             }
         } else if !en.section.is_empty() {
             search::reveal(ctx, en.section);
@@ -830,13 +844,13 @@ impl SettingsApp {
         self.picture_section(ui, accent);
         section(ui, "Transition", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-wall-transition", |ui| {
-                ui.label("A new picture");
+                ui.label(t!("settings-a-new-picture"));
                 let choices: Vec<(Transition, &str)> = Transition::ALL.iter().map(|t| (*t, t.label())).collect();
                 panel_editor::segmented(ui, &mut self.s.wall_transition, &choices);
                 ui.end_row();
                 if self.s.settings_simple {
                     if self.s.wall_transition != Transition::None {
-                        ui.label("Speed");
+                        ui.label(t!("settings-speed"));
                         if let Some(i) = presets::row(ui, &presets::WALL_SPEEDS, presets::wall_speed(&self.s)) {
                             presets::set_wall_speed(&mut self.s, i);
                         }
@@ -844,10 +858,10 @@ impl SettingsApp {
                     }
                     return;
                 }
-                ui.label("Takes");
+                ui.label(t!("settings-takes"));
                 ui.add_enabled_ui(self.s.wall_transition != Transition::None, |ui| {
                     let mut secs = self.s.wall_transition_ms as f32 / 1000.0;
-                    if ui.add(egui::Slider::new(&mut secs, 0.2..=3.0).step_by(0.1).suffix(" s")).accessible_name("Takes").changed() {
+                    if ui.add(egui::Slider::new(&mut secs, 0.2..=3.0).step_by(0.1).suffix(" s")).accessible_name(t!("settings-takes")).changed() {
                         self.s.wall_transition_ms = (secs * 1000.0).round() as u32;
                     }
                 });
@@ -855,11 +869,11 @@ impl SettingsApp {
             });
             ui.add_space(6.0);
             hint(ui, match self.s.wall_transition {
-                Transition::None => "The new picture replaces the old at once.",
-                Transition::Fade => "The new picture fades in over the old.",
-                Transition::Wipe => "A soft edge sweeps across, left to right.",
-                Transition::Slide => "The new picture comes in from the right, pushing the old one out.",
-                Transition::Grow => "The new picture opens from the middle in a circle.",
+                Transition::None => t!("settings-the-new-picture-replaces-the-old-at-once"),
+                Transition::Fade => t!("settings-the-new-picture-fades-in-over-the-old"),
+                Transition::Wipe => t!("settings-a-soft-edge-sweeps-across-left-to-right"),
+                Transition::Slide => t!("settings-the-new-picture-comes-in-from-the-right-pushing"),
+                Transition::Grow => t!("settings-the-new-picture-opens-from-the-middle-in-a-circl"),
             });
         });
     }
@@ -869,30 +883,32 @@ impl SettingsApp {
         let live = self.shot.is_none();
         section(ui, "Style", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-style", |ui| {
-                ui.label("Style");
+                ui.label(t!("settings-style"));
                 let mut style = rivet_look::style::desktop();
                 let was = style;
                 panel_editor::segmented(ui, &mut style, &rivet_look::style::Style::ALL.map(|s| (s, s.label())));
                 // Screenshots never save; a live window writes the desktop's look file, which
                 // every Rivet app is watching.
                 if style != was && live && let Err(e) = rivet_look::style::set_desktop(style) {
-                    self.note = Some(format!("Couldn't save the style: {e}"));
+                    self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
+                    self.note_from = "";
                 }
                 ui.end_row();
                 if style == rivet_look::style::Style::Retro {
-                    ui.label("Retro");
+                    ui.label(t!("settings-retro"));
                     let mut strength = rivet_look::style::strength();
                     let was = strength;
                     panel_editor::segmented(ui, &mut strength, &rivet_look::style::Strength::ALL.map(|s| (s, s.label())));
                     if strength != was && live && let Err(e) = rivet_look::style::set_strength(strength) {
-                        self.note = Some(format!("Couldn't save the style: {e}"));
+                        self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
+                    self.note_from = "";
                     }
                     ui.end_row();
                 }
             });
             ui.add_space(8.0);
             if rivet_look::style::desktop() == rivet_look::style::Style::Glass {
-                hint(ui, "Glass draws the shell and every Rivet app on see-through surfaces over a blur of what's behind.");
+                hint(ui, t!("settings-glass-draws-the-shell-and-every-rivet-app-on-see"));
                 if let Some(l) = rivet_look::glass::fallback_line() {
                     hint(ui, l);
                 }
@@ -901,37 +917,38 @@ impl SettingsApp {
                     let mut g = rivet_look::glass::desktop();
                     let was = g;
                     rivet_look::prefs::grid(ui, "shell-glass-simple", |ui| {
-                        ui.label("Glass");
+                        ui.label(t!("settings-glass"));
                         if let Some(i) = presets::row(ui, &presets::GLASSES, presets::glass(&g)) {
                             presets::set_glass(&mut g, i);
                         }
                         ui.end_row();
-                        ui.label("Tint");
+                        ui.label(t!("settings-tint"));
                         panel_editor::segmented(ui, &mut g.tint, &rivet_look::glass::Tint::ALL.map(|t| (t, t.label())));
                         ui.end_row();
                     });
-                    controls::switch(ui, &mut g.reduce, "Reduce transparency");
+                    controls::switch(ui, &mut g.reduce, t!("settings-reduce-transparency"));
                     if g != was
                         && live
                         && let Err(e) = rivet_look::glass::set_desktop(g)
                     {
-                        self.note = Some(format!("Couldn't save the style: {e}"));
+                        self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
+                    self.note_from = "";
                     }
                 } else {
                     rivet_look::glass::adjustments(ui, live, true);
                 }
             } else {
                 hint(ui, match rivet_look::style::strength() {
-                    rivet_look::style::Strength::Calm => "Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.",
-                    rivet_look::style::Strength::Loud => "Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.",
+                    rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),
+                    rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
                 });
             }
         });
         self.colors_section(ui);
         section(ui, "Color use", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-color-use", |ui| {
-                ui.label("Other theme colors");
-                panel_editor::segmented(ui, &mut self.s.color_use, &[(0, "Accent Only"), (1, "Some"), (2, "A Lot")]);
+                ui.label(t!("settings-other-theme-colors"));
+                panel_editor::segmented(ui, &mut self.s.color_use, &[(0, t!("settings-accent-only")), (1, t!("settings-some")), (2, t!("settings-a-lot"))]);
                 ui.end_row();
             });
             if self.s.settings_simple {
@@ -941,16 +958,16 @@ impl SettingsApp {
             // What each colour is on at this setting, beside the colour itself.
             let colors = crate::style::Roles::new(&self.look, &self.s);
             let rows = [
-                ("Accent", colors.primary, if self.s.color_use == 0 { "Everything highlighted" } else { "Everything else highlighted" }),
-                ("Secondary", colors.secondary, match self.s.color_use {
+                (t!("settings-accent"), colors.primary, if self.s.color_use == 0 { t!("settings-everything-highlighted") } else { t!("settings-everything-else-highlighted") }),
+                (t!("settings-secondary"), colors.secondary, match self.s.color_use {
                     0 => "",
-                    1 => "Switches and quick settings that are on, the memory bar",
-                    _ => "Switches and quick settings that are on, the memory bar, sliders, the selected item in a list",
+                    1 => t!("settings-switches-and-quick-settings-that-are-on-the-memo"),
+                    _ => t!("settings-switches-and-quick-settings-that-are-on-the-memo-2"),
                 }),
-                ("Tertiary", colors.tertiary, match self.s.color_use {
+                (t!("settings-tertiary"), colors.tertiary, match self.s.color_use {
                     0 => "",
-                    1 => "Notifications, the battery bar",
-                    _ => "Notifications, the battery bar, running-app dots, Now Playing",
+                    1 => t!("settings-notifications-the-battery-bar"),
+                    _ => t!("settings-notifications-the-battery-bar-running-app-dots-n"),
                 }),
             ];
             let (text, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
@@ -966,7 +983,7 @@ impl SettingsApp {
                     ui.add_space(4.0);
                     let (nr, _) = ui.allocate_exact_size(Vec2::new(84.0, 16.0), Sense::hover());
                     ui.painter().text(nr.left_center(), egui::Align2::LEFT_CENTER, name, egui::TextStyle::Body.resolve(ui.style()), if used { text } else { weak });
-                    ui.add(egui::Label::new(egui::RichText::new(if used { on } else { "Not used" }).color(weak)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(if used { on } else { t!("settings-not-used") }).color(weak)).wrap());
                 });
                 ui.add_space(4.0);
             }
@@ -975,39 +992,40 @@ impl SettingsApp {
             let from_theme = (own.0.is_some() && own.1.is_some()) || (self.s.follow_desktop_colors && self.look.palette().is_some_and(|p| p.secondary.is_some() && p.tertiary.is_some()));
             if self.s.color_use > 0 && self.s.follow_desktop_colors && palette::matugen_template_outdated() {
                 ui.add_space(8.0);
-                hint(ui, "Rivet's colors in matugen are out of date. Update them to get the full range.");
+                hint(ui, t!("settings-matugen-out-of-date"));
                 ui.add_space(4.0);
-                if controls::button(ui, controls::Icon::Reset, "Update Rivet's Colors").on_hover_text("Updates Rivet's colors in matugen and recolors the desktop now").clicked() {
+                if controls::button(ui, controls::Icon::Reset, t!("settings-update-rivets-colors")).on_hover_text(t!("settings-updates-rivets-colors-in-matugen-and-recolors-th")).clicked() {
                     self.note = Some(match palette::install_matugen_template() {
                         Ok(_) => {
                             let pic = std::path::PathBuf::from(self.s.matugen_picture());
                             if self.s.makes_colors() && pic.is_file() {
                                 crate::wall::run_matugen(&pic, self.s.color_mode, &self.s.scheme_type, self.s.matugen_contrast, |_| {});
-                                "Template updated. Remaking the colors now.".to_string()
+                                t!("settings-template-updated-remaking-the-colors-now").to_string()
                             } else {
-                                "Template updated. The colors change the next time matugen runs.".to_string()
+                                t!("settings-template-updated-the-colors-change-the-next-time").to_string()
                             }
                         }
-                        Err(e) => format!("Couldn't update matugen's template: {e}"),
+                        Err(e) => t!("settings-couldnt-update-matugens-template", e = e.to_string()),
                     });
+                    self.note_from = "";
                 }
             } else if self.s.color_use > 0 && !from_theme && (self.s.follow_desktop_colors || !self.s.palette.is_empty()) {
                 ui.add_space(8.0);
-                hint(ui, "This theme has no secondary or tertiary color, so Rivet makes them from the accent.");
+                hint(ui, t!("settings-this-theme-has-no-secondary-or-tertiary-color-so"));
             }
         });
         section(ui, "Text", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-text", |ui| {
-                ui.label("Font");
+                ui.label(t!("settings-font"));
                 ui.horizontal(|ui| {
-                    font_pick::font_pick(ui, "shell-font", &mut self.s.font, &format!("Like the Desktop ({})", font_pick::desktop_name()));
+                    font_pick::font_pick(ui, "shell-font", &mut self.s.font, &t!("settings-like-the-desktop-name", name = font_pick::desktop_name()));
                     if !self.s.font.is_empty() && controls::reset(ui).clicked() {
                         self.s.font.clear();
                     }
                 });
                 ui.end_row();
-                ui.label("Text size");
-                panel_editor::segmented(ui, &mut self.s.text_size, &[(0.0, "Like the Desktop"), (12.5, "Small"), (13.5, "Medium"), (15.0, "Large")]);
+                ui.label(t!("settings-text-size"));
+                panel_editor::segmented(ui, &mut self.s.text_size, &[(0.0, t!("settings-like-the-desktop")), (12.5, t!("settings-small")), (13.5, t!("settings-medium")), (15.0, t!("settings-large"))]);
                 ui.end_row();
             });
         });
@@ -1023,24 +1041,24 @@ impl SettingsApp {
 
     fn clipboard_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "Clipboard history", &mut |ui| {
-            controls::master(ui, &mut self.s.clip_on, "Keep a history of what you copy");
-            hint(ui, "Turning this off forgets every copy, pinned ones too.");
+            controls::master(ui, &mut self.s.clip_on, t!("settings-keep-a-history-of-what-you-copy"));
+            hint(ui, t!("settings-turning-this-off-forgets-every-copy-pinned-ones"));
             controls::rule(ui);
             let on = self.s.clip_on;
             let s = &mut self.s;
             ui.add_enabled_ui(on, |ui| {
                 rivet_look::prefs::grid(ui, "shell-clip", |ui| {
-                    ui.label("Copies to keep");
+                    ui.label(t!("settings-copies-to-keep"));
                     ui.add(egui::Slider::new(&mut s.clip_length, crate::clip::LENGTH));
                     ui.end_row();
                 });
-                hint(ui, "Pinned copies don't count toward this.");
+                hint(ui, t!("settings-pinned-copies-dont-count-toward-this"));
                 ui.add_space(8.0);
-                controls::switch(ui, &mut s.clip_keep, "Keep the history after a restart");
-                hint(ui, "It's saved on this computer, readable only by your account.");
+                controls::switch(ui, &mut s.clip_keep, t!("settings-keep-the-history-after-a-restart"));
+                hint(ui, t!("settings-its-saved-on-this-computer-readable-only-by-your"));
             });
             controls::rule(ui);
-            hint(ui, "Add the Clipboard item on the Panels page, or type @clip in the launcher.");
+            hint(ui, t!("settings-add-the-clipboard-item-on-the-panels-page-or-typ"));
         });
     }
 
@@ -1057,20 +1075,20 @@ impl SettingsApp {
         section(ui, "Screenshots", &mut |ui| {
             use crate::config::AfterShot;
             let name = editor.as_deref().unwrap_or("Rivet Snip");
-            let open = format!("Open in {name}");
+            let open = t!("settings-open-in", name = name);
             ui.add_enabled_ui(on && editor.is_some(), |ui| {
                 rivet_look::prefs::grid(ui, "shell-shots", |ui| {
-                    ui.label("After a screenshot");
-                    panel_editor::segmented(ui, &mut s.after_shot, &[(AfterShot::Notify, "Show a Notification"), (AfterShot::Edit, open.as_str())]);
+                    ui.label(t!("settings-after-a-screenshot"));
+                    panel_editor::segmented(ui, &mut s.after_shot, &[(AfterShot::Notify, t!("settings-show-a-notification")), (AfterShot::Edit, open.as_str())]);
                     ui.end_row();
                 });
             });
             ui.add_space(6.0);
             let says = match (on, &editor, s.after_shot) {
-                (false, ..) => "This works while the shell shows apps' notifications.".to_string(),
-                (_, None, _) => "Install Rivet Snip to edit screenshots.".to_string(),
-                (_, Some(_), AfterShot::Notify) => format!("Edit Image on the notification opens the picture in {name}."),
-                (_, Some(_), AfterShot::Edit) => "The notification goes to the history in quick settings.".to_string(),
+                (false, ..) => t!("settings-this-works-while-the-shell-shows-apps-notificati").to_string(),
+                (_, None, _) => t!("settings-install-rivet-snip-to-edit-screenshots").to_string(),
+                (_, Some(_), AfterShot::Notify) => t!("settings-edit-image-opens-in", name = name),
+                (_, Some(_), AfterShot::Edit) => t!("settings-the-notification-goes-to-the-history-in-quick-se").to_string(),
             };
             hint(ui, &says);
         });
@@ -1078,8 +1096,8 @@ impl SettingsApp {
 
     fn notifications_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "Notifications", &mut |ui| {
-            controls::master(ui, &mut self.s.notifications, "Show apps' notifications");
-            hint(ui, "Past notifications stay in quick settings.");
+            controls::master(ui, &mut self.s.notifications, t!("settings-show-apps-notifications"));
+            hint(ui, t!("settings-past-notifications-stay-in-quick-settings"));
             controls::rule(ui);
             if self.s.notifications {
                 self.notes_preview(ui);
@@ -1090,94 +1108,94 @@ impl SettingsApp {
             ui.add_enabled_ui(on, |ui| {
                 rivet_look::prefs::grid(ui, "shell-notes", |ui| {
                     use crate::config::{LaunchSize, NotePlace};
-                    ui.label("Where");
-                    let places = [(NotePlace::ByPanel, "By the Panel"), (NotePlace::TopLeft, "Top Left"), (NotePlace::TopRight, "Top Right"), (NotePlace::BottomLeft, "Bottom Left"), (NotePlace::BottomRight, "Bottom Right")];
+                    ui.label(t!("settings-where"));
+                    let places = [(NotePlace::ByPanel, t!("settings-by-the-panel")), (NotePlace::TopLeft, t!("settings-top-left")), (NotePlace::TopRight, t!("settings-top-right")), (NotePlace::BottomLeft, t!("settings-bottom-left")), (NotePlace::BottomRight, t!("settings-bottom-right"))];
                     let shown = places.iter().find(|(p, _)| *p == s.note_place).map_or("", |(_, l)| l);
                     egui::ComboBox::from_id_salt("shell-note-place").selected_text(shown).width(200.0).show_ui(ui, |ui| {
                         for (p, l) in places {
                             ui.selectable_value(&mut s.note_place, p, l);
                         }
-                    }).response.accessible_name("Where");
+                    }).response.accessible_name(t!("settings-where"));
                     ui.end_row();
-                    ui.label("Width");
-                    panel_editor::segmented(ui, &mut s.note_width, &[(LaunchSize::Small, "Narrow"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Wide")]);
+                    ui.label(t!("settings-width"));
+                    panel_editor::segmented(ui, &mut s.note_width, &[(LaunchSize::Small, t!("settings-narrow")), (LaunchSize::Medium, t!("settings-medium")), (LaunchSize::Large, t!("settings-wide"))]);
                     ui.end_row();
                     if s.settings_simple {
-                        ui.label("Stays");
+                        ui.label(t!("settings-stays"));
                         if let Some(i) = presets::row(ui, &presets::NOTE_STAYS, presets::note_stay(s)) {
                             presets::set_note_stay(s, i);
                         }
                         ui.end_row();
                         return;
                     }
-                    ui.label("Stays for");
-                    ui.add(egui::Slider::new(&mut s.note_secs, 2..=60).suffix(" s")).accessible_name("Stays for");
+                    ui.label(t!("settings-stays-for"));
+                    ui.add(egui::Slider::new(&mut s.note_secs, 2..=60).suffix(" s")).accessible_name(t!("settings-stays-for"));
                     ui.end_row();
-                    ui.label("At most");
-                    ui.add(egui::Slider::new(&mut s.note_max, 1..=8).suffix(" on screen")).accessible_name("At most");
+                    ui.label(t!("settings-at-most"));
+                    ui.add(egui::Slider::new(&mut s.note_max, 1..=8).suffix(format!(" {}", t!("settings-on-screen")))).accessible_name(t!("settings-at-most"));
                     ui.end_row();
                 });
                 ui.add_space(6.0);
-                hint(ui, "Apps that ask for their own time keep it, and urgent ones stay until you close them.");
+                hint(ui, t!("settings-apps-that-ask-for-their-own-time-keep-it-and-urg"));
             });
         });
         self.screenshots_section(ui);
         self.note_look_section(ui);
         section(ui, "Volume and brightness pop-up", &mut |ui| {
-            controls::master(ui, &mut self.s.osd, "Show volume and brightness as they change");
+            controls::master(ui, &mut self.s.osd, t!("settings-show-volume-and-brightness-as-they-change"));
             controls::rule(ui);
             let on = self.s.osd;
             let s = &mut self.s;
             ui.add_enabled_ui(on, |ui| {
-                controls::switch(ui, &mut s.osd_keys, "Show Caps Lock and Num Lock turning on and off");
+                controls::switch(ui, &mut s.osd_keys, t!("settings-show-caps-lock-and-num-lock-turning-on-and-off"));
                 ui.add_space(8.0);
                 rivet_look::prefs::grid(ui, "shell-osd", |ui| {
                     use crate::config::{LaunchSize, OsdPlace};
                     use crate::style::Role;
-                    ui.label("Where");
-                    panel_editor::segmented(ui, &mut s.osd_place, &[(OsdPlace::Top, "Top"), (OsdPlace::Middle, "Middle"), (OsdPlace::Bottom, "Bottom")]);
+                    ui.label(t!("settings-where"));
+                    panel_editor::segmented(ui, &mut s.osd_place, &[(OsdPlace::Top, t!("settings-top")), (OsdPlace::Middle, t!("settings-middle")), (OsdPlace::Bottom, t!("settings-bottom"))]);
                     ui.end_row();
-                    ui.label("Size");
-                    panel_editor::segmented(ui, &mut s.osd_size, &[(LaunchSize::Small, "Small"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Large")]);
+                    ui.label(t!("settings-size"));
+                    panel_editor::segmented(ui, &mut s.osd_size, &[(LaunchSize::Small, t!("settings-small")), (LaunchSize::Medium, t!("settings-medium")), (LaunchSize::Large, t!("settings-large"))]);
                     ui.end_row();
                     if s.settings_simple {
                         return;
                     }
-                    ui.label("Bar color");
-                    panel_editor::segmented(ui, &mut s.osd_color, &[(None, "Like Sliders"), (Some(Role::Primary), "Primary"), (Some(Role::Secondary), "Secondary"), (Some(Role::Tertiary), "Tertiary")]);
+                    ui.label(t!("settings-bar-color"));
+                    panel_editor::segmented(ui, &mut s.osd_color, &[(None, t!("settings-like-sliders")), (Some(Role::Primary), t!("settings-primary")), (Some(Role::Secondary), t!("settings-secondary")), (Some(Role::Tertiary), t!("settings-tertiary"))]);
                     ui.end_row();
-                    ui.label("Stays for");
-                    ui.add(egui::Slider::new(&mut s.osd_secs, 0.5..=5.0).step_by(0.5).fixed_decimals(1).suffix(" s")).accessible_name("Stays for");
+                    ui.label(t!("settings-stays-for"));
+                    ui.add(egui::Slider::new(&mut s.osd_secs, 0.5..=5.0).step_by(0.5).fixed_decimals(1).suffix(" s")).accessible_name(t!("settings-stays-for"));
                     ui.end_row();
                 });
             });
         });
         section(ui, "Night Light", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-night", |ui| {
-                ui.label("Warmth");
-                ui.add(egui::Slider::new(&mut self.s.night_kelvin, 2500..=6000).step_by(100.0).suffix(" K")).accessible_name("Warmth");
+                ui.label(t!("settings-warmth"));
+                ui.add(egui::Slider::new(&mut self.s.night_kelvin, 2500..=6000).step_by(100.0).suffix(" K")).accessible_name(t!("settings-warmth"));
                 ui.end_row();
             });
             let tool = ["gammastep", "hyprsunset", "wlsunset"].into_iter().find(|t| crate::sys::has(t));
             hint(ui, &match tool {
-                Some(_) => "Turn Night Light on in quick settings.".to_string(),
-                None => "Needs gammastep, hyprsunset or wlsunset. Install one to use Night Light.".to_string(),
+                Some(_) => t!("settings-turn-night-light-on-in-quick-settings").to_string(),
+                None => t!("settings-needs-gammastep-hyprsunset-or-wlsunset-install-o").to_string(),
             });
         });
         section(ui, "Keys", &mut |ui| {
-            hint(ui, "Bind these in your compositor's settings.");
+            hint(ui, t!("settings-bind-these-in-your-compositors-settings"));
             ui.add_space(6.0);
             for (cmd, what) in [
-                ("rivet-shell msg launcher", "The launcher"),
-                ("rivet-shell msg control-center", "Quick settings"),
-                ("rivet-shell msg volume up | down | mute", "Volume"),
-                ("rivet-shell msg brightness up | down", "Brightness"),
-                ("rivet-shell msg media play-pause | next | previous", "Music and video"),
-                ("rivet-shell msg dnd", "Do Not Disturb"),
-                ("rivet-shell msg clipboard", "The clipboard history"),
-                ("rivet-shell msg wallpaper random | next | previous", "Another wallpaper"),
-                ("rivet-shell msg power", "The power menu"),
-                ("rivet-shell msg lock", "Lock the screen"),
+                ("rivet-shell msg launcher", t!("settings-the-launcher")),
+                ("rivet-shell msg control-center", t!("settings-quick-settings")),
+                ("rivet-shell msg volume up | down | mute", t!("settings-volume")),
+                ("rivet-shell msg brightness up | down", t!("settings-brightness")),
+                ("rivet-shell msg media play-pause | next | previous", t!("settings-music-and-video")),
+                ("rivet-shell msg dnd", t!("settings-do-not-disturb")),
+                ("rivet-shell msg clipboard", t!("settings-the-clipboard-history")),
+                ("rivet-shell msg wallpaper random | next | previous", t!("settings-another-wallpaper")),
+                ("rivet-shell msg power", t!("settings-the-power-menu")),
+                ("rivet-shell msg lock", t!("settings-lock-the-screen")),
             ] {
                 controls::command(ui, what, cmd);
             }
@@ -1188,46 +1206,46 @@ impl SettingsApp {
         let ctx = ui.ctx().clone();
         let knows_windows = knows_windows();
         section(ui, "Dock", &mut |ui| {
-            controls::master(ui, &mut self.s.dock, "Show the dock");
+            controls::master(ui, &mut self.s.dock, t!("settings-show-the-dock"));
             controls::rule(ui);
             ui.add_enabled_ui(self.s.dock, |ui| {
                 rivet_look::prefs::grid(ui, "shell-dock", |ui| {
                     if self.s.settings_simple {
-                        ui.label("Size");
+                        ui.label(t!("settings-size"));
                         if let Some(i) = presets::row(ui, &presets::DOCK_SIZES, presets::dock_size(&self.s)) {
                             presets::set_dock_size(&mut self.s, i);
                         }
                     } else {
-                        ui.label("Icon size");
-                        ui.add(egui::Slider::new(&mut self.s.dock_icon, 28.0..=80.0).step_by(2.0).suffix(" pt")).accessible_name("Icon size");
+                        ui.label(t!("settings-icon-size"));
+                        ui.add(egui::Slider::new(&mut self.s.dock_icon, 28.0..=80.0).step_by(2.0).suffix(format!(" {}", t!("settings-pt")))).accessible_name(t!("settings-icon-size"));
                     }
                     ui.end_row();
-                    ui.label("Hide");
-                    panel_editor::segmented(ui, &mut self.s.dock_hide, &[(DockHide::Never, "Never"), (DockHide::Auto, "Auto-Hide"), (DockHide::Smart, "Smart Hide")]);
+                    ui.label(t!("settings-hide"));
+                    panel_editor::segmented(ui, &mut self.s.dock_hide, &[(DockHide::Never, t!("settings-never")), (DockHide::Auto, t!("settings-auto-hide")), (DockHide::Smart, t!("settings-smart-hide"))]);
                     ui.end_row();
                 });
                 hint(
                     ui,
                     match self.s.dock_hide {
                         DockHide::Never => "",
-                        DockHide::Auto => "The dock slides away until you move the pointer to the bottom edge.",
+                        DockHide::Auto => t!("settings-the-dock-slides-away-until-you-move-the-pointer"),
                         DockHide::Smart => {
                             if knows_windows {
-                                "The dock shows on an empty workspace and slides away when a window opens."
+                                t!("settings-the-dock-shows-on-an-empty-workspace-and-slides")
                             } else {
-                                "Smart Hide needs niri, Hyprland or mango; here it works like Auto-Hide."
+                                t!("settings-smart-hide-needs-niri-hyprland-or-mango-here-it")
                             }
                         }
                     },
                 );
                 controls::rule(ui);
                 ui.add_enabled_ui(self.s.dock_hide == DockHide::Never, |ui| {
-                    controls::switch(ui, &mut self.s.dock_reserve, "Keep windows clear of the dock");
+                    controls::switch(ui, &mut self.s.dock_reserve, t!("settings-keep-windows-clear-of-the-dock"));
                 });
                 if knows_windows {
-                    controls::switch(ui, &mut self.s.dock_running, "A dot under apps with windows open");
-                    controls::switch(ui, &mut self.s.dock_open_apps, "Show open apps that aren't pinned");
-                    controls::switch(ui, &mut self.s.dock_places, "Downloads and Trash at the end");
+                    controls::switch(ui, &mut self.s.dock_running, t!("settings-a-dot-under-apps-with-windows-open"));
+                    controls::switch(ui, &mut self.s.dock_open_apps, t!("settings-show-open-apps-that-arent-pinned"));
+                    controls::switch(ui, &mut self.s.dock_places, t!("settings-downloads-and-trash-at-the-end"));
                 }
             });
         });
@@ -1247,17 +1265,17 @@ impl SettingsApp {
                     }
                     match a {
                         Some(a) => ui.label(&a.name),
-                        None => ui.label(egui::RichText::new(format!("{id} (Not Installed)")).color(ui.visuals().weak_text_color())),
+                        None => ui.label(egui::RichText::new(t!("settings-not-installed", name = id.as_str())).color(ui.visuals().weak_text_color())),
                     };
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        if rivet_look::widgets::trash_button(ui).tip("Unpin").clicked() {
+                        if rivet_look::widgets::trash_button(ui).tip(t!("settings-unpin")).clicked() {
                             op = Some((i, 0));
                         }
-                        if rivet_look::widgets::arrow_button(ui, false, i + 1 < n).role(Role::Button, "Move right").on_hover_text("Move Right").clicked() {
+                        if rivet_look::widgets::arrow_button(ui, false, i + 1 < n).role(Role::Button, t!("settings-move-right")).on_hover_text(t!("settings-move-right-2")).clicked() {
                             op = Some((i, 1));
                         }
-                        if rivet_look::widgets::arrow_button(ui, true, i > 0).role(Role::Button, "Move left").on_hover_text("Move Left").clicked() {
+                        if rivet_look::widgets::arrow_button(ui, true, i > 0).role(Role::Button, t!("settings-move-left")).on_hover_text(t!("settings-move-left-2")).clicked() {
                             op = Some((i, -1));
                         }
                     });
@@ -1265,9 +1283,9 @@ impl SettingsApp {
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                rivet_look::search::SearchBox::new(&mut self.add_filter, "shell-dock-add-filter", "Find an app to pin…").width(200.0).show(ui);
+                rivet_look::search::SearchBox::new(&mut self.add_filter, "shell-dock-add-filter", t!("settings-find-an-app-to-pin")).width(200.0).show(ui);
                 egui::ComboBox::from_id_salt("shell-dock-add")
-                    .selected_text("Pin…")
+                    .selected_text(t!("settings-pin"))
                     .width(220.0)
                     .height(360.0)
                     .show_ui(ui, |ui| {
@@ -1278,7 +1296,7 @@ impl SettingsApp {
                         }
                     })
                     .response
-                    .accessible_name("Pin an app");
+                    .accessible_name(t!("settings-pin-an-app"));
             });
         });
         if let Some((i, d)) = op {
@@ -1303,26 +1321,26 @@ impl SettingsApp {
                     out.push(w.kind.label());
                 }
             }
-            if out.is_empty() { "None yet".to_string() } else { out.join(", ") }
+            if out.is_empty() { t!("settings-none-yet").to_string() } else { out.join(", ") }
         };
         section(ui, "On the desktop", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-widgets", |ui| {
-                ui.label("Widgets");
+                ui.label(t!("settings-widgets"));
                 ui.label(names(&self.s, Board::Desktop));
                 ui.end_row();
-                ui.label("Side");
-                panel_editor::segmented(ui, &mut self.s.widget_side, &[(Side::Left, "Left"), (Side::Right, "Right")]);
+                ui.label(t!("settings-side"));
+                panel_editor::segmented(ui, &mut self.s.widget_side, &[(Side::Left, t!("settings-left")), (Side::Right, t!("settings-right"))]);
                 ui.end_row();
             });
             ui.add_space(8.0);
-            hint(ui, "Editing shows the desktop over your windows. Drag a widget to move it and its corner to resize it.");
+            hint(ui, t!("settings-editing-shows-the-desktop-over-your-windows-drag"));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if controls::button(ui, controls::Icon::Out, "Edit Widgets").clicked() {
+                if controls::button(ui, controls::Icon::Out, t!("settings-edit-widgets")).clicked() {
                     self.board_ask = Some("widgets edit");
                 }
                 let moved = self.s.widgets.iter().any(|w| w.board == Board::Desktop && (w.at.is_some() || w.size.is_some()));
-                if moved && controls::button(ui, controls::Icon::Reset, "Reset Positions").on_hover_text("Puts the widgets back at their own sizes, on the side chosen above").clicked() {
+                if moved && controls::button(ui, controls::Icon::Reset, t!("settings-reset-positions")).on_hover_text(t!("settings-puts-the-widgets-back-at-their-own-sizes-on-the")).clicked() {
                     for w in self.s.widgets.iter_mut().filter(|w| w.board == Board::Desktop) {
                         (w.at, w.size) = (None, None);
                     }
@@ -1330,42 +1348,42 @@ impl SettingsApp {
             });
         });
         section(ui, "HUD", &mut |ui| {
-            hint(ui, "A screen of widgets that opens over your windows: apps, the calendar, what's playing and more.");
+            hint(ui, t!("settings-a-screen-of-widgets-that-opens-over-your-windows"));
             ui.add_space(8.0);
             rivet_look::prefs::grid(ui, "shell-hud", |ui| {
-                ui.label("Widgets");
+                ui.label(t!("settings-widgets"));
                 ui.label(names(&self.s, Board::Hud));
                 ui.end_row();
-                ui.label("Open from a corner");
+                ui.label(t!("settings-open-from-a-corner"));
                 use crate::config::Corner;
-                panel_editor::segmented(ui, &mut self.s.hud_corner, &[(Corner::Off, "Off"), (Corner::TopLeft, "Top Left"), (Corner::TopRight, "Top Right"), (Corner::BottomLeft, "Bottom Left"), (Corner::BottomRight, "Bottom Right")]);
+                panel_editor::segmented(ui, &mut self.s.hud_corner, &[(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))]);
                 ui.end_row();
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if controls::button(ui, controls::Icon::Out, "Edit the HUD").clicked() {
+                if controls::button(ui, controls::Icon::Out, t!("settings-edit-the-hud")).clicked() {
                     self.board_ask = Some("hud edit");
                 }
                 if self.s.widgets.iter().filter(|w| w.board == Board::Hud).ne(crate::config::default_widgets().iter().filter(|w| w.board == Board::Hud))
-                    && controls::button(ui, controls::Icon::Reset, "Reset the HUD").on_hover_text("Puts back the widgets a new setup has, where it has them").clicked()
+                    && controls::button(ui, controls::Icon::Reset, t!("settings-reset-the-hud")).on_hover_text(t!("settings-puts-back-the-widgets-a-new-setup-has-where-it-h")).clicked()
                 {
                     self.s.widgets.retain(|w| w.board != Board::Hud);
                     self.s.widgets.extend(crate::config::default_widgets().into_iter().filter(|w| w.board == Board::Hud));
                 }
             });
             ui.add_space(10.0);
-            hint(ui, "To open it with a key, bind this in your compositor's settings.");
+            hint(ui, t!("settings-to-open-it-with-a-key-bind-this-in-your-composit"));
             ui.add_space(6.0);
-            controls::command(ui, "Open the HUD", "rivet-shell msg hud");
+            controls::command(ui, t!("settings-open-the-hud"), "rivet-shell msg hud");
         });
         // The weather's place and units are the person's, on the System User page.
         if self.s.shows_weather() {
-            hint(ui, if self.s.weather_at.is_some() { "The weather's place and units are on the System User page." } else { "Choose the weather's place on the System User page." });
+            hint(ui, if self.s.weather_at.is_some() { t!("settings-the-weathers-place-and-units-are-on-the-system-u") } else { t!("settings-choose-the-weathers-place-on-the-system-user-pag") });
         }
     }
 
     fn about_page(&mut self, ui: &mut egui::Ui) {
-        prefs::about(ui, self.app_icon.as_ref(), "Rivet Shell", env!("CARGO_PKG_VERSION"), "A panel, dock, widgets and wallpaper for Wayland desktops.");
+        prefs::about(ui, self.app_icon.as_ref(), "Rivet Shell", env!("CARGO_PKG_VERSION"), t!("settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d"));
     }
 }
 
@@ -1390,12 +1408,61 @@ impl SettingsApp {
         match want {
             Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
             Want::WallpaperFolder => self.set_wall_dir(&p),
-            Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| format!("That picture couldn't be used: {e}")),
+            Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string())),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
             Want::ExportProfile => self.export_profile(ctx, p),
             Want::ImportProfile => self.import_profile(ctx, p),
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_words {
+    use super::{nav, presets, search};
+
+    /// Settings' words kept in English in tables and `section` calls (search matches the English
+    /// too) are shown by an id made from the English; each must be in the catalog.
+    #[test]
+    fn tables_have_their_words() {
+        let mut missing = Vec::new();
+        let mut want = |prefix: &str, en: &str| {
+            let id = if prefix == "find-words" { format!("find-{}-words", rivet_i18n::slug(en.split('|').next().unwrap_or(""))) } else { format!("{prefix}-{}", rivet_i18n::slug(en)) };
+            let en = if prefix == "find-words" { en.split_once('|').map_or("", |x| x.1) } else { en };
+            let name = crate::I18N.english(&id).is_none() && crate::i18n_tests::NAMES.contains(&en);
+            if !en.is_empty() && !name && crate::I18N.english(&id) != Some(en) {
+                missing.push(format!("{id} = {en}"));
+            }
+        };
+        for (group, _) in nav::GROUPS {
+            if *group != "Rivet" {
+                want("nav", group);
+            }
+        }
+        let lists: &[&[&str]] = &[&presets::PANEL_LOOKS, &presets::PANEL_COLORS, &presets::OUTLINES, &presets::WINDOWS, &presets::COLOR_STYLES, &presets::SURFACES, &presets::GLASSES, &presets::PANEL_SIZES, &presets::LENGTHS, &presets::TIMINGS, &presets::LOCK_SHOWS, &presets::LOCK_WALLS, &presets::WALL_SPEEDS, &presets::DOCK_SIZES, &presets::LAUNCH_SIZES, &presets::NOTE_STAYS, &presets::ACCENT_SHADES, &presets::WINDOW_SHADES];
+        for choice in lists.iter().flat_map(|l| l.iter()) {
+            want("preset", choice);
+        }
+        for p in presets::SOFTCORE {
+            want("preset", p.label);
+            for (choice, _) in p.choices {
+                want("preset", choice);
+            }
+        }
+        for e in search::INDEX {
+            want("section", e.section);
+            want("find", e.title);
+            want("find-words", &format!("{}|{}", e.title, e.words));
+        }
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let files = std::fs::read_dir(format!("{dir}/settings_app")).unwrap().flatten().map(|f| f.path()).chain([std::path::PathBuf::from(format!("{dir}/settings_app.rs"))]);
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for part in text.split("section(ui, \"").skip(1) {
+                want("section", &part[..part.find('"').unwrap()]);
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
     }
 }

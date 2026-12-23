@@ -1,5 +1,6 @@
 //! The Idle & Lock page: what happens as the computer sits untouched, and the lock screen.
 
+use rivet_i18n::t;
 use eframe::egui;
 
 use super::{SettingsApp, hint, section};
@@ -9,13 +10,13 @@ const TIMES: [u32; 12] = [0, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 
 
 fn time_label(secs: u32) -> String {
     match secs {
-        0 => "Never".into(),
-        s if s < 60 => format!("{s} seconds"),
-        60 => "1 minute".into(),
-        s if s < 3600 && s % 60 != 0 => format!("{} min {} s", s / 60, s % 60),
-        s if s < 3600 => format!("{} minutes", s / 60),
-        3600 => "1 hour".into(),
-        s => format!("{:.1} hours", s as f32 / 3600.0),
+        0 => t!("set-idle-lock-never").into(),
+        s if s < 60 => t!("set-idle-lock-seconds", n = s),
+        60 => t!("set-idle-lock-1-minute").into(),
+        s if s < 3600 && s % 60 != 0 => t!("set-idle-lock-min-s", min = s / 60, s = s % 60),
+        s if s < 3600 => t!("set-idle-lock-minutes", n = s / 60),
+        3600 => t!("set-idle-lock-1-hour").into(),
+        s => t!("set-idle-lock-hours", n = rivet_i18n::fmt::decimal(s as f64 / 3600.0, 1)),
     }
 }
 
@@ -30,21 +31,23 @@ fn time_combo(ui: &mut egui::Ui, id: &str, v: &mut u32) {
         for t in all {
             ui.selectable_value(v, t, time_label(t));
         }
-    }).response.accessible_name(match id { "idle-dim" => "Dim the screen", "idle-lock" => "Lock", "idle-off" => "Turn the screens off", _ => "Suspend" });
+    }).response.accessible_name(match id { "idle-dim" => t!("set-idle-lock-dim-the-screen"), "idle-lock" => t!("set-idle-lock-lock"), "idle-off" => t!("set-idle-lock-turn-the-screens-off"), _ => t!("set-idle-lock-suspend") });
 }
 
 /// What the idle times come to, in one line: "Dims at 4 min, locks at 5 min and turns the
 /// screen off at 10 min."
 fn timing_words(s: &crate::config::Settings) -> String {
-    let at = |secs: u32| if secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") };
-    let parts: Vec<String> = [(s.idle_dim, "dims"), (s.idle_lock, "locks"), (s.idle_screen_off, "turns the screen off"), (s.idle_suspend, "suspends")].into_iter().filter(|(secs, _)| *secs > 0).map(|(secs, what)| format!("{what} at {}", at(secs))).collect();
+    let at = |secs: u32| if secs.is_multiple_of(60) { t!("set-idle-lock-at-min", n = secs / 60) } else { t!("set-idle-lock-at-s", n = secs) };
+    let parts: Vec<String> = [(s.idle_dim, "dim"), (s.idle_lock, "lock"), (s.idle_screen_off, "off"), (s.idle_suspend, "suspend")].into_iter().filter(|(secs, _)| *secs > 0).map(|(secs, what)| t!("set-idle-lock-step-at", step = what, time = at(secs))).collect();
     let mut t = match parts.as_slice() {
-        [] => return "Nothing happens when idle.".into(),
+        [] => return t!("set-idle-lock-nothing-happens-when-idle").into(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => t!("set-panel-editor-and", first = rest.join(t!("set-panel-editor-list-sep")), last = last.as_str()),
     };
-    t.replace_range(..1, &t[..1].to_uppercase());
-    t + "."
+    if let Some(c) = t.chars().next() {
+        t.replace_range(..c.len_utf8(), &c.to_uppercase().to_string());
+    }
+    t!("set-idle-lock-timing-sentence", steps = t)
 }
 
 impl SettingsApp {
@@ -53,12 +56,12 @@ impl SettingsApp {
         let simple = self.s.settings_simple;
         section(ui, "When idle", &mut |ui| {
             let s = &mut self.s;
-            super::controls::master(ui, &mut s.idle_on, "Let Rivet Shell handle idle");
+            super::controls::master(ui, &mut s.idle_on, t!("set-idle-lock-let-rivet-shell-handle-idle"));
             if let Some(d) = &other {
                 let warn = rivet_look::theme::status(ui.ctx()).warning;
-                ui.label(egui::RichText::new(format!("{d} is also running, so each step would happen twice. Stop {d}, or turn this off and let {d} handle idle.")).color(warn));
+                ui.label(egui::RichText::new(t!("set-idle-lock-also-running", d = d.to_string())).color(warn));
             } else {
-                hint(ui, "Each step counts from your last key press or mouse move. Playing video and Keep Awake hold them off.");
+                hint(ui, t!("set-idle-lock-each-step-counts-from-your-last-key-press-or-mou"));
             }
             if !s.idle_on {
                 return;
@@ -66,7 +69,7 @@ impl SettingsApp {
             super::controls::rule(ui);
             if simple {
                 rivet_look::prefs::grid(ui, "idle-simple", |ui| {
-                    ui.label("Timing");
+                    ui.label(t!("set-idle-lock-timing"));
                     if let Some(i) = super::presets::row(ui, &super::presets::TIMINGS, super::presets::timing(s)) {
                         super::presets::set_timing(s, i);
                     }
@@ -75,32 +78,32 @@ impl SettingsApp {
                 hint(ui, &timing_words(s));
             } else {
                 rivet_look::prefs::grid(ui, "idle-times", |ui| {
-                    ui.label("Dim the screen");
+                    ui.label(t!("set-idle-lock-dim-the-screen"));
                     time_combo(ui, "idle-dim", &mut s.idle_dim);
                     ui.end_row();
-                    ui.label("Lock");
+                    ui.label(t!("set-idle-lock-lock"));
                     time_combo(ui, "idle-lock", &mut s.idle_lock);
                     ui.end_row();
-                    ui.label("Turn the screens off");
+                    ui.label(t!("set-idle-lock-turn-the-screens-off"));
                     time_combo(ui, "idle-off", &mut s.idle_screen_off);
                     ui.end_row();
-                    ui.label("Suspend");
+                    ui.label(t!("set-idle-lock-suspend"));
                     time_combo(ui, "idle-suspend", &mut s.idle_suspend);
                     ui.end_row();
                 });
             }
             super::controls::rule(ui);
-            super::controls::switch(ui, &mut s.idle_media, "Not while music or a video plays");
-            hint(ui, "Any player that shows in Now Playing counts.");
+            super::controls::switch(ui, &mut s.idle_media, t!("set-idle-lock-not-while-music-or-a-video-plays"));
+            hint(ui, t!("set-idle-lock-any-player-that-shows-in-now-playing-counts"));
         });
         section(ui, "Lock screen", &mut |ui| {
             let s = &mut self.s;
-            super::controls::switch(ui, &mut s.lock_on_sleep, "Lock before the computer sleeps");
+            super::controls::switch(ui, &mut s.lock_on_sleep, t!("set-idle-lock-lock-before-the-computer-sleeps"));
             super::controls::rule(ui);
             let mut own = s.lock_cmd.trim().is_empty();
             rivet_look::prefs::grid(ui, "lock-with", |ui| {
-                ui.label("Lock with");
-                super::panel_editor::segmented(ui, &mut own, &[(true, "Rivet Shell"), (false, "Another Program")]);
+                ui.label(t!("set-idle-lock-lock-with"));
+                super::panel_editor::segmented(ui, &mut own, &[(true, "Rivet Shell"), (false, t!("set-idle-lock-another-program"))]);
                 ui.end_row();
             });
             if own && !s.lock_cmd.trim().is_empty() {
@@ -112,7 +115,7 @@ impl SettingsApp {
             if own && simple {
                 let style = rivet_look::style::desktop();
                 rivet_look::prefs::grid(ui, "lock-simple", |ui| {
-                    ui.label("Layout");
+                    ui.label(t!("set-idle-lock-layout"));
                     let layout = match style {
                         rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
@@ -120,18 +123,18 @@ impl SettingsApp {
                     let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();
                     super::panel_editor::segmented(ui, layout, &choices);
                     ui.end_row();
-                    ui.label("Shows");
+                    ui.label(t!("set-idle-lock-shows"));
                     if let Some(i) = super::presets::row(ui, &super::presets::LOCK_SHOWS, super::presets::lock_shows(s)) {
                         super::presets::set_lock_shows(s, i);
                     }
                     ui.end_row();
-                    ui.label("Wallpaper");
+                    ui.label(t!("set-idle-lock-wallpaper"));
                     if let Some(i) = super::presets::row(ui, &super::presets::LOCK_WALLS, super::presets::lock_wall(s)) {
                         super::presets::set_lock_wall(s, i);
                     }
                     ui.end_row();
-                    ui.label("Message");
-                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text("Back at 2")).accessible_name("Message").changed() {
+                    ui.label(t!("set-idle-lock-message"));
+                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text(t!("set-idle-lock-back-at-2"))).accessible_name(t!("set-idle-lock-message")).changed() {
                         s.lock_note = s.lock_note.replace(['\n', '\t'], " ");
                     }
                     ui.end_row();
@@ -139,7 +142,7 @@ impl SettingsApp {
             } else if own {
                 let style = rivet_look::style::desktop();
                 rivet_look::prefs::grid(ui, "lock-layout", |ui| {
-                    ui.label("Layout");
+                    ui.label(t!("set-idle-lock-layout"));
                     let layout = match style {
                         rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
@@ -148,32 +151,32 @@ impl SettingsApp {
                     super::panel_editor::segmented(ui, layout, &choices);
                     ui.end_row();
                 });
-                hint(ui, "These follow the style chosen on the Appearance page.");
+                hint(ui, t!("set-idle-lock-these-follow-the-style-chosen-on-the-appearance"));
                 super::controls::rule(ui);
-                super::controls::switch(ui, &mut s.lock_date, "Show the date");
-                super::controls::switch(ui, &mut s.lock_user, "Show your picture and name");
-                super::controls::switch(ui, &mut s.lock_battery, "Show the battery");
-                super::controls::switch(ui, &mut s.lock_media, "Show what's playing");
-                hint(ui, "Anyone at the computer can pause or skip it without unlocking.");
-                super::controls::switch(ui, &mut s.lock_power, "Show suspend, restart and shut down buttons");
+                super::controls::switch(ui, &mut s.lock_date, t!("set-idle-lock-show-the-date"));
+                super::controls::switch(ui, &mut s.lock_user, t!("set-idle-lock-show-your-picture-and-name"));
+                super::controls::switch(ui, &mut s.lock_battery, t!("set-idle-lock-show-the-battery"));
+                super::controls::switch(ui, &mut s.lock_media, t!("set-idle-lock-show-whats-playing"));
+                hint(ui, t!("set-idle-lock-anyone-at-the-computer-can-pause-or-skip-it-with"));
+                super::controls::switch(ui, &mut s.lock_power, t!("set-idle-lock-show-suspend-restart-and-shut-down-buttons"));
                 super::controls::rule(ui);
-                super::controls::switch(ui, &mut s.lock_blur, "Blur the wallpaper");
+                super::controls::switch(ui, &mut s.lock_blur, t!("set-idle-lock-blur-the-wallpaper"));
                 rivet_look::prefs::grid(ui, "lock-wall", |ui| {
-                    ui.label("Darken the wallpaper");
+                    ui.label(t!("set-idle-lock-darken-the-wallpaper"));
                     let mut d = s.lock_dim as f32;
-                    if ui.add(egui::Slider::new(&mut d, 0.0..=80.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Darken the wallpaper").changed() {
+                    if ui.add(egui::Slider::new(&mut d, 0.0..=80.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name(t!("set-idle-lock-darken-the-wallpaper")).changed() {
                         s.lock_dim = d as u8;
                     }
                     ui.end_row();
-                    ui.label("Message");
-                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text("Back at 2")).accessible_name("Message").changed() {
+                    ui.label(t!("set-idle-lock-message"));
+                    if ui.add(egui::TextEdit::singleline(&mut s.lock_note).desired_width(260.0).char_limit(120).hint_text(t!("set-idle-lock-back-at-2"))).accessible_name(t!("set-idle-lock-message")).changed() {
                         s.lock_note = s.lock_note.replace(['\n', '\t'], " ");
                     }
                     ui.end_row();
                 });
-                hint(ui, "Shown on the lock screen and the login screen, such as who to call if this computer is found.");
+                hint(ui, t!("set-idle-lock-shown-on-the-lock-screen-and-the-login-screen-su"));
                 ui.add_space(10.0);
-                if super::controls::primary(ui, super::controls::Icon::Play, "Try It").on_hover_text("Shows the lock screen without locking anything. Press Escape to leave.").clicked()
+                if super::controls::primary(ui, super::controls::Icon::Play, t!("set-idle-lock-try-it")).on_hover_text(t!("set-idle-lock-shows-the-lock-screen-without-locking-anything-p")).clicked()
                     && let Ok(exe) = std::env::current_exe()
                 {
                     {
@@ -182,22 +185,22 @@ impl SettingsApp {
                 }
             } else {
                 rivet_look::prefs::grid(ui, "lock-cmd", |ui| {
-                    ui.label("Command");
-                    ui.add(egui::TextEdit::singleline(&mut s.lock_cmd).desired_width(260.0).font(egui::TextStyle::Monospace)).accessible_name("Command");
+                    ui.label(t!("set-idle-lock-command"));
+                    ui.add(egui::TextEdit::singleline(&mut s.lock_cmd).desired_width(260.0).font(egui::TextStyle::Monospace)).accessible_name(t!("set-idle-lock-command"));
                     ui.end_row();
                 });
-                hint(ui, "Use a locker that stays open until you unlock (swaylock without -f).");
+                hint(ui, t!("set-idle-lock-use-a-locker-that-stays-open-until-you-unlock-sw"));
             }
         });
         section(ui, "Passwords", &mut |ui| {
-            super::controls::switch(ui, &mut self.s.ask_passwords, "Ask for the password when an app needs administrator rights");
-            hint(ui, "If another password prompt is already running, it asks instead.");
+            super::controls::switch(ui, &mut self.s.ask_passwords, t!("set-idle-lock-ask-for-the-password-when-an-app-needs-administr"));
+            hint(ui, t!("set-idle-lock-if-another-password-prompt-is-already-running-it"));
         });
         section(ui, "Keys", &mut |ui| {
-            hint(ui, "Bind this in your compositor's settings.");
+            hint(ui, t!("set-idle-lock-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
-            super::controls::command(ui, "Lock the screen", "rivet-shell msg lock");
-            hint(ui, "loginctl lock-session does the same, while the shell runs.");
+            super::controls::command(ui, t!("set-idle-lock-lock-the-screen"), "rivet-shell msg lock");
+            hint(ui, t!("set-idle-lock-loginctl-lock-session-does-the-same-while-the-sh"));
         });
     }
 }

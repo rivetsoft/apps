@@ -2,6 +2,7 @@
 //! the Dock page and each panel. Each row starts with a chip for the level above (Appearance's
 //! value, or the default on Appearance itself); changing the row's control gives it its own.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;
@@ -18,7 +19,7 @@ fn pct(x: f32) -> String {
 /// After a row's control: a Reset button, only once the row differs from the level above.
 /// True when clicked, and the row goes back to following it.
 fn reset(ui: &mut egui::Ui, changed: bool, parent: &str, shows: String) -> bool {
-    changed && super::controls::reset(ui).on_hover_text(format!("Back to {parent}: {shows}")).clicked()
+    changed && super::controls::reset(ui).on_hover_text(t!("set-look-opts-back-to", parent = parent, shows = shows)).clicked()
 }
 
 /// A colour button: the swatch chosen (an empty ring for none) and its name, with an arrow for
@@ -60,7 +61,7 @@ pub(super) fn role_grid(ui: &mut egui::Ui, value: Option<Role>, choices: &[Role]
     let mut pointed = None;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        for (row, name) in Role::ROWS.into_iter().zip(["Accents", "Containers", "Surfaces", "Other"]) {
+        for (row, name) in Role::ROWS.into_iter().zip([t!("set-look-opts-accents"), t!("set-look-opts-containers"), t!("set-look-opts-surfaces"), t!("set-look-opts-other")]) {
             let row: Vec<Role> = row.iter().copied().filter(|r| choices.contains(r)).collect();
             if row.is_empty() {
                 continue;
@@ -120,23 +121,23 @@ pub(super) fn roles(ui: &mut egui::Ui, value: Role, choices: &[Role], colors: &R
 fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent_name: &str, colors: &Roles, popups: bool, borders: bool, clear: bool) {
     let surface = ui.visuals().panel_fill;
     let now = own.on(parent);
-    super::controls::subhead(ui, "Shape");
+    super::controls::subhead(ui, t!("set-look-opts-shape"));
     rivet_look::prefs::grid(ui, &format!("{id}-shape"), |ui| {
-        ui.label("Corners");
+        ui.label(t!("set-look-opts-corners"));
         ui.horizontal(|ui| {
             let mut r = now.radius;
-            if ui.add(egui::Slider::new(&mut r, 0.0..=24.0).step_by(1.0).fixed_decimals(0).suffix(" pt")).accessible_name("Corners").changed() {
+            if ui.add(egui::Slider::new(&mut r, 0.0..=24.0).step_by(1.0).fixed_decimals(0).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-corners")).changed() {
                 own.radius = Some(r);
             }
-            if reset(ui, own.radius.is_some(), parent_name, format!("{} pt", parent.radius)) {
+            if reset(ui, own.radius.is_some(), parent_name, t!("set-look-opts-radius-pt", n = parent.radius.to_string())) {
                 own.radius = None;
             }
         });
         ui.end_row();
-        ui.label("Opacity");
+        ui.label(t!("set-look-opts-opacity"));
         ui.horizontal(|ui| {
             let mut o = now.opacity * 100.0;
-            if ui.add(egui::Slider::new(&mut o, if clear { 0.0 } else { crate::style::OPACITY_MIN * 100.0 }..=100.0).step_by(1.0).fixed_decimals(0).suffix("%")).accessible_name("Opacity").changed() {
+            if ui.add(egui::Slider::new(&mut o, if clear { 0.0 } else { crate::style::OPACITY_MIN * 100.0 }..=100.0).step_by(1.0).fixed_decimals(0).suffix("%")).accessible_name(t!("set-look-opts-opacity")).changed() {
                 own.opacity = Some(o / 100.0);
             }
             if reset(ui, own.opacity.is_some(), parent_name, pct(parent.opacity)) {
@@ -144,55 +145,55 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
             }
         });
         ui.end_row();
-        ui.label("Outline");
+        ui.label(t!("set-look-opts-outline"));
         ui.horizontal(|ui| {
             if !borders {
-                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut false, "").accessible_name("Outline"));
-                ui.label(egui::RichText::new("Turned off under Borders.").small().color(ui.visuals().weak_text_color()));
+                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut false, "").accessible_name(t!("set-look-opts-outline")));
+                ui.label(egui::RichText::new(t!("set-look-opts-turned-off-under-borders")).small().color(ui.visuals().weak_text_color()));
                 return;
             }
             // Retro always draws its ink outline, so the switch shows it on and can't be turned.
             if rivet_look::style::retro(ui.ctx()) {
-                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut true, "").accessible_name("Outline"));
-                ui.label(egui::RichText::new("Always on in Retro.").small().color(ui.visuals().weak_text_color()));
+                ui.add_enabled_ui(false, |ui| super::controls::switch(ui, &mut true, "").accessible_name(t!("set-look-opts-outline")));
+                ui.label(egui::RichText::new(t!("set-look-opts-always-on-in-retro")).small().color(ui.visuals().weak_text_color()));
                 return;
             }
             let mut b = now.border;
-            super::controls::switch(ui, &mut b, "").accessible_name("Outline");
+            super::controls::switch(ui, &mut b, "").accessible_name(t!("set-look-opts-outline"));
             if b != now.border {
                 own.border = Some(b);
             }
-            if reset(ui, own.border.is_some(), parent_name, if parent.border { "On".into() } else { "Off".into() }) {
+            if reset(ui, own.border.is_some(), parent_name, if parent.border { t!("set-look-opts-on").into() } else { t!("set-look-opts-off").into() }) {
                 own.border = None;
             }
         });
         ui.end_row();
         if popups {
-            ui.label("Popups");
+            ui.label(t!("set-look-opts-popups"));
             ui.horizontal(|ui| {
                 if clear && now.opacity < crate::style::OPACITY_MIN {
-                    ui.add_enabled_ui(false, |ui| super::panel_editor::segmented(ui, &mut false, &[(false, "Float"), (true, "Attached")]));
-                    ui.label(egui::RichText::new(format!("Float under {:.0}% opacity.", crate::style::OPACITY_MIN * 100.0)).small().color(ui.visuals().weak_text_color()));
+                    ui.add_enabled_ui(false, |ui| super::panel_editor::segmented(ui, &mut false, &[(false, t!("set-look-opts-float")), (true, t!("set-look-opts-attached"))]));
+                    ui.label(egui::RichText::new(t!("set-look-opts-float-under", pct = format!("{:.0}", crate::style::OPACITY_MIN * 100.0))).small().color(ui.visuals().weak_text_color()));
                     return;
                 }
                 let mut a = now.attach;
-                super::panel_editor::segmented(ui, &mut a, &[(false, "Float"), (true, "Attached")]);
+                super::panel_editor::segmented(ui, &mut a, &[(false, t!("set-look-opts-float")), (true, t!("set-look-opts-attached"))]);
                 if a != now.attach {
                     own.attach = Some(a);
                 }
-                if reset(ui, own.attach.is_some(), parent_name, if parent.attach { "Attached".into() } else { "Float".into() }) {
+                if reset(ui, own.attach.is_some(), parent_name, if parent.attach { t!("set-look-opts-attached").into() } else { t!("set-look-opts-float").into() }) {
                     own.attach = None;
                 }
             })
             .response
-            .on_hover_text("Whether menus and popups float off the panel or join it");
+            .on_hover_text(t!("set-look-opts-whether-menus-and-popups-float-off-the-panel-or"));
             ui.end_row();
         }
     });
     ui.add_space(14.0);
-    super::controls::subhead(ui, "Color");
+    super::controls::subhead(ui, t!("set-look-opts-color"));
     rivet_look::prefs::grid(ui, &format!("{id}-color"), |ui| {
-        ui.label("Background");
+        ui.label(t!("set-look-opts-background"));
         ui.horizontal_wrapped(|ui| {
             if let Some(r) = roles(ui, now.fill, &Role::ALL, colors, surface, true) {
                 own.fill = Some(r);
@@ -202,12 +203,12 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
             }
         });
         ui.end_row();
-        ui.label("Tint");
+        ui.label(t!("set-look-opts-tint"));
         ui.horizontal(|ui| {
             let tinted = now.fill != Role::Surface;
             ui.add_enabled_ui(tinted, |ui| {
                 let mut t = now.tint * 100.0;
-                if ui.add(egui::Slider::new(&mut t, 0.0..=100.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Tint").on_hover_text("How much of the background color the surface takes").changed() {
+                if ui.add(egui::Slider::new(&mut t, 0.0..=100.0).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name(t!("set-look-opts-tint")).on_hover_text(t!("set-look-opts-how-much-of-the-background-color-the-surface-tak")).changed() {
                     own.tint = Some(t / 100.0);
                 }
                 if reset(ui, own.tint.is_some(), parent_name, pct(parent.tint)) {
@@ -216,7 +217,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
             });
         });
         ui.end_row();
-        ui.label("Highlight");
+        ui.label(t!("set-look-opts-highlight"));
         ui.horizontal_wrapped(|ui| {
             if let Some(r) = roles(ui, now.highlight, &Role::HIGHLIGHTS, colors, surface, true) {
                 own.highlight = Some(r);
@@ -229,7 +230,7 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
     });
     if !own.is_empty() {
         super::controls::rule(ui);
-        if super::controls::button(ui, super::controls::Icon::Reset, "Reset All").on_hover_text(format!("Every row back to {parent_name}")).clicked() {
+        if super::controls::button(ui, super::controls::Icon::Reset, t!("set-look-opts-reset-all")).on_hover_text(t!("set-look-opts-every-row-back-to", parent = parent_name)).clicked() {
             *own = Style::default();
         }
     }
@@ -238,8 +239,8 @@ fn editor(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, parent
 /// Simple's look of its own for one surface: Appearance's, or one of the looks.
 fn own_look_simple(ui: &mut egui::Ui, id: &str, own: &mut Style, parent: Resolved, clear: bool) {
     rivet_look::prefs::grid(ui, id, |ui| {
-        ui.label("Look");
-        if let Some(i) = super::presets::row(ui, super::presets::own_looks(clear), super::presets::own_look(own, parent, clear)) {
+        ui.label(t!("set-look-opts-look"));
+        if let Some(i) = super::presets::row(ui, &super::presets::own_looks(clear), super::presets::own_look(own, parent, clear)) {
             super::presets::set_own_look(own, i);
         }
         ui.end_row();
@@ -251,16 +252,16 @@ impl SettingsApp {
         let colors = Roles::new(&self.look, &self.s);
         let simple = self.s.settings_simple;
         section(ui, "Panels and dock", &mut |ui| {
-            hint(ui, "Every panel and the dock use this look unless you give one its own on its page.");
+            hint(ui, t!("set-look-opts-every-panel-and-the-dock-use-this-look-unless-yo"));
             ui.add_space(10.0);
             if simple {
                 rivet_look::prefs::grid(ui, "shell-look-simple", |ui| {
-                    ui.label("Look");
+                    ui.label(t!("set-look-opts-look"));
                     if let Some(i) = super::presets::row(ui, &super::presets::PANEL_LOOKS, super::presets::panel_look(&self.s)) {
                         super::presets::set_panel_look(&mut self.s, i);
                     }
                     ui.end_row();
-                    ui.label("Colors");
+                    ui.label(t!("set-look-opts-colors"));
                     if let Some(i) = super::presets::row(ui, &super::presets::PANEL_COLORS, super::presets::panel_colors(&self.s)) {
                         super::presets::set_panel_colors(&mut self.s, i);
                     }
@@ -268,10 +269,10 @@ impl SettingsApp {
                 });
                 return;
             }
-            editor(ui, "shell-look-base", &mut self.s.look, BASE, "Default", &colors, true, self.s.border_panels, false);
+            editor(ui, "shell-look-base", &mut self.s.look, BASE, t!("set-look-opts-default"), &colors, true, self.s.border_panels, false);
             super::controls::rule(ui);
-            super::controls::switch(ui, &mut self.s.blur, "Blur what's behind them");
-            hint(ui, "When they're see-through, on compositors that can blur, such as Softcore.");
+            super::controls::switch(ui, &mut self.s.blur, t!("set-look-opts-blur-whats-behind-them"));
+            hint(ui, t!("set-look-opts-when-theyre-see-through-on-compositors-that-can"));
         });
     }
 
@@ -285,24 +286,24 @@ impl SettingsApp {
         section(ui, "Borders", &mut |ui| {
             if simple {
                 rivet_look::prefs::grid(ui, "shell-borders-simple", |ui| {
-                    ui.label("Outlines");
+                    ui.label(t!("set-look-opts-outlines"));
                     if let Some(i) = super::presets::row(ui, &super::presets::OUTLINES, super::presets::outlines(&self.s, softcore)) {
                         super::presets::set_outlines(&mut self.s, i);
                     }
                     ui.end_row();
                 });
-                hint(ui, "Panels and the dock, pop-ups and menus, and windows under Softcore.");
+                hint(ui, t!("set-look-opts-panels-and-the-dock-pop-ups-and-menus-and-window"));
                 return;
             }
-            super::controls::switch(ui, &mut self.s.border_panels, "Panels");
-            hint(ui, "Panels and the dock.");
+            super::controls::switch(ui, &mut self.s.border_panels, t!("set-look-opts-panels"));
+            hint(ui, t!("set-look-opts-panels-and-the-dock"));
             ui.add_space(6.0);
-            super::controls::switch(ui, &mut self.s.border_popups, "Popups and menus");
-            hint(ui, "Quick settings, the launcher, notifications and the volume and brightness display too.");
+            super::controls::switch(ui, &mut self.s.border_popups, t!("set-look-opts-popups-and-menus"));
+            hint(ui, t!("set-look-opts-quick-settings-the-launcher-notifications-and-th"));
             if softcore {
                 ui.add_space(6.0);
-                super::controls::switch(ui, &mut self.s.border_windows, "Windows");
-                hint(ui, "In Retro, the ink line round each window. Modern windows keep their border.");
+                super::controls::switch(ui, &mut self.s.border_windows, t!("set-look-opts-windows"));
+                hint(ui, t!("set-look-opts-in-retro-the-ink-line-round-each-window-modern-w"));
             }
         });
         if softcore && self.s.border_windows != was && !crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
@@ -323,9 +324,9 @@ impl SettingsApp {
             return;
         }
         section(ui, "Look", &mut |ui| {
-            hint(ui, "Starts from Appearance. What you change here applies to the dock only.");
+            hint(ui, t!("set-look-opts-starts-from-appearance-what-you-change-here-appl"));
             ui.add_space(10.0);
-            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, "Appearance", &colors, false, self.s.border_panels, false);
+            editor(ui, "shell-look-dock", &mut self.s.dock_look, parent, t!("set-look-opts-appearance"), &colors, false, self.s.border_panels, false);
         });
     }
 
@@ -337,9 +338,9 @@ impl SettingsApp {
             return;
         }
         section(ui, "Notification look", &mut |ui| {
-            hint(ui, "Starts from Appearance. What you change here applies to notifications only.");
+            hint(ui, t!("set-look-opts-starts-from-appearance-what-you-change-here-appl-2"));
             ui.add_space(10.0);
-            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, "Appearance", &colors, false, self.s.border_popups, false);
+            editor(ui, "shell-look-notes", &mut self.s.note_look, parent, t!("set-look-opts-appearance"), &colors, false, self.s.border_popups, false);
         });
     }
 
@@ -352,13 +353,13 @@ impl SettingsApp {
             section(ui, "Look", &mut |ui| {
                 let p = &mut self.s.panels[sel];
                 rivet_look::prefs::grid(ui, &format!("shell-panel-simple-{sel}"), |ui| {
-                    ui.label("Size");
+                    ui.label(t!("set-look-opts-size"));
                     if let Some(i) = super::presets::row(ui, &super::presets::PANEL_SIZES, super::presets::panel_size(p)) {
                         super::presets::set_panel_size(p, i);
                     }
                     ui.end_row();
-                    ui.label("Look");
-                    if let Some(i) = super::presets::row(ui, super::presets::own_looks(true), super::presets::own_look(&p.look, parent, true)) {
+                    ui.label(t!("set-look-opts-look"));
+                    if let Some(i) = super::presets::row(ui, &super::presets::own_looks(true), super::presets::own_look(&p.look, parent, true)) {
                         super::presets::set_own_look(&mut p.look, i);
                     }
                     ui.end_row();
@@ -368,14 +369,14 @@ impl SettingsApp {
         }
         section(ui, "Look", &mut |ui| {
             if !floating {
-                hint(ui, "Edge-to-edge panels have square corners.");
+                hint(ui, t!("set-look-opts-edge-to-edge-panels-have-square-corners"));
             }
             // Where the bar sits: these are the panel's own (not Appearance's).
             let p = &mut self.s.panels[sel];
-            super::controls::subhead(ui, "Size and spacing");
+            super::controls::subhead(ui, t!("set-look-opts-size-and-spacing"));
             rivet_look::prefs::grid(ui, &format!("shell-panel-space-{sel}"), |ui| {
                 let max = crate::panels::SPACE_MAX;
-                ui.label("Font");
+                ui.label(t!("set-look-opts-font"));
                 ui.horizontal(|ui| {
                     super::font_pick::font_pick(ui, &format!("shell-panel-font-{sel}"), &mut p.font, &base_font);
                     if !p.font.is_empty() && super::controls::reset(ui).clicked() {
@@ -384,10 +385,10 @@ impl SettingsApp {
                 });
                 ui.end_row();
                 let side = p.vertical();
-                ui.label(if side { "Width" } else { "Height" });
+                ui.label(if side { t!("set-look-opts-width") } else { t!("set-look-opts-height") });
                 ui.horizontal(|ui| {
                     let mut v = p.bar() as u32;
-                    if ui.add(egui::Slider::new(&mut v, crate::panels::SIZE).suffix(" pt")).accessible_name("Width or height").on_hover_text("Symbols and text keep their size.").changed() {
+                    if ui.add(egui::Slider::new(&mut v, crate::panels::SIZE).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-width-or-height")).on_hover_text(t!("set-look-opts-symbols-and-text-keep-their-size")).changed() {
                         p.size = Some(v);
                     }
                     if p.size.is_some() && super::controls::reset(ui).clicked() {
@@ -395,10 +396,10 @@ impl SettingsApp {
                     }
                 });
                 ui.end_row();
-                ui.label("Between items");
+                ui.label(t!("set-look-opts-between-items"));
                 ui.horizontal(|ui| {
                     let mut v = p.spacing() as u32;
-                    if ui.add(egui::Slider::new(&mut v, 0..=crate::panels::SPACING_MAX).suffix(" pt")).accessible_name("Between items").changed() {
+                    if ui.add(egui::Slider::new(&mut v, 0..=crate::panels::SPACING_MAX).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-between-items")).changed() {
                         p.spacing = Some(v);
                     }
                     if p.spacing.is_some() && super::controls::reset(ui).clicked() {
@@ -406,10 +407,10 @@ impl SettingsApp {
                     }
                 });
                 ui.end_row();
-                ui.label("From the screen's edge");
+                ui.label(t!("set-look-opts-from-the-screens-edge"));
                 ui.horizontal(|ui| {
                     let mut o = p.off() as u32;
-                    if ui.add_enabled(floating, egui::Slider::new(&mut o, 0..=max).suffix(" pt")).accessible_name("From the screen's edge").on_hover_text("How far the panel floats from the screen's edges").on_disabled_hover_text("Edge-to-edge panels sit on the edge").changed() {
+                    if ui.add_enabled(floating, egui::Slider::new(&mut o, 0..=max).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-from-the-screens-edge")).on_hover_text(t!("set-look-opts-how-far-the-panel-floats-from-the-screens-edges")).on_disabled_hover_text(t!("set-look-opts-edge-to-edge-panels-sit-on-the-edge")).changed() {
                         p.offset = Some(o);
                     }
                     if p.offset.is_some() && floating && super::controls::reset(ui).clicked() {
@@ -417,10 +418,10 @@ impl SettingsApp {
                     }
                 });
                 ui.end_row();
-                ui.label("Space before windows");
+                ui.label(t!("set-look-opts-space-before-windows"));
                 ui.horizontal(|ui| {
                     let mut g = p.gap() as u32;
-                    if ui.add(egui::Slider::new(&mut g, 0..=max).suffix(" pt")).accessible_name("Space before windows").changed() {
+                    if ui.add(egui::Slider::new(&mut g, 0..=max).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-space-before-windows")).changed() {
                         p.gap = Some(g);
                     }
                     if p.gap.is_some() && super::controls::reset(ui).clicked() {
@@ -430,9 +431,9 @@ impl SettingsApp {
                 ui.end_row();
             });
             super::controls::rule(ui);
-            hint(ui, "Starts from Appearance. What you change here applies to this panel only.");
+            hint(ui, t!("set-look-opts-starts-from-appearance-what-you-change-here-appl-3"));
             ui.add_space(10.0);
-            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, "Appearance", &colors, true, self.s.border_panels, true);
+            editor(ui, &format!("shell-look-panel-{sel}"), &mut self.s.panels[sel].look, parent, t!("set-look-opts-appearance"), &colors, true, self.s.border_panels, true);
         });
     }
 }

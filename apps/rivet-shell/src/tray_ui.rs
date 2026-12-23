@@ -1,6 +1,7 @@
 //! The tray in the panel (apps' icons, in their colours or recoloured to the panel's) and the
 //! menu an icon opens (its app's own rows, submenus opened in place).
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -186,13 +187,13 @@ pub fn menu(ui: &mut egui::Ui, key: &str, path: &mut Vec<i32>, m: &mut Model) {
             return;
         }
         _ => {
-            ui.label(egui::RichText::new("  No menu").color(v.weak_text_color()));
+            ui.label(egui::RichText::new(format!("  {}", t!("tray-ui-no-menu"))).color(v.weak_text_color()));
             return;
         }
     };
     if !path.is_empty() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(w, ROW), Sense::click());
-        let resp = resp.role(Role::MenuItem, "Open folder");
+        let resp = resp.role(Role::MenuItem, t!("tray-ui-open-folder"));
         if resp.hovered() {
             hover_fill(ui.painter(), r, &v);
         }
@@ -200,7 +201,7 @@ pub fn menu(ui: &mut egui::Ui, key: &str, path: &mut Vec<i32>, m: &mut Model) {
         let s = Stroke::new(1.6, v.text_color());
         ui.painter().line_segment([c + Vec2::new(3.0, -5.0), c + Vec2::new(-2.0, 0.0)], s);
         ui.painter().line_segment([c + Vec2::new(-2.0, 0.0), c + Vec2::new(3.0, 5.0)], s);
-        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, "Back", ui_font(13.5), v.text_color());
+        ui.painter().text(Pos2::new(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, t!("tray-ui-back"), ui_font(13.5), v.text_color());
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             path.pop();
         }

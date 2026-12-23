@@ -2,6 +2,7 @@
 //! choose from, the same for the microphone, and each app playing with its own volume and the
 //! output it plays on. Read and changed through audio.rs.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -60,7 +61,7 @@ fn key(t: Target) -> u64 {
 /// A volume slider, 0–100 (more than 100 shows full); Some(new value) while dragged.
 fn slider(ui: &mut egui::Ui, r: Rect, k: u64, value: u32, drag: &mut Option<(u64, u32)>, accent: Color32) -> Option<u32> {
     let v = ui.visuals().clone();
-    let resp = ui.interact(r, egui::Id::unique(("sound-slider", k)), Sense::click_and_drag()).role(Role::Slider, "Volume").described(format!("{value}%"));
+    let resp = ui.interact(r, egui::Id::unique(("sound-slider", k)), Sense::click_and_drag()).role(Role::Slider, t!("sound-pop-volume")).described(format!("{value}%"));
     let track = Rect::from_center_size(r.center(), Vec2::new(r.width() - 12.0, 4.0));
     let mut out = None;
     if resp.is_pointer_button_down_on()
@@ -95,15 +96,15 @@ fn volume_row(ui: &mut egui::Ui, t: Target, d: &Device, input: bool, drag: &mut 
     let ir = Rect::from_center_size(Pos2::new(r.left() + 16.0, r.center().y), Vec2::new(30.0, 28.0));
     let col = if d.muted { v.weak_text_color() } else { v.text_color() };
     let tip = match (input, d.muted) {
-        (false, false) => "Mute",
-        (true, false) => "Mute the microphone",
-        _ => "Unmute",
+        (false, false) => t!("sound-pop-mute"),
+        (true, false) => t!("sound-pop-mute-the-microphone"),
+        _ => t!("sound-pop-unmute"),
     };
     if tool_button(ui, ir, &format!("sound-mute-{}", key(t)), tip, &|p, c, _| if input { glyph::mic(p, c, col, d.muted) } else { glyph::speaker(p, c, d.muted, col) }) {
         acts.push(Act::Audio(Job::Mute(t)));
     }
     let shown = drag.filter(|x| x.0 == key(t)).map(|x| x.1).unwrap_or(d.volume);
-    let label = if d.muted { "Muted".to_string() } else { format!("{shown}%") };
+    let label = if d.muted { t!("sound-pop-muted").to_string() } else { format!("{shown}%") };
     ui.painter().text(Pos2::new(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, label, ui_font(12.5), v.weak_text_color());
     let sr = Rect::from_min_max(Pos2::new(ir.right() + 8.0, r.top()), Pos2::new(r.right() - 50.0, r.bottom()));
     if let Some(nv) = slider(ui, sr, key(t), d.volume, drag, accent) {
@@ -145,10 +146,10 @@ fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) { // check
 fn device_rows(ui: &mut egui::Ui, list: &[Device], input: bool, accent: Color32, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     for d in list {
-        let sub = if d.sub.is_empty() { if d.default { "In use" } else { "" } } else { d.sub.as_str() };
+        let sub = if d.sub.is_empty() { if d.default { t!("sound-pop-in-use") } else { "" } } else { d.sub.as_str() };
         let (r, resp) = row(ui, d.default, &d.label, sub, None, 8.0);
         dev_glyph(ui.painter(), Pos2::new(r.left() + 17.0, r.center().y), d.kind, if d.default { accent } else { v.text_color() });
-        let tip = if d.default { "In use" } else if input { "Use this microphone" } else { "Play sound here" };
+        let tip = if d.default { t!("sound-pop-in-use") } else if input { t!("sound-pop-use-this-microphone") } else { t!("sound-pop-play-sound-here") };
         if resp.described(tip).on_hover_text(tip).clicked() && !d.default {
             acts.push(Act::Audio(Job::Default { input, name: d.name.clone() }));
         }
@@ -163,27 +164,27 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
     let a: Audio = m.extra.audio.clone();
     let mut acts: Vec<Act> = Vec::new();
     let sub = match a.default_output() {
-        Some(d) if d.muted => format!("{} · muted", d.label),
+        Some(d) if d.muted => t!("sound-pop-muted-device", device = d.label.as_str()),
         Some(d) => d.label.clone(),
-        None if a.read => "No output".into(),
+        None if a.read => t!("sound-pop-no-output").into(),
         None => String::new(),
     };
-    let (tool, _) = head(ui, "Sound", &sub, None, accent);
+    let (tool, _) = head(ui, t!("sound-pop-sound"), &sub, None, accent);
     // The full mixer, at the right of the title.
     let mixer = MIXERS.iter().find(|id| find_app(m.apps, id).is_some()).copied();
     if let Some(app) = mixer {
         let r = tool.translate(Vec2::new(40.0, 0.0));
-        if tool_button(ui, r, "sound-mixer", "Sound settings", &|p, c, col| glyph::sliders(p, c, col)) {
+        if tool_button(ui, r, "sound-mixer", t!("sound-pop-sound-settings"), &|p, c, col| glyph::sliders(p, c, col)) {
             acts.push(Act::Launch(app.to_string()));
         }
     }
     if !a.read {
-        note(ui, "Reading…");
+        note(ui, t!("sound-pop-reading"));
         m.acts.extend(acts);
         return;
     }
     if a.outputs.is_empty() && a.inputs.is_empty() {
-        note(ui, "No sound devices");
+        note(ui, t!("sound-pop-no-sound-devices"));
     }
     let room = ui.available_height();
     egui::ScrollArea::vertical().id_salt("sound-list").auto_shrink([false, true]).max_height(room).show(ui, |ui| {
@@ -192,12 +193,12 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
             volume_row(ui, Target::Output(d.index), d, false, drag, accent, &mut acts);
         }
         if !a.outputs.is_empty() {
-            section(ui, "Output");
+            section(ui, t!("sound-pop-output"));
             device_rows(ui, &a.outputs, false, active, &mut acts);
             ui.add_space(GAP);
         }
         if !a.inputs.is_empty() {
-            section(ui, "Input");
+            section(ui, t!("sound-pop-input"));
             if let Some(d) = a.default_input() {
                 volume_row(ui, Target::Input(d.index), d, true, drag, accent, &mut acts);
             } else {
@@ -207,7 +208,7 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
             ui.add_space(GAP);
         }
         if !a.apps.is_empty() {
-            section(ui, "Apps");
+            section(ui, t!("sound-pop-apps"));
             for s in &a.apps {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), APP), Sense::hover());
                 let p = ui.painter().clone();
@@ -220,7 +221,7 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
                 };
                 let muted = s.muted;
                 let col = if muted { v.weak_text_color() } else { v.text_color() };
-                if tool_button(ui, ir, &format!("sound-app-{}", s.index), if muted { "Unmute" } else { "Mute" }, &|p, c, _| match &tex {
+                if tool_button(ui, ir, &format!("sound-app-{}", s.index), if muted { t!("sound-pop-unmute") } else { t!("sound-pop-mute") }, &|p, c, _| match &tex {
                     Some(t) => {
                         let tint = if muted { Color32::from_white_alpha(90) } else { Color32::WHITE };
                         p.image(t.id(), Rect::from_center_size(c, Vec2::splat(22.0)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), tint);
@@ -238,10 +239,10 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
                     let next = &a.outputs[i.map(|i| (i + 1) % a.outputs.len()).unwrap_or(0)];
                     let g = one_line(&p, &cur, ui_font(11.5), v.text_color(), 110.0);
                     let cr = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 16.0, r.top() + 4.0), Pos2::new(r.right(), r.top() + 24.0));
-                    let resp = ui.interact(cr, egui::Id::unique(("sound-app-out", s.index)), Sense::click()).role(Role::Button, format!("Plays on {cur}"));
+                    let resp = ui.interact(cr, egui::Id::unique(("sound-app-out", s.index)), Sense::click()).role(Role::Button, t!("sound-pop-plays-on", device = cur.as_str()));
                     p.rect_filled(cr, cr.height() / 2.0, mix(v.panel_fill, v.text_color(), if resp.hovered() { 0.14 } else { 0.07 }));
                     p.galley(cr.center() - g.size() / 2.0, g, v.text_color());
-                    let tip = format!("Plays on {cur} · click to move it to {}", next.label);
+                    let tip = t!("sound-pop-plays-on-move", device = cur.as_str(), next = next.label.as_str());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
                         acts.push(Act::Audio(Job::Move { app: s.index, device: next.index }));
                     }
@@ -255,7 +256,7 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<(u64, u32)>, m: &mut Model, ki
                     acts.push(Act::Audio(Job::Volume(Target::App(s.index), nv)));
                 }
                 let shown = drag.filter(|x| x.0 == key(Target::App(s.index))).map(|x| x.1).unwrap_or(s.volume);
-                p.text(Pos2::new(r.right() - 2.0, sr.center().y), Align2::RIGHT_CENTER, if muted { "Muted".to_string() } else { format!("{shown}%") }, ui_font(12.0), v.weak_text_color());
+                p.text(Pos2::new(r.right() - 2.0, sr.center().y), Align2::RIGHT_CENTER, if muted { t!("sound-pop-muted").to_string() } else { format!("{shown}%") }, ui_font(12.0), v.weak_text_color());
             }
         }
         if let Some(e) = &a.error {

@@ -3,6 +3,7 @@
 //! A profile is previewed before it's applied, and the setup it replaces is kept for Undo. Files
 //! and the server are read and written on a thread.
 
+use rivet_i18n::t;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use burrow_bubble_client::Server;
@@ -69,7 +70,12 @@ fn now() -> i64 {
 
 /// A day as the page shows it: December 16, 2026.
 fn day(at: i64) -> String {
-    chrono::DateTime::from_timestamp(at, 0).map(|d| d.with_timezone(&chrono::Local).format("%B %-d, %Y").to_string()).unwrap_or_default()
+    chrono::DateTime::from_timestamp(at, 0).map(|d| {
+        use chrono::Datelike;
+        let d = d.with_timezone(&chrono::Local);
+        t!("set-profiles-page-day", month = rivet_i18n::fmt::month_name(d.month(), true), day = d.day().to_string(), year = d.year().to_string())
+    })
+    .unwrap_or_default()
 }
 
 /// The server's list, keeping only entries with an id the server makes.
@@ -93,16 +99,16 @@ impl State {
                 let at = 1_797_379_200;
                 st.server = Some(Server::with_token("https://burrow.example.net", "sample").ok());
                 st.list = Some(Ok(vec![
-                    Entry { id: "1".into(), name: "Studio".into(), computer: "studio-desktop".into(), made: at },
-                    Entry { id: "2".into(), name: "Laptop".into(), computer: "thinkpad".into(), made: at - 3 * day },
-                    Entry { id: "3".into(), name: "Living room".into(), computer: "htpc".into(), made: at - 20 * day },
+                    Entry { id: "1".into(), name: t!("set-profiles-page-studio").into(), computer: "studio-desktop".into(), made: at },
+                    Entry { id: "2".into(), name: t!("set-profiles-page-laptop").into(), computer: "thinkpad".into(), made: at - 3 * day },
+                    Entry { id: "3".into(), name: t!("set-profiles-page-living-room").into(), computer: "htpc".into(), made: at - 20 * day },
                 ]));
-                st.backup = Some(Backup { applied: "Laptop".into(), made: at - day, style: Style::Modern, strength: Strength::Calm, glass: Default::default(), settings: String::new() });
+                st.backup = Some(Backup { applied: t!("set-profiles-page-laptop").into(), made: at - day, style: Style::Modern, strength: Strength::Calm, glass: Default::default(), settings: String::new() });
             } else {
                 st.server = Some(None);
             }
             if mode == "preview" {
-                let profile = Profile { name: "Laptop".into(), computer: "thinkpad".into(), made: 1_797_120_000, style: Some(Style::Retro), strength: None, glass: None, screens: Vec::new(), settings: String::new(), pictures: Vec::new(), left: vec!["wallpaper".into()] };
+                let profile = Profile { name: t!("set-profiles-page-laptop").into(), computer: "thinkpad".into(), made: 1_797_120_000, style: Some(Style::Retro), strength: None, glass: None, screens: Vec::new(), settings: String::new(), pictures: Vec::new(), left: vec!["wallpaper".into()] };
                 let changes = vec![("Panels", 6), ("Dock", 2), ("Look", 4), ("Plugins", 1)];
                 st.preview = Some(Preview { profile, changes });
             }
@@ -126,7 +132,7 @@ impl State {
 
     fn refresh(&mut self, ctx: &egui::Context) {
         let Some(Some(server)) = self.server.clone() else { return };
-        self.run(ctx, "Reading the server's profiles…", move || Done::List(server.call("GET", "/api/v1/shell-profiles", None).map(|v| entries(&v))));
+        self.run(ctx, t!("set-profiles-page-reading-the-servers-profiles"), move || Done::List(server.call("GET", "/api/v1/shell-profiles", None).map(|v| entries(&v))));
     }
 
     /// Opens a profile to preview against the setup now.
@@ -154,9 +160,9 @@ impl SettingsApp {
                     self.profiles.open(p, &self.s, &screens);
                 }
                 Done::Opened(Err(e)) | Done::Exported(Err(e)) | Done::Saved(Err(e)) | Done::Deleted(Err(e)) => st.said = Some((e, true)),
-                Done::Exported(Ok(name)) => st.said = Some((format!("Exported {name}."), false)),
+                Done::Exported(Ok(name)) => st.said = Some((t!("set-profiles-page-exported", name = name.as_str()), false)),
                 Done::Saved(Ok(name)) => {
-                    st.said = Some((format!("Saved {name} to Burrow Bubble."), false));
+                    st.said = Some((t!("set-profiles-page-saved-to-burrow", name = name.as_str()), false));
                     st.refresh(ctx);
                 }
                 Done::Deleted(Ok(())) => st.refresh(ctx),
@@ -167,7 +173,7 @@ impl SettingsApp {
     /// The file picker chose where to export a profile.
     pub(super) fn export_profile(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
         let (s, screens, name, look) = (self.s.clone(), self.screens.clone(), self.profiles.name.clone(), look_now());
-        self.profiles.run(ctx, "Exporting…", move || {
+        self.profiles.run(ctx, t!("set-profiles-page-exporting"), move || {
             let p = Profile::capture(&s, &name, &profile::this_computer(), &screens, look, now());
             Done::Exported(p.write(&path).map(|_| p.name))
         });
@@ -175,7 +181,7 @@ impl SettingsApp {
 
     /// The file picker chose a profile to import.
     pub(super) fn import_profile(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
-        self.profiles.run(ctx, "Opening…", move || Done::Opened(Profile::read(&path)));
+        self.profiles.run(ctx, t!("set-profiles-page-opening"), move || Done::Opened(Profile::read(&path)));
     }
 
     /// Applies the profile previewed, keeping the setup it replaces for Undo.
@@ -195,8 +201,8 @@ impl SettingsApp {
         profile::tidy_pictures(&dir, &self.s, Some(&backup));
         self.profiles.backup = Some(backup);
         self.profiles.said = Some(match styled {
-            Ok(()) => (format!("Applied {}.", pv.profile.name), false),
-            Err(e) => (format!("Applied {}, but couldn't change the style: {e}", pv.profile.name), true),
+            Ok(()) => (t!("set-profiles-page-applied", name = pv.profile.name.as_str()), false),
+            Err(e) => (t!("set-profiles-page-applied-but-style", name = pv.profile.name.as_str(), e = e.to_string()), true),
         });
     }
 
@@ -210,7 +216,7 @@ impl SettingsApp {
         let _ = rivet_look::style::set_desktop(b.style).and_then(|_| rivet_look::style::set_strength(b.strength)).and_then(|_| rivet_look::glass::set_desktop(b.glass));
         let _ = std::fs::remove_file(Backup::path());
         profile::tidy_pictures(&profile::pictures_dir(), &self.s, None);
-        self.profiles.said = Some((format!("Put back the setup from before {}.", b.applied), false));
+        self.profiles.said = Some((t!("set-profiles-page-put-back", name = b.applied.as_str()), false));
     }
 
     pub(super) fn profiles_page(&mut self, ui: &mut egui::Ui) {
@@ -218,7 +224,7 @@ impl SettingsApp {
         if !self.profiles.started {
             self.profiles.started = true;
             self.profiles.backup = Backup::load(&Backup::path());
-            self.profiles.run(&ctx, "Looking for Burrow Bubble…", || Done::Paired(Server::saved()));
+            self.profiles.run(&ctx, t!("set-profiles-page-looking-for-burrow-bubble"), || Done::Paired(Server::saved()));
         }
         self.profiles_done(&ctx);
         let busy = self.profiles.busy;
@@ -231,34 +237,34 @@ impl SettingsApp {
         let mut import = false;
         section(ui, "This computer", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-profile-name", |ui| {
-                ui.label("Profile name");
-                ui.add(egui::TextEdit::singleline(&mut self.profiles.name).char_limit(profile::MAX_NAME).desired_width(240.0)).accessible_name("Profile name");
+                ui.label(t!("set-profiles-page-profile-name"));
+                ui.add(egui::TextEdit::singleline(&mut self.profiles.name).char_limit(profile::MAX_NAME).desired_width(240.0)).accessible_name(t!("set-profiles-page-profile-name"));
                 ui.end_row();
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                export = controls::button_if(ui, busy.is_none(), controls::Icon::Download, "Export…").clicked();
-                import = controls::button_if(ui, busy.is_none(), controls::Icon::Folder, "Import…").clicked();
+                export = controls::button_if(ui, busy.is_none(), controls::Icon::Download, t!("set-profiles-page-export")).clicked();
+                import = controls::button_if(ui, busy.is_none(), controls::Icon::Folder, t!("set-profiles-page-import")).clicked();
             });
             ui.add_space(4.0);
-            hint(ui, "Screens, network and idle times stay with each computer.");
+            hint(ui, t!("set-profiles-page-screens-network-and-idle-times-stay-with-each-co"));
         });
         if export {
             let name = profile::file_name(&self.profiles.name);
-            let filter = rivet_xdg::portal::Filter::new("Rivet Shell profiles").exts(&[profile::EXT]);
-            self.file_picker.ask(super::Want::ExportProfile, rivet_xdg::portal::Ask::save("Export Profile", &name).filter(filter));
+            let filter = rivet_xdg::portal::Filter::new(t!("set-profiles-page-rivet-shell-profiles")).exts(&[profile::EXT]);
+            self.file_picker.ask(super::Want::ExportProfile, rivet_xdg::portal::Ask::save(t!("set-profiles-page-export-profile"), &name).filter(filter));
         }
         if import {
-            let filter = rivet_xdg::portal::Filter::new("Rivet Shell profiles").exts(&[profile::EXT]);
-            self.file_picker.ask(super::Want::ImportProfile, rivet_xdg::portal::Ask::open("Import Profile").filter(filter));
+            let filter = rivet_xdg::portal::Filter::new(t!("set-profiles-page-rivet-shell-profiles")).exts(&[profile::EXT]);
+            self.file_picker.ask(super::Want::ImportProfile, rivet_xdg::portal::Ask::open(t!("set-profiles-page-import-profile")).filter(filter));
         }
 
         if let Some(b) = self.profiles.backup.clone() {
             let mut undo = false;
             section(ui, "Undo", &mut |ui| {
                 ui.horizontal(|ui| {
-                    undo = controls::button_if(ui, busy.is_none(), controls::Icon::Reset, "Undo").clicked();
-                    ui.label(format!("Puts back your setup from before {} was applied on {}.", b.applied, day(b.made)));
+                    undo = controls::button_if(ui, busy.is_none(), controls::Icon::Reset, t!("set-profiles-page-undo")).clicked();
+                    ui.add(egui::Label::new(t!("set-profiles-page-puts-back-from-before", name = b.applied.as_str(), day = day(b.made))).wrap());
                 });
             });
             if undo {
@@ -281,32 +287,32 @@ impl SettingsApp {
     fn profile_preview(&mut self, ui: &mut egui::Ui) {
         let Some(pv) = &self.profiles.preview else { return };
         let (mut apply, mut cancel) = (false, false);
-        let from = if pv.profile.computer.is_empty() { day(pv.profile.made) } else { format!("From {} · {}", pv.profile.computer, day(pv.profile.made)) };
-        section(ui, &format!("Apply {}?", pv.profile.name), &mut |ui| {
+        let from = if pv.profile.computer.is_empty() { day(pv.profile.made) } else { t!("set-profiles-page-from", computer = pv.profile.computer.as_str(), day = day(pv.profile.made)) };
+        section(ui, &t!("set-profiles-page-apply-q", name = pv.profile.name.as_str()), &mut |ui| {
             hint(ui, &from);
             ui.add_space(6.0);
             if pv.changes.is_empty() {
-                quiet(ui, "It's the same as your setup now.");
+                quiet(ui, t!("set-profiles-page-its-the-same-as-your-setup-now"));
             } else {
                 rivet_look::prefs::grid(ui, "shell-profile-changes", |ui| {
                     for (area, n) in &pv.changes {
-                        ui.label(*area);
-                        ui.label(egui::RichText::new(if *n == 1 { "1 setting changes".to_string() } else { format!("{n} settings change") }).color(ui.visuals().weak_text_color()));
+                        ui.label(crate::word(&format!("area-{}", rivet_i18n::slug(area)), area));
+                        ui.label(egui::RichText::new(t!("set-profiles-page-settings-change", n = *n)).color(ui.visuals().weak_text_color()));
                         ui.end_row();
                     }
                 });
             }
             if pv.profile.left.iter().any(|k| k == "wallpaper") {
                 ui.add_space(4.0);
-                hint(ui, "Its wallpaper didn't come with it, so yours stays.");
+                hint(ui, t!("set-profiles-page-its-wallpaper-didnt-come-with-it-so-yours-stays"));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                apply = controls::primary(ui, controls::Icon::Check, "Apply").clicked();
-                cancel = controls::button(ui, controls::Icon::Off, "Cancel").clicked();
+                apply = controls::primary(ui, controls::Icon::Check, t!("set-profiles-page-apply")).clicked();
+                cancel = controls::button(ui, controls::Icon::Off, t!("set-profiles-page-cancel")).clicked();
             });
             ui.add_space(4.0);
-            hint(ui, "Your setup now is kept, so you can undo this.");
+            hint(ui, t!("set-profiles-page-your-setup-now-is-kept-so-you-can-undo-this"));
         });
         if apply {
             self.apply_profile();
@@ -322,40 +328,40 @@ impl SettingsApp {
         let busy = st.busy;
         let Some(server) = st.server.clone() else { return };
         let Some(server) = server else {
-            section(ui, "Burrow Bubble", &mut |ui| quiet(ui, "Pair this computer on the Burrow Bubble page to keep profiles on your server."));
+            section(ui, "Burrow Bubble", &mut |ui| quiet(ui, t!("set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to")));
             return;
         };
         let (mut save, mut pull, mut delete, mut ask) = (false, None, None, None);
         let list = st.list.clone();
         let sure = st.sure.clone();
         section(ui, "Burrow Bubble", &mut |ui| {
-            save = controls::primary_if(ui, busy.is_none() && !st.name.trim().is_empty(), controls::Icon::Plus, "Save to Burrow Bubble").clicked();
+            save = controls::primary_if(ui, busy.is_none() && !st.name.trim().is_empty(), controls::Icon::Plus, t!("set-profiles-page-save-to-burrow-bubble")).clicked();
             ui.add_space(8.0);
             match &list {
-                None => quiet(ui, "Reading…"),
+                None => quiet(ui, t!("set-profiles-page-reading")),
                 Some(Err(e)) => quiet(ui, e),
-                Some(Ok(l)) if l.is_empty() => quiet(ui, "No profiles on the server yet."),
+                Some(Ok(l)) if l.is_empty() => quiet(ui, t!("set-profiles-page-no-profiles-on-the-server-yet")),
                 Some(Ok(l)) => {
                     for e in l {
                         controls::rule(ui);
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(egui::RichText::new(&e.name).strong());
-                                ui.label(egui::RichText::new(format!("From {} · {}", e.computer, day(e.made))).size(12.0).color(ui.visuals().weak_text_color()));
+                                ui.label(egui::RichText::new(t!("set-profiles-page-from", computer = e.computer.as_str(), day = day(e.made))).size(12.0).color(ui.visuals().weak_text_color()));
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if sure.as_deref() == Some(e.id.as_str()) {
-                                    if controls::danger_if(ui, busy.is_none(), "Delete Profile").clicked() {
+                                    if controls::danger_if(ui, busy.is_none(), t!("set-profiles-page-delete-profile")).clicked() {
                                         delete = Some(e.id.clone());
                                     }
-                                    if controls::button(ui, controls::Icon::Back, "Keep It").clicked() {
+                                    if controls::button(ui, controls::Icon::Back, t!("set-profiles-page-keep-it")).clicked() {
                                         ask = Some(None);
                                     }
                                 } else {
-                                    if controls::danger_if(ui, busy.is_none(), "Delete").clicked() {
+                                    if controls::danger_if(ui, busy.is_none(), t!("set-profiles-page-delete")).clicked() {
                                         ask = Some(Some(e.id.clone()));
                                     }
-                                    if controls::button_if(ui, busy.is_none(), controls::Icon::Download, "Preview").clicked() {
+                                    if controls::button_if(ui, busy.is_none(), controls::Icon::Download, t!("set-profiles-page-preview")).clicked() {
                                         pull = Some(e.id.clone());
                                     }
                                 }
@@ -370,16 +376,16 @@ impl SettingsApp {
         }
         if save {
             let (s, screens, name, look, server) = (self.s.clone(), self.screens.clone(), self.profiles.name.clone(), look_now(), server.clone());
-            self.profiles.run(&ctx, "Saving to Burrow Bubble…", move || {
+            self.profiles.run(&ctx, t!("set-profiles-page-saving-to-burrow-bubble"), move || {
                 let p = Profile::capture(&s, &name, &profile::this_computer(), &screens, look, now());
                 Done::Saved(server.call("POST", "/api/v1/shell-profiles", Some(p.to_json())).map(|_| p.name))
             });
         } else if let Some(id) = pull {
             let server = server.clone();
-            self.profiles.run(&ctx, "Downloading…", move || Done::Opened(server.call("GET", &format!("/api/v1/shell-profiles/{id}"), None).and_then(|v| Profile::from_json(&v))));
+            self.profiles.run(&ctx, t!("set-profiles-page-downloading"), move || Done::Opened(server.call("GET", &format!("/api/v1/shell-profiles/{id}"), None).and_then(|v| Profile::from_json(&v))));
         } else if let Some(id) = delete {
             self.profiles.sure = None;
-            self.profiles.run(&ctx, "Deleting…", move || Done::Deleted(server.call("DELETE", &format!("/api/v1/shell-profiles/{id}"), None).map(|_| ())));
+            self.profiles.run(&ctx, t!("set-profiles-page-deleting"), move || Done::Deleted(server.call("DELETE", &format!("/api/v1/shell-profiles/{id}"), None).map(|_| ())));
         }
     }
 }

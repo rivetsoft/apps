@@ -2,6 +2,7 @@
 //! preset writes the same keys the Advanced controls write, and nothing of its own: which one
 //! is on is read off the values, and a row shows Custom while they match none.
 
+use rivet_i18n::t;
 use eframe::egui;
 
 use super::panel_editor::segmented;
@@ -12,14 +13,14 @@ use crate::style::{BASE, Resolved, Role, Style};
 /// A row of named choices, with Custom after them while the values match none of them.
 /// Gives the choice picked, which the caller then writes.
 pub(super) fn row(ui: &mut egui::Ui, names: &[&str], matched: Option<usize>) -> Option<usize> {
-    let mut choices: Vec<(Option<usize>, &str)> = names.iter().enumerate().map(|(i, n)| (Some(i), *n)).collect();
+    let mut choices: Vec<(Option<usize>, &str)> = names.iter().enumerate().map(|(i, n)| (Some(i), words(n))).collect();
     if matched.is_none() {
-        choices.push((None, "Custom"));
+        choices.push((None, t!("set-presets-custom")));
     }
     let mut picked = matched;
     let r = segmented(ui, &mut picked, &choices);
     if matched.is_none() {
-        r.on_hover_text("Changed in Advanced. Pick one to use it instead.");
+        r.on_hover_text(t!("set-presets-changed-in-advanced-pick-one-to-use-it-instead"));
     }
     picked.filter(|_| picked != matched)
 }
@@ -67,8 +68,8 @@ pub(super) fn set_panel_look(s: &mut Settings, i: usize) {
 }
 
 /// A look of its own over Appearance's: the dock's, the notifications', a panel's.
-pub(super) fn own_looks(clear: bool) -> &'static [&'static str] {
-    if clear { &["Like Appearance", "Solid", "Glassy", "Flat", "Clear"] } else { &["Like Appearance", "Solid", "Glassy", "Flat"] }
+pub(super) fn own_looks(clear: bool) -> Vec<&'static str> {
+    if clear { vec!["Like Appearance", "Solid", "Glassy", "Flat", "Clear"] } else { vec!["Like Appearance", "Solid", "Glassy", "Flat"] }
 }
 
 pub(super) fn own_look(own: &Style, parent: Resolved, clear: bool) -> Option<usize> {
@@ -339,6 +340,11 @@ pub(super) struct Softcore {
 
 /// Softcore's settings Simple shows as they are.
 pub(super) const SOFTCORE_KEPT: &[&str] = &["title_bars", "snap", "lid_off_when_docked", "layout", "scroll", "mod", "xkb_layout", "xkb_variant", "tap_to_click", "natural_scroll"];
+
+/// A preset's words in the person's language (`preset-SLUG`), from the English the table keeps.
+pub(super) fn words(en: &str) -> &str {
+    crate::I18N.get(&format!("preset-{}", rivet_i18n::slug(en))).unwrap_or(en)
+}
 
 pub(super) const SOFTCORE: &[Softcore] = &[
     Softcore { group: "Windows", label: "Shadows", keys: &["shadow_size", "shadow_offset", "shadow_opacity"], choices: &[("Subtle", &[Some("14"), Some("4"), Some("0.25")]), ("Soft", &[Some("28"), Some("7"), Some("0.4")]), ("Deep", &[Some("48"), Some("12"), Some("0.55")])] },

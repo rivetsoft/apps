@@ -1,6 +1,7 @@
 //! The weather's options, the same on the Widgets page and in the panel item's card: the place
 //! (looked up by name) and the units.
 
+use rivet_i18n::t;
 use std::sync::Mutex;
 
 use eframe::egui;
@@ -55,11 +56,11 @@ fn look_up(ctx: &egui::Context) {
 /// The place and the units, `width` wide.
 pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
     let weak = ui.visuals().weak_text_color();
-    ui.label(egui::RichText::new("Place").size(13.0));
+    ui.label(egui::RichText::new(t!("set-weather-opts-place")).size(13.0));
     if s.weather_at.is_some() {
         ui.add(egui::Label::new(egui::RichText::new(&s.weather_place).size(13.0).strong()).wrap());
     } else {
-        ui.label(egui::RichText::new("No place chosen yet").size(13.0).color(weak));
+        ui.label(egui::RichText::new(t!("set-weather-opts-no-place-chosen-yet")).size(13.0).color(weak));
     }
     ui.add_space(4.0);
     let mut go = false;
@@ -68,16 +69,16 @@ pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
         let Ok(mut guard) = SEARCH.lock() else { return };
         let search = guard.get_or_insert_with(Search::default);
         ui.horizontal(|ui| {
-            let field = ui.add(egui::TextEdit::singleline(&mut search.query).hint_text("City or town").desired_width((width - 84.0).max(80.0))).accessible_name("City or town");
+            let field = ui.add(egui::TextEdit::singleline(&mut search.query).hint_text(t!("set-weather-opts-city-or-town")).desired_width((width - 84.0).max(80.0))).accessible_name(t!("set-weather-opts-city-or-town"));
             go = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            go |= controls::button_if(ui, !search.busy && !search.query.trim().is_empty(), controls::Icon::Forward, "Find").clicked();
+            go |= controls::button_if(ui, !search.busy && !search.query.trim().is_empty(), controls::Icon::Forward, t!("set-weather-opts-find")).clicked();
         });
         if search.busy {
-            ui.label(egui::RichText::new("Looking…").size(12.0).color(weak));
+            ui.label(egui::RichText::new(t!("set-weather-opts-looking")).size(12.0).color(weak));
         }
         match &search.found {
             Some(Ok(list)) if list.is_empty() => {
-                ui.add(egui::Label::new(egui::RichText::new("No place by that name. Check the spelling, or try a larger town nearby.").size(12.0).color(weak)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-no-place-by-that-name-check-the-spelling-or-try")).size(12.0).color(weak)).wrap());
             }
             Some(Ok(list)) => {
                 for place in list {
@@ -102,8 +103,8 @@ pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
         look_up(ui.ctx());
     }
     ui.add_space(10.0);
-    ui.label(egui::RichText::new("Units").size(13.0));
-    super::panel_editor::segmented(ui, &mut s.weather_units, &[(Units::Metric, "°C, km/h"), (Units::Imperial, "°F, mph")]);
+    ui.label(egui::RichText::new(t!("set-weather-opts-units")).size(13.0));
+    super::panel_editor::segmented(ui, &mut s.weather_units, &[(Units::Metric, "°C, km/h"), (Units::Imperial, t!("set-weather-opts-f-mph"))]);
     ui.add_space(8.0);
-    ui.add(egui::Label::new(egui::RichText::new("Open-Meteo is asked for the weather here every 15 minutes.").size(12.0).color(weak)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-open-meteo-is-asked-for-the-weather-here-every-1")).size(12.0).color(weak)).wrap());
 }

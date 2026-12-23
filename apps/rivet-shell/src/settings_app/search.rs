@@ -8,6 +8,8 @@ use rivet_look::a11y::{Access, Role};
 use rivet_look::search::{SearchBox, SearchKey};
 use rivet_look::theme::r_md;
 
+use rivet_i18n::t;
+
 use super::Page;
 
 /// A setting that can be found.
@@ -35,6 +37,25 @@ const fn adv(page: Page, section: &'static str, title: &'static str, words: &'st
 
 const fn item(id: &'static str, title: &'static str, words: &'static str) -> Entry {
     Entry { page: Page::Panel, section: "", title, words, item: Some(id), advanced: false }
+}
+
+/// A card's title in the person's language: the message `section-SLUG`, made from the English
+/// title the code and the index keep, or the English when there's none.
+pub fn section_words(en: &str) -> String {
+    crate::I18N.get(&format!("section-{}", rivet_i18n::slug(en))).unwrap_or(en).to_string()
+}
+
+impl Entry {
+    /// Its title in the person's language: the message `find-SLUG`, from the English title.
+    pub fn title_words(&self) -> &'static str {
+        crate::word(&format!("find-{}", rivet_i18n::slug(self.title)), self.title)
+    }
+
+    /// Its other words in the person's language (`find-SLUG-words`), which search matches
+    /// besides the English ones.
+    fn words_here(&self) -> &'static str {
+        crate::word(&format!("find-{}-words", rivet_i18n::slug(self.title)), self.words)
+    }
 }
 
 pub const INDEX: &[Entry] = &[
@@ -185,8 +206,8 @@ pub fn place(en: &Entry) -> String {
     match (en.item, en.section) {
         (Some(id), _) => format!("{} › {}", Page::Panel.label(), crate::panels::label(id)),
         (None, "") => en.page.label().to_string(),
-        (None, s) if s == en.title || s == en.page.label() => en.page.label().to_string(),
-        (None, s) => format!("{} › {s}", en.page.label()),
+        (None, s) if s == en.title || section_words(s) == en.page.label() => en.page.label().to_string(),
+        (None, s) => format!("{} › {}", en.page.label(), section_words(s)),
     }
 }
 
@@ -204,8 +225,9 @@ pub fn find(query: &str) -> Vec<&'static Entry> {
 
 /// How well `en` matches every one of `words` (lowercase), or None when one isn't found.
 fn score(en: &Entry, words: &[String]) -> Option<i32> {
-    let title = en.title.to_lowercase();
-    let rest = format!("{} {} {} {}", en.page.label(), en.section, en.words, en.item.map(crate::panels::label).unwrap_or_default()).to_lowercase();
+    // The person's language first; the English words are found too, ranked as other words.
+    let title = en.title_words().to_lowercase();
+    let rest = format!("{} {} {} {} {} {} {} {}", en.page.label(), section_words(en.section), en.words_here(), en.item.map(crate::panels::label).unwrap_or_default(), en.title, en.section, en.words, en.page.english()).to_lowercase();
     let mut score = 0;
     for w in words {
         if title.split(|c: char| !c.is_alphanumeric()).any(|t| t.starts_with(w.as_str())) {
@@ -282,7 +304,7 @@ pub fn field_id() -> egui::Id {
 
 /// The overview's search box. Ctrl+F focuses it; Escape clears it.
 pub fn field(ui: &mut egui::Ui, query: &mut String) -> egui::Response {
-    SearchBox::new(query, egui::Id::unique(FIELD), "Search settings").show(ui).response
+    SearchBox::new(query, egui::Id::unique(FIELD), t!("settings-search-settings")).show(ui).response
 }
 
 /// The results under the box; returns the one picked (clicked, or Enter for the one marked).
@@ -294,7 +316,7 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key:
     let mut picked = None;
     if hits.is_empty() {
         ui.add_space(8.0);
-        ui.label(egui::RichText::new("No settings match").color(v.weak_text_color()).size(12.5));
+        ui.label(egui::RichText::new(t!("search-no-settings-match")).color(v.weak_text_color()).size(12.5));
         return None;
     }
     *sel = (*sel).min(hits.len() - 1);
@@ -306,23 +328,23 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key:
     }
     let keys = ui.memory(|m| m.has_focus(field_id()));
     let n = hits.len();
-    ui.label(egui::RichText::new(if n == 1 { "1 result".to_string() } else { format!("{n} results") }).color(v.weak_text_color()).size(11.5));
+    ui.label(egui::RichText::new(t!("search-results", count = n)).color(v.weak_text_color()).size(11.5));
     for (k, en) in hits.iter().enumerate() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
         let on = chosen == Some(en.title);
-        let about = if simple && en.advanced { format!("{}, in Advanced", place(en)) } else { place(en) };
-        let resp = resp.role(Role::ListBoxOption, en.title).selected(on).described(about);
+        let about = if simple && en.advanced { t!("search-in-advanced", place = place(en)) } else { place(en) };
+        let resp = resp.role(Role::ListBoxOption, en.title_words()).selected(on).described(about);
         let ink = rivet_look::list::paint(ui.painter(), r, &v, side, on, resp.hovered() || (keys && k == *sel), None);
         let p = ui.painter();
         let mut room = r.width() - 20.0;
         if simple && en.advanced {
-            let tag = p.layout_no_wrap("Advanced".into(), rivet_look::fonts::ui_font(10.5), ink.weak);
+            let tag = p.layout_no_wrap(t!("settings-advanced").into(), rivet_look::fonts::ui_font(10.5), ink.weak);
             let tr = Rect::from_min_size(Pos2::new(r.right() - tag.size().x - 18.0, r.top() + 6.0), tag.size() + Vec2::new(8.0, 2.0));
             p.rect_stroke(tr, r_md(), Stroke::new(1.0, ink.weak.gamma_multiply(0.6)), egui::StrokeKind::Inside);
             p.galley(tr.min + Vec2::new(4.0, 1.0), tag, ink.weak);
             room -= tr.width() + 6.0;
         }
-        let g = rivet_look::widgets::one_line(p, en.title, rivet_look::fonts::ui_font(13.0), ink.text, room);
+        let g = rivet_look::widgets::one_line(p, en.title_words(), rivet_look::fonts::ui_font(13.0), ink.text, room);
         p.galley(Pos2::new(r.left() + 10.0, r.top() + 6.0), g, ink.text);
         let g = rivet_look::widgets::one_line(p, &place(en), rivet_look::fonts::ui_font(11.5), ink.weak, r.width() - 20.0);
         p.galley(Pos2::new(r.left() + 10.0, r.top() + 24.0), g, ink.weak);

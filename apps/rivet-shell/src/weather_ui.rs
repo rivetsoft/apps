@@ -4,6 +4,7 @@
 //! anything else that wants the weather (another widget, a sub panel) are different choices of
 //! parts over the same reading.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use rivet_look::palette::mix;
 
@@ -102,14 +103,14 @@ pub fn view(p: &egui::Painter, r: Rect, w: &Weather, units: Units, parts: &[Part
                 let room = row.right() - left;
                 let a = one_line(p, words(now.code), ui_font(13.5), t.text, room);
                 p.galley(Pos2::new(left, row.center().y - a.size().y - 1.0), a, t.text);
-                let feels = if now.feels.is_finite() { format!("Feels like {}", units.temp(now.feels)) } else { String::new() };
+                let feels = if now.feels.is_finite() { t!("weather-ui-feels-like", temp = units.temp(now.feels)) } else { String::new() };
                 let b = one_line(p, &feels, ui_font(12.0), t.weak, room);
                 p.galley(Pos2::new(left, row.center().y + 2.0), b, t.weak);
             }
             Part::Details => {
-                let mut bits = vec![format!("Wind {}", units.wind(now.wind)), format!("Humidity {}%", now.humidity)];
+                let mut bits = vec![t!("weather-ui-wind", speed = units.wind(now.wind)), t!("weather-ui-humidity", percent = now.humidity.to_string())];
                 if let Some(d) = w.days.first() {
-                    bits.push(format!("Rain {}%", d.wet));
+                    bits.push(t!("weather-ui-rain", percent = d.wet.to_string()));
                 }
                 let g = one_line(p, &bits.join("  ·  "), ui_font(12.0), t.weak, row.width());
                 p.galley(Pos2::new(row.left(), row.center().y - g.size().y / 2.0), g, t.weak);
@@ -119,7 +120,7 @@ pub fn view(p: &egui::Painter, r: Rect, w: &Weather, units: Units, parts: &[Part
                 let each = row.width() / n as f32;
                 for (i, h) in w.hours.iter().take(n).enumerate() {
                     let cx = row.left() + each * (i as f32 + 0.5);
-                    p.text(Pos2::new(cx, row.top() + 8.0), Align2::CENTER_CENTER, if i == 0 { "Now".to_string() } else { format!("{:02}", h.hour) }, ui_font(11.5), t.weak);
+                    p.text(Pos2::new(cx, row.top() + 8.0), Align2::CENTER_CENTER, if i == 0 { t!("weather-ui-now").to_string() } else { format!("{:02}", h.hour) }, ui_font(11.5), t.weak);
                     icon(p, Pos2::new(cx, row.top() + 31.0), 22.0, Sky::of(h.code), h.day, t.text, t.accent);
                     p.text(Pos2::new(cx, row.bottom() - 8.0), Align2::CENTER_CENTER, units.temp(h.temp), ui_font(12.5), t.text);
                 }
@@ -237,11 +238,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
 
     let (r, _) = ui.allocate_exact_size(Vec2::new(wide, HEAD), Sense::hover());
     let p = ui.painter().clone();
-    p.text(Pos2::new(r.left() + 2.0, r.top() + 13.0), Align2::LEFT_CENTER, "Weather", ui_font(14.5), t.strong);
-    let g = one_line(&p, if w.place.is_empty() { "No place chosen" } else { &w.place }, ui_font(12.0), t.weak, wide - 60.0);
+    p.text(Pos2::new(r.left() + 2.0, r.top() + 13.0), Align2::LEFT_CENTER, t!("weather-ui-weather"), ui_font(14.5), t.strong);
+    let g = one_line(&p, if w.place.is_empty() { t!("weather-ui-no-place-chosen") } else { &w.place }, ui_font(12.0), t.weak, wide - 60.0);
     p.galley(Pos2::new(r.left() + 2.0, r.top() + 26.0), g, t.weak);
     let tool = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 18.0), Vec2::splat(30.0));
-    if tool_button(ui, tool, "weather-refresh", "Refresh now", &|p, c, col| glyph::refresh(p, c, col)) {
+    if tool_button(ui, tool, "weather-refresh", t!("weather-ui-refresh-now"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::WeatherRefresh);
     }
     p.line_segment([Pos2::new(r.left(), r.bottom() - 1.0), Pos2::new(r.right(), r.bottom() - 1.0)], Stroke::new(1.0, t.line));
@@ -252,9 +253,9 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
 
     let (r, _) = ui.allocate_exact_size(Vec2::new(wide, FOOT), Sense::hover());
     let foot = match (&w.state, w.at) {
-        (_, 0) => "Weather from Open-Meteo".to_string(),
-        (crate::weather::State::Failed(_), at) => format!("Couldn't update · last read {}", crate::ai::ago(at)),
-        (_, at) => format!("Read {} · Open-Meteo", crate::ai::ago(at)),
+        (_, 0) => t!("weather-ui-weather-from-open-meteo").to_string(),
+        (crate::weather::State::Failed(_), at) => t!("weather-ui-couldnt-update", ago = crate::ai::ago(at)),
+        (_, at) => t!("weather-ui-read-ago", ago = crate::ai::ago(at)),
     };
     p.text(Pos2::new(r.left() + 2.0, r.bottom() - 7.0), Align2::LEFT_CENTER, foot, ui_font(11.5), t.weak);
 }

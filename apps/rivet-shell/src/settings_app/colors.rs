@@ -1,6 +1,7 @@
 //! Appearance's Colors card: one choice of where the colours come from (the wallpaper, a
 //! built-in palette, or a style and accent of the shell's own) and that choice's settings.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use rivet_look::palette;
@@ -58,15 +59,15 @@ impl SettingsApp {
         section(ui, "Colors", &mut |ui| {
             let was = Source::of(&self.s);
             let mut src = was;
-            segmented(ui, &mut src, &[(Source::Wallpaper, "From the Wallpaper"), (Source::Palette, "A Palette"), (Source::Accent, "An Accent")]);
+            segmented(ui, &mut src, &[(Source::Wallpaper, t!("set-colors-from-the-wallpaper")), (Source::Palette, t!("set-colors-a-palette")), (Source::Accent, t!("set-colors-an-accent"))]);
             if src != was {
                 src.set(&mut self.s, dark);
             }
             ui.add_space(6.0);
             hint(ui, match src {
-                Source::Wallpaper => "Colors come from the wallpaper, in the shell and every app that reads the desktop's colors.",
-                Source::Palette => "A ready-made color set for the shell and every Rivet app.",
-                Source::Accent => "Light or dark, an accent and a surface color, for the shell and every Rivet app.",
+                Source::Wallpaper => t!("set-colors-colors-come-from-the-wallpaper-in-the-shell-and"),
+                Source::Palette => t!("set-colors-a-ready-made-color-set-for-the-shell-and-every-r"),
+                Source::Accent => t!("set-colors-light-or-dark-an-accent-and-a-surface-color-for"),
             });
             ui.add_space(12.0);
             match src {
@@ -92,7 +93,7 @@ impl SettingsApp {
         // Each surface starts a step in from the one under it, which leaves that one a strip
         // down its left for its name and text.
         let step = (w * 0.165).max(96.0);
-        let levels = [("Base", v.extreme_bg_color), ("Card", v.faint_bg_color), ("Panel", v.panel_fill), ("Pop-up", v.window_fill)];
+        let levels = [(t!("set-colors-base"), v.extreme_bg_color), (t!("set-colors-card"), v.faint_bg_color), (t!("set-colors-panel"), v.panel_fill), (t!("set-colors-pop-up"), v.window_fill)];
         let mut top = r;
         for (i, (name, fill)) in levels.into_iter().enumerate() {
             let n = i as f32;
@@ -105,8 +106,8 @@ impl SettingsApp {
             let from = at.min + Vec2::new(14.0, 12.0);
             p.text(from, egui::Align2::LEFT_TOP, name.to_uppercase(), font(10.5), weak);
             if i < 3 {
-                p.text(from + Vec2::new(0.0, 22.0), egui::Align2::LEFT_TOP, "Text", font(13.5), text);
-                p.text(from + Vec2::new(0.0, 42.0), egui::Align2::LEFT_TOP, "Muted", font(12.0), weak);
+                p.text(from + Vec2::new(0.0, 22.0), egui::Align2::LEFT_TOP, t!("set-colors-text"), font(13.5), text);
+                p.text(from + Vec2::new(0.0, 42.0), egui::Align2::LEFT_TOP, t!("set-colors-muted"), font(12.0), weak);
             }
             top = at;
         }
@@ -119,7 +120,7 @@ impl SettingsApp {
         let retro = rivet_look::style::retro(ui.ctx());
         let round = if retro { rivet_look::theme::r_button() as f32 } else { 14.0 };
         let ink = Stroke::new(1.5, rivet_look::theme::retro_line(&v));
-        for (i, (name, fill)) in [("Primary", colors.primary), ("Secondary", colors.secondary), ("Tertiary", colors.tertiary)].into_iter().enumerate() {
+        for (i, (name, fill)) in [(t!("set-colors-primary"), colors.primary), (t!("set-colors-secondary"), colors.secondary), (t!("set-colors-tertiary"), colors.tertiary)].into_iter().enumerate() {
             let b = egui::Rect::from_min_size(egui::pos2(inner.left() + (bw + gap) * i as f32, y), Vec2::new(bw, 28.0));
             p.rect_filled(b, round, fill);
             if retro {
@@ -131,50 +132,50 @@ impl SettingsApp {
         let b = egui::Rect::from_min_size(egui::pos2(inner.left(), y), Vec2::new(bw, 28.0));
         p.rect_filled(b, round, palette::mix(v.window_fill, text, 0.07));
         p.rect_stroke(b, round, if retro { ink } else { Stroke::new(1.0, palette::mix(v.window_fill, text, 0.2)) }, egui::StrokeKind::Inside);
-        p.text(b.center(), egui::Align2::CENTER_CENTER, "Button", font(12.0), text);
+        p.text(b.center(), egui::Align2::CENTER_CENTER, t!("set-colors-button"), font(12.0), text);
         let track = egui::Rect::from_min_size(egui::pos2(b.right() + gap + 4.0, b.center().y - 9.0), Vec2::new(32.0, 18.0));
         let on = colors.tone(crate::style::Slot::Toggle, self.s.color_use);
         p.rect_filled(track, track.height() / 2.0, on);
         p.circle_filled(egui::pos2(track.right() - 9.0, track.center().y), 6.5, crate::ui::on(on));
-        p.text(egui::pos2(track.right() + 10.0, b.center().y), egui::Align2::LEFT_CENTER, "Text", font(13.5), text);
+        p.text(egui::pos2(track.right() + 10.0, b.center().y), egui::Align2::LEFT_CENTER, t!("set-colors-text"), font(13.5), text);
         ui.add_space(24.0);
     }
 
     /// The colours made from the wallpaper: by matugen, run here, or by whatever else writes them.
     fn wallpaper_colors(&mut self, ui: &mut egui::Ui) {
-        super::controls::switch(ui, &mut self.s.matugen, "Make colors with matugen when the wallpaper changes");
+        super::controls::switch(ui, &mut self.s.matugen, t!("set-colors-make-colors-with-matugen-when-the-wallpaper-chan"));
         if !self.s.matugen {
-            hint(ui, "The shell follows the colors another theme tool sets for the desktop.");
+            hint(ui, t!("set-colors-the-shell-follows-the-colors-another-theme-tool"));
             return;
         }
         if !has_matugen() {
             let warn = rivet_look::theme::status(ui.ctx()).warning;
-            ui.label(egui::RichText::new("matugen isn't installed, so no colors are made. Pick a palette to use colors without it.").small().color(warn));
+            ui.label(egui::RichText::new(t!("set-colors-matugen-isnt-installed-so-no-colors-are-made-pic")).small().color(warn));
         }
         ui.add_space(10.0);
         rivet_look::prefs::grid(ui, "shell-matugen", |ui| {
-            ui.label("Light or dark");
-            segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, "Dark"), (Mode::Light, "Light")]);
+            ui.label(t!("set-colors-light-or-dark"));
+            segmented(ui, &mut self.s.color_mode, &[(Mode::Dark, t!("set-colors-dark")), (Mode::Light, t!("set-colors-light"))]);
             ui.end_row();
             if self.s.settings_simple {
-                ui.label("Color style");
+                ui.label(t!("set-colors-color-style"));
                 if let Some(i) = super::presets::row(ui, &super::presets::COLOR_STYLES, super::presets::color_style(&self.s)) {
                     super::presets::set_color_style(&mut self.s, i);
                 }
                 ui.end_row();
             }
             if !self.s.settings_simple {
-                ui.label("Scheme");
+                ui.label(t!("set-colors-scheme"));
                 let shown = scheme_name(self.s.scheme_type.trim_start_matches("scheme-"));
                 egui::ComboBox::from_id_salt("shell-scheme-type").selected_text(shown).width(200.0).show_ui(ui, |ui| {
                     for t in ["tonal-spot", "content", "expressive", "fidelity", "fruit-salad", "monochrome", "neutral", "rainbow", "vibrant"] {
                         ui.selectable_value(&mut self.s.scheme_type, format!("scheme-{t}"), scheme_name(t));
                     }
-                }).response.accessible_name("Scheme");
+                }).response.accessible_name(t!("set-colors-scheme"));
                 ui.end_row();
-                ui.label("Contrast");
+                ui.label(t!("set-colors-contrast"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name("Contrast").on_hover_text("Lower for softer colors, higher for stronger ones");
+                    ui.add(egui::Slider::new(&mut self.s.matugen_contrast, -1.0..=1.0).step_by(0.05).fixed_decimals(2)).accessible_name(t!("set-colors-contrast")).on_hover_text(t!("set-colors-lower-for-softer-colors-higher-for-stronger-ones"));
                     if self.s.matugen_contrast != 0.0 && super::controls::reset(ui).clicked() {
                         self.s.matugen_contrast = 0.0;
                     }
@@ -182,24 +183,25 @@ impl SettingsApp {
                 ui.end_row();
                 // With pictures per screen: whose picture the colors come from.
                 if !self.s.wallpaper_screens.is_empty() || self.screens.len() > 1 {
-                    ui.label("Made from");
-                    let shown = if self.s.matugen_screen.is_empty() { "The Shared Picture".to_string() } else { format!("{}'s Picture", self.s.matugen_screen) };
+                    ui.label(t!("set-colors-made-from"));
+                    let shown = if self.s.matugen_screen.is_empty() { t!("set-colors-the-shared-picture").to_string() } else { t!("set-colors-screens-picture", screen = self.s.matugen_screen.as_str()) };
                     egui::ComboBox::from_id_salt("shell-matugen-screen").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.s.matugen_screen, String::new(), "The Shared Picture");
+                        ui.selectable_value(&mut self.s.matugen_screen, String::new(), t!("set-colors-the-shared-picture"));
                         for name in self.wall_screens() {
                             let own = self.s.has_own_wallpaper(&name);
-                            ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { format!("{name}'s Picture") } else { format!("{name} (Shows the Shared Picture)") });
+                            ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { t!("set-colors-screens-picture", screen = name.as_str()) } else { t!("set-colors-screen-shows-the-shared-picture", screen = name.as_str()) });
                         }
-                    }).response.accessible_name("Made from");
+                    }).response.accessible_name(t!("set-colors-made-from"));
                     ui.end_row();
                 }
             }
-            ui.label("Rivet apps");
-            if super::controls::button(ui, super::controls::Icon::Plus, "Add Rivet's Colors to matugen").on_hover_text("Rivet apps then change color with the wallpaper, like the rest of the desktop").clicked() {
+            ui.label(t!("set-colors-rivet-apps"));
+            if super::controls::button(ui, super::controls::Icon::Plus, t!("set-colors-add-rivets-colors-to-matugen")).on_hover_text(t!("set-colors-rivet-apps-then-change-color")).clicked() {
                 self.note = Some(match palette::install_matugen_template() {
                     Ok(m) => m,
-                    Err(e) => format!("Couldn't update matugen's config: {e}"),
+                    Err(e) => t!("set-colors-couldnt-update-matugens-config", e = e.to_string()),
                 });
+                self.note_from = "";
             }
             ui.end_row();
         });
@@ -212,10 +214,10 @@ impl SettingsApp {
     /// The shell's own style and accent.
     fn own_colors(&mut self, ui: &mut egui::Ui) {
         rivet_look::prefs::grid(ui, "shell-look", |ui| {
-            ui.label("Light or dark");
-            segmented(ui, &mut self.s.theme, &[(Mode::System, "Follow System"), (Mode::Light, "Light"), (Mode::Dark, "Dark")]);
+            ui.label(t!("set-colors-light-or-dark"));
+            segmented(ui, &mut self.s.theme, &[(Mode::System, t!("set-colors-follow-system")), (Mode::Light, t!("set-colors-light")), (Mode::Dark, t!("set-colors-dark"))]);
             ui.end_row();
-            ui.label("Accent");
+            ui.label(t!("set-colors-accent"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for (c, name) in ACCENTS {
@@ -232,7 +234,7 @@ impl SettingsApp {
             });
             ui.end_row();
             if self.s.settings_simple {
-                ui.label("Surface");
+                ui.label(t!("set-colors-surface"));
                 if let Some(i) = super::presets::row(ui, &super::presets::SURFACES, super::presets::surface(&self.s)) {
                     super::presets::set_surface(&mut self.s, i);
                 }
@@ -241,21 +243,21 @@ impl SettingsApp {
             }
             // What the shell would make from the accent, for the "From the Accent" swatch.
             let made = Roles::new(&self.look, &Settings { secondary: None, tertiary: None, ..self.s.clone() });
-            ui.label("Secondary");
+            ui.label(t!("set-colors-secondary"));
             let picked = role_pick(ui, "secondary", &mut self.s.secondary, made.secondary);
             ui.end_row();
-            ui.label("Tertiary");
+            ui.label(t!("set-colors-tertiary"));
             let picked = role_pick(ui, "tertiary", &mut self.s.tertiary, made.tertiary) || picked;
             ui.end_row();
             // A color chosen should show: with Accent Only, nothing would use it.
             if picked && self.s.color_use == 0 {
                 self.s.color_use = 1;
             }
-            ui.label("Surface");
+            ui.label(t!("set-colors-surface"));
             self.surfaces(ui);
             ui.end_row();
             ui.label("");
-            super::controls::switch(ui, &mut self.s.surface_tint, "Tint the surface with the accent");
+            super::controls::switch(ui, &mut self.s.surface_tint, t!("set-colors-tint-the-surface-with-the-accent"));
             ui.end_row();
         });
     }
@@ -289,7 +291,7 @@ impl SettingsApp {
             // Any other colour.
             ui.add_space(4.0);
             let mut c = slot.unwrap_or([usual.r(), usual.g(), usual.b()]);
-            if ui.color_edit_button_srgb(&mut c).tip("Any color").changed() {
+            if ui.color_edit_button_srgb(&mut c).tip(t!("set-colors-any-color")).changed() {
                 *slot = Some(c);
             }
         });
@@ -306,13 +308,13 @@ fn role_pick(ui: &mut egui::Ui, salt: &str, slot: &mut Option<[u8; 3]>, made: Co
         ui.spacing_mut().item_spacing.x = 8.0;
         // From the accent: half the dot in the colour it makes, so it reads as "automatic".
         let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-        let resp = resp.role(Role::RadioButton, "From the accent").selected(slot.is_none());
+        let resp = resp.role(Role::RadioButton, t!("set-colors-from-the-accent")).selected(slot.is_none());
         ui.painter().circle_stroke(r.center(), 8.5, Stroke::new(1.5, made));
         ui.painter().circle_filled(r.center(), 5.0, made);
         if slot.is_none() {
             ui.painter().circle_stroke(r.center(), 11.0, ring);
         }
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("From the accent").clicked() {
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-colors-from-the-accent")).clicked() {
             *slot = None;
         }
         ui.add_space(4.0);
@@ -330,7 +332,7 @@ fn role_pick(ui: &mut egui::Ui, salt: &str, slot: &mut Option<[u8; 3]>, made: Co
         }
         ui.add_space(4.0);
         let mut c = slot.unwrap_or([made.r(), made.g(), made.b()]);
-        if ui.push_id(salt, |ui| ui.color_edit_button_srgb(&mut c).tip("Any color")).inner.changed() {
+        if ui.push_id(salt, |ui| ui.color_edit_button_srgb(&mut c).tip(t!("set-colors-any-color"))).inner.changed() {
             *slot = Some(c);
             chosen = true;
         }

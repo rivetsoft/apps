@@ -5,6 +5,7 @@
 //! Readings are kept in metric; [`Units`] turns them into what's shown, so changing units needs
 //! no new reading. Drawing is in `weather_ui`.
 
+use rivet_i18n::t;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -89,30 +90,35 @@ impl Sky {
     }
 }
 
+/// Weather words inside a sentence: lowercase, except in German, whose nouns keep their capital.
+pub fn in_sentence(words: &str) -> String {
+    if rivet_i18n::lang() == "de" { words.to_string() } else { words.to_lowercase() }
+}
+
 /// A weather code in words.
 pub fn words(code: u16) -> &'static str {
     match code {
-        0 => "Clear",
-        1 => "Mostly clear",
-        2 => "Partly cloudy",
-        3 => "Overcast",
-        45 | 48 => "Fog",
-        51 | 53 | 55 => "Drizzle",
-        56 | 57 => "Freezing drizzle",
-        61 => "Light rain",
-        63 => "Rain",
-        65 => "Heavy rain",
-        66 | 67 => "Freezing rain",
-        71 => "Light snow",
-        73 => "Snow",
-        75 => "Heavy snow",
-        77 => "Snow grains",
-        80 | 81 => "Showers",
-        82 => "Heavy showers",
-        85 | 86 => "Snow showers",
-        95 => "Thunderstorm",
-        96 | 99 => "Thunderstorm with hail",
-        _ => "Cloudy",
+        0 => t!("weather-clear"),
+        1 => t!("weather-mostly-clear"),
+        2 => t!("weather-partly-cloudy"),
+        3 => t!("weather-overcast"),
+        45 | 48 => t!("weather-fog"),
+        51 | 53 | 55 => t!("weather-drizzle"),
+        56 | 57 => t!("weather-freezing-drizzle"),
+        61 => t!("weather-light-rain"),
+        63 => t!("weather-rain"),
+        65 => t!("weather-heavy-rain"),
+        66 | 67 => t!("weather-freezing-rain"),
+        71 => t!("weather-light-snow"),
+        73 => t!("weather-snow"),
+        75 => t!("weather-heavy-snow"),
+        77 => t!("weather-snow-grains"),
+        80 | 81 => t!("weather-showers"),
+        82 => t!("weather-heavy-showers"),
+        85 | 86 => t!("weather-snow-showers"),
+        95 => t!("weather-thunderstorm"),
+        96 | 99 => t!("weather-thunderstorm-with-hail"),
+        _ => t!("weather-cloudy"),
     }
 }
 
@@ -152,9 +158,9 @@ impl Day {
     /// "Today", else the weekday ("Mon").
     pub fn name(&self, first: bool) -> String {
         if first {
-            return "Today".into();
+            return t!("weather-today").into();
         }
-        chrono::NaiveDate::parse_from_str(&self.date, "%Y-%m-%d").map(|d| d.format("%a").to_string()).unwrap_or_default()
+        chrono::NaiveDate::parse_from_str(&self.date, "%Y-%m-%d").map(|d| crate::ui::weekday_short(&d)).unwrap_or_default()
     }
 }
 
@@ -189,9 +195,9 @@ impl Weather {
             return None;
         }
         Some(match &self.state {
-            State::NoPlace => "Choose a place in Settings.",
+            State::NoPlace => t!("weather-choose-a-place-in-settings"),
             State::Failed(why) => why,
-            _ => "Reading the weather…",
+            _ => t!("weather-reading-the-weather"),
         })
     }
 }
@@ -266,9 +272,9 @@ pub fn find(name: &str) -> Result<Vec<Place>, String> {
         return Ok(Vec::new());
     }
     if !has_curl() {
-        return Err("Install curl to look up places.".into());
+        return Err(t!("weather-install-curl-to-look-up-places").into());
     }
-    let text = get(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=6&language=en&format=json", encode(name))).ok_or("Couldn't reach the weather service. Check the connection and try again.")?;
+    let text = get(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=6&language=en&format=json", encode(name))).ok_or(t!("weather-couldnt-reach-the-weather-service-check-the-conn"))?;
     Ok(parse_places(&text))
 }
 
@@ -376,7 +382,7 @@ pub fn start(wake: impl Fn() + Send + 'static) -> WeatherLive {
                     wait = if read.is_some() { EVERY } else { RETRY };
                     l.edit(|w| match read {
                         Some((now, hours, days)) => *w = Weather { state: State::Ok, place: name, now: Some(now), hours, days, at: self::now() },
-                        None => w.state = State::Failed(if has_curl() { "Couldn't reach the weather service." } else { "Install curl to read the weather." }.into()),
+                        None => w.state = State::Failed(if has_curl() { t!("weather-couldnt-reach-the-weather-service") } else { t!("weather-install-curl-to-read-the-weather") }.into()),
                     });
                 }
                 if l.generation() != before {

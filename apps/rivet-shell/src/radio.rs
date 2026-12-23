@@ -3,6 +3,7 @@
 //! and connecting, pairing and forgetting done there too, so a slow or failing tool never holds
 //! up drawing and what went wrong can be shown.
 
+use rivet_i18n::t;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -360,9 +361,9 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
                     let _ = run("nmcli", &["connection", "delete", "id", &ssid]);
                 }
                 if e.contains("Secrets were required") || e.contains("802-11-wireless-security.psk") {
-                    format!("Couldn't join {ssid}: wrong password?")
+                    t!("radio-wrong-password", name = ssid.as_str())
                 } else {
-                    format!("Couldn't join {ssid}: {}", short(&e))
+                    t!("radio-couldnt-join", name = ssid.as_str(), why = short(&e))
                 }
             })
         }
@@ -370,7 +371,7 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
             Some(dev) => run("nmcli", &["device", "disconnect", &dev]).map(|_| ()).map_err(|e| short(&e)),
             None => Ok(()),
         },
-        Job::WiredConnect(dev) => run("nmcli", &["device", "connect", &dev]).map(|_| ()).map_err(|e| format!("Couldn't connect: {}", short(&e))),
+        Job::WiredConnect(dev) => run("nmcli", &["device", "connect", &dev]).map(|_| ()).map_err(|e| t!("radio-couldnt-connect", why = short(&e))),
         Job::WiredDisconnect(dev) => run("nmcli", &["device", "disconnect", &dev]).map(|_| ()).map_err(|e| short(&e)),
         Job::WifiForget(ssid) => run("nmcli", &["connection", "delete", "id", &ssid]).map(|_| ()).map_err(|e| short(&e)),
         Job::BtScan => {
@@ -391,7 +392,7 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
                     let _ = btctl(5, &["trust", &mac]);
                 }
             }
-            r.and_then(|_| btctl(20, &["connect", &mac]).map(|_| ())).map_err(|e| format!("Couldn't connect: {}", short(&e)))
+            r.and_then(|_| btctl(20, &["connect", &mac]).map(|_| ())).map_err(|e| t!("radio-couldnt-connect", why = short(&e)))
         }
         Job::BtDisconnect(mac) => btctl(10, &["disconnect", &mac]).map(|_| ()).map_err(|e| short(&e)),
         Job::BtForget(mac) => btctl(10, &["remove", &mac]).map(|_| ()).map_err(|e| short(&e)),
@@ -406,7 +407,7 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
 
 /// The first line of an error, without the tool's "Error: " in front.
 fn short(e: &str) -> String {
-    let line = e.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("it didn't work");
+    let line = e.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(t!("radio-it-didnt-work"));
     line.trim_start_matches("Error: ").trim_end_matches('.').to_string()
 }
 

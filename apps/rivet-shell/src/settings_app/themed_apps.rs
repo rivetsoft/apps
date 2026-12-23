@@ -1,6 +1,7 @@
 //! Applications, Terminals and editors: the programs that take the theme's colours through a
 //! file of Rivet's in their settings folder (`themed.rs`), a switch each.
 
+use rivet_i18n::t;
 use eframe::egui;
 
 use super::controls::{self, Icon};
@@ -14,14 +15,14 @@ impl SettingsApp {
         let here: Vec<&themed::App> = themed::APPS.iter().filter(|a| shot || a.installed()).collect();
         section(ui, "Terminals and editors", &mut |ui| {
             if here.is_empty() {
-                hint(ui, "None of kitty, Ghostty, Alacritty, foot, Zed or btop is installed.");
+                hint(ui, t!("set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop"));
                 return;
             }
-            hint(ui, "Each one turned on changes with the wallpaper.");
+            hint(ui, t!("set-themed-apps-each-one-turned-on-changes-with-the-wallpaper"));
             ui.add_space(4.0);
             for a in &here {
                 let mut on = self.s.themed_apps.iter().any(|id| id == a.id);
-                if controls::switch(ui, &mut on, a.name).changed() {
+                if controls::switch(ui, &mut on, crate::word(&format!("themed-{}", a.id), a.name)).changed() {
                     self.s.themed_apps.retain(|id| id != a.id);
                     if on {
                         self.s.themed_apps.push(a.id.to_string());
@@ -32,27 +33,28 @@ impl SettingsApp {
                 }
                 // What is still to do before it shows, and when a running one catches up.
                 let later = match a.reload {
-                    Reload::Later => " It shows in windows opened after a change.",
+                    Reload::Later => t!("set-themed-apps-it-shows-in-windows-opened-after-a-change"),
                     _ => "",
                 };
                 ui.indent(("themed", a.id), |ui| match a.hook {
-                    Hook::Tell(what) => hint(ui, &format!("{what}{later}")),
+                    Hook::Tell(what) => hint(ui, &format!("{}{later}", crate::word(&format!("themed-{}-tell", a.id), what))),
                     Hook::Line { file, line } | Hook::FirstLine { file, line } => {
                         if !shot && a.hooked() {
                             hint(ui, later.trim());
                             return;
                         }
                         ui.horizontal(|ui| {
-                            if controls::button(ui, Icon::Plus, "Add the Line").on_hover_text(format!("Adds \"{line}\" to {file}. Everything else in the file stays.")).clicked() && !shot {
-                                self.note = a.hook_up().err().map(|e| format!("Couldn't add the line to {file}: {e}"));
+                            if controls::button(ui, Icon::Plus, t!("set-themed-apps-add-the-line")).on_hover_text(t!("set-themed-apps-adds-line-to", line = line, file = file)).clicked() && !shot {
+                                self.note = a.hook_up().err().map(|e| t!("set-themed-apps-couldnt-add-the-line", file = file, e = e.to_string()));
+                                self.note_from = "themed-line";
                             }
-                            hint(ui, &format!("{} reads the colors once {file} has the line \"{line}\".{later}", a.name));
+                            hint(ui, &format!("{}{later}", t!("set-themed-apps-reads-the-colors-once", app = a.name, file = file, line = line)));
                         });
                     }
                 });
             }
             // Only this card's own trouble: the note is shared with other pages.
-            if let Some(n) = self.note.as_ref().filter(|n| n.starts_with("Couldn't add the line")) {
+            if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "themed-line") {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
@@ -79,28 +81,29 @@ impl SettingsApp {
         };
         section(ui, "Qt apps", &mut |ui| {
             if state == State::Missing {
-                hint(ui, "Install qt6ct to give Qt apps such as Ladybird the theme's colors.");
+                hint(ui, t!("set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t"));
                 return;
             }
-            controls::switch(ui, &mut self.s.qt_colors, "Qt apps in the theme's colors");
+            controls::switch(ui, &mut self.s.qt_colors, t!("set-themed-apps-qt-apps-in-the-themes-colors"));
             if !self.s.qt_colors {
                 return;
             }
             let theirs = std::env::var("QT_QPA_PLATFORMTHEME").ok().filter(|t| !shot && !t.is_empty() && !matches!(t.as_str(), "qt5ct" | "qt6ct"));
             if let Some(t) = theirs {
-                hint(ui, &format!("This session names {t} as Qt's platform theme, so Qt apps use that instead."));
+                hint(ui, &t!("set-themed-apps-session-names-qt-theme", theme = t.as_str()));
             } else if state == State::Other {
                 ui.horizontal(|ui| {
-                    if controls::button(ui, Icon::Plus, "Use These Colors").on_hover_text("Sets the color scheme in qt6ct. Everything else in its settings stays.").clicked() {
-                        self.note = rivet_look::qt::pick().err().map(|e| format!("Couldn't set qt6ct's color scheme: {e}"));
+                    if controls::button(ui, Icon::Plus, t!("set-themed-apps-use-these-colors")).on_hover_text(t!("set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i")).clicked() {
+                        self.note = rivet_look::qt::pick().err().map(|e| t!("set-themed-apps-couldnt-set-qt6ct", e = e.to_string()));
+                        self.note_from = "qt6ct";
                         ctx.data_mut(|d| d.remove::<(f64, State)>(key));
                     }
-                    hint(ui, "qt6ct has colors of its own chosen.");
+                    hint(ui, t!("set-themed-apps-qt6ct-has-colors-of-its-own-chosen"));
                 });
             } else {
-                hint(ui, "Open Qt apps change within a few seconds; older ones on their next start.");
+                hint(ui, t!("set-themed-apps-open-qt-apps-change-within-a-few-seconds-older-o"));
             }
-            if let Some(n) = self.note.as_ref().filter(|n| n.starts_with("Couldn't set qt6ct")) {
+            if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "qt6ct") {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }

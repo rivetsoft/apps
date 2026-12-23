@@ -6,6 +6,7 @@
 //! profile, and is put in the shell's own folder on the computer it's applied on. Applying one
 //! keeps the setup it replaces, so Undo puts it back.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -193,7 +194,7 @@ pub struct Profile {
 
 /// This computer's name, for a profile made here.
 pub fn this_computer() -> String {
-    rivet_xdg::system::host_name().map(|h| one_line(&h, MAX_NAME)).filter(|h| !h.is_empty()).unwrap_or_else(|| "This computer".into())
+    rivet_xdg::system::host_name().map(|h| one_line(&h, MAX_NAME)).filter(|h| !h.is_empty()).unwrap_or_else(|| t!("profile-this-computer").into())
 }
 
 /// A name or a computer's name on one line, at most `most` characters.
@@ -280,17 +281,17 @@ impl Profile {
     /// and no bigger than they may be.
     pub fn from_json(v: &Value) -> Result<Profile, String> {
         if v["kind"].as_str() != Some(KIND) {
-            return Err("This isn't a Rivet Shell profile.".into());
+            return Err(t!("profile-this-isnt-a-rivet-shell-profile").into());
         }
         match v["format"].as_u64() {
             Some(f) if f <= FORMAT => {}
-            Some(_) => return Err("This profile is from a newer Rivet Shell. Update Rivet Shell to use it.".into()),
-            None => return Err("This isn't a Rivet Shell profile.".into()),
+            Some(_) => return Err(t!("profile-this-profile-is-from-a-newer-rivet-shell-update").into()),
+            None => return Err(t!("profile-this-isnt-a-rivet-shell-profile").into()),
         }
         let text = |k: &str| v[k].as_str().unwrap_or_default();
         let settings_text = text("settings");
         if settings_text.len() > MAX_SETTINGS {
-            return Err("This profile's settings are too long.".into());
+            return Err(t!("profile-this-profiles-settings-are-too-long").into());
         }
         let mut settings = String::new();
         for (k, val) in portable_lines(settings_text) {
@@ -335,12 +336,12 @@ impl Profile {
 
     /// Reads a profile file.
     pub fn read(path: &Path) -> Result<Profile, String> {
-        let meta = std::fs::metadata(path).map_err(|e| format!("Couldn't open the file: {e}"))?;
+        let meta = std::fs::metadata(path).map_err(|e| t!("profile-couldnt-open-the-file", why = e.to_string()))?;
         if meta.len() > MAX_FILE {
-            return Err("This file is too big to be a Rivet Shell profile.".into());
+            return Err(t!("profile-this-file-is-too-big-to-be-a-rivet-shell-profile").into());
         }
-        let bytes = std::fs::read(path).map_err(|e| format!("Couldn't open the file: {e}"))?;
-        let v: Value = serde_json::from_slice(&bytes).map_err(|_| "This isn't a Rivet Shell profile.".to_string())?;
+        let bytes = std::fs::read(path).map_err(|e| t!("profile-couldnt-open-the-file", why = e.to_string()))?;
+        let v: Value = serde_json::from_slice(&bytes).map_err(|_| t!("profile-this-isnt-a-rivet-shell-profile").to_string())?;
         Profile::from_json(&v)
     }
 
@@ -349,7 +350,7 @@ impl Profile {
         let tmp = path.with_file_name(format!(".{}.rivet-tmp", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
         std::fs::write(&tmp, self.to_json().to_string()).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("Couldn't save the profile: {e}")
+            t!("profile-couldnt-save", why = e.to_string())
         })
     }
 
@@ -391,9 +392,9 @@ impl Profile {
             if path.is_file() {
                 continue;
             }
-            std::fs::create_dir_all(dir).map_err(|e| format!("Couldn't save the profile's pictures: {e}"))?;
+            std::fs::create_dir_all(dir).map_err(|e| t!("profile-couldnt-save-pictures", why = e.to_string()))?;
             let tmp = path.with_extension("rivet-tmp");
-            std::fs::write(&tmp, &p.bytes).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("Couldn't save the profile's pictures: {e}"))?;
+            std::fs::write(&tmp, &p.bytes).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| t!("profile-couldnt-save-pictures", why = e.to_string()))?;
         }
         Ok(())
     }
@@ -504,7 +505,7 @@ impl Backup {
             let _ = std::fs::create_dir_all(d);
         }
         let tmp = path.with_extension("rivet-tmp");
-        std::fs::write(&tmp, v.to_string()).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| format!("Couldn't keep a copy of your setup now, so nothing changed: {e}"))
+        std::fs::write(&tmp, v.to_string()).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| t!("profile-couldnt-keep-a-copy", why = e.to_string()))
     }
 
     pub fn load(path: &Path) -> Option<Backup> {

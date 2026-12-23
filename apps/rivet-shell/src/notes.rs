@@ -3,6 +3,7 @@
 //! center's history. When another notification service already has the name (mako, dunst,
 //! another shell), the shell leaves it be and says so.
 
+use rivet_i18n::t;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -56,7 +57,7 @@ impl Note {
     /// Add the shell's Edit Image button, unless the app gave it one already.
     pub fn offer_edit(&mut self) {
         if !self.actions.iter().any(|(k, l)| k == EDIT_IMAGE || l.eq_ignore_ascii_case("edit image")) {
-            self.actions.push((EDIT_IMAGE.into(), "Edit Image".into()));
+            self.actions.push((EDIT_IMAGE.into(), t!("notes-edit-image-2").into()));
         }
     }
 }
@@ -166,7 +167,7 @@ impl Server {
         use zbus::fdo::{RequestNameFlags, RequestNameReply};
         match conn.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()) {
             Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Ok(Server { conn }),
-            Ok(_) => Err("another notification service is running (mako, dunst or another shell), so Rivet Shell leaves notifications to it".into()),
+            Ok(_) => Err(t!("notes-another-notification-service-is-running-mako-dun").into()),
             Err(e) => Err(format!("couldn't take the notifications name ({e})")),
         }
     }

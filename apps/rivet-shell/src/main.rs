@@ -65,6 +65,14 @@ mod wl;
 mod weather;
 mod weather_ui;
 
+rivet_i18n::catalog!("rivet-shell");
+
+/// Words a table in the code keeps in English (a const), in the person's language: the message
+/// with this id, made at run time from the table's key, or the English when there's none.
+pub fn word(id: &str, english: &'static str) -> &'static str {
+    I18N.get(id).unwrap_or(english)
+}
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -272,6 +280,7 @@ fn plugin_command(args: &[String]) -> ExitCode {
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {
@@ -443,5 +452,49 @@ fn main() -> ExitCode {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    /// Names, the same in every language: a table's words that are only a name need no message.
+    pub const NAMES: &[&str] = &["Bluetooth", "Softcore", "Tailscale", "ZeroTier", "Burrow Bubble"];
+
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+
+    /// Words kept in English in tables (the English is what's saved or matched) are shown through
+    /// `word`, by an id made from the table; each must be in the catalog with the same English.
+    #[test]
+    fn tables_have_their_words() {
+        let mut missing = Vec::new();
+        let mut want = |id: String, en: &str| {
+            let name = crate::I18N.english(&id).is_none() && NAMES.contains(&en);
+            if !en.is_empty() && !name && crate::I18N.english(&id) != Some(en) {
+                missing.push(format!("{id} = {en}"));
+            }
+        };
+        for (id, name, about) in crate::panels::ITEMS {
+            want(format!("item-{id}"), name);
+            want(format!("item-{id}-about"), about);
+        }
+        for (name, what, _) in crate::plugins::EVENTS {
+            want(format!("event-{name}"), what);
+        }
+        for (area, _) in crate::profile::AREAS {
+            want(format!("area-{}", rivet_i18n::slug(area)), area);
+        }
+        for a in crate::themed::APPS {
+            // An app's own name needs no words unless it says more ("Discord with Vencord").
+            if a.name.contains(' ') {
+                want(format!("themed-{}", a.id), a.name);
+            }
+            if let crate::themed::Hook::Tell(what) = a.hook {
+                want(format!("themed-{}-tell", a.id), what);
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
     }
 }

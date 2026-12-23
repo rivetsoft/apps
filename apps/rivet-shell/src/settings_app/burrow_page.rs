@@ -2,6 +2,7 @@
 //! computer with a Burrow Bubble server, through the same connection file and keyring token, then
 //! how each installed app that syncs is doing. The switches stay in each app and Rivet Manager.
 
+use rivet_i18n::t;
 use std::time::Duration;
 
 use burrow_bubble_client::apps::{self, App, Part};
@@ -54,22 +55,22 @@ impl SettingsApp {
             ui.ctx().request_repaint_after(Duration::from_secs(2));
         }
         let installed = b.installed.get_or_insert_with(|| apps::ALL.into_iter().filter(|a| crate::browser::on_path(a.bin).is_some()).collect()).clone();
-        let app = page::App { id: "rivet-shell", why: "Burrow Bubble is a server you host yourself. Pair this computer with it to keep your Rivet apps the same on every device.", settings: None, status: None, ai: None };
+        let app = page::App { id: "rivet-shell", why: t!("set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair"), settings: None, status: None, ai: None };
         let paired = b.page.server().is_some();
         let lines: Vec<(App, Option<status::Status>)> = installed.iter().map(|a| (*a, b.status(a))).collect();
         let mut profiles = false;
         b.page.show_with(ui, &section, &app, None, &mut |ui| {
             section(ui, "Your setup", &mut |ui| {
-                ui.add(egui::Label::new("Save your desktop setup to Burrow Bubble, then pull it down on another computer.").wrap());
+                ui.add(egui::Label::new(t!("set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu")).wrap());
                 ui.add_space(4.0);
-                profiles = controls::button(ui, controls::Icon::Forward, "Open Import / Export").clicked();
+                profiles = controls::button(ui, controls::Icon::Forward, t!("set-burrow-page-open-import-export")).clicked();
             });
             if !paired {
                 return;
             }
             section(ui, "Apps", &mut |ui| {
                 if lines.is_empty() {
-                    ui.label("Notes, Calendar, Bookmarks, Edit and Terminal sync once they're installed.");
+                    ui.label(t!("set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync"));
                     return;
                 }
                 egui::Grid::new("shell-burrow-apps").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
@@ -77,14 +78,14 @@ impl SettingsApp {
                         ui.label(a.name);
                         ui.horizontal(|ui| {
                             if page::status_line(ui, s.as_ref()).is_none() {
-                                ui.label(egui::RichText::new("Sync is off.").color(ui.visuals().weak_text_color()));
+                                ui.label(egui::RichText::new(t!("set-burrow-page-sync-is-off")).color(ui.visuals().weak_text_color()));
                             }
                         });
                         ui.end_row();
                     }
                 });
                 ui.add_space(4.0);
-                hint(ui, "Turn each app's sync on or off in its Preferences or in Rivet Manager.");
+                hint(ui, t!("set-burrow-page-turn-each-apps-sync-on-or-off-in-its-preferences"));
             });
         });
         if profiles {

@@ -29,5 +29,5 @@ pub fn font_pick(ui: &mut egui::Ui, id: &str, value: &mut String, follow: &str) 
 
 /// What an empty choice is called where it follows Appearance's font.
 pub fn like_appearance(base: &str) -> String {
-    format!("Like Appearance ({})", if base.is_empty() { desktop_name() } else { base.to_string() })
+    rivet_i18n::t!("set-font-pick-like-appearance", name = if base.is_empty() { desktop_name() } else { base.to_string() })
 }

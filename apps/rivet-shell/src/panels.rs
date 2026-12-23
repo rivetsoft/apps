@@ -5,6 +5,7 @@
 //! In the settings file each panel is one line:
 //! `panel.0=edge=top;floating=true;screen=;left=launcher,workspaces;center=clock;right=power`.
 
+use rivet_i18n::t;
 use eframe::egui::{Pos2, Rect, Vec2};
 
 use crate::config::{Along, DockHide, Edge};
@@ -20,8 +21,9 @@ pub const SPACING: f32 = 2.0;
 pub const SPACING_MAX: u32 = 24;
 
 /// The zones, left to right; and top to bottom on a panel down the screen's side.
-pub const ZONES: [&str; 3] = ["Left", "Center", "Right"];
-pub const ZONES_DOWN: [&str; 3] = ["Top", "Middle", "Bottom"];
+pub fn zones(down: bool) -> [&'static str; 3] {
+    if down { [t!("panels-top"), t!("panels-middle"), t!("panels-bottom")] } else { [t!("panels-left"), t!("panels-center"), t!("panels-right")] }
+}
 /// The shortest a panel can be made, in percent of its edge.
 pub const MIN_LENGTH: u32 = 5;
 /// The length of a panel as long as its items need (`length=fit` in the settings file).
@@ -72,20 +74,20 @@ pub fn spacer(id: &str) -> Option<u32> {
 /// An item's name for people.
 pub fn label(id: &str) -> String {
     if spacer(id).is_some() {
-        return "Spacer".into();
+        return t!("panels-spacer").into();
     }
     if let Some(name) = id.strip_prefix("sub:") {
         return name.to_string();
     }
     match ITEMS.iter().find(|i| i.0 == id) {
-        Some(i) => i.1.to_string(),
+        Some(i) => crate::word(&format!("item-{}", i.0), i.1).to_string(),
         None => match id.strip_prefix("plugin:") {
             // Its own name when it's installed.
             Some(p) => match crate::plugins::found_cached().into_iter().find(|m| m.id == p) {
                 Some(m) => m.name,
-                None => format!("{p} (plugin)"),
+                None => t!("panels-plugin-id", id = p),
             },
-            None => format!("{id} (unknown)"),
+            None => t!("panels-unknown-id", id = id),
         },
     }
 }
@@ -173,12 +175,12 @@ impl GroupAlign {
     }
     pub fn label(self, side: bool) -> &'static str {
         match (self, side) {
-            (GroupAlign::Start, false) => "Start",
-            (GroupAlign::Center, false) => "Center",
-            (GroupAlign::End, false) => "End",
-            (GroupAlign::Start, true) => "Top",
-            (GroupAlign::Center, true) => "Middle",
-            (GroupAlign::End, true) => "Bottom",
+            (GroupAlign::Start, false) => t!("panels-start"),
+            (GroupAlign::Center, false) => t!("panels-center"),
+            (GroupAlign::End, false) => t!("panels-end"),
+            (GroupAlign::Start, true) => t!("panels-top"),
+            (GroupAlign::Center, true) => t!("panels-middle"),
+            (GroupAlign::End, true) => t!("panels-bottom"),
         }
     }
     pub fn from(v: &str) -> GroupAlign {
@@ -219,9 +221,9 @@ impl GroupSize {
     }
     pub fn label(self) -> &'static str {
         match self {
-            GroupSize::Compact => "Compact",
-            GroupSize::Normal => "Normal",
-            GroupSize::Large => "Large",
+            GroupSize::Compact => t!("panels-compact"),
+            GroupSize::Normal => t!("panels-normal"),
+            GroupSize::Large => t!("panels-large"),
         }
     }
     pub fn from(v: &str) -> GroupSize {
@@ -367,7 +369,9 @@ pub enum HandleShape {
 }
 
 impl HandleShape {
-    pub const ALL: [(HandleShape, &'static str); 4] = [(HandleShape::Bar, "Bar"), (HandleShape::Line, "Line"), (HandleShape::Arrow, "Arrow"), (HandleShape::Dots, "Dots")];
+    pub fn all() -> [(HandleShape, &'static str); 4] {
+        [(HandleShape::Bar, t!("panels-bar")), (HandleShape::Line, t!("panels-line")), (HandleShape::Arrow, t!("panels-arrow")), (HandleShape::Dots, t!("panels-dots"))]
+    }
     fn name(self) -> &'static str {
         match self {
             HandleShape::Bar => "bar",
@@ -1171,7 +1175,7 @@ pub fn tidy(panels: &mut [PanelCfg]) {
             panels[i].edge = panels[h].edge;
             panels[i].screen = panels[h].screen.clone();
         }
-        let base = if sub_name(&sub.name).is_empty() { "Sub Panel".to_string() } else { sub_name(&sub.name) };
+        let base = if sub_name(&sub.name).is_empty() { t!("panels-sub-panel").to_string() } else { sub_name(&sub.name) };
         let mut name = base.clone();
         let mut n = 2;
         while names.contains(&name) {
@@ -1223,7 +1227,7 @@ pub fn swap(panels: &mut [PanelCfg], a: usize, b: usize) {
 pub fn add_sub(panels: &mut Vec<PanelCfg>, host: usize) -> Option<usize> {
     let h = panels.get(host).filter(|p| p.sub.is_none())?.clone();
     // Floating like its host, close under it: the host's own gap is the room between them.
-    let sub = PanelCfg { floating: h.floating, offset: h.floating.then_some(0), edge: h.edge, screen: h.screen.clone(), size: h.size, sub: Some(Sub::new("Sub Panel", host)), ..PanelCfg::bare() };
+    let sub = PanelCfg { floating: h.floating, offset: h.floating.then_some(0), edge: h.edge, screen: h.screen.clone(), size: h.size, sub: Some(Sub::new(t!("panels-sub-panel"), host)), ..PanelCfg::bare() };
     panels.push(sub);
     tidy(panels);
     let idx = panels.len() - 1;

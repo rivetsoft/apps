@@ -6,6 +6,7 @@
 //! Each surface is an egui screen drawn in software (`rivet_kit::soft`) into shared memory: no
 //! GPU, and only when something changed.
 
+use rivet_i18n::t;
 use std::sync::Arc;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -1096,7 +1097,7 @@ impl Shell {
         // The calendar: plugins that give events are told the days it shows, for theirs.
         if let PopupKind::Calendar { month, .. } = &p.kind {
             let (from, to) = ui::calendar_span(*month);
-            self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())]));
+            self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])); // check-app: allow (the plugin protocol's dates)
         }
         let output = self.output_state.outputs().find(|o| self.output_state.info(o).and_then(|i| i.name).is_some_and(|n| !p.output.is_empty() && n == p.output));
         if matches!(p.kind, PopupKind::Launcher { .. }) {
@@ -1115,7 +1116,7 @@ impl Shell {
             // Its apps as they are now, and this month's events for its calendar and its list.
             self.reload_apps();
             let (from, to) = ui::calendar_span(0);
-            self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())]));
+            self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])); // check-app: allow (the plugin protocol's dates)
         }
         // An hour-old reading is read again as its popup opens.
         if p.kind == PopupKind::Weather && chrono::Utc::now().timestamp() - self.weather.get().at > 3600 {
@@ -2208,14 +2209,14 @@ impl Shell {
             paste_from_clipboard(self.tx.clone());
         }
         let name = match kind {
-            Kind::Background => "Desktop",
-            Kind::Panel => "Panel",
-            Kind::Dock => "Dock",
-            Kind::Popup => popup.as_ref().map(|p| crate::access::popup_name(&p.kind)).unwrap_or("Pop-up"),
-            Kind::Cards => "Notifications",
-            Kind::Osd => "Level",
-            Kind::Dim => "Screen dimming",
-            Kind::Corner => "Screen corner",
+            Kind::Background => t!("wl-desktop"),
+            Kind::Panel => t!("wl-panel"),
+            Kind::Dock => t!("wl-dock"),
+            Kind::Popup => popup.as_ref().map(|p| crate::access::popup_name(&p.kind)).unwrap_or(t!("wl-pop-up")),
+            Kind::Cards => t!("wl-notifications"),
+            Kind::Osd => t!("wl-level"),
+            Kind::Dim => t!("wl-screen-dimming"),
+            Kind::Corner => t!("wl-screen-corner"),
         };
         surf.access.after(&mut out.platform_output, name);
         let mut delta = std::mem::take(&mut out.textures_delta);
@@ -2723,7 +2724,7 @@ impl Shell {
                 sys::spawn("kill", &["-KILL", &pid.to_string()]);
             }
             Act::Plugin(id, ev) => self.plugins.send(&id, ev),
-            Act::CalendarSpan(from, to) => self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])),
+            Act::CalendarSpan(from, to) => self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])), // check-app: allow (the plugin protocol's dates)
         }
         // What the shell keeps (notifications, toggles) shows in the panel and the popup; the
         // rest follows the status when it arrives.

@@ -6,6 +6,7 @@
 //! `look=radius=14;opacity=0.92;fill=secondary;tint=0.3;highlight=tertiary;border=true;popups=attached`;
 //! a panel's sits in its own line as `look=radius:8,fill:primary`.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Color32};
 use rivet_look::live::LiveLook;
 use rivet_look::palette::{luminance, mix};
@@ -55,18 +56,18 @@ impl Role {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Role::Surface => "Surface",
-            Role::Primary => "Primary",
-            Role::Secondary => "Secondary",
-            Role::Tertiary => "Tertiary",
-            Role::PrimaryContainer => "Primary container",
-            Role::SecondaryContainer => "Secondary container",
-            Role::TertiaryContainer => "Tertiary container",
-            Role::SurfaceLow => "Surface low",
-            Role::SurfaceHigh => "Surface high",
-            Role::SurfaceHighest => "Surface highest",
-            Role::Error => "Error",
-            Role::Outline => "Outline",
+            Role::Surface => t!("style-surface"),
+            Role::Primary => t!("style-primary"),
+            Role::Secondary => t!("style-secondary"),
+            Role::Tertiary => t!("style-tertiary"),
+            Role::PrimaryContainer => t!("style-primary-container"),
+            Role::SecondaryContainer => t!("style-secondary-container"),
+            Role::TertiaryContainer => t!("style-tertiary-container"),
+            Role::SurfaceLow => t!("style-surface-low"),
+            Role::SurfaceHigh => t!("style-surface-high"),
+            Role::SurfaceHighest => t!("style-surface-highest"),
+            Role::Error => t!("style-error"),
+            Role::Outline => t!("style-outline"),
         }
     }
     pub fn from(v: &str) -> Option<Role> {

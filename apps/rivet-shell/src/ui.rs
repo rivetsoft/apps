@@ -3,6 +3,7 @@
 //! cards and the on-screen display. The same code draws them on the desktop (each on its own
 //! layer surface) and in screenshots (all on one picture).
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::sync::Arc;
 
@@ -1121,9 +1122,9 @@ pub fn join_button(ui: &mut egui::Ui, row: Rect, e: &crate::plugins::DayEvent) -
         return false;
     }
     let v = ui.visuals().clone();
-    let g = ui.painter().layout_no_wrap("Join".to_string(), ui_font(12.0), v.selection.stroke.color);
+    let g = ui.painter().layout_no_wrap(t!("ui-join").to_string(), ui_font(12.0), v.selection.stroke.color);
     let r = Rect::from_min_size(Pos2::new(row.right() - g.size().x - 22.0, row.center().y - 11.0), Vec2::new(g.size().x + 18.0, 22.0));
-    let what = if e.service.is_empty() { "Join Meeting".to_string() } else { format!("Join {}", e.service) };
+    let what = if e.service.is_empty() { t!("ui-join-meeting").to_string() } else { t!("ui-join-service", service = e.service.as_str()) };
     // Its own in each list it's in (the calendar's day and Coming Up can show the same event).
     let resp = ui.interact(r, ui.unique_id().with(("calendar-join", &e.id)), Sense::click()).role(Role::Button, what.as_str());
     let fill = if resp.hovered() { mix(v.selection.bg_fill, Color32::WHITE, 0.12) } else { v.selection.bg_fill };
@@ -1150,14 +1151,63 @@ pub fn wrapped(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_
     p.layout_job(job)
 }
 
+/// "Thursday, March 5": a day this year, in full, in the person's language.
+pub fn weekday_month_day(d: &impl Datelike) -> String {
+    t!("ui-weekday-month-day", weekday = rivet_i18n::fmt::weekday_name(d.weekday().number_from_monday(), true), month = rivet_i18n::fmt::month_name(d.month(), true), day = d.day().to_string())
+}
+
+/// "Thursday 5 March": a day's heading over its events.
+pub fn weekday_day_month(d: &impl Datelike) -> String {
+    t!("ui-weekday-day-month", weekday = rivet_i18n::fmt::weekday_name(d.weekday().number_from_monday(), true), month = rivet_i18n::fmt::month_name(d.month(), true), day = d.day().to_string())
+}
+
+/// "Thu": a day this week, short.
+/// A time in the person's clock format (strftime), with the day's and month's names in their
+/// language: chrono writes %a, %A, %b, %B and %h in English only.
+pub fn clock_text(now: &DateTime<Local>, fmt: &str) -> String {
+    use rivet_i18n::fmt::{month_name, weekday_name};
+    let (day, month) = (now.weekday().number_from_monday(), now.month());
+    let mut out = String::new();
+    let mut rest = fmt;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let name = match after.chars().next() {
+            Some('a') => Some(weekday_name(day, false)),
+            Some('A') => Some(weekday_name(day, true)),
+            Some('b' | 'h') => Some(month_name(month, false)),
+            Some('B') => Some(month_name(month, true)),
+            _ => None,
+        };
+        match name {
+            Some(n) => {
+                out.push_str(&n.replace('%', "%%"));
+                rest = &after[1..];
+            }
+            None => {
+                let len = after.chars().next().map_or(0, char::len_utf8);
+                out.push('%');
+                out.push_str(&after[..len]);
+                rest = &after[len..];
+            }
+        }
+    }
+    out.push_str(rest);
+    now.format(&out).to_string()
+}
+
+pub fn weekday_short(d: &impl Datelike) -> String {
+    rivet_i18n::fmt::weekday_name(d.weekday().number_from_monday(), false)
+}
+
 /// "now", "5 min", "2 h", "Mon"…
 pub fn ago(at: DateTime<Local>) -> String {
     let s = (Local::now() - at).num_seconds().max(0);
     match s {
-        0..60 => "now".into(),
-        60..3600 => format!("{} min", s / 60),
-        3600..86400 => format!("{} h", s / 3600),
-        _ => at.format("%a").to_string(),
+        0..60 => t!("ui-now").into(),
+        60..3600 => t!("ui-minutes-short", minutes = (s / 60).to_string()),
+        3600..86400 => t!("ui-hours-short", hours = (s / 3600).to_string()),
+        _ => weekday_short(&at),
     }
 }
 
@@ -1222,8 +1272,8 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let can_move = matches!(slot, DockSlot::App(_, true)) && pins.len() > 1;
         let resp = ui.interact(r.expand(2.0), egui::Id::unique(("dock", &id)), if can_move { Sense::click_and_drag() } else { Sense::click() }).role(Role::Button, match slot {
             DockSlot::App(a, _) => a.name.clone(),
-            DockSlot::Downloads => "Downloads".into(),
-            DockSlot::Trash => "Trash".into(),
+            DockSlot::Downloads => t!("ui-downloads").into(),
+            DockSlot::Trash => t!("ui-trash").into(),
         });
         if can_move && resp.drag_started() {
             // Where it was pressed, not where the pointer had got to when it counted as a drag.
@@ -1268,8 +1318,8 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let r2 = r.translate(Vec2::new(0.0, lift));
         let name = match slot {
             DockSlot::App(a, _) => a.name.clone(),
-            DockSlot::Downloads => "Downloads".into(),
-            DockSlot::Trash => "Trash".into(),
+            DockSlot::Downloads => t!("ui-downloads").into(),
+            DockSlot::Trash => t!("ui-trash").into(),
         };
         if lit {
             p.rect_filled(r.expand(3.0), hover_r, mix(v.panel_fill, v.text_color(), 0.08));
@@ -1408,7 +1458,7 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
         if let Some(parent) = back {
             let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
-            let resp = resp.role(Role::MenuItem, "Back");
+            let resp = resp.role(Role::MenuItem, t!("ui-back"));
             if resp.hovered() {
                 hover_fill(ui.painter(), r, &v);
             }
@@ -1495,7 +1545,7 @@ fn plugin_menu(ui: &mut egui::Ui, id: &str, m: &mut Model, kit: &mut Kit) {
             }
         }
         if item.menu.is_empty() {
-            ui.label(egui::RichText::new("Nothing to show").color(v.weak_text_color()));
+            ui.label(egui::RichText::new(t!("ui-nothing-to-show")).color(v.weak_text_color()));
         }
     });
 }
@@ -1623,7 +1673,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         }
     };
     // Outside the card: close.
-    let back = ui.interact(full, egui::Id::unique("popup-back"), Sense::CLICK).role(Role::Button, "Close");
+    let back = ui.interact(full, egui::Id::unique("popup-back"), Sense::CLICK).role(Role::Button, t!("ui-close"));
     let outside = ui.input(|i| i.pointer.interact_pos().is_some_and(|p| !rect.contains(p)));
     // The password dialog stays through a click outside it (Esc or Cancel turns it away).
     let stays = matches!(pop.kind, PopupKind::Auth { .. });
@@ -1872,8 +1922,8 @@ pub(crate) fn calendar_grid(ui: &mut egui::Ui, month: &mut i32, picked: &mut Opt
                 *month += 1;
             }
             ui.centered_and_justified(|ui| {
-                let t = first.format("%B %Y").to_string();
-                if ui.add(egui::Label::new(egui::RichText::new(t).strong().size(15.0)).sense(Sense::click())).on_hover_text("Back to this month").clicked() {
+                let t = t!("ui-month-year", month = rivet_i18n::fmt::month_name(first.month(), true), year = first.year().to_string());
+                if ui.add(egui::Label::new(egui::RichText::new(t).strong().size(15.0)).sense(Sense::click())).on_hover_text(t!("ui-back-to-this-month")).clicked() {
                     *month = 0;
                     *picked = None;
                 }
@@ -1884,8 +1934,8 @@ pub(crate) fn calendar_grid(ui: &mut egui::Ui, month: &mut i32, picked: &mut Opt
     let r = ui.available_rect_before_wrap();
     let cw = r.width() / 7.0;
     let ch = 30.0;
-    for (i, d) in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].iter().enumerate() {
-        ui.painter().text(Pos2::new(r.left() + cw * (i as f32 + 0.5), r.top() + 10.0), Align2::CENTER_CENTER, *d, ui_font(11.5), v.weak_text_color());
+    for (i, d) in (1..=7u32).map(|d| t!("ui-weekday-letters", day = d)).enumerate() {
+        ui.painter().text(Pos2::new(r.left() + cw * (i as f32 + 0.5), r.top() + 10.0), Align2::CENTER_CENTER, d, ui_font(11.5), v.weak_text_color());
     }
     let calendar = has_calendar(m);
     let shown = picked.unwrap_or(today);
@@ -1897,7 +1947,7 @@ pub(crate) fn calendar_grid(ui: &mut egui::Ui, month: &mut i32, picked: &mut Opt
         let date = first + chrono::Duration::days(d);
         let hit = Rect::from_center_size(c, Vec2::new(cw.min(34.0), ch - 2.0));
         let resp = ui.interact(hit, egui::Id::unique(("calendar-day", date)), if calendar { Sense::click() } else { Sense::hover() });
-        let resp = if calendar { resp.role(Role::Button, date.format("%A, %B %-d").to_string()).selected(date == today) } else { resp };
+        let resp = if calendar { resp.role(Role::Button, weekday_month_day(&date)).selected(date == today) } else { resp };
         let p = ui.painter();
         let col = if date == today {
             p.circle_filled(c, 13.0, accent);
@@ -1948,13 +1998,13 @@ pub(crate) fn day_list(ui: &mut egui::Ui, shown: NaiveDate, accent: Color32, m: 
     let r = ui.available_rect_before_wrap();
     let (line, _) = ui.allocate_exact_size(Vec2::new(r.width(), 16.0), Sense::hover());
     ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08)));
-    let head = if shown == today { "Today".to_string() } else { shown.format("%A %-d %B").to_string() };
+    let head = if shown == today { t!("ui-today").to_string() } else { weekday_day_month(&shown) };
     let (hr, _) = ui.allocate_exact_size(Vec2::new(r.width(), 26.0), Sense::hover());
     ui.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y), Align2::LEFT_CENTER, head, ui_font(12.5), v.weak_text_color());
     let list = day_events(m, shown);
     if list.is_empty() {
         let (er, _) = ui.allocate_exact_size(Vec2::new(r.width(), 30.0), Sense::hover());
-        ui.painter().text(Pos2::new(er.left() + 2.0, er.center().y), Align2::LEFT_CENTER, "Nothing on this day", ui_font(13.0), v.weak_text_color());
+        ui.painter().text(Pos2::new(er.left() + 2.0, er.center().y), Align2::LEFT_CENTER, t!("ui-nothing-on-this-day"), ui_font(13.0), v.weak_text_color());
         return;
     }
     let mut open: Option<(String, String)> = None;
@@ -1970,7 +2020,7 @@ pub(crate) fn day_list(ui: &mut egui::Ui, shown: NaiveDate, accent: Color32, m: 
         }
         let c = e.color.map(|[r, g, b]| Color32::from_rgb(r, g, b)).unwrap_or(accent);
         ui.painter().rect_filled(Rect::from_min_size(Pos2::new(row.left() + 4.0, row.top() + 7.0), Vec2::new(3.0, row.height() - 14.0)), 1.5, c);
-        let time = if e.time.is_empty() { "All day" } else { e.time.as_str() };
+        let time = if e.time.is_empty() { t!("ui-all-day") } else { e.time.as_str() };
         let tg = ui.painter().layout_no_wrap(time.to_string(), ui_font(11.5), v.weak_text_color());
         ui.painter().galley(Pos2::new(row.left() + 14.0, row.center().y - tg.size().y / 2.0), tg, v.weak_text_color());
         let g = one_line(ui.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0 - join_room(e));
@@ -1986,7 +2036,7 @@ pub(crate) fn day_list(ui: &mut egui::Ui, shown: NaiveDate, accent: Color32, m: 
     }
     if list.len() > DAY_ROWS {
         let (mr, _) = ui.allocate_exact_size(Vec2::new(r.width(), 30.0), Sense::hover());
-        ui.painter().text(Pos2::new(mr.left() + 14.0, mr.center().y), Align2::LEFT_CENTER, format!("{} more", list.len() - DAY_ROWS), ui_font(12.5), v.weak_text_color());
+        ui.painter().text(Pos2::new(mr.left() + 14.0, mr.center().y), Align2::LEFT_CENTER, t!("ui-more", count = list.len() - DAY_ROWS), ui_font(12.5), v.weak_text_color());
     }
     if let Some((pid, id)) = open {
         m.acts.push(Act::Close);
@@ -2003,17 +2053,17 @@ fn dock_menu(ui: &mut egui::Ui, app: &str, pinned: bool, m: &mut Model) {
     ui.painter().galley(Pos2::new(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, v.weak_text_color());
     let at = m.s.dock_apps.iter().position(|d| find_app(m.apps, d).is_some_and(|a| a.id.trim_end_matches(".desktop") == app));
     let last = m.s.dock_apps.len().saturating_sub(1);
-    let mut items: Vec<(&str, Act, bool)> = vec![("Open", Act::Launch(app.to_string()), true)];
+    let mut items: Vec<(&str, Act, bool)> = vec![(t!("ui-open"), Act::Launch(app.to_string()), true)];
     if pinned {
-        items.push(("Move Left", Act::MovePin(app.to_string(), -1), at.is_some_and(|i| i > 0)));
-        items.push(("Move Right", Act::MovePin(app.to_string(), 1), at.is_some_and(|i| i < last)));
-        items.push(("Unpin from Dock", Act::Unpin(app.to_string()), true));
+        items.push((t!("ui-move-left"), Act::MovePin(app.to_string(), -1), at.is_some_and(|i| i > 0)));
+        items.push((t!("ui-move-right"), Act::MovePin(app.to_string(), 1), at.is_some_and(|i| i < last)));
+        items.push((t!("ui-unpin-from-dock"), Act::Unpin(app.to_string()), true));
     } else {
-        items.push(("Pin to Dock", Act::Pin(app.to_string()), true));
+        items.push((t!("ui-pin-to-dock"), Act::Pin(app.to_string()), true));
     }
     let open = closable(m, app);
     if !open.is_empty() {
-        items.push(("Close", Act::CloseWindows(open), true));
+        items.push((t!("ui-close"), Act::CloseWindows(open), true));
     }
     for (label, act, enabled) in items {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), if enabled { Sense::click() } else { Sense::hover() });

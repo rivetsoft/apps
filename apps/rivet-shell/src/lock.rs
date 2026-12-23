@@ -11,6 +11,7 @@
 //! It never locks with a password check it can't trust (auth::trusted): it says why in a
 //! notification and exits with `EXIT_UNTRUSTED`, before anything is locked.
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -43,7 +44,7 @@ pub fn run(preview: bool) -> std::process::ExitCode {
     crate::guard::log_panics();
     if let Err(why) = crate::auth::trusted() {
         eprintln!("rivet-shell lock: not locking: {}", why.detail(crate::auth::service()));
-        tell("Can't lock the screen", why.says());
+        tell(t!("lock-cant-lock-the-screen"), why.says());
         return std::process::ExitCode::from(EXIT_UNTRUSTED);
     }
     let s = Settings::load();

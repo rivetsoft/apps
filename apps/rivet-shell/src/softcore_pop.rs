@@ -2,6 +2,7 @@
 //! view, the title bars, the gaps between windows and the focused display. Read and changed
 //! through softcore_live.rs, which says where each is kept.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
@@ -26,7 +27,9 @@ const FOOT: f32 = 34.0;
 const GAP: f32 = 6.0;
 
 /// The title bars' choices: the setting's words, and what each is called here.
-const TITLE_BARS: [(&str, &str); 3] = [("off", "Off"), ("floating", "Floating Windows"), ("on", "All Windows")];
+fn title_bars() -> [(&'static str, &'static str); 3] {
+    [("off", t!("softcore-pop-off")), ("floating", t!("softcore-pop-floating-windows")), ("on", t!("softcore-pop-all-windows"))]
+}
 
 pub fn height(m: &Model) -> f32 {
     let n = &m.extra.softcore;
@@ -60,7 +63,7 @@ fn hz(mhz: u32) -> String {
 /// A slider for the gaps, 0 to GAPS_MAX; Some(new value) while dragged.
 fn slider(ui: &mut egui::Ui, r: Rect, value: u32, drag: &mut Option<u32>, accent: Color32) -> Option<u32> {
     let v = ui.visuals().clone();
-    let resp = ui.interact(r, egui::Id::unique("softcore-gaps"), Sense::click_and_drag()).role(Role::Slider, "Gaps between windows");
+    let resp = ui.interact(r, egui::Id::unique("softcore-gaps"), Sense::click_and_drag()).role(Role::Slider, t!("softcore-pop-gaps-between-windows"));
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(value as f64);
         n.set_min_numeric_value(0.0);
@@ -125,7 +128,7 @@ fn step<T: Copy>(list: &[T], at: Option<usize>, dir: i32) -> Option<T> {
 
 fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
-    section(ui, "Display");
+    section(ui, t!("softcore-pop-display"));
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), NAME), Sense::hover());
     let p = ui.painter().clone();
     let g = one_line(&p, &sc.name, ui_font(13.0), v.strong_text_color(), r.width() - 8.0);
@@ -135,12 +138,12 @@ fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
     let g = one_line(&p, &sub, ui_font(11.5), v.weak_text_color(), r.width() - 8.0);
     p.galley(Pos2::new(r.left() + 4.0, r.top() + 22.0), g, v.weak_text_color());
     if !sc.settable {
-        wrapped(ui, "Set this display up on the Displays page first.", ui.visuals().weak_text_color());
+        wrapped(ui, t!("softcore-pop-set-this-display-up-on-the-displays-page-first"), ui.visuals().weak_text_color());
         return;
     }
     let scales = crate::displays::scales(sc.scale);
     let at = scales.iter().position(|s| (s - sc.scale).abs() < 0.005);
-    let d = stepper(ui, "scale", "Scale", &format!("{:.0}%", sc.scale * 100.0), ("Smaller", "Larger"), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < scales.len())));
+    let d = stepper(ui, "scale", t!("softcore-pop-scale"), &format!("{:.0}%", sc.scale * 100.0), (t!("softcore-pop-smaller"), t!("softcore-pop-larger")), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < scales.len())));
     if let Some(s) = step(&scales, at, d).filter(|_| d != 0) {
         acts.push(Act::Softcore(Job::Scale(s)));
     }
@@ -152,14 +155,14 @@ fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
     let size = sc.mode.map(|m| (m.w, m.h));
     let at = size.and_then(|s| sizes.iter().position(|x| *x == s));
     let label = size.map(|(w, h)| format!("{w} × {h}")).unwrap_or_default();
-    let d = stepper(ui, "size", "Resolution", &label, ("Higher", "Lower"), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < sizes.len())));
+    let d = stepper(ui, "size", t!("softcore-pop-resolution"), &label, (t!("softcore-pop-higher"), t!("softcore-pop-lower")), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < sizes.len())));
     if let Some(m) = step(&sizes, at, d).filter(|_| d != 0).and_then(|s| sc.at_size(s)) {
         acts.push(Act::Softcore(Job::Mode(m)));
     }
     let rates = size.map(|s| sc.rates(s)).unwrap_or_default();
     let at = sc.mode.and_then(|m| rates.iter().position(|x| *x == m));
     let label = sc.mode.map(|m| hz(m.mhz)).unwrap_or_default();
-    let d = stepper(ui, "rate", "Refresh rate", &label, ("Faster", "Slower"), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < rates.len())));
+    let d = stepper(ui, "rate", t!("softcore-pop-refresh-rate"), &label, (t!("softcore-pop-faster"), t!("softcore-pop-slower")), (at.is_some_and(|i| i > 0), at.is_some_and(|i| i + 1 < rates.len())));
     if let Some(m) = step(&rates, at, d).filter(|_| d != 0) {
         acts.push(Act::Softcore(Job::Mode(m)));
     }
@@ -167,9 +170,9 @@ fn display(ui: &mut egui::Ui, n: &Now, sc: &Screen, acts: &mut Vec<Act>) {
         ui.add_space(4.0);
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), STEP), Sense::hover());
         let left = until.saturating_duration_since(std::time::Instant::now()).as_secs_f32().ceil() as u32;
-        let (back, x) = text_button(ui, r, r.right(), "softcore-undo", "Go Back");
-        let (keep, x) = text_button(ui, r, x - 6.0, "softcore-keep", "Keep");
-        let g = one_line(ui.painter(), &format!("Goes back in {left} s"), ui_font(12.0), v.text_color(), x - r.left() - 10.0);
+        let (back, x) = text_button(ui, r, r.right(), "softcore-undo", t!("softcore-pop-go-back"));
+        let (keep, x) = text_button(ui, r, x - 6.0, "softcore-keep", t!("softcore-pop-keep"));
+        let g = one_line(ui.painter(), &t!("softcore-pop-goes-back-in", seconds = left.to_string()), ui_font(12.0), v.text_color(), x - r.left() - 10.0);
         ui.painter().galley(Pos2::new(r.left() + 4.0, r.center().y - g.size().y / 2.0), g, v.text_color());
         if keep {
             acts.push(Act::Softcore(Job::Keep));
@@ -221,17 +224,17 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<u32>, m: &mut Model, kit: &mut
     let n = m.extra.softcore.clone();
     let mut acts: Vec<Act> = Vec::new();
     let sub = match (&n.workspace, &n.screen) {
-        (w, Some(s)) if !w.is_empty() => format!("Workspace {w} on {}", s.name),
-        (w, None) if !w.is_empty() => format!("Workspace {w}"),
+        (w, Some(s)) if !w.is_empty() => t!("softcore-pop-workspace-on", name = w, display = s.name.as_str()),
+        (w, None) if !w.is_empty() => t!("softcore-pop-workspace", name = w),
         _ => String::new(),
     };
     head(ui, "Softcore", &sub, None, accent);
     if !n.read {
-        note(ui, "Reading…");
+        note(ui, t!("softcore-pop-reading"));
         return;
     }
     if let Some(now) = n.layout {
-        if section_reset(ui, "Layout of this workspace", "softcore-layout-reset", "Back to the display's layout", n.own) {
+        if section_reset(ui, t!("softcore-pop-layout-of-this-workspace"), "softcore-layout-reset", t!("softcore-pop-back-to-the-displays-layout"), n.own) {
             acts.push(Act::Softcore(Job::LayoutDefault));
         }
         let mut pick = now;
@@ -243,17 +246,17 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<u32>, m: &mut Model, kit: &mut
         }
         ui.add_space(GAP);
     }
-    section(ui, "Title bars");
-    let mut pick = TITLE_BARS.iter().position(|(k, _)| *k == n.title_bars).unwrap_or(0);
+    section(ui, t!("softcore-pop-title-bars"));
+    let mut pick = title_bars().iter().position(|(k, _)| *k == n.title_bars).unwrap_or(0);
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), CHOICE), Sense::hover());
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(Vec2::new(2.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    let choices: Vec<(usize, &str)> = TITLE_BARS.iter().enumerate().map(|(i, (_, l))| (i, *l)).collect();
+    let choices: Vec<(usize, &str)> = title_bars().iter().enumerate().map(|(i, (_, l))| (i, *l)).collect();
     if rivet_look::widgets::segmented(&mut row, &mut pick, &choices).changed() {
-        acts.push(Act::Softcore(Job::TitleBars(TITLE_BARS[pick].0.to_string())));
+        acts.push(Act::Softcore(Job::TitleBars(title_bars()[pick].0.to_string())));
     }
     ui.add_space(GAP);
     let shown = drag.unwrap_or(n.gaps);
-    if section_reset(ui, "Gaps between windows", "softcore-gaps-reset", &format!("Back to {} px", n.gaps_default), shown != n.gaps_default) {
+    if section_reset(ui, t!("softcore-pop-gaps-between-windows"), "softcore-gaps-reset", &t!("softcore-pop-back-to-px", px = n.gaps_default.to_string()), shown != n.gaps_default) {
         acts.push(Act::Softcore(Job::GapsReset));
     }
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), SLIDER), Sense::hover());
@@ -271,8 +274,8 @@ pub fn popup(ui: &mut egui::Ui, drag: &mut Option<u32>, m: &mut Model, kit: &mut
         let danger = rivet_look::theme::status(ui.ctx()).danger;
         wrapped(ui, e, danger);
     }
-    foot(ui, "Display Settings…", "Displays", &mut acts);
-    foot(ui, "Softcore Settings…", "Softcore", &mut acts);
+    foot(ui, t!("softcore-pop-display-settings"), t!("softcore-pop-displays"), &mut acts);
+    foot(ui, t!("softcore-pop-softcore-settings"), "Softcore", &mut acts);
     m.acts.extend(acts);
 }
 

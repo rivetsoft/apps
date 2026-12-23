@@ -1,6 +1,7 @@
 //! The Settings window's sidebar: the pages in groups, each with a symbol drawn in the accent
 //! colour (in the text's colour on the chosen page), and the line under a page's title.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icons::IconTheme;
@@ -25,35 +26,40 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
 /// What a page is for, under its title.
 pub(super) fn about(page: Page) -> &'static str {
     match page {
-        Page::User => "Your picture, and the place the weather is for",
-        Page::Accounts => "Accounts every Rivet app can use",
-        Page::BurrowBubble => "Your own server, and what the apps sync with it",
-        Page::Profiles => "Your setup as a profile: export it, import one, or keep it on Burrow Bubble",
-        Page::Wallpaper => "The desktop picture and how a new one appears",
-        Page::Appearance => "Colors, text, and the look of panels and windows",
-        Page::Applications => "Other apps that take the theme's colors",
-        Page::Network => "Wired connections, and Wi-Fi networks to join or forget",
-        Page::Bluetooth => "Devices to pair, connect and forget",
-        Page::Vpn => "VPN connections, Tailscale and ZeroTier",
-        Page::Sound => "Where sound plays and records, and how loud each app is",
-        Page::Panel => "The bars along the screen's edges and the items on each",
-        Page::Dock => "Pinned and open apps along the bottom",
-        Page::Widgets => "Widgets on the desktop, and the HUD that opens over your windows",
-        Page::Launcher => "How the launcher looks and what it answers as you type",
-        Page::Notifications => "Notifications, on-screen volume and brightness, and Night Light",
-        Page::Displays => "Resolution, scale, rotation and arrangement of each screen",
-        Page::Idle => "What happens when the computer is idle, and the lock screen",
-        Page::Clipboard => "What you copied lately, to copy again",
-        Page::DefaultApps => "The apps that open links, folders and each kind of file",
-        Page::Plugins => "Plugins that add to the shell, and commands that run on events",
-        Page::Softcore => "The compositor's windows, columns, keyboard, pointer and key bindings",
+        Page::User => t!("set-nav-your-picture-and-the-place-the-weather-is-for"),
+        Page::Accounts => t!("set-nav-accounts-every-rivet-app-can-use"),
+        Page::BurrowBubble => t!("set-nav-your-own-server-and-what-the-apps-sync-with-it"),
+        Page::Profiles => t!("set-nav-your-setup-as-a-profile-export-it-import-one-or"),
+        Page::Wallpaper => t!("set-nav-the-desktop-picture-and-how-a-new-one-appears"),
+        Page::Appearance => t!("set-nav-colors-text-and-the-look-of-panels-and-windows"),
+        Page::Applications => t!("set-nav-other-apps-that-take-the-themes-colors"),
+        Page::Network => t!("set-nav-wired-connections-and-wi-fi-networks-to-join-or"),
+        Page::Bluetooth => t!("set-nav-devices-to-pair-connect-and-forget"),
+        Page::Vpn => t!("set-nav-vpn-connections-tailscale-and-zerotier"),
+        Page::Sound => t!("set-nav-where-sound-plays-and-records-and-how-loud-each"),
+        Page::Panel => t!("set-nav-the-bars-along-the-screens-edges-and-the-items-o"),
+        Page::Dock => t!("set-nav-pinned-and-open-apps-along-the-bottom"),
+        Page::Widgets => t!("set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov"),
+        Page::Launcher => t!("set-nav-how-the-launcher-looks-and-what-it-answers-as-yo"),
+        Page::Notifications => t!("set-nav-notifications-on-screen-volume-and-brightness-an"),
+        Page::Displays => t!("set-nav-resolution-scale-rotation-and-arrangement-of-eac"),
+        Page::Idle => t!("set-nav-what-happens-when-the-computer-is-idle-and-the-l"),
+        Page::Clipboard => t!("set-nav-what-you-copied-lately-to-copy-again"),
+        Page::DefaultApps => t!("set-nav-the-apps-that-open-links-folders-and-each-kind-o"),
+        Page::Plugins => t!("set-nav-plugins-that-add-to-the-shell-and-commands-that"),
+        Page::Softcore => t!("set-nav-the-compositors-windows-columns-keyboard-pointer"),
         Page::About => "",
     }
 }
 
 /// The heading of the group a page is in; About's is none, as it sits apart.
 pub(super) fn group(page: Page) -> &'static str {
-    GROUPS.iter().find(|(_, pages)| pages.contains(&page)).map(|(name, _)| *name).unwrap_or("")
+    GROUPS.iter().find(|(_, pages)| pages.contains(&page)).map(|(name, _)| words(name)).unwrap_or("")
+}
+
+/// A group's heading in the person's language (`nav-SLUG`); Rivet's stays as it is.
+fn words(name: &'static str) -> &'static str {
+    if name.is_empty() || name == "Rivet" { name } else { crate::word(&format!("nav-{}", rivet_i18n::slug(name)), name) }
 }
 
 /// The sidebar's layout, for the keyboard to be put on a page in it.
@@ -124,7 +130,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
             let dots = Halftone { dot: palette::mix(fill, ink::INK, 0.45), spacing: 11.0, from: -0.7, to: 1.0, toward: Vec2::new(1.0, 0.3) };
             ink::halftone_sticker(p, hero, &Sticker { fill, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: 6.0, line: 2.0 }, &dots);
             let on = rivet_look::theme::on(fill);
-            p.text(Pos2::new(hero.left() + 22.0, hero.top() + 32.0), egui::Align2::LEFT_CENTER, "Settings", ink::heavy(30.0), on);
+            p.text(Pos2::new(hero.left() + 22.0, hero.top() + 32.0), egui::Align2::LEFT_CENTER, t!("set-nav-settings"), ink::heavy(30.0), on);
             let tag = ink::mono(12.0);
             let ts = ink::tag_size(p, "Rivet Shell", tag.clone());
             ink::tag(p, Pos2::new(hero.right() - ts.x / 2.0 - 4.0, hero.top() + 2.0), "Rivet Shell", tag, drawn.bold(1), 3.0);
@@ -144,7 +150,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
             let shown = pages.iter().copied().filter(|p| p.shown());
             match groups.last_mut() {
                 Some(last) if name.is_empty() => last.1.extend(shown),
-                _ => groups.push((name, shown.collect())),
+                _ => groups.push((words(name), shown.collect())),
             }
         }
         let mut tiles: Vec<(Page, Rect, egui::Id)> = Vec::new();

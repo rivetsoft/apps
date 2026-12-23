@@ -6,6 +6,7 @@
 //! Every panic is written to `crash.log` in the state folder (`~/.local/state/rivet-shell`)
 //! with where it happened, so there's something to send along with a report.
 
+use rivet_i18n::t;
 use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
@@ -76,7 +77,7 @@ fn crashed(status: std::process::ExitStatus) -> Option<String> {
         // 0: quit. 1: it said why it couldn't run (no Wayland session, no layer-shell…).
         (Some(0 | 1), _) => None,
         // Rust's exit code for a panic on the main thread.
-        (Some(101), _) => Some("a panic".into()),
+        (Some(101), _) => Some(t!("guard-a-panic").into()),
         (Some(c), _) => Some(format!("exit code {c}")),
         // Stopped from outside (logout, kill, the compositor going away).
         (None, Some(libc::SIGTERM | libc::SIGINT | libc::SIGHUP | libc::SIGKILL | libc::SIGPIPE)) => None,

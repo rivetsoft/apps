@@ -12,6 +12,7 @@
 //! The official plugins are in the list too (their source in rivetsoft/plugins' `shell/plugins`),
 //! all but Disk Space, which comes with the shell. A listing can name the app it needs.
 
+use rivet_i18n::t;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -118,8 +119,8 @@ fn parse_release(r: &serde_json::Value, local: bool) -> Option<Release> {
 /// name, or no release the shell could install (a listing from before releases were pinned has
 /// none), is left out rather than failing the rest; so is a release that isn't usable.
 pub fn parse(text: &str, local: bool) -> Result<Vec<Listing>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| "the plugin list isn't readable just now".to_string())?;
-    let rows = v.get("plugins").and_then(|p| p.as_array()).ok_or("the plugin list isn't readable just now")?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t!("plugin-store-the-plugin-list-isnt-readable").to_string())?;
+    let rows = v.get("plugins").and_then(|p| p.as_array()).ok_or(t!("plugin-store-the-plugin-list-isnt-readable"))?;
     let mut out: Vec<Listing> = Vec::new();
     for r in rows {
         let f = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
@@ -162,8 +163,8 @@ pub fn chosen(list: Vec<Listing>, shell: &str, revoked: &[Revocation]) -> Vec<Li
 
 /// The revocations from their JSON. A row without an id or a reason is left out.
 pub fn parse_revoked(text: &str) -> Result<Vec<Revocation>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| "the list of revoked plugins isn't readable just now".to_string())?;
-    let rows = v.get("revoked").and_then(|p| p.as_array()).ok_or("the list of revoked plugins isn't readable just now")?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t!("plugin-store-the-list-of-revoked-plugins-isnt-readable").to_string())?;
+    let rows = v.get("revoked").and_then(|p| p.as_array()).ok_or(t!("plugin-store-the-list-of-revoked-plugins-isnt-readable"))?;
     Ok(rows
         .iter()
         .filter_map(|r| {
@@ -245,7 +246,7 @@ pub fn check_revoked() -> Option<Vec<Revocation>> {
 /// with the release this shell would install. The revocations beside it are read too.
 pub fn fetch() -> Result<Vec<Listing>, String> {
     let (from, local) = source();
-    let text = if local { std::fs::read_to_string(&from).map_err(|e| format!("couldn't read {from}: {e}"))? } else { get(&from).ok_or("Couldn't get the plugin list. Check your connection and try again.")? };
+    let text = if local { std::fs::read_to_string(&from).map_err(|e| format!("couldn't read {from}: {e}"))? } else { get(&from).ok_or(t!("plugin-store-couldnt-get-the-plugin-list-check-your-connectio"))? };
     let list = parse(&text, local)?;
     let revoked = check_revoked().unwrap_or_else(revoked);
     Ok(chosen(list, env!("CARGO_PKG_VERSION"), &revoked))
@@ -325,7 +326,7 @@ fn curl() -> Command {
 }
 
 fn no_curl(e: std::io::Error) -> String {
-    if e.kind() == std::io::ErrorKind::NotFound { "Install curl to download plugins.".into() } else { format!("couldn't run curl: {e}") }
+    if e.kind() == std::io::ErrorKind::NotFound { t!("plugin-store-install-curl-to-download-plugins").into() } else { t!("plugin-store-couldnt-run-curl", e = e.to_string()) }
 }
 
 /// Is this plugin one the person installed (in their folder), so it can be removed or updated?
@@ -358,13 +359,13 @@ impl Drop for Staging {
 /// as it is once installed (off until it's turned on).
 pub fn install(l: &Listing) -> Result<Manifest, String> {
     if l.download.is_empty() {
-        return Err(format!("{} has no release for this version of Rivet Shell", l.name));
+        return Err(t!("plugin-store-no-release", name = l.name.as_str()));
     }
     let stage = Staging::new()?;
     let file = stage.0.join("download.tar.gz");
     download(&l.download, &file)?;
     if sha256(&file)? != l.sha256 {
-        return Err("The download doesn't match the plugin list, so nothing was installed. Try again later.".into());
+        return Err(t!("plugin-store-the-download-doesnt-match-the-plugin-list-so-not").into());
     }
     place(&stage, &file, Some((&l.id, &l.version)))
 }
@@ -387,14 +388,14 @@ pub fn install_from(source: &str) -> Result<Manifest, String> {
         return finish(&stage, &to, &id, None);
     }
     if !path.is_file() {
-        return Err(format!("{source} isn't a file, a folder or an address"));
+        return Err(t!("plugin-store-not-a-source", source = source));
     }
     place(&stage, &path, None)
 }
 
 fn download(url: &str, to: &Path) -> Result<(), String> {
     let status = curl().arg("--max-time").arg("120").arg("-o").arg(to).arg(url).stdout(Stdio::null()).status().map_err(no_curl)?;
-    if status.success() { Ok(()) } else { Err("The download failed. Check your connection and try again.".into()) }
+    if status.success() { Ok(()) } else { Err(t!("plugin-store-the-download-failed-check-your-connection-and-tr").into()) }
 }
 
 fn sha256(file: &Path) -> Result<String, String> {
@@ -411,7 +412,7 @@ fn stays_inside(p: &Path) -> bool {
 /// listing's id and version; without one the id is the name of the folder in the archive, or of
 /// the archive.
 fn place(stage: &Staging, archive: &Path, listed: Option<(&str, &str)>) -> Result<Manifest, String> {
-    let bad = || "That file isn't a plugin: it should be a .tar.gz with a plugin.conf in it.".to_string();
+    let bad = || t!("plugin-store-not-a-plugin-file").to_string();
     // Its names are read first: nothing is unpacked from an archive that reaches outside.
     let names = Command::new("tar").arg("-tzf").arg(archive).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| format!("couldn't run tar: {e}"))?;
     let names = String::from_utf8_lossy(&names.stdout).into_owned();
@@ -442,26 +443,26 @@ fn place(stage: &Staging, archive: &Path, listed: Option<(&str, &str)>) -> Resul
 /// that's there. `version`, from the list, is the one its plugin.conf must name.
 fn finish(stage: &Staging, root: &Path, id: &str, version: Option<&str>) -> Result<Manifest, String> {
     if !valid_id(id) {
-        return Err(format!("\"{id}\" can't be a plugin's folder name: use small letters, digits and dashes."));
+        return Err(t!("plugin-store-bad-folder-name", id = id));
     }
     check_tree(root)?;
-    let text = std::fs::read_to_string(root.join("plugin.conf")).map_err(|_| "That folder has no plugin.conf in it.".to_string())?;
+    let text = std::fs::read_to_string(root.join("plugin.conf")).map_err(|_| t!("plugin-store-no-plugin-conf").to_string())?;
     let Some(m) = Manifest::parse(id, root, false, &text) else {
-        return Err("Its plugin.conf doesn't say which program to run, so it can't be installed.".into());
+        return Err(t!("plugin-store-its-plugin-conf-doesnt-say-which-program-to-run").into());
     };
     if version.is_some_and(|v| v != m.version) {
-        return Err("The download doesn't match the plugin list, so nothing was installed. Try again later.".into());
+        return Err(t!("plugin-store-the-download-doesnt-match-the-plugin-list-so-not").into());
     }
     // One of the shell's own would hide it: the shell's folders are looked in first.
     if let Some(own) = found().into_iter().find(|m| m.id == id && !removable(m) && m.dir != root) {
-        return Err(format!("{} is already here under that name ({}), so this one would never run.", own.name, own.dir.display()));
+        return Err(t!("plugin-store-already-here", name = own.name.as_str(), folder = own.dir.display().to_string()));
     }
     let to = user_dir().join(id);
     if to.symlink_metadata().is_ok() {
         std::fs::rename(&to, stage.0.join("before")).map_err(|e| format!("couldn't replace {}: {e}", to.display()))?;
     }
-    std::fs::rename(root, &to).map_err(|e| format!("couldn't put the plugin in {}: {e}", to.display()))?;
-    Manifest::parse(id, &to, false, &text).ok_or_else(|| "the plugin didn't install".to_string())
+    std::fs::rename(root, &to).map_err(|e| t!("plugin-store-couldnt-put-the-plugin-in", dir = to.display().to_string(), e = e.to_string()))?;
+    Manifest::parse(id, &to, false, &text).ok_or_else(|| t!("plugin-store-the-plugin-didnt-install").to_string())
 }
 
 /// Nothing in a plugin's folder may point outside it: links are followed when it runs.
@@ -471,12 +472,12 @@ fn check_tree(dir: &Path) -> Result<(), String> {
         if kind.is_symlink() {
             let target = std::fs::read_link(&path).map_err(|e| e.to_string())?;
             if !target.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
-                return Err("That plugin has a link to somewhere outside its own folder, so it wasn't installed.".into());
+                return Err(t!("plugin-store-that-plugin-has-a-link-to-somewhere-outside-its").into());
             }
         } else if kind.is_dir() {
             check_tree(&path)?;
         } else if !kind.is_file() {
-            return Err("That plugin has something in it that isn't a file or a folder, so it wasn't installed.".into());
+            return Err(t!("plugin-store-that-plugin-has-something-in-it-that-isnt-a-file").into());
         }
     }
     Ok(())
@@ -503,10 +504,10 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
 /// installing it again finds them.
 pub fn remove(id: &str) -> Result<(), String> {
     if !valid_id(id) {
-        return Err(format!("no plugin called {id} is installed"));
+        return Err(t!("plugin-store-no-plugin-called", id = id));
     }
     let dir = user_dir().join(id);
-    let meta = dir.symlink_metadata().map_err(|_| format!("no plugin called {id} is installed in {}", user_dir().display()))?;
+    let meta = dir.symlink_metadata().map_err(|_| t!("plugin-store-no-plugin-called-in", id = id, dir = user_dir().display().to_string()))?;
     // A link (a plugin being written somewhere else): only the link goes.
     let done = if meta.is_dir() { std::fs::remove_dir_all(&dir) } else { std::fs::remove_file(&dir) };
     done.map_err(|e| format!("couldn't remove {}: {e}", dir.display()))
@@ -524,7 +525,7 @@ pub fn sample() -> Vec<Listing> {
         let r = Release { version: version.into(), download: format!("https://example.org/{id}-{version}.tar.gz"), sha256: "0".repeat(64), min_version: String::new() };
         Listing { id: id.into(), name: name.into(), description: description.into(), author: author.into(), homepage: format!("https://example.org/{id}"), version: r.version.clone(), download: r.download.clone(), sha256: r.sha256.clone(), releases: vec![r], ..Default::default() }
     };
-    vec![l("weather", "Weather", "Today's forecast on the panel, and the week in its menu.", "Sam Rivera", "1.2"), l("pomodoro", "Pomodoro", "A work timer on the panel that tells you when to take a break.", "Kit Okafor", "0.4")]
+    vec![l("weather", t!("plugin-store-weather"), t!("plugin-store-todays-forecast-on-the-panel-and-the-week-in-its"), "Sam Rivera", "1.2"), l("pomodoro", t!("plugin-store-pomodoro"), t!("plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to"), t!("plugin-store-kit-okafor"), "0.4")]
 }
 
 #[cfg(test)]

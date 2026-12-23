@@ -11,6 +11,7 @@
 //! - the scale, resolution and refresh rate are the Displays page's, in the shell's settings,
 //!   and a new resolution goes back by itself unless it is kept, as there.
 
+use rivet_i18n::t;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -40,9 +41,9 @@ impl Layout {
 
     pub fn label(self) -> &'static str {
         match self {
-            Layout::Columns => "Columns",
-            Layout::Rows => "Rows",
-            Layout::Floating => "Floating",
+            Layout::Columns => t!("softcore-live-columns"),
+            Layout::Rows => t!("softcore-live-rows"),
+            Layout::Floating => t!("softcore-live-floating"),
         }
     }
 }
@@ -325,13 +326,13 @@ fn set_gaps(to: Option<u32>) -> Result<(), String> {
 /// as it is now (ones set before and not connected now are kept), with this one changed.
 /// Gives back the displays as they were set before.
 fn focused_display(change: impl FnOnce(&mut Display)) -> Result<Vec<Display>, String> {
-    let name = focused_output()?.ok_or("No display has the focus.")?;
+    let name = focused_output()?.ok_or(t!("softcore-live-no-display-has-the-focus"))?;
     let outs = crate::displays::read(Compositor::Softcore)?;
     let mut s = Settings::load();
     let old = s.displays.clone();
     let mut all: Vec<Display> = old.iter().filter(|d| !outs.iter().any(|o| o.name == d.name)).cloned().collect();
     all.extend(outs.iter().map(|o| o.now.clone()));
-    let d = all.iter_mut().find(|d| d.name == name).ok_or("The focused display wasn't found.")?;
+    let d = all.iter_mut().find(|d| d.name == name).ok_or(t!("softcore-live-the-focused-display-wasnt-found"))?;
     change(d);
     all.sort_by(|a, b| a.name.cmp(&b.name));
     s.displays = all;
