@@ -641,11 +641,21 @@ fn center_at(room: f32, lw: f32, cw: f32, rw: f32) -> f32 {
     center_on(room, lw, cw, rw, cw / 2.0)
 }
 
+/// The room between the center zone and a side: `ZONE_GAP`, or less, down to the room between
+/// items, when that's all it takes to keep every item. With no room for them even then, it
+/// stays `ZONE_GAP` and items are left out.
+fn zone_gap(room: f32, lw: f32, cw: f32, rw: f32) -> f32 {
+    let sides = [lw, rw].iter().filter(|w| **w > 0.0).count().max(1);
+    let spare = ((room - lw - cw - rw) / sides as f32).floor();
+    if spare < crate::panels::SPACING { ZONE_GAP } else { spare.min(ZONE_GAP) }
+}
+
 /// Where the center zone starts along `room` when the point `lead` into it (its anchor's
 /// middle) is to sit in the middle of `room`, moved over for the sides as `center_at` does.
 fn center_on(room: f32, lw: f32, cw: f32, rw: f32, lead: f32) -> f32 {
     let mid = room / 2.0 - lead;
-    let side = |w: f32| if w > 0.0 { w + ZONE_GAP } else { 0.0 };
+    let between = zone_gap(room, lw, cw, rw);
+    let side = |w: f32| if w > 0.0 { w + between } else { 0.0 };
     let (lo, hi) = (side(lw), room - cw - side(rw));
     if lo <= hi {
         return mid.clamp(lo, hi);
@@ -983,7 +993,8 @@ fn arrange(zones: &mut [Vec<(String, f32, bool)>; 3], anchor: &str, start: f32, 
         ((room - r - if r > 0.0 { ZONE_GAP } else { 0.0 }).max(0.0), r.max(room - lw - ZONE_GAP))
     } else {
         let at = center_on(room, lw, cw, rw, lead(center));
-        ((at - ZONE_GAP).max(0.0), (room - at - cw - ZONE_GAP).max(0.0))
+        let between = zone_gap(room, lw, cw, rw);
+        ((at - between).max(0.0), (room - at - cw - between).max(0.0))
     };
     fit(left, left_room, true, gap);
     fit(right, right_room, false, gap);
@@ -2020,17 +2031,26 @@ mod tests {
     /// The time checks draw the clock at (Monday, December 8, 14:30), unless
     /// RIVET_SHELL_TEST_CLOCK=YYYY-MM-DD HH:MM says otherwise.
     fn clock_time() -> chrono::DateTime<Local> {
-        use chrono::TimeZone;
         let at = std::env::var("RIVET_SHELL_TEST_CLOCK").ok().and_then(|v| chrono::NaiveDateTime::parse_from_str(&v, "%Y-%m-%d %H:%M").ok()).unwrap_or_else(|| chrono::NaiveDate::from_ymd_opt(2026, 12, 8).unwrap().and_hms_opt(14, 30, 0).unwrap());
+        at_time(at)
+    }
+
+    fn at_time(at: chrono::NaiveDateTime) -> chrono::DateTime<Local> {
+        use chrono::TimeZone;
         Local.from_local_datetime(&at).earliest().unwrap()
     }
 
     fn drawn(s: &mut crate::config::Settings, idx: usize, states: &[crate::sys::Status], ids: &[&str]) -> Vec<Vec<Option<Rect>>> {
+        drawn_at(clock_time(), s, idx, states, ids)
+    }
+
+    /// `drawn` with the clock at `time`.
+    fn drawn_at(time: chrono::DateTime<Local>, s: &mut crate::config::Settings, idx: usize, states: &[crate::sys::Status], ids: &[&str]) -> Vec<Vec<Option<Rect>>> {
         use crate::ui::{Extra, Kit, Model};
         let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0));
         let extra = Extra { plugins: ["notes:1", "mail:898", "bookmarks:Links", "ftp:FTP"].iter().map(|p| p.split_once(':').unwrap()).map(|(id, text)| (id.to_string(), crate::plugins::Item { name: id.into(), text: text.into(), ..Default::default() })).collect(), ..Default::default() };
         // The clock at a fixed time: its width (and so the layout) changes through the day.
-        NOW.with(|t| t.set(Some(clock_time())));
+        NOW.with(|t| t.set(Some(time)));
         let ctx = egui::Context::default();
         let mut kit = Kit::new(false);
         let mut out = Vec::new();
@@ -2074,14 +2094,18 @@ mod tests {
             format!("edge=top;floating=true;screen=;left={left};center=plugin:notes,plugin:mail,plugin:bookmarks,plugin:ftp;right=;length={length};along=start;fuse={fuse};group=clock+weather;group=plugin:notes+plugin:mail+plugin:bookmarks+plugin:ftp;group=workspaces")
         };
         let switching: Vec<_> = [&[("1", true)][..], &[("1", false), ("2", true)], &[("1", false), ("2", true), ("3", false)], &[("1", true)]].iter().map(|ws| crate::sys::Status { workspaces: workspaces(ws), ..Default::default() }).collect();
+        // Clocks from narrow to wide: the day, the month and the digits all change its width.
+        let at = |month, day, hour, minute| at_time(chrono::NaiveDate::from_ymd_opt(2026, month, day).unwrap().and_hms_opt(hour, minute, 0).unwrap());
+        let times = [clock_time(), at(1, 2, 11, 11), at(12, 13, 5, 16), at(12, 9, 23, 59), at(9, 30, 20, 0), at(5, 20, 20, 8)];
         for style in WsStyle::ALL {
             for fuse in [true, false] {
                 for left in ["workspaces,clock,weather", "clock,weather,workspaces"] {
                     for length in ["25", "30", "fit"] {
                         let panels = vec![PanelCfg::parse("edge=top;floating=true;screen=;left=;center=window-title;right=;length=40;along=center"), PanelCfg::parse(&line(left, length, fuse)), PanelCfg::parse("edge=top;floating=true;screen=;left=;center=;right=power;length=25;along=end")];
-                        let mut s = Settings { panels, ws_style: style, ws_hide_empty: true, ws_scroll: true, ..Settings::default() };
-                        let case = format!("{style:?}, fuse {fuse}, {left}, length {length}");
-                        for (k, f) in drawn(&mut s, 1, &switching, &["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"]).iter().enumerate() {
+                        for time in times {
+                        let mut s = Settings { panels: panels.clone(), ws_style: style, ws_hide_empty: true, ws_scroll: true, ..Settings::default() };
+                        let case = format!("{style:?}, fuse {fuse}, {left}, length {length}, {}", time.format("%a %b %-d %H:%M"));
+                        for (k, f) in drawn_at(time, &mut s, 1, &switching, &["workspaces", "clock", "weather", "plugin:notes", "plugin:ftp"]).iter().enumerate() {
                             // A quarter of 1920 points is a little short of three Pills, the clock
                             // and the weather beside the center: there the last of them is left out.
                             let short = length == "25" && style == WsStyle::Pills && k == 2;
@@ -2090,6 +2114,7 @@ mod tests {
                             assert!(f[..3].iter().flatten().all(|r| r.right() + ZONE_GAP <= center + 0.5), "{case}, frame {k}: the left side runs into the center: {f:?}");
                             let end = crate::panels::bar_rect(&s.panels, 1, Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 60.0))).right();
                             assert!(f[4].unwrap().right() <= end, "{case}, frame {k}: past the panel's end: {f:?}");
+                        }
                         }
                     }
                 }
@@ -2117,6 +2142,30 @@ mod tests {
 
     fn items(ws: &[(&str, f32)]) -> Vec<(String, f32, bool)> {
         ws.iter().map(|(id, w)| (id.to_string(), *w, false)).collect()
+    }
+
+    /// Whatever the clock's width, the center moves over (and then comes closer to the side)
+    /// rather than leaving an item out, while the items still fit at all. Widths as measured in
+    /// STE-453, so no font is involved.
+    #[test]
+    fn a_wider_clock_closes_the_room_between_zones_before_losing_an_item() {
+        let (room, center) = (465.0, [("notes", 80.0), ("mail", 81.0)]);
+        let cw = 80.0 + GAP + 81.0;
+        let mut closest = ZONE_GAP;
+        for clock in 110..=200 {
+            let left = [("workspaces", 80.0), ("clock", clock as f32), ("weather", 30.0)];
+            let lw = 80.0 + clock as f32 + 30.0 + 2.0 * GAP;
+            let mut zones = [items(&left), items(&center), Vec::new()];
+            let from = arrange(&mut zones, "", 0.0, room, GAP);
+            assert_eq!(zones[0].len() == 3, lw + GAP + cw <= room, "clock {clock}: {zones:?}");
+            if zones[0].len() == 3 {
+                let between = from[1] - lw;
+                assert!((GAP..).contains(&between), "clock {clock}: {between}");
+                closest = between.min(closest);
+            }
+            assert!(from[1] + cw <= room, "clock {clock}: past the end");
+        }
+        assert_eq!(closest, GAP);
     }
 
     #[test]
