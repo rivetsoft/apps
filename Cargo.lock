@@ -4612,6 +4612,7 @@ dependencies = [
  "eframe",
  "image",
  "libc",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",

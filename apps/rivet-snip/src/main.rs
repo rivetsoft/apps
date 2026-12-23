@@ -12,30 +12,53 @@ mod prefs;
 mod settings;
 mod tiles;
 
+rivet_i18n::catalog!("rivet-snip");
+
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Rivet Snip: clip and mark up screenshots
+/// `rivet-snip --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-snip FILE", t!("help-open-file")),
+        ("rivet-snip -", t!("help-stdin")),
+        ("rivet-snip capture [--delay SECONDS]", t!("help-capture")),
+        ("rivet-snip --clipboard", t!("help-clipboard")),
+        ("rivet-snip", t!("help-empty")),
+        ("rivet-snip --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-snip -h, --help", t!("help-help")),
+        ("rivet-snip -V, --version", t!("help-version")),
+    ];
+    let (col, under) = (36, 36);
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the lines under it.
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
 
-Usage:
-  rivet-snip FILE                   Open a picture (PNG, JPEG or WebP) to clip and mark up
-  rivet-snip -                      Read the picture from standard input
-  rivet-snip capture [--delay SECONDS]
-                                    Take a picture of the screen and open it, after a wait
-                                    if asked for
-  rivet-snip --clipboard            Open the picture on the clipboard
-  rivet-snip                        Open with no picture: take one, open one or paste one
-  rivet-snip --install-desktop-entry
-                                    Add Rivet Snip to the app launcher (for this user)
-  rivet-snip -h, --help             This help
-  rivet-snip -V, --version          The version
-
-Options:
-  --replace                         Save writes over FILE. Without it, Save makes a new file
-                                    beside FILE and the original is left as it was.
-
-For a compositor: run `rivet-snip FILE --replace` on the screenshot it saved, or pipe the PNG
-to `rivet-snip -`. In the window: Ctrl+C copies the picture, Ctrl+S saves it.";
+    out.push('\n');
+    out.push_str(t!("help-options"));
+    out.push('\n');
+    let mut replace = t!("help-replace").lines();
+    out.push_str(&format!("{:<36}{}\n", "  --replace", replace.next().unwrap_or("")));
+    for l in replace {
+        out.push_str(&format!("{}{l}\n", " ".repeat(36)));
+    }
+    out.push('\n');
+    out.push_str(t!("help-compositor"));
+    out
+}
 
 /// Where crash reports go, and the issue form they're shared on.
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Snip", id: "snip", state: "rivet-snip", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
@@ -43,7 +66,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Sn
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-snip.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-snip.svg");
@@ -52,13 +75,14 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
 }
 
 fn main() -> ExitCode {
+    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,7 +99,7 @@ fn main() -> ExitCode {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" | "help" => {
-                println!("{HELP}");
+                println!("{}", help());
                 return ExitCode::SUCCESS;
             }
             "-V" | "--version" | "version" => {
@@ -85,7 +109,7 @@ fn main() -> ExitCode {
             "--install-desktop-entry" => {
                 return match install_desktop_entry() {
                     Ok(p) => {
-                        println!("Added {}", p.display());
+                        println!("{}", t!("cli-added", path = p.display().to_string()));
                         ExitCode::SUCCESS
                     }
                     Err(e) => {
@@ -100,7 +124,7 @@ fn main() -> ExitCode {
                 match args.get(i).and_then(|v| v.parse::<f32>().ok()).filter(|v| (0.0..=60.0).contains(v)) {
                     Some(v) => delay = v,
                     None => {
-                        eprintln!("rivet-snip: --delay takes a number of seconds, up to 60");
+                        eprintln!("rivet-snip: {}", t!("error-delay"));
                         return ExitCode::FAILURE;
                     }
                 }
@@ -109,7 +133,7 @@ fn main() -> ExitCode {
             "--replace" => start.replace = true,
             "-" => from_stdin = true,
             other if other.starts_with('-') => {
-                eprintln!("rivet-snip: unknown option {other} (see --help)");
+                eprintln!("rivet-snip: {}", t!("error-unknown-option", option = other));
                 return ExitCode::FAILURE;
             }
             // A file handed over by a file manager may come as an address.
@@ -121,7 +145,7 @@ fn main() -> ExitCode {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // A check may be given a picture of its own; otherwise the window draws a sample one.
         if from_stdin {
-            start.picture = Some(capture::stdin().map_err(|e| format!("Couldn't open the picture: {e}.")));
+            start.picture = Some(capture::stdin().map_err(|e| t!("cant-open-picture", error = e)));
         } else if let Some(file) = &start.source {
             start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
         }
@@ -137,15 +161,15 @@ fn main() -> ExitCode {
         if delay > 0.0 {
             std::thread::sleep(std::time::Duration::from_secs_f32(delay));
         }
-        start.picture = Some(capture::screen().map_err(|e| format!("Couldn't take a screenshot: {e}.")));
+        start.picture = Some(capture::screen().map_err(|e| t!("cant-take-screenshot", error = e)));
         start.source = None;
         // A picture of the whole screen is most often wanted for one part of it.
         start.crop_first = true;
     } else if from_stdin {
-        start.picture = Some(capture::stdin().map_err(|e| format!("Couldn't open the picture: {e}.")));
+        start.picture = Some(capture::stdin().map_err(|e| t!("cant-open-picture", error = e)));
         start.source = None;
     } else if from_clipboard {
-        start.picture = Some(capture::clipboard().map_err(|e| format!("Couldn't open the clipboard's picture: {e}.")));
+        start.picture = Some(capture::clipboard().map_err(|e| t!("cant-open-clipboard", error = e)));
         start.source = None;
     } else if let Some(file) = &start.source {
         start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
@@ -170,8 +194,16 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-snip: couldn't open the window: {e}");
+            eprintln!("rivet-snip: {}", t!("error-window", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }
