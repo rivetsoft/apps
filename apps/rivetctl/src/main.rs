@@ -160,7 +160,7 @@ fn cli_list(o: &Opts) -> ExitCode {
                 "{} ({})",
                 apps::short(i.version.as_ref()),
                 if i.running == rivet_install::local::Running::No {
-                    "elsewhere"
+                    apps::source(i.source())
                 } else {
                     "running"
                 }
@@ -175,7 +175,18 @@ fn cli_list(o: &Opts) -> ExitCode {
                 .available()
                 .map(|(_, v)| format!("  update waiting: {} (kept)", v.short()))
                 .unwrap_or_default(),
-            (None, false) => String::new(),
+            (None, false) => r
+                .newer_elsewhere()
+                .zip(r.installed.as_ref())
+                .map(|((_, v), i)| {
+                    let how = match i.source() {
+                        rivet_install::local::Source::Package => "update it with your system's packages".to_string(),
+                        rivet_install::local::Source::Flatpak => "update it with Flatpak".to_string(),
+                        rivet_install::local::Source::Elsewhere => format!("yours is {}", i.origin()),
+                    };
+                    format!("  {} is out: {how}", v.short())
+                })
+                .unwrap_or_default(),
         };
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");

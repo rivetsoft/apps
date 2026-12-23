@@ -45,6 +45,16 @@ impl Row {
         (i.ours && newer).then_some(l)
     }
 
+    /// A newer release of an app installed some other way (a package, Flatpak), whose update is
+    /// left to where it came from: there to say so, never to install.
+    pub fn newer_elsewhere(&self) -> Option<&(Release, Version)> {
+        let i = self.installed.as_ref()?;
+        let l = self.latest.as_ref()?;
+        let v = i.version.as_ref()?;
+        let newer = l.1.edge().is_none() && v.edge().is_none() && *v < l.1;
+        (!i.ours && i.running == Running::No && newer).then_some(l)
+    }
+
     /// The update goes back from an edge build to a release.
     pub fn leaves_edge(&self) -> bool {
         self.update().is_some_and(|l| l.1.edge().is_none())
@@ -190,8 +200,11 @@ mod tests {
         assert!(row("files", Some(("0.14.1", true))).update().is_none());
         // Newer than released (a build from source): nothing to do.
         assert!(row("files", Some(("0.15.0", true))).update().is_none());
-        // From a package: left to the package manager.
+        // From a package: left to the package manager, but named.
         assert!(row("files", Some(("0.14.0", false))).update().is_none());
+        assert!(row("files", Some(("0.14.0", false))).newer_elsewhere().is_some());
+        assert!(row("files", Some(("0.14.1", false))).newer_elsewhere().is_none());
+        assert!(row("files", Some(("0.14.0", true))).newer_elsewhere().is_none());
         assert!(row("files", None).installable().is_some());
         let mut unreleased = row("shell", None);
         unreleased.latest = None;
