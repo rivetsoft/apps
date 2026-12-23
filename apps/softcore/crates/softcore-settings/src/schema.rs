@@ -130,7 +130,7 @@ pub const SETTINGS: &[Setting] = &[
     s("tab_bar", Group::Columns, "Tab strip thickness", "The strip over a tabbed column, a piece for each of its windows.", Kind::Int { min: 2, max: 40 }, "8"),
     s("scratchpad_size", Group::Columns, "Scratchpad window size", "How much of the screen a window shown from the scratchpad takes, each way.", Kind::Float { min: 0.2, max: 1.0, step: 0.05 }, "0.7"),
     s("theme", Group::Look, "Theme", "For Softcore's own panels, the colors it takes from Rivet, and the dark or light apps are told.", Kind::Choice(&["system", "light", "dark"]), "system"),
-    s("accent", Group::Look, "Accent", "Used when the desktop's colors aren't followed.", Kind::Color, "#3584e4"),
+    s("accent", Group::Look, "Accent", "Used when the desktop's colors aren't followed.", Kind::Color, "#e66100"),
     s("follow_desktop_colors", Group::Look, "Follow the desktop's colors", "The colors Rivet Shell makes from the wallpaper.", Kind::Bool, "true"),
     s("background", Group::Look, "Behind everything", "Where no wallpaper is drawn. Empty: from the Rivet colors.", Kind::OptColor, ""),
     s("animations", Group::Motion, "Animations", "Windows fade in and out and slide to their places. Off: everything is where it belongs at once.", Kind::Bool, "true"),
@@ -444,12 +444,17 @@ impl Config {
 
     /// What the lines that fit a window give it between them, later lines over earlier.
     pub fn window_rule(&self, app_id: &str, title: &str) -> WindowRule {
+        self.window_rule_tagged(app_id, title, None)
+    }
+
+    /// The same, for a window whose program gave it a tag (xdg-toplevel-tag).
+    pub fn window_rule_tagged(&self, app_id: &str, title: &str, tag: Option<&str>) -> WindowRule {
         let mut out = WindowRule { floating: FLOATS.contains(&app_id).then_some(true), ..Default::default() };
-        for r in self.rules.iter().filter(|r| r.matches.fits(app_id, title)) {
+        for r in self.rules.iter().filter(|r| r.matches.fits_tagged(app_id, title, tag)) {
             out.take(r);
         }
         // A scratchpad's own line says which windows are its.
-        if let Some(s) = self.scratchpads.iter().rev().find(|s| !s.matches.is_empty() && s.matches.fits(app_id, title)) {
+        if let Some(s) = self.scratchpads.iter().rev().find(|s| !s.matches.is_empty() && s.matches.fits_tagged(app_id, title, tag)) {
             out.scratchpad = Some(s.name.clone());
         }
         out

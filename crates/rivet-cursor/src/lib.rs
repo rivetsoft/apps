@@ -231,14 +231,20 @@ impl Theme {
         system::exists(id).then(|| Theme { inner: Inner::System(xcursor::CursorTheme::load(id)) })
     }
 
-    /// The theme a choice comes to, for a desktop in this style. One that isn't there any more
-    /// is the style's.
+    /// The theme a choice comes to, for a desktop in this style. One that isn't there is
+    /// [Theme::fallback]'s.
     pub fn choose(choice: &Choice, style: Look, accent: [u8; 3]) -> Theme {
         match choice {
             Choice::Style => Theme::rivet(style, accent),
             Choice::System => Theme::system(),
-            Choice::Theme(id) => Theme::open(id, accent).unwrap_or_else(|| Theme::rivet(style, accent)),
+            Choice::Theme(id) => Theme::open(id, accent).unwrap_or_else(|| Theme::fallback(id, style, accent)),
         }
+    }
+
+    /// What stands in for a theme that isn't there: the style's own for a plugin's theme that
+    /// went, and the desktop's Xcursor theme for an Xcursor theme's name that isn't installed.
+    pub fn fallback(id: &str, style: Look, accent: [u8; 3]) -> Theme {
+        if id.contains('/') || id.starts_with("rivet-") { Theme::rivet(style, accent) } else { Theme::system() }
     }
 
     /// The cursors it draws itself, by name. None for an Xcursor theme.
@@ -330,12 +336,32 @@ pub fn render(svg: &str, hot: (f32, f32), px: u32, crisp: bool) -> Option<Image>
     Some(Image { width: out, height: out, pixels, hot: (at(hot.0), at(hot.1)), scale: 1.0 })
 }
 
-/// The folders icon themes are in, Xcursor's order: `~/.local/share/icons`, `~/.icons`, each
-/// of XDG_DATA_DIRS' `icons`, and `/usr/share/pixmaps`.
+/// The folders cursor themes are in, in Xcursor's order: XCURSOR_PATH when it's set, else
+/// `~/.local/share/icons`, `~/.icons`, each of XDG_DATA_DIRS' `icons` (`/usr/local/share` and
+/// `/usr/share` when it isn't set), the host's in a Flatpak, and `/usr/share/pixmaps`.
 pub fn icon_dirs() -> Vec<PathBuf> {
-    let mut d = vec![rivet_xdg::places::data_home().join("icons"), rivet_xdg::places::home().join(".icons")];
-    d.extend(rivet_xdg::places::host_data_dirs().into_iter().map(|p| p.join("icons")));
-    d.push(PathBuf::from("/usr/share/pixmaps"));
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let host: Vec<PathBuf> = rivet_xdg::places::host_data_dirs();
+    search_path(env("XCURSOR_PATH").as_deref(), env("XDG_DATA_DIRS").as_deref(), &rivet_xdg::places::data_home(), &rivet_xdg::places::home(), &host)
+}
+
+fn search_path(xcursor_path: Option<&str>, data_dirs: Option<&str>, data_home: &std::path::Path, home: &std::path::Path, host: &[PathBuf]) -> Vec<PathBuf> {
+    let mut d: Vec<PathBuf> = match xcursor_path {
+        Some(p) => p.split(':').filter(|s| !s.is_empty()).map(|s| s.strip_prefix("~/").map_or_else(|| PathBuf::from(s), |rest| home.join(rest))).collect(),
+        None => {
+            let mut d = vec![data_home.join("icons"), home.join(".icons")];
+            d.extend(data_dirs.unwrap_or("/usr/local/share:/usr/share").split(':').filter(|s| !s.is_empty()).map(|s| PathBuf::from(s).join("icons")));
+            d.extend(host.iter().map(|p| p.join("icons")));
+            d.push(PathBuf::from("/usr/share/pixmaps"));
+            d
+        }
+    };
+    let mut seen = Vec::new();
+    d.retain(|p| {
+        let new = !seen.contains(p);
+        seen.push(p.clone());
+        new
+    });
     d
 }
 
@@ -439,9 +465,22 @@ mod tests {
         assert_eq!(Choice::parse("rivet-retro").value(), "rivet-retro");
         assert!(Theme::open("rivet-glass", [0; 3]).is_some());
         assert!(Theme::open("no-such-plugin/theme", [0; 3]).is_none());
+        // A theme that isn't there: a plugin's goes back to the style's, an Xcursor theme's
+        // name to the desktop's Xcursor theme.
+        assert!(matches!(Theme::choose(&Choice::Theme("no-such-plugin/theme".into()), Look::Retro, [0; 3]).inner, Inner::Rivet(_)));
+        assert!(matches!(Theme::choose(&Choice::Theme("No-Such-Xcursor-Theme".into()), Look::Retro, [0; 3]).inner, Inner::System(_)));
         assert_eq!(canonical("hand2"), "pointer");
         assert_eq!(canonical("se-resize"), "nwse-resize");
         assert_eq!(canonical("default"), "default");
+    }
+
+    #[test]
+    fn looks_where_xcursor_looks() {
+        let (data, home) = (std::path::Path::new("/h/.local/share"), std::path::Path::new("/h"));
+        let p = |v: &[&str]| v.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert_eq!(search_path(None, None, data, home, &[]), p(&["/h/.local/share/icons", "/h/.icons", "/usr/local/share/icons", "/usr/share/icons", "/usr/share/pixmaps"]));
+        assert_eq!(search_path(None, Some("/nix/share:/usr/share:"), data, home, &[PathBuf::from("/run/host/usr/share")]), p(&["/h/.local/share/icons", "/h/.icons", "/nix/share/icons", "/usr/share/icons", "/run/host/usr/share/icons", "/usr/share/pixmaps"]));
+        assert_eq!(search_path(Some("~/cursors:/opt/icons:/opt/icons"), Some("/x"), data, home, &[]), p(&["/h/cursors", "/opt/icons"]));
     }
 
     #[test]

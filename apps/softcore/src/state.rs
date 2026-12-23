@@ -98,6 +98,8 @@ pub struct Win {
     pub appear: Option<crate::effects::Playing>,
     /// Its title bar as last painted.
     pub bar: Option<(crate::titlebar::View, smithay::backend::renderer::element::memory::MemoryRenderBuffer)>,
+    /// When it last rang the bell (xdg-system-bell) without the focus: urgent until it gets it.
+    pub bell_at: Option<Duration>,
 }
 
 #[derive(Default)]
@@ -253,6 +255,12 @@ pub struct State {
     pub syncobj_state: Option<smithay::wayland::drm_syncobj::DrmSyncobjState>,
     /// wp-color-management's objects that hear about changes, and the surfaces it describes.
     pub color: crate::color::protocol::Objects,
+    /// Commits held back for a frame or a time (wp-fifo, wp-commit-timing).
+    pub pacing: crate::pacing::Pacing,
+    /// Windows shared with other programs (xdg-foreign).
+    pub foreign: crate::foreign::Foreign,
+    /// VR headsets on offer to be leased (wp-drm-lease), on displays of Softcore's own.
+    pub lease: Option<crate::lease::Lease>,
 }
 
 impl State {
@@ -329,6 +337,14 @@ impl State {
         smithay::wayland::text_input::TextInputManagerState::new::<State>(&dh);
         smithay::wayland::input_method::InputMethodManagerState::new::<State, _>(&dh, trusted);
         crate::sandbox::init(&dh);
+        // Games and players pacing their frames (Mesa's Vulkan in FIFO mode).
+        crate::pacing::init(&dh);
+        // Another program's dialog over a window (portals); dialogs, tags and the bell.
+        crate::foreign::init(&dh);
+        crate::window_hints::init(&dh);
+        // A surface faded by its program as a whole, and fixes to the core protocol.
+        smithay::wayland::alpha_modifier::AlphaModifierState::new::<State>(&dh);
+        smithay::wayland::fixes::FixesState::new::<State>(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&dh, "seat0");
@@ -444,6 +460,9 @@ impl State {
             keyboard_shortcuts_inhibit_state: smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitState::new::<State>(&dh2),
             syncobj_state: None,
             color: Default::default(),
+            pacing: Default::default(),
+            foreign: Default::default(),
+            lease: None,
         }
     }
 
@@ -645,6 +664,12 @@ impl State {
         client(a).is_some() && client(a) == client(b) && Self::title_and_app_id(a).1 == Self::title_and_app_id(b).1
     }
 
+    /// Whether `dialog` was opened over `window`.
+    fn is_dialog_of(dialog: &Window, window: &Window) -> bool {
+        let (Some(d), Some(w)) = (dialog.toplevel(), window.toplevel()) else { return false };
+        d.parent().as_ref() == Some(w.wl_surface())
+    }
+
     pub fn title_and_app_id(window: &Window) -> (String, String) {
         let Some(top) = window.toplevel() else { return Default::default() };
         with_states(top.wl_surface(), |states| {
@@ -681,18 +706,20 @@ impl State {
         let (title, app_id) = Self::title_and_app_id(&window);
         let asked_fullscreen = window.toplevel().is_some_and(|t| crate::handlers::asked_fullscreen(t.wl_surface()));
         let foreign = self.foreign_toplevel_state.new_toplevel::<State>(&title, &app_id);
-        let rule = self.config.window_rule(&app_id, &title);
+        let tag = window.toplevel().and_then(|t| crate::window_hints::tag(t.wl_surface()));
+        let rule = self.config.window_rule_tagged(&app_id, &title, tag.as_deref());
         // A dialog or a window of one size floats wherever it is; the rest go as their rule,
         // else their workspace, says.
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
-        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None });
+        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None, bell_at: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
         if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
             w.appear = Some(crate::effects::Playing::new(effect, id));
         }
         // Another program's window doesn't take the focus, or the whole display, from a window
         // that has it (a game): it opens behind, unless its rule says `focus=true`.
-        let focus = rule.focus.unwrap_or_else(|| self.layout.fullscreen_where(rule.output.as_deref(), rule.workspace.as_ref()).and_then(|f| self.wins.get(&f)).zip(self.wins.get(&id)).is_none_or(|(f, new)| Self::same_app(&f.window, &new.window)));
+        // A dialog over it is its own, even from another program (a portal's file chooser).
+        let focus = rule.focus.unwrap_or_else(|| self.layout.fullscreen_where(rule.output.as_deref(), rule.workspace.as_ref()).and_then(|f| self.wins.get(&f)).zip(self.wins.get(&id)).is_none_or(|(f, new)| Self::same_app(&f.window, &new.window) || Self::is_dialog_of(&new.window, &f.window)));
         if let Some(name) = &rule.scratchpad {
             // Put away as it opens; shown at once when it is what the scratchpad key is
             // waiting for.
@@ -827,6 +854,10 @@ impl State {
     pub fn update_focus(&mut self) {
         if self.layer_focus.as_ref().is_some_and(|l| !l.alive() || l.cached_state().keyboard_interactivity == KeyboardInteractivity::None) {
             self.layer_focus = None;
+        }
+        // A window with a modal dialog open gives the keyboard to the dialog.
+        if let Some(dialog) = self.layout.active_window().and_then(|id| self.modal_over(id)) {
+            self.layout.focus_window(dialog);
         }
         let target = self.focus_target();
         let Some(keyboard) = self.seat.get_keyboard() else { return };
@@ -1020,7 +1051,8 @@ impl State {
         self.chord = None;
         for (id, w) in self.wins.iter_mut() {
             let (title, app_id) = Self::title_and_app_id(&w.window);
-            w.rule = self.config.window_rule(&app_id, &title);
+            let tag = w.window.toplevel().and_then(|t| crate::window_hints::tag(t.wl_surface()));
+            w.rule = self.config.window_rule_tagged(&app_id, &title, tag.as_deref());
             self.layout.set_bar_rule(*id, w.rule.title_bar);
         }
         if let Some(k) = self.seat.get_keyboard() {

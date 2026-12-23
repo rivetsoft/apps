@@ -207,6 +207,8 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
         tracing::info!("the GPU can't wait on sync timelines: no explicit sync, buffers are synced implicitly");
     }
     let main = render_node.map(|n| n.dev_id()).or(Some(node.dev_id()));
+    // VR headsets, leased to the programs that drive them.
+    state.lease = crate::lease::Lease::new(&state.dh, &node);
     state.backend = Some(Backend::Udev(Box::new(Udev { session: session.clone(), renderer, manager, scanner: DrmScanner::new(), screens: HashMap::new(), known: Vec::new(), active: true, main })));
 
     let handle = event_loop.handle();
@@ -254,6 +256,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                     u.active = false;
                     u.manager.pause();
                 });
+                if let Some(l) = &mut state.lease {
+                    l.suspend();
+                }
             }
             SessionEvent::ActivateSession => {
                 let _ = libinput.resume();
@@ -277,6 +282,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                         crate::color::display::restore_legacy(dev, *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
                     }
                 });
+                if let Some(l) = &mut state.lease {
+                    l.resume();
+                }
                 state.queue_redraw();
             }
         })
@@ -416,6 +424,18 @@ impl Udev {
         let mut changed = false;
         for event in found {
             match event {
+                DrmScanEvent::Connected { connector, crtc: Some(crtc) } if crate::lease::non_desktop(self.manager.device(), connector.handle()) => {
+                    if let Some(lease) = &mut state.lease {
+                        let info = display_info::for_connector(self.manager.device(), connector.handle());
+                        let what = [info.as_ref().and_then(|i| i.make()), info.as_ref().and_then(|i| i.model())].into_iter().flatten().collect::<Vec<_>>().join(" ");
+                        lease.offer(connector.handle(), crtc, Self::name(&connector), if what.is_empty() { "VR headset".into() } else { what });
+                    }
+                }
+                DrmScanEvent::Disconnected { connector, .. } if state.lease.as_ref().is_some_and(|l| l.has(connector.handle())) => {
+                    if let Some(lease) = &mut state.lease {
+                        lease.withdraw(connector.handle());
+                    }
+                }
                 DrmScanEvent::Connected { connector, crtc: Some(crtc) } => {
                     self.known.retain(|(c, _)| c.handle() != connector.handle());
                     self.known.push((connector.clone(), crtc));
@@ -436,6 +456,11 @@ impl Udev {
         if changed {
             self.reconfigure(state);
         }
+    }
+
+    /// The GPU's display device, for leasing parts of it.
+    pub fn device(&self) -> &DrmDevice {
+        self.manager.device()
     }
 
     fn connected_names(&self) -> Vec<String> {

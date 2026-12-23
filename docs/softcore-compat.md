@@ -91,19 +91,19 @@ versions. "(new)" marks what Softcore added in December 2026.
 | `org_kde_kwin_server_decoration_manager` | — | 1 | — | yes |
 | `wl_compositor` | 5 | 6 | 6 | yes |
 | `wl_data_device_manager` | 3 | 3 | 3 | yes |
-| `wl_fixes` | — | 1 | — | yes |
+| `wl_fixes` | 1 (new) | 1 | — | yes |
 | `wl_output` | 4 | 4 | 4 | yes |
 | `wl_seat` | 9 | 9 | 9 | yes |
 | `wl_shm` | 2 | 2 | 2 | yes |
 | `wl_subcompositor` | 1 | 1 | 1 | yes |
-| `wp_alpha_modifier_v1` | — | 1 | — | yes |
+| `wp_alpha_modifier_v1` | 1 (new) | 1 | — | yes |
 | `wp_color_manager_v1` | 1 | — | — | yes |
 | `wp_color_representation_manager_v1` | — | 1 | — | — |
-| `wp_commit_timing_manager_v1` | — | — | — | yes |
+| `wp_commit_timing_manager_v1` | 1 (new) | — | — | yes |
 | `wp_content_type_manager_v1` | 1 | 1 | — | yes |
 | `wp_cursor_shape_manager_v1` | 2 | 2 | 2 | yes |
-| `wp_drm_lease_device_v1` | — | — | — | yes |
-| `wp_fifo_manager_v1` | — | — | — | yes |
+| `wp_drm_lease_device_v1` | 1 (new, on displays of its own) | — | — | yes |
+| `wp_fifo_manager_v1` | 1 (new) | — | — | yes |
 | `wp_fractional_scale_manager_v1` | 1 | 1 | 1 | yes |
 | `wp_linux_drm_syncobj_manager_v1` | 1 (on displays of its own) | — | — | yes |
 | `wp_pointer_warp_v1` | — | — | — | yes |
@@ -113,10 +113,10 @@ versions. "(new)" marks what Softcore added in December 2026.
 | `wp_tearing_control_manager_v1` | 1 | 1 | — | yes |
 | `wp_viewporter` | 1 | 1 | 1 | yes |
 | `xdg_activation_v1` | 1 | 1 | 1 | yes |
-| `xdg_system_bell_v1` | — | — | — | yes |
-| `xdg_toplevel_tag_manager_v1` | — | 1 | — | yes |
+| `xdg_system_bell_v1` | 1 (new) | — | — | yes |
+| `xdg_toplevel_tag_manager_v1` | 1 (new) | 1 | — | yes |
 | `xdg_wm_base` | 7 | 5 | 7 | yes |
-| `xdg_wm_dialog_v1` | — | — | — | yes |
+| `xdg_wm_dialog_v1` | 1 (new) | — | — | yes |
 | `xx_hotkey_manager_v1` | — | — | — | yes |
 | `zwlr_data_control_manager_v1` | 2 | 2 | 2 | yes |
 | `zwlr_export_dmabuf_manager_v1` | — | 1 | — | — |
@@ -140,21 +140,30 @@ versions. "(new)" marks what Softcore added in December 2026.
 | `zwp_text_input_manager_v3` | 1 | 1 | 1 | yes |
 | `zwp_virtual_keyboard_manager_v1` | 1 | 1 | 1 | yes |
 | `zxdg_decoration_manager_v1` | 2 | 1 | — | yes |
-| `zxdg_exporter_v1` | — | 1 | — | — |
-| `zxdg_exporter_v2` | — | 1 | 1 | yes |
-| `zxdg_importer_v1` | — | 1 | — | — |
-| `zxdg_importer_v2` | — | 1 | 1 | yes |
+| `zxdg_exporter_v1` | 1 (new) | 1 | — | — |
+| `zxdg_exporter_v2` | 1 (new) | 1 | 1 | yes |
+| `zxdg_importer_v1` | 1 (new) | 1 | — | — |
+| `zxdg_importer_v2` | 1 (new) | 1 | 1 | yes |
 | `zxdg_output_manager_v1` | 3 | 3 | 3 | yes |
+
+The globals added later that day (fifo, commit-timing, xdg-foreign and the rest) were checked
+headless the same way, on Fedora 44: vkcube
+(vulkan-tools 1.4.341, Mesa 26.2) in FIFO drew 300 frames in 5.4 s, its frames paced through
+wp-fifo and wp-commit-timing (594 barrier waits and 294 timestamps in its Wayland log), while
+IMMEDIATE and MAILBOX drew the same 300 in under 0.2 s. A GTK 4 window asking the portal for a
+file (xdg-desktop-portal 1.22 with its GTK backend 1.15) exported itself with xdg-foreign v2;
+the GTK 3 portal imported it with v1, and its file chooser opened floating, focused, with the
+app's window as its parent (`parent_id` in `softcore msg windows`). A VR headset lease needs a
+headset, so wp-drm-lease wasn't exercised.
 
 ## Gaps
 
 What the others offer and Softcore doesn't yet, with what it holds back:
 
-- **xdg-foreign v2**: portal dialogs (file choosers, screen sharing) sitting on top of the app
-  that opened them.
-- **ext-transient-seat**, **wp-alpha-modifier**, **wp-fifo** and **wp-commit-timing**,
-  **xdg-toplevel-tag**, **xdg-system-bell**, **xdg-dialog**, **wl_fixes**,
-  **wp-drm-lease** (VR headsets), **wlr-export-dmabuf** (the old wlrobs OBS plugin) and
-  **text-input v1**.
+- **ext-transient-seat**: a second seat for a remote desktop's own pointer and keyboard.
+- **wlr-export-dmabuf**: the old wlrobs OBS plugin. wlr-screencopy and ext-image-copy-capture,
+  which Softcore offers, replaced it, and OBS shares the screen through the portal.
+- **text-input v1**: only Chromium and Electron before 135 used it for input methods
+  (`--enable-wayland-ime`); since then they use text-input v3, which Softcore offers.
 - Compositor IPC: tools with modules for one compositor's own socket (Sway's, Hyprland's,
   niri's) don't know Softcore's. `softcore msg` and `softcore msg event-stream` are its own.
