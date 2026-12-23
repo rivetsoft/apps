@@ -153,7 +153,7 @@ repeat-tip-one = Repetir: este
 repeat-tip = Repetir
 shuffle-on = Aleatorio: sí
 shuffle-off = Aleatorio: no
-described-space = Espacio
+described-space = Space
 
 ## The video.
 
@@ -161,7 +161,7 @@ video-name = Vídeo
 video-ended = Se reprodujo hasta el final de la cola
 video-no-opengl = Esta ventana no puede mostrar vídeo: no tiene OpenGL.
 pip-name = Vídeo en una ventana pequeña
-pip-described = Espacio lo pausa. Escape vuelve a la ventana completa.
+pip-described = Space lo pausa. Escape vuelve a la ventana completa.
 drop-title = Suelta para reproducir
 drop-line = Las carpetas y listas se añaden a la cola.
 empty-title = No se reproduce nada
