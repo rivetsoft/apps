@@ -2,7 +2,10 @@
 
 ## 0.5.0
 
+The meetings you'd rather skip, now in six more languages.
+
 - **Rivet Calendar speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. Days, months and repeats are written your language's way ("Wöchentlich am Dienstag", "21–27 décembre 2026"), and so are the errors a calendar's server gives. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
 
 ## 0.4.0
 
