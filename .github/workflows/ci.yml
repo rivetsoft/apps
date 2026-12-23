@@ -373,15 +373,11 @@ jobs:
       - name: Lint the manifest and the build
         run: |
           set -eu
-          if ! command -v flatpak-builder-lint >/dev/null; then
-            flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-            flatpak install -y --noninteractive flathub org.flatpak.Builder
-          fi
-          if command -v flatpak-builder-lint >/dev/null; then
-            lint() { flatpak-builder-lint "$@"; }
-          else
-            lint() { flatpak run --filesystem="$PWD" --command=flatpak-builder-lint org.flatpak.Builder "$@"; }
-          fi
+          # The linter Flathub runs today. The one in this container's image is older and still
+          # fails a file manager for filesystem=host, which Flathub now reviews as a permission.
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive flathub org.flatpak.Builder
+          lint() { flatpak run --filesystem="$PWD" --command=flatpak-builder-lint org.flatpak.Builder "$@"; }
           dir=apps/rivet-files/packaging/flatpak
           lint manifest "$dir/io.github.rivetsoft.rivet-files.yml"
           lint appstream "$dir/io.github.rivetsoft.rivet-files.metainfo.xml"
