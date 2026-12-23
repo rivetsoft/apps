@@ -52,15 +52,16 @@ impl Light {
     /// The light on the bar's own surface, under its items.
     pub fn under(&self, p: &egui::Painter, bar: Rect, radius: CornerRadius, vert: bool, accent: Color32) {
         let strength = if p.ctx().global_style().visuals.dark_mode { 0.34 } else { 0.24 };
-        self.wash(p, bar, radius, vert, |k| accent.to_opaque().gamma_multiply(k * strength));
+        self.wash(p, bar, bar, radius, vert, |k| accent.to_opaque().gamma_multiply(k * strength));
     }
 
     /// The light over the items, added to what is there, and the lit line along the edge that
-    /// faces the screen.
-    pub fn over(&self, p: &egui::Painter, bar: Rect, radius: CornerRadius, edge: Edge, accent: Color32) {
+    /// faces the screen. `span` is the whole bar, which a sweep runs along; `bar` is it or one of
+    /// its islands, which get more here, having had none under their items.
+    pub fn over(&self, p: &egui::Painter, bar: Rect, span: Rect, radius: CornerRadius, edge: Edge, accent: Color32) {
         let vert = edge.vertical();
-        let add = accent.to_opaque().gamma_multiply(0.16);
-        self.wash(p, bar, radius, vert, |k| {
+        let add = accent.to_opaque().gamma_multiply(if bar == span { 0.16 } else { 0.3 });
+        self.wash(p, bar, span, radius, vert, |k| {
             let c = add.gamma_multiply(k);
             Color32::from_rgba_premultiplied(c.r(), c.g(), c.b(), 0)
         });
@@ -73,14 +74,15 @@ impl Light {
             Edge::Right => Rect::from_min_max(Pos2::new(bar.left(), bar.top() + ends), Pos2::new(bar.left() + 1.5, bar.bottom() - ends)),
         };
         if line.is_positive() {
-            let (start, len) = if vert { (bar.top(), bar.height()) } else { (bar.left(), bar.width()) };
+            let (start, len) = if vert { (span.top(), span.height()) } else { (span.left(), span.width()) };
             let color = accent.to_opaque();
             p.add(strip(line, CornerRadius::ZERO, vert, |along, _| color.gamma_multiply(self.level(along, start, len, vert, REACH * 1.4))));
         }
     }
 
-    fn wash(&self, p: &egui::Painter, bar: Rect, radius: CornerRadius, vert: bool, color: impl Fn(f32) -> Color32) {
-        let (start, len, mid, half) = if vert { (bar.top(), bar.height(), bar.center().x, bar.width() / 2.0) } else { (bar.left(), bar.width(), bar.center().y, bar.height() / 2.0) };
+    fn wash(&self, p: &egui::Painter, bar: Rect, span: Rect, radius: CornerRadius, vert: bool, color: impl Fn(f32) -> Color32) {
+        let (start, len) = if vert { (span.top(), span.height()) } else { (span.left(), span.width()) };
+        let (mid, half) = if vert { (bar.center().x, bar.width() / 2.0) } else { (bar.center().y, bar.height() / 2.0) };
         p.add(strip(bar, radius, vert, |along, across| {
             let soft = 1.0 - 0.45 * ((across - mid).abs() / half.max(1.0)).min(1.0);
             color(self.level(along, start, len, vert, REACH) * soft)
@@ -136,9 +138,8 @@ fn strip(r: Rect, radius: CornerRadius, vert: bool, color: impl Fn(f32, f32) -> 
 mod tests {
     use super::*;
 
-    fn frame(ctx: &egui::Context, time: f64, pointer: Option<Pos2>) -> (bool, bool) {
+    fn frame(ctx: &egui::Context, time: f64, events: Vec<egui::Event>) -> (bool, bool) {
         let bar = Rect::from_min_max(Pos2::ZERO, Pos2::new(800.0, 36.0));
-        let events = vec![pointer.map_or(egui::Event::PointerGone, egui::Event::PointerMoved)];
         let mut lit = false;
         let mut out = ctx.run_ui(egui::RawInput { time: Some(time), events, ..Default::default() }, |ui| {
             lit = Light::new(ui.ctx(), 0, bar, true, None, true).is_some();
@@ -150,14 +151,15 @@ mod tests {
     #[test]
     fn follows_the_pointer_then_rests() {
         let ctx = egui::Context::default();
-        let over = Some(Pos2::new(200.0, 18.0));
-        for i in 0..40 {
-            frame(&ctx, i as f64 * 0.05, over);
+        frame(&ctx, 0.0, vec![egui::Event::PointerMoved(Pos2::new(200.0, 18.0))]);
+        for i in 1..40 {
+            frame(&ctx, i as f64 * 0.05, Vec::new());
         }
-        assert_eq!(frame(&ctx, 2.0, over), (true, false), "still and lit: no more frames");
-        for i in 0..40 {
-            frame(&ctx, 2.05 + i as f64 * 0.05, None);
+        assert_eq!(frame(&ctx, 2.0, Vec::new()), (true, false), "still and lit: no more frames");
+        frame(&ctx, 2.05, vec![egui::Event::PointerGone]);
+        for i in 1..40 {
+            frame(&ctx, 2.05 + i as f64 * 0.05, Vec::new());
         }
-        assert_eq!(frame(&ctx, 5.0, None), (false, false), "gone: nothing lit, no more frames");
+        assert_eq!(frame(&ctx, 5.0, Vec::new()), (false, false), "gone: nothing lit, no more frames");
     }
 }

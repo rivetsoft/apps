@@ -40,7 +40,7 @@ pub struct Card {
 }
 
 /// Room around the card for its shadow, in points.
-const SHADOW: f32 = 28.0;
+const SHADOW: f32 = 56.0;
 
 /// How long it takes, in seconds, opening or closing.
 pub fn seconds(how: Move, closing: bool) -> f32 {
@@ -181,7 +181,7 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
                 // Only on the card itself, along the edge being uncovered.
                 if px[3] > 200 {
                     let near = 1.0 - ((shown - feather - d).abs() / feather).min(1.0);
-                    light = near * near * (1.0 - e) * 2.0;
+                    light = near * near * (1.0 - e) * 1.2;
                 }
             }
             let i = (dy * w + dx) * 4;
@@ -190,7 +190,7 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
                 o[k] = ((px[k] as u32 * mix + under[k] as u32 * (256 - mix)) >> 8) as u8;
             }
             if light > 0.0 {
-                let l = light.min(0.7) * mix as f32 / 256.0;
+                let l = light.min(0.45) * mix as f32 / 256.0;
                 for k in 0..3 {
                     o[k] = (o[k] as f32 + (card.glow[k] as f32 - o[k] as f32) * l) as u8;
                     o[k] = o[k].min(o[3]);

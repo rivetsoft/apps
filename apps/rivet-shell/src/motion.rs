@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::Color32;
-use rivet_kit::motion::{Move, Side, compose, seconds};
 pub use rivet_kit::motion::Card;
+use rivet_kit::motion::{Move, Side, compose, seconds};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{KeyboardInteractivity, LayerSurface};
 use smithay_client_toolkit::shm::slot::SlotPool;

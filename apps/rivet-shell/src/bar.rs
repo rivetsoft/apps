@@ -749,8 +749,8 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         if let Some(l) = light {
             let p = ui.painter().with_clip_rect(clip);
             match islands_drawn(ui.ctx(), idx).filter(|_| cfg.islands) {
-                Some(isles) => isles.iter().for_each(|r| l.over(&p, *r, style::radius(&look), cfg.edge, accent)),
-                None => l.over(&p, bar, radius, cfg.edge, accent),
+                Some(isles) => isles.iter().for_each(|r| l.over(&p, *r, bar, style::radius(&look), cfg.edge, accent)),
+                None => l.over(&p, bar, bar, radius, cfg.edge, accent),
             }
         }
         acts.append(&mut b.acts);
