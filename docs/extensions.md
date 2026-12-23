@@ -191,7 +191,7 @@ Plugins page says what each plugin can do before it's turned on:
 | (none) | sends paths and the app's own state, never the text |
 | `read` | sends the open note's or file's text and the selection. Shown as Reads. |
 | `write` | applies `replace` and `insert` from its answers; formatters need it with `read`. Shown as Changes. |
-| `network` | shown as Network; without it the sandbox has no network. |
+| `network` | shown as Network. Without it, bubblewrap's sandbox has no network, and Landlock's no TCP (Linux 6.7 or later). |
 
 These are held to by the app: a plugin without `read` never receives the text, whatever it asks.
 On Linux its program runs in a sandbox too (built, `sandbox`), which holds it to them:
