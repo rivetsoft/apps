@@ -2,6 +2,7 @@
 //! The shell reads them again whenever the file changes (the Settings window writes it).
 //! Checks (screenshot runs) never save.
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -32,10 +33,10 @@ impl Edge {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Edge::Top => "Top",
-            Edge::Bottom => "Bottom",
-            Edge::Left => "Left",
-            Edge::Right => "Right",
+            Edge::Top => t!("config-top"),
+            Edge::Bottom => t!("config-bottom"),
+            Edge::Left => t!("config-left"),
+            Edge::Right => t!("config-right"),
         }
     }
     pub fn from(v: &str) -> Edge {
@@ -282,11 +283,11 @@ impl Transition {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Transition::None => "None",
-            Transition::Fade => "Fade",
-            Transition::Wipe => "Wipe",
-            Transition::Slide => "Slide",
-            Transition::Grow => "Grow",
+            Transition::None => t!("config-none"),
+            Transition::Fade => t!("config-fade"),
+            Transition::Wipe => t!("config-wipe"),
+            Transition::Slide => t!("config-slide"),
+            Transition::Grow => t!("config-grow"),
         }
     }
     pub fn from(v: &str) -> Transition {
@@ -317,9 +318,9 @@ impl PowerStyle {
     }
     pub fn label(self) -> &'static str {
         match self {
-            PowerStyle::Menu => "Menu",
-            PowerStyle::Grid => "Large Grid",
-            PowerStyle::Row => "Row",
+            PowerStyle::Menu => t!("config-menu"),
+            PowerStyle::Grid => t!("config-large-grid"),
+            PowerStyle::Row => t!("config-row"),
         }
     }
     pub fn from(v: &str) -> PowerStyle {
@@ -353,10 +354,10 @@ impl WsStyle {
     }
     pub fn label(self) -> &'static str {
         match self {
-            WsStyle::Pills => "Pills",
-            WsStyle::Dots => "Dots",
-            WsStyle::Numbers => "Numbers",
-            WsStyle::Squares => "Squares",
+            WsStyle::Pills => t!("config-pills"),
+            WsStyle::Dots => t!("config-dots"),
+            WsStyle::Numbers => t!("config-numbers"),
+            WsStyle::Squares => t!("config-squares"),
         }
     }
     pub fn from(v: &str) -> WsStyle {
@@ -388,10 +389,10 @@ impl QuickIcon {
     }
     pub fn label(self) -> &'static str {
         match self {
-            QuickIcon::Sliders => "Sliders",
-            QuickIcon::Toggles => "Switches",
-            QuickIcon::Tiles => "Tiles",
-            QuickIcon::Gear => "Gear",
+            QuickIcon::Sliders => t!("config-sliders"),
+            QuickIcon::Toggles => t!("config-switches"),
+            QuickIcon::Tiles => t!("config-tiles"),
+            QuickIcon::Gear => t!("config-gear"),
         }
     }
     pub fn from(v: &str) -> QuickIcon {
@@ -422,9 +423,9 @@ impl LauncherIcon {
     }
     pub fn label(self) -> &'static str {
         match self {
-            LauncherIcon::Grid => "Grid",
-            LauncherIcon::System => "System",
-            LauncherIcon::Custom => "Custom",
+            LauncherIcon::Grid => t!("config-grid"),
+            LauncherIcon::System => t!("config-system"),
+            LauncherIcon::Custom => t!("config-custom"),
         }
     }
     pub fn from(v: &str) -> LauncherIcon {
@@ -456,8 +457,8 @@ impl RivetIcon {
     pub fn label(self) -> &'static str {
         match self {
             RivetIcon::Rivet => "Rivet",
-            RivetIcon::System => "System",
-            RivetIcon::Custom => "Custom",
+            RivetIcon::System => t!("config-system"),
+            RivetIcon::Custom => t!("config-custom"),
         }
     }
     pub fn from(v: &str) -> RivetIcon {
@@ -488,9 +489,9 @@ impl TrayColor {
     }
     pub fn label(self) -> &'static str {
         match self {
-            TrayColor::Own => "Their Colors",
-            TrayColor::Text => "Like the Panel",
-            TrayColor::Highlight => "Highlight",
+            TrayColor::Own => t!("config-their-colors"),
+            TrayColor::Text => t!("config-like-the-panel"),
+            TrayColor::Highlight => t!("config-highlight"),
         }
     }
     pub fn from(v: &str) -> TrayColor {
@@ -521,10 +522,10 @@ impl MediaText {
     }
     pub fn label(self) -> &'static str {
         match self {
-            MediaText::TitleArtist => "Title · Artist",
-            MediaText::ArtistTitle => "Artist · Title",
-            MediaText::Title => "Title",
-            MediaText::None => "No Text",
+            MediaText::TitleArtist => t!("config-title-artist"),
+            MediaText::ArtistTitle => t!("config-artist-title"),
+            MediaText::Title => t!("config-title"),
+            MediaText::None => t!("config-no-text"),
         }
     }
     pub fn from(v: &str) -> MediaText {
@@ -568,10 +569,10 @@ impl MediaWheel {
     }
     pub fn label(self) -> &'static str {
         match self {
-            MediaWheel::Volume => "Volume",
-            MediaWheel::Seek => "Seek",
-            MediaWheel::Track => "Track",
-            MediaWheel::Off => "Nothing",
+            MediaWheel::Volume => t!("config-volume"),
+            MediaWheel::Seek => t!("config-seek"),
+            MediaWheel::Track => t!("config-track"),
+            MediaWheel::Off => t!("config-nothing"),
         }
     }
     pub fn from(v: &str) -> MediaWheel {
@@ -602,9 +603,9 @@ impl Show {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Show::Both => "Icon & Percent",
-            Show::Icon => "Icon",
-            Show::Text => "Percent",
+            Show::Both => t!("config-icon-percent"),
+            Show::Icon => t!("config-icon"),
+            Show::Text => t!("config-percent"),
         }
     }
     pub fn from(v: &str) -> Show {
@@ -650,13 +651,13 @@ impl WidgetKind {
     /// Its name as a person reads it.
     pub fn label(self) -> &'static str {
         match self {
-            WidgetKind::Clock => "Clock",
-            WidgetKind::System => "System",
-            WidgetKind::Weather => "Weather",
-            WidgetKind::Media => "Now Playing",
-            WidgetKind::Calendar => "Calendar",
-            WidgetKind::Events => "Events",
-            WidgetKind::Apps => "Apps",
+            WidgetKind::Clock => t!("config-clock"),
+            WidgetKind::System => t!("config-system"),
+            WidgetKind::Weather => t!("config-weather"),
+            WidgetKind::Media => t!("config-now-playing"),
+            WidgetKind::Calendar => t!("config-calendar"),
+            WidgetKind::Events => t!("config-events"),
+            WidgetKind::Apps => t!("config-apps"),
         }
     }
 }

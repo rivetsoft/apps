@@ -1,6 +1,7 @@
 //! Applications, Browser colors: Chromium, Chrome, Brave, Edge and Helium take the theme's colour.
 //! What it does and the one-time password step are `crate::browser`'s.
 
+use rivet_i18n::t;
 use std::sync::Mutex;
 
 use eframe::egui;
@@ -23,7 +24,9 @@ static ASKING: Mutex<Asking> = Mutex::new(Asking { running: false, said: None })
 type Found = (f64, Vec<&'static str>, bool, bool);
 
 /// Why Darker doesn't reach Helium.
-const HELIUM: &str = "Helium keeps the color of the desktop's windows, so its tabs down the side don't turn black.";
+fn helium_note() -> &'static str {
+    t!("set-browser-colors-helium-keeps")
+}
 
 impl SettingsApp {
     pub(super) fn browser_colors_section(&mut self, ui: &mut egui::Ui) {
@@ -55,11 +58,11 @@ impl SettingsApp {
         }
         section(ui, "Browser colors", &mut |ui| {
             if names.is_empty() {
-                hint(ui, "Chromium, Chrome, Brave, Edge and Helium can take the theme's color. None of them is installed.");
+                hint(ui, t!("set-browser-colors-chromium-chrome-brave-edge-and-helium-can-take-t"));
                 return;
             }
-            controls::switch(ui, &mut self.s.browser_colors, format!("{} in the theme's color", list(&names)));
-            hint(ui, "The browser changes with the wallpaper, and its menu says it is managed by your organization.");
+            controls::switch(ui, &mut self.s.browser_colors, t!("set-browser-colors-in-the-themes-color", browsers = list(&names)));
+            hint(ui, t!("set-browser-colors-the-browser-changes-with-the-wallpaper-and-its-m"));
             if !self.s.browser_colors {
                 return;
             }
@@ -67,7 +70,7 @@ impl SettingsApp {
             if !ready {
                 let mut asking = ASKING.lock().unwrap_or_else(|e| e.into_inner());
                 ui.horizontal(|ui| {
-                    if controls::button_if(ui, !asking.running, Icon::Check, "Allow").clicked() {
+                    if controls::button_if(ui, !asking.running, Icon::Check, t!("set-browser-colors-allow")).clicked() {
                         asking.running = true;
                         asking.said = None;
                         let (s, ctx) = (self.s.clone(), ctx.clone());
@@ -84,26 +87,26 @@ impl SettingsApp {
                             ctx.request_repaint();
                         });
                     }
-                    ui.add(egui::Label::new("Rivet asks for your password once, to be allowed to set the browser's color.").wrap());
+                    ui.add(egui::Label::new(t!("set-browser-colors-password-once")).wrap());
                 });
                 if let Some(why) = &asking.said {
-                    ui.add(egui::Label::new(egui::RichText::new(format!("That didn't work: {why}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-browser-colors-that-didnt-work", why = why.to_string())).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
                 }
                 return;
             }
             rivet_look::prefs::grid(ui, "shell-browser-colors", |ui| {
-                ui.label("Color");
-                panel_editor::segmented(ui, &mut self.s.browser_accent, &[(false, "Windows"), (true, "Accent")]);
+                ui.label(t!("set-browser-colors-color"));
+                panel_editor::segmented(ui, &mut self.s.browser_accent, &[(false, t!("set-browser-colors-windows")), (true, t!("set-browser-colors-accent"))]);
                 ui.end_row();
                 if self.s.settings_simple {
                     if self.s.browser_accent {
-                        ui.label("Shade");
+                        ui.label(t!("set-browser-colors-shade"));
                         if let Some(i) = super::presets::row(ui, &super::presets::ACCENT_SHADES, super::presets::accent_shade(&self.s)) {
                             super::presets::set_accent_shade(&mut self.s, i);
                         }
                         ui.end_row();
                     } else if !darker_unused {
-                        ui.label("Shade");
+                        ui.label(t!("set-browser-colors-shade"));
                         if let Some(i) = super::presets::row(ui, &super::presets::WINDOW_SHADES, super::presets::window_shade(&self.s)) {
                             super::presets::set_window_shade(&mut self.s, i);
                         }
@@ -112,22 +115,22 @@ impl SettingsApp {
                     return;
                 }
                 if self.s.browser_accent {
-                    ui.label("Shade");
+                    ui.label(t!("set-browser-colors-shade"));
                     let words = |v: f64, _: std::ops::RangeInclusive<usize>| match v as i32 {
-                        0 => "As it is".to_string(),
-                        v if v < 0 => format!("{}% darker", -v),
-                        v => format!("{v}% lighter"),
+                        0 => t!("set-browser-colors-as-it-is").to_string(),
+                        v if v < 0 => t!("set-browser-colors-percent-darker", percent = (-v).to_string()),
+                        v => t!("set-browser-colors-percent-lighter", percent = v.to_string()),
                     };
-                    ui.add(egui::Slider::new(&mut self.s.browser_accent_shade, -100..=100).step_by(5.0).custom_formatter(words)).accessible_name("Shade");
+                    ui.add(egui::Slider::new(&mut self.s.browser_accent_shade, -100..=100).step_by(5.0).custom_formatter(words)).accessible_name(t!("set-browser-colors-shade"));
                 } else {
-                    ui.label("Darker");
+                    ui.label(t!("set-browser-colors-darker"));
                     let helium = names.contains(&"Helium");
-                    let slider = ui.add_enabled(!darker_unused, egui::Slider::new(&mut self.s.browser_darker, 0..=100).step_by(5.0).suffix("%")).accessible_name("Darker").on_disabled_hover_text(HELIUM);
-                    slider.on_hover_text(if helium { HELIUM } else { "The browser draws its toolbar a step lighter than its window, so the toolbar stays dark gray." });
+                    let slider = ui.add_enabled(!darker_unused, egui::Slider::new(&mut self.s.browser_darker, 0..=100).step_by(5.0).suffix("%")).accessible_name(t!("set-browser-colors-darker")).on_disabled_hover_text(helium_note());
+                    slider.on_hover_text(if helium { helium_note() } else { t!("set-browser-colors-the-browser-draws-its-toolbar-a-step-lighter-tha") });
                 }
                 ui.end_row();
             });
-            hint(ui, if self.s.browser_accent { "The whole browser window takes the accent, which is bright under most themes." } else { "The browser takes the color of the desktop's windows, so it is dark when they are, with the accent on its buttons." });
+            hint(ui, if self.s.browser_accent { t!("set-browser-colors-the-whole-browser-window-takes-the-accent-which") } else { t!("set-browser-colors-the-browser-takes-the-color-of-the-desktops-wind") });
         });
     }
 }
@@ -137,6 +140,6 @@ fn list(names: &[&str]) -> String {
     match names {
         [] => String::new(),
         [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => t!("set-panel-editor-and", first = rest.join(t!("set-panel-editor-list-sep")), last = last.to_string()),
     }
 }

@@ -2,6 +2,7 @@
 //! says how wide it wants to be and draws itself in the room it's given; an item the shell
 //! doesn't know (a plugin not installed yet) takes no room.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use chrono::Local;
 
@@ -122,7 +123,7 @@ impl Bar<'_, '_> {
     }
     /// A clickable slot with a hover fill.
     fn button(&self, ui: &mut egui::Ui, r: Rect, id: &str) -> egui::Response {
-        let name = if id.starts_with(GROUP_MORE) { "More items".to_string() } else { crate::panels::label(id) };
+        let name = if id.starts_with(GROUP_MORE) { t!("bar-more-items").to_string() } else { crate::panels::label(id) };
         let resp = ui.interact(r, egui::Id::unique(("panel", self.idx, id)), Sense::click()).role(Role::Button, name);
         if resp.hovered() {
             ui.painter().rect_filled(r, self.hover_r, mix(self.v.panel_fill, self.v.text_color(), 0.09));
@@ -182,7 +183,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
             }
             (b.text_w(st.window.clone()).min(360.0) + PAD * 2.0, true)
         }
-        "clock" => (b.p.layout_no_wrap(now().format(&s.clock_format).to_string(), ui_font(13.5), b.fg()).size().x + 22.0, false),
+        "clock" => (b.p.layout_no_wrap(crate::ui::clock_text(&now(), &s.clock_format), ui_font(13.5), b.fg()).size().x + 22.0, false),
         "media" => {
             let md = shown_media(b)?;
             let text = media_text(b, md);
@@ -240,7 +241,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
             }
             (b.text_w(st.window.clone()).min(300.0) + PAD * 2.0, true)
         }
-        "clock" => (clock_lines(&now().format(&s.clock_format).to_string()).len() as f32 * CLOCK_LINE + 10.0, false),
+        "clock" => (clock_lines(&crate::ui::clock_text(&now(), &s.clock_format)).len() as f32 * CLOCK_LINE + 10.0, false),
         "media" => (if shown_media(b).is_some() { SLOT } else { return None }, false),
         "system" => (STACK, false),
         "weather" => (if b.m.extra.weather.now.is_some() { STACK } else { SLOT }, false),
@@ -282,7 +283,7 @@ struct AiPart {
 /// The volume's text. Beside its symbol (which shows the mute) it stays a percent, so muting
 /// doesn't move the panel's items; alone, it says "Muted".
 fn volume_text((v, muted): (u32, bool), show: Show, down: bool) -> String {
-    if muted && show == Show::Text && !down { "Muted".into() } else { format!("{v}%") }
+    if muted && show == Show::Text && !down { t!("bar-muted").into() } else { format!("{v}%") }
 }
 
 /// A level item's width: its symbol alone, its percent alone, or both.
@@ -421,7 +422,7 @@ fn media_item(ui: &mut egui::Ui, b: &mut Bar, r: Rect, id: &str) {
     // Its end first, so the text takes what's left.
     let mut right = r.right() - PAD;
     if s.media_controls {
-        for (k, (cmd, tip)) in [("next", "Next"), ("previous", "Previous")].into_iter().enumerate() {
+        for (k, (cmd, tip)) in [("next", t!("bar-next")), ("previous", t!("bar-previous"))].into_iter().enumerate() {
             let br = Rect::from_center_size(Pos2::new(right - MEDIA_SKIP / 2.0, cy), Vec2::new(MEDIA_SKIP, b.cell.min(24.0)));
             right -= MEDIA_SKIP;
             let sr = ui.interact(br, egui::Id::unique(("panel-media", b.idx, cmd)), Sense::click()).role(Role::Button, tip);
@@ -564,14 +565,14 @@ fn media_clicks(ui: &egui::Ui, b: &mut Bar, r: Rect, resp: &egui::Response, md: 
     let more = players.len() > 1;
     resp.clone().on_hover_ui(|ui| {
         ui.set_max_width(320.0);
-        ui.label(egui::RichText::new(if md.title.is_empty() { "Playing" } else { md.title.as_str() }).font(ui_font(13.0)).color(v.strong_text_color()));
+        ui.label(egui::RichText::new(if md.title.is_empty() { t!("bar-playing") } else { md.title.as_str() }).font(ui_font(13.0)).color(v.strong_text_color()));
         let by = [md.artist.as_str(), md.album.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  ·  ");
         if !by.is_empty() {
             ui.label(egui::RichText::new(by).font(ui_font(12.0)));
         }
         ui.label(egui::RichText::new(&md.player).font(ui_font(11.5)).color(v.weak_text_color()));
         if more {
-            ui.label(egui::RichText::new("Right-click for the next player").font(ui_font(11.5)).color(v.weak_text_color()));
+            ui.label(egui::RichText::new(t!("bar-right-click-for-the-next-player")).font(ui_font(11.5)).color(v.weak_text_color()));
         }
     });
 }
@@ -582,7 +583,7 @@ pub fn system_text(st: &crate::sys::Status, vert: bool) -> String {
     if vert {
         return format!("{:.0}", st.cpu);
     }
-    format!("{:.0}%  ·  {:.1} GB", st.cpu, st.mem.0 as f32 / (1u64 << 30) as f32)
+    t!("bar-cpu-memory", cpu = format!("{:.0}", st.cpu), memory = rivet_i18n::fmt::decimal(st.mem.0 as f64 / (1u64 << 30) as f64, 1))
 }
 
 /// This screen's workspaces, less the empty ones when they're hidden (the active one stays).
@@ -1122,7 +1123,7 @@ fn plugin_draw(ui: &mut egui::Ui, b: &mut Bar, pid: &str, r: Rect) {
         p.circle_filled(c, 4.0, b.v.panel_fill);
         p.circle_filled(c, 3.0, b.accent);
     }
-    let tip = if it.failed { format!("{} stopped", it.name) } else if it.tooltip.is_empty() { it.name.clone() } else { it.tooltip.clone() };
+    let tip = if it.failed { t!("bar-plugin-stopped", name = it.name.as_str()) } else if it.tooltip.is_empty() { it.name.clone() } else { it.tooltip.clone() };
     let has_menu = !it.menu.is_empty();
     let hovered = resp.hovered();
     let resp = resp.on_hover_text(tip);
@@ -1343,7 +1344,7 @@ fn more(ui: &mut egui::Ui, b: &mut Bar, group: usize, r: Rect) {
     let d = if open { -1.0 } else { 1.0 };
     let pts = if b.vert { vec![c + Vec2::new(-4.0, -2.0 * d), c + Vec2::new(0.0, 2.0 * d), c + Vec2::new(4.0, -2.0 * d)] } else { vec![c + Vec2::new(-2.0 * d, -4.0), c + Vec2::new(2.0 * d, 0.0), c + Vec2::new(-2.0 * d, 4.0)] };
     b.p.add(egui::Shape::line(pts, egui::Stroke::new(1.6, if resp.hovered() { b.fg() } else { b.weak() })));
-    if resp.on_hover_text(if open { "Show fewer" } else { "Show the rest" }).clicked() {
+    if resp.on_hover_text(if open { t!("bar-show-fewer") } else { t!("bar-show-the-rest") }).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(id, !open));
         ui.ctx().request_repaint();
     }
@@ -1370,7 +1371,7 @@ fn sub_button(ui: &mut egui::Ui, b: &mut Bar, id: &str, name: &str, r: Rect) {
     let d = if sub.stay && sub.open { -1.0 } else { 1.0 };
     let tip = c + out * (1.5 + 2.0 * d);
     b.p.add(egui::Shape::line(vec![tip - out * 4.0 * d - along * 4.0, tip, tip - out * 4.0 * d + along * 4.0], stroke));
-    let hint = if sub.stay { "Right-click to let it roll up by itself." } else { "Right-click to keep it open." };
+    let hint = if sub.stay { t!("bar-right-click-to-let-it-roll-up-by-itself") } else { t!("bar-right-click-to-keep-it-open") };
     let resp = resp.on_hover_text(format!("{}. {hint}", sub.name));
     if resp.secondary_clicked() {
         b.acts.push(Act::SubPanel(sub.name.clone(), crate::ui::SubDo::Stay, b.m.output.to_string()));
@@ -1451,7 +1452,7 @@ fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
             p.galley(at + Vec2::new(0.6, 0.0), g, fg);
             continue;
         };
-        let name = if menu == RIVET || menu == RIVET_ALL { "Rivet menu".to_string() } else if label == "»" { "More menus".to_string() } else { label.clone() };
+        let name = if menu == RIVET || menu == RIVET_ALL { t!("bar-rivet-menu").to_string() } else if label == "»" { t!("bar-more-menus").to_string() } else { label.clone() };
         let resp = ui.interact(pr, egui::Id::unique(("app-menu", b.idx, menu)), Sense::click()).role(Role::MenuItem, name).selected(open == Some(menu));
         let lit = open == Some(menu) || resp.hovered();
         if lit {
@@ -1521,7 +1522,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 // The grid; also when the system's or the custom icon can't be found.
                 None => glyph::grid(&p, r.center(), fg),
             }
-            if resp.on_hover_text("Apps").clicked() {
+            if resp.on_hover_text(t!("bar-apps")).clicked() {
                 let a = b.popup(PopupKind::Launcher { query: String::new(), sel: 0 }, b.at(r));
                 b.acts.push(a);
             }
@@ -1539,7 +1540,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 if if b.vert { pr.bottom() > r.bottom() + 0.5 } else { pr.right() > r.right() + 0.5 } {
                     break;
                 }
-                let resp = ui.interact(pr, egui::Id::unique(("ws", b.idx, &w.key, &w.output)), Sense::click()).role(Role::Tab, format!("Workspace {label}")).selected(w.active);
+                let resp = ui.interact(pr, egui::Id::unique(("ws", b.idx, &w.key, &w.output)), Sense::click()).role(Role::Tab, t!("bar-workspace", name = label.as_str())).selected(w.active);
                 let hot = resp.hovered();
                 match style {
                     WsStyle::Pills | WsStyle::Squares => {
@@ -1585,8 +1586,8 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                     }
                 }
                 let comp = b.m.compositor.name();
-                let name = if w.label.is_empty() || w.label == w.key { format!("Workspace {} ({comp})", w.key) } else { format!("Workspace {} · {} ({comp})", w.key, w.label) };
-                let tip = if b.m.s.ws_scroll { format!("{name} · scroll to switch") } else { name };
+                let name = if w.label.is_empty() || w.label == w.key { t!("bar-workspace-on", name = w.key.as_str(), compositor = comp) } else { t!("bar-workspace-named-on", name = w.key.as_str(), label = w.label.as_str(), compositor = comp) };
+                let tip = if b.m.s.ws_scroll { t!("bar-scroll-to-switch", name = name.as_str()) } else { name };
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
                     b.acts.push(Act::Workspace(w.key.clone()));
                 }
@@ -1617,9 +1618,9 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "clock" => {
             let now = now();
             let resp = b.button(ui, r, id);
-            let g = p.layout_no_wrap(now.format(&b.m.s.clock_format).to_string(), ui_font(13.5), fg);
+            let g = p.layout_no_wrap(crate::ui::clock_text(&now, &b.m.s.clock_format), ui_font(13.5), fg);
             p.galley(r.center() - g.size() / 2.0, g, fg);
-            if resp.on_hover_text(now.format("%A, %B %-d, %Y").to_string()).clicked() {
+            if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
                 let a = b.popup(PopupKind::Calendar { month: 0, day: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1630,7 +1631,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             glyph::chip(&p, Pos2::new(r.left() + PAD + ICON / 2.0, cy), fg);
             let g = p.layout_no_wrap(system_text(b.m.status, false), ui_font(12.5), fg);
             p.galley(Pos2::new(r.left() + PAD + ICON + ICON_GAP, cy - g.size().y / 2.0), g, fg);
-            resp.on_hover_text("Processor use · memory in use");
+            resp.on_hover_text(t!("bar-processor-use-memory-in-use"));
         }
         "weather" => {
             use crate::weather::Sky;
@@ -1649,12 +1650,12 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                         let g = p.layout_no_wrap(temp.clone(), ui_font(12.5), fg);
                         p.galley(Pos2::new(r.left() + PAD + WEATHER_ICON + ICON_GAP, cy - g.size().y / 2.0), g, fg);
                     }
-                    let today = w.days.first().map(|d| format!(" · high {} low {}", units.temp(d.high), units.temp(d.low))).unwrap_or_default();
-                    format!("{}\n{temp}, {}{today}\nClick for the forecast", w.place, crate::weather::words(n.code).to_lowercase())
+                    let today = w.days.first().map(|d| format!(" · {}", t!("bar-high-low", high = units.temp(d.high), low = units.temp(d.low)))).unwrap_or_default();
+                    t!("bar-weather-tip", place = w.place.as_str(), temp = temp.as_str(), sky = crate::weather::in_sentence(crate::weather::words(n.code)), today = today.as_str())
                 }
                 None => {
                     crate::weather_ui::icon(&p, r.center(), WEATHER_ICON, Sky::Cloudy, true, weak.gamma_multiply(0.6), accent);
-                    w.message().unwrap_or("Weather").to_string()
+                    w.message().unwrap_or(t!("bar-weather")).to_string()
                 }
             };
             if resp.on_hover_text(tip).clicked() {
@@ -1674,9 +1675,9 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                     b.acts.push(Act::Volume(dy > 0.0));
                 }
             }
-            let now = if muted { "Muted".to_string() } else { format!("Volume {vol}%") };
-            let click = if muted { "unmute" } else { "mute" };
-            let tip = if s.vol_scroll { format!("{now} · click for sound devices · middle-click to {click} · scroll to change") } else { format!("{now} · click for sound devices · middle-click to {click}") };
+            let now = if muted { t!("bar-muted").to_string() } else { t!("bar-volume-percent", percent = vol.to_string()) };
+            let click = if muted { t!("bar-unmute") } else { t!("bar-mute") };
+            let tip = if s.vol_scroll { t!("bar-volume-tip-scroll", now = now.as_str(), click = click) } else { t!("bar-volume-tip", now = now.as_str(), click = click) };
             if resp.middle_clicked() {
                 b.acts.push(Act::Mute);
             }
@@ -1696,7 +1697,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                     b.acts.push(Act::Brightness(dy > 0.0));
                 }
             }
-            let tip = if s.bright_scroll { format!("Brightness {v}% · scroll to change") } else { format!("Brightness {v}%") };
+            let tip = if s.bright_scroll { t!("bar-brightness-scroll", percent = v.to_string()) } else { t!("bar-brightness", percent = v.to_string()) };
             if resp.on_hover_text(tip).clicked() {
                 let a = b.control(b.at(r));
                 b.acts.push(a);
@@ -1707,18 +1708,18 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let tip = match &st.net {
                 Net::Wifi(ssid) => {
                     glyph::wifi(&p, r.center(), fg);
-                    if ssid.is_empty() { "Wi-Fi".to_string() } else { format!("Wi-Fi: {ssid}") }
+                    if ssid.is_empty() { t!("bar-wi-fi").to_string() } else { t!("bar-wi-fi-network", name = ssid.as_str()) }
                 }
                 Net::Wired => {
                     glyph::wired(&p, r.center(), fg);
-                    "Wired".to_string()
+                    t!("bar-wired").to_string()
                 }
                 Net::None => {
                     glyph::wifi_off(&p, r.center(), weak);
-                    "Not connected".to_string()
+                    t!("bar-not-connected").to_string()
                 }
             };
-            if resp.on_hover_text(format!("{tip} · click for networks")).clicked() {
+            if resp.on_hover_text(t!("bar-network-tip", tip = tip.as_str())).clicked() {
                 let a = b.popup(PopupKind::Network { ask: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1768,15 +1769,15 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 .providers
                 .iter()
                 .filter(|p| p.state == crate::ai::State::Ok && !p.windows.is_empty())
-                .map(|p| format!("{}: {}", crate::ai::name(p.id), p.windows.iter().map(|w| format!("{} {:.0}%", w.name, if b.m.s.ai_left { 100.0 - w.used } else { w.used })).collect::<Vec<_>>().join(" · ")))
+                .map(|p| format!("{}: {}", crate::ai::name(p.id), p.windows.iter().map(|w| format!("{} {:.0}%", crate::ai::label(&w.name), if b.m.s.ai_left { 100.0 - w.used } else { w.used })).collect::<Vec<_>>().join(" · ")))
                 .collect();
             if q.claude_sessions > 0 {
-                tip.push(format!("Claude Code: {} running{}", if q.claude_sessions == 1 { "1 session".to_string() } else { format!("{} sessions", q.claude_sessions) }, if q.claude_busy { ", working" } else { "" }));
+                tip.push(if q.claude_busy { t!("bar-claude-busy", count = q.claude_sessions) } else { t!("bar-claude-running", count = q.claude_sessions) });
             }
             if tip.is_empty() {
-                tip.push("AI usage".into());
+                tip.push(t!("bar-ai-usage").into());
             }
-            tip.push(format!("{} · click for details", if b.m.s.ai_left { "Left" } else { "Used" }));
+            tip.push(if b.m.s.ai_left { t!("bar-ai-left-tip") } else { t!("bar-ai-used-tip") }.to_string());
             if resp.on_hover_text(tip.join("\n")).clicked() {
                 let a = b.popup(PopupKind::Ai, b.at(r));
                 b.acts.push(a);
@@ -1786,7 +1787,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let Some(on) = st.bluetooth else { return };
             let resp = b.button(ui, r, id);
             glyph::bluetooth(&p, r.center(), if on { fg } else { weak.gamma_multiply(0.6) }, on);
-            let tip = if on { "Bluetooth on · click for devices" } else { "Bluetooth off · click for devices" };
+            let tip = if on { t!("bar-bluetooth-on-click-for-devices") } else { t!("bar-bluetooth-off-click-for-devices") };
             if resp.on_hover_text(tip).clicked() {
                 let a = b.popup(PopupKind::Bluetooth, b.at(r));
                 b.acts.push(a);
@@ -1801,15 +1802,14 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let tcol = if show == Show::Text && charging { accent } else { col };
             level(&p, r, b.vert, show, BATT_ICON, &format!("{pct}%"), tcol, |c| glyph::battery(&p, c, BATT_ICON, pct, charging, col));
             let mut tip = match &st.power {
-                Some(pw) => format!("Battery {pct}%, {}", crate::battery_pop::state(pw.charge).to_lowercase()),
-                None if charging => format!("Battery {pct}%, charging"),
-                None => format!("Battery {pct}%"),
+                Some(pw) if !crate::battery_pop::state(pw.charge).is_empty() => t!("bar-battery-state", percent = pct.to_string(), state = crate::weather::in_sentence(crate::battery_pop::state(pw.charge))),
+                None if charging => t!("bar-battery-charging", percent = pct.to_string()),
+                _ => t!("bar-battery", percent = pct.to_string()),
             };
-            tip = tip.trim_end_matches(", ").to_string();
             if let Some(pr) = &st.profile {
                 tip.push_str(&format!(" · {}", crate::battery_pop::mode_name(pr)));
             }
-            if resp.on_hover_text(format!("{tip} · click for battery and power mode")).clicked() {
+            if resp.on_hover_text(t!("bar-battery-tip", tip = tip.as_str())).clicked() {
                 let a = b.popup(PopupKind::Battery, b.at(r));
                 b.acts.push(a);
             }
@@ -1846,7 +1846,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 let own = b.m.s.look.highlight.is_some() || b.m.s.panels.get(b.idx).is_some_and(|c| c.look.highlight.is_some());
                 p.circle_filled(r.center() + Vec2::new(6.0, -6.0), 3.5, if own { accent } else { b.roles.tone(style::Slot::Notify, b.m.s.color_use) });
             }
-            let tip = if ex.dnd { "Do Not Disturb".to_string() } else if n == 0 { "No notifications".to_string() } else { format!("{n} notification{}", if n == 1 { "" } else { "s" }) };
+            let tip = if ex.dnd { t!("bar-do-not-disturb").to_string() } else if n == 0 { t!("bar-no-notifications").to_string() } else { t!("bar-notifications-count", count = n) };
             if resp.on_hover_text(tip).clicked() {
                 let a = b.popup(PopupKind::Notifications, b.at(r));
                 b.acts.push(a);
@@ -1855,7 +1855,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "clipboard" => {
             let resp = b.button(ui, r, id);
             glyph::clipboard(&p, r.center(), fg);
-            if resp.on_hover_text("Clipboard history").clicked() {
+            if resp.on_hover_text(t!("bar-clipboard-history")).clicked() {
                 let a = b.popup(PopupKind::Clipboard { sel: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1865,12 +1865,12 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             // How the workspace in view places its windows.
             let ws = b.m.status.workspaces.iter().find(|w| w.focused);
             let (tip, draw): (&str, fn(&egui::Painter, Pos2, Color32)) = match ws {
-                Some(w) if w.floating == Some(true) => ("Floating windows", |p, c, col| glyph::floating(p, c, col, false)),
-                Some(w) if w.vertical == Some(true) => ("Windows in rows", glyph::rows),
-                _ => ("Windows in columns", glyph::columns),
+                Some(w) if w.floating == Some(true) => (t!("bar-floating-windows"), |p, c, col| glyph::floating(p, c, col, false)),
+                Some(w) if w.vertical == Some(true) => (t!("bar-windows-in-rows"), glyph::rows),
+                _ => (t!("bar-windows-in-columns"), glyph::columns),
             };
             draw(&p, r.center(), fg);
-            if resp.on_hover_text(format!("{tip}\nLayout, title bars, gaps and display")).clicked() {
+            if resp.on_hover_text(t!("bar-softcore-tip", tip = tip)).clicked() {
                 let a = b.popup(PopupKind::Softcore { drag: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1878,7 +1878,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "quick-settings" => {
             let resp = b.button(ui, r, id);
             glyph::quick(&p, r.center(), fg, b.m.s.quick_icon);
-            if resp.on_hover_text("Quick settings").clicked() {
+            if resp.on_hover_text(t!("bar-quick-settings")).clicked() {
                 let a = b.control(b.at(r));
                 b.acts.push(a);
             }
@@ -1886,7 +1886,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "user" => {
             let resp = b.button(ui, r, id);
             crate::user::draw(ui, r.center(), 22.0, &ex.user, accent);
-            if resp.on_hover_text(format!("{}\nLock, log out, restart, shut down", ex.user)).clicked() {
+            if resp.on_hover_text(t!("bar-user-tip", user = ex.user.as_str())).clicked() {
                 let a = b.popup(PopupKind::Power { confirm: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1894,7 +1894,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "power" => {
             let resp = b.button(ui, r, id);
             glyph::power(&p, r.center(), fg);
-            if resp.on_hover_text("Lock, suspend, restart, shut down").clicked() {
+            if resp.on_hover_text(t!("bar-lock-suspend-restart-shut-down")).clicked() {
                 let a = b.popup(PopupKind::Power { confirm: None }, b.at(r));
                 b.acts.push(a);
             }
@@ -1919,12 +1919,12 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
         "clock" => {
             let now = now();
             let resp = b.button(ui, r, id);
-            let lines = clock_lines(&now.format(&b.m.s.clock_format).to_string());
+            let lines = clock_lines(&crate::ui::clock_text(&now, &b.m.s.clock_format));
             let top = c.y - lines.len() as f32 * CLOCK_LINE / 2.0;
             for (k, line) in lines.iter().enumerate() {
                 small(&p, Pos2::new(c.x, top + (k as f32 + 0.5) * CLOCK_LINE), line, 13.0, fg);
             }
-            if resp.on_hover_text(now.format("%A, %B %-d, %Y").to_string()).clicked() {
+            if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
                 let a = b.popup(PopupKind::Calendar { month: 0, day: None }, b.at(r));
                 b.acts.push(a);
             }

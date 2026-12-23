@@ -2,6 +2,7 @@
 //! clipboard`: what was copied, newest first under the pinned ones. Choosing a copy puts it
 //! back on the clipboard; each can be pinned or removed, and Clear All takes the rest.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
@@ -40,22 +41,22 @@ pub fn popup(ui: &mut egui::Ui, sel: &mut Option<usize>, m: &mut Model, kit: &mu
     // ---- the title row: how many, and Clear All
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, HEAD), Sense::hover());
     let p = ui.painter().clone();
-    p.text(Pos2::new(r.left() + 2.0, r.top() + 14.0), Align2::LEFT_CENTER, "Clipboard", ui_font(15.0), v.strong_text_color());
+    p.text(Pos2::new(r.left() + 2.0, r.top() + 14.0), Align2::LEFT_CENTER, t!("clip-pop-clipboard"), ui_font(15.0), v.strong_text_color());
     let sub = match (list.len(), pinned) {
-        (0, _) => "Nothing copied yet".to_string(),
-        (1, _) => "1 copy".to_string(),
-        (n, 0) => format!("{n} copies"),
-        (n, k) => format!("{n} copies · {k} pinned"),
+        (0, _) => t!("clip-pop-nothing-copied-yet").to_string(),
+        (1, _) => t!("clip-pop-1-copy").to_string(),
+        (n, 0) => t!("clip-pop-copies", count = n),
+        (n, k) => t!("clip-pop-copies-pinned", count = n, pinned = k),
     };
     let g = one_line(&p, &sub, ui_font(12.0), weak, w - 120.0);
     p.galley(Pos2::new(r.left() + 2.0, r.top() + 29.0), g, weak);
     if list.len() > pinned {
-        let g = p.layout_no_wrap("Clear All".into(), ui_font(12.5), fg);
+        let g = p.layout_no_wrap(t!("clip-pop-clear-all").into(), ui_font(12.5), fg);
         let br = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 20.0, r.top() + 5.0), Pos2::new(r.right(), r.top() + 37.0));
-        let resp = ui.interact(br, egui::Id::unique("clip-clear"), Sense::click()).role(Role::Button, "Clear All");
+        let resp = ui.interact(br, egui::Id::unique("clip-clear"), Sense::click()).role(Role::Button, t!("clip-pop-clear-all"));
         p.rect_filled(br, r_sm(), mix(v.panel_fill, fg, if resp.hovered() { 0.12 } else { 0.06 }));
         p.galley(br.center() - g.size() / 2.0, g, if resp.hovered() { v.strong_text_color() } else { fg });
-        let resp = if pinned > 0 { resp.on_hover_text("Pinned copies stay") } else { resp };
+        let resp = if pinned > 0 { resp.on_hover_text(t!("clip-pop-pinned-copies-stay")) } else { resp };
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             acts.push(Act::Clip(Job::Clear));
         }
@@ -69,7 +70,7 @@ pub fn popup(ui: &mut egui::Ui, sel: &mut Option<usize>, m: &mut Model, kit: &mu
         let c = r.center() - Vec2::new(0.0, 14.0);
         p.circle_filled(c, 26.0, mix(v.panel_fill, fg, 0.06));
         glyph::clipboard(&p, c, weak);
-        p.text(c + Vec2::new(0.0, 46.0), Align2::CENTER_CENTER, "Text and pictures you copy appear here", ui_font(13.0), weak);
+        p.text(c + Vec2::new(0.0, 46.0), Align2::CENTER_CENTER, t!("clip-pop-text-and-pictures-you-copy-appear-here"), ui_font(13.0), weak);
         m.acts.extend(acts);
         return;
     }
@@ -117,7 +118,7 @@ fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, can_
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let resp = ui.interact(r, egui::Id::unique(("clip-row", c.id)), Sense::click()).role(Role::Button, c.line(80));
-    let resp = if c.pinned { resp.described("Pinned") } else { resp };
+    let resp = if c.pinned { resp.described(t!("clip-pop-pinned")) } else { resp };
     let p = ui.painter().clone();
     let hovered = resp.hovered() || ui.rect_contains_pointer(r);
     p.rect_filled(r, r_md(), mix(v.panel_fill, v.text_color(), if hovered { 0.08 } else { 0.04 }));
@@ -153,24 +154,24 @@ fn row(ui: &mut egui::Ui, r: Rect, c: &Clip, chosen: bool, accent: Color32, can_
         glyph::pin(&p, Pos2::new(mx + 5.0, meta_y), accent, true);
         mx += 14.0;
     }
-    p.text(Pos2::new(mx, meta_y), Align2::LEFT_CENTER, if c.pinned { format!("Pinned · {when}") } else { when }, ui_font(11.5), weak);
+    p.text(Pos2::new(mx, meta_y), Align2::LEFT_CENTER, if c.pinned { t!("clip-pop-pinned-when", when = when.as_str()) } else { when }, ui_font(11.5), weak);
     if hovered || chosen {
         let y = r.top() + 18.0;
         let pr = Rect::from_center_size(Pos2::new(r.right() - 44.0, y), Vec2::splat(24.0));
-        let (tip, pinned) = if c.pinned { ("Unpin", true) } else { ("Pin", false) };
+        let (tip, pinned) = if c.pinned { (t!("clip-pop-unpin"), true) } else { (t!("clip-pop-pin"), false) };
         if tool_button(ui, pr, &format!("clip-pin-{}", c.id), tip, &|p, ctr, col| glyph::pin(p, ctr, if pinned { accent } else { col }, pinned)) {
             acts.push(Act::Clip(Job::Pin(c.id, !c.pinned)));
         }
         let xr = Rect::from_center_size(Pos2::new(r.right() - 16.0, y), Vec2::splat(24.0));
-        if tool_button(ui, xr, &format!("clip-x-{}", c.id), "Remove", &|p, ctr, col| glyph::x(p, ctr, 4.0, col)) {
+        if tool_button(ui, xr, &format!("clip-x-{}", c.id), t!("clip-pop-remove"), &|p, ctr, col| glyph::x(p, ctr, 4.0, col)) {
             acts.push(Act::Clip(Job::Remove(c.id)));
         }
         let er = Rect::from_center_size(Pos2::new(r.right() - 72.0, y), Vec2::splat(24.0));
-        if can_edit && matches!(c.body, Body::Image(_)) && tool_button(ui, er, &format!("clip-edit-{}", c.id), "Edit Image", &|p, ctr, col| glyph::pencil(p, ctr, col)) {
+        if can_edit && matches!(c.body, Body::Image(_)) && tool_button(ui, er, &format!("clip-edit-{}", c.id), t!("clip-pop-edit-image"), &|p, ctr, col| glyph::pencil(p, ctr, col)) {
             acts.extend([Act::ClipEdit(c.id), Act::Close]);
         }
     }
-    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Put back on the clipboard").clicked() {
+    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("clip-pop-put-back-on-the-clipboard")).clicked() {
         acts.extend([Act::Clip(Job::Restore(c.id)), Act::Close]);
     }
 }

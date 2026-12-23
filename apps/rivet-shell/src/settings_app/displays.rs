@@ -4,6 +4,7 @@
 //! comp.rs), and goes back by itself unless the change is kept within a few seconds, in case
 //! a screen went dark.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,7 +109,7 @@ impl SettingsApp {
         let now = ctx.input(|i| i.time);
         let Some(t) = target.filter(|t| displays::supported(t.format) || shot) else {
             section(ui, "Displays", &mut |ui| {
-                hint(ui, &format!("Screens can be set here on niri and Hyprland. This session runs {0}, so set them in {0}'s own settings.", comp.name()));
+                hint(ui, &t!("set-displays-set-them-in", comp = comp.name()));
             });
             return;
         };
@@ -137,7 +138,7 @@ impl SettingsApp {
                 // The thread put the old ones back: the settings here follow.
                 self.s.displays = p.old.clone();
                 (st.pending, st.read_at, st.edited) = (None, None, false);
-                st.msg = Some(Ok("Changes not kept. The screens are back as they were.".into()));
+                st.msg = Some(Ok(t!("set-displays-changes-not-kept-the-screens-are-back-as-they-we").into()));
             } else {
                 let left = p.until.saturating_duration_since(Instant::now()).as_secs() + 1;
                 let warn = rivet_look::theme::status(&ctx).warning;
@@ -145,14 +146,14 @@ impl SettingsApp {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("Keep these display settings?").strong());
-                            hint(ui, &format!("Goes back in {left} second{}.", if left == 1 { "" } else { "s" }));
+                            ui.label(egui::RichText::new(t!("set-displays-keep-these-display-settings")).strong());
+                            hint(ui, &t!("set-displays-goes-back-in", n = left));
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if super::controls::button(ui, super::controls::Icon::Back, "Go Back").clicked() {
+                            if super::controls::button(ui, super::controls::Icon::Back, t!("set-displays-go-back")).clicked() {
                                 go_back = true;
                             }
-                            if super::controls::primary(ui, super::controls::Icon::Check, "Keep").clicked() {
+                            if super::controls::primary(ui, super::controls::Icon::Check, t!("set-displays-keep")).clicked() {
                                 p.kept.store(true, Ordering::Relaxed);
                             }
                         });
@@ -171,7 +172,7 @@ impl SettingsApp {
                 (st.read_at, st.edited) = (None, false);
                 st.draft.clear();
             } else {
-                st.msg = Some(Ok("Kept.".into()));
+                st.msg = Some(Ok(t!("set-displays-kept").into()));
             }
         }
         if let Some(e) = &st.err {
@@ -179,11 +180,11 @@ impl SettingsApp {
             ui.add_space(8.0);
         }
         if st.draft.is_empty() {
-            hint(ui, "No screens found.");
+            hint(ui, t!("set-displays-no-screens-found"));
             return;
         }
         // ---- the arrangement
-        ui.label(egui::RichText::new("Arrangement").strong().size(14.5));
+        ui.label(egui::RichText::new(t!("set-displays-arrangement")).strong().size(14.5));
         ui.add_space(4.0);
         let (canvas, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 240.0), Sense::hover());
         ui.painter().rect_filled(canvas, r_md(), v.faint_bg_color);
@@ -219,7 +220,7 @@ impl SettingsApp {
                     st.view = None;
                 }
             }
-            let resp = ui.interact(r, id, Sense::click_and_drag()).role(Role::Button, format!("Screen {}", i + 1)).selected(st.sel == i).described("Alt and the arrow keys move it");
+            let resp = ui.interact(r, id, Sense::click_and_drag()).role(Role::Button, t!("set-displays-screen-n", n = (i + 1).to_string())).selected(st.sel == i).described(t!("set-displays-alt-and-arrows-move-it"));
             if resp.clicked() || resp.drag_started() {
                 st.sel = i;
             }
@@ -250,7 +251,7 @@ impl SettingsApp {
             p.rect_stroke(r, r_sm(), line, egui::StrokeKind::Inside);
             let col = if d.on { v.strong_text_color() } else { v.weak_text_color() };
             p.text(r.center() - Vec2::new(0.0, 8.0), Align2::CENTER_CENTER, &d.name, ui_font(13.5), col);
-            let sub = if d.on { format!("{:.0} × {:.0}", sizes[i].0, sizes[i].1) } else { "Off".to_string() };
+            let sub = if d.on { format!("{:.0} × {:.0}", sizes[i].0, sizes[i].1) } else { t!("set-displays-off").to_string() };
             p.text(r.center() + Vec2::new(0.0, 10.0), Align2::CENTER_CENTER, sub, ui_font(11.5), v.weak_text_color());
             resp.on_hover_cursor(if st.drag.is_some() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         }
@@ -262,9 +263,9 @@ impl SettingsApp {
         let clash = (0..st.draft.len()).any(|i| (0..i).any(|j| st.draft[i].on && st.draft[j].on && displays::overlap((st.draft[i].pos, sizes[i]), (st.draft[j].pos, sizes[j]))));
         ui.add_space(4.0);
         if clash && st.drag.is_none() {
-            ui.label(egui::RichText::new("Two screens overlap. Drag them apart, then apply.").small().color(rivet_look::theme::status(&ctx).warning));
+            ui.label(egui::RichText::new(t!("set-displays-two-screens-overlap-drag-them-apart-then-apply")).small().color(rivet_look::theme::status(&ctx).warning));
         } else {
-            hint(ui, "Drag each screen to where it sits on your desk, or move it with Alt and the arrow keys.");
+            hint(ui, t!("set-displays-drag-each-screen-to-where-it-sits-on-your-desk-o"));
         }
         ui.add_space(14.0);
         // ---- the chosen screen
@@ -276,38 +277,38 @@ impl SettingsApp {
         section(ui, &title, &mut |ui| {
             let d = &mut st.draft[sel];
             // The last screen that's on stays on.
-            ui.add_enabled_ui(!(d.on && lit <= 1), |ui| super::controls::master(ui, &mut d.on, "Use this screen")).inner.on_disabled_hover_text("Your only active screen can't be turned off");
+            ui.add_enabled_ui(!(d.on && lit <= 1), |ui| super::controls::master(ui, &mut d.on, t!("set-displays-use-this-screen"))).inner.on_disabled_hover_text(t!("set-displays-your-only-active-screen-cant-be-turned-off"));
             let Some(o) = out.as_ref().filter(|_| d.on) else { return };
             super::controls::rule(ui);
             let mode = d.mode.unwrap_or(o.preferred);
             rivet_look::prefs::grid(ui, "display-opts", |ui| {
-                ui.label("Resolution");
+                ui.label(t!("set-displays-resolution"));
                 let mut sizes: Vec<(u32, u32)> = o.modes.iter().map(|m| (m.w, m.h)).collect();
                 sizes.sort_by_key(|s| std::cmp::Reverse((s.0 * s.1, s.0)));
                 sizes.dedup();
                 egui::ComboBox::from_id_salt("display-res").selected_text(format!("{} × {}", mode.w, mode.h)).width(170.0).show_ui(ui, |ui| {
                     for (w, h) in sizes {
-                        let own = if (w, h) == (o.preferred.w, o.preferred.h) { "  (Its Own)" } else { "" };
+                        let own = if (w, h) == (o.preferred.w, o.preferred.h) { t!("set-displays-its-own") } else { "" };
                         if ui.selectable_label((w, h) == (mode.w, mode.h), format!("{w} × {h}{own}")).clicked() && (w, h) != (mode.w, mode.h) {
                             // The fastest rate it has at that size.
                             d.mode = o.modes.iter().copied().filter(|m| (m.w, m.h) == (w, h)).max_by_key(|m| m.mhz);
                         }
                     }
-                }).response.accessible_name("Resolution");
+                }).response.accessible_name(t!("set-displays-resolution"));
                 ui.end_row();
-                ui.label("Refresh rate");
+                ui.label(t!("set-displays-refresh-rate"));
                 let mut rates: Vec<Mode> = o.modes.iter().copied().filter(|m| (m.w, m.h) == (mode.w, mode.h)).collect();
                 rates.sort_by_key(|m| std::cmp::Reverse(m.mhz));
                 rates.dedup_by_key(|m| (m.mhz as f32 / 10.0).round() as u32);
-                egui::ComboBox::from_id_salt("display-rate").selected_text(format!("{:.2} Hz", mode.hz())).width(170.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("display-rate").selected_text(t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(mode.hz() as f64, 2))).width(170.0).show_ui(ui, |ui| {
                     for m in rates {
-                        if ui.selectable_label(m == mode, format!("{:.2} Hz", m.hz())).clicked() {
+                        if ui.selectable_label(m == mode, t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(m.hz() as f64, 2))).clicked() {
                             d.mode = Some(m);
                         }
                     }
-                }).response.accessible_name("Refresh rate");
+                }).response.accessible_name(t!("set-displays-refresh-rate"));
                 ui.end_row();
-                ui.label("Scale");
+                ui.label(t!("set-displays-scale"));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("display-scale").selected_text(format!("{:.0}%", d.scale * 100.0)).width(90.0).show_ui(ui, |ui| {
                         for s in displays::scales(d.scale) {
@@ -315,17 +316,17 @@ impl SettingsApp {
                                 d.scale = s;
                             }
                         }
-                    }).response.accessible_name("Scale");
+                    }).response.accessible_name(t!("set-displays-scale"));
                     let (w, h) = d.size(o.preferred);
-                    hint(ui, &format!("Looks like {w:.0} × {h:.0}"));
+                    hint(ui, &t!("set-displays-looks-like", w = format!("{w:.0}"), h = format!("{h:.0}")));
                 });
                 ui.end_row();
-                ui.label("Rotation");
-                segmented(ui, &mut d.rotate, &[(0, "None"), (90, "90°"), (180, "180°"), (270, "270°")]);
+                ui.label(t!("set-displays-rotation"));
+                segmented(ui, &mut d.rotate, &[(0, t!("set-displays-none")), (90, "90°"), (180, "180°"), (270, "270°")]);
                 ui.end_row();
                 if o.vrr_supported {
                     ui.label("");
-                    super::controls::switch(ui, &mut d.vrr, "Variable refresh rate").on_hover_text("Matches the screen to the app's frame rate (FreeSync, G-Sync)");
+                    super::controls::switch(ui, &mut d.vrr, t!("set-displays-variable-refresh-rate")).on_hover_text(t!("set-displays-matches-the-screen-to-the-apps-frame-rate-freesy"));
                     ui.end_row();
                 }
             });
@@ -363,15 +364,15 @@ impl SettingsApp {
         let ours = t.ours.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if !included {
             let warn = rivet_look::theme::status(&ctx).warning;
-            ui.label(egui::RichText::new(format!("{name} doesn't include {ours} yet, so nothing set here would show.")).color(warn));
+            ui.label(egui::RichText::new(t!("set-displays-doesnt-include", file = name.as_str(), ours = ours.to_string())).color(warn));
             ui.add_space(4.0);
-            if super::controls::button(ui, super::controls::Icon::Plus, &format!("Add the Include to {name}")).clicked() {
+            if super::controls::button(ui, super::controls::Icon::Plus, &t!("set-displays-add-the-include", file = name.as_str())).clicked() {
                 let (a, dark) = comp::shell_look(&self.s);
                 let look = self.s.comp_on.then(|| comp::Look::from(&self.s, a, dark));
-                st.msg = Some(comp::add_include(&t, look.as_ref(), &self.s.displays).map(|_| format!("Added. The original is saved as {name}.rivet-backup.")));
+                st.msg = Some(comp::add_include(&t, look.as_ref(), &self.s.displays).map(|_| t!("set-displays-added-original-saved", file = name.as_str())));
                 ctx.data_mut(|d| d.remove::<(f64, bool)>(key));
             }
-            hint(ui, &format!("Adds one line to the end of {name}, after saving a copy of it."));
+            hint(ui, &t!("set-displays-adds-one-line", file = name.as_str()));
             ui.add_space(10.0);
         }
         let mut apply = false;
@@ -379,16 +380,16 @@ impl SettingsApp {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let ready = st.edited && included && !clash && st.pending.is_none();
-            if super::controls::primary_if(ui, ready, super::controls::Icon::Check, "Apply").clicked() {
+            if super::controls::primary_if(ui, ready, super::controls::Icon::Check, t!("set-displays-apply")).clicked() {
                 apply = true;
             }
-            if super::controls::button_if(ui, st.edited, super::controls::Icon::Reset, "Reset").on_hover_text("Discard unapplied changes").clicked() {
+            if super::controls::button_if(ui, st.edited, super::controls::Icon::Reset, t!("set-displays-reset")).on_hover_text(t!("set-displays-discard-unapplied-changes")).clicked() {
                 (st.edited, st.read_at) = (false, None);
                 st.draft.clear();
             }
             if !self.s.displays.is_empty() && st.pending.is_none() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if super::controls::button(ui, super::controls::Icon::Back, &format!("Leave the Screens to {}", comp.name())).on_hover_text(format!("Stop setting screens here and let {} manage them again", comp.name())).clicked() {
+                    if super::controls::button(ui, super::controls::Icon::Back, &t!("set-displays-leave-the-screens-to", comp = comp.name())).on_hover_text(t!("set-displays-stop-setting-screens-here", comp = comp.name())).clicked() {
                         leave = true;
                     }
                 });
@@ -428,7 +429,7 @@ impl SettingsApp {
         }
         if leave {
             self.s.displays.clear();
-            st.msg = Some(write(&self.s).map(|_| format!("{name} sets the screens again.")));
+            st.msg = Some(write(&self.s).map(|_| t!("set-displays-sets-the-screens-again", comp = name.to_string())));
             (st.edited, st.read_at) = (false, None);
             st.draft.clear();
         }
@@ -438,7 +439,7 @@ impl SettingsApp {
             Some(Err(e)) => {
                 ui.label(egui::RichText::new(e).color(rivet_look::theme::status(&ctx).danger));
             }
-            None => hint(ui, &format!("After you apply, keep the changes within {} seconds or they're undone.", KEEP_FOR.as_secs())),
+            None => hint(ui, &t!("set-displays-keep-within", n = KEEP_FOR.as_secs())),
         }
     }
 }

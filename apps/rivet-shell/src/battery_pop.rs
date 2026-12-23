@@ -2,6 +2,7 @@
 //! doing, the time until full or empty, the battery's health, the power mode (when a daemon
 //! offers one) and connected devices' batteries. Read through upower.rs.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icon::{self, Icon};
@@ -45,10 +46,10 @@ pub fn height(m: &Model) -> f32 {
 /// What the charger is doing, in a word or three.
 pub fn state(c: Charge) -> &'static str {
     match c {
-        Charge::Charging => "Charging",
-        Charge::Discharging => "On battery",
-        Charge::Full => "Fully charged",
-        Charge::NotCharging => "Plugged in, not charging",
+        Charge::Charging => t!("battery-pop-charging"),
+        Charge::Discharging => t!("battery-pop-on-battery"),
+        Charge::Full => t!("battery-pop-fully-charged"),
+        Charge::NotCharging => t!("battery-pop-plugged-in-not-charging"),
         Charge::Unknown => "",
     }
 }
@@ -56,10 +57,11 @@ pub fn state(c: Charge) -> &'static str {
 /// The time left, when UPower has a guess.
 fn time_left(b: &Battery) -> Option<String> {
     match b.charge {
-        Charge::Charging if b.to_full > 0 => Some(format!("Full in {}", crate::upower::span(b.to_full))),
+        Charge::Charging if b.to_full > 0 => Some(t!("battery-pop-full-in", time = crate::upower::span(b.to_full))),
         Charge::Discharging if b.to_empty > 0 => {
-            let t = format!("{} left", crate::upower::span(b.to_empty));
-            Some(t[..1].to_uppercase() + &t[1..])
+            let t = t!("battery-pop-time-left", time = crate::upower::span(b.to_empty));
+            let mut c = t.chars();
+            Some(c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default())
         }
         _ => None,
     }
@@ -68,9 +70,9 @@ fn time_left(b: &Battery) -> Option<String> {
 /// A power mode's name, as its tile shows it.
 pub fn mode_name(mode: &str) -> &'static str {
     match mode {
-        "power-saver" => "Power Saver",
-        "performance" => "Performance",
-        _ => "Balanced",
+        "power-saver" => t!("battery-pop-power-saver"),
+        "performance" => t!("battery-pop-performance"),
+        _ => t!("battery-pop-balanced"),
     }
 }
 
@@ -88,12 +90,12 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut acts: Vec<Act> = Vec::new();
     let Some(b) = reading(m) else {
-        head(ui, "Battery", "No battery", None, accent);
+        head(ui, t!("battery-pop-battery"), t!("battery-pop-no-battery"), None, accent);
         return;
     };
     let low = b.pct <= 15 && !b.charging();
     let danger = rivet_look::theme::status(ui.ctx()).danger;
-    head(ui, "Battery", state(b.charge), None, accent);
+    head(ui, t!("battery-pop-battery"), state(b.charge), None, accent);
 
     // The charge: the battery's icon, the percent, and the time left.
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HERO), Sense::hover());
@@ -120,7 +122,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     }
     if let Some(h) = b.health {
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), LINE), Sense::hover());
-        p.text(Pos2::new(r.left() + 2.0, r.center().y), Align2::LEFT_CENTER, "Battery health", ui_font(12.5), v.weak_text_color());
+        p.text(Pos2::new(r.left() + 2.0, r.center().y), Align2::LEFT_CENTER, t!("battery-pop-battery-health"), ui_font(12.5), v.weak_text_color());
         p.text(Pos2::new(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, format!("{h}%"), ui_font(12.5), v.text_color());
     }
     ui.add_space(GAP);
@@ -128,7 +130,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     // The power mode: one tile for each the daemon offers.
     let modes = m.status.profiles.clone();
     if !modes.is_empty() {
-        section(ui, "Power Mode");
+        section(ui, t!("battery-pop-power-mode"));
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), MODE), Sense::hover());
         let n = modes.len() as f32;
         let w = (r.width() - (n - 1.0) * GAP) / n;
@@ -156,9 +158,9 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
 
     // Connected devices' batteries.
     if !b.devices.is_empty() {
-        section(ui, "Devices");
+        section(ui, t!("battery-pop-devices"));
         for d in &b.devices {
-            let sub = if d.charging { format!("{}%, charging", d.pct) } else { format!("{}%", d.pct) };
+            let sub = if d.charging { t!("battery-pop-percent-charging", percent = d.pct.to_string()) } else { format!("{}%", d.pct) };
             let (r, _) = row(ui, false, &d.name, &sub, None, 30.0);
             let c = Pos2::new(r.left() + 17.0, r.center().y);
             icon::paint_status(ui.painter(), Rect::from_center_size(c, Vec2::splat(glyph::SIZE)), gadget_icon(d.kind), v.text_color());
@@ -168,9 +170,9 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     }
 
     // The way to the settings for when the computer suspends.
-    let label = format!("{PAGE} settings");
+    let label = t!("battery-pop-idle-lock-settings");
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), FOOT), Sense::click());
-    let resp = resp.role(Role::Button, label.as_str());
+    let resp = resp.role(Role::Button, label);
     let col = if resp.hovered() { v.strong_text_color() } else { v.text_color() };
     if resp.hovered() {
         ui.painter().rect_filled(r.shrink2(Vec2::new(0.0, 2.0)), r_sm(), mix(v.panel_fill, v.text_color(), 0.07));

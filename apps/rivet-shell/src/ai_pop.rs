@@ -1,6 +1,7 @@
 //! The AI Usage popup, opened from the panel's AI item: each provider's plan and limits, with a
 //! bar for each and when it resets, and whether Claude Code is running.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -86,11 +87,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     // Title, Claude Code's state, refresh.
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, HEAD), Sense::hover());
     let p = ui.painter().clone();
-    p.text(Pos2::new(r.left() + 2.0, r.top() + 13.0), Align2::LEFT_CENTER, "AI Usage", ui_font(14.5), v.strong_text_color());
+    p.text(Pos2::new(r.left() + 2.0, r.top() + 13.0), Align2::LEFT_CENTER, t!("ai-pop-ai-usage"), ui_font(14.5), v.strong_text_color());
     let sub = match (q.claude_code, q.claude_sessions, q.claude_busy) {
-        (_, 0, _) if q.claude_code => "Claude Code: no sessions running".to_string(),
-        (_, 0, _) => "Claude Code isn't installed".to_string(),
-        (_, n, busy) => format!("Claude Code: {} running{}", if n == 1 { "1 session".to_string() } else { format!("{n} sessions") }, if busy { " · working now" } else { "" }),
+        (_, 0, _) if q.claude_code => t!("ai-pop-claude-code-no-sessions-running").to_string(),
+        (_, 0, _) => t!("ai-pop-claude-code-isnt-installed").to_string(),
+        (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
     };
     if q.claude_busy {
         p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 33.0), 3.5, accent);
@@ -99,7 +100,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - 60.0);
     p.galley(Pos2::new(r.left() + sx, r.top() + 26.0), g, v.weak_text_color());
     let tool = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 18.0), Vec2::splat(30.0));
-    if tool_button(ui, tool, "ai-refresh", "Refresh now", &|p, c, col| glyph::refresh(p, c, col)) {
+    if tool_button(ui, tool, "ai-refresh", t!("ai-pop-refresh-now"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::AiRefresh);
     }
     p.line_segment([Pos2::new(r.left(), r.bottom() - 1.0), Pos2::new(r.right(), r.bottom() - 1.0)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.08)));
@@ -108,7 +109,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let (shown, missing) = order(&q);
     if shown.is_empty() {
         let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE * 2.0), Sense::hover());
-        let text = if missing.is_empty() { "No providers turned on. Choose them in Settings › Panels." } else { "None of the providers turned on is set up on this computer." };
+        let text = if missing.is_empty() { t!("ai-pop-no-providers-turned-on-choose-them-in-settings-p") } else { t!("ai-pop-none-of-the-providers-turned-on-is-set-up-on-thi") };
         p.text(Pos2::new(r.left() + 2.0, r.center().y), Align2::LEFT_CENTER, text, ui_font(12.5), v.weak_text_color());
         return;
     }
@@ -143,7 +144,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     let key = pin_key(pv.id, &win.name);
                     let pinned = m.s.ai_pins.contains(&key);
                     let pr = Rect::from_center_size(Pos2::new(r.right() - 11.0, r.center().y - 1.0), Vec2::splat(22.0));
-                    let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, "Pin to the panel").toggled(pinned);
+                    let presp = ui.interact(pr, egui::Id::unique(("ai-pin", &key)), Sense::click()).role(Role::Button, t!("ai-pop-pin-to-the-panel")).toggled(pinned);
                     if presp.hovered() {
                         p.rect_filled(pr, rivet_look::theme::r_sm(), mix(v.panel_fill, v.text_color(), 0.1));
                     }
@@ -161,15 +162,17 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                             pinned,
                         );
                     }
-                    if presp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if pinned { "Take off the panel" } else { "Pin to the panel" }).clicked() {
+                    if presp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if pinned { t!("ai-pop-take-off-the-panel") } else { t!("ai-pop-pin-to-the-panel") }).clicked() {
                         m.acts.push(Act::AiPin(key));
                     }
                     let r = Rect::from_min_max(r.min, Pos2::new(r.right() - 28.0, r.bottom()));
                     let w = r.width() + 2.0;
-                    let label = if win.reset > 0 { format!("{}  ·  resets {}", win.name, until(win.reset)) } else { win.name.clone() };
-                    let g = one_line(&p, &label, ui_font(12.0), v.text_color(), w - 90.0);
-                    p.galley(Pos2::new(r.left() + 2.0, y - g.size().y / 2.0), g, v.text_color());
+                    let label = if win.reset > 0 { t!("ai-pop-limit-resets", limit = crate::ai::label(&win.name), when = until(win.reset)) } else { crate::ai::label(&win.name) };
                     let shown_pct = if left { 100.0 - win.used } else { win.used };
+                    let figure = if left { t!("ai-pop-percent-left", percent = format!("{shown_pct:.0}")) } else { t!("ai-pop-percent-used", percent = format!("{shown_pct:.0}")) };
+                    let fig_w = p.layout_no_wrap(figure.clone(), ui_font(12.0), v.text_color()).size().x;
+                    let g = one_line(&p, &label, ui_font(12.0), v.text_color(), (w - fig_w - 16.0).max(40.0));
+                    p.galley(Pos2::new(r.left() + 2.0, y - g.size().y / 2.0), g, v.text_color());
                     let col = if win.used >= 90.0 {
                         sc.danger
                     } else if win.used >= 75.0 {
@@ -177,7 +180,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     } else {
                         accent
                     };
-                    p.text(Pos2::new(r.right() - 2.0, y), Align2::RIGHT_CENTER, format!("{shown_pct:.0}% {}", if left { "left" } else { "used" }), ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
+                    p.text(Pos2::new(r.right() - 2.0, y), Align2::RIGHT_CENTER, figure, ui_font(12.0), if win.used >= 75.0 { col } else { v.text_color() });
                     let bar = Rect::from_min_size(Pos2::new(r.left() + 2.0, r.top() + 20.0), Vec2::new(w - 4.0, 6.0));
                     p.rect_filled(bar, bar.height() / 2.0, mix(v.panel_fill, v.text_color(), 0.12));
                     let frac = (shown_pct / 100.0).clamp(0.0, 1.0);
@@ -201,11 +204,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     }
                 }
                 if pv.windows.is_empty() && pv.balance.is_none() && pv.facts.is_empty() {
-                    line(ui, if pv.id == crate::ai::HERMES.0 { "No sessions in the last 7 days." } else { "No limits to show." }, v.weak_text_color());
+                    line(ui, if pv.id == crate::ai::HERMES.0 { t!("ai-pop-no-sessions-in-the-last-7-days") } else { t!("ai-pop-no-limits-to-show") }, v.weak_text_color());
                 }
             }
             State::Error(e) => line(ui, e.as_str(), sc.danger),
-            State::Unknown => line(ui, "Reading…", v.weak_text_color()),
+            State::Unknown => line(ui, t!("ai-pop-reading"), v.weak_text_color()),
             State::Missing(_) => {}
         }
         ui.add_space(GAP);

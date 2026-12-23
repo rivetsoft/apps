@@ -1,6 +1,7 @@
 //! Appearance, Window Look: the compositor's gaps, borders, corners, unfocused opacity and
 //! shadows, written to an overrides file the compositor's config includes (see comp.rs).
 
+use rivet_i18n::t;
 use eframe::egui;
 
 use super::{SettingsApp, hint, section};
@@ -40,25 +41,25 @@ impl SettingsApp {
 
         section(ui, "Window Look", &mut |ui| {
             let Some(t) = &target else {
-                hint(ui, &format!("Set gaps, borders and corners in {}'s own settings.", comp.name()));
+                hint(ui, &t!("set-window-look-set-in-own-settings", comp = comp.name()));
                 return;
             };
             let s = &mut self.s;
-            super::controls::master(ui, &mut s.comp_on, format!("Set {}'s gaps, borders and corners here", comp.name()));
-            hint(ui, "Borders can follow the accent and change with the wallpaper.");
+            super::controls::master(ui, &mut s.comp_on, t!("set-window-look-set-here", comp = comp.name()));
+            hint(ui, t!("set-window-look-borders-can-follow-the-accent-and-change-with-th"));
             if s.comp_on {
                 super::controls::rule(ui);
                 if !included {
                     let warn = rivet_look::theme::status(ui.ctx()).warning;
-                    ui.label(egui::RichText::new(format!("{} doesn't include it yet, so these don't show.", name(&t.main))).color(warn));
+                    ui.label(egui::RichText::new(t!("set-window-look-doesnt-include", file = name(&t.main))).color(warn));
                     ui.add_space(4.0);
-                    if super::controls::button(ui, super::controls::Icon::Plus, &format!("Add the Include to {}", name(&t.main))).clicked() {
+                    if super::controls::button(ui, super::controls::Icon::Plus, &t!("set-displays-add-the-include", file = name(&t.main))).clicked() {
                         let (accent, dark) = comp::shell_look(s);
                         let look = comp::Look::from(s, accent, dark);
-                        msg = Some(comp::add_include(t, Some(&look), &s.displays).map(|_| format!("Added. The original is saved as {}.rivet-backup.", name(&t.main))));
+                        msg = Some(comp::add_include(t, Some(&look), &s.displays).map(|_| t!("set-displays-added-original-saved", file = name(&t.main))));
                         ctx.data_mut(|d| d.remove::<(f64, bool)>(key));
                     }
-                    hint(ui, &format!("Adds one line to the end of {} so these settings take effect. A copy of the original is saved first.{}", name(&t.main), if t.comp == Compositor::Niri { " Needs niri 25.11 or later." } else { "" }));
+                    hint(ui, &t!("set-window-look-adds-one-line", file = name(&t.main), niri = if t.comp == Compositor::Niri { "yes" } else { "no" }));
                 }
                 match &msg {
                     Some(Ok(m)) => hint(ui, m),
@@ -70,46 +71,46 @@ impl SettingsApp {
                 ui.add_space(10.0);
                 if simple {
                     rivet_look::prefs::grid(ui, "window-look-simple", |ui| {
-                        ui.label("Windows");
+                        ui.label(t!("set-window-look-windows"));
                         if let Some(i) = super::presets::row(ui, &super::presets::WINDOWS, super::presets::windows(s)) {
                             super::presets::set_windows(s, i);
                         }
                         ui.end_row();
                     });
                     if comp != Compositor::Softcore {
-                        super::controls::switch(ui, &mut s.comp_accent_borders, "Focused window's border in the accent color");
+                        super::controls::switch(ui, &mut s.comp_accent_borders, t!("set-window-look-focused-windows-border-in-the-accent-color"));
                     }
                     return;
                 }
                 rivet_look::prefs::grid(ui, "window-look", |ui| {
-                    ui.label("Gaps between windows");
-                    ui.add(egui::Slider::new(&mut s.comp_gaps_in, 0..=32).suffix(" px")).accessible_name("Gaps between windows");
+                    ui.label(t!("set-window-look-gaps-between-windows"));
+                    ui.add(egui::Slider::new(&mut s.comp_gaps_in, 0..=32).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-gaps-between-windows"));
                     ui.end_row();
-                    ui.label("Gaps at the screen's edges");
-                    ui.add(egui::Slider::new(&mut s.comp_gaps_out, 0..=64).suffix(" px")).accessible_name("Gaps at the screen's edges");
+                    ui.label(t!("set-window-look-gaps-at-the-screens-edges"));
+                    ui.add(egui::Slider::new(&mut s.comp_gaps_out, 0..=64).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-gaps-at-the-screens-edges"));
                     ui.end_row();
-                    ui.label("Border");
-                    ui.add(egui::Slider::new(&mut s.comp_border, 0..=8).suffix(" px")).accessible_name("Border");
+                    ui.label(t!("set-window-look-border"));
+                    ui.add(egui::Slider::new(&mut s.comp_border, 0..=8).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-border"));
                     ui.end_row();
-                    ui.label("Rounded corners");
-                    ui.add(egui::Slider::new(&mut s.comp_radius, 0..=24).suffix(" px")).accessible_name("Rounded corners");
+                    ui.label(t!("set-window-look-rounded-corners"));
+                    ui.add(egui::Slider::new(&mut s.comp_radius, 0..=24).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-rounded-corners"));
                     ui.end_row();
-                    ui.label("Unfocused windows");
+                    ui.label(t!("set-window-look-unfocused-windows"));
                     let mut pct = (s.comp_inactive_opacity * 100.0).round() as u32;
-                    if ui.add(egui::Slider::new(&mut pct, 50..=100).suffix("% opaque")).accessible_name("Unfocused windows").changed() {
+                    if ui.add(egui::Slider::new(&mut pct, 50..=100).suffix(t!("set-window-look-opaque"))).accessible_name(t!("set-window-look-unfocused-windows")).changed() {
                         s.comp_inactive_opacity = pct as f32 / 100.0;
                     }
                     ui.end_row();
                     // Softcore's borders follow the accent by themselves, and its own page sets them.
                     ui.label("");
                     if comp == Compositor::Softcore {
-                        hint(ui, "Border colors are on the Softcore page.");
+                        hint(ui, t!("set-window-look-border-colors-are-on-the-softcore-page"));
                     } else {
-                        super::controls::switch(ui, &mut s.comp_accent_borders, "Focused window's border in the accent color");
+                        super::controls::switch(ui, &mut s.comp_accent_borders, t!("set-window-look-focused-windows-border-in-the-accent-color"));
                     }
                     ui.end_row();
                     ui.label("");
-                    super::controls::switch(ui, &mut s.comp_shadows, "Shadows under windows");
+                    super::controls::switch(ui, &mut s.comp_shadows, t!("set-window-look-shadows-under-windows"));
                     ui.end_row();
                 });
             }

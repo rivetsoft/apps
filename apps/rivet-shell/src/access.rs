@@ -2,6 +2,7 @@
 //! notifications are layer-shell surfaces drawn without winit, so each gets an adapter of its own
 //! (`rivet_look::access_surface`), named here in the shell's words.
 
+use rivet_i18n::t;
 use calloop::channel::Sender;
 use rivet_look::access_surface::SurfAccess;
 
@@ -19,29 +20,29 @@ pub fn surface(tx: &Sender<Msg>) -> SurfAccess {
 /// What a screen reader calls a pop-up, in the words the shell uses for it.
 pub fn popup_name(kind: &PopupKind) -> &'static str {
     match kind {
-        PopupKind::Launcher { .. } => "Launcher",
-        PopupKind::Calendar { .. } => "Calendar",
-        PopupKind::Power { .. } => "Power",
-        PopupKind::Control { .. } => "Quick settings",
-        PopupKind::Hud { .. } => "Widgets",
-        PopupKind::WidgetEdit => "Arrange widgets",
-        PopupKind::DockMenu { .. } => "Dock menu",
-        PopupKind::Downloads => "Downloads",
-        PopupKind::TrashMenu { .. } => "Trash",
-        PopupKind::Network { .. } => "Wi-Fi",
+        PopupKind::Launcher { .. } => t!("access-launcher"),
+        PopupKind::Calendar { .. } => t!("access-calendar"),
+        PopupKind::Power { .. } => t!("access-power"),
+        PopupKind::Control { .. } => t!("access-quick-settings"),
+        PopupKind::Hud { .. } => t!("access-widgets"),
+        PopupKind::WidgetEdit => t!("access-arrange-widgets"),
+        PopupKind::DockMenu { .. } => t!("access-dock-menu"),
+        PopupKind::Downloads => t!("access-downloads"),
+        PopupKind::TrashMenu { .. } => t!("access-trash"),
+        PopupKind::Network { .. } => t!("access-wi-fi"),
         PopupKind::Bluetooth => "Bluetooth",
-        PopupKind::Ai => "AI usage",
+        PopupKind::Ai => t!("access-ai-usage"),
         PopupKind::Softcore { .. } => "Softcore",
-        PopupKind::Weather => "Weather",
-        PopupKind::Notifications => "Notifications",
-        PopupKind::Sound { .. } => "Sound",
-        PopupKind::Battery => "Battery",
-        PopupKind::Plugin { .. } => "Plugin menu",
-        PopupKind::TrayMenu { .. } => "Tray menu",
-        PopupKind::AppMenu { .. } => "Menu",
-        PopupKind::About => "About This Computer",
-        PopupKind::Media => "Now playing",
-        PopupKind::Auth { .. } => "Authentication",
-        PopupKind::Clipboard { .. } => "Clipboard history",
+        PopupKind::Weather => t!("access-weather"),
+        PopupKind::Notifications => t!("access-notifications"),
+        PopupKind::Sound { .. } => t!("access-sound"),
+        PopupKind::Battery => t!("access-battery"),
+        PopupKind::Plugin { .. } => t!("access-plugin-menu"),
+        PopupKind::TrayMenu { .. } => t!("access-tray-menu"),
+        PopupKind::AppMenu { .. } => t!("access-menu"),
+        PopupKind::About => t!("access-about-this-computer"),
+        PopupKind::Media => t!("access-now-playing"),
+        PopupKind::Auth { .. } => t!("access-authentication"),
+        PopupKind::Clipboard { .. } => t!("access-clipboard-history"),
     }
 }

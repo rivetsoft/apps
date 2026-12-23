@@ -3,6 +3,7 @@
 //! far in it is (click or drag to jump), the buttons the player offers (shuffle, previous, play
 //! or pause, next, repeat), its volume, and every other player there is, to switch to.
 
+use rivet_i18n::t;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
@@ -62,8 +63,8 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let area = ui.max_rect();
     let p = ui.painter().clone();
     let Some(md) = m.status.media.clone() else {
-        p.text(area.center() - Vec2::new(0.0, 9.0), Align2::CENTER_CENTER, "Nothing is playing", ui_font(13.5), v.text_color());
-        p.text(area.center() + Vec2::new(0.0, 11.0), Align2::CENTER_CENTER, "Music and videos from any app show here.", ui_font(12.0), weak);
+        p.text(area.center() - Vec2::new(0.0, 9.0), Align2::CENTER_CENTER, t!("media-pop-nothing-is-playing"), ui_font(13.5), v.text_color());
+        p.text(area.center() + Vec2::new(0.0, 11.0), Align2::CENTER_CENTER, t!("media-pop-music-and-videos-from-any-app-show-here"), ui_font(12.0), weak);
         return;
     };
     let retro = rivet_look::theme::retro();
@@ -116,7 +117,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let tx = cr.right() + 14.0;
     let tw = area.right() - tx;
     let mut y = cr.top() + 2.0;
-    let title = if md.title.is_empty() { "Playing" } else { md.title.as_str() };
+    let title = if md.title.is_empty() { t!("media-pop-playing") } else { md.title.as_str() };
     let mut job = egui::text::LayoutJob::single_section(title.replace('\n', " "), egui::TextFormat { font_id: ui_font(16.0), color: v.strong_text_color(), ..Default::default() });
     job.wrap = egui::text::TextWrapping { max_width: tw, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     let g = p.layout_job(job);
@@ -140,7 +141,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let label = one_line(&p, &md.player, ui_font(12.0), v.text_color(), tw - 44.0);
     let ow = label.size().x + if icon.is_some() { 22.0 } else { 0.0 } + 26.0;
     let or = Rect::from_min_size(Pos2::new(tx - 6.0, cr.bottom() - 26.0), Vec2::new(ow.min(tw + 6.0), 26.0));
-    let resp = ui.interact(or, egui::Id::unique("media-open"), Sense::click()).role(Role::Button, format!("Open {app_name}"));
+    let resp = ui.interact(or, egui::Id::unique("media-open"), Sense::click()).role(Role::Button, t!("media-pop-open-app", app = app_name.as_str()));
     if resp.hovered() {
         p.rect_filled(or, r_sm(), mix(v.panel_fill, v.text_color(), 0.12));
     }
@@ -152,7 +153,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let lh = label.size().y;
     p.galley(Pos2::new(x, or.center().y - lh / 2.0), label, v.text_color());
     arrow_out(&p, Pos2::new(or.right() - 11.0, or.center().y), if resp.hovered() { v.strong_text_color() } else { weak });
-    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("Open {app_name}")).clicked() {
+    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("media-pop-open-app", app = app_name.as_str())).clicked() {
         m.acts.push(Act::MediaOpen);
     }
     let mut y = cr.bottom() + 2.0 + GAP;
@@ -190,7 +191,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     };
     if let Some(on) = md.shuffle {
         let br = Rect::from_center_size(Pos2::new(area.left() + 18.0, cy), Vec2::splat(34.0));
-        if toggle_button(ui, br, "media-shuffle", if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent, &|p, c, hot| shuffle(p, c, ink(hot, on))) {
+        if toggle_button(ui, br, "media-shuffle", if on { t!("media-pop-shuffle-on") } else { t!("media-pop-shuffle-off") }, on, accent, &|p, c, hot| shuffle(p, c, ink(hot, on))) {
             m.acts.push(Act::Media(Cmd::Shuffle(!on)));
         }
     }
@@ -201,7 +202,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             m.acts.push(Act::Media(Cmd::Repeat(r.next())));
         }
     }
-    for (dx, cmd, tip, forward, can) in [(-64.0, Cmd::Previous, "Previous", false, md.can_prev), (64.0, Cmd::Next, "Next", true, md.can_next)] {
+    for (dx, cmd, tip, forward, can) in [(-64.0, Cmd::Previous, t!("media-pop-previous"), false, md.can_prev), (64.0, Cmd::Next, t!("media-pop-next"), true, md.can_next)] {
         let br = Rect::from_center_size(Pos2::new(cx + dx, cy), Vec2::splat(38.0));
         if !can {
             glyph::skip(&p, br.center(), forward, mix(v.panel_fill, v.text_color(), 0.3));
@@ -213,7 +214,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     }
     let pc = Pos2::new(cx, cy);
     let br = Rect::from_center_size(pc, Vec2::splat(46.0));
-    let tip = if md.playing { "Pause" } else { "Play" };
+    let tip = if md.playing { t!("media-pop-pause") } else { t!("media-pop-play") };
     let resp = ui.interact(br, egui::Id::unique("media-play"), Sense::click()).role(Role::Button, tip);
     let fill = if resp.hovered() { mix(accent, v.text_color(), 0.12) } else { accent };
     if retro {
@@ -247,13 +248,13 @@ fn seek_bar(ui: &mut egui::Ui, p: &egui::Painter, row: Rect, md: &crate::sys::Me
     let weak = v.weak_text_color();
     let track = Rect::from_min_max(Pos2::new(row.left(), row.top() + 5.0), Pos2::new(row.right(), row.top() + 9.0));
     let id = egui::Id::unique("media-seek");
-    let resp = ui.interact(track.expand2(Vec2::new(0.0, 8.0)), id, if md.can_seek { Sense::click_and_drag() } else { Sense::hover() }).role(Role::Slider, "Position");
+    let resp = ui.interact(track.expand2(Vec2::new(0.0, 8.0)), id, if md.can_seek { Sense::click_and_drag() } else { Sense::hover() }).role(Role::Slider, t!("media-pop-position"));
     let at = c.at(Instant::now());
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(at);
         n.set_min_numeric_value(0.0);
         n.set_max_numeric_value(c.len);
-        n.set_value(format!("{} of {}", clock(at as u32), clock(c.len as u32)));
+        n.set_value(t!("media-pop-position-of", at = clock(at as u32), length = clock(c.len as u32)));
     });
     let held = ui.ctx().data(|d| d.get_temp::<f32>(id));
     let pointer = resp.interact_pointer_pos().map(|p| ((p.x - track.left()) / track.width()).clamp(0.0, 1.0));
@@ -296,7 +297,7 @@ fn volume_row(ui: &mut egui::Ui, p: &egui::Painter, row: Rect, vol: u32, accent:
     glyph::speaker(p, ic, vol == 0, if vol == 0 { v.weak_text_color() } else { v.text_color() });
     let track = Rect::from_min_max(Pos2::new(row.left() + 32.0, row.center().y - 2.0), Pos2::new(row.right() - 46.0, row.center().y + 2.0));
     let id = egui::Id::unique("media-volume");
-    let resp = ui.interact(track.expand2(Vec2::new(6.0, 10.0)), id, Sense::click_and_drag()).role(Role::Slider, "Player volume");
+    let resp = ui.interact(track.expand2(Vec2::new(6.0, 10.0)), id, Sense::click_and_drag()).role(Role::Slider, t!("media-pop-player-volume"));
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(vol as f64);
         n.set_min_numeric_value(0.0);
@@ -336,7 +337,7 @@ fn switcher(ui: &mut egui::Ui, p: &egui::Painter, area: Rect, md: &crate::sys::M
         let (row, col) = (i / PER_ROW, i % PER_ROW);
         let r = Rect::from_min_size(Pos2::new(area.left() + col as f32 * (w + CHIP_GAP), area.top() + row as f32 * (CHIP + CHIP_GAP)), Vec2::new(w, CHIP));
         let shown = t.bus == md.bus;
-        let resp = ui.interact(r, egui::Id::unique(("media-player", i)), Sense::click()).role(Role::Button, format!("Show {}", t.name));
+        let resp = ui.interact(r, egui::Id::unique(("media-player", i)), Sense::click()).role(Role::Button, t!("media-pop-show-player", player = t.name.as_str()));
         let resp = resp.toggled(shown);
         let fill = if shown {
             mix(v.panel_fill, accent, 0.22)

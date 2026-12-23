@@ -1,5 +1,6 @@
 //! The System User page: the person's picture and name, and the place the weather is for.
 
+use rivet_i18n::t;
 use rivet_look::chooser::{Ask, Filter};
 
 use eframe::egui::{self, Sense, Vec2};
@@ -27,17 +28,17 @@ impl SettingsApp {
                     ui.label(egui::RichText::new(&name).size(18.0).strong());
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if controls::button_if(ui, !self.file_picker.busy(), Icon::Picture, "Choose a Picture…").clicked() && !shot {
-                            self.file_picker.ask(super::Want::Face, Ask::open("Your Picture").filter(Filter::pictures()).in_folder(Some(&rivet_xdg::places::home())));
+                        if controls::button_if(ui, !self.file_picker.busy(), Icon::Picture, t!("set-user-page-choose-a-picture")).clicked() && !shot {
+                            self.file_picker.ask(super::Want::Face, Ask::open(t!("set-user-page-your-picture")).filter(Filter::pictures()).in_folder(Some(&rivet_xdg::places::home())));
                         }
-                        if !shot && crate::user::own_face() && controls::button(ui, Icon::Off, "Remove").clicked() {
-                            self.user.said = crate::user::remove_face().err().map(|e| format!("The picture couldn't be removed: {e}"));
+                        if !shot && crate::user::own_face() && controls::button(ui, Icon::Off, t!("set-user-page-remove")).clicked() {
+                            self.user.said = crate::user::remove_face().err().map(|e| t!("set-user-page-picture-couldnt-be-removed", e = e.to_string()));
                         }
                     });
                 });
             });
             ui.add_space(6.0);
-            hint(ui, "Your picture shows on the lock screen, the login screen and the panel's User item.");
+            hint(ui, t!("set-user-page-your-picture-shows-on-the-lock-screen-the-login"));
             if let Some(e) = &self.user.said {
                 ui.add(egui::Label::new(egui::RichText::new(format!("{e}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }

@@ -4,6 +4,7 @@
 //! Owning the name is also how Rivet apps (and Qt's) know to hide their own menu bars, so the
 //! name is given up as soon as no panel has the item. docs/app-menu.md has the design.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -177,7 +178,7 @@ impl Registrar {
     }
     fn get_menu_for_window(&self, window_id: u32) -> zbus::fdo::Result<(String, OwnedObjectPath)> {
         let regs = self.regs.lock().map_err(|_| zbus::fdo::Error::Failed("busy".into()))?;
-        let r = regs.iter().filter(|r| r.window == window_id).max_by_key(|r| r.order).ok_or_else(|| zbus::fdo::Error::Failed("no menu for that window".into()))?;
+        let r = regs.iter().filter(|r| r.window == window_id).max_by_key(|r| r.order).ok_or_else(|| zbus::fdo::Error::Failed(t!("appmenu-no-menu-for-that-window").into()))?;
         let path = OwnedObjectPath::try_from(r.path.as_str()).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         Ok((r.sender.clone(), path))
     }
@@ -367,71 +368,71 @@ pub fn demo_files() -> Vec<MenuItem> {
     let mut item = |label: &str, keys: &str, enabled: bool| MenuItem { id: next(), label: label.into(), keys: keys.into(), enabled, ..Default::default() };
     let sep = MenuItem { separator: true, ..Default::default() };
     let file = vec![
-        item("Create New Folder", "Ctrl+N", true),
-        item("Create New Document", "", true),
+        item(t!("appmenu-create-new-folder"), "Ctrl+N", true),
+        item(t!("appmenu-create-new-document"), "", true),
         sep.clone(),
-        item("New Window", "Shift+Ctrl+N", true),
-        item("New Tab", "Ctrl+T", true),
-        item("Open in Terminal", "", true),
+        item(t!("appmenu-new-window"), "Shift+Ctrl+N", true),
+        item(t!("appmenu-new-tab"), "Ctrl+T", true),
+        item(t!("appmenu-open-in-terminal"), "", true),
         sep.clone(),
-        item("Properties", "Ctrl+I", true),
+        item(t!("appmenu-properties"), "Ctrl+I", true),
         sep.clone(),
-        item("Close Tab", "Ctrl+W", true),
-        item("Close Window", "Ctrl+Q", true),
+        item(t!("appmenu-close-tab"), "Ctrl+W", true),
+        item(t!("appmenu-close-window"), "Ctrl+Q", true),
     ];
     let edit = vec![
-        item("Undo Rename", "Ctrl+Z", true),
-        item("Redo", "Shift+Ctrl+Z", false),
+        item(t!("appmenu-undo-rename"), "Ctrl+Z", true),
+        item(t!("appmenu-redo"), "Shift+Ctrl+Z", false),
         sep.clone(),
-        item("Cut", "Ctrl+X", true),
-        item("Copy", "Ctrl+C", true),
-        item("Paste", "Ctrl+V", false),
+        item(t!("appmenu-cut"), "Ctrl+X", true),
+        item(t!("appmenu-copy"), "Ctrl+C", true),
+        item(t!("appmenu-paste"), "Ctrl+V", false),
         sep.clone(),
-        item("Select All", "Ctrl+A", true),
-        item("Copy Location", "", true),
+        item(t!("appmenu-select-all"), "Ctrl+A", true),
+        item(t!("appmenu-copy-location"), "", true),
         sep.clone(),
-        item("Rename…", "F2", true),
-        item("Move to Trash", "Delete", true),
-        item("Delete Permanently", "Shift+Delete", true),
+        item(t!("appmenu-rename"), "F2", true),
+        item(t!("appmenu-move-to-trash"), "Delete", true),
+        item(t!("appmenu-delete-permanently"), "Shift+Delete", true),
         sep.clone(),
-        item("Preferences", "Ctrl+,", true),
+        item(t!("appmenu-preferences"), "Ctrl+,", true),
     ];
     let radio = |m: MenuItem, on: bool| MenuItem { toggle: Toggle::Radio, checked: on, ..m };
     let check = |m: MenuItem, on: bool| MenuItem { toggle: Toggle::Check, checked: on, ..m };
     let view = vec![
-        item("Reload", "F5", true),
+        item(t!("appmenu-reload"), "F5", true),
         sep.clone(),
-        radio(item("Icons", "Ctrl+1", true), false),
-        radio(item("List", "Ctrl+2", true), true),
-        radio(item("Compact", "Ctrl+3", true), false),
-        radio(item("Columns", "Ctrl+4", true), false),
+        radio(item(t!("appmenu-icons"), "Ctrl+1", true), false),
+        radio(item(t!("appmenu-list"), "Ctrl+2", true), true),
+        radio(item(t!("appmenu-compact"), "Ctrl+3", true), false),
+        radio(item(t!("appmenu-columns"), "Ctrl+4", true), false),
         sep.clone(),
-        check(item("Show Hidden Files", "Ctrl+H", true), false),
-        check(item("Picture Thumbnails", "", true), true),
-        check(item("Sidebar", "F9", true), true),
-        check(item("Peek", "F11", true), false),
-        check(item("Statusbar", "F8", true), true),
-        check(item("Split View", "F3", true), false),
+        check(item(t!("appmenu-show-hidden-files"), "Ctrl+H", true), false),
+        check(item(t!("appmenu-picture-thumbnails"), "", true), true),
+        check(item(t!("appmenu-sidebar"), "F9", true), true),
+        check(item(t!("appmenu-peek"), "F11", true), false),
+        check(item(t!("appmenu-statusbar"), "F8", true), true),
+        check(item(t!("appmenu-split-view"), "F3", true), false),
         sep.clone(),
-        item("Quick Open", "Ctrl+P", true),
-        item("Quick Actions", "Ctrl+Shift+P", true),
+        item(t!("appmenu-quick-open"), "Ctrl+P", true),
+        item(t!("appmenu-quick-actions"), "Ctrl+Shift+P", true),
     ];
     let go = vec![
-        item("Back", "Alt+Left", true),
-        item("Forward", "Alt+Right", false),
-        item("Open Parent", "Alt+Up", true),
+        item(t!("appmenu-back"), "Alt+Left", true),
+        item(t!("appmenu-forward"), "Alt+Right", false),
+        item(t!("appmenu-open-parent"), "Alt+Up", true),
         sep.clone(),
-        item("Home", "Alt+Home", true),
-        item("File System", "", true),
-        item("Recent", "", true),
-        item("Trash", "", true),
+        item(t!("appmenu-home"), "Alt+Home", true),
+        item(t!("appmenu-file-system"), "", true),
+        item(t!("appmenu-recent"), "", true),
+        item(t!("appmenu-trash"), "", true),
         sep.clone(),
-        item("Location…", "Ctrl+L", true),
-        item("Search for Files…", "Ctrl+F", true),
+        item(t!("appmenu-location"), "Ctrl+L", true),
+        item(t!("appmenu-search-for-files"), "Ctrl+F", true),
     ];
-    let marks = vec![item("Add to Bookmarks", "Ctrl+D", true), sep.clone(), item("Documents", "", true), item("Projects", "", true), item("Photos", "", true)];
-    let help = vec![item("Keyboard Shortcuts", "F1", true), sep, item("About Rivet", "", true)];
-    [("File", file), ("Edit", edit), ("View", view), ("Go", go), ("Bookmarks", marks), ("Help", help)].into_iter().map(|(label, children)| MenuItem { children, ..item(label, "", true) }).collect()
+    let marks = vec![item(t!("appmenu-add-to-bookmarks"), "Ctrl+D", true), sep.clone(), item(t!("appmenu-documents"), "", true), item(t!("appmenu-projects"), "", true), item(t!("appmenu-photos"), "", true)];
+    let help = vec![item(t!("appmenu-keyboard-shortcuts"), "F1", true), sep, item(t!("appmenu-about-rivet"), "", true)];
+    [(t!("appmenu-file"), file), (t!("appmenu-edit"), edit), (t!("appmenu-view"), view), (t!("appmenu-go"), go), (t!("appmenu-bookmarks"), marks), (t!("appmenu-help"), help)].into_iter().map(|(label, children)| MenuItem { children, ..item(label, "", true) }).collect()
 }
 
 #[cfg(test)]

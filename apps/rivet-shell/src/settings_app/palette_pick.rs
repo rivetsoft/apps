@@ -2,6 +2,7 @@
 //! colour code with) as the desktop's colours, for when matugen isn't making them from the
 //! wallpaper. The chosen one is written as a colour file that every Rivet app reads.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -33,7 +34,7 @@ impl SettingsApp {
         {
             let id = egui::Id::unique("palette-show");
             let mut show = ui.data(|d| d.get_temp::<Show>(id)).unwrap_or(Show::All);
-            segmented(ui, &mut show, &[(Show::All, "All"), (Show::Dark, "Dark"), (Show::Light, "Light")]);
+            segmented(ui, &mut show, &[(Show::All, t!("set-palette-pick-all")), (Show::Dark, t!("set-palette-pick-dark")), (Show::Light, t!("set-palette-pick-light"))]);
             ui.data_mut(|d| d.insert_temp(id, show));
             ui.add_space(10.0);
 
@@ -57,7 +58,7 @@ impl SettingsApp {
                 if !ui.is_rect_visible(r) {
                     continue;
                 }
-                let name = sc.map(|s| s.name).unwrap_or("None");
+                let name = sc.map(|s| s.name).unwrap_or(t!("set-palette-pick-none"));
                 let resp = ui.interact(r, egui::Id::unique(("palette", name)), Sense::click());
                 let (bg, fg) = match sc {
                     Some(s) => (s.bg(), s.fg()),
@@ -78,7 +79,7 @@ impl SettingsApp {
                         }
                     }
                     None => {
-                        p.text(Pos2::new(r.left() + 11.0, r.bottom() - 16.0), egui::Align2::LEFT_CENTER, "The accent above", font(11.0), mix(fg, bg, 0.4));
+                        p.text(Pos2::new(r.left() + 11.0, r.bottom() - 16.0), egui::Align2::LEFT_CENTER, t!("set-palette-pick-the-accent-above"), font(11.0), mix(fg, bg, 0.4));
                     }
                 }
                 if on {

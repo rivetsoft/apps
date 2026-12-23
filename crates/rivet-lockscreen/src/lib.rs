@@ -25,6 +25,13 @@ pub mod screen;
 pub mod shot;
 
 pub use face::glyph;
+
+rivet_i18n::catalog!("rivet-lockscreen");
+
+/// What the screen says when the password is wrong; the lock screen counts tries by it.
+pub fn wrong_password() -> &'static str {
+    rivet_i18n::t!("wrong-password")
+}
 pub use look::{Layout, Look, Style};
 
 /// The login screen: sign in through greetd, which starts the session when this returns.
@@ -119,4 +126,12 @@ pub fn demo_wallpaper(dir: &Path) -> Option<PathBuf> {
     let p = dir.join("demo-wallpaper.png");
     img.save(&p).ok()?;
     Some(p)
+}
+
+#[cfg(test)]
+mod words {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 }

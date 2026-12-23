@@ -10,6 +10,7 @@
 //! plugins are in the list too (their source in rivetsoft/plugins' `shell/plugins`), all but
 //! Disk Space, which comes with the shell. A listing can name the app it needs.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 use rivet_ext::store::{self, Store};
@@ -127,11 +128,11 @@ pub fn removable(m: &Manifest) -> bool {
 /// and no plugin of the shell's own by that name, which would hide it.
 fn check(id: &str, root: &Path, text: &str) -> Result<String, String> {
     let Some(m) = Manifest::parse(id, root, false, text) else {
-        return Err("Its plugin.conf doesn't say which program to run, so it can't be installed.".into());
+        return Err(t!("plugin-store-its-plugin-conf-doesnt-say-which-program-to-run").into());
     };
     // One of the shell's own would hide it: the shell's folders are looked in first.
     if let Some(own) = found().into_iter().find(|o| o.id == id && !removable(o) && o.dir != root) {
-        return Err(format!("{} is already here under that name ({}), so this one would never run.", own.name, own.dir.display()));
+        return Err(t!("plugin-store-already-here", name = own.name.as_str(), folder = own.dir.display().to_string()));
     }
     Ok(m.version)
 }
@@ -140,7 +141,7 @@ fn check(id: &str, root: &Path, text: &str) -> Result<String, String> {
 fn installed(dir: PathBuf) -> Result<Manifest, String> {
     let id = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let text = std::fs::read_to_string(dir.join("plugin.conf")).map_err(|e| e.to_string())?;
-    Manifest::parse(&id, &dir, false, &text).ok_or_else(|| "the plugin didn't install".to_string())
+    Manifest::parse(&id, &dir, false, &text).ok_or_else(|| t!("plugin-store-the-plugin-didnt-install").to_string())
 }
 
 /// Install a plugin from the list: the archive of the release chosen for it is downloaded and
@@ -176,7 +177,7 @@ pub fn sample() -> Vec<Listing> {
         let r = Release { version: version.into(), download: format!("https://example.org/{id}-{version}.tar.gz"), sha256: "0".repeat(64), ..Default::default() };
         Listing { id: id.into(), name: name.into(), description: description.into(), author: author.into(), homepage: format!("https://example.org/{id}"), version: r.version.clone(), download: r.download.clone(), sha256: r.sha256.clone(), releases: vec![r], ..Default::default() }
     };
-    vec![l("weather", "Weather", "Today's forecast on the panel, and the week in its menu.", "Sam Rivera", "1.2"), l("pomodoro", "Pomodoro", "A work timer on the panel that tells you when to take a break.", "Kit Okafor", "0.4")]
+    vec![l("weather", t!("plugin-store-weather"), t!("plugin-store-todays-forecast-on-the-panel-and-the-week-in-its"), "Sam Rivera", "1.2"), l("pomodoro", t!("plugin-store-pomodoro"), t!("plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to"), "Kit Okafor", "0.4")]
 }
 
 #[cfg(test)]

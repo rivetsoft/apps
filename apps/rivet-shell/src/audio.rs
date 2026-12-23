@@ -3,6 +3,7 @@
 //! on a thread while the popup is open; choosing a device, volumes, mutes and moving an app to
 //! another output are done there too.
 
+use rivet_i18n::t;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -250,7 +251,7 @@ fn device(v: &Value, input: bool, default: &str) -> Option<Device> {
     let label = if !nick.is_empty() && bus != "bluetooth" { nick.to_string() } else { description };
     let sub = match kind {
         DevKind::Bluetooth => "Bluetooth".to_string(),
-        DevKind::Network => "Over the network".to_string(),
+        DevKind::Network => t!("audio-over-the-network").to_string(),
         _ if !card.is_empty() && card != label => card.to_string(),
         _ => String::new(),
     };
@@ -261,7 +262,7 @@ fn device(v: &Value, input: bool, default: &str) -> Option<Device> {
 pub fn read() -> Audio {
     let def_out = pactl(&["get-default-sink"]).map(|s| s.trim().to_string());
     let Ok(def_out) = def_out else {
-        return Audio { read: true, error: Some("Couldn't read the sound devices (is pactl installed?)".into()), ..Default::default() };
+        return Audio { read: true, error: Some(t!("audio-couldnt-read-the-sound-devices-is-pactl-installe").into()), ..Default::default() };
     };
     let def_in = pactl(&["get-default-source"]).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut outputs: Vec<Device> = json("sinks").iter().filter_map(|v| device(v, false, &def_out)).collect();
@@ -278,7 +279,7 @@ pub fn read() -> Audio {
                 return None;
             }
             let bin = prop(v, "application.process.binary");
-            let app = [prop(v, "application.name"), bin].into_iter().find(|s| !s.is_empty()).unwrap_or("An app").to_string();
+            let app = [prop(v, "application.name"), bin].into_iter().find(|s| !s.is_empty()).unwrap_or(t!("audio-an-app")).to_string();
             let icon = [prop(v, "application.icon_name"), bin].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_lowercase();
             Some(Stream { index: v.get("index")?.as_u64()? as u32, app, icon, title: prop(v, "media.name").to_string(), volume: percent(v), muted: v.get("mute").and_then(Value::as_bool).unwrap_or(false), device: v.get("sink")?.as_u64()? as u32 })
         })
@@ -325,8 +326,8 @@ pub fn demo() -> Audio {
     let dev = |index, label: &str, sub: &str, volume, default, kind| Device { index, name: format!("dev{index}"), label: label.into(), sub: sub.into(), volume, muted: false, default, kind };
     let app = |index, app: &str, icon: &str, title: &str, volume, device| Stream { index, app: app.into(), icon: icon.into(), title: title.into(), volume, muted: false, device };
     Audio {
-        outputs: vec![dev(1, "Speaker", "Built-in Audio", 45, true, DevKind::Speaker), dev(2, "WH-1000XM4", "Bluetooth", 60, false, DevKind::Bluetooth), dev(3, "HDMI 1", "Built-in Audio", 100, false, DevKind::Screen), dev(4, "Living Room TV", "Over the network", 70, false, DevKind::Network)],
-        inputs: vec![dev(5, "Digital Microphone", "Built-in Audio", 80, true, DevKind::Mic), dev(6, "Headset Microphone", "Built-in Audio", 60, false, DevKind::Headset)],
+        outputs: vec![dev(1, t!("audio-speaker"), t!("audio-built-in-audio"), 45, true, DevKind::Speaker), dev(2, "WH-1000XM4", "Bluetooth", 60, false, DevKind::Bluetooth), dev(3, "HDMI 1", t!("audio-built-in-audio"), 100, false, DevKind::Screen), dev(4, t!("audio-living-room-tv"), t!("audio-over-the-network"), 70, false, DevKind::Network)],
+        inputs: vec![dev(5, t!("audio-digital-microphone"), t!("audio-built-in-audio"), 80, true, DevKind::Mic), dev(6, t!("audio-headset-microphone"), t!("audio-built-in-audio"), 60, false, DevKind::Headset)],
         apps: vec![app(7, "Firefox", "firefox", "Low Tide — The Harbor Lights", 100, 1), app(8, "Spotify", "spotify", "", 72, 2)],
         read: true,
         error: None,

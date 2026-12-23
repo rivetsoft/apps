@@ -3,6 +3,7 @@
 //! widgets, drawn the same way; each board can be edited, where a widget is dragged to move it,
 //! dragged by its corner to resize it, put on every display or only this one, or taken away.
 
+use rivet_i18n::t;
 use chrono::Local;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
@@ -49,8 +50,8 @@ pub fn area(m: &Model, full: Rect, board: Board) -> Rect {
 /// The clock's two lines at a size, and the room they take.
 fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
     let now = Local::now();
-    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg);
-    let d = p.layout_no_wrap(now.format("%A, %B %-d").to_string(), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
+    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg); // check-app: allow (the desktop clock is 24-hour in every language)
+    let d = p.layout_no_wrap(crate::ui::weekday_month_day(&now), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
     let size = Vec2::new(t.size().x.max(d.size().x + 3.0 * scale), t.size().y + d.size().y - 4.0 * scale);
     (t, d, size)
 }
@@ -157,7 +158,7 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, h
     let p = p.with_clip_rect(r.intersect(p.clip_rect()));
     let pad = 16.0;
     if head {
-        header(&p, r, "System", v);
+        header(&p, r, t!("board-system"), v);
     }
     let first = pad + 8.0 + if head { HEAD + 4.0 } else { 0.0 };
     // The rows stack from the top: a little more room between them in a taller card, never
@@ -173,17 +174,17 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, h
         p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * frac.clamp(0.0, 1.0), bar.height())), 3.0, accent);
     };
     let ys = [r.top() + first, r.top() + first + step, r.top() + first + 2.0 * step];
-    row("Processor", format!("{:.0}%", st.cpu), st.cpu / 100.0, ys[0], accent);
+    row(t!("board-processor"), format!("{:.0}%", st.cpu), st.cpu / 100.0, ys[0], accent);
     let (used, total) = st.mem;
     let gb = |b: u64| b as f32 / (1u64 << 30) as f32;
-    row("Memory", format!("{:.1} of {:.0} GB", gb(used), gb(total)), if total > 0 { used as f32 / total as f32 } else { 0.0 }, ys[1], bar2);
+    row(t!("board-memory"), t!("board-memory-of", used = rivet_i18n::fmt::decimal(gb(used) as f64, 1), total = rivet_i18n::fmt::decimal(gb(total) as f64, 0)), if total > 0 { used as f32 / total as f32 } else { 0.0 }, ys[1], bar2);
     match st.battery {
-        Some((pct, charging)) => row("Battery", format!("{pct}%{}", if charging { ", charging" } else { "" }), pct as f32 / 100.0, ys[2], bar3),
+        Some((pct, charging)) => row(t!("board-battery"), if charging { t!("board-percent-charging", percent = pct.to_string()) } else { format!("{pct}%") }, pct as f32 / 100.0, ys[2], bar3),
         None => {
             let up = crate::sys::uptime();
-            p.text(Pos2::new(r.left() + pad, ys[2]), Align2::LEFT_CENTER, "Up for", ui_font(12.5), weak);
+            p.text(Pos2::new(r.left() + pad, ys[2]), Align2::LEFT_CENTER, t!("board-up-for"), ui_font(12.5), weak);
             // As Quick Settings says it: days past the first day.
-            let up = if up >= 86400 { format!("{} d {} h", up / 86400, up / 3600 % 24) } else { format!("{} h {} min", up / 3600, up / 60 % 60) };
+            let up = if up >= 86400 { t!("board-uptime-days", days = up / 86400, hours = up / 3600 % 24) } else { t!("board-uptime-hours", hours = up / 3600, minutes = up / 60 % 60) };
             p.text(Pos2::new(r.right() - pad, ys[2]), Align2::RIGHT_CENTER, up, ui_font(12.5), txt);
         }
     }
@@ -227,16 +228,16 @@ fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
     c.spacing_mut().item_spacing.y = 0.0;
     let w = c.available_width();
     let (hr, _) = c.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
-    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, "Coming Up", ui_font(12.5), v.weak_text_color());
+    c.painter().text(Pos2::new(hr.left() + 2.0, hr.center().y - 2.0), Align2::LEFT_CENTER, t!("board-coming-up"), ui_font(12.5), v.weak_text_color());
     let today = Local::now().date_naive();
     let list = coming(m);
     if list.is_empty() {
         if crate::ui::has_calendar(m) {
-            let g = crate::ui::wrapped(c.painter(), "Nothing coming up", ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
+            let g = crate::ui::wrapped(c.painter(), t!("board-nothing-coming-up"), ui_font(13.0), v.weak_text_color(), w - 4.0, 3);
             c.painter().galley(Pos2::new(hr.left() + 2.0, hr.bottom() + 6.0), g, v.weak_text_color());
         } else {
             let (lr, _) = c.allocate_exact_size(Vec2::new(w, HINT), Sense::hover());
-            if hint(c, lr, "Turn on a calendar plugin to see events here", "hud-plugins") {
+            if hint(c, lr, t!("board-turn-on-a-calendar-plugin-to-see-events-here"), "hud-plugins") {
                 m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
             }
         }
@@ -253,9 +254,9 @@ fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
         if day != e.day {
             day = e.day;
             let name = match e.day {
-                Some(d) if d == today => "Today".to_string(),
-                Some(d) if d == today + chrono::Duration::days(1) => "Tomorrow".to_string(),
-                Some(d) => d.format("%A %-d %B").to_string(),
+                Some(d) if d == today => t!("board-today").to_string(),
+                Some(d) if d == today + chrono::Duration::days(1) => t!("board-tomorrow").to_string(),
+                Some(d) => crate::ui::weekday_day_month(&d),
                 None => String::new(),
             };
             let (dr, _) = c.allocate_exact_size(Vec2::new(w, 24.0), Sense::hover());
@@ -271,7 +272,7 @@ fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
         }
         let col = e.color.map(|[r, g, b]| Color32::from_rgb(r, g, b)).unwrap_or(accent);
         c.painter().rect_filled(Rect::from_min_size(Pos2::new(row.left() + 4.0, row.top() + 7.0), Vec2::new(3.0, row.height() - 14.0)), 1.5, col);
-        let time = if e.time.is_empty() { "All day" } else { e.time.as_str() };
+        let time = if e.time.is_empty() { t!("board-all-day") } else { e.time.as_str() };
         let tg = c.painter().layout_no_wrap(time.to_string(), ui_font(11.5), v.weak_text_color());
         c.painter().galley(Pos2::new(row.left() + 14.0, row.center().y - tg.size().y / 2.0), tg, v.weak_text_color());
         let g = one_line(c.painter(), &e.title, ui_font(13.0), v.text_color(), row.width() - 84.0 - crate::ui::join_room(e));
@@ -332,7 +333,7 @@ fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, s
         Some((query, chosen)) => {
             // Raised a little off the card, as see-through as it is.
             let fill = if v.dark_mode { mix(v.panel_fill, v.text_color(), 0.08) } else { mix(v.panel_fill, Color32::WHITE, 0.6) };
-            let out = rivet_look::search::SearchBox::new(query, "hud-search", "Search apps…").size(38.0, 15.0).fill(fill.gamma_multiply(CARD)).hold_focus(true).results(true, chosen.is_some()).show(&mut c);
+            let out = rivet_look::search::SearchBox::new(query, "hud-search", t!("board-search-apps")).size(38.0, 15.0).fill(fill.gamma_multiply(CARD)).hold_focus(true).results(true, chosen.is_some()).show(&mut c);
             if out.changed {
                 *chosen = None;
             }
@@ -367,7 +368,7 @@ fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, s
     let chosen = pick.and_then(|p| *p);
     if list.is_empty() {
         let at = c.available_rect_before_wrap();
-        c.painter().text(Pos2::new(at.left() + 4.0, at.top() + 14.0), Align2::LEFT_CENTER, "No app has that in its name.", ui_font(13.0), v.weak_text_color());
+        c.painter().text(Pos2::new(at.left() + 4.0, at.top() + 14.0), Align2::LEFT_CENTER, t!("board-no-app-has-that-in-its-name"), ui_font(13.0), v.weak_text_color());
         return;
     }
     let rows = list.len().div_ceil(cols);
@@ -508,12 +509,12 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         let line = r.shrink2(Vec2::new(6.0, 6.0));
         match kind {
             WidgetKind::Weather if m.extra.weather.state == crate::weather::State::NoPlace => {
-                if hint(ui, line, "Choose a place in Settings", "hud-weather") {
+                if hint(ui, line, t!("board-choose-a-place-in-settings"), "hud-weather") {
                     m.acts.extend([Act::Close, Act::SettingsPage("Widgets")]);
                 }
             }
             _ => {
-                let text = if kind == WidgetKind::Media { "Nothing is playing" } else { m.extra.weather.message().unwrap_or_default() };
+                let text = if kind == WidgetKind::Media { t!("board-nothing-is-playing") } else { m.extra.weather.message().unwrap_or_default() };
                 let g = one_line(&p, text, ui_font(12.5), v.weak_text_color(), line.width() - 16.0);
                 p.galley(Pos2::new(line.left() + 8.0, line.center().y - g.size().y / 2.0), g, v.weak_text_color());
             }
@@ -533,7 +534,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         WidgetKind::Media => {
             bg(&p);
             let top = if hud {
-                header(&p, r, "Now Playing", &v);
+                header(&p, r, t!("board-now-playing"), &v);
                 HEAD
             } else {
                 0.0
@@ -564,7 +565,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
                 } else {
                     c.add_space(16.0);
                     let (lr, _) = c.allocate_exact_size(Vec2::new(c.available_width(), HINT), Sense::hover());
-                    if hint(&mut c, lr, "Turn on a calendar plugin to see events here", "hud-plugins") {
+                    if hint(&mut c, lr, t!("board-turn-on-a-calendar-plugin-to-see-events-here"), "hud-plugins") {
                         m.acts.extend([Act::Close, Act::SettingsPage("Plugins")]);
                     }
                 }
@@ -820,9 +821,9 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
             continue;
         }
         // Over what it drew, so the widget itself takes the pointer and nothing in it does.
-        let body = ui.interact(r, egui::Id::unique(("board-move", idx)), Sense::click_and_drag()).role(Role::GenericContainer, "Widget");
+        let body = ui.interact(r, egui::Id::unique(("board-move", idx)), Sense::click_and_drag()).role(Role::GenericContainer, t!("board-widget"));
         let grip = Rect::from_min_max(r.max - Vec2::splat(GRIP), r.max);
-        let corner = ui.interact(grip, egui::Id::unique(("board-size", idx)), Sense::click_and_drag()).role(Role::Button, "Resize widget");
+        let corner = ui.interact(grip, egui::Id::unique(("board-size", idx)), Sense::click_and_drag()).role(Role::Button, t!("board-resize-widget"));
         for (resp, resize) in [(&body, false), (&corner, true)] {
             if resp.drag_started() || resp.clicked() {
                 picked = Some(idx);
@@ -866,12 +867,18 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
     // The chosen widget's own row: which displays it's on, its own size again, and away.
     if let Some((idx, w, r)) = bar {
         let here = !m.output.is_empty();
-        let on = if w.output.is_empty() { "On Every Display".to_string() } else { format!("Only on {}", w.output) };
-        let mut labels = vec![on, "Remove".to_string()];
-        if w.size.is_some() {
-            labels.insert(1, "Its Own Size".to_string());
+        let on = if w.output.is_empty() { t!("board-on-every-display").to_string() } else { t!("board-only-on", display = w.output.as_str()) };
+        #[derive(Clone, Copy)]
+        enum Chip {
+            Displays,
+            OwnSize,
+            Remove,
         }
-        let width: f32 = labels.iter().map(|l| chip_width(ui, l) + 6.0).sum::<f32>() + 6.0;
+        let mut labels = vec![(Chip::Displays, on), (Chip::Remove, t!("board-remove").to_string())];
+        if w.size.is_some() {
+            labels.insert(1, (Chip::OwnSize, t!("board-its-own-size").to_string()));
+        }
+        let width: f32 = labels.iter().map(|(_, l)| chip_width(ui, l) + 6.0).sum::<f32>() + 6.0;
         // Under it; over it at the screen's foot; inside its top when it's as tall as the
         // screen (clear of the bar along the top either way).
         let y = if r.bottom() + 46.0 <= full.bottom() {
@@ -884,33 +891,33 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
         let back = Rect::from_min_size(Pos2::new(r.left().clamp(full.left() + 4.0, (full.right() - width - 4.0).max(full.left() + 4.0)), y), Vec2::new(width, 40.0));
         card(&p, back, &v, 0.98, 20.0);
         let mut x = back.left() + 6.0;
-        for l in labels {
+        for (what, l) in labels {
             let (cr, clicked) = chip(ui, Pos2::new(x, back.top() + 6.0), &l, egui::Id::unique(("board-chip", idx, &l)), None);
             x = cr.right() + 6.0;
             if !clicked {
                 continue;
             }
-            match l.as_str() {
-                "Remove" => {
+            match what {
+                Chip::Remove => {
                     picked = None;
                     m.acts.push(Act::WidgetRemove(idx));
                 }
-                "Its Own Size" => m.acts.push(Act::WidgetPut(idx, Placed { size: None, ..w.clone() })),
+                Chip::OwnSize => m.acts.push(Act::WidgetPut(idx, Placed { size: None, ..w.clone() })),
                 // Every display, or the one this is being edited on (when it's known).
-                _ if w.output.is_empty() && here => m.acts.push(Act::WidgetPut(idx, Placed { output: m.output.to_string(), ..w.clone() })),
-                _ => m.acts.push(Act::WidgetPut(idx, Placed { output: String::new(), ..w.clone() })),
+                Chip::Displays if w.output.is_empty() && here => m.acts.push(Act::WidgetPut(idx, Placed { output: m.output.to_string(), ..w.clone() })),
+                Chip::Displays => m.acts.push(Act::WidgetPut(idx, Placed { output: String::new(), ..w.clone() })),
             }
         }
     }
     // The board's own bar, at the top: what is being edited, what can be added, and Done.
-    let title = if board == Board::Hud { "Editing the HUD" } else { "Editing the desktop's widgets" };
+    let title = if board == Board::Hud { t!("board-editing-the-hud") } else { t!("board-editing-the-desktops-widgets") };
     // One of a kind shows on a screen at a time.
     let has_calendar = list.iter().any(|(_, w)| w.kind == WidgetKind::Calendar);
     let addable: Vec<WidgetKind> = WidgetKind::ALL.into_iter().filter(|k| !list.iter().any(|(_, w)| w.kind == *k) && !(hud && has_calendar && *k == WidgetKind::Events)).collect();
     let tg = p.layout_no_wrap(title.to_string(), ui_font(14.0), v.strong_text_color());
-    let adds: f32 = addable.iter().map(|k| chip_width(ui, &format!("Add {}", k.label())) + 6.0).sum();
-    let done = chip_width(ui, "Done");
-    let lock = chip_width(ui, "Lock to Grid") + 6.0;
+    let adds: f32 = addable.iter().map(|k| chip_width(ui, &t!("board-add", widget = k.label())) + 6.0).sum();
+    let done = chip_width(ui, t!("board-done"));
+    let lock = chip_width(ui, t!("board-lock-to-grid")) + 6.0;
     let one_row = 16.0 + tg.size().x + 16.0 + adds + lock + done + 10.0;
     let wide = one_row.min(full.width() - 16.0);
     let two = one_row > full.width() - 16.0;
@@ -919,7 +926,7 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
     p.galley(Pos2::new(back.left() + 16.0, back.top() + 22.0 - tg.size().y / 2.0), tg.clone(), v.strong_text_color());
     let (mut x, y) = if two { (back.left() + 10.0, back.top() + 42.0) } else { (back.left() + 16.0 + tg.size().x + 16.0, back.top() + 8.0) };
     for k in addable {
-        let (cr, clicked) = chip(ui, Pos2::new(x, y), &format!("Add {}", k.label()), egui::Id::unique(("board-add", k)), None);
+        let (cr, clicked) = chip(ui, Pos2::new(x, y), &t!("board-add", widget = k.label()), egui::Id::unique(("board-add", k)), None);
         x = cr.right() + 6.0;
         if clicked {
             // In the middle, at its own size, to be dragged from there.
@@ -927,11 +934,11 @@ fn widgets(ui: &mut egui::Ui, board: Board, edit: bool, mut search: Option<Searc
         }
     }
     // On: in the accent's tint. Dragged widgets then keep to the grid's lines.
-    let (_, clicked) = chip(ui, Pos2::new(back.right() - done - 8.0 - lock, back.top() + 8.0), "Lock to Grid", egui::Id::unique("board-grid"), grid.then(|| mix(v.panel_fill, accent, 0.55)));
+    let (_, clicked) = chip(ui, Pos2::new(back.right() - done - 8.0 - lock, back.top() + 8.0), t!("board-lock-to-grid"), egui::Id::unique("board-grid"), grid.then(|| mix(v.panel_fill, accent, 0.55)));
     if clicked {
         m.acts.push(Act::BoardGrid(board, !grid));
     }
-    let (_, clicked) = chip(ui, Pos2::new(back.right() - done - 8.0, back.top() + 8.0), "Done", egui::Id::unique("board-done"), Some(accent));
+    let (_, clicked) = chip(ui, Pos2::new(back.right() - done - 8.0, back.top() + 8.0), t!("board-done"), egui::Id::unique("board-done"), Some(accent));
     if clicked {
         m.acts.push(Act::BoardDone);
     }
@@ -954,7 +961,7 @@ pub fn desktop_edit(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let full = ui.max_rect();
     ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(70));
     // A click on nothing lets go of the widget chosen.
-    if ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop").clicked() {
+    if ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, t!("board-desktop")).clicked() {
         ui.ctx().data_mut(|d| d.remove::<usize>(picked_id()));
     }
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -1053,7 +1060,7 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
     // The backdrop: what's under it blurred where the compositor can, and darkened.
     v.panel_fill = Color32::BLACK;
     crate::ui::surface(ui.painter(), full, &v, 0.74, 0.0, crate::ui::outline(ui.ctx(), true, false));
-    let back = ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, "Desktop");
+    let back = ui.interact(full, egui::Id::unique("board-back"), Sense::CLICK).role(Role::GenericContainer, t!("board-desktop"));
     if *edit {
         let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
         if back.clicked() {
@@ -1096,7 +1103,7 @@ pub fn hud(ui: &mut egui::Ui, edit: &mut bool, query: &mut String, pick: &mut Op
     }
     widgets(ui, Board::Hud, false, Some((query, pick)), *card, m, kit);
     // In the row kept for it under the widgets, at their right edge.
-    let label = "Edit";
+    let label = t!("board-edit");
     let room = area(m, full, Board::Hud);
     let at = Pos2::new(room.right() - chip_width(ui, label), room.bottom() + (HUD_FOOT + 24.0 - 28.0) / 2.0);
     if chip(ui, at, label, egui::Id::unique("board-edit"), None).1 {

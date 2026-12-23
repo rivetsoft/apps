@@ -1,6 +1,7 @@
 //! The wallpaper: the pictures to choose from, one scaled to fill a screen, and matugen run on
 //! it so the desktop's colours (and so every Rivet app's) follow the picture.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
@@ -198,7 +199,7 @@ pub fn run_matugen(path: &Path, mode: Mode, scheme: &str, contrast: f32, done: i
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .output()
-            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "matugen isn't installed".to_string() } else { e.to_string() })
+            .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { t!("wall-matugen-isnt-installed").to_string() } else { e.to_string() })
             .and_then(|o| {
                 // matugen prints its errors on standard output, coloured.
                 let text = format!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
@@ -249,7 +250,7 @@ pub fn matugen_error(text: &str) -> String {
             let template = p.split(':').next().unwrap_or(&p).to_string();
             format!("the template \"{template}\" ({p}): {w}")
         }
-        _ => cause.or(kind).or_else(|| lines.iter().rev().find(|l| !noise(l)).map(|l| l.to_string())).unwrap_or_else(|| "matugen failed".into()),
+        _ => cause.or(kind).or_else(|| lines.iter().rev().find(|l| !noise(l)).map(|l| l.to_string())).unwrap_or_else(|| t!("wall-matugen-failed").into()),
     }
 }
 

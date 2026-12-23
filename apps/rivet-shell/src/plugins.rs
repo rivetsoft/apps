@@ -223,6 +223,16 @@ impl Manifest {
                 }
             }
         }
+        // A plugin that comes with the shell speaks the person's language where its words are
+        // the shell's: its name and description, while they're the ones it ships with.
+        if BUNDLED.iter().any(|s| s.id == id) {
+            for (field, key) in [(&mut m.name, "name"), (&mut m.description, "description")] {
+                let msg = format!("plugin-{id}-{key}");
+                if crate::I18N.english(&msg) == Some(field.as_str()) {
+                    *field = crate::I18N.get(&msg).unwrap_or_default().to_string();
+                }
+            }
+        }
         (!m.exec.is_empty()).then_some(m)
     }
 

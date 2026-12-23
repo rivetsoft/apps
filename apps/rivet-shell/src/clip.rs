@@ -9,6 +9,7 @@
 //! `secret`) is never read, and a copy larger than its cap is skipped. The history can be
 //! saved for the next session in the data folder, readable only by its owner.
 
+use rivet_i18n::t;
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -103,7 +104,7 @@ impl Clip {
                 }
                 out
             }
-            Body::Image(p) => format!("Picture, {} × {}", p.size.0, p.size.1),
+            Body::Image(p) => t!("clip-picture-size", width = p.size.0.to_string(), height = p.size.1.to_string()),
         }
     }
 }
@@ -197,7 +198,7 @@ pub fn sample() -> Vec<Clip> {
     let mut list = vec![
         text(1, 20, false, "cargo build -p rivet-shell --release"),
         text(2, 140, false, "https://rivetsoft.org/docs/shell/"),
-        text(4, 1500, false, "The panel's items can be dragged between zones, and each zone keeps its own order when the panel moves to another edge."),
+        text(4, 1500, false, t!("clip-the-panels-items-can-be-dragged-between-zones-an")),
         text(5, 3 * 3600, false, "1600 Pennsylvania Avenue NW, Washington, DC 20500"),
         text(6, 26 * 3600, true, "sam.rivers@example.com"),
     ];

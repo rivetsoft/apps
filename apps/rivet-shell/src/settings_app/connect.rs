@@ -2,6 +2,7 @@
 //! listing and joining the panel's popups use (`radio.rs`), read only while one of the two pages
 //! is showing.
 
+use rivet_i18n::t;
 use std::sync::{Arc, Mutex};
 
 use eframe::egui::{self, Color32, Pos2, Sense, Vec2};
@@ -163,26 +164,26 @@ impl SettingsApp {
         }
         section(ui, "Wi-Fi", &mut |ui| {
             let Some(mut on) = wifi else {
-                quiet(ui, "Wi-Fi isn't available on this computer.");
+                quiet(ui, t!("set-connect-wi-fi-isnt-available-on-this-computer"));
                 return;
             };
-            if controls::master(ui, &mut on, "Wi-Fi").changed() {
+            if controls::master(ui, &mut on, t!("set-connect-wi-fi")).changed() {
                 self.conn.press(radio::WIFI, on, now);
             }
             controls::rule(ui);
             if !on {
-                quiet(ui, "Turn Wi-Fi on to see networks.");
+                quiet(ui, t!("set-connect-turn-wi-fi-on-to-see-networks"));
                 return;
             }
             if radios.wifi.is_empty() {
-                quiet(ui, if radios.wifi_read { "No networks found." } else { "Looking for networks…" });
+                quiet(ui, if radios.wifi_read { t!("set-connect-no-networks-found") } else { t!("set-connect-looking-for-networks") });
             }
             for n in &radios.wifi {
                 self.wifi_row(ui, n, &radios.busy);
             }
             trouble(ui, &radios.error);
             ui.add_space(6.0);
-            if controls::button(ui, controls::Icon::Reset, "Look Again").clicked() {
+            if controls::button(ui, controls::Icon::Reset, t!("set-connect-look-again")).clicked() {
                 self.conn.run(Job::WifiRescan);
             }
         });
@@ -191,38 +192,38 @@ impl SettingsApp {
     fn wired_row(&mut self, ui: &mut egui::Ui, w: &Wired, busy: &Option<String>, several: bool) {
         let working = busy.as_deref() == Some(w.device.as_str());
         let sub = match w.link {
-            Link::Connected if working => "Disconnecting…".to_string(),
+            Link::Connected if working => t!("set-connect-disconnecting").to_string(),
             Link::Connected => {
-                let mut parts = vec!["Connected".to_string()];
+                let mut parts = vec![t!("set-connect-connected").to_string()];
                 if w.speed > 0 {
-                    parts.push(if w.speed >= 1000 { format!("{} Gb/s", w.speed as f32 / 1000.0) } else { format!("{} Mb/s", w.speed) });
+                    parts.push(if w.speed >= 1000 { t!("set-connect-gbps", speed = rivet_i18n::fmt::decimal(w.speed as f64 / 1000.0, if w.speed.is_multiple_of(1000) { 0 } else { 1 })) } else { t!("set-connect-mbps", speed = w.speed.to_string()) });
                 }
                 if !w.address.is_empty() {
                     parts.push(w.address.clone());
                 }
                 parts.join(" · ")
             }
-            Link::Connecting => "Connecting…".to_string(),
-            Link::Idle if working => "Connecting…".to_string(),
-            Link::Idle => "Not connected".to_string(),
-            Link::Unplugged => "No cable plugged in".to_string(),
+            Link::Connecting => t!("set-connect-connecting").to_string(),
+            Link::Idle if working => t!("set-connect-connecting").to_string(),
+            Link::Idle => t!("set-connect-not-connected").to_string(),
+            Link::Unplugged => t!("set-connect-no-cable-plugged-in").to_string(),
         };
         // The connection's name when one is in use. Otherwise what it is, with the adapter's own
         // name only when there are several to tell apart.
         let title = match (w.name.is_empty(), several) {
             (false, _) => w.name.clone(),
-            (true, false) => "Ethernet".to_string(),
-            (true, true) => format!("Ethernet ({})", w.device),
+            (true, false) => t!("set-connect-ethernet").to_string(),
+            (true, true) => t!("set-connect-ethernet-device", device = w.device.as_str()),
         };
         let mut job = None;
         row(ui, &|p, c, col| glyph::wired(p, c, col), &title, &sub, w.link == Link::Connected, &mut |ui| match w.link {
             Link::Connected | Link::Connecting => {
-                if controls::button_if(ui, !working, controls::Icon::Off, "Disconnect").clicked() {
+                if controls::button_if(ui, !working, controls::Icon::Off, t!("set-connect-disconnect")).clicked() {
                     job = Some(Job::WiredDisconnect(w.device.clone()));
                 }
             }
             Link::Idle => {
-                if controls::button_if(ui, !working, controls::Icon::Forward, "Connect").clicked() {
+                if controls::button_if(ui, !working, controls::Icon::Forward, t!("set-connect-connect")).clicked() {
                     job = Some(Job::WiredConnect(w.device.clone()));
                 }
             }
@@ -236,21 +237,21 @@ impl SettingsApp {
     fn wifi_row(&mut self, ui: &mut egui::Ui, n: &WifiNet, busy: &Option<String>) {
         let joining = busy.as_deref() == Some(n.ssid.as_str());
         let sub = match (joining, n.active, n.saved, n.secure) {
-            (true, ..) => "Connecting…",
-            (_, true, ..) => "Connected",
-            (_, _, true, _) => "Saved",
-            (_, _, _, true) => "Secured",
-            _ => "Open",
+            (true, ..) => t!("set-connect-connecting"),
+            (_, true, ..) => t!("set-connect-connected"),
+            (_, _, true, _) => t!("set-connect-saved"),
+            (_, _, _, true) => t!("set-connect-secured"),
+            _ => t!("set-connect-open"),
         };
         let signal = n.signal;
         let mut job = None;
         let mut ask = false;
         row(ui, &|p, c, col| glyph::wifi_signal(p, c, col, signal), &n.ssid, sub, n.active, &mut |ui| {
             if n.active {
-                if controls::button(ui, controls::Icon::Off, "Disconnect").clicked() {
+                if controls::button(ui, controls::Icon::Off, t!("set-connect-disconnect")).clicked() {
                     job = Some(Job::WifiDisconnect);
                 }
-            } else if controls::button_if(ui, !joining, controls::Icon::Forward, "Join").clicked() {
+            } else if controls::button_if(ui, !joining, controls::Icon::Forward, t!("set-connect-join")).clicked() {
                 // A new secured network asks for its password first.
                 if n.secure && !n.saved {
                     ask = true;
@@ -258,7 +259,7 @@ impl SettingsApp {
                     job = Some(Job::WifiConnect { ssid: n.ssid.clone(), password: None });
                 }
             }
-            if n.saved && controls::button(ui, controls::Icon::Trash, "Forget").on_hover_text("Forgets the password, so joining asks for it again.").clicked() {
+            if n.saved && controls::button(ui, controls::Icon::Trash, t!("set-connect-forget")).on_hover_text(t!("set-connect-forgets-the-password-so-joining-asks-for-it-agai")).clicked() {
                 job = Some(Job::WifiForget(n.ssid.clone()));
             }
         });
@@ -270,16 +271,16 @@ impl SettingsApp {
             ui.horizontal(|ui| {
                 ui.add_space(34.0);
                 let Some((_, typed)) = self.conn.ask.as_mut() else { return };
-                let field = ui.add(egui::TextEdit::singleline(typed).password(true).hint_text("Password").desired_width(220.0)).accessible_name("Password");
+                let field = ui.add(egui::TextEdit::singleline(typed).password(true).hint_text(t!("set-connect-password")).desired_width(220.0)).accessible_name(t!("set-connect-password"));
                 if ask {
                     field.request_focus();
                 }
                 let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (controls::primary_if(ui, !typed.is_empty(), controls::Icon::Forward, "Join").clicked() || enter) && !typed.is_empty() {
+                if (controls::primary_if(ui, !typed.is_empty(), controls::Icon::Forward, t!("set-connect-join")).clicked() || enter) && !typed.is_empty() {
                     job = Some(Job::WifiConnect { ssid: n.ssid.clone(), password: Some(typed.clone()) });
                     done = true;
                 }
-                if controls::button(ui, controls::Icon::Off, "Cancel").clicked() {
+                if controls::button(ui, controls::Icon::Off, t!("set-connect-cancel")).clicked() {
                     done = true;
                 }
             });
@@ -296,7 +297,7 @@ impl SettingsApp {
         let now = ui.input(|i| i.time);
         let radios = self.conn.radios();
         let Some(mut on) = self.conn.on(radio::BT, now) else {
-            section(ui, "Bluetooth", &mut |ui| quiet(ui, "No Bluetooth adapter was found on this computer."));
+            section(ui, "Bluetooth", &mut |ui| quiet(ui, t!("set-connect-no-bluetooth-adapter-was-found-on-this-computer")));
             return;
         };
         section(ui, "Bluetooth", &mut |ui| {
@@ -305,7 +306,7 @@ impl SettingsApp {
             }
             if !on {
                 controls::rule(ui);
-                quiet(ui, "Turn Bluetooth on to see devices.");
+                quiet(ui, t!("set-connect-turn-bluetooth-on-to-see-devices"));
             }
         });
         if !on {
@@ -314,7 +315,7 @@ impl SettingsApp {
         let (mine, others): (Vec<&BtDevice>, Vec<&BtDevice>) = radios.bt.iter().partition(|d| d.paired);
         section(ui, "My devices", &mut |ui| {
             if mine.is_empty() {
-                quiet(ui, if radios.bt_read { "None paired yet. Pair one from the devices nearby." } else { "Looking for devices…" });
+                quiet(ui, if radios.bt_read { t!("set-connect-none-paired-yet-pair-one-from-the-devices-nearby") } else { t!("set-connect-looking-for-devices") });
             }
             for d in &mine {
                 self.bt_row(ui, d, &radios.busy);
@@ -323,39 +324,39 @@ impl SettingsApp {
         });
         section(ui, "Devices nearby", &mut |ui| {
             if others.is_empty() {
-                quiet(ui, if radios.bt_scanning || !radios.bt_read { "Looking for devices…" } else { "None found. Make the device discoverable, then look again." });
+                quiet(ui, if radios.bt_scanning || !radios.bt_read { t!("set-connect-looking-for-devices") } else { t!("set-connect-none-found-make-the-device-discoverable-then-loo") });
             }
             for d in &others {
                 self.bt_row(ui, d, &radios.busy);
             }
             ui.add_space(6.0);
-            if controls::button_if(ui, !radios.bt_scanning, controls::Icon::Reset, if radios.bt_scanning { "Looking…" } else { "Look Again" }).clicked() {
+            if controls::button_if(ui, !radios.bt_scanning, controls::Icon::Reset, if radios.bt_scanning { t!("set-connect-looking") } else { t!("set-connect-look-again") }).clicked() {
                 self.conn.run(Job::BtScan);
             }
-            hint(ui, "Pairing here works for devices that don't ask for a code.");
+            hint(ui, t!("set-connect-pairing-here-works-for-devices-that-dont-ask-for"));
         });
     }
 
     fn bt_row(&mut self, ui: &mut egui::Ui, d: &BtDevice, busy: &Option<String>) {
         let working = busy.as_deref() == Some(d.mac.as_str());
         let sub = match (working, d.connected, d.paired) {
-            (true, true, _) => "Disconnecting…",
-            (true, _, true) => "Connecting…",
-            (true, ..) => "Pairing…",
-            (_, true, _) => "Connected",
-            (_, _, true) => "Not connected",
+            (true, true, _) => t!("set-connect-disconnecting"),
+            (true, _, true) => t!("set-connect-connecting"),
+            (true, ..) => t!("set-connect-pairing"),
+            (_, true, _) => t!("set-connect-connected"),
+            (_, _, true) => t!("set-connect-not-connected"),
             _ => "",
         };
         let mut job = None;
         row(ui, &|p, c, col| glyph::bluetooth(p, c, col, true), &d.name, sub, d.connected, &mut |ui| {
             if d.connected {
-                if controls::button_if(ui, !working, controls::Icon::Off, "Disconnect").clicked() {
+                if controls::button_if(ui, !working, controls::Icon::Off, t!("set-connect-disconnect")).clicked() {
                     job = Some(Job::BtDisconnect(d.mac.clone()));
                 }
-            } else if controls::button_if(ui, !working, controls::Icon::Forward, if d.paired { "Connect" } else { "Pair" }).clicked() {
+            } else if controls::button_if(ui, !working, controls::Icon::Forward, if d.paired { t!("set-connect-connect") } else { t!("set-connect-pair") }).clicked() {
                 job = Some(Job::BtConnect(d.mac.clone()));
             }
-            if d.paired && controls::button(ui, controls::Icon::Trash, "Forget").on_hover_text("Removes the pairing, so the device has to be paired again.").clicked() {
+            if d.paired && controls::button(ui, controls::Icon::Trash, t!("set-connect-forget")).on_hover_text(t!("set-connect-removes-the-pairing-so-the-device-has-to-be-pair")).clicked() {
                 job = Some(Job::BtForget(d.mac.clone()));
             }
         });

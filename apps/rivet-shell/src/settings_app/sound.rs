@@ -2,6 +2,7 @@
 //! apps playing. It reads and changes them the way the panel's Sound popup does (`audio.rs`),
 //! only while the page is showing.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 
 use eframe::egui;
@@ -69,7 +70,7 @@ impl State {
         let mut v = self.held.get(&key(t)).map_or(volume, |(v, _)| *v);
         // Up to 100%, or as far as it has already been pushed.
         let top = v.max(100);
-        if ui.add(egui::Slider::new(&mut v, 0..=top).suffix("%")).accessible_name("Volume").changed() {
+        if ui.add(egui::Slider::new(&mut v, 0..=top).suffix("%")).accessible_name(t!("set-sound-volume")).changed() {
             self.held.insert(key(t), (v, now));
             self.run(Job::Volume(t, v));
         }
@@ -78,14 +79,14 @@ impl State {
     /// A card of devices to choose between, then the chosen one's volume and mute.
     fn devices(&mut self, ui: &mut egui::Ui, list: &[Device], input: bool, read: bool) {
         if list.is_empty() {
-            quiet(ui, if !read { "Reading…" } else if input { "No microphones found." } else { "No sound devices found." });
+            quiet(ui, if !read { t!("set-sound-reading") } else if input { t!("set-sound-no-microphones-found") } else { t!("set-sound-no-sound-devices-found") });
             return;
         }
         for d in list {
             let mut choose = false;
-            let sub = if d.default && !d.sub.is_empty() { format!("In use · {}", d.sub) } else if d.default { "In use".to_string() } else { d.sub.clone() };
+            let sub = if d.default && !d.sub.is_empty() { t!("set-sound-in-use-on", sub = d.sub.as_str()) } else if d.default { t!("set-sound-in-use").to_string() } else { d.sub.clone() };
             row(ui, &|p, c, col| if input { glyph::mic(p, c, col, false) } else { glyph::speaker(p, c, false, col) }, &d.label, &sub, d.default, &mut |ui| {
-                if !d.default && controls::button(ui, controls::Icon::Check, "Use").on_hover_text(if input { "Records from this microphone" } else { "Plays sound here, and moves the apps playing to it" }).clicked() {
+                if !d.default && controls::button(ui, controls::Icon::Check, t!("set-sound-use")).on_hover_text(if input { t!("set-sound-records-from-this-microphone") } else { t!("set-sound-plays-sound-here-and-moves-the-apps-playing-to-i") }).clicked() {
                     choose = true;
                 }
             });
@@ -97,12 +98,12 @@ impl State {
         let t = if input { Target::Input(d.index) } else { Target::Output(d.index) };
         controls::rule(ui);
         rivet_look::prefs::grid(ui, if input { "shell-sound-in" } else { "shell-sound-out" }, |ui| {
-            ui.label("Volume");
+            ui.label(t!("set-sound-volume"));
             self.volume(ui, t, d.volume);
             ui.end_row();
-            ui.label("Mute");
+            ui.label(t!("set-sound-mute"));
             let mut muted = d.muted;
-            if controls::switch(ui, &mut muted, "").accessible_name("Mute").changed() {
+            if controls::switch(ui, &mut muted, "").accessible_name(t!("set-sound-mute")).changed() {
                 self.run(Job::Mute(t));
             }
             ui.end_row();
@@ -114,7 +115,7 @@ impl SettingsApp {
     pub(super) fn sound_page(&mut self, ui: &mut egui::Ui) {
         let a = self.sound.audio();
         if let Some(e) = &a.error {
-            section(ui, "Output", &mut |ui| quiet(ui, &format!("Sound couldn't be read: {e}.")));
+            section(ui, "Output", &mut |ui| quiet(ui, &t!("set-sound-couldnt-be-read", e = e.to_string())));
             return;
         }
         section(ui, "Output", &mut |ui| self.sound.devices(ui, &a.outputs, false, a.read));
@@ -137,7 +138,7 @@ impl SettingsApp {
                                         self.sound.run(Job::Move { app: app.index, device: d.index });
                                     }
                                 }
-                            }).response.accessible_name("Plays on");
+                            }).response.accessible_name(t!("set-sound-plays-on"));
                         }
                     });
                     ui.end_row();

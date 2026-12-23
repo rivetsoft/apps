@@ -10,6 +10,7 @@
 //! to make Rivet's file and hand it to the person; after that the shell writes it with no
 //! prompt. Nothing here runs or writes unless that file is there.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 use crate::config::Settings;
@@ -135,12 +136,12 @@ pub fn allow() -> Result<(), String> {
     // The paths are Rivet's own, with nothing in them a shell would read as more than a name.
     let uid = unsafe { libc::getuid() };
     let script: String = files.iter().map(|f| format!("mkdir -p '{}' && touch '{}' && chown {uid} '{}' && chmod 644 '{}'", f.parent().unwrap_or(Path::new("/")).display(), f.display(), f.display(), f.display())).collect::<Vec<_>>().join(" && ");
-    let out = std::process::Command::new("pkexec").args(["sh", "-c", &script]).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "pkexec isn't installed".to_string() } else { e.to_string() })?;
+    let out = std::process::Command::new("pkexec").args(["sh", "-c", &script]).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { t!("browser-pkexec-isnt-installed").to_string() } else { e.to_string() })?;
     match out.status.code() {
         Some(0) => Ok(()),
         // pkexec's own: the password window was closed, or the password was refused.
-        Some(126) | Some(127) => Err("the password wasn't given".to_string()),
-        _ => Err(String::from_utf8_lossy(&out.stderr).trim().lines().last().unwrap_or("it didn't work").to_string()),
+        Some(126) | Some(127) => Err(t!("browser-the-password-wasnt-given").to_string()),
+        _ => Err(String::from_utf8_lossy(&out.stderr).trim().lines().last().unwrap_or(t!("browser-it-didnt-work")).to_string()),
     }
 }
 

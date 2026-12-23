@@ -2,6 +2,7 @@
 //! Bluetooth tiles in quick settings): a title row with an on/off switch, the networks or
 //! devices as a list in the quick settings' look, and a way out to the full settings app.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -87,7 +88,7 @@ fn switch(ui: &mut egui::Ui, r: Rect, id: &str, on: bool, accent: Color32) -> bo
     let k = r.height() - 4.0;
     let x = if on { r.right() - 2.0 - k / 2.0 } else { r.left() + 2.0 + k / 2.0 };
     p.circle_filled(Pos2::new(x, r.center().y), k / 2.0, if on { crate::ui::on(accent) } else { v.panel_fill });
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if on { "Turn off" } else { "Turn on" }).clicked()
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if on { t!("conn-turn-off") } else { t!("conn-turn-on") }).clicked()
 }
 
 /// A small text button at the right of a row; true when clicked.
@@ -155,7 +156,7 @@ fn foot(ui: &mut egui::Ui, m: &mut Model, app: &str, label: &str) {
     }
     if has_app(m, app) {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), FOOT), Sense::click());
-        let resp = resp.role(Role::Button, "Open settings");
+        let resp = resp.role(Role::Button, t!("conn-open-settings"));
         let col = if resp.hovered() { v.strong_text_color() } else { v.text_color() };
         if resp.hovered() {
             ui.painter().rect_filled(r.shrink2(Vec2::new(0.0, 2.0)), r_sm(), mix(v.panel_fill, v.text_color(), 0.07));
@@ -176,29 +177,29 @@ pub fn network(ui: &mut egui::Ui, ask: &mut Option<(String, String)>, m: &mut Mo
     let r = m.extra.radios.clone();
     let on = m.status.wifi_on;
     let sub = match (&m.status.net, on) {
-        (Net::Wifi(ssid), _) if !ssid.is_empty() => format!("Connected to {ssid}"),
-        (_, None) => "Wi-Fi isn't available".into(),
-        (Net::Wired, Some(false)) => "Wired · Wi-Fi off".into(),
-        (_, Some(false)) => "Off".into(),
-        (Net::Wired, _) => "Wired".into(),
-        _ => "Not connected".into(),
+        (Net::Wifi(ssid), _) if !ssid.is_empty() => t!("conn-connected-to", name = ssid.as_str()),
+        (_, None) => t!("conn-wi-fi-isnt-available").into(),
+        (Net::Wired, Some(false)) => t!("conn-wired-wi-fi-off").into(),
+        (_, Some(false)) => t!("conn-off").into(),
+        (Net::Wired, _) => t!("conn-wired").into(),
+        _ => t!("conn-not-connected").into(),
     };
-    let (tool, flipped) = head(ui, "Wi-Fi", &sub, on, kit.tone(m.s, crate::style::Slot::Toggle));
+    let (tool, flipped) = head(ui, t!("conn-wi-fi"), &sub, on, kit.tone(m.s, crate::style::Slot::Toggle));
     let accent = kit.tone(m.s, crate::style::Slot::Active);
     if flipped {
         m.acts.push(Act::Wifi(!on.unwrap_or(false)));
     }
-    if on == Some(true) && tool_button(ui, tool, "wifi-rescan", "Look for networks again", &|p, c, col| glyph::refresh(p, c, col)) {
+    if on == Some(true) && tool_button(ui, tool, "wifi-rescan", t!("conn-look-for-networks-again"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::Radio(Job::WifiRescan));
     }
     if m.status.net == Net::Wired {
-        let (rr, _) = row(ui, true, "Wired", "Connected", None, 0.0);
+        let (rr, _) = row(ui, true, t!("conn-wired"), t!("conn-connected"), None, 0.0);
         glyph::wired(ui.painter(), Pos2::new(rr.left() + 17.0, rr.center().y), accent);
     }
     match on {
-        None => return foot(ui, m, NET_APP, "Network Settings…"),
-        Some(false) => note(ui, "Turn Wi-Fi on to see networks"),
-        Some(true) if r.wifi.is_empty() => note(ui, if r.wifi_read { "No networks found" } else { "Looking for networks…" }),
+        None => return foot(ui, m, NET_APP, t!("conn-network-settings")),
+        Some(false) => note(ui, t!("conn-turn-wi-fi-on-to-see-networks")),
+        Some(true) if r.wifi.is_empty() => note(ui, if r.wifi_read { t!("conn-no-networks-found") } else { t!("conn-looking-for-networks") }),
         Some(true) => {
             let list_h = (r.wifi.len() as f32).min(MAX_ROWS) * ROW + if ask.is_some() { ASK } else { 0.0 };
             let room = (ui.available_height() - if has_app(m, NET_APP) { FOOT } else { 0.0 } - if r.error.is_some() { ERR } else { 0.0 }).max(ROW);
@@ -213,22 +214,22 @@ pub fn network(ui: &mut egui::Ui, ask: &mut Option<(String, String)>, m: &mut Mo
             });
         }
     }
-    foot(ui, m, NET_APP, "Network Settings…");
+    foot(ui, m, NET_APP, t!("conn-network-settings"));
 }
 
 fn wifi_row(ui: &mut egui::Ui, n: &WifiNet, busy: &Option<String>, ask: &mut Option<(String, String)>, accent: Color32, m: &mut Model) {
     let v = ui.visuals().clone();
     let joining = busy.as_deref() == Some(n.ssid.as_str());
     let sub = if joining {
-        "Connecting…"
+        t!("conn-connecting")
     } else if n.active {
-        "Connected"
+        t!("conn-connected")
     } else if n.saved {
-        "Saved"
+        t!("conn-saved")
     } else if n.secure {
-        "Secured"
+        t!("conn-secured")
     } else {
-        "Open"
+        t!("conn-open")
     };
     let (r, resp) = row(ui, n.active, &n.ssid, sub, joining.then_some(accent), 90.0);
     let p = ui.painter().clone();
@@ -236,7 +237,7 @@ fn wifi_row(ui: &mut egui::Ui, n: &WifiNet, busy: &Option<String>, ask: &mut Opt
     let hovered = ui.rect_contains_pointer(r);
     let mut button_clicked = false;
     if hovered && !joining && (n.active || n.saved) {
-        let (clicked, _) = text_button(ui, r, r.right() - 6.0, &format!("wifi-a-{}", n.ssid), if n.active { "Disconnect" } else { "Forget" });
+        let (clicked, _) = text_button(ui, r, r.right() - 6.0, &format!("wifi-a-{}", n.ssid), if n.active { t!("conn-disconnect") } else { t!("conn-forget") });
         if clicked {
             button_clicked = true;
             m.acts.push(Act::Radio(if n.active { Job::WifiDisconnect } else { Job::WifiForget(n.ssid.clone()) }));
@@ -264,13 +265,13 @@ fn password_row(ui: &mut egui::Ui, ask: &mut Option<(String, String)>, m: &mut M
     let field = Rect::from_min_max(Pos2::new(r.left() + 36.0, r.top() + 6.0), Pos2::new(r.right() - 64.0, r.bottom() - 6.0));
     ui.painter().rect_filled(field, r_md(), mix(v.panel_fill, v.text_color(), 0.07));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(field.shrink2(Vec2::new(10.0, 6.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    let te = child.add(egui::TextEdit::singleline(pw).id(egui::Id::unique(("wifi-pw", ssid.as_str()))).password(true).frame(egui::Frame::NONE).font(ui_font(13.0)).hint_text("Password").desired_width(f32::INFINITY)).accessible_name("Password");
+    let te = child.add(egui::TextEdit::singleline(pw).id(egui::Id::unique(("wifi-pw", ssid.as_str()))).password(true).frame(egui::Frame::NONE).font(ui_font(13.0)).hint_text(t!("conn-password")).desired_width(f32::INFINITY)).accessible_name(t!("conn-password"));
     if !te.has_focus() {
         te.request_focus();
     }
     let enter = ui.input(|i| i.key_pressed(Key::Enter));
     let esc = ui.input(|i| i.key_pressed(Key::Escape));
-    let (join, _) = text_button(ui, r, r.right() - 4.0, "wifi-join", "Join");
+    let (join, _) = text_button(ui, r, r.right() - 4.0, "wifi-join", t!("conn-join"));
     if esc {
         *ask = None;
     } else if (join || enter) && !pw.is_empty() {
@@ -287,40 +288,40 @@ pub fn bluetooth(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let on = m.status.bluetooth;
     let connected = r.bt.iter().filter(|d| d.connected).count();
     let sub = match on {
-        None => "No Bluetooth adapter".to_string(),
-        Some(false) => "Off".into(),
-        Some(true) if r.bt_scanning => "Looking for devices…".into(),
-        Some(true) if connected == 1 => format!("Connected to {}", r.bt.iter().find(|d| d.connected).map(|d| d.name.as_str()).unwrap_or("a device")),
-        Some(true) if connected > 1 => format!("{connected} devices connected"),
-        Some(true) => "On".into(),
+        None => t!("conn-no-bluetooth-adapter").to_string(),
+        Some(false) => t!("conn-off").into(),
+        Some(true) if r.bt_scanning => t!("conn-looking-for-devices").into(),
+        Some(true) if connected == 1 => t!("conn-connected-to", name = r.bt.iter().find(|d| d.connected).map(|d| d.name.as_str()).unwrap_or(t!("conn-a-device"))),
+        Some(true) if connected > 1 => t!("conn-devices-connected", count = connected),
+        Some(true) => t!("conn-on").into(),
     };
     let (tool, flipped) = head(ui, "Bluetooth", &sub, on, kit.tone(m.s, crate::style::Slot::Toggle));
     let accent = kit.tone(m.s, crate::style::Slot::Active);
     if flipped {
         m.acts.push(Act::Bluetooth(!on.unwrap_or(false)));
     }
-    if on == Some(true) && !r.bt_scanning && tool_button(ui, tool, "bt-scan", "Look for devices", &|p, c, col| glyph::refresh(p, c, col)) {
+    if on == Some(true) && !r.bt_scanning && tool_button(ui, tool, "bt-scan", t!("conn-look-for-devices"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::Radio(Job::BtScan));
     }
     match on {
         None => {}
-        Some(false) => note(ui, "Turn Bluetooth on to see devices"),
+        Some(false) => note(ui, t!("conn-turn-bluetooth-on-to-see-devices")),
         Some(true) => {
             let (mine, other) = split(&r.bt);
             let list_h = (mine.len().max(1) as f32 * ROW + other.len().max(1) as f32 * ROW).min(MAX_ROWS * ROW) + SECTION * 2.0;
             let room = (ui.available_height() - if has_app(m, BT_APP) { FOOT } else { 0.0 } - if r.error.is_some() { ERR } else { 0.0 }).max(ROW);
             egui::ScrollArea::vertical().id_salt("bt-list").auto_shrink([false, true]).max_height(list_h.min(room)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                section(ui, "My Devices");
+                section(ui, t!("conn-my-devices"));
                 if mine.is_empty() {
-                    note_row(ui, if r.bt_read { "None paired yet" } else { "…" });
+                    note_row(ui, if r.bt_read { t!("conn-none-paired-yet") } else { "…" });
                 }
                 for d in &mine {
                     bt_row(ui, d, &r.busy, accent, m);
                 }
-                section(ui, "Other Devices");
+                section(ui, t!("conn-other-devices"));
                 if other.is_empty() {
-                    note_row(ui, if r.bt_scanning || !r.bt_read { "Looking…" } else { "None found · make the device discoverable, then look again" });
+                    note_row(ui, if r.bt_scanning || !r.bt_read { t!("conn-looking") } else { t!("conn-none-found-make-the-device-discoverable-then-loo") });
                 }
                 for d in &other {
                     bt_row(ui, d, &r.busy, accent, m);
@@ -328,7 +329,7 @@ pub fn bluetooth(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             });
         }
     }
-    foot(ui, m, BT_APP, "Bluetooth Settings…");
+    foot(ui, m, BT_APP, t!("conn-bluetooth-settings"));
 }
 
 pub(crate) fn section(ui: &mut egui::Ui, name: &str) {
@@ -346,24 +347,24 @@ fn bt_row(ui: &mut egui::Ui, d: &BtDevice, busy: &Option<String>, accent: Color3
     let v = ui.visuals().clone();
     let working = busy.as_deref() == Some(d.mac.as_str());
     let sub = match (working, d.connected, d.paired) {
-        (true, true, _) => "Disconnecting…",
-        (true, false, true) => "Connecting…",
-        (true, false, false) => "Pairing…",
-        (false, true, _) => "Connected",
-        (false, false, true) => "Not connected",
-        (false, false, false) => "Click to pair",
+        (true, true, _) => t!("conn-disconnecting"),
+        (true, false, true) => t!("conn-connecting"),
+        (true, false, false) => t!("conn-pairing"),
+        (false, true, _) => t!("conn-connected"),
+        (false, false, true) => t!("conn-not-connected"),
+        (false, false, false) => t!("conn-click-to-pair"),
     };
     let (r, resp) = row(ui, d.connected, &d.name, sub, working.then_some(accent), 100.0);
     glyph::bluetooth(ui.painter(), Pos2::new(r.left() + 17.0, r.center().y), if d.connected { accent } else { v.text_color() }, true);
     let mut button_clicked = false;
     if ui.rect_contains_pointer(r) && !working && d.paired {
-        let (clicked, left) = text_button(ui, r, r.right() - 6.0, &format!("bt-a-{}", d.mac), if d.connected { "Disconnect" } else { "Forget" });
+        let (clicked, left) = text_button(ui, r, r.right() - 6.0, &format!("bt-a-{}", d.mac), if d.connected { t!("conn-disconnect") } else { t!("conn-forget") });
         if clicked {
             button_clicked = true;
             m.acts.push(Act::Radio(if d.connected { Job::BtDisconnect(d.mac.clone()) } else { Job::BtForget(d.mac.clone()) }));
         }
         if d.connected {
-            let (clicked, _) = text_button(ui, r, left - 4.0, &format!("bt-f-{}", d.mac), "Forget");
+            let (clicked, _) = text_button(ui, r, left - 4.0, &format!("bt-f-{}", d.mac), t!("conn-forget"));
             if clicked {
                 button_clicked = true;
                 m.acts.push(Act::Radio(Job::BtForget(d.mac.clone())));

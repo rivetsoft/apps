@@ -3,6 +3,7 @@
 //! section of quick settings, so it can grow other parts later (a calendar, say): each part is
 //! a block under the title, with its height counted in `height`.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -46,7 +47,7 @@ fn row_height(ctx: &egui::Context, n: &Note) -> f32 {
 fn groups(notes: &[Note]) -> Vec<(&str, Vec<&Note>)> {
     let mut g: Vec<(&str, Vec<&Note>)> = Vec::new();
     for n in notes {
-        let app = if n.app.is_empty() { "Other" } else { n.app.as_str() };
+        let app = if n.app.is_empty() { t!("notes-pop-other") } else { n.app.as_str() };
         match g.iter_mut().find(|(a, _)| *a == app) {
             Some((_, list)) => list.push(n),
             None => g.push((app, vec![n])),
@@ -81,20 +82,20 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     // ---- the title row: how many; Do Not Disturb and Clear All
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, HEAD), Sense::hover());
     let p = ui.painter().clone();
-    p.text(Pos2::new(r.left() + 2.0, r.top() + 14.0), Align2::LEFT_CENTER, "Notifications", ui_font(15.0), v.strong_text_color());
+    p.text(Pos2::new(r.left() + 2.0, r.top() + 14.0), Align2::LEFT_CENTER, t!("notes-pop-notifications"), ui_font(15.0), v.strong_text_color());
     let sub = match (notes.len(), dnd) {
-        (_, true) => "Do Not Disturb is on · new ones wait here".to_string(),
-        (0, _) => "Nothing new".to_string(),
-        (1, _) => "1 notification".to_string(),
-        (n, _) => format!("{n} notifications"),
+        (_, true) => t!("notes-pop-do-not-disturb-is-on-new-ones-wait-here").to_string(),
+        (0, _) => t!("notes-pop-nothing-new").to_string(),
+        (1, _) => t!("notes-pop-1-notification").to_string(),
+        (n, _) => t!("notes-pop-notifications-n", count = n),
     };
     let g = one_line(&p, &sub, ui_font(12.0), weak, w - 150.0);
     p.galley(Pos2::new(r.left() + 2.0, r.top() + 29.0), g, weak);
     let mut right = r.right();
     if !notes.is_empty() {
-        let g = p.layout_no_wrap("Clear All".into(), ui_font(12.5), fg);
+        let g = p.layout_no_wrap(t!("notes-pop-clear-all").into(), ui_font(12.5), fg);
         let br = Rect::from_min_max(Pos2::new(right - g.size().x - 20.0, r.top() + 5.0), Pos2::new(right, r.top() + 37.0));
-        let resp = ui.interact(br, egui::Id::unique("notes-clear"), Sense::click()).role(Role::Button, "Clear All");
+        let resp = ui.interact(br, egui::Id::unique("notes-clear"), Sense::click()).role(Role::Button, t!("notes-pop-clear-all"));
         p.rect_filled(br, r_sm(), mix(v.panel_fill, fg, if resp.hovered() { 0.12 } else { 0.06 }));
         p.galley(br.center() - g.size() / 2.0, g, if resp.hovered() { v.strong_text_color() } else { fg });
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -109,7 +110,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         p.rect_filled(dr, r_sm(), fill);
         p.rect_stroke(dr, r_sm(), stroke, egui::StrokeKind::Inside);
     }
-    let tip = if dnd { "Turn off Do Not Disturb" } else { "Do Not Disturb is on: notifications skip the cards and wait here" };
+    let tip = if dnd { t!("notes-pop-turn-off-do-not-disturb") } else { t!("notes-pop-do-not-disturb-is-on-notifications-skip-the-card") };
     if tool_button(ui, dr, "notes-dnd", tip, &|p, c, col| glyph::bell(p, c, if dnd { accent } else { col }, dnd)) {
         acts.push(Act::Dnd(!dnd));
     }
@@ -122,7 +123,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let c = r.center() - Vec2::new(0.0, 14.0);
         p.circle_filled(c, 26.0, mix(v.panel_fill, fg, 0.06));
         glyph::bell(&p, c, weak, dnd);
-        p.text(c + Vec2::new(0.0, 46.0), Align2::CENTER_CENTER, "You're all caught up", ui_font(13.0), weak);
+        p.text(c + Vec2::new(0.0, 46.0), Align2::CENTER_CENTER, t!("notes-pop-youre-all-caught-up"), ui_font(13.0), weak);
     } else {
         let max_h = ui.available_height();
         egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(max_h).show(ui, |ui| {
@@ -149,9 +150,9 @@ fn group_heading(ui: &mut egui::Ui, app: &str, list: &[&Note], acts: &mut Vec<Ac
     let g = one_line(p, &label, ui_font(12.0), weak, r.width() - 70.0);
     p.galley(Pos2::new(r.left() + 4.0, r.center().y - g.size().y / 2.0 + 2.0), g, weak);
     if resp.hovered() || ui.rect_contains_pointer(r) {
-        let g = p.layout_no_wrap("Clear".into(), ui_font(12.0), v.text_color());
+        let g = p.layout_no_wrap(t!("notes-pop-clear").into(), ui_font(12.0), v.text_color());
         let br = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 16.0, r.top() + 4.0), Pos2::new(r.right(), r.bottom() - 2.0));
-        let bresp = ui.interact(br, egui::Id::unique(("notes-clear-app", app)), Sense::click()).role(Role::Button, format!("Clear {app}"));
+        let bresp = ui.interact(br, egui::Id::unique(("notes-clear-app", app)), Sense::click()).role(Role::Button, t!("notes-pop-clear-app", app = app));
         if bresp.hovered() {
             ui.painter().rect_filled(br, r_sm(), mix(v.panel_fill, v.text_color(), 0.09));
         }
@@ -198,7 +199,7 @@ fn note_row(ui: &mut egui::Ui, n: &Note, m: &mut Model, kit: &mut Kit, accent: C
     }
     if hovered {
         let xr = Rect::from_center_size(Pos2::new(r.right() - 18.0, ty), Vec2::splat(24.0));
-        if tool_button(ui, xr, &format!("notes-x-{}", n.id), "Remove", &|p, c, col| glyph::x(p, c, 4.0, col)) {
+        if tool_button(ui, xr, &format!("notes-x-{}", n.id), t!("notes-pop-remove"), &|p, c, col| glyph::x(p, c, 4.0, col)) {
             acts.push(Act::NoteRemove(n.id));
             return;
         }

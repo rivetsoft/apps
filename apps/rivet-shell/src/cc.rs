@@ -1,6 +1,7 @@
 //! The notification cards in the corner and the on-screen display (`quick` has the quick
 //! settings).
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
@@ -88,7 +89,7 @@ fn note_body(ui: &mut egui::Ui, p: &egui::Painter, n: &Note, r: Rect, m: &mut Mo
     let tx = ir.right() + 12.0;
     let tw = r.right() - tx - 6.0;
     let weak = v.weak_text_color();
-    let head = format!("{} · {}", if n.app.is_empty() { "Notification" } else { n.app.as_str() }, ago(n.at));
+    let head = format!("{} · {}", if n.app.is_empty() { t!("cc-notification") } else { n.app.as_str() }, ago(n.at));
     let g = one_line(p, &head, ui_font(11.5), weak, tw - 20.0);
     p.galley(Pos2::new(tx, r.top()), g, weak);
     let g = one_line(p, &n.summary, ui_font(14.0), v.strong_text_color(), tw);
@@ -102,12 +103,12 @@ fn note_body(ui: &mut egui::Ui, p: &egui::Painter, n: &Note, r: Rect, m: &mut Mo
     }
     // Close.
     let xr = Rect::from_center_size(Pos2::new(r.right() - 6.0, r.top() + 7.0), Vec2::splat(20.0));
-    let xresp = ui.interact(xr, egui::Id::unique(("note-x", n.id, history)), Sense::click()).role(Role::Button, "Dismiss");
+    let xresp = ui.interact(xr, egui::Id::unique(("note-x", n.id, history)), Sense::click()).role(Role::Button, t!("cc-dismiss"));
     if xresp.hovered() {
         p.circle_filled(xr.center(), 10.0, mix(v.panel_fill, v.text_color(), 0.12));
     }
     glyph::x(p, xr.center(), 3.5, weak);
-    if xresp.on_hover_text(if history { "Remove" } else { "Hide" }).clicked() {
+    if xresp.on_hover_text(if history { t!("cc-remove") } else { t!("cc-hide") }).clicked() {
         m.acts.push(if history { Act::NoteRemove(n.id) } else { Act::NoteHide(n.id) });
     }
     // The app's buttons.
@@ -182,9 +183,9 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         } else {
             p.text(c, egui::Align2::CENTER_CENTER, "1", font(13.0), col);
         }
-        let name = if kind == OsdKind::CapsLock { "Caps Lock" } else { "Num Lock" };
+        let name = if kind == OsdKind::CapsLock { t!("cc-caps-lock") } else { t!("cc-num-lock") };
         p.text(Pos2::new(r.left() + 56.0 * k, r.center().y), egui::Align2::LEFT_CENTER, name, font(14.0), fg);
-        p.text(Pos2::new(r.right() - 20.0 * k, r.center().y), egui::Align2::RIGHT_CENTER, if on { "On" } else { "Off" }, font(13.0), if on { accent } else { v.weak_text_color() });
+        p.text(Pos2::new(r.right() - 20.0 * k, r.center().y), egui::Align2::RIGHT_CENTER, if on { t!("cc-on") } else { t!("cc-off") }, font(13.0), if on { accent } else { v.weak_text_color() });
         return;
     }
     let c = at(Pos2::new(r.left() + 26.0 * k, r.center().y));
@@ -194,7 +195,7 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         OsdKind::Brightness => glyph::sun(&gp, c, fg),
         OsdKind::CapsLock | OsdKind::NumLock => {}
     }
-    let text = if muted { "Muted".to_string() } else { format!("{value}%") };
+    let text = if muted { t!("cc-muted").to_string() } else { format!("{value}%") };
     let g = p.layout_no_wrap(text, font(13.0), fg);
     p.galley(Pos2::new(r.right() - 18.0 * k - g.size().x, r.center().y - g.size().y / 2.0), g, fg);
     let track = Rect::from_min_max(Pos2::new(r.left() + 48.0 * k, r.center().y - 3.0 * k), Pos2::new(r.right() - 64.0 * k, r.center().y + 3.0 * k));

@@ -4,6 +4,7 @@
 //! neither has no battery item and no power mode; a battery UPower can't be asked about is read
 //! from /sys by sys.rs.
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 
 use zbus::blocking::Connection;
@@ -199,10 +200,10 @@ pub fn next(now: &str, offered: &[String]) -> Option<String> {
 pub fn span(secs: u64) -> String {
     let m = secs.div_ceil(60);
     match (m / 60, m % 60) {
-        (0, 0) => "under a minute".into(),
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
+        (0, 0) => t!("upower-under-a-minute").into(),
+        (0, m) => t!("upower-minutes", minutes = m.to_string()),
+        (h, 0) => t!("upower-hours", hours = h.to_string()),
+        (h, m) => t!("upower-hours-minutes", hours = h.to_string(), minutes = m.to_string()),
     }
 }
 

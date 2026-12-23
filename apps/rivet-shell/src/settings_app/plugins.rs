@@ -2,6 +2,7 @@
 //! the person's own commands for the shell's events.
 
 use eframe::egui::{self, Align2, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_md, r_sm};
 
@@ -100,7 +101,7 @@ impl SettingsApp {
         match st.coming.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok((list, revoked))) => (st.list, st.revoked, st.coming) = (Some(list), revoked, None),
             Some(Err(TryRecvError::Empty)) => wait(),
-            Some(Err(_)) => (st.list, st.coming) = (Some(Err("Couldn't get the plugin list.".into())), None),
+            Some(Err(_)) => (st.list, st.coming) = (Some(Err(t!("set-plugins-couldnt-get-the-plugin-list").into())), None),
             None => {}
         }
         match st.job.as_ref().map(|(_, rx)| rx.try_recv()) {
@@ -129,7 +130,7 @@ impl SettingsApp {
         let area = ctx.content_rect().shrink(18.0);
         // The page behind steps back while the window is up.
         ctx.layer_painter(egui::LayerId::background()).rect_filled(ctx.content_rect(), egui::CornerRadius::ZERO, egui::Color32::from_black_alpha(110));
-        let chrome = rivet_look::windows::Chrome { title: "Get Plugins".into(), icon: None, close: None, flush: false };
+        let chrome = rivet_look::windows::Chrome { title: t!("set-plugins-get-plugins").into(), icon: None, close: None, flush: false };
         let found = found_cached();
         let busy = self.store.job.as_ref().map(|(id, _)| id.clone());
         let danger = rivet_look::theme::status(ctx).danger;
@@ -140,7 +141,7 @@ impl SettingsApp {
             let v = ui.visuals().clone();
             let accent = v.selection.bg_fill;
             super::on_card(ui.visuals_mut(), v.window_fill);
-            super::panel_editor::segmented(ui, &mut st.show, &[(Show::All, "All"), (Show::Official, "Official"), (Show::ThirdParty, "Third-Party")]);
+            super::panel_editor::segmented(ui, &mut st.show, &[(Show::All, t!("set-plugins-all")), (Show::Official, t!("set-plugins-official")), (Show::ThirdParty, t!("set-plugins-third-party"))]);
             ui.add_space(8.0);
             if let Some((text, bad)) = &st.said {
                 ui.label(egui::RichText::new(text).color(if *bad { danger } else { v.text_color() }));
@@ -167,7 +168,7 @@ impl SettingsApp {
                                 ui.spacing_mut().item_spacing.y = 2.0;
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new(name).strong());
-                                    let (text, col) = if official { ("Official", accent) } else { ("Third-party", v.weak_text_color()) };
+                                    let (text, col) = if official { (t!("set-plugins-official"), accent) } else { (t!("set-plugins-third-party-2"), v.weak_text_color()) };
                                     let g = ui.painter().layout_no_wrap(text.to_string(), rivet_look::fonts::ui_font(11.0), col);
                                     let (r, _) = ui.allocate_exact_size(g.size() + Vec2::new(14.0, 6.0), Sense::hover());
                                     ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, mix(v.faint_bg_color, col, 0.6)), egui::StrokeKind::Inside);
@@ -176,7 +177,13 @@ impl SettingsApp {
                                 if !description.is_empty() {
                                     ui.add(egui::Label::new(egui::RichText::new(description).size(12.5)).wrap());
                                 }
-                                let by: Vec<String> = [("by", author), ("version", version)].iter().filter(|(_, t)| !t.is_empty()).map(|(w, t)| format!("{w} {t}")).collect();
+                                let mut by = Vec::new();
+                                if !author.is_empty() {
+                                    by.push(t!("set-plugins-by", author = author.to_string()));
+                                }
+                                if !version.is_empty() {
+                                    by.push(t!("set-plugins-version", version = version.to_string()));
+                                }
                                 hint(ui, &by.join(" · "));
                             });
                             let used = ui
@@ -200,8 +207,8 @@ impl SettingsApp {
                     card(ui, &m.name, true, &m.description, &m.author, &m.version, &mut |ui| {
                         // They come with the shell: nothing to install, only to turn on.
                         if s.plugins.contains(&m.id) {
-                            state(ui, "On");
-                        } else if super::controls::button(ui, super::controls::Icon::Check, "Turn On").clicked() {
+                            state(ui, t!("set-plugins-on"));
+                        } else if super::controls::button(ui, super::controls::Icon::Check, t!("set-plugins-turn-on")).clicked() {
                             turn_on = Some(m.id.clone());
                         }
                     });
@@ -210,25 +217,25 @@ impl SettingsApp {
                     let have = found.iter().find(|m| m.id == l.id);
                     card(ui, &l.name, l.official, &l.description, &l.author, &l.version, &mut |ui| {
                         if busy.as_deref() == Some(l.id.as_str()) {
-                            super::controls::button_if(ui, false, super::controls::Icon::Download, "Installing…");
+                            super::controls::button_if(ui, false, super::controls::Icon::Download, t!("set-plugins-installing"));
                         } else if let Some(m) = have {
                             if plugin_store::update(m, std::slice::from_ref(*l)).is_some() {
-                                if super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &format!("Update to {}", l.version)).clicked() {
+                                if super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &t!("set-plugins-update-to", version = l.version.as_str())).clicked() {
                                     install = Some((*l).clone());
                                 }
                             } else if plugin_store::revoked_why(m, &st.revoked).is_some() {
-                                state(ui, "Revoked");
+                                state(ui, t!("set-plugins-revoked"));
                             } else if let Some(app) = m.needs() {
-                                state(ui, &format!("Needs {app}"));
+                                state(ui, &t!("set-plugins-needs", app = app));
                             } else if s.plugins.contains(&m.id) {
-                                state(ui, "On");
-                            } else if super::controls::button(ui, super::controls::Icon::Check, "Turn On").clicked() {
+                                state(ui, t!("set-plugins-on"));
+                            } else if super::controls::button(ui, super::controls::Icon::Check, t!("set-plugins-turn-on")).clicked() {
                                 turn_on = Some(m.id.clone());
                             }
-                        } else if super::controls::primary_if(ui, busy.is_none(), super::controls::Icon::Download, "Install").clicked() {
+                        } else if super::controls::primary_if(ui, busy.is_none(), super::controls::Icon::Download, t!("set-plugins-install")).clicked() {
                             install = Some((*l).clone());
                         }
-                        if !l.homepage.is_empty() && super::controls::button(ui, super::controls::Icon::Out, "View Source").on_hover_text(&l.homepage).clicked() {
+                        if !l.homepage.is_empty() && super::controls::button(ui, super::controls::Icon::Out, t!("set-plugins-view-source")).on_hover_text(&l.homepage).clicked() {
                             crate::sys::spawn("xdg-open", &[&l.homepage]);
                         }
                     });
@@ -236,18 +243,18 @@ impl SettingsApp {
                 // The shared list, when there's nothing of it to show.
                 if st.show != Show::Official {
                     match &st.list {
-                        None => hint(ui, "Getting the plugins other people have shared…"),
+                        None => hint(ui, t!("set-plugins-getting-the-plugins-other-people-have-shared")),
                         Some(Err(e)) => {
                             ui.label(e);
-                            retry = super::controls::button(ui, super::controls::Icon::Reset, "Try Again").clicked();
+                            retry = super::controls::button(ui, super::controls::Icon::Reset, t!("set-plugins-try-again")).clicked();
                         }
-                        Some(Ok(_)) if shared.is_empty() => hint(ui, "Plugins other people share will be listed here."),
+                        Some(Ok(_)) if shared.is_empty() => hint(ui, t!("set-plugins-plugins-other-people-share-will-be-listed-here")),
                         Some(Ok(_)) => {}
                     }
                 }
             });
             ui.add_space(6.0);
-            hint(ui, "A plugin can do anything you can, so turn on only ones you trust.");
+            hint(ui, t!("set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only"));
         });
         st.open = shown.open;
         st.win = Some(win);
@@ -267,7 +274,7 @@ impl SettingsApp {
     fn store_install(&mut self, l: &Listing) {
         let (tx, rx) = channel();
         let (l2, was) = (l.clone(), found_cached().iter().any(|m| m.id == l.id));
-        std::thread::spawn(move || tx.send(plugin_store::install(&l2).map(|m| if was { format!("{} is updated to version {}.", m.name, m.version) } else { format!("{} is installed. Turn it on to use it.", m.name) })));
+        std::thread::spawn(move || tx.send(plugin_store::install(&l2).map(|m| if was { t!("set-plugins-is-updated", name = m.name, version = m.version) } else { t!("set-plugins-is-installed", name = m.name) })));
         self.store.said = None;
         self.store.job = Some((l.id.clone(), rx));
     }
@@ -294,7 +301,7 @@ impl SettingsApp {
             }
             let s = &mut self.s;
             if found.is_empty() {
-                hint(ui, "No plugins yet. Put one in your plugins folder and it shows here.");
+                hint(ui, t!("set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an"));
             }
             let list = self.store.list.as_ref().and_then(|l| l.as_ref().ok()).map(Vec::as_slice);
             for m in &found {
@@ -326,7 +333,7 @@ impl SettingsApp {
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(&m.name).strong());
                                 // Where it's from: Rivetsoft's, or someone else's.
-                                let (text, col) = if official { ("Official", accent) } else { ("Third-party", v.weak_text_color()) };
+                                let (text, col) = if official { (t!("set-plugins-official"), accent) } else { (t!("set-plugins-third-party-2"), v.weak_text_color()) };
                                 let g = ui.painter().layout_no_wrap(text.to_string(), rivet_look::fonts::ui_font(11.0), col);
                                 let (r, _) = ui.allocate_exact_size(g.size() + Vec2::new(14.0, 6.0), Sense::hover());
                                 ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, mix(v.panel_fill, col, 0.6)), egui::StrokeKind::Inside);
@@ -337,17 +344,17 @@ impl SettingsApp {
                             }
                             let mut by = Vec::new();
                             if !m.author.is_empty() {
-                                by.push(format!("by {}", m.author));
+                                by.push(t!("set-plugins-by", author = m.author.as_str()));
                             }
                             if !m.version.is_empty() {
-                                by.push(format!("version {}", m.version));
+                                by.push(t!("set-plugins-version", version = m.version.as_str()));
                             }
                             hint(ui, &by.join(" · "));
                             if let Some(app) = needs {
-                                hint(ui, &format!("Needs {app}"));
+                                hint(ui, &t!("set-plugins-needs", app = app));
                             }
                             if let Some(why) = why {
-                                ui.label(egui::RichText::new(format!("Revoked: {why}")).color(danger).size(12.0));
+                                ui.label(egui::RichText::new(t!("set-plugins-revoked-why", why = why.to_string())).color(danger).size(12.0));
                             }
                         });
                         let buttons = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -355,14 +362,14 @@ impl SettingsApp {
                                 // One the person installed: it can be removed, and updated when the list has a newer one.
                                 if plugin_store::removable(m) {
                                     if busy.as_deref() == Some(m.id.as_str()) {
-                                        super::controls::button_if(ui, false, super::controls::Icon::Reset, "Working…");
+                                        super::controls::button_if(ui, false, super::controls::Icon::Reset, t!("set-plugins-working"));
                                         return;
                                     }
-                                    if super::controls::danger_if(ui, busy.is_none(), "Remove…").clicked() {
+                                    if super::controls::danger_if(ui, busy.is_none(), t!("set-plugins-remove")).clicked() {
                                         ask_remove = Some(m.id.clone());
                                     }
                                     if let Some(l) = plugin_store::update(m, &listed)
-                                        && super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &format!("Update to {}", l.version)).clicked()
+                                        && super::controls::button_if(ui, busy.is_none(), super::controls::Icon::Download, &t!("set-plugins-update-to", version = l.version.as_str())).clicked()
                                     {
                                         install = Some(l.clone());
                                     }
@@ -371,8 +378,8 @@ impl SettingsApp {
                                     return;
                                 }
                                 if s.panels.iter().any(|p| p.has(&item)) {
-                                    ui.label(egui::RichText::new("On a panel").color(v.weak_text_color()).size(12.0));
-                                } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, "Add to Panel").on_hover_text("Puts its item on the first panel. Move it on the Panels page.").clicked() {
+                                    ui.label(egui::RichText::new(t!("set-plugins-on-a-panel")).color(v.weak_text_color()).size(12.0));
+                                } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, t!("set-plugins-add-to-panel")).on_hover_text(t!("set-plugins-puts-its-item-on-the-first-panel-move-it-on-the")).clicked() {
                                     s.panels[0].zones[2].insert(0, item.clone());
                                 }
                             };
@@ -386,8 +393,8 @@ impl SettingsApp {
                         }
                     });
                     if self.store.removing.as_deref() == Some(m.id.as_str()) {
-                        let title = format!("Remove {}?", m.name);
-                        let q = rivet_look::dialog::Question::danger(&title, "Remove Plugin").line("Your settings for it are kept.");
+                        let title = t!("set-plugins-remove-q", name = m.name.as_str());
+                        let q = rivet_look::dialog::Question::danger(&title, t!("set-plugins-remove-plugin")).line(t!("set-plugins-your-settings-for-it-are-kept"));
                         match rivet_look::dialog::confirm(ui.ctx(), ("shell-plugin-remove", &m.id), &q) {
                             Some(rivet_look::dialog::Answer::Yes) => remove = Some((m.id.clone(), m.name.clone())),
                             Some(rivet_look::dialog::Answer::No) => keep = true,
@@ -417,7 +424,7 @@ impl SettingsApp {
                                             ui.label(&set.label);
                                             ui.horizontal(|ui| {
                                                 ui.add(egui::TextEdit::singleline(&mut value).desired_width(300.0).hint_text(&set.hint)).accessible_name(set.label.as_str());
-                                                if super::controls::button_if(ui, can_pick, super::controls::Icon::Folder, "Choose…").clicked() {
+                                                if super::controls::button_if(ui, can_pick, super::controls::Icon::Folder, t!("set-plugins-choose")).clicked() {
                                                     ask = Some((m.id.clone(), set.key.clone(), set.label.clone()));
                                                 }
                                             });
@@ -436,16 +443,16 @@ impl SettingsApp {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if super::controls::button(ui, super::controls::Icon::Download, "Get Plugins…").clicked() {
+                if super::controls::button(ui, super::controls::Icon::Download, t!("set-plugins-get-plugins-2")).clicked() {
                     self.store.open = true;
                 }
-                if super::controls::button(ui, super::controls::Icon::Folder, "Open Plugins Folder").clicked() {
+                if super::controls::button(ui, super::controls::Icon::Folder, t!("set-plugins-open-plugins-folder")).clicked() {
                     let dir = user_dir();
                     let _ = std::fs::create_dir_all(&dir);
                     crate::sys::spawn("xdg-open", &[&dir.display().to_string()]);
                 }
             });
-            hint(ui, "A plugin can do anything you can, so turn on only ones you trust.");
+            hint(ui, t!("set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only"));
         });
         if let Some(id) = ask_remove {
             self.store.removing = Some(id);
@@ -460,7 +467,7 @@ impl SettingsApp {
             turn_off(&mut self.s, &id);
             let (tx, rx) = channel();
             let id2 = id.clone();
-            std::thread::spawn(move || tx.send(plugin_store::remove(&id2).map(|_| format!("{name} is removed."))));
+            std::thread::spawn(move || tx.send(plugin_store::remove(&id2).map(|_| t!("set-plugins-is-removed", name = name))));
             self.store.removing = None;
             self.store.said = None;
             self.store.job = Some((id, rx));
@@ -473,22 +480,22 @@ impl SettingsApp {
             return;
         }
         section(ui, "Hooks", &mut |ui| {
-            hint(ui, "Run a command of your own when one of these happens.");
+            hint(ui, t!("set-plugins-run-a-command-of-your-own-when-one-of-these-happ"));
             ui.add_space(8.0);
             let hooks = &mut self.s.hooks;
             rivet_look::prefs::grid(ui, "shell-hooks", |ui| {
                 // The calendar's month is for plugins that give it events, not a thing to run a command on.
                 for (name, what, with) in EVENTS.iter().filter(|(n, ..)| *n != "month") {
-                    let label = ui.label(*what);
+                    let label = ui.label(crate::word(&format!("event-{name}"), what));
                     // What the command can read: each detail is a RIVET_ variable, then its values if they're fixed.
                     if !with.is_empty() {
                         let (keys, values) = with.split_once(": ").unwrap_or((with, ""));
                         let vars: Vec<String> = keys.split(", ").map(|k| format!("RIVET_{}", k.to_uppercase())).collect();
                         let values = if values.is_empty() { String::new() } else { format!(" ({values})") };
-                        label.on_hover_text(format!("Your command can read {}{values}", vars.join(", ")));
+                        label.on_hover_text(t!("set-plugins-your-command-can-read", vars = vars.join(", "), values = values));
                     }
                     let mut cmd = hooks.iter().find(|(e, _)| e == name).map(|(_, c)| c.clone()).unwrap_or_default();
-                    if ui.add(egui::TextEdit::singleline(&mut cmd).desired_width(300.0).font(egui::TextStyle::Monospace).hint_text("a command")).accessible_name("Command").changed() {
+                    if ui.add(egui::TextEdit::singleline(&mut cmd).desired_width(300.0).font(egui::TextStyle::Monospace).hint_text(t!("set-plugins-a-command"))).accessible_name(t!("set-plugins-command")).changed() {
                         hooks.retain(|(e, _)| e != name);
                         if !cmd.trim().is_empty() {
                             hooks.push((name.to_string(), cmd));

@@ -4,6 +4,7 @@
 //! (`hyprctl monitors all -j`, `monitor = …` in hyprland.conf). Softcore answers as niri does
 //! (`softcore msg --json outputs`) and takes `output.NAME=…` lines.
 
+use rivet_i18n::t;
 use crate::comp::Format;
 use crate::sys::Compositor;
 
@@ -101,7 +102,7 @@ pub fn read(comp: Compositor) -> Result<Vec<Output>, String> {
     let (cmd, args): (&str, &[&str]) = match comp {
         Compositor::Niri | Compositor::Softcore => (comp.msg(), &["msg", "--json", "outputs"]),
         Compositor::Hyprland => ("hyprctl", &["monitors", "all", "-j"]),
-        _ => return Err(format!("Displays can't be read from {}.", comp.name())),
+        _ => return Err(t!("displays-cant-be-read-from", compositor = comp.name())),
     };
     let out = std::process::Command::new(cmd).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("couldn't run {cmd}: {e}"))?;
     if !out.status.success() {
@@ -126,8 +127,8 @@ fn turn(name: &str) -> (u32, bool) {
 }
 
 fn from_niri(text: &str) -> Result<Vec<Output>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("niri's outputs couldn't be read: {e}"))?;
-    let outs = v.as_object().ok_or("niri's outputs couldn't be read")?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| t!("displays-niris-outputs-couldnt-be-read-why", why = e.to_string()))?;
+    let outs = v.as_object().ok_or(t!("displays-niris-outputs-couldnt-be-read"))?;
     let num = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0);
     let text_of = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     Ok(outs
@@ -155,11 +156,11 @@ fn from_niri(text: &str) -> Result<Vec<Output>, String> {
 }
 
 fn from_hyprland(text: &str) -> Result<Vec<Output>, String> {
-    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("Hyprland's monitors couldn't be read: {e}"))?;
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| t!("displays-hyprlands-monitors-couldnt-be-read-why", why = e.to_string()))?;
     let num = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0);
     let text_of = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     Ok(v.as_array()
-        .ok_or("Hyprland's monitors couldn't be read")?
+        .ok_or(t!("displays-hyprlands-monitors-couldnt-be-read"))?
         .iter()
         .map(|o| {
             let name = text_of(o, "name");

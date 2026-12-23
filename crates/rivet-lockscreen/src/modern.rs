@@ -10,6 +10,7 @@ use rivet_look::fonts::ui_font;
 
 use crate::face::{Kit, LockAct, Track, View, fit, glyph, split_time, time_part};
 use rivet_look::ink;
+use rivet_i18n::t;
 
 /// How see-through cards are, as the shell's widgets.
 const CARD: f32 = 0.86;
@@ -54,7 +55,7 @@ pub(crate) fn widgets_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     on_wall(p, Pos2::new(full.left() + m - 6.0 * k, full.top() + m - 24.0 * k), Align2::LEFT_TOP, &time, tf, Color32::WHITE, k);
     let dy = full.top() + m - 24.0 * k + ts.y - 10.0 * k;
     if v.date {
-        on_wall(p, Pos2::new(full.left() + m, dy), Align2::LEFT_TOP, &v.now.format("%A, %B %-d").to_string(), ui_font(30.0 * k), Color32::from_white_alpha(230), k);
+        on_wall(p, Pos2::new(full.left() + m, dy), Align2::LEFT_TOP, &crate::face::long_date(&v.now), ui_font(30.0 * k), Color32::from_white_alpha(230), k);
     }
     let mut y = dy + if v.date { 64.0 } else { 16.0 } * k;
     let w = 360.0 * k;
@@ -83,7 +84,7 @@ pub(crate) fn widgets_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
         let name = fit(p, v.name, &ui_font(24.0 * k), c.right() - pad - ar.right() - 16.0 * k);
         if v.locked {
             p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y - 1.0 * k), Align2::LEFT_BOTTOM, name, ui_font(24.0 * k), kit.text);
-            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y + 3.0 * k), Align2::LEFT_TOP, "Locked", ui_font(15.0 * k), kit.weak);
+            p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y + 3.0 * k), Align2::LEFT_TOP, t!("locked"), ui_font(15.0 * k), kit.weak);
         } else {
             p.text(Pos2::new(ar.right() + 16.0 * k, ar.center().y), Align2::LEFT_CENTER, name, ui_font(24.0 * k), kit.text);
         }
@@ -120,7 +121,7 @@ pub(crate) fn sidebar_face(ui: &mut egui::Ui, kit: &Kit, v: &View, acts: &mut Ve
     p.text(Pos2::new(cx, inner.top() + 10.0 * k), Align2::CENTER_TOP, &time, ui_font(120.0 * k), kit.text);
     let dy = inner.top() + 10.0 * k + ink::measure(p, &time, ui_font(120.0 * k)).y;
     if v.date {
-        p.text(Pos2::new(cx, dy - 6.0 * k), Align2::CENTER_TOP, v.now.format("%A, %B %-d").to_string(), ui_font(22.0 * k), kit.weak);
+        p.text(Pos2::new(cx, dy - 6.0 * k), Align2::CENTER_TOP, crate::face::long_date(&v.now), ui_font(22.0 * k), kit.weak);
     }
     let mut y = dy + 56.0 * k;
     if let Some(n) = v.note {
@@ -199,7 +200,7 @@ fn password(ui: &mut egui::Ui, kit: &Kit, v: &View, field: Rect, acts: &mut Vec<
         }
         ui.ctx().request_repaint_after(Duration::from_millis(50));
     } else if v.typed == 0 {
-        p.text(Pos2::new(field.left() + 16.0 * k, c.y), Align2::LEFT_CENTER, "Password", ui_font(17.0 * k), kit.weak);
+        p.text(Pos2::new(field.left() + 16.0 * k, c.y), Align2::LEFT_CENTER, t!("password"), ui_font(17.0 * k), kit.weak);
     } else {
         let step = 15.0 * k;
         let room = ((field.width() - pill - 32.0 * k) / step) as usize;
@@ -221,7 +222,7 @@ fn said(kit: &Kit, v: &View, at: Pos2, room: f32) {
         }
     }
     if v.caps_lock {
-        on_wall_or_card(kit, Pos2::new(at.x, y), "Caps Lock is on", col);
+        on_wall_or_card(kit, Pos2::new(at.x, y), t!("caps-lock-is-on"), col);
     }
 }
 
@@ -265,7 +266,7 @@ fn status_rows(kit: &Kit, v: &View, r: Rect, _on_card: bool) -> Option<f32> {
         p.text(Pos2::new(r.right(), y + 12.0 * k), Align2::RIGHT_CENTER, value, ui_font(16.0 * k), kit.text);
     };
     if let Some(b) = v.battery {
-        row(y, "Battery", format!("{b}%"));
+        row(y, t!("battery"), format!("{b}%"));
         let bar = Rect::from_min_size(Pos2::new(r.left(), y + 28.0 * k), Vec2::new(r.width(), 5.0 * k));
         p.rect_filled(bar, 3.0 * k, kit.well);
         p.rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * b as f32 / 100.0, bar.height())), 3.0 * k, v.accent.gamma_multiply(0.85));

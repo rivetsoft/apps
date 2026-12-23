@@ -1,6 +1,7 @@
 //! The Launcher page: how the launcher shows the apps (a grid or a list), how big it is, and
 //! what else it does as you type.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
@@ -67,42 +68,42 @@ impl SettingsApp {
             sketch(ui, s.launch_view, s.launch_size, s.launch_icon, s.launch_dim);
             ui.add_space(12.0);
             rivet_look::prefs::grid(ui, "shell-launcher", |ui| {
-                ui.label("Apps as");
-                segmented(ui, &mut s.launch_view, &[(LaunchView::Grid, "Grid"), (LaunchView::List, "List")]);
+                ui.label(t!("set-launcher-apps-as"));
+                segmented(ui, &mut s.launch_view, &[(LaunchView::Grid, t!("set-launcher-grid")), (LaunchView::List, t!("set-launcher-list"))]);
                 ui.end_row();
-                ui.label("Opens");
-                segmented(ui, &mut s.launch_place, &[(LaunchPlace::Center, "In the Middle"), (LaunchPlace::Panel, "From the Panel")]);
+                ui.label(t!("set-launcher-opens"));
+                segmented(ui, &mut s.launch_place, &[(LaunchPlace::Center, t!("set-launcher-in-the-middle")), (LaunchPlace::Panel, t!("set-launcher-from-the-panel"))]);
                 ui.end_row();
                 if s.settings_simple {
-                    ui.label("Size");
+                    ui.label(t!("set-launcher-size"));
                     if let Some(i) = super::presets::row(ui, &super::presets::LAUNCH_SIZES, super::presets::launch_size(s)) {
                         super::presets::set_launch_size(s, i);
                     }
                     ui.end_row();
                     return;
                 }
-                ui.label("Size");
-                segmented(ui, &mut s.launch_size, &[(LaunchSize::Small, "Small"), (LaunchSize::Medium, "Medium"), (LaunchSize::Large, "Large")]);
+                ui.label(t!("set-launcher-size"));
+                segmented(ui, &mut s.launch_size, &[(LaunchSize::Small, t!("set-launcher-small")), (LaunchSize::Medium, t!("set-launcher-medium")), (LaunchSize::Large, t!("set-launcher-large"))]);
                 ui.end_row();
-                ui.label("Icons");
-                ui.add(egui::Slider::new(&mut s.launch_icon, 24..=64).step_by(2.0).suffix(" pt")).accessible_name("Icons");
+                ui.label(t!("set-launcher-icons"));
+                ui.add(egui::Slider::new(&mut s.launch_icon, 24..=64).step_by(2.0).suffix(format!(" {}", t!("set-launcher-pt")))).accessible_name(t!("set-launcher-icons"));
                 ui.end_row();
                 // 0 leaves it to the size above.
-                let count = |v: f64, _: std::ops::RangeInclusive<usize>| if v < 1.0 { "From the size".to_string() } else { format!("{v:.0}") };
-                ui.label("Rows");
-                ui.add(egui::Slider::new(&mut s.launch_rows, 0..=20).custom_formatter(count)).accessible_name("Rows").on_hover_text("Fewer show when the screen is too short for them.");
+                let count = |v: f64, _: std::ops::RangeInclusive<usize>| if v < 1.0 { t!("set-launcher-from-the-size").to_string() } else { format!("{v:.0}") };
+                ui.label(t!("set-launcher-rows"));
+                ui.add(egui::Slider::new(&mut s.launch_rows, 0..=20).custom_formatter(count)).accessible_name(t!("set-launcher-rows")).on_hover_text(t!("set-launcher-fewer-show-when-the-screen-is-too-short-for-them"));
                 ui.end_row();
                 if s.launch_view == LaunchView::Grid {
-                    ui.label("Columns");
-                    ui.add(egui::Slider::new(&mut s.launch_cols, 0..=12).custom_formatter(count)).accessible_name("Columns");
+                    ui.label(t!("set-launcher-columns"));
+                    ui.add(egui::Slider::new(&mut s.launch_cols, 0..=12).custom_formatter(count)).accessible_name(t!("set-launcher-columns"));
                     ui.end_row();
                 }
             });
             if !s.settings_simple {
-                super::controls::switch(ui, &mut s.launch_source, "Mark Flatpak, Snap and AppImage apps");
+                super::controls::switch(ui, &mut s.launch_source, t!("set-launcher-mark-flatpak-snap-and-appimage-apps"));
             }
             if s.launch_place == LaunchPlace::Panel {
-                hint(ui, "Opens from the panel you clicked. Opened with a key, it comes from the first panel.");
+                hint(ui, t!("set-launcher-opens-from-the-panel-you-clicked-opened-with-a-k"));
             }
         });
         if !self.s.settings_simple {
@@ -110,7 +111,7 @@ impl SettingsApp {
                 let follow = super::font_pick::like_appearance(&self.s.font);
                 let s = &mut self.s;
                 rivet_look::prefs::grid(ui, "shell-launcher-text", |ui| {
-                    ui.label("Font");
+                    ui.label(t!("set-launcher-font"));
                     ui.horizontal(|ui| {
                         super::font_pick::font_pick(ui, "shell-launcher-font", &mut s.launcher_font, &follow);
                         if !s.launcher_font.is_empty() && super::controls::reset(ui).clicked() {
@@ -119,29 +120,29 @@ impl SettingsApp {
                     });
                     ui.end_row();
                 });
-                hint(ui, "The rest of the shell uses the font set in Appearance.");
+                hint(ui, t!("set-launcher-the-rest-of-the-shell-uses-the-font-set-in-appea"));
             });
         }
         section(ui, "Favorites", &mut |ui| {
-            super::controls::switch(ui, &mut self.s.launch_favorites, "Show favorites above the apps");
-            hint(ui, "In the launcher, press Ctrl+D on an app, right-click it or click its star to add it.");
+            super::controls::switch(ui, &mut self.s.launch_favorites, t!("set-launcher-show-favorites-above-the-apps"));
+            hint(ui, t!("set-launcher-in-the-launcher-press-ctrl-d-on-an-app-right-cli"));
         });
         section(ui, "As you type", &mut |ui| {
             let s = &mut self.s;
-            super::controls::switch(ui, &mut s.launch_calc, "Answer sums");
-            hint(ui, "Type 12*4 or (3+5)/2, then press Enter to copy the answer.");
+            super::controls::switch(ui, &mut s.launch_calc, t!("set-launcher-answer-sums"));
+            hint(ui, t!("set-launcher-type-12-4-or-3-5-2-then-press-enter-to-copy-the"));
         });
         section(ui, "Behind the launcher", &mut |ui| {
             let middle = self.s.launch_place == LaunchPlace::Center;
-            ui.add_enabled_ui(middle, |ui| super::controls::switch(ui, &mut self.s.launch_dim, "Dim the screen"));
+            ui.add_enabled_ui(middle, |ui| super::controls::switch(ui, &mut self.s.launch_dim, t!("set-launcher-dim-the-screen")));
             if !middle {
-                hint(ui, "Only when the launcher opens in the middle.");
+                hint(ui, t!("set-launcher-only-when-the-launcher-opens-in-the-middle"));
             }
         });
         section(ui, "Keys", &mut |ui| {
-            hint(ui, "Bind this in your compositor's settings.");
+            hint(ui, t!("set-launcher-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
-            super::controls::command(ui, "Open the launcher", "rivet-shell msg launcher");
+            super::controls::command(ui, t!("set-launcher-open-the-launcher"), "rivet-shell msg launcher");
         });
     }
 }

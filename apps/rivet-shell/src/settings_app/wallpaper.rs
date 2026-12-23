@@ -1,6 +1,7 @@
 //! Settings' wallpaper card: the picture showing (for every screen, or one), and a popover with
 //! the chooser (`wall_pick`) to change it from a folder, or a picture from anywhere.
 
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align2, Color32, Sense, Vec2};
@@ -31,7 +32,7 @@ impl SettingsApp {
             return;
         }
         let start = PathBuf::from(&self.s.wallpaper_dir);
-        let (want, ask) = if folder { (super::Want::WallpaperFolder, Ask::folder("Wallpaper Folder")) } else { (super::Want::Wallpaper, Ask::open("Wallpaper").filter(Filter::pictures())) };
+        let (want, ask) = if folder { (super::Want::WallpaperFolder, Ask::folder(t!("set-wallpaper-wallpaper-folder"))) } else { (super::Want::Wallpaper, Ask::open(t!("set-wallpaper-wallpaper")).filter(Filter::pictures())) };
         self.file_picker.ask(want, ask.in_folder(Some(&start)));
     }
 
@@ -66,24 +67,24 @@ impl SettingsApp {
         }
         let mut at = names.iter().position(|n| *n == self.wall_screen).map(|i| i + 1).unwrap_or(0);
         let labels: Vec<String> = names.iter().map(|n| if self.s.has_own_wallpaper(n) { format!("{n} •") } else { n.clone() }).collect();
-        let mut choices: Vec<(usize, &str)> = vec![(0, "All Screens")];
+        let mut choices: Vec<(usize, &str)> = vec![(0, t!("set-wallpaper-all-screens"))];
         choices.extend(labels.iter().enumerate().map(|(i, l)| (i + 1, l.as_str())));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             super::panel_editor::segmented(ui, &mut at, &choices);
             self.wall_screen = if at == 0 { String::new() } else { names[at - 1].clone() };
-            if !self.wall_screen.is_empty() && self.s.has_own_wallpaper(&self.wall_screen) && super::controls::button(ui, super::controls::Icon::Back, "Use the Shared Picture").on_hover_text("Show the shared wallpaper on this screen").clicked() {
+            if !self.wall_screen.is_empty() && self.s.has_own_wallpaper(&self.wall_screen) && super::controls::button(ui, super::controls::Icon::Back, t!("set-wallpaper-use-the-shared-picture")).on_hover_text(t!("set-wallpaper-show-the-shared-wallpaper-on-this-screen")).clicked() {
                 let name = self.wall_screen.clone();
                 self.s.set_wallpaper_on(&name, "");
             }
         });
         ui.add_space(4.0);
         let text = if self.wall_screen.is_empty() {
-            "Shows on every screen that doesn't have its own picture (marked •).".to_string()
+            t!("set-wallpaper-shows-on-every-screen-that-doesnt-have-its-own-p").to_string()
         } else if self.s.has_own_wallpaper(&self.wall_screen) {
-            format!("{} has its own picture.", self.wall_screen)
+            t!("set-wallpaper-has-its-own-picture", screen = self.wall_screen.as_str())
         } else {
-            format!("{} shows the shared picture. Change it to give it its own.", self.wall_screen)
+            t!("set-wallpaper-shows-the-shared-picture", screen = self.wall_screen.as_str())
         };
         hint(ui, &text);
         ui.add_space(10.0);
@@ -106,11 +107,11 @@ impl SettingsApp {
                     None => {
                         ui.painter().rect_filled(r, r_md(), mix(v.extreme_bg_color, v.text_color(), 0.04));
                         let text = if now.is_empty() {
-                            "No wallpaper"
+                            t!("set-wallpaper-no-wallpaper")
                         } else if Path::new(&now).is_file() {
                             ""
                         } else {
-                            "Picture not found"
+                            t!("set-wallpaper-picture-not-found")
                         };
                         ui.painter().text(r.center(), Align2::CENTER_CENTER, text, rivet_look::fonts::ui_font(12.5), v.weak_text_color());
                     }
@@ -118,19 +119,19 @@ impl SettingsApp {
                 ui.vertical(|ui| {
                     ui.add_space(6.0);
                     let path = PathBuf::from(&now);
-                    let name = if now.is_empty() { "A plain background".to_string() } else { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
+                    let name = if now.is_empty() { t!("set-wallpaper-a-plain-background").to_string() } else { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
                     ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.5)).truncate());
-                    let place = if now.is_empty() { "In the theme's colors".to_string() } else { path.parent().map(rivet_xdg::text::tidy_path).unwrap_or_default() };
+                    let place = if now.is_empty() { t!("set-wallpaper-in-the-themes-colors").to_string() } else { path.parent().map(rivet_xdg::text::tidy_path).unwrap_or_default() };
                     ui.add(egui::Label::new(egui::RichText::new(place).small().color(v.weak_text_color())).truncate());
                     ui.add_space(14.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-                        let change = super::controls::primary(ui, super::controls::Icon::Picture, "Change…").on_hover_text("Pictures from the wallpaper folder");
+                        let change = super::controls::primary(ui, super::controls::Icon::Picture, t!("set-wallpaper-change")).on_hover_text(t!("set-wallpaper-pictures-from-the-wallpaper-folder"));
                         self.chooser(ui, &change, &dir, &now, accent);
-                        if super::controls::button_if(ui, !self.file_picker.busy(), super::controls::Icon::Folder, "Choose a File…").on_hover_text("A picture from anywhere, with the file picker").clicked() {
+                        if super::controls::button_if(ui, !self.file_picker.busy(), super::controls::Icon::Folder, t!("set-wallpaper-choose-a-file")).on_hover_text(t!("set-wallpaper-a-picture-from-anywhere-with-the-file-picker")).clicked() {
                             self.ask_picker(false);
                         }
-                        if self.wall_screen.is_empty() && !self.s.wallpaper.is_empty() && super::controls::button(ui, super::controls::Icon::Off, "No Wallpaper").on_hover_text("A plain background in the theme's colors").clicked() {
+                        if self.wall_screen.is_empty() && !self.s.wallpaper.is_empty() && super::controls::button(ui, super::controls::Icon::Off, t!("set-wallpaper-no-wallpaper-2")).on_hover_text(t!("set-wallpaper-a-plain-background-in-the-themes-colors")).clicked() {
                             self.s.wallpaper.clear();
                         }
                     });

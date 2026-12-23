@@ -9,6 +9,7 @@
 //! PAM's questions and the person's answers back and forth, and the helper tells polkit the
 //! verdict. The shell never sees whether a password was right beyond SUCCESS or FAILURE.
 
+use rivet_i18n::t;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -127,7 +128,7 @@ impl Agent {
     /// them back through `on_event` on the shell's own thread.
     pub fn start(send: impl Fn(Event) + Send + Sync + 'static) -> Result<Agent, String> {
         let conn = Connection::system().map_err(|e| format!("no system bus ({e})"))?;
-        let session = session_id(&conn).ok_or("couldn't tell which login session this is")?;
+        let session = session_id(&conn).ok_or(t!("polkit-couldnt-tell-which-login-session-this-is"))?;
         let send: std::sync::Arc<dyn Fn(Event) + Send + Sync> = std::sync::Arc::new(send);
         // Listening before registering, so the first request isn't missed.
         let calls = zbus::blocking::MessageIterator::from(&conn);
@@ -190,7 +191,7 @@ impl Agent {
                     }
                     Said::Done(false) => {
                         // Turned away: ask again, saying so.
-                        self.begin_try(Some("That password wasn't right. Try again."));
+                        self.begin_try(Some(t!("polkit-that-password-wasnt-right-try-again")));
                     }
                 }
                 true
@@ -209,7 +210,7 @@ impl Agent {
         c.view.busy = true;
         c.view.note = None;
         if sent.is_err() {
-            self.begin_try(Some("Couldn't check the password. Try again."));
+            self.begin_try(Some(t!("polkit-couldnt-check-the-password-try-again")));
         }
     }
 
@@ -353,9 +354,9 @@ fn start_helper(user: &str, cookie: &str, said: impl Fn(Said) + Send + 'static) 
             (s, Box::new(output))
         }
         None => {
-            let helper = HELPERS.iter().find(|p| Path::new(p).exists()).ok_or("polkit's helper program isn't installed")?;
+            let helper = HELPERS.iter().find(|p| Path::new(p).exists()).ok_or(t!("polkit-polkits-helper-program-isnt-installed"))?;
             let mut child = Command::new(helper).arg(user).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| format!("couldn't start {helper}: {e}"))?;
-            let (input, output) = (child.stdin.take().ok_or("no way to answer the helper")?, child.stdout.take().ok_or("no way to hear the helper")?);
+            let (input, output) = (child.stdin.take().ok_or(t!("polkit-no-way-to-answer-the-helper"))?, child.stdout.take().ok_or(t!("polkit-no-way-to-hear-the-helper"))?);
             (Session { input: Box::new(input), child: Some(child), sock: None }, Box::new(output))
         }
     };
@@ -440,7 +441,7 @@ fn unescape(s: &str) -> String {
 
 /// A made-up request, for pictures.
 pub fn demo() -> View {
-    View { message: "Authentication is required to install software".into(), prompt: Some("Password".into()), round: 1, ..View::default() }
+    View { message: t!("polkit-authentication-is-required-to-install-software").into(), prompt: Some(t!("polkit-password").into()), round: 1, ..View::default() }
 }
 
 #[cfg(test)]

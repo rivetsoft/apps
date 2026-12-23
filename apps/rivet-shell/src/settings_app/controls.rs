@@ -2,6 +2,7 @@
 //! a switch turns something on or off, a segmented row picks one of a few, a pill with a symbol
 //! does something, and Reset is a quiet link. Sliders, lists and fields are egui's own.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
@@ -169,9 +170,9 @@ pub(super) fn primary(ui: &mut egui::Ui, icon: Icon, text: &str) -> Response {
 /// "Reset" after a control: a quiet link, since it's there on every row that's been changed.
 pub(super) fn reset(ui: &mut egui::Ui) -> Response {
     let v = ui.visuals().clone();
-    let g = ui.painter().layout_no_wrap("Reset".to_string(), ui_font(12.0), Color32::PLACEHOLDER);
+    let g = ui.painter().layout_no_wrap(t!("set-controls-reset").to_string(), ui_font(12.0), Color32::PLACEHOLDER);
     let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 26.0, 24.0), Sense::click());
-    let resp = resp.role(Role::Button, "Reset");
+    let resp = resp.role(Role::Button, t!("set-controls-reset"));
     let col = if resp.hovered() { v.text_color() } else { v.weak_text_color() };
     if resp.hovered() {
         ui.painter().rect_filled(r, r_button(), v.widgets.inactive.weak_bg_fill);
@@ -245,7 +246,7 @@ pub(super) fn preview_head(ui: &mut egui::Ui) {
     let p = ui.painter();
     p.add(egui::epaint::EllipseShape::stroke(c, Vec2::new(6.5, 4.0), Stroke::new(1.3, weak)));
     p.circle_filled(c, 1.8, weak);
-    p.text(egui::pos2(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, "PREVIEW", ui_font(10.5), weak);
+    p.text(egui::pos2(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, t!("set-profiles-page-preview").to_uppercase(), ui_font(10.5), weak);
     ui.add_space(6.0);
 }
 
@@ -280,7 +281,7 @@ pub(super) fn command(ui: &mut egui::Ui, what: &str, cmd: &str) {
         let at: Option<f64> = ui.ctx().data(|d| d.get_temp(id));
         let now = ui.input(|i| i.time);
         let done = at.is_some_and(|t| now - t < 1.5);
-        if icon_button(ui, if done { Icon::Check } else { Icon::Copy }).tip("Copy").clicked() {
+        if icon_button(ui, if done { Icon::Check } else { Icon::Copy }).tip(t!("set-controls-copy")).clicked() {
             ui.ctx().copy_text(cmd.split(" | ").next().unwrap_or(cmd).to_string());
             ui.ctx().data_mut(|d| d.insert_temp(id, now));
         }

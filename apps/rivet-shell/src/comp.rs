@@ -247,7 +247,7 @@ pub fn add_include(t: &Target, look: Option<&Look>, displays: &[Display]) -> Res
     if !text.is_empty() {
         let backup = PathBuf::from(format!("{}.rivet-backup", t.main.display()));
         if !backup.exists() {
-            std::fs::copy(&t.main, &backup).map_err(|e| format!("couldn't keep a copy as {}: {e}", backup.display()))?;
+            std::fs::copy(&t.main, &backup).map_err(|e| rivet_i18n::t!("comp-couldnt-keep-a-copy", file = backup.display().to_string(), e = e.to_string()))?;
         }
     }
     let new = with_include(t, &text);

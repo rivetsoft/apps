@@ -442,7 +442,7 @@ impl Lock {
                     Err(e) => {
                         self.fails += 1;
                         self.error_at = Some(Instant::now());
-                        let more = if self.fails >= 3 && e == "Wrong password" { format!(" ({} tries)", self.fails) } else { String::new() };
+                        let more = if self.fails >= 3 && e == crate::wrong_password() { format!(" {}", rivet_i18n::t!("tries", count = self.fails)) } else { String::new() };
                         self.message = Some((format!("{e}{more}"), true));
                     }
                 }
@@ -725,7 +725,7 @@ impl Lock {
                 typed: typed.chars().count(),
                 caps_lock: mods.caps_lock,
                 busy: *busy,
-                message: message.as_ref().map(|(m, bad)| (m.as_str(), *bad)).or(several.then_some((face::ANOTHER, false))),
+                message: message.as_ref().map(|(m, bad)| (m.as_str(), *bad)).or(several.then_some((face::another(), false))),
                 since_error: error_at.map(|t| t.elapsed()),
                 power: look.power,
                 confirm: confirm.map(|(a, _)| a),
@@ -752,7 +752,7 @@ impl Lock {
             });
         });
         let mut out = out;
-        surf.access.after(&mut out.platform_output, if screen.mode == Mode::Greet { "Sign in" } else { "Lock screen" });
+        surf.access.after(&mut out.platform_output, if screen.mode == Mode::Greet { rivet_i18n::t!("sign-in") } else { rivet_i18n::t!("lock-screen") });
         let mut delta = std::mem::take(&mut out.textures_delta);
         surf.tex.update(&delta);
         delta.clear();

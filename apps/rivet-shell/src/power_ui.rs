@@ -2,6 +2,7 @@
 //! under the item (Row), or large tiles in the middle of the screen (Grid). Lock and suspend
 //! happen at once; the rest ask for a second click, unless that's turned off.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
@@ -12,7 +13,9 @@ use crate::sys::Power;
 use crate::ui::{Act, Model, hover_fill, ui_font};
 
 /// Each action: its name in the settings file, its label, and whether it asks first.
-pub const ACTIONS: [(Power, &str, &str, bool); 5] = [(Power::Lock, "lock", "Lock", false), (Power::Suspend, "suspend", "Suspend", false), (Power::LogOut, "logout", "Log Out", true), (Power::Restart, "restart", "Restart", true), (Power::ShutDown, "shutdown", "Shut Down", true)];
+pub fn actions() -> [(Power, &'static str, &'static str, bool); 5] {
+    [(Power::Lock, "lock", t!("power-ui-lock"), false), (Power::Suspend, "suspend", t!("power-ui-suspend"), false), (Power::LogOut, "logout", t!("power-ui-log-out"), true), (Power::Restart, "restart", t!("power-ui-restart"), true), (Power::ShutDown, "shutdown", t!("power-ui-shut-down"), true)]
+}
 
 const PAD: f32 = 14.0;
 const ROW_H: f32 = 38.0;
@@ -24,7 +27,7 @@ const CAPTION: f32 = 24.0;
 
 /// The actions that show (all of them, should every one be hidden).
 fn shown(s: &Settings) -> Vec<(Power, &'static str, bool)> {
-    let all = |hide: &[String]| ACTIONS.iter().filter(|a| !hide.iter().any(|h| h == a.1)).map(|a| (a.0, a.2, a.3)).collect::<Vec<_>>();
+    let all = |hide: &[String]| actions().iter().filter(|a| !hide.iter().any(|h| h == a.1)).map(|a| (a.0, a.2, a.3)).collect::<Vec<_>>();
     let v = all(&s.power_hide);
     if v.is_empty() { all(&[]) } else { v }
 }
@@ -86,7 +89,7 @@ pub fn menu(ui: &mut egui::Ui, confirm: &mut Option<Power>, m: &mut Model) {
                 }
                 let col = if asking { danger } else { v.text_color() };
                 icon(&p, Pos2::new(r.left() + 20.0, r.center().y), 1.0, pw, col);
-                let text = if asking { format!("{label}? Click again") } else { label.to_string() };
+                let text = if asking { t!("power-ui-click-again-to", action = label) } else { label.to_string() };
                 p.text(Pos2::new(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, ui_font(14.0), col);
             }
         }
@@ -103,7 +106,7 @@ pub fn menu(ui: &mut egui::Ui, confirm: &mut Option<Power>, m: &mut Model) {
                 p.rect_filled(r, r_md(), fill);
                 icon(&p, r.center(), 1.15, pw, if asking { danger } else { v.text_color() });
                 if asking {
-                    caption = Some((format!("{label}? Click again"), danger));
+                    caption = Some((t!("power-ui-click-again-to", action = label), danger));
                 } else if hot && caption.is_none() {
                     caption = Some((label.to_string(), v.text_color()));
                 }
@@ -115,7 +118,7 @@ pub fn menu(ui: &mut egui::Ui, confirm: &mut Option<Power>, m: &mut Model) {
             // Who's signed in, and how long the computer has been up.
             p.text(Pos2::new(area.left() + 4.0, area.top() + 10.0), Align2::LEFT_CENTER, name, ui_font(14.0), v.strong_text_color());
             let up = crate::sys::uptime();
-            p.text(Pos2::new(area.right() - 4.0, area.top() + 10.0), Align2::RIGHT_CENTER, format!("Up {} h {} min", up / 3600, up / 60 % 60), ui_font(12.5), v.weak_text_color());
+            p.text(Pos2::new(area.right() - 4.0, area.top() + 10.0), Align2::RIGHT_CENTER, t!("power-ui-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()), ui_font(12.5), v.weak_text_color());
             let c = cols(acts.len());
             for (i, &(pw, label, sure)) in acts.iter().enumerate() {
                 // A last row that isn't full sits in the middle.
@@ -127,14 +130,14 @@ pub fn menu(ui: &mut egui::Ui, confirm: &mut Option<Power>, m: &mut Model) {
                 p.rect_filled(r, r_lg(), fill);
                 let col = if asking { danger } else { v.text_color() };
                 icon(&p, Pos2::new(r.center().x, r.top() + 42.0), 2.1, pw, col);
-                p.text(Pos2::new(r.center().x, r.bottom() - 22.0), Align2::CENTER_CENTER, if asking { "Click again" } else { label }, ui_font(13.5), col);
+                p.text(Pos2::new(r.center().x, r.bottom() - 22.0), Align2::CENTER_CENTER, if asking { t!("power-ui-click-again") } else { label }, ui_font(13.5), col);
             }
         }
     }
 }
 
 fn who(m: &Model) -> String {
-    if m.extra.user.is_empty() { "Power".to_string() } else { m.extra.user.clone() }
+    if m.extra.user.is_empty() { t!("power-ui-power").to_string() } else { m.extra.user.clone() }
 }
 
 /// An action's symbol around `c`, `k` times the panel's size, from Rivet's icons.

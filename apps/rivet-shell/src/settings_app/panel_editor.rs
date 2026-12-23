@@ -3,6 +3,7 @@
 //! as columns of items that are dragged to reorder them or move them between zones; "Add Item"
 //! offers the items not on the panel yet.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
@@ -11,7 +12,7 @@ use rivet_look::theme::{r_lg, r_md, r_sm, selected_tile};
 use super::{SettingsApp, hint};
 use crate::config::{Along, DockHide, Edge};
 use crate::glyph;
-use crate::panels::{Group, ITEMS, MIN_LENGTH, Paint, PanelCfg, ZONES, ZONES_DOWN, label};
+use crate::panels::{Group, ITEMS, MIN_LENGTH, Paint, PanelCfg, label, zones};
 use crate::style::Roles;
 
 /// A change to make after drawing (the lists can't change while they're drawn).
@@ -54,7 +55,7 @@ fn ui_font(size: f32) -> egui::FontId {
 fn title(panels: &[PanelCfg], i: usize) -> String {
     match panels.get(i).and_then(|p| p.sub.as_ref()) {
         Some(s) => s.name.clone(),
-        None => format!("Panel {}", i + 1),
+        None => t!("set-panel-editor-panel-n", n = (i + 1).to_string()),
     }
 }
 
@@ -93,27 +94,27 @@ fn row_hint(panels: &[PanelCfg], i: usize) -> Option<String> {
     let p = panels.get(i).filter(|p| p.sub.is_none() && p.length < 100)?;
     let (_, row) = crate::panels::row_of(panels, i, &p.screen)?;
     let names = |js: Vec<usize>| {
-        let mut n: Vec<String> = js.iter().map(|j| format!("Panel {}", j + 1)).collect();
+        let mut n: Vec<String> = js.iter().map(|j| t!("set-panel-editor-panel-n", n = (j + 1).to_string())).collect();
         let last = n.pop()?;
-        Some(if n.is_empty() { last } else { format!("{} and {last}", n.join(", ")) })
+        Some(if n.is_empty() { last } else { t!("set-panel-editor-and", first = n.join(t!("set-panel-editor-list-sep")), last = last) })
     };
     if row.panels.len() > 1 {
-        return Some(format!("Shares a row with {}.", names(row.panels.into_iter().filter(|j| *j != i).collect())?));
+        return Some(t!("set-panel-editor-shares-a-row", panels = names(row.panels.into_iter().filter(|j| *j != i).collect())?))
     }
     // The panel before it on this edge: the row it would have joined.
     let prev = panels[..i].iter().rposition(|q| q.sub.is_none() && q.edge == p.edge && q.on(&p.screen))?;
     let (_, before) = crate::panels::row_of(panels, prev, &p.screen)?;
-    Some(format!("Overlaps {}, so it sits in the next row.", names(before.panels.into_iter().filter(|j| panels[*j].overlaps(p)).collect())?))
+    Some(t!("set-panel-editor-overlaps", panels = names(before.panels.into_iter().filter(|j| panels[*j].overlaps(p)).collect())?))
 }
 
 fn place(p: &PanelCfg) -> String {
     match &p.sub {
-        Some(s) if s.host.is_none() => return "Not attached".into(),
-        Some(s) => return format!("Under Panel {}", s.host.unwrap_or(0) + 1),
+        Some(s) if s.host.is_none() => return t!("set-panel-editor-not-attached").into(),
+        Some(s) => return t!("set-panel-editor-under-panel", n = (s.host.unwrap_or(0) + 1).to_string()),
         None => {}
     }
     let edge = p.edge.label();
-    let screen = if p.screen.is_empty() { "every screen".to_string() } else { p.screen.clone() };
+    let screen = if p.screen.is_empty() { t!("set-panel-editor-every-screen").to_string() } else { p.screen.clone() };
     format!("{edge} · {screen}")
 }
 
@@ -148,7 +149,8 @@ impl SettingsApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
             for (i, p) in self.s.panels.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(168.0, 48.0), Sense::click());
+                let words = [ui_font(13.5), ui_font(11.5)].into_iter().zip([title(&self.s.panels, i), place(p)]).map(|(f, t)| ui.painter().layout_no_wrap(t.to_string(), f, Color32::PLACEHOLDER).size().x).fold(0.0, f32::max);
+                let (r, resp) = ui.allocate_exact_size(Vec2::new((46.0 + words + 12.0).max(168.0), 48.0), Sense::click());
                 let resp = resp.role(Role::Tab, title(&self.s.panels, i)).selected(i == sel).described(place(p));
                 if i == sel {
                     let (fill, stroke) = selected_tile(&v, v.panel_fill);
@@ -175,12 +177,13 @@ impl SettingsApp {
                     ops.push(Op::Select(i));
                 }
             }
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(120.0, 48.0), Sense::click());
-            let resp = resp.role(Role::Button, "New Panel");
+            let words = ui.painter().layout_no_wrap(t!("set-panel-editor-new-panel-2").to_string(), ui_font(13.0), Color32::PLACEHOLDER).size().x;
+            let (r, resp) = ui.allocate_exact_size(Vec2::new((words + 28.0).max(120.0), 48.0), Sense::click());
+            let resp = resp.role(Role::Button, t!("set-panel-editor-new-panel"));
             let stroke = Stroke::new(1.0, if resp.hovered() { accent } else { mix(v.panel_fill, v.text_color(), 0.25) });
             ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "+  New Panel", ui_font(13.0), if resp.hovered() { v.strong_text_color() } else { v.text_color() });
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Adds a panel along the bottom of the screen").clicked() {
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, t!("set-panel-editor-new-panel-2"), ui_font(13.0), if resp.hovered() { v.strong_text_color() } else { v.text_color() });
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-panel-editor-adds-a-panel-along-the-bottom-of-the-screen")).clicked() {
                 ops.push(Op::AddPanel);
             }
         });
@@ -188,14 +191,14 @@ impl SettingsApp {
         if let Some(note) = self.note_panel.clone() {
             ui.horizontal(|ui| {
                 hint(ui, &note);
-                if ui.small_button("Close").clicked() {
+                if ui.small_button(t!("set-panel-editor-close")).clicked() {
                     self.note_panel = None;
                 }
             });
             ui.add_space(10.0);
         }
         if n == 0 {
-            hint(ui, "No panels. Add one to put the clock, the launcher and the rest along an edge of the screen.");
+            hint(ui, t!("set-panel-editor-no-panels-add-one-to-put-the-clock-the-launcher"));
         } else {
             self.preview(ui, sel);
             ui.add_space(16.0);
@@ -236,34 +239,34 @@ impl SettingsApp {
         ui.add_space(20.0);
         let h = &mut sub.handle;
         super::section(ui, "Handle", &mut |ui| {
-            super::controls::master(ui, &mut h.show, "Show the handle");
-            hint(ui, "Shows past the panel while the sub panel is rolled up, to mark where pausing the pointer opens it.");
+            super::controls::master(ui, &mut h.show, t!("set-panel-editor-show-the-handle"));
+            hint(ui, t!("set-panel-editor-shows-past-the-panel-while-the-sub-panel-is-roll"));
             super::controls::rule(ui);
             ui.add_enabled_ui(h.show, |ui| {
                 rivet_look::prefs::grid(ui, &format!("shell-sub-handle-{sel}"), |ui| {
-                    ui.label("Shape");
-                    segmented(ui, &mut h.shape, &crate::panels::HandleShape::ALL);
+                    ui.label(t!("set-panel-editor-shape"));
+                    segmented(ui, &mut h.shape, &crate::panels::HandleShape::all());
                     ui.end_row();
-                    ui.label("Length");
-                    ui.add(egui::Slider::new(&mut h.length, crate::panels::HANDLE_LENGTH).suffix(" pt")).accessible_name("Length");
+                    ui.label(t!("set-panel-editor-length"));
+                    ui.add(egui::Slider::new(&mut h.length, crate::panels::HANDLE_LENGTH).suffix(format!(" {}", t!("set-panel-editor-pt")))).accessible_name(t!("set-panel-editor-length"));
                     ui.end_row();
-                    ui.label("Thickness");
-                    ui.add(egui::Slider::new(&mut h.thick, crate::panels::HANDLE_THICK).suffix(" pt")).accessible_name("Thickness");
+                    ui.label(t!("set-panel-editor-thickness"));
+                    ui.add(egui::Slider::new(&mut h.thick, crate::panels::HANDLE_THICK).suffix(format!(" {}", t!("set-panel-editor-pt")))).accessible_name(t!("set-panel-editor-thickness"));
                     ui.end_row();
-                    ui.label("Placed");
-                    let names = if edge.vertical() { ["Top", "Middle", "Bottom"] } else { ["Left", "Center", "Right"] };
+                    ui.label(t!("set-panel-editor-placed"));
+                    let names = if edge.vertical() { [t!("set-panel-editor-top"), t!("set-panel-editor-middle"), t!("set-panel-editor-bottom")] } else { [t!("set-panel-editor-left"), t!("set-panel-editor-center"), t!("set-panel-editor-right")] };
                     segmented(ui, &mut h.along, &[(Along::Start, names[0]), (Along::Center, names[1]), (Along::End, names[2])]);
                     ui.end_row();
-                    ui.label("From the panel");
-                    ui.add(egui::Slider::new(&mut h.offset, crate::panels::HANDLE_OFFSET).suffix(" pt")).accessible_name("From the panel").on_hover_text("How far from the panel's bar it sits. Below zero, it sits over the bar's edge.");
+                    ui.label(t!("set-panel-editor-from-the-panel"));
+                    ui.add(egui::Slider::new(&mut h.offset, crate::panels::HANDLE_OFFSET).suffix(format!(" {}", t!("set-panel-editor-pt")))).accessible_name(t!("set-panel-editor-from-the-panel")).on_hover_text(t!("set-panel-editor-how-far-from-the-panels-bar-it-sits-below-zero-i"));
                     ui.end_row();
-                    ui.label("Opacity");
+                    ui.label(t!("set-panel-editor-opacity"));
                     let mut pct = (h.opacity * 100.0).round();
-                    if ui.add(egui::Slider::new(&mut pct, 15.0..=100.0).fixed_decimals(0).suffix("%")).accessible_name("Opacity").changed() {
+                    if ui.add(egui::Slider::new(&mut pct, 15.0..=100.0).fixed_decimals(0).suffix("%")).accessible_name(t!("set-panel-editor-opacity")).changed() {
                         h.opacity = pct / 100.0;
                     }
                     ui.end_row();
-                    ui.label("Color");
+                    ui.label(t!("set-panel-editor-color"));
                     // Surface: the panel's own colour (outlined, to show over anything).
                     use crate::style::Role;
                     ui.horizontal(|ui| {
@@ -330,7 +333,7 @@ impl SettingsApp {
         let n = self.s.panels.len();
         let screens = self.screens.clone();
         // The panels a sub panel can be attached to.
-        let hosts: Vec<(usize, String)> = self.s.panels.iter().enumerate().filter(|(_, p)| p.sub.is_none()).map(|(i, p)| (i, format!("Panel {} ({})", i + 1, p.edge.label()))).collect();
+        let hosts: Vec<(usize, String)> = self.s.panels.iter().enumerate().filter(|(_, p)| p.sub.is_none()).map(|(i, p)| (i, t!("set-panel-editor-panel-n-edge", n = (i + 1).to_string(), edge = p.edge.label()))).collect();
         let is_sub = self.s.panels[sel].sub.is_some();
         let row_note = row_hint(&self.s.panels, sel);
         let simple = self.s.settings_simple;
@@ -341,11 +344,11 @@ impl SettingsApp {
             let mut no_host = false;
             rivet_look::prefs::grid(ui, &format!("shell-panel-where-{sel}"), |ui| {
                 if let Some(sub) = p.sub.as_mut() {
-                    ui.label("Name");
+                    ui.label(t!("set-panel-editor-name"));
                     // Typed into a copy, and taken when it's done (its button follows the name).
                     let id = Id::unique(("shell-sub-name", sel));
                     let mut name = ui.ctx().data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| sub.name.clone());
-                    let resp = ui.add(egui::TextEdit::singleline(&mut name).desired_width(200.0)).accessible_name("Name");
+                    let resp = ui.add(egui::TextEdit::singleline(&mut name).desired_width(200.0)).accessible_name(t!("set-panel-editor-name"));
                     if resp.lost_focus() {
                         ui.ctx().data_mut(|d| d.remove::<String>(id));
                         if name != sub.name {
@@ -355,35 +358,35 @@ impl SettingsApp {
                         ui.ctx().data_mut(|d| d.insert_temp(id, name));
                     }
                     ui.end_row();
-                    ui.label("Attached to");
+                    ui.label(t!("set-panel-editor-attached-to"));
                     let shown = sub.host.and_then(|h| hosts.iter().find(|x| x.0 == h)).map(|x| x.1.clone()).unwrap_or_else(|| "No Panel".into());
                     egui::ComboBox::from_id_salt(("shell-sub-host", sel)).selected_text(shown).width(200.0).show_ui(ui, |ui| {
                         for (i, name) in &hosts {
                             ui.selectable_value(&mut sub.host, Some(*i), name);
                         }
-                    }).response.accessible_name("Attached to");
+                    }).response.accessible_name(t!("set-panel-editor-attached-to"));
                     ui.end_row();
                     no_host = sub.host.is_none();
                 } else {
-                    ui.label("Position");
-                    segmented(ui, &mut p.edge, &[(Edge::Top, "Top"), (Edge::Bottom, "Bottom"), (Edge::Left, "Left"), (Edge::Right, "Right")]);
+                    ui.label(t!("set-panel-editor-position"));
+                    segmented(ui, &mut p.edge, &[(Edge::Top, t!("set-panel-editor-top")), (Edge::Bottom, t!("set-panel-editor-bottom")), (Edge::Left, t!("set-panel-editor-left")), (Edge::Right, t!("set-panel-editor-right"))]);
                     ui.end_row();
                 }
-                ui.label("Shape");
+                ui.label(t!("set-panel-editor-shape"));
                 let mut shape = (p.floating, p.islands);
-                let shapes: &[((bool, bool), &str)] = &[((true, false), "Floating"), ((false, false), "Edge to Edge"), ((true, true), "Islands")];
+                let shapes: &[((bool, bool), &str)] = &[((true, false), t!("set-panel-editor-floating")), ((false, false), t!("set-panel-editor-edge-to-edge")), ((true, true), t!("set-panel-editor-islands"))];
                 segmented(ui, &mut shape, if is_sub { &shapes[..2] } else { shapes });
                 (p.floating, p.islands) = shape;
                 ui.end_row();
                 if p.islands {
                     ui.label("");
-                    hint(ui, "Each group floats as its own pill, and clicks between them reach your windows.");
+                    hint(ui, t!("set-panel-editor-each-group-floats-as-its-own-pill-and-clicks-bet"));
                     ui.end_row();
                 }
                 if !is_sub {
-                    ui.label("Screen");
-                    egui::ComboBox::from_id_salt(("shell-panel-screen", sel)).selected_text(if p.screen.is_empty() { "Every Screen".to_string() } else { p.screen.clone() }).width(200.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut p.screen, String::new(), "Every Screen");
+                    ui.label(t!("set-panel-editor-screen"));
+                    egui::ComboBox::from_id_salt(("shell-panel-screen", sel)).selected_text(if p.screen.is_empty() { t!("set-panel-editor-every-screen-2").to_string() } else { p.screen.clone() }).width(200.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut p.screen, String::new(), t!("set-panel-editor-every-screen-2"));
                         let mut names = screens.clone();
                         if !p.screen.is_empty() && !names.contains(&p.screen) {
                             names.push(p.screen.clone());
@@ -391,45 +394,44 @@ impl SettingsApp {
                         for s in names {
                             ui.selectable_value(&mut p.screen, s.clone(), s);
                         }
-                    }).response.accessible_name("Screen");
+                    }).response.accessible_name(t!("set-panel-editor-screen"));
                     ui.end_row();
                 }
                 if simple {
-                    ui.label("Length");
+                    ui.label(t!("set-panel-editor-length"));
                     if let Some(i) = super::presets::row(ui, &super::presets::LENGTHS, super::presets::length(p)) {
                         super::presets::set_length(p, i);
                     }
                     ui.end_row();
                 } else {
-                    ui.label("Length");
+                    ui.label(t!("set-panel-editor-length"));
                     ui.horizontal(|ui| {
                         let mut fit = p.fits();
                         let mut len = p.length.clamp(MIN_LENGTH, 100);
-                        let of = if p.vertical() { "the screen's height" } else { "the screen's width" };
-                        if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name("Length").on_hover_text(format!("How much of {of} the panel takes")).changed() {
+                                                if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name(t!("set-panel-editor-length")).on_hover_text(t!("set-panel-editor-how-much-of", side = if p.vertical() { "height" } else { "width" })).changed() {
                             p.length = len;
                         }
-                        if super::controls::switch(ui, &mut fit, "Fit").on_hover_text("As long as its items need").changed() {
+                        if super::controls::switch(ui, &mut fit, t!("set-panel-editor-fit")).on_hover_text(t!("set-panel-editor-as-long-as-its-items-need")).changed() {
                             p.length = if fit { crate::panels::FIT } else { 30 };
                         }
                     });
                     ui.end_row();
                 }
                 if p.length < 100 && !simple {
-                    ui.label("Placed");
-                    let names = if p.vertical() { ["Top", "Middle", "Bottom"] } else { ["Left", "Center", "Right"] };
+                    ui.label(t!("set-panel-editor-placed"));
+                    let names = if p.vertical() { [t!("set-panel-editor-top"), t!("set-panel-editor-middle"), t!("set-panel-editor-bottom")] } else { [t!("set-panel-editor-left"), t!("set-panel-editor-center"), t!("set-panel-editor-right")] };
                     segmented(ui, &mut p.along, &[(Along::Start, names[0]), (Along::Center, names[1]), (Along::End, names[2])]);
                     ui.end_row();
                 }
                 if !is_sub {
-                    ui.label("Hide");
-                    segmented(ui, &mut p.hide, &[(DockHide::Never, "Never"), (DockHide::Auto, "Auto-Hide"), (DockHide::Smart, "Smart Hide")]);
+                    ui.label(t!("set-panel-editor-hide"));
+                    segmented(ui, &mut p.hide, &[(DockHide::Never, t!("set-panel-editor-never")), (DockHide::Auto, t!("set-panel-editor-auto-hide")), (DockHide::Smart, t!("set-panel-editor-smart-hide"))]);
                     ui.end_row();
                 }
             });
             if no_host {
                 ui.add_space(4.0);
-                hint(ui, "This sub panel isn't attached to a panel, so it doesn't show. Choose one to bring it back.");
+                hint(ui, t!("set-panel-editor-this-sub-panel-isnt-attached-to-a-panel-so-it-do"));
             } else if let Some(h) = &row_note {
                 ui.add_space(4.0);
                 hint(ui, h);
@@ -437,53 +439,47 @@ impl SettingsApp {
             let edge = p.edge;
             if let Some(sub) = p.sub.as_mut() {
                 super::controls::rule(ui);
-                super::controls::subhead(ui, "Opening");
+                super::controls::subhead(ui, t!("set-panel-editor-opening"));
                 rivet_look::prefs::grid(ui, &format!("shell-sub-open-{sel}"), |ui| {
-                    ui.label("When opened");
+                    ui.label(t!("set-panel-editor-when-opened"));
                     let was = sub.stay;
-                    segmented(ui, &mut sub.stay, &[(false, "Rolls Back Up"), (true, "Stays Open")]);
+                    segmented(ui, &mut sub.stay, &[(false, t!("set-panel-editor-rolls-back-up")), (true, t!("set-panel-editor-stays-open"))]);
                     if sub.stay != was {
                         // Left open from now, or back to rolling up.
                         sub.open = sub.stay;
                     }
                     ui.end_row();
                     if !sub.stay {
-                        ui.label("Rolls up after");
-                        ui.add(egui::Slider::new(&mut sub.secs, crate::panels::SUB_SECS).step_by(0.5).suffix(" s")).accessible_name("Rolls up after").on_hover_text("How long it stays once the pointer leaves it");
+                        ui.label(t!("set-panel-editor-rolls-up-after"));
+                        ui.add(egui::Slider::new(&mut sub.secs, crate::panels::SUB_SECS).step_by(0.5).suffix(" s")).accessible_name(t!("set-panel-editor-rolls-up-after")).on_hover_text(t!("set-panel-editor-how-long-it-stays-once-the-pointer-leaves-it"));
                         ui.end_row();
                     }
                 });
                 ui.add_space(6.0);
                 if sub.stay {
-                    hint(ui, "It stays open, keeping its room from windows, until its button or its key closes it.");
+                    hint(ui, t!("set-panel-editor-it-stays-open-keeping-its-room-from-windows-unti"));
                 } else {
-                    let side = match edge {
-                        Edge::Top => "below",
-                        Edge::Bottom => "above",
-                        Edge::Left => "right of",
-                        Edge::Right => "left of",
-                    };
-                    super::controls::switch(ui, &mut sub.reveal, format!("Open when the pointer pauses {side} the panel")).on_hover_text("Pause on that edge of the panel, or on the small handle past it");
+                    super::controls::switch(ui, &mut sub.reveal, t!("set-panel-editor-open-when-the-pointer-pauses", edge = edge.name())).on_hover_text(t!("set-panel-editor-pause-on-that-edge-of-the-panel-or-on-the-small"));
                 }
-                super::controls::switch(ui, &mut sub.drawer, "Join it to the panel, like a drawer pulled out of it");
+                super::controls::switch(ui, &mut sub.drawer, t!("set-panel-editor-join-it-to-the-panel-like-a-drawer-pulled-out-of"));
                 ui.add_enabled_ui(!sub.drawer, |ui| {
                     let mut fit = sub.fit || sub.drawer;
-                    if super::controls::switch(ui, &mut fit, "Match the panel's length and place").changed() {
+                    if super::controls::switch(ui, &mut fit, t!("set-panel-editor-match-the-panels-length-and-place")).changed() {
                         sub.fit = fit;
                     }
                 });
                 super::controls::rule(ui);
-                super::controls::subhead(ui, "Key");
-                hint(ui, "Bind this in your compositor's settings.");
+                super::controls::subhead(ui, t!("set-panel-editor-key"));
+                hint(ui, t!("set-panel-editor-bind-this-in-your-compositors-settings"));
                 ui.add_space(4.0);
-                super::controls::command(ui, "Open or close it", &format!("rivet-shell msg subpanel {}", sub.name));
+                super::controls::command(ui, t!("set-panel-editor-open-or-close-it"), &format!("rivet-shell msg subpanel {}", sub.name));
             } else {
-                let edge = p.edge.label().to_lowercase();
+                let edge = p.edge.name();
                 let about = match p.hide {
                     DockHide::Never => String::new(),
-                    DockHide::Auto => format!("The panel slides away until you move the pointer to the screen's {edge} edge."),
-                    DockHide::Smart if super::knows_windows() => format!("The panel shows on an empty workspace and slides away when a window opens. The {edge} edge brings it back."),
-                    DockHide::Smart => "Smart Hide needs niri, Hyprland or mango; here it works like Auto-Hide.".to_string(),
+                    DockHide::Auto => t!("set-panel-editor-slides-away", edge = edge),
+                    DockHide::Smart if super::knows_windows() => t!("set-panel-editor-smart-hide-about", edge = edge),
+                    DockHide::Smart => t!("set-panel-editor-smart-hide-needs-niri-hyprland-or-mango-here-it").to_string(),
                 };
                 if !about.is_empty() {
                     ui.add_space(4.0);
@@ -494,22 +490,22 @@ impl SettingsApp {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 use super::controls::{Icon, button};
-                if !is_sub && !simple && button(ui, Icon::Layers, "Add Sub Panel").on_hover_text("A panel that rolls out from under this one when you ask for it").clicked() {
+                if !is_sub && !simple && button(ui, Icon::Layers, t!("set-panel-editor-add-sub-panel")).on_hover_text(t!("set-panel-editor-a-panel-that-rolls-out-from-under-this-one-when")).clicked() {
                     ops.push(Op::AddSub(sel));
                 }
-                if button(ui, Icon::Copy, "Duplicate").clicked() {
+                if button(ui, Icon::Copy, t!("set-panel-editor-duplicate")).clicked() {
                     ops.push(Op::Duplicate(sel));
                 }
                 if n > 1 {
-                    if ui.add_enabled_ui(sel > 0, |ui| button(ui, Icon::Back, "Move Earlier")).inner.on_hover_text("Panels on the same edge stack; earlier ones sit closer to the edge").clicked() {
+                    if ui.add_enabled_ui(sel > 0, |ui| button(ui, Icon::Back, t!("set-panel-editor-move-earlier"))).inner.on_hover_text(t!("set-panel-editor-panels-on-the-same-edge-stack-earlier-ones-sit-c")).clicked() {
                         ops.push(Op::MovePanel(sel, -1));
                     }
-                    if ui.add_enabled_ui(sel + 1 < n, |ui| button(ui, Icon::Forward, "Move Later")).inner.clicked() {
+                    if ui.add_enabled_ui(sel + 1 < n, |ui| button(ui, Icon::Forward, t!("set-panel-editor-move-later"))).inner.clicked() {
                         ops.push(Op::MovePanel(sel, 1));
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if super::controls::danger(ui, if is_sub { "Remove Sub Panel" } else { "Remove Panel" }).clicked() {
+                    if super::controls::danger(ui, if is_sub { t!("set-panel-editor-remove-sub-panel") } else { t!("set-panel-editor-remove-panel") }).clicked() {
                         ops.push(Op::RemovePanel(sel));
                     }
                 });
@@ -523,8 +519,8 @@ impl SettingsApp {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Items").strong().size(14.5));
-            ui.label(egui::RichText::new("Drag to reorder or move between zones").color(v.weak_text_color()).size(12.0));
+            ui.label(egui::RichText::new(t!("set-panel-editor-items")).strong().size(14.5));
+            ui.label(egui::RichText::new(t!("set-panel-editor-drag-to-reorder-or-move-between-zones")).color(v.weak_text_color()).size(12.0));
         });
         ui.add_space(6.0);
         let held = egui::DragAndDrop::payload::<Held>(&ctx).map(|h| *h);
@@ -543,7 +539,7 @@ impl SettingsApp {
         let shot_add = self.shot.is_some() && std::env::var("RIVET_SHELL_ADD_ITEM").is_ok_and(|v| v == "1");
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            for (z, zone) in (if panel.vertical() { ZONES_DOWN } else { ZONES }).iter().enumerate() {
+            for (z, zone) in zones(panel.vertical()).iter().enumerate() {
                 ui.allocate_ui_with_layout(Vec2::new(col_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(col_w);
                     let fr = egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_lg()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
@@ -582,7 +578,7 @@ impl SettingsApp {
                                     ops.push(Op::MoveItem(sel, (z, k), to));
                                 }
                             }
-                            let resp = ui.interact(r, row_id, Sense::click_and_drag()).role(Role::ListBoxOption, label(id)).described("Alt and the arrow keys move it");
+                            let resp = ui.interact(r, row_id, Sense::click_and_drag()).role(Role::ListBoxOption, label(id)).described(t!("set-displays-alt-and-arrows-move-it"));
                             rows.push(r);
                             resp.dnd_set_drag_payload(Held(z, k));
                             let me = held == Some(Held(z, k));
@@ -612,10 +608,10 @@ impl SettingsApp {
                             }
                             draw(ui.painter(), r, false);
                             let size = crate::panels::spacer(id);
-                            let tip = ITEMS.iter().find(|x| x.0 == id || (size.is_some() && x.0 == "spacer")).map(|x| x.2).unwrap_or(if id.starts_with("sub:") { "Opens this sub panel" } else { "Not part of the shell yet" });
+                            let tip = ITEMS.iter().find(|x| x.0 == id || (size.is_some() && x.0 == "spacer")).map(|x| crate::word(&format!("item-{}-about", x.0), x.2)).unwrap_or(if id.starts_with("sub:") { t!("set-panel-editor-opens-this-sub-panel") } else { t!("set-panel-editor-not-part-of-the-shell-yet") });
                             // Remove, and the item's options (a gear) when it has some, on the right.
                             let xr = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(24.0));
-                            let x_resp = ui.interact(xr, ui.scope_id().with(("item-x", z, k)), Sense::click()).role(Role::Button, format!("Remove {} from the panel", label(id)));
+                            let x_resp = ui.interact(xr, ui.scope_id().with(("item-x", z, k)), Sense::click()).role(Role::Button, t!("set-panel-editor-remove-item", item = label(id)));
                             if resp.hovered() || x_resp.hovered() {
                                 if x_resp.hovered() {
                                     ui.painter().circle_filled(xr.center(), 11.0, mix(v.panel_fill, v.text_color(), 0.12));
@@ -623,7 +619,7 @@ impl SettingsApp {
                                 glyph::x(ui.painter(), xr.center(), 4.0, v.weak_text_color());
                             }
                             let x_hot = x_resp.hovered();
-                            if x_resp.on_hover_text("Remove from the panel").clicked() {
+                            if x_resp.on_hover_text(t!("set-panel-editor-remove-from-the-panel")).clicked() {
                                 ops.push(Op::RemoveItem(sel, z, k));
                             }
                             // A spacer: its size, in the row.
@@ -632,7 +628,7 @@ impl SettingsApp {
                                 let dr = Rect::from_center_size(xr.center() - Vec2::new(50.0, 0.0), Vec2::new(60.0, 22.0));
                                 // (In a child, so the rows below keep their places.)
                                 let mut at = ui.new_child(egui::UiBuilder::new().max_rect(dr).layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)));
-                                if at.add(egui::DragValue::new(&mut to).range(crate::panels::SPACER).suffix(" pt").speed(1.0)).on_hover_text("Width: drag, or click to type a value").changed() {
+                                if at.add(egui::DragValue::new(&mut to).range(crate::panels::SPACER).suffix(format!(" {}", t!("set-panel-editor-pt"))).speed(1.0)).on_hover_text(t!("set-panel-editor-width-drag-or-click-to-type-a-value")).changed() {
                                     ops.push(Op::SetItem(sel, z, k, format!("spacer:{to}")));
                                 }
                                 resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(tip);
@@ -646,7 +642,7 @@ impl SettingsApp {
                             // Its group: a chip with the group's number in its colours; a ring
                             // while the row is pointed at, to put it in one.
                             let gr = Rect::from_center_size(xr.center() - Vec2::new(52.0, 0.0), Vec2::splat(24.0));
-                            let g_resp = ui.interact(gr, ui.scope_id().with(("item-group", z, k)), Sense::click()).role(Role::Button, format!("Group of {}", label(id)));
+                            let g_resp = ui.interact(gr, ui.scope_id().with(("item-group", z, k)), Sense::click()).role(Role::Button, t!("set-panel-editor-group-of", item = label(id)));
                             let mine = panel.group_of(id);
                             match mine.and_then(|g| panel.groups.get(g).map(|x| (g, x))) {
                                 Some((g, group)) => {
@@ -663,15 +659,15 @@ impl SettingsApp {
                                 None => {}
                             }
                             let group_tip = match mine {
-                                Some(g) => format!("In group {}", g + 1),
-                                None => "Put in a group".to_string(),
+                                Some(g) => t!("set-panel-editor-in-group", n = (g + 1).to_string()),
+                                None => t!("set-panel-editor-put-in-a-group").to_string(),
                             };
                             let g_resp = g_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(group_tip);
                             // In the center: the anchor, a pin that keeps this item in the middle.
                             if z == 1 {
                                 let ar = Rect::from_center_size(gr.center() - Vec2::new(26.0, 0.0), Vec2::splat(24.0));
                                 let on = panel.anchor == *id;
-                                let a_resp = ui.interact(ar, ui.scope_id().with(("item-anchor", z, k)), Sense::click()).role(Role::CheckBox, format!("Anchor {}", label(id))).selected(on);
+                                let a_resp = ui.interact(ar, ui.scope_id().with(("item-anchor", z, k)), Sense::click()).role(Role::CheckBox, t!("set-panel-editor-anchor-item", item = label(id))).selected(on);
                                 if on || resp.hovered() || x_hot || g_resp.hovered() || a_resp.hovered() {
                                     if a_resp.hovered() {
                                         ui.painter().circle_filled(ar.center(), 11.0, mix(v.panel_fill, v.text_color(), 0.12));
@@ -685,7 +681,7 @@ impl SettingsApp {
                                     };
                                     glyph::pin(ui.painter(), ar.center(), col, on);
                                 }
-                                let tip = if on { "Anchored in the middle" } else { "Anchor in the middle" };
+                                let tip = if on { t!("set-panel-editor-anchored-in-the-middle") } else { t!("set-panel-editor-anchor-in-the-middle") };
                                 if a_resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
                                     ops.push(Op::Anchor(sel, if on { String::new() } else { id.clone() }));
                                 }
@@ -694,17 +690,17 @@ impl SettingsApp {
                                 ui.set_min_width(150.0);
                                 for (g, group) in panel.groups.iter().enumerate() {
                                     let names = group.items.iter().filter(|i| *i != id).map(|i| label(i)).collect::<Vec<_>>().join(", ");
-                                    let text = if names.is_empty() { format!("Group {}", g + 1) } else { format!("Group {} · {names}", g + 1) };
+                                    let text = if names.is_empty() { t!("set-panel-editor-group-n", n = (g + 1).to_string()) } else { t!("set-panel-editor-group-n-names", n = (g + 1).to_string(), names = names.as_str()) };
                                     if ui.selectable_label(mine == Some(g), text).clicked() {
                                         ops.push(Op::Group(sel, id.clone(), Some(g)));
                                         ui.close();
                                     }
                                 }
-                                if super::controls::button(ui, super::controls::Icon::Plus, "New Group").clicked() {
+                                if super::controls::button(ui, super::controls::Icon::Plus, t!("set-panel-editor-new-group")).clicked() {
                                     ops.push(Op::NewGroup(sel, id.clone()));
                                     ui.close();
                                 }
-                                if mine.is_some() && super::controls::button(ui, super::controls::Icon::Off, "Remove from Group").clicked() {
+                                if mine.is_some() && super::controls::button(ui, super::controls::Icon::Off, t!("set-panel-editor-remove-from-group")).clicked() {
                                     ops.push(Op::Group(sel, id.clone(), None));
                                     ui.close();
                                 }
@@ -714,11 +710,11 @@ impl SettingsApp {
                         if panel.zones[z].is_empty() {
                             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::hover());
                             ui.painter().rect_stroke(r, r_md(), Stroke::new(1.0, mix(v.faint_bg_color, v.text_color(), 0.18)), egui::StrokeKind::Inside);
-                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Empty · Drop items here", ui_font(12.0), v.weak_text_color());
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, t!("set-panel-editor-empty-drop-items-here"), ui_font(12.0), v.weak_text_color());
                             rows.push(Rect::NOTHING);
                         }
                         // Add.
-                        let add = ui.add_sized([ui.available_width(), 30.0], egui::Button::new("+  Add Item"));
+                        let add = ui.add_sized([ui.available_width(), 30.0], egui::Button::new(t!("set-panel-editor-add-item")));
                         // Checks: RIVET_SHELL_ADD_ITEM=1 opens the first zone's.
                         let mut menu = egui::Popup::menu(&add).width(ADD_W + 16.0);
                         if z == 0 && shot_add {
@@ -744,7 +740,7 @@ impl SettingsApp {
                                 glyph::item(ui.painter(), id, c, col, if on { col } else { accent }, settings.quick_icon);
                                 // "Added" at the row's end, for the ones on the panel.
                                 let end = if on {
-                                    let g = ui.painter().layout_no_wrap("Added".into(), ui_font(11.0), v.weak_text_color());
+                                    let g = ui.painter().layout_no_wrap(t!("set-panel-editor-added").into(), ui_font(11.0), v.weak_text_color());
                                     let at = Pos2::new(r.right() - 10.0 - g.size().x, r.center().y - g.size().y / 2.0);
                                     let left = at.x;
                                     ui.painter().galley(at, g, v.weak_text_color());
@@ -772,7 +768,7 @@ impl SettingsApp {
                                     let mut head = |ui: &mut egui::Ui| {
                                         if added && !std::mem::replace(&mut any, true) {
                                             ui.add_space(6.0);
-                                            ui.label(egui::RichText::new("ON THIS PANEL").font(ui_font(10.5)).extra_letter_spacing(0.8).color(v.weak_text_color()));
+                                            ui.label(egui::RichText::new(t!("set-panel-editor-on-this-panel")).font(ui_font(10.5)).extra_letter_spacing(0.8).color(v.weak_text_color()));
                                         }
                                     };
                                     for (id, name, what) in ITEMS {
@@ -782,6 +778,7 @@ impl SettingsApp {
                                             continue;
                                         }
                                         head(ui);
+                                        let (name, what) = (crate::word(&format!("item-{id}"), name), crate::word(&format!("item-{id}-about"), what));
                                         if choice(ui, id, name, what, on) {
                                             ops.push(Op::AddItem(sel, z, if *id == "spacer" { "spacer:16".to_string() } else { id.to_string() }));
                                             ui.close();
@@ -794,7 +791,7 @@ impl SettingsApp {
                                             continue;
                                         }
                                         head(ui);
-                                        if choice(ui, &id, &sub.name, "Opens this sub panel. Right-click it to keep the sub panel open.", added) {
+                                        if choice(ui, &id, &sub.name, t!("set-panel-editor-opens-this-sub-panel-right-click-it-to-keep-the"), added) {
                                             ops.push(Op::AddItem(sel, z, id));
                                             ui.close();
                                         }
@@ -806,7 +803,7 @@ impl SettingsApp {
                                             continue;
                                         }
                                         head(ui);
-                                        let what = if m.description.is_empty() { "A plugin" } else { m.description.as_str() };
+                                        let what = if m.description.is_empty() { t!("set-panel-editor-a-plugin") } else { m.description.as_str() };
                                         if choice(ui, &id, &m.name, what, added) {
                                             ops.push(Op::AddItem(sel, z, id));
                                             ui.close();
@@ -838,7 +835,7 @@ impl SettingsApp {
             }
         });
         ui.add_space(14.0);
-        hint(ui, "Items that don't fit are hidden from the middle out.");
+        hint(ui, t!("set-panel-editor-items-that-dont-fit-are-hidden-from-the-middle-o"));
     }
 }
 
@@ -862,7 +859,7 @@ fn swatch(g: &Group, colors: &Roles, v: &egui::Visuals) -> (Color32, Color32) {
 fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>, with_none: bool, auto: &str, colors: &Roles) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if with_none && ui.selectable_label(value.is_none(), "None").clicked() {
+        if with_none && ui.selectable_label(value.is_none(), t!("set-panel-editor-none")).clicked() {
             *value = None;
         }
         if ui.selectable_label(*value == Some(Paint::Auto), auto).clicked() {
@@ -875,7 +872,7 @@ fn paints(ui: &mut egui::Ui, id: (usize, usize, &str), value: &mut Option<Paint>
             Some(Paint::Role(role)) => Some((role.label().to_string(), colors.get(role, surface))),
             _ => None,
         };
-        let resp = super::look_opts::swatch_button(ui, own.as_ref().map(|o| o.1), own.as_ref().map_or("Color", |o| o.0.as_str()), true);
+        let resp = super::look_opts::swatch_button(ui, own.as_ref().map(|o| o.1), own.as_ref().map_or(t!("set-panel-editor-color"), |o| o.0.as_str()), true);
         if own.is_some() {
             ui.painter().rect_stroke(resp.rect, r_sm(), Stroke::new(2.0, ui.visuals().selection.bg_fill), egui::StrokeKind::Inside);
         }
@@ -917,7 +914,7 @@ fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
     let at = |h: f32, s: f32, val: f32| Color32::from(HsvaGamma { h, s, v: val, a: 1.0 });
     // Shades: across from grey to full colour, up from black to bright.
     let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 120.0), Sense::click_and_drag());
-    let resp = resp.role(Role::Slider, "Shade");
+    let resp = resp.role(Role::Slider, t!("set-panel-editor-shade"));
     const N: usize = 16;
     let mut mesh = egui::Mesh::default();
     for j in 0..=N {
@@ -945,7 +942,7 @@ fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
     ui.add_space(4.0);
     // Hues.
     let (r, resp) = ui.allocate_exact_size(Vec2::new(W, 14.0), Sense::click_and_drag());
-    let resp = resp.role(Role::Slider, "Hue");
+    let resp = resp.role(Role::Slider, t!("set-panel-editor-hue"));
     let mut mesh = egui::Mesh::default();
     for i in 0..=36u32 {
         let h = i as f32 / 36.0;
@@ -973,7 +970,7 @@ fn any_color(ui: &mut egui::Ui, c: &mut Color32) -> bool {
     let hex = |c: Color32| format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b());
     let tid = id.with("hex");
     let mut text = ui.data(|d| d.get_temp::<String>(tid)).filter(|_| !changed).unwrap_or_else(|| hex(*c));
-    let edit = ui.add(egui::TextEdit::singleline(&mut text).desired_width(W).font(egui::FontId::monospace(13.0))).accessible_name("Hex code");
+    let edit = ui.add(egui::TextEdit::singleline(&mut text).desired_width(W).font(egui::FontId::monospace(13.0))).accessible_name(t!("set-panel-editor-hex-code"));
     let digits = text.trim().trim_start_matches('#');
     if edit.changed()
         && digits.len() == 6
@@ -1003,12 +1000,12 @@ impl SettingsApp {
         let (bar, side) = (p.bar().round() as u32, p.vertical());
         super::section(ui, "Groups", &mut |ui| {
             if p.groups.is_empty() {
-                hint(ui, "To make a group, point at an item above and click its ring.");
+                hint(ui, t!("set-panel-editor-to-make-a-group-point-at-an-item-above-and-click"));
                 return;
             }
-            hint(ui, "To move an item to another group, click its number in the list above.");
+            hint(ui, t!("set-panel-editor-to-move-an-item-to-another-group-click-its-numbe"));
             ui.add_space(6.0);
-            super::controls::switch(ui, &mut p.fuse, "Groups that touch fuse into one shape");
+            super::controls::switch(ui, &mut p.fuse, t!("set-panel-editor-groups-that-touch-fuse-into-one-shape"));
             ui.add_space(12.0);
             // The groups as tabs; one's settings show at a time.
             let sel_id = egui::Id::unique(("shell-group-sel", sel));
@@ -1030,7 +1027,7 @@ impl SettingsApp {
                     let text = crate::ui::one_line(ui.painter(), &format!("{}   {names}", i + 1), ui_font(12.5), col, 230.0);
                     let cut = text.elided;
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(text.size().x + 24.0, 30.0), Sense::click());
-                    let resp = resp.role(Role::RadioButton, format!("Group {}: {names}", i + 1)).selected(on);
+                    let resp = resp.role(Role::RadioButton, t!("set-panel-editor-group-n-colon-names", n = (i + 1).to_string(), names = names.as_str())).selected(on);
                     let p = ui.painter();
                     if on {
                         p.rect_filled(r, r_md(), v.selection.bg_fill);
@@ -1053,31 +1050,31 @@ impl SettingsApp {
             {
                 let group = &mut p.groups[g];
                 rivet_look::prefs::grid(ui, &format!("shell-group-{sel}-{g}"), |ui| {
-                    ui.label("Background");
+                    ui.label(t!("set-panel-editor-background"));
                     ui.horizontal(|ui| {
-                        paints(ui, (sel, g, "bg"), &mut group.bg, true, "Soft", &colors);
+                        paints(ui, (sel, g, "bg"), &mut group.bg, true, t!("set-panel-editor-soft"), &colors);
                         if group.bg.is_some() {
                             ui.add_space(10.0);
-                            ui.checkbox(&mut group.gradient, egui::RichText::new("Fade").color(v.weak_text_color()).size(12.5)).on_hover_text("Fades the background to a darker shade along the panel");
+                            ui.checkbox(&mut group.gradient, egui::RichText::new(t!("set-panel-editor-fade")).color(v.weak_text_color()).size(12.5)).on_hover_text(t!("set-panel-editor-fades-the-background-to-a-darker-shade-along-the"));
                         }
                     });
                     ui.end_row();
-                    ui.label("Opacity");
+                    ui.label(t!("set-panel-editor-opacity"));
                     let mut o = (group.opacity * 100.0).round();
                     let (lo, hi) = (*crate::panels::GROUP_OPACITY.start() * 100.0, *crate::panels::GROUP_OPACITY.end() * 100.0);
-                    if ui.add_enabled(group.bg.is_some(), egui::Slider::new(&mut o, lo..=hi).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name("Group background opacity").changed() {
+                    if ui.add_enabled(group.bg.is_some(), egui::Slider::new(&mut o, lo..=hi).step_by(5.0).fixed_decimals(0).suffix("%")).accessible_name(t!("set-panel-editor-group-background-opacity")).changed() {
                         group.opacity = o / 100.0;
                     }
                     ui.end_row();
-                    ui.label("Text");
+                    ui.label(t!("set-panel-editor-text"));
                     let mut fg = Some(group.fg);
-                    paints(ui, (sel, g, "fg"), &mut fg, false, "Automatic", &colors);
+                    paints(ui, (sel, g, "fg"), &mut fg, false, t!("set-panel-editor-automatic"), &colors);
                     group.fg = fg.unwrap_or_default();
                     ui.end_row();
-                    ui.label(if side { "Width" } else { "Height" });
+                    ui.label(if side { t!("set-panel-editor-width") } else { t!("set-panel-editor-height") });
                     ui.horizontal(|ui| {
                         let mut own = group.height.is_some();
-                        segmented(ui, &mut own, &[(false, "The Panel's"), (true, "Its Own")]);
+                        segmented(ui, &mut own, &[(false, t!("set-panel-editor-the-panels")), (true, t!("set-panel-editor-its-own"))]);
                         match (own, group.height) {
                             (false, _) => group.height = None,
                             // Starting from what it has now: the panel's items' height.
@@ -1086,44 +1083,44 @@ impl SettingsApp {
                         }
                         if let Some(h) = group.height.as_mut() {
                             *h = (*h).clamp(crate::panels::GROUP_MIN, bar.max(crate::panels::GROUP_MIN));
-                            ui.add(egui::Slider::new(h, crate::panels::GROUP_MIN..=bar.max(crate::panels::GROUP_MIN)).suffix(" pt")).accessible_name("Group height").on_hover_text("At the panel's height, the group fills the panel edge to edge");
+                            ui.add(egui::Slider::new(h, crate::panels::GROUP_MIN..=bar.max(crate::panels::GROUP_MIN)).suffix(format!(" {}", t!("set-panel-editor-pt")))).accessible_name(t!("set-panel-editor-group-height")).on_hover_text(t!("set-panel-editor-at-the-panels-height-the-group-fills-the-panel-e"));
                         }
                     });
                     ui.end_row();
-                    ui.label("Size");
+                    ui.label(t!("set-panel-editor-size"));
                     let sizes = crate::panels::GroupSize::ALL.map(|s| (s, s.label()));
                     segmented(ui, &mut group.size, &sizes);
                     ui.end_row();
-                    ui.label(if side { "Min height" } else { "Min width" });
+                    ui.label(if side { t!("set-panel-editor-min-height") } else { t!("set-panel-editor-min-width") });
                     let most = *crate::panels::GROUP_MIN_LEN.end();
-                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { "Off".into() } else { format!("{n} pt") })).accessible_name("Group min length").on_hover_text("Keeps the group at least this long");
+                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { t!("set-panel-editor-off").into() } else { t!("set-look-opts-radius-pt", n = n.to_string()) })).accessible_name(t!("set-panel-editor-group-min-length")).on_hover_text(t!("set-panel-editor-keeps-the-group-at-least-this-long"));
                     ui.end_row();
                     if group.min > 0 {
-                        ui.label("Align");
+                        ui.label(t!("set-panel-editor-align"));
                         let aligns = crate::panels::GroupAlign::ALL.map(|a| (a, a.label(side)));
                         segmented(ui, &mut group.align, &aligns);
                         ui.end_row();
                     }
-                    ui.label("Shows");
+                    ui.label(t!("set-panel-editor-shows"));
                     ui.horizontal(|ui| {
                         let text = |n: u32| match n {
-                            0 => "All its items".to_string(),
-                            1 => "Its first item".to_string(),
-                            n => format!("Its first {n} items"),
+                            0 => t!("set-panel-editor-all-its-items").to_string(),
+                            1 => t!("set-panel-editor-its-first-item").to_string(),
+                            n => t!("set-panel-editor-its-first-items", n = n),
                         };
                         egui::ComboBox::from_id_salt(("shell-group-show", sel, g)).selected_text(text(group.show)).width(160.0).show_ui(ui, |ui| {
                             for n in 0..=6 {
                                 ui.selectable_value(&mut group.show, n, text(n));
                             }
-                        }).response.accessible_name("Group shows");
+                        }).response.accessible_name(t!("set-panel-editor-group-shows"));
                         if group.show > 0 {
-                            ui.label(egui::RichText::new("the rest fold behind an arrow").color(v.weak_text_color()).size(12.0));
+                            ui.label(egui::RichText::new(t!("set-panel-editor-the-rest-fold-behind-an-arrow")).color(v.weak_text_color()).size(12.0));
                         }
                     });
                     ui.end_row();
                 });
                 ui.add_space(10.0);
-                if super::controls::button(ui, super::controls::Icon::Off, &format!("Ungroup {}", g + 1)).on_hover_text("Its items stay on the panel").clicked() {
+                if super::controls::button(ui, super::controls::Icon::Off, &t!("set-panel-editor-ungroup-n", n = (g + 1).to_string())).on_hover_text(t!("set-panel-editor-its-items-stay-on-the-panel")).clicked() {
                     remove = Some(g);
                 }
             }

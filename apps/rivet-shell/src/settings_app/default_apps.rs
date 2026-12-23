@@ -1,6 +1,7 @@
 //! Default Apps: which app opens links, folders and each kind of file, a dropdown a role. The
 //! choices go in the desktop's own lists through rivet-xdg, so every app follows them.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Vec2};
 use rivet_xdg::defaults::Role;
 use rivet_xdg::launch::DesktopApp;
@@ -87,7 +88,7 @@ impl SettingsApp {
                     ui.label(role.label());
                     ui.horizontal(|ui| {
                         if apps.is_empty() {
-                            hint(ui, &format!("No {} app installed", role.label().to_lowercase()));
+                            hint(ui, &t!("set-default-apps-no-app-installed", lower = role.label().to_lowercase()));
                             return;
                         }
                         let at = apps.iter().position(|a| Some(&a.id) == id.as_ref());
@@ -95,7 +96,7 @@ impl SettingsApp {
                         if let Some(t) = at.and_then(|i| icons[i].as_ref()) {
                             ui.painter().image(t.id(), r, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), egui::Color32::WHITE);
                         }
-                        let shown = at.map_or("None chosen", |i| apps[i].name.as_str());
+                        let shown = at.map_or(t!("set-default-apps-none-chosen"), |i| apps[i].name.as_str());
                         egui::ComboBox::from_id_salt(("shell-default-app", *role as u8))
                             .selected_text(shown)
                             .width(240.0)
@@ -119,8 +120,8 @@ impl SettingsApp {
                 }
             });
             ui.add_space(8.0);
-            hint(ui, "Every app that opens links and files follows these, not only Rivet's.");
-            if let Some(n) = self.note.as_ref().filter(|n| n.starts_with("Couldn't change the default")) {
+            hint(ui, t!("set-default-apps-every-app-that-opens-links-and-files-follows-the"));
+            if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "default-apps") {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(egui::RichText::new(n.as_str()).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
@@ -134,7 +135,10 @@ impl SettingsApp {
                 }
                 self.note = None;
             }
-            Err(e) => self.note = Some(format!("Couldn't change the default {}: {e}.", role.label().to_lowercase())),
+            Err(e) => {
+                self.note = Some(t!("set-default-apps-couldnt-change", lower = role.label().to_lowercase(), e = e.to_string()));
+                self.note_from = "default-apps";
+            }
         }
     }
 }

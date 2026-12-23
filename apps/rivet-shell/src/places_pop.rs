@@ -1,6 +1,7 @@
 //! The dock's places: the Downloads list (the newest files, to open or drag somewhere) and
 //! the Trash's menu.
 
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -104,12 +105,12 @@ pub fn height(n: usize) -> f32 {
 fn ago(when: SystemTime) -> String {
     let secs = SystemTime::now().duration_since(when).map(|d| d.as_secs()).unwrap_or(0);
     match secs {
-        0..60 => "now".into(),
-        60..3600 => format!("{} min", secs / 60),
-        3600..86400 => format!("{} h", secs / 3600),
+        0..60 => t!("places-pop-now").into(),
+        60..3600 => t!("places-pop-minutes-short", minutes = (secs / 60).to_string()),
+        3600..86400 => t!("places-pop-hours-short", hours = (secs / 3600).to_string()),
         _ => {
             let t: chrono::DateTime<chrono::Local> = when.into();
-            if secs < 6 * 86400 { t.format("%a").to_string() } else { t.format("%-d %b").to_string() }
+            if secs < 6 * 86400 { crate::ui::weekday_short(&t) } else { t!("places-pop-day-month", day = chrono::Datelike::day(&t).to_string(), month = rivet_i18n::fmt::month_name(chrono::Datelike::month(&t), false)) }
         }
     }
 }
@@ -124,10 +125,10 @@ pub fn downloads(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let v = ui.visuals().clone();
     let list = newest();
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEAD), Sense::hover());
-    ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, "Downloads", ui_font(12.5), v.weak_text_color());
+    ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, t!("places-pop-downloads"), ui_font(12.5), v.weak_text_color());
     if list.is_empty() {
         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::hover());
-        let text = if folder().is_some() { "Nothing downloaded yet" } else { "This account has no Downloads folder" };
+        let text = if folder().is_some() { t!("places-pop-nothing-downloaded-yet") } else { t!("places-pop-this-account-has-no-downloads-folder") };
         ui.painter().text(r.center(), Align2::CENTER_CENTER, text, ui_font(13.0), v.weak_text_color());
     }
     for d in &list {
@@ -157,11 +158,11 @@ pub fn downloads(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     ui.add_space(6.0);
     if let Some(dir) = folder() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), FOOT - 10.0), Sense::click());
-        let resp = resp.role(Role::Button, "Open Downloads");
+        let resp = resp.role(Role::Button, t!("places-pop-open-downloads"));
         if resp.hovered() {
             hover_fill(ui.painter(), r, &v);
         }
-        ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, "Open Downloads", ui_font(13.5), v.text_color());
+        ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, t!("places-pop-open-downloads"), ui_font(13.5), v.text_color());
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             m.acts.push(Act::Close);
             m.acts.push(Act::OpenFile(dir, "inode/directory".into()));
@@ -198,17 +199,17 @@ pub fn trash_menu(ui: &mut egui::Ui, confirm: &mut bool, m: &mut Model) {
     if *confirm {
         // Emptying can't be undone: say so, and name the action on its button.
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Empty the Trash?").font(ui_font(14.5)).color(v.strong_text_color()));
+        ui.label(egui::RichText::new(t!("places-pop-empty-the-trash")).font(ui_font(14.5)).color(v.strong_text_color()));
         ui.add_space(4.0);
-        let what = if n == 1 { "The 1 item in it is deleted for good.".to_string() } else { format!("The {n} items in it are deleted for good.") };
+        let what = t!("places-pop-items-deleted-for-good", count = n);
         ui.label(egui::RichText::new(what).font(ui_font(12.5)).color(v.weak_text_color()));
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui.button("Keep Them").clicked() {
+            if ui.button(t!("places-pop-keep-them")).clicked() {
                 *confirm = false;
             }
             let red = rivet_look::theme::status(ui.ctx()).danger;
-            if ui.add(egui::Button::new(egui::RichText::new("Empty Trash").color(Color32::WHITE)).fill(red)).clicked() {
+            if ui.add(egui::Button::new(egui::RichText::new(t!("places-pop-empty-trash")).color(Color32::WHITE)).fill(red)).clicked() {
                 m.acts.push(Act::Close);
                 m.acts.push(Act::EmptyTrash);
             }
@@ -217,16 +218,16 @@ pub fn trash_menu(ui: &mut egui::Ui, confirm: &mut bool, m: &mut Model) {
     }
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::hover());
     let head = match n {
-        0 => "Trash is empty".to_string(),
-        1 => "Trash · 1 item".to_string(),
-        n => format!("Trash · {n} items"),
+        0 => t!("places-pop-trash-is-empty").to_string(),
+        1 => t!("places-pop-trash-1-item").to_string(),
+        n => t!("places-pop-trash-items", count = n),
     };
     ui.painter().text(Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, head, ui_font(12.5), v.weak_text_color());
-    if row(ui, "Open", true) {
+    if row(ui, t!("places-pop-open"), true) {
         m.acts.push(Act::Close);
         m.acts.push(Act::OpenTrash);
     }
-    if row(ui, "Empty Trash…", n > 0) {
+    if row(ui, t!("places-pop-empty-trash-2"), n > 0) {
         *confirm = true;
     }
 }

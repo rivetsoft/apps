@@ -16,6 +16,7 @@ path = "src/main.rs"
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look", features = ["app-icons"] }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 # The lock screen, shared with Rivet Greeter, and the folder the shell leaves the greeter's look in.
 rivet-lockscreen = { path = "../../crates/rivet-lockscreen" }
 # Wallpaper thumbnails, from the desktop's shared cache.
@@ -59,6 +60,7 @@ launcher = true
 kind = "gui"
 # Part of the desktop: Rivet Manager's Open opens its settings.
 role = "shell"
+i18n = true
 aliases = ["rivet-shell"]
 # Its lock screen checks passwords through Linux-PAM (src/auth.rs): Rivet Manager and rivetctl
 # list it on Linux only.

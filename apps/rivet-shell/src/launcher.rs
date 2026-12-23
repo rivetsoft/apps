@@ -2,6 +2,7 @@
 //! Launcher), with sums answered as they're typed. On its own so it can grow (files, commands,
 //! plugins' results…): each kind of result is found from the query, then drawn by the view.
 
+use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
@@ -81,13 +82,12 @@ enum Entry<'a> {
 
 /// The clipboard history's command, shown while there is a history.
 const CLIP_WORD: &str = "clip";
-const CLIP_NAME: &str = "Clipboard History";
 const CLIP_ICON: &str = "edit-paste";
 
 /// The commands there are, as their word, name and icon: the clipboard history's, then the
 /// plugins'.
 fn commands(m: &Model) -> Vec<(String, String, String)> {
-    let clip = m.extra.clip.is_some().then(|| (CLIP_WORD.to_string(), CLIP_NAME.to_string(), CLIP_ICON.to_string()));
+    let clip = m.extra.clip.is_some().then(|| (CLIP_WORD.to_string(), t!("launcher-clipboard-history").to_string(), CLIP_ICON.to_string()));
     clip.into_iter().chain(m.extra.plugins.iter().filter(|(_, it)| !it.keyword.is_empty()).map(|(_, it)| (it.keyword.clone(), it.name.clone(), it.icon.clone()))).collect()
 }
 
@@ -160,10 +160,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     let icon = m.s.launch_icon.clamp(24, 64) as f32;
     let has_words = !commands(m).is_empty();
     let hint = match (m.s.launch_calc, has_words) {
-        (true, true) => "Search apps, type a sum, or @ for commands…",
-        (true, false) => "Search apps, or type a sum…",
-        (false, true) => "Search apps, or @ for commands…",
-        (false, false) => "Search apps…",
+        (true, true) => t!("launcher-search-apps-type-a-sum-or-for-commands"),
+        (true, false) => t!("launcher-search-apps-or-type-a-sum"),
+        (false, true) => t!("launcher-search-apps-or-for-commands"),
+        (false, false) => t!("launcher-search-apps"),
     };
     // Backspace in an empty field takes the badge off, back to the list of commands.
     if let Some((word, ..)) = &badge
@@ -192,7 +192,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     });
                 });
                 let mut words = query.trim_start().strip_prefix(&format!("@{word}")).unwrap_or("").trim_start().to_string();
-                let hint = format!("Search {name}…");
+                let hint = t!("launcher-search-in", name = name.as_str());
                 let out = SearchBox::new(&mut words, "launcher-search", &hint).size(38.0, 16.0).fill(well).hold_focus(true).focus(focus).show(ui);
                 *query = format!("@{word} {words}");
                 out.response
@@ -227,7 +227,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         let resp = resp.role(Role::Button, format!("= {text}"));
         mark(ui.painter(), r, true, false);
         ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, format!("= {text}"), ui_font(20.0), v.strong_text_color());
-        ui.painter().text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, "Enter to copy", ui_font(12.0), v.weak_text_color());
+        ui.painter().text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter-to-copy"), ui_font(12.0), v.weak_text_color());
         if enter || resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             m.acts.push(Act::Copy(text));
         }
@@ -236,7 +236,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     // The apps: best matches first when searching, else by name.
     let mut ranked: Vec<(i32, Entry)> = Vec::new();
     let typed = query.trim().to_string();
-    let entry = |pid: &str, row: &crate::plugins::LaunchRow, words: &str| Entry::Plugin { pid: pid.to_string(), id: row.id.clone(), name: if words.is_empty() { row.label.clone() } else { format!("{} “{words}”", row.label) }, sub: row.sub.clone(), icon: row.icon.clone(), query: words.to_string() };
+    let entry = |pid: &str, row: &crate::plugins::LaunchRow, words: &str| Entry::Plugin { pid: pid.to_string(), id: row.id.clone(), name: if words.is_empty() { row.label.clone() } else { t!("launcher-plugin-row-words", label = row.label.as_str(), words = words) }, sub: row.sub.clone(), icon: row.icon.clone(), query: words.to_string() };
     match &command {
         // The clipboard history: newest first under the pinned copies, or the ones the words find.
         Some((word, rest)) if word == CLIP_WORD && m.extra.clip.is_some() => {
@@ -249,7 +249,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     crate::clip::Body::Image(p) => Some(p.clone()),
                     crate::clip::Body::Text(_) => None,
                 };
-                ranked.push((score, Entry::Clip { id: c.id, name: c.line(120), sub: if c.pinned { format!("Pinned · {when}") } else { when }, pic }));
+                ranked.push((score, Entry::Clip { id: c.id, name: c.line(120), sub: if c.pinned { t!("launcher-pinned-when", when = when.as_str()) } else { when }, pic }));
             }
             ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
         }
@@ -417,14 +417,14 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         if favs.is_empty() {
             let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), tile.y), Sense::hover());
             ui.painter().rect_stroke(r.shrink(1.0), r_md(), Stroke::new(1.0, v.weak_text_color().gamma_multiply(0.35)), egui::StrokeKind::Inside);
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Favorites go here: right-click an app below to add it.", ui_font(13.0), v.weak_text_color());
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, t!("launcher-favorites-go-here-right-click-an-app-below-to-ad"), ui_font(13.0), v.weak_text_color());
         } else {
             egui::ScrollArea::horizontal().id_salt("launcher-favs").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     for (j, a) in favs.iter().enumerate() {
                         let (r, resp) = ui.allocate_exact_size(tile, Sense::click());
-                        let resp = resp.role(Role::ListBoxOption, a.name.as_str()).selected(j == *sel).described("Favorite");
+                        let resp = resp.role(Role::ListBoxOption, a.name.as_str()).selected(j == *sel).described(t!("launcher-favorite"));
                         if j == *sel {
                             ui.ctx().accesskit_node_builder(egui::Id::unique("launcher-search"), |n| n.set_active_descendant(resp.id.accesskit_id()));
                         }
@@ -508,7 +508,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         package_tip(ui, at, &app.id, label);
                     }
                     if chosen {
-                        ui.painter().text(Pos2::new(end - 12.0, r.center().y), Align2::RIGHT_CENTER, "Enter", ui_font(11.5), v.weak_text_color());
+                        ui.painter().text(Pos2::new(end - 12.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter"), ui_font(11.5), v.weak_text_color());
                     }
                 }
                 if let Some((app, on)) = star
@@ -569,11 +569,11 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         }
         if ranked.is_empty() {
             let text = match &command {
-                Some((word, _)) if word == CLIP_WORD && m.extra.clip.as_ref().is_some_and(|l| l.is_empty()) => "Text and pictures you copy appear here",
-                Some((word, _)) if commands(m).iter().any(|(w, ..)| !word.is_empty() && w == word) => "No matches",
-                Some(_) if !has_words => "No commands yet: plugins add them",
-                Some(_) => "No command by that name",
-                None => "No apps match",
+                Some((word, _)) if word == CLIP_WORD && m.extra.clip.as_ref().is_some_and(|l| l.is_empty()) => t!("launcher-text-and-pictures-you-copy-appear-here"),
+                Some((word, _)) if commands(m).iter().any(|(w, ..)| !word.is_empty() && w == word) => t!("launcher-no-matches"),
+                Some(_) if !has_words => t!("launcher-no-commands-yet-plugins-add-them"),
+                Some(_) => t!("launcher-no-command-by-that-name"),
+                None => t!("launcher-no-apps-match"),
             };
             ui.label(egui::RichText::new(text).color(v.weak_text_color()));
         }
@@ -582,11 +582,11 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         // Each with how much it matters: what doesn't fit goes from the least, so the
         // favourite key stays when the launcher is narrow.
         let keys: &[(&str, &str, u8)] = if in_favs {
-            &[("← →", "Favorites", 2), ("↓", "All apps", 1), ("Enter", "Open", 0), ("Ctrl+D or right-click", "Remove", 3)]
+            &[("← →", t!("launcher-favorites"), 2), ("↓", t!("launcher-all-apps"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-d-or-right-click"), t!("launcher-remove"), 3)]
         } else if nf > 0 {
-            &[("↑", "Favorites", 2), ("Arrows", "Move", 1), ("Enter", "Open", 0), ("Ctrl+D or right-click", "Add to favorites", 3)]
+            &[("↑", t!("launcher-favorites"), 2), (t!("launcher-arrows"), t!("launcher-move"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-d-or-right-click"), t!("launcher-add-to-favorites"), 3)]
         } else {
-            &[("Arrows", "Move", 1), ("Enter", "Open", 0), ("Ctrl+D or right-click", "Add to favorites", 3)]
+            &[(t!("launcher-arrows"), t!("launcher-move"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-d-or-right-click"), t!("launcher-add-to-favorites"), 3)]
         };
         directions(ui.painter(), r, keys, &v);
     }
@@ -661,12 +661,12 @@ fn package_tip(ui: &egui::Ui, at: Rect, id: &str, label: &str) {
 /// when it's clicked.
 fn star_button(ui: &mut egui::Ui, at: Pos2, on: bool, accent: Color32, v: &egui::Visuals, id: egui::Id) -> bool {
     let r = Rect::from_center_size(at, Vec2::splat(22.0));
-    let resp = ui.interact(r, id, Sense::click()).role(Role::Button, if on { "Remove from favorites" } else { "Add to favorites" }).toggled(on);
+    let resp = ui.interact(r, id, Sense::click()).role(Role::Button, if on { t!("launcher-remove-from-favorites") } else { t!("launcher-add-to-favorites") }).toggled(on);
     if resp.hovered() {
         hover_fill(ui.painter(), r, v);
     }
     star(ui.painter(), r.center(), 7.0, on, if on { accent } else { v.text_color() });
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if on { "Remove from favorites (Ctrl+D)" } else { "Add to favorites (Ctrl+D)" }).clicked()
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if on { t!("launcher-remove-from-favorites-ctrl-d") } else { t!("launcher-add-to-favorites-ctrl-d") }).clicked()
 }
 
 /// A five-pointed star, filled or outlined.
@@ -705,10 +705,10 @@ fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'st
     let id = app.id.trim_end_matches(".desktop").to_string();
     let mut items = Vec::new();
     if faving {
-        items.push((if fav { "Remove from Favorites" } else { "Add to Favorites" }, Act::Favorite(id.clone())));
+        items.push((if fav { t!("launcher-remove-from-favorites-2") } else { t!("launcher-add-to-favorites-2") }, Act::Favorite(id.clone())));
     }
     let pinned = m.s.dock_apps.iter().any(|d| find_app(m.apps, d).is_some_and(|a| a.id == app.id));
-    items.push(if pinned { ("Unpin from Dock", Act::Unpin(id)) } else { ("Pin to Dock", Act::Pin(id)) });
+    items.push(if pinned { (t!("launcher-unpin-from-dock"), Act::Unpin(id)) } else { (t!("launcher-pin-to-dock"), Act::Pin(id)) });
     items
 }
 

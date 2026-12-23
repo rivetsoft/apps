@@ -8,6 +8,7 @@
 //! thread, read again when the app says it changed, and dropped when the app goes away.
 //! Old XEmbed tray icons aren't shown (`xembed-sni-proxy` turns them into these).
 
+use rivet_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -700,9 +701,9 @@ pub fn demo() -> Tray {
     let item = |k: &str, title: &str, px: Option<Pixmap>, status: Status| TrayItem { key: format!(":1.{k}/StatusNotifierItem"), id: k.into(), title: title.into(), pixmap: px, status, has_menu: true, stamp: 1, ..Default::default() };
     Tray {
         items: vec![
-            item("chat", "Chat", disc(0x58, 0x65, 0xf2), Status::NeedsAttention),
-            item("sync", "Sync", disc(0x00, 0x82, 0xc9), Status::Active),
-            item("games", "Games", disc(0x1b, 0x28, 0x38), Status::Active),
+            item("chat", t!("tray-chat"), disc(0x58, 0x65, 0xf2), Status::NeedsAttention),
+            item("sync", t!("tray-sync"), disc(0x00, 0x82, 0xc9), Status::Active),
+            item("games", t!("tray-games"), disc(0x1b, 0x28, 0x38), Status::Active),
         ],
         watcher: true,
         ..Default::default()
@@ -739,12 +740,12 @@ pub fn demo_from_busctl(f: &std::path::Path) -> Option<TrayItem> {
 pub fn demo_menu() -> Vec<MenuItem> {
     let row = |id: i32, label: &str| MenuItem { id, label: label.into(), enabled: true, ..Default::default() };
     vec![
-        row(1, "Open Chat"),
-        MenuItem { toggle: Toggle::Check, checked: true, ..row(2, "Start with the computer") },
-        MenuItem { children: vec![row(10, "Online"), row(11, "Away")], ..row(3, "Status") },
+        row(1, t!("tray-open-chat")),
+        MenuItem { toggle: Toggle::Check, checked: true, ..row(2, t!("tray-start-with-the-computer")) },
+        MenuItem { children: vec![row(10, t!("tray-online")), row(11, t!("tray-away"))], ..row(3, t!("tray-status")) },
         MenuItem { separator: true, ..row(4, "") },
-        MenuItem { enabled: false, ..row(5, "Check for updates") },
-        row(6, "Quit"),
+        MenuItem { enabled: false, ..row(5, t!("tray-check-for-updates")) },
+        row(6, t!("tray-quit")),
     ]
 }
 
