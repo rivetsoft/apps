@@ -101,7 +101,7 @@ pub const SETTINGS: &[Setting] = &[
         "freeze_background",
         Group::Windows,
         "Freeze apps in the background",
-        "An app is paused once none of its windows has been in sight for a while, and goes on the moment one shows. Apps playing sound, media players and full-screen windows keep running. A window rule's freeze=off keeps an app running; freeze=on pauses it even with this off.",
+        "An app is paused once none of its windows has been in sight for a while, and wakes the moment one shows. Apps playing sound, media players and full-screen windows keep running. A window rule's freeze=off keeps an app running; freeze=on pauses it even with this off.",
         Kind::Bool,
         "false",
     ),
