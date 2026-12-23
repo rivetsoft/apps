@@ -186,6 +186,7 @@ settings describe`, `set`, `unset`) and changes one line at a time.
 The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `border_inactive`, `border_active_to`, `border_inactive_to`, `border_angle`,
 `border_style`, `border_style_inactive`, `border_sweep`, `wobbly`,
+`open_effect`, `close_effect`, `minimize_effect`,
 `inactive_opacity`, `shadows`, `shadow_size`, `shadow_offset`,
 `shadow_opacity`, `shadow_color`, `blur`, `blur_strength`, `blur_layers`, `animations`,
 `animation_speed`, `spring`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
@@ -265,6 +266,7 @@ window, when neither is). The rest is what those windows get:
 | `opacity=0.9` | How solid it is, with the focus or without. Without this, `inactive_opacity` applies. |
 | `border=off`, `shadow=off`, `blur=off` | Drawn without one. |
 | `border-style=glow`, `border-style-inactive=solid` | Its border's style with the focus and without, whatever `border_style` and `border_style_inactive` say (see *Borders*). |
+| `open-effect=melt`, `close-effect=burn`, `minimize-effect=fade` | How it opens, closes and is put away, whatever `open_effect`, `close_effect` and `minimize_effect` say (see *Window effects*). |
 | `sweep=off`, `sweep=focus`, `sweep=loop` | The light around its border, whatever `border_sweep` says. |
 | `title-bar=on`, `title-bar=off` | Has Softcore's title bar, or doesn't, whatever `title_bars` says. |
 | `freeze=on`, `freeze=off` | Its app may be frozen while out of sight, or never is, whatever `freeze_background` says (see *Freezing apps in the background*). |
@@ -729,6 +731,31 @@ jelly when you stop or let go. `wobbly=bouncy` bends it further and takes longer
 It's `off` until set. Its border, title bar and shadow bend with it. Nothing bends while
 `animations` is off or the desktop asks for less motion, and drawn in software it moves
 flat. Resizing, keys and windows in the columns never bend.
+
+### Window effects
+
+`open_effect`, `close_effect` and `minimize_effect` pick how a window opens, closes and is
+put away in the scratchpad:
+
+| Word | What it does |
+| --- | --- |
+| `default` | A quick fade as it grows or shrinks. |
+| `fade` | A slower, softer fade. |
+| `vaporize` | It breaks into specks that drift off. |
+| `melt` | It melts into a puddle. |
+| `burn` | An edge of fire eats across it and shows what's behind. |
+
+Each takes about half a second. Opening plays the effect backwards, so a window that burns
+away burns in, and a window shown again from the scratchpad plays its minimize effect
+backwards. A full-screen or zoomed window always uses `default`, and so does every window
+while `animations` is off, the desktop asks for less motion, or Softcore draws in software.
+A window rule's `open-effect`, `close-effect` and `minimize-effect` set them for windows it
+fits:
+
+```
+close_effect=vaporize
+rule.term=app-id=foot close-effect=burn
+```
 
 ### Snapping
 
