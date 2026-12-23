@@ -6,26 +6,10 @@ mod info;
 mod logo;
 mod outputs;
 
+rivet_i18n::catalog!("rivetfetch");
+
 use info::Fact;
-
-const HELP: &str = "rivetfetch: this computer at a glance in the terminal, beside Rivet the mascot
-
-Usage: rivetfetch [OPTIONS]
-
-  -l, --logo NAME|FILE   The picture: mascot, none, or a logo file
-                         (fastfetch logo files work, with $1 to $9 for colors)
-  -m, --modules LIST     What to show and in what order, as a comma-separated list
-      --color WHEN       Color the output: auto, always or never
-      --pipe             Plain text with no color, for scripts
-      --list-modules     List the modules
-      --list-logos       List the built-in logos
-  -h, --help             Show this help
-  -V, --version          Show the version
-
-Settings in ~/.config/rivet-fetch/settings, one per line:
-  logo=none
-  modules=title,separator,os,kernel,uptime,memory,rivet
-  color=auto";
+use rivet_i18n::t;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Options {
@@ -50,7 +34,7 @@ fn parse_color(v: &str) -> Result<Option<bool>, String> {
         "auto" => Ok(None),
         "always" | "yes" | "true" => Ok(Some(true)),
         "never" | "no" | "false" => Ok(Some(false)),
-        _ => Err(format!("--color takes auto, always or never, not \"{v}\".")),
+        _ => Err(t!("error-color", value = v)),
     }
 }
 
@@ -85,22 +69,22 @@ fn parse_args(mut o: Options, args: &[String]) -> Result<Run, String> {
             Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
             _ => (a.as_str(), None),
         };
-        let mut value = |name: &str| inline.clone().or_else(|| it.next().cloned()).ok_or(format!("{name} needs a value. Run rivetfetch --help to see them."));
+        let mut value = |name: &str| inline.clone().or_else(|| it.next().cloned()).ok_or(t!("error-needs-value", option = name));
         match flag {
             "-l" | "--logo" => o.logo = value("--logo")?,
             "-m" | "--modules" | "-s" | "--structure" => o.modules = split_modules(&value("--modules")?),
             "--color" => o.color = parse_color(&value("--color")?)?,
             "--pipe" => o.color = Some(false),
             "--list-modules" => {
-                let w = info::MODULES.iter().map(|(n, _)| n.len()).max().unwrap_or(0);
-                let mut s: Vec<String> = info::MODULES.iter().map(|(n, d)| format!("{n:w$}  {d}")).collect();
-                s.push(format!("{:w$}  an empty line", "break"));
+                let w = info::MODULES.iter().map(|n| n.len()).max().unwrap_or(0);
+                let mut s: Vec<String> = info::MODULES.iter().map(|n| format!("{n:w$}  {}", info::about(n))).collect();
+                s.push(format!("{:w$}  {}", "break", info::about("break")));
                 return Ok(Run::Print(s.join("\n")));
             }
             "--list-logos" => return Ok(Run::Print(logo::NAMES.join("\n"))),
-            "-h" | "--help" => return Ok(Run::Print(HELP.into())),
+            "-h" | "--help" => return Ok(Run::Print(t!("help").into())),
             "-V" | "--version" => return Ok(Run::Print(format!("rivetfetch {}", env!("CARGO_PKG_VERSION")))),
-            other => return Err(format!("rivetfetch doesn't know \"{other}\". Run rivetfetch --help to see what it takes.")),
+            other => return Err(t!("error-unknown", option = other)),
         }
     }
     Ok(Run::Show(o))
@@ -212,8 +196,14 @@ fn draw(module: &str, facts: Vec<Fact>, title_width: usize, paint: &Paint) -> Ve
             .map(|f| {
                 let mut v = f.value;
                 if let Some(p) = f.percent {
-                    let p = paint.percent(p, f.key.starts_with("Battery"));
-                    v = if v.is_empty() { p } else if f.key.starts_with("Battery") { format!("{p} {v}") } else { format!("{v} ({p})") };
+                    let p = paint.percent(p, f.charge);
+                    v = if v.is_empty() {
+                        p
+                    } else if f.charge {
+                        format!("{p} {v}")
+                    } else {
+                        format!("{v} ({p})")
+                    };
                 }
                 v.push_str(f.after.as_deref().unwrap_or(""));
                 if f.key.is_empty() { v } else { format!("{}: {v}", paint.key(&f.key)) }
@@ -268,6 +258,7 @@ fn compose(logo_lines: &[(String, usize)], lines: &[String], paint: &Paint) -> S
 }
 
 fn main() {
+    rivet_i18n::register(&I18N);
     let mut options = Options::default();
     if let Ok(text) = std::fs::read_to_string(rivet_xdg::places::config_home().join("rivet-fetch/settings")) {
         apply_settings(&mut options, &text);
@@ -287,7 +278,7 @@ fn main() {
     let unknown: Vec<&String> = options.modules.iter().filter(|m| !info::known(m)).collect();
     if !unknown.is_empty() {
         let names: Vec<&str> = unknown.iter().map(|s| s.as_str()).collect();
-        eprintln!("rivetfetch has no module called {}. Run rivetfetch --list-modules to see them.", names.join(", "));
+        eprintln!("{}", t!("error-no-module", names = names.join(", ")));
         std::process::exit(2);
     }
     let logo = match logo::load(&options.logo) {
@@ -315,11 +306,7 @@ fn main() {
             })
             .collect();
         let gtk = gtk.join().unwrap_or_default();
-        let facts: Vec<Vec<Fact>> = handles
-            .into_iter()
-            .zip(&options.modules)
-            .map(|((wait, h), m)| if wait { info::gather(m, &gtk) } else { h.join().unwrap_or_default() })
-            .collect();
+        let facts: Vec<Vec<Fact>> = handles.into_iter().zip(&options.modules).map(|((wait, h), m)| if wait { info::gather(m, &gtk) } else { h.join().unwrap_or_default() }).collect();
         (paint.join().unwrap_or_else(|_| Paint::new(false)), facts)
     });
 
@@ -358,10 +345,18 @@ mod tests {
 
     #[test]
     fn facts_draw_with_keys_and_percentages() {
-        let f = vec![Fact { key: "Memory".into(), value: "1 / 2".into(), percent: Some(50.0), after: None }];
+        let f = vec![Fact { key: "Memory".into(), value: "1 / 2".into(), percent: Some(50.0), after: None, charge: false }];
         assert_eq!(draw("memory", f, 0, &plain()), ["Memory: 1 / 2 (50%)"]);
-        let f = vec![Fact { key: "".into(), value: "me@box".into(), percent: None, after: None }];
+        let f = vec![Fact { key: "".into(), value: "me@box".into(), percent: None, after: None, charge: false }];
         assert_eq!(draw("title", f, 0, &plain()), ["me@box"]);
         assert_eq!(draw("separator", Vec::new(), 6, &plain()), ["------"]);
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

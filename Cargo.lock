@@ -4251,6 +4251,7 @@ name = "rivet-fetch"
 version = "0.1.1"
 dependencies = [
  "libc",
+ "rivet-i18n",
  "rivet-mem",
  "rivet-xdg",
  "wayland-client",
