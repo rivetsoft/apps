@@ -94,31 +94,48 @@ fn folded(ctx: &egui::Context, name: &str) -> bool {
     ctx.data(|d| d.get_temp::<bool>(fold_id(name))).unwrap_or(false)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Section {
+    SoundDisplay,
+    Toggles,
+    Media,
+}
+
+impl Section {
+    fn name(self) -> &'static str {
+        match self {
+            Section::SoundDisplay => t!("quick-sound-and-display"),
+            Section::Toggles => t!("quick-toggles"),
+            Section::Media => t!("quick-now-playing"),
+        }
+    }
+}
+
 /// The sections shown, with whether each is folded.
-fn sections(m: &Model, ctx: &egui::Context) -> Vec<(&'static str, bool)> {
+fn sections(m: &Model, ctx: &egui::Context) -> Vec<(Section, bool)> {
     let mut s = Vec::new();
     if m.status.volume.is_some() || m.status.brightness.is_some() {
-        s.push((t!("quick-sound-and-display"), folded(ctx, t!("quick-sound-and-display"))));
+        s.push(Section::SoundDisplay);
     }
-    s.push((t!("quick-toggles"), folded(ctx, t!("quick-toggles"))));
+    s.push(Section::Toggles);
     if m.status.media.is_some() {
-        s.push((t!("quick-now-playing"), folded(ctx, t!("quick-now-playing"))));
+        s.push(Section::Media);
     }
-    s
+    s.into_iter().map(|x| (x, folded(ctx, x.name()))).collect()
 }
 
 /// Quick settings' height for what it shows.
 pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
     let mut h = 2.0 * PAD + HEAD;
-    for (name, folded) in sections(m, ctx) {
+    for (section, folded) in sections(m, ctx) {
         h += FOLD + GAP;
         if folded {
             continue;
         }
-        h += match name {
-            n if n == t!("quick-sound-and-display") => (m.status.volume.is_some() as usize + m.status.brightness.is_some() as usize) as f32 * SLIDER,
-            n if n == t!("quick-toggles") => toggles(m).len().div_ceil(2) as f32 * (TOGGLE + TGAP),
-            _ => MEDIA,
+        h += match section {
+            Section::SoundDisplay => (m.status.volume.is_some() as usize + m.status.brightness.is_some() as usize) as f32 * SLIDER,
+            Section::Toggles => toggles(m).len().div_ceil(2) as f32 * (TOGGLE + TGAP),
+            Section::Media => MEDIA,
         } + 8.0;
     }
     h
@@ -276,13 +293,13 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
     }
     // A hairline under the title, as under the apps' toolbars.
     p.line_segment([Pos2::new(r.left(), r.bottom() - 1.0), Pos2::new(r.right(), r.bottom() - 1.0)], Stroke::new(1.0, mix(v.panel_fill, fg, 0.08)));
-    for (name, _) in sections(m, ui.ctx()) {
+    for (section, _) in sections(m, ui.ctx()) {
         ui.add_space(GAP);
-        if !heading(ui, name, None, &mut acts) {
+        if !heading(ui, section.name(), None, &mut acts) {
             continue;
         }
-        match name {
-            n if n == t!("quick-sound-and-display") => {
+        match section {
+            Section::SoundDisplay => {
                 if let Some((vol, muted)) = m.status.volume
                     && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { t!("quick-unmute") } else { t!("quick-mute") })), drag, slide, &mut acts)
                 {
@@ -294,7 +311,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                     acts.push(Act::SetBrightness(nv));
                 }
             }
-            n if n == t!("quick-toggles") => {
+            Section::Toggles => {
                 let tw = (w - TGAP) / 2.0;
                 for pair in toggles(m).chunks(2) {
                     let (row, _) = ui.allocate_exact_size(Vec2::new(w, TOGGLE + TGAP), Sense::hover());
@@ -363,7 +380,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                     }
                 }
             }
-            _ => {
+            Section::Media => {
                 let Some(md) = m.status.media.clone() else { continue };
                 let (r, _) = ui.allocate_exact_size(Vec2::new(w, MEDIA), Sense::hover());
                 let p = ui.painter().clone();
