@@ -618,7 +618,7 @@ impl RivetApp {
             if ui.button(t!("menu-open-in-new-tab")).clicked() {
                 self.pending.push(Action::OpenInNewTab(e.path.clone()));
             }
-            if ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
+            if !crate::places::in_flatpak() && ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
                 self.pending.push(Action::Terminal(e.path.clone()));
             }
             // Folders are Rivet Files' own; Rivet Edit opens one as its workspace from here.
@@ -647,22 +647,24 @@ impl RivetApp {
                 self.open_in_view(&p);
                 ui.close();
             }
-            if e.is_executable() && ui.button(t!("menu-run")).clicked() {
+            if !crate::places::in_flatpak() && e.is_executable() && ui.button(t!("menu-run")).clicked() {
                 self.pending.push(Action::Run(e.path.clone()));
             }
-            ui.menu_button(t!("menu-open-with"), |ui| {
-                rivet_menu::menu_style(ui);
-                let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone()))).take(15).collect();
-                for (i, name) in apps {
-                    if ui.button(name).clicked() {
-                        self.pending.push(Action::Launch(i, sel.clone()));
+            if !crate::places::in_flatpak() {
+                ui.menu_button(t!("menu-open-with"), |ui| {
+                    rivet_menu::menu_style(ui);
+                    let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone()))).take(15).collect();
+                    for (i, name) in apps {
+                        if ui.button(name).clicked() {
+                            self.pending.push(Action::Launch(i, sel.clone()));
+                        }
                     }
-                }
-                ui.separator();
-                if ui.button(t!("menu-other-app")).clicked() {
-                    self.pending.push(Action::OpenWithDialog(sel.clone()));
-                }
-            });
+                    ui.separator();
+                    if ui.button(t!("menu-other-app")).clicked() {
+                        self.pending.push(Action::OpenWithDialog(sel.clone()));
+                    }
+                });
+            }
         }
         ui.separator();
         let archives = &menu.archives;
@@ -845,7 +847,7 @@ impl RivetApp {
                 }
             }
         });
-        if ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
+        if !crate::places::in_flatpak() && ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
             self.pending.push(Action::Terminal(dir.clone()));
         }
         ui.separator();

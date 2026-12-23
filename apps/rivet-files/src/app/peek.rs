@@ -551,7 +551,7 @@ impl RivetApp {
             if !in_trash {
                 // A split button: the left part opens with the default app, the chevron on
                 // the right brings up the Open With window to pick another one.
-                let split = !e.is_dir;
+                let split = !e.is_dir && !crate::places::in_flatpak();
                 let (r, _) = ui.allocate_exact_size(Vec2::new(main_w, 30.0), Sense::hover());
                 let chevron_w = if split { 30.0 } else { 0.0 };
                 let main_r = Rect::from_min_max(r.min, Pos2::new(r.right() - chevron_w, r.bottom()));

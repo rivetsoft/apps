@@ -1573,7 +1573,8 @@ impl RivetApp {
                         c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
                     };
                     let ok = quiet(std::process::Command::new("udisksctl").args(["unmount", "-b", &m.device]))
-                        || quiet(std::process::Command::new("umount").arg(&m.path));
+                        || quiet(std::process::Command::new("umount").arg(&m.path))
+                        || unmount_udisks(&m.device).is_ok();
                     if ok {
                         self.flash(&t!("flash-safe-to-remove", name = m.label.as_str()));
                         self.mounts = places::mounts();
@@ -2339,7 +2340,7 @@ impl RivetApp {
             if self.current_dir().is_some() {
                 self.pending.push(Action::NewFile(None));
             }
-        } else if is(&k::OPEN_IN_TERMINAL) {
+        } else if is(&k::OPEN_IN_TERMINAL) && !places::in_flatpak() {
             if let Some(d) = self.current_dir() {
                 self.pending.push(Action::Terminal(d));
             }
@@ -2845,4 +2846,18 @@ impl RivetApp {
             ctx.request_repaint();
         }
     }
+}
+
+/// Ask UDisks to unmount the filesystem on `device`, over the system bus.
+fn unmount_udisks(device: &str) -> zbus::Result<()> {
+    use std::collections::HashMap;
+    use zbus::zvariant::{OwnedObjectPath, Value};
+    const SERVICE: &str = "org.freedesktop.UDisks2";
+    let bus = zbus::blocking::Connection::system()?;
+    let manager = zbus::blocking::Proxy::new(&bus, SERVICE, "/org/freedesktop/UDisks2/Manager", "org.freedesktop.UDisks2.Manager")?;
+    let spec = HashMap::from([("path", Value::from(device))]);
+    let found: Vec<OwnedObjectPath> = manager.call("ResolveDevice", &(spec, HashMap::<&str, Value>::new()))?;
+    let Some(block) = found.into_iter().next() else { return Err(zbus::Error::Failure(format!("UDisks knows no {device}"))) };
+    let filesystem = zbus::blocking::Proxy::new(&bus, SERVICE, block, "org.freedesktop.UDisks2.Filesystem")?;
+    filesystem.call("Unmount", &(HashMap::<&str, Value>::new(),))
 }

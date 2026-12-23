@@ -263,8 +263,6 @@ place-music = Musik
 place-pictures = Bilder
 place-videos = Videos
 place-downloads = Downloads
-place-host-files = Systemdateien des Hosts
-place-host-files-tip = Die eigenen Systemordner des Computers, nicht die Kopien des Flatpaks
 
 ## Buttons used in several windows.
 

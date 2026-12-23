@@ -154,8 +154,12 @@ impl RivetApp {
         add(Cmd::FileSystem, t!("qa-group-go"), t!("qa-file-system"), String::new(), None, true);
         add(Cmd::Recent, t!("qa-group-go"), t!("qa-recent"), String::new(), None, true);
         add(Cmd::TrashFolder, t!("qa-group-go"), t!("qa-trash"), String::new(), None, true);
-        add(Cmd::Network, t!("qa-group-go"), t!("qa-network"), String::new(), None, true);
-        add(Cmd::Connect, t!("qa-group-go"), t!("qa-connect-to-server"), String::new(), None, true);
+        if !crate::places::in_flatpak() {
+            add(Cmd::Network, t!("qa-group-go"), t!("qa-network"), String::new(), None, true);
+        }
+        if !crate::places::in_flatpak() {
+            add(Cmd::Connect, t!("qa-group-go"), t!("qa-connect-to-server"), String::new(), None, true);
+        }
         add(Cmd::Location, t!("qa-group-go"), t!("qa-type-a-location"), key(&keys::LOCATION), None, true);
         add(Cmd::Search, t!("qa-group-go"), t!("qa-search-for-files"), key(&keys::SEARCH), None, true);
         add(Cmd::NewFolder, t!("qa-group-file"), t!("qa-create-new-folder"), key(&keys::NEW_FOLDER), None, in_dir);
@@ -163,7 +167,9 @@ impl RivetApp {
         add(Cmd::NewWindow, t!("qa-group-file"), t!("qa-new-window"), key(&keys::NEW_WINDOW), None, true);
         add(Cmd::NewTab, t!("qa-group-file"), t!("qa-new-tab"), key(&keys::NEW_TAB), None, true);
         add(Cmd::CloseTab, t!("qa-group-file"), t!("qa-close-tab"), key(&keys::CLOSE_TAB), None, self.tabs.len() > 1);
-        add(Cmd::Terminal, t!("qa-group-file"), t!("qa-open-in-terminal"), key(&keys::OPEN_IN_TERMINAL), None, in_dir);
+        if !crate::places::in_flatpak() {
+            add(Cmd::Terminal, t!("qa-group-file"), t!("qa-open-in-terminal"), key(&keys::OPEN_IN_TERMINAL), None, in_dir);
+        }
         add(Cmd::Properties, t!("qa-group-file"), t!("qa-properties"), key(&keys::PROPERTIES), None, true);
         add(Cmd::Bookmark, t!("qa-group-file"), t!("qa-add-to-bookmarks"), key(&keys::ADD_BOOKMARK), None, in_dir);
         add(Cmd::Undo, t!("qa-group-edit"), t!("qa-undo"), key(&keys::UNDO), None, self.history.next_undo().is_some());

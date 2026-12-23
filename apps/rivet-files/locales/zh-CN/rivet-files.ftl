@@ -236,8 +236,6 @@ place-music = 音乐
 place-pictures = 图片
 place-videos = 视频
 place-downloads = 下载
-place-host-files = 主机系统文件
-place-host-files-tip = 电脑本身的系统文件夹，而不是 Flatpak 中的副本
 
 ## Buttons used in several windows.
 

@@ -53,7 +53,7 @@ impl RivetApp {
         let (p, s, t) = self.theme_trio();
         let code_bg = crate::palette::mix(v.panel_fill, v.extreme_bg_color, 0.55);
         let look = Look { accent: super::accent_color(&self.s), code_colors: crate::highlight::colors(v.text_color(), code_bg, p, s, t), code_bg };
-        let opener = Opener { label, icon: app_icon, choose: true };
+        let opener = Opener { label, icon: app_icon, choose: !crate::places::in_flatpak() };
         let Some(q) = &mut self.quick else { return };
         let events = q.show(ctx, &look, &opener);
         let path = q.current().path.clone();

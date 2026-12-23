@@ -310,8 +310,6 @@ place-pictures = Pictures
 place-videos = Videos
 place-downloads = Downloads
 # Only in the Flatpak: the computer's own /usr, /etc and the rest.
-place-host-files = Host system files
-place-host-files-tip = The computer's own system folders, not the Flatpak's copies
 
 ## Buttons used in several windows.
 

@@ -1,0 +1,3 @@
+- **The Flatpak asks for less.** It no longer gets the computer's `/usr` and `/etc`, and the Host system files entry is gone with them.
+- **Flatpak: Unmount works.** It asks the system's disk service directly.
+- **Flatpak: no dead ends.** Menu items and settings that can't work in the sandbox, such as Open With, Open in Terminal and Connect to Server, are hidden.

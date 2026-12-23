@@ -11,20 +11,16 @@ finish-args:
   - --socket=fallback-x11
   - --socket=wayland
   - --device=dri
-  # A file manager has to read and write the whole computer: home, other
-  # disks under /media, /run/media and /mnt, and Trash in ~/.local/share.
-  # host does not include the host /usr or /etc; those are host-os and host-etc,
-  # mounted at /run/host so the runtime's own /usr stays intact.
+  # A file manager opens, copies, moves and trashes files anywhere the person can:
+  # home, other disks under /media, /run/media and /mnt, and each disk's Trash.
+  # The portals hand over one chosen file at a time, so they can't list folders.
   - --filesystem=host
-  - --filesystem=host-os
-  - --filesystem=host-etc
-  # Network shares the desktop has already mounted (gvfs).
+  # Network shares the desktop has already mounted (gvfs keeps them outside host).
   - --filesystem=xdg-run/gvfs
-  - --filesystem=xdg-run/gvfsd
-  # Read the host dconf database as a file (host already allows ~/.config).
-  # GNOME keeps the icon theme there. No dconf bus name: the linter rejects it.
+  # GNOME keeps the icon theme's name in dconf. This reads the database file
+  # (already inside host); no dconf bus name.
   - --env=DCONF_USER_CONFIG_DIR=.config/dconf
-  # Listing drives does not need this. Unmount asks udisks on the system bus.
+  # Unmounting a drive: UDisks on the system bus.
   - --system-talk-name=org.freedesktop.UDisks2
 modules:
   - name: rivet-files

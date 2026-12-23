@@ -108,6 +108,10 @@ fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
 }
 
 pub fn all_apps() -> Vec<DesktopApp> {
+    // The sandbox can't start the computer's programs, so there are none to offer.
+    if places::in_flatpak() {
+        return Vec::new();
+    }
     let mut v: Vec<DesktopApp> = Vec::new();
     for d in app_dirs() {
         let mut stack = vec![(d.clone(), String::new())];
@@ -332,6 +336,9 @@ fn spawn_detached(args: &[String], cwd: Option<&Path>) -> Result<(), String> {
 /// Another Rivet program (`rivet-vice`, `rivet-longshot`), when it is installed: beside this program
 /// (the same build or package), else on the path.
 pub fn rivet_program(name: &str) -> Option<PathBuf> {
+    if places::in_flatpak() {
+        return None;
+    }
     let beside = std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok()).and_then(|p| p.parent().map(|d| d.join(name)));
     let on_path = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(name)).find(|c| c.is_file()));
     beside.filter(|p| p.is_file()).or(on_path)

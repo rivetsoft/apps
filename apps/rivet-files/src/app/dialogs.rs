@@ -1401,93 +1401,99 @@ impl RivetApp {
                             });
                         });
                     };
-                    prefs::card(ui, t!("system-desktop"), |ui| {
-                        let installed = desktop::is_installed();
-                        row(ui, t!("system-launcher"), None, Some(installed), if installed { t!("system-added") } else { t!("system-not-added") }, &mut |ui| {
-                            if installed {
-                                if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-remove")), rivet_look::glow::Role::Danger)).clicked() {
-                                    system_msg = Some(desktop::uninstall().map(|_| t!("system-launcher-removed").to_string()).unwrap_or_else(|e| e));
-                                }
-                                if ui.button(t!("system-update")).on_hover_text(t!("system-update-tip")).clicked() {
-                                    system_msg = Some(desktop::install().map(|_| t!("system-launcher-updated").to_string()).unwrap_or_else(|e| e));
-                                }
-                            } else if ui.button(t!("system-add")).clicked() {
-                                system_msg = Some(desktop::install().map(|_| t!("system-launcher-added").to_string()).unwrap_or_else(|e| e));
-                            }
-                        });
-                        ui.separator();
-                        let default = desktop::is_default_file_manager();
-                        row(ui, t!("system-default-manager"), None, Some(default), if default { "Rivet" } else { t!("system-another-app") }, &mut |ui| {
-                            if !default && ui.button(t!("system-make-default")).clicked() {
-                                system_msg = Some(
-                                    desktop::set_default_file_manager()
-                                        .map(|_| t!("system-default-done").to_string())
-                                        .unwrap_or_else(|e| e),
-                                );
-                            }
-                        });
-                    });
-                    prefs::card(ui, t!("system-terminal-command"), |ui| {
-                        let spots = [(desktop::LinkSpot::User, t!("system-this-account"), t!("system-link")), (desktop::LinkSpot::System, t!("system-everyone"), t!("system-link"))];
-                        for (n, (spot, name, button)) in spots.into_iter().enumerate() {
-                            if n > 0 {
-                                ui.separator();
-                            }
-                            let path = spot.path();
-                            let home = crate::places::home();
-                            let shown = match path.strip_prefix(&home) {
-                                Ok(r) => format!("~/{}", r.display()),
-                                Err(_) => path.display().to_string(),
-                            };
-                            let state = desktop::link_state(spot);
-                            let (ok, status) = match &state {
-                                desktop::LinkState::ThisBuild => (Some(true), t!("system-linked")),
-                                desktop::LinkState::NotALink => (None, t!("system-by-package")),
-                                desktop::LinkState::Elsewhere(_) => (Some(false), t!("system-other-copy")),
-                                desktop::LinkState::Missing => (Some(false), t!("system-not-linked")),
-                            };
-                            row(ui, name, Some(shown), ok, status, &mut |ui| match &state {
-                                desktop::LinkState::ThisBuild => {
+                    if !places::in_flatpak() {
+                        prefs::card(ui, t!("system-desktop"), |ui| {
+                            let installed = desktop::is_installed();
+                            row(ui, t!("system-launcher"), None, Some(installed), if installed { t!("system-added") } else { t!("system-not-added") }, &mut |ui| {
+                                if installed {
                                     if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-remove")), rivet_look::glow::Role::Danger)).clicked() {
-                                        link_result = Some(desktop::unlink_command(spot).map(|_| t!("system-unlinked", path = spot.path().display().to_string())));
+                                        system_msg = Some(desktop::uninstall().map(|_| t!("system-launcher-removed").to_string()).unwrap_or_else(|e| e));
                                     }
-                                }
-                                desktop::LinkState::NotALink => {}
-                                _ => {
-                                    let tip = if spot == desktop::LinkSpot::System { t!("system-needs-password") } else { t!("system-no-password") };
-                                    if ui.button(button).on_hover_text(tip).clicked() {
-                                        link_result = Some(desktop::link_command_here(spot));
-                                        if matches!(link_result, Some(Err(_))) {
-                                            ui.ctx().copy_text(desktop::link_command(spot));
-                                        }
+                                    if ui.button(t!("system-update")).on_hover_text(t!("system-update-tip")).clicked() {
+                                        system_msg = Some(desktop::install().map(|_| t!("system-launcher-updated").to_string()).unwrap_or_else(|e| e));
                                     }
+                                } else if ui.button(t!("system-add")).clicked() {
+                                    system_msg = Some(desktop::install().map(|_| t!("system-launcher-added").to_string()).unwrap_or_else(|e| e));
                                 }
                             });
-                        }
-                    });
-                    // Rivet as the "Open" / "Save" window other apps show.
-                    prefs::card(ui, t!("system-file-picker"), |ui| {
-                        let status = crate::portal_setup::status();
-                        let (ok, text) = match &status {
-                            crate::portal_setup::Status::On => (Some(true), "Rivet".to_string()),
-                            crate::portal_setup::Status::Off(Some(other)) => (None, t!("system-another-app-named", name = other.as_str())),
-                            crate::portal_setup::Status::Off(None) => (None, t!("system-another-app").to_string()),
-                            crate::portal_setup::Status::Unavailable(why) => (Some(false), why.clone()),
-                        };
-                        row(ui, t!("system-open-save"), None, ok, &text, &mut |ui| match &status {
-                            crate::portal_setup::Status::On => {
-                                if ui.button(t!("system-stop-rivet")).on_hover_text(t!("system-stop-rivet-tip")).clicked() {
-                                    picker_change = Some(false);
+                            ui.separator();
+                            let default = desktop::is_default_file_manager();
+                            row(ui, t!("system-default-manager"), None, Some(default), if default { "Rivet" } else { t!("system-another-app") }, &mut |ui| {
+                                if !default && ui.button(t!("system-make-default")).clicked() {
+                                    system_msg = Some(
+                                        desktop::set_default_file_manager()
+                                            .map(|_| t!("system-default-done").to_string())
+                                            .unwrap_or_else(|e| e),
+                                    );
                                 }
-                            }
-                            crate::portal_setup::Status::Off(_) => {
-                                if ui.button(t!("system-use-rivet")).on_hover_text(t!("system-use-rivet-tip")).clicked() {
-                                    picker_change = Some(true);
-                                }
-                            }
-                            crate::portal_setup::Status::Unavailable(_) => {}
+                            });
                         });
-                    });
+                    }
+                    if !places::in_flatpak() {
+                        prefs::card(ui, t!("system-terminal-command"), |ui| {
+                            let spots = [(desktop::LinkSpot::User, t!("system-this-account"), t!("system-link")), (desktop::LinkSpot::System, t!("system-everyone"), t!("system-link"))];
+                            for (n, (spot, name, button)) in spots.into_iter().enumerate() {
+                                if n > 0 {
+                                    ui.separator();
+                                }
+                                let path = spot.path();
+                                let home = crate::places::home();
+                                let shown = match path.strip_prefix(&home) {
+                                    Ok(r) => format!("~/{}", r.display()),
+                                    Err(_) => path.display().to_string(),
+                                };
+                                let state = desktop::link_state(spot);
+                                let (ok, status) = match &state {
+                                    desktop::LinkState::ThisBuild => (Some(true), t!("system-linked")),
+                                    desktop::LinkState::NotALink => (None, t!("system-by-package")),
+                                    desktop::LinkState::Elsewhere(_) => (Some(false), t!("system-other-copy")),
+                                    desktop::LinkState::Missing => (Some(false), t!("system-not-linked")),
+                                };
+                                row(ui, name, Some(shown), ok, status, &mut |ui| match &state {
+                                    desktop::LinkState::ThisBuild => {
+                                        if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-remove")), rivet_look::glow::Role::Danger)).clicked() {
+                                            link_result = Some(desktop::unlink_command(spot).map(|_| t!("system-unlinked", path = spot.path().display().to_string())));
+                                        }
+                                    }
+                                    desktop::LinkState::NotALink => {}
+                                    _ => {
+                                        let tip = if spot == desktop::LinkSpot::System { t!("system-needs-password") } else { t!("system-no-password") };
+                                        if ui.button(button).on_hover_text(tip).clicked() {
+                                            link_result = Some(desktop::link_command_here(spot));
+                                            if matches!(link_result, Some(Err(_))) {
+                                                ui.ctx().copy_text(desktop::link_command(spot));
+                                            }
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    // Rivet as the "Open" / "Save" window other apps show.
+                    if !places::in_flatpak() {
+                        prefs::card(ui, t!("system-file-picker"), |ui| {
+                            let status = crate::portal_setup::status();
+                            let (ok, text) = match &status {
+                                crate::portal_setup::Status::On => (Some(true), "Rivet".to_string()),
+                                crate::portal_setup::Status::Off(Some(other)) => (None, t!("system-another-app-named", name = other.as_str())),
+                                crate::portal_setup::Status::Off(None) => (None, t!("system-another-app").to_string()),
+                                crate::portal_setup::Status::Unavailable(why) => (Some(false), why.clone()),
+                            };
+                            row(ui, t!("system-open-save"), None, ok, &text, &mut |ui| match &status {
+                                crate::portal_setup::Status::On => {
+                                    if ui.button(t!("system-stop-rivet")).on_hover_text(t!("system-stop-rivet-tip")).clicked() {
+                                        picker_change = Some(false);
+                                    }
+                                }
+                                crate::portal_setup::Status::Off(_) => {
+                                    if ui.button(t!("system-use-rivet")).on_hover_text(t!("system-use-rivet-tip")).clicked() {
+                                        picker_change = Some(true);
+                                    }
+                                }
+                                crate::portal_setup::Status::Unavailable(_) => {}
+                            });
+                        });
+                    }
                     // Reports from crashes, kept on this computer only.
                     prefs::card(ui, t!("system-crash-reports"), |ui| {
                         let reports = crate::crash::reports();

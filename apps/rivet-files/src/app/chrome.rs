@@ -207,14 +207,16 @@ impl RivetApp {
             if m.action(&self.s.keys, &keys::NEW_TAB, true) {
                 self.pending.push(Action::NewTab);
             }
-            if m.action(&self.s.keys, &keys::OPEN_IN_TERMINAL, in_dir.is_some())
-                && let Some(d) = in_dir.clone() {
-                    self.pending.push(Action::Terminal(d));
+            if !places::in_flatpak() {
+                if m.action(&self.s.keys, &keys::OPEN_IN_TERMINAL, in_dir.is_some())
+                    && let Some(d) = in_dir.clone() {
+                        self.pending.push(Action::Terminal(d));
+                    }
+                m.separator();
+                if m.action(&self.s.keys, &keys::PROPERTIES, true) {
+                    let first = self.tab().selected_entries().first().map(|e| e.path.clone());
+                    self.pending.push(Action::Properties(first));
                 }
-            m.separator();
-            if m.action(&self.s.keys, &keys::PROPERTIES, true) {
-                let first = self.tab().selected_entries().first().map(|e| e.path.clone());
-                self.pending.push(Action::Properties(first));
             }
             if in_trash && m.item(t!("menu-empty-trash"), "", true) {
                 self.pending.push(Action::EmptyTrash);
@@ -391,10 +393,10 @@ impl RivetApp {
             if m.item(t!("place-trash"), "", true) {
                 self.pending.push(Action::Navigate(Location::Trash));
             }
-            if m.item(t!("place-network"), "", true) {
+            if !places::in_flatpak() && m.item(t!("place-network"), "", true) {
                 self.pending.push(Action::Navigate(Location::Network));
             }
-            if m.item(t!("menu-connect-to-server"), "", true) {
+            if !places::in_flatpak() && m.item(t!("menu-connect-to-server"), "", true) {
                 self.open_connect_dialog();
             }
             m.separator();
@@ -714,12 +716,12 @@ impl RivetApp {
         if (resp.lost_focus() && enter) || accepted_with_enter {
             let txt = self.path_text.trim().to_string();
             // Network addresses: network:/// shows the Network page, smb://, sftp://… connect.
-            if txt.starts_with("network:") {
+            if !places::in_flatpak() && txt.starts_with("network:") {
                 self.pending.push(Action::Navigate(Location::Network));
                 self.path_editing = false;
                 return;
             }
-            if txt.contains("://") && !txt.starts_with("file://") {
+            if !places::in_flatpak() && txt.contains("://") && !txt.starts_with("file://") {
                 self.path_editing = false;
                 let host = crate::network::host_of(&txt);
                 let place = crate::network::NetPlace { name: if host.is_empty() { txt.clone() } else { host }, uri: txt };
@@ -1316,14 +1318,6 @@ impl RivetApp {
         let root_usage = places::disk_space(Path::new("/")).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
         let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], t!("place-file-system"), Some(Location::Dir("/".into())), root_usage, false);
         rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, Path::new("/")) });
-        // Flatpak's /usr and /etc are the runtime. The computer's copies are under /run/host.
-        if places::in_flatpak() {
-            let host = PathBuf::from("/run/host");
-            if host.is_dir() {
-                let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk", "folder"], t!("place-host-files"), Some(Location::Dir(host.clone())), None, false);
-                let _ = resp.on_hover_text(t!("place-host-files-tip"));
-            }
-        }
         // A file picker has no use for the Trash.
         if crate::picker::active() {
             return;
@@ -1383,9 +1377,18 @@ impl RivetApp {
             }
         }
 
-        if self.section_header(ui, t!("sidebar-network")) {
-            let (resp, _) = self.place_row(ui, ctx, &["network-workgroup", "network-server", "folder-remote"], t!("place-network"), Some(Location::Network), None, false);
-            resp.on_hover_text(t!("place-network-tip"));
+        // In the Flatpak there's no Network page, so shares the desktop has connected are listed here.
+        let connected = if places::in_flatpak() { crate::network::connected() } else { Vec::new() };
+        let any = !places::in_flatpak() || !connected.is_empty() || self.mounts.iter().any(|m| m.network);
+        if any && self.section_header(ui, t!("sidebar-network")) {
+            if !places::in_flatpak() {
+                let (resp, _) = self.place_row(ui, ctx, &["network-workgroup", "network-server", "folder-remote"], t!("place-network"), Some(Location::Network), None, false);
+                resp.on_hover_text(t!("place-network-tip"));
+            }
+            for (name, folder) in connected {
+                let (resp, _) = self.place_row(ui, ctx, &["folder-remote", "network-server"], &name, Some(Location::Dir(folder.clone())), None, false);
+                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &folder) });
+            }
             for m in self.mounts.clone().into_iter().filter(|m| m.network) {
                 let (resp, eject) = self.place_row(ui, ctx, &["folder-remote", "network-server"], &m.label, Some(Location::Dir(m.path.clone())), None, true);
                 if eject {
@@ -1511,7 +1514,7 @@ impl RivetApp {
         if ui.button(t!("menu-open-in-new-tab")).clicked() {
             self.pending.push(Action::OpenInNewTab(p.to_path_buf()));
         }
-        if ui.button(keys::OPEN_IN_TERMINAL.words()).clicked() {
+        if !places::in_flatpak() && ui.button(keys::OPEN_IN_TERMINAL.words()).clicked() {
             self.pending.push(Action::Terminal(p.to_path_buf()));
         }
         if ui.button(keys::PROPERTIES.words()).clicked() {

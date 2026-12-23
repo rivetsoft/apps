@@ -370,7 +370,9 @@ impl RivetApp {
         push(&mut out, Location::Recent, t!("place-recent").into(), vec!["document-open-recent", "folder-recent"], 140);
         push(&mut out, Location::Dir("/".into()), t!("place-file-system").into(), vec!["drive-harddisk-system", "drive-harddisk"], 140);
         push(&mut out, Location::Trash, t!("place-trash").into(), vec!["user-trash"], 120);
-        push(&mut out, Location::Network, t!("place-network").into(), vec!["network-workgroup", "network-server"], 100);
+        if !crate::places::in_flatpak() {
+            push(&mut out, Location::Network, t!("place-network").into(), vec!["network-workgroup", "network-server"], 100);
+        }
         // Folders inside the current one, then a shallow walk of Home.
         let subdirs = |d: &Path| -> Vec<PathBuf> {
             let mut v: Vec<PathBuf> = std::fs::read_dir(d)
