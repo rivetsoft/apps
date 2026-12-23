@@ -525,7 +525,7 @@ pub fn sample() -> Vec<Listing> {
         let r = Release { version: version.into(), download: format!("https://example.org/{id}-{version}.tar.gz"), sha256: "0".repeat(64), min_version: String::new() };
         Listing { id: id.into(), name: name.into(), description: description.into(), author: author.into(), homepage: format!("https://example.org/{id}"), version: r.version.clone(), download: r.download.clone(), sha256: r.sha256.clone(), releases: vec![r], ..Default::default() }
     };
-    vec![l("weather", t!("plugin-store-weather"), t!("plugin-store-todays-forecast-on-the-panel-and-the-week-in-its"), "Sam Rivera", "1.2"), l("pomodoro", t!("plugin-store-pomodoro"), t!("plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to"), t!("plugin-store-kit-okafor"), "0.4")]
+    vec![l("weather", t!("plugin-store-weather"), t!("plugin-store-todays-forecast-on-the-panel-and-the-week-in-its"), "Sam Rivera", "1.2"), l("pomodoro", t!("plugin-store-pomodoro"), t!("plugin-store-a-work-timer-on-the-panel-that-tells-you-when-to"), "Kit Okafor", "0.4")]
 }
 
 #[cfg(test)]

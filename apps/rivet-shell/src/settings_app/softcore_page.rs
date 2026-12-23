@@ -715,8 +715,8 @@ impl SettingsApp {
             }
             controls::rule(ui);
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-mod-shift-t"))).accessible_name(t!("set-softcore-page-keys"));
-                ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-spawn-rivet-terminal"))).accessible_name(t!("set-softcore-page-action"));
+                ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text("Mod+Shift+T")).accessible_name(t!("set-softcore-page-keys")); // check-app: allow (keys as Softcore reads them)
+                ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text("spawn rivet-terminal")).accessible_name(t!("set-softcore-page-action")); // check-app: allow (an action as Softcore reads it)
                 let ready = !page.new_keys.trim().is_empty();
                 if controls::button_if(ui, ready, Icon::Plus, t!("set-softcore-page-add")).clicked() {
                     changes.push((format!("bind.{}", page.new_keys.trim()), Some(page.new_action.trim().to_string())));
