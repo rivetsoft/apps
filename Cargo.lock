@@ -4389,7 +4389,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-manager"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "burrow-bubble-client",
  "eframe",
@@ -4452,7 +4452,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rivet-notes"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "burrow-bubble-client",
  "chrono",
@@ -4500,7 +4500,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-shell"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64",
  "burrow-bubble-client",
@@ -4632,7 +4632,7 @@ dependencies = [
 
 [[package]]
 name = "rivetctl"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "libc",
  "ratatui",
@@ -5285,7 +5285,7 @@ dependencies = [
 
 [[package]]
 name = "softcore"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "blocking",
  "eframe",
