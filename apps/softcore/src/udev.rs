@@ -238,8 +238,11 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
             SessionEvent::PauseSession => {
                 libinput.suspend();
                 with_udev(state, |u, _| {
-                    // While the display is still Softcore's: the next TTY doesn't get its profile.
-                    u.take_off_color();
+                    // Switched by another program (chvt, a key logind handles): DRM master is
+                    // usually gone by now. Softcore's own switch took them off already.
+                    if let Err(e) = u.take_off_color() {
+                        tracing::debug!("the color tables stay on the display for the next TTY: {e}");
+                    }
                     u.active = false;
                     u.manager.pause();
                 });
@@ -352,20 +355,41 @@ impl Udev {
         !self.active || (!self.screens.is_empty() && self.screens.values().all(|s| s.pending))
     }
 
-    /// Take this Softcore's color tables off every display, while it still has them: before
-    /// another TTY takes them, and on quitting.
-    pub fn take_off_color(&mut self) {
+    /// Take this Softcore's color tables off every display, while it still has them: before it
+    /// switches to another TTY, and on quitting. Fails when DRM master is already gone.
+    pub fn take_off_color(&mut self) -> Result<(), String> {
+        if !self.active {
+            return Ok(());
+        }
+        for (crtc, s) in &self.screens {
+            crate::color::display::take_off(self.manager.device(), *crtc, &s.caps, &s.applied)?;
+        }
+        Ok(())
+    }
+
+    /// Set the tables `take_off_color` took off again, while the displays are still Softcore's.
+    pub fn put_back_color(&mut self) {
         if !self.active {
             return;
         }
         for (crtc, s) in &self.screens {
-            crate::color::display::take_off(self.manager.device(), *crtc, &s.caps, &s.applied);
+            crate::color::display::put_back(self.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref());
         }
     }
 
-    pub fn change_vt(&mut self, vt: i32) {
-        if let Err(e) = self.session.change_vt(vt) {
-            tracing::warn!("couldn't switch to TTY {vt}: {e}");
+    /// Switch to another TTY, with the color tables taken off first: once logind starts the
+    /// switch Softcore no longer holds DRM master and can't. Says whether it asked for the switch.
+    pub fn change_vt(&mut self, vt: i32) -> bool {
+        if let Err(e) = self.take_off_color() {
+            tracing::warn!("couldn't take the color tables off the display: {e}");
+        }
+        match self.session.change_vt(vt) {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!("couldn't switch to TTY {vt}: {e}");
+                self.put_back_color();
+                false
+            }
         }
     }
 

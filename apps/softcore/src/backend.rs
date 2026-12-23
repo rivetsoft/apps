@@ -40,17 +40,20 @@ impl Backend {
         }
     }
 
-    /// Switch to another TTY (only a real session has any).
-    pub fn change_vt(&mut self, vt: i32) {
-        if let Backend::Udev(u) = self {
-            u.change_vt(vt);
+    /// Switch to another TTY (only a real session has any). Says whether it was asked for.
+    pub fn change_vt(&mut self, vt: i32) -> bool {
+        match self {
+            Backend::Udev(u) => u.change_vt(vt),
+            _ => false,
         }
     }
 
     /// Softcore is quitting: leave the displays without its color profile.
     pub fn leave(&mut self) {
-        if let Backend::Udev(u) = self {
-            u.take_off_color();
+        if let Backend::Udev(u) = self
+            && let Err(e) = u.take_off_color()
+        {
+            tracing::warn!("couldn't take the color tables off the display: {e}");
         }
     }
 
