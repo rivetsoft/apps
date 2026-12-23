@@ -55,6 +55,13 @@ pub struct Canvas {
     damage: Vec<Rectangle<i32, Physical>>,
 }
 
+impl Canvas {
+    /// What its last picture changed.
+    pub fn damage(&self) -> &[Rectangle<i32, Physical>] {
+        &self.damage
+    }
+}
+
 /// What captures need between frames.
 #[derive(Default)]
 pub struct Captures {
@@ -160,6 +167,7 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
             state.captures.waiting.push((session, frame));
         }
     }
+    crate::screencopy::after_draw(state, renderer);
     crate::cast::after_draw(state, renderer);
     crate::picker::after_draw(state, renderer);
     crate::switcher::after_draw(state, renderer);
@@ -229,7 +237,7 @@ fn buffer_damage(damage: &[Rectangle<i32, Physical>]) -> Vec<Rectangle<i32, Buff
     damage.iter().map(|r| Rectangle::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into())).collect()
 }
 
-fn monotonic_now() -> std::time::Duration {
+pub(crate) fn monotonic_now() -> std::time::Duration {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     unsafe {
         libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts);
