@@ -1,2 +1,2 @@
-- A soft light in your accent can follow the pointer along the panels, with a slow sweep now and then. Turn it on under Appearance, Light and motion.
-- Popups and notification cards can spring, unfold or come into focus as they open, and leave the same way.
+- A soft light in your accent can follow the pointer along the panels, with a slow sweep now and then. Turn it on in Settings, on the Appearance page under Light and motion.
+- Pop-ups and notification cards can spring, unfold or come into focus as they open, and leave the same way.
