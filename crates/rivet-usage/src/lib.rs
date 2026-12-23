@@ -28,7 +28,10 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use rivet_i18n::t;
 use serde_json::Value;
+
+rivet_i18n::catalog!("rivet-usage");
 
 /// The providers: id, name.
 pub const PROVIDERS: &[(&str, &str)] = &[("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok"), ("openrouter", "OpenRouter"), ("deepseek", "DeepSeek")];
@@ -305,10 +308,10 @@ fn secs(n: f64) -> i64 {
 
 fn http_error(code: u16, service: &str) -> State {
     State::Error(match code {
-        0 => format!("Couldn't reach {service}."),
-        401 | 403 => format!("{service} turned the login down."),
-        429 => format!("{service} asks to wait; trying again soon."),
-        c => format!("{service} answered HTTP {c}."),
+        0 => t!("couldnt-reach", service = service),
+        401 | 403 => t!("turned-the-login-down", service = service),
+        429 => t!("asks-to-wait", service = service),
+        c => t!("answered-http", service = service, code = c.to_string()),
     })
 }
 
@@ -433,11 +436,11 @@ impl ClaudePoll {
             match code {
                 200..=299 => match serde_json::from_str::<Value>(&body).map(|v| claude_windows(&v)) {
                     Ok(w) if !w.is_empty() => self.got = Some((t, account.clone(), w)),
-                    _ => err = Some(State::Error("Couldn't read Claude's usage.".into())),
+                    _ => err = Some(State::Error(t!("couldnt-read-usage", service = "Claude"))),
                 },
                 401 => {
                     self.retry = t + 300;
-                    err = Some(State::Error("Claude's login has expired. Starting Claude Code renews it.".into()));
+                    err = Some(State::Error(t!("claude-login-expired").into()));
                 }
                 403 => {
                     self.retry = t + 3600;
@@ -464,8 +467,8 @@ impl ClaudePoll {
             None => {
                 p.state = match (err, g.is_some() && !account.is_empty()) {
                     (Some(e), _) => e,
-                    (None, true) => State::Missing("No usage yet: send Claude Code a message.".into()),
-                    (None, false) => State::Missing("Sign in by running claude in a terminal.".into()),
+                    (None, true) => State::Missing(t!("claude-no-usage-yet").into()),
+                    (None, false) => State::Missing(t!("claude-sign-in").into()),
                 }
             }
         }
@@ -508,7 +511,7 @@ fn codex(p: &mut Provider) -> State {
     let home = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".codex"));
     let auth = read_json(&home.join("auth.json"));
     let tok = |k: &str| auth.as_ref().and_then(|a| a.pointer(&format!("/tokens/{k}"))).and_then(Value::as_str).map(String::from);
-    let Some(token) = tok("access_token") else { return State::Missing("Sign in with codex login.".into()) };
+    let Some(token) = tok("access_token") else { return State::Missing(t!("sign-in-with", command = "codex login")) };
     let mut h = vec![format!("Authorization: Bearer {token}"), "User-Agent: codex-cli".into()];
     if let Some(a) = tok("account_id") {
         h.push(format!("ChatGPT-Account-Id: {a}"));
@@ -517,7 +520,7 @@ fn codex(p: &mut Provider) -> State {
     if !(200..300).contains(&code) {
         return http_error(code, "Codex");
     }
-    let Ok(v) = serde_json::from_str::<Value>(&body) else { return State::Error("Couldn't read Codex's usage.".into()) };
+    let Ok(v) = serde_json::from_str::<Value>(&body) else { return State::Error(t!("couldnt-read-usage", service = "Codex")) };
     let t = now();
     let window = |fallback: &str, w: Option<&Value>| -> Option<Window> {
         let w = w.filter(|w| w.is_object())?;
@@ -539,18 +542,18 @@ fn codex(p: &mut Provider) -> State {
     };
     p.windows = settle([window("5-hour", v.pointer("/rate_limit/primary_window")), window("Weekly", v.pointer("/rate_limit/secondary_window")), window("Code review", v.pointer("/code_review_rate_limit/primary_window"))].into_iter().flatten().collect());
     p.plan = v.get("plan_type").and_then(Value::as_str).map(title).unwrap_or_default();
-    if p.windows.is_empty() { State::Error("Codex showed no limits.".into()) } else { State::Ok }
+    if p.windows.is_empty() { State::Error(t!("showed-no-limits", service = "Codex")) } else { State::Ok }
 }
 
 fn grok(p: &mut Provider) -> State {
     let home = std::env::var_os("GROK_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".grok"));
     let token = read_json(&home.join("auth.json")).and_then(|a| a.as_object().and_then(|o| o.values().next()).and_then(|v| v.get("key")).and_then(Value::as_str).map(String::from));
-    let Some(token) = token else { return State::Missing("Sign in with grok login.".into()) };
+    let Some(token) = token else { return State::Missing(t!("sign-in-with", command = "grok login")) };
     let (code, body) = get("https://cli-chat-proxy.grok.com/v1/billing?format=credits", &[format!("Authorization: Bearer {token}"), "User-Agent: rivet-shell".into(), "x-grok-client-mode: cli".into()]);
     if !(200..300).contains(&code) {
         return http_error(code, "Grok");
     }
-    let Some(c) = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.get("config").cloned()) else { return State::Error("Couldn't read Grok's usage.".into()) };
+    let Some(c) = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.get("config").cloned()) else { return State::Error(t!("couldnt-read-usage", service = "Grok")) };
     let reset = time(c.pointer("/currentPeriod/end").or_else(|| c.get("billingPeriodEnd")));
     let used = num(c.get("creditUsagePercent")).or_else(|| {
         let cap = num(c.get("onDemandCap")).unwrap_or(0.0);
@@ -562,19 +565,19 @@ fn grok(p: &mut Provider) -> State {
             p.windows = settle(vec![Window { name: "Billing period".into(), used: u.clamp(0.0, 100.0) as f32, reset }]);
             State::Ok
         }
-        None => State::Error("Grok showed no limits.".into()),
+        None => State::Error(t!("showed-no-limits", service = "Grok")),
     }
 }
 
 fn openrouter(p: &mut Provider) -> State {
-    let Some(k) = key("OPENROUTER_API_KEY") else { return State::Missing("Set OPENROUTER_API_KEY.".into()) };
+    let Some(k) = key("OPENROUTER_API_KEY") else { return State::Missing(set_key("OPENROUTER_API_KEY")) };
     let (code, body) = get("https://openrouter.ai/api/v1/credits", &[format!("Authorization: Bearer {k}")]);
     if !(200..300).contains(&code) {
         return http_error(code, "OpenRouter");
     }
     let v: Value = serde_json::from_str(&body).unwrap_or_default();
-    let (Some(total), Some(used)) = (num(v.pointer("/data/total_credits")), num(v.pointer("/data/total_usage"))) else { return State::Error("Couldn't read OpenRouter's credits.".into()) };
-    p.balance = Some(format!("${:.2} left of ${:.2}", total - used, total));
+    let (Some(total), Some(used)) = (num(v.pointer("/data/total_credits")), num(v.pointer("/data/total_usage"))) else { return State::Error(t!("couldnt-read-openrouter-credits").into()) };
+    p.balance = Some(dollars_left(total - used, total));
     if total > 0.0 {
         p.windows = vec![Window { name: "Credits".into(), used: (100.0 * used / total).clamp(0.0, 100.0) as f32, reset: 0 }];
     }
@@ -582,7 +585,7 @@ fn openrouter(p: &mut Provider) -> State {
 }
 
 fn deepseek(p: &mut Provider) -> State {
-    let Some(k) = key("DEEPSEEK_API_KEY") else { return State::Missing("Set DEEPSEEK_API_KEY.".into()) };
+    let Some(k) = key("DEEPSEEK_API_KEY") else { return State::Missing(set_key("DEEPSEEK_API_KEY")) };
     let (code, body) = get("https://api.deepseek.com/user/balance", &[format!("Authorization: Bearer {k}")]);
     if !(200..300).contains(&code) {
         return http_error(code, "DeepSeek");
@@ -604,11 +607,11 @@ fn deepseek(p: &mut Provider) -> State {
         })
         .collect();
     if parts.is_empty() {
-        return State::Error("Couldn't read DeepSeek's balance.".into());
+        return State::Error(t!("couldnt-read-deepseek-balance").into());
     }
-    p.balance = Some(format!("{} left", parts.join(" · ")));
+    p.balance = Some(t!("balance-left", balance = parts.join(" · ")));
     if v.get("is_available").and_then(Value::as_bool) == Some(false) {
-        p.plan = "Not enough balance".into();
+        p.plan = t!("not-enough-balance").into();
     }
     State::Ok
 }
@@ -624,9 +627,9 @@ fn hermes_program() -> Option<PathBuf> {
 /// Overview and Cost lines are read as "Label:  value" pairs.
 fn hermes(p: &mut Provider) -> State {
     use std::process::{Command, Stdio};
-    let Some(prog) = hermes_program() else { return State::Missing("Install Hermes Agent.".into()) };
+    let Some(prog) = hermes_program() else { return State::Missing(t!("install-hermes").into()) };
     let child = Command::new(prog).args(["insights", "--source", "acp", "--days", "7"]).env("NO_COLOR", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
-    let Ok(mut child) = child else { return State::Error("Couldn't run Hermes Agent.".into()) };
+    let Ok(mut child) = child else { return State::Error(t!("couldnt-run-hermes").into()) };
     // Never wait on it for long: the other providers are read on the same pass.
     let start = std::time::Instant::now();
     loop {
@@ -636,12 +639,12 @@ fn hermes(p: &mut Provider) -> State {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return State::Error("Hermes Agent took too long to answer. Trying again in 10 minutes.".into());
+                return State::Error(t!("hermes-too-long").into());
             }
         }
     }
-    let Ok(out) = child.wait_with_output() else { return State::Error("Couldn't read what Hermes Agent answered.".into()) };
-    p.plan = "Last 7 days".into();
+    let Ok(out) = child.wait_with_output() else { return State::Error(t!("couldnt-read-hermes").into()) };
+    p.plan = t!("last-7-days").into();
     p.facts = hermes_facts(&String::from_utf8_lossy(&out.stdout));
     State::Ok
 }
@@ -661,7 +664,7 @@ fn hermes_facts(text: &str) -> Vec<(String, String)> {
         }
     }
     let get = |k: &str| found.iter().find(|f| f.0 == k).map(|f| f.1.clone()).filter(|v| !v.is_empty());
-    [("Sessions", "Sessions"), ("Messages", "Messages"), ("Tool calls", "Tool calls"), ("Total tokens", "Tokens"), ("Active time", "Active"), ("Estimated", "Cost")]
+    [("Sessions", t!("fact-sessions")), ("Messages", t!("fact-messages")), ("Tool calls", t!("fact-tool-calls")), ("Total tokens", t!("fact-tokens")), ("Active time", t!("fact-active")), ("Estimated", t!("fact-cost"))]
         .iter()
         .filter_map(|(k, label)| Some((label.to_string(), get(k)?)))
         .collect()
@@ -672,6 +675,16 @@ fn title(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
+/// Credits in dollars: "$4.20 left of $10.00".
+pub fn dollars_left(left: f64, total: f64) -> String {
+    t!("dollars-left-of", left = format!("{left:.2}"), total = format!("{total:.2}"))
+}
+
+/// What a plan read with a key says when the key isn't set: "Set OPENROUTER_API_KEY."
+pub fn set_key(key: &str) -> String {
+    t!("set-key", key = key)
+}
+
 /// A pinned limit's key: "provider:limit name".
 pub fn pin_key(provider: &str, window: &str) -> String {
     format!("{provider}:{}", window.replace(',', " "))
@@ -680,12 +693,27 @@ pub fn pin_key(provider: &str, window: &str) -> String {
 /// A limit's short name for the panel: "5h", "wk", "Fable"…
 pub fn short(window: &str) -> String {
     match window {
-        "5-hour" => "5h".into(),
-        "Weekly" => "wk".into(),
-        "Code review" => "rev".into(),
-        "Billing period" => "bill".into(),
-        "Credits" => "cr".into(),
+        "5-hour" => t!("short-5-hour").into(),
+        "Weekly" => t!("short-weekly").into(),
+        "Code review" => t!("short-code-review").into(),
+        "Billing period" => t!("short-billing-period").into(),
+        "Credits" => t!("short-credits").into(),
         w => w.strip_prefix("Weekly · ").unwrap_or(w).to_string(),
+    }
+}
+
+/// A limit's name as a person reads it. `Window::name` stays English: pins are kept by it.
+pub fn label(window: &str) -> String {
+    match window {
+        "5-hour" => t!("limit-5-hour").into(),
+        "Weekly" => t!("limit-weekly").into(),
+        "Code review" => t!("limit-code-review").into(),
+        "Billing period" => t!("limit-billing-period").into(),
+        "Credits" => t!("limit-credits").into(),
+        w => match w.strip_prefix("Weekly · ") {
+            Some(model) => t!("limit-weekly-model", model = model),
+            None => w.to_string(),
+        },
     }
 }
 
@@ -737,17 +765,17 @@ pub fn report() -> String {
 pub fn until(reset: i64) -> String {
     let d = reset - now();
     if d <= 0 {
-        return "now".into();
+        return t!("until-now").into();
     }
     let (days, h, m) = (d / 86400, d / 3600 % 24, (d / 60 % 60).max(if d < 60 { 1 } else { 0 }));
     if days >= 2 {
-        format!("in {days} days")
+        t!("in-days", days = days)
     } else if days == 1 {
-        format!("in 1 day {h} h")
+        t!("in-1-day-hours", hours = h)
     } else if h > 0 {
-        format!("in {h} h {m} min")
+        t!("in-hours-minutes", hours = h, minutes = m)
     } else {
-        format!("in {m} min")
+        t!("in-minutes", minutes = m)
     }
 }
 
@@ -755,11 +783,19 @@ pub fn until(reset: i64) -> String {
 pub fn ago(at: i64) -> String {
     let d = (now() - at).max(0);
     if d < 60 {
-        "just now".into()
+        t!("ago-now").into()
     } else if d < 3600 {
-        format!("{} min ago", d / 60)
+        t!("minutes-ago", minutes = d / 60)
     } else {
-        format!("{} h ago", d / 3600)
+        t!("hours-ago", hours = d / 3600)
+    }
+}
+
+#[cfg(test)]
+mod words {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }
 

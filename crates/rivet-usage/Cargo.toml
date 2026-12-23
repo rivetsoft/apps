@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+rivet-i18n = { path = "../rivet-i18n" }
 # Where ~/.config is (the key file), the same way every Rivet app finds it.
 rivet-xdg = { path = "../rivet-xdg" }
 serde_json = "1.0.154"

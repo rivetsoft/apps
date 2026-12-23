@@ -4390,6 +4390,7 @@ dependencies = [
  "eframe",
  "image",
  "libc",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "serde_json",
@@ -4596,6 +4597,7 @@ dependencies = [
  "image",
  "libc",
  "rivet-accounts",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-lockscreen",
  "rivet-look",
@@ -4693,6 +4695,7 @@ name = "rivet-usage"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "rivet-i18n",
  "rivet-xdg",
  "serde_json",
 ]
