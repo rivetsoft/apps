@@ -55,6 +55,10 @@ pub fn measuring() -> bool {
 pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 fn main() -> eframe::Result {
+    // Started to draw a document's first page (rivet_doc::cover): nothing else runs.
+    if let Some(code) = rivet_media::doc_helper() {
+        std::process::exit(code);
+    }
     rivet_kit::mem::alloc::setup();
     rivet_i18n::register(&I18N);
     STARTED.get_or_init(std::time::Instant::now);

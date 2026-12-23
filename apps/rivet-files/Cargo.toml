@@ -16,7 +16,8 @@ rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-kit = { path = "../../crates/rivet-kit" }
-rivet-media = { path = "../../crates/rivet-media" }
+# `doc`: PDF and comic thumbnails and previews (rivet-doc; PDFium is found at run time).
+rivet-media = { path = "../../crates/rivet-media", features = ["doc"] }
 # Compress and Extract: the archive tools, shared with Rivet Vice.
 rivet-archive = { path = "../../crates/rivet-archive" }
 # Its words in the person's language (locales/).

@@ -849,6 +849,10 @@ fn pdfium(bin: &Path) -> Option<PathBuf> {
         tries.push(dir.join("../lib/rivet-reader").join(LIB));
         tries.push(dir.join("lib/rivet-reader").join(LIB));
     }
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        tries.push(home.join(".local/lib/rivet-reader").join(LIB));
+    }
+    tries.push(Path::new("/usr/lib/rivet-reader").join(LIB));
     let env = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
     tries.extend(
         env.split(':')

@@ -705,6 +705,7 @@ peek-picture = Imagen
 peek-video = Vídeo
 peek-audio = Audio
 peek-text = Texto
+peek-document = Documento
 peek-details = Detalles
 peek-read-write = Lectura y escritura
 peek-read-only = Solo lectura

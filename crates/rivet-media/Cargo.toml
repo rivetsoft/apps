@@ -10,9 +10,13 @@ publish = false
 [features]
 # Playback through libmpv, loaded at run time (src/mpv.rs), for Rivet Cinema.
 mpv = ["dep:libc"]
+# Covers of PDFs and comic zips (rivet-doc), for Rivet Files. The program calls
+# `doc_helper` first thing in `main`.
+doc = ["dep:rivet-doc"]
 
 [dependencies]
 rivet-i18n = { path = "../rivet-i18n" }
+rivet-doc = { path = "../rivet-doc", optional = true }
 rivet-look = { path = "../rivet-look" }
 rivet-mem = { path = "../rivet-mem" }
 rivet-xdg = { path = "../rivet-xdg" }

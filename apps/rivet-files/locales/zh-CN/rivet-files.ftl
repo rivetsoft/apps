@@ -627,6 +627,7 @@ peek-picture = 图片
 peek-video = 视频
 peek-audio = 音频
 peek-text = 文本
+peek-document = 文档
 peek-details = 详细信息
 peek-read-write = 读写
 peek-read-only = 只读

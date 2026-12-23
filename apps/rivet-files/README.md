@@ -55,8 +55,9 @@ Keep it minimal with a few controls, or turn on every bar, button and panel it h
 - 🚀 **Open With** — a searchable list of apps; set a new default
 
 **Previews**
-- 🖼️ **Thumbnails** for pictures, videos, PDFs, fonts, office files and more — made by the thumbnailers already on your system and shared with other file managers through `~/.cache/thumbnails`
-- 👀 **Peek panel** (F11) — large previews, video playback, syntax-highlighted code and file details; left or right
+- 🖼️ **Thumbnails** for pictures, videos, PDFs, comics (.cbz), fonts, office files and more. Pictures, PDFs and comics are drawn by Files; the rest by the thumbnailers already on your system. All are shared with other file managers through `~/.cache/thumbnails`.
+- 👀 **Peek panel** (F11): large previews, PDF first pages, video playback, syntax-highlighted code and file details; left or right
+  PDF previews use PDFium: your system's, or the copy an installed Rivet Reader carries on Linux.
 - 🔎 **Preview** (Space) — full-window view; ← → step through the folder's pictures, videos and text
 
 **Customizing**

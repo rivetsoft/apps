@@ -13,6 +13,8 @@ fact-characters = 字符数
 fact-encoding = 编码
 fact-line-endings = 换行符
 fact-title = 标题
+fact-author = 作者
+fact-pages = 页数
 fact-artist = 艺术家
 fact-album = 专辑
 fact-duration = 时长
@@ -27,6 +29,7 @@ encoding-other = 其他（非 UTF-8）
 too-large = 太大，无法预览
 needs-ffmpeg-video = 安装 ffmpeg 以预览视频
 needs-ffmpeg-details = 安装 ffmpeg 以查看详细信息
+document-locked = 受密码保护
 
 ## The light box
 

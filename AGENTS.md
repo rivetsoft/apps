@@ -47,7 +47,7 @@ app, or `--workspace` for everything.
 | `rivet-xdg` | Desktop plumbing with no interface: XDG folders, bookmarks, drives, file types, default apps, launching, the trash, secrets in the keyring. |
 | `rivet-capture` | Recording sound through PipeWire, with no interface: the microphone and what the computer plays, as tracks in step, by running `pw-record` and `pw-dump`. |
 | `rivet-transcribe` | Turning recorded speech into text, with no interface: whisper.cpp on this computer, and any OpenAI-compatible transcription service. |
-| `rivet-media` | Previews: pictures, video frames, audio, text, thumbnails, the light box; full-size pictures with their frames and camera details (`picture`), and the stage that zooms and turns them (`stage`), shared by Long Shot and the light box. With the `mpv` feature, playback through libmpv, loaded at run time, drawn into an OpenGL texture. |
+| `rivet-media` | Previews: pictures, video frames, audio, text, thumbnails, the light box; full-size pictures with their frames and camera details (`picture`), and the stage that zooms and turns them (`stage`), shared by Long Shot and the light box. With the `mpv` feature, playback through libmpv, loaded at run time, drawn into an OpenGL texture. With the `doc` feature, the first pages of PDFs and comic zips (`rivet_doc::cover`). |
 | `rivet-term` | The terminal: a shell in a pseudo-terminal, drawn as an egui widget. The pseudo-terminal is this machine's, or somewhere else with its output fed in as bytes (`Session::remote`). |
 | `rivet-connections` | Saved server connections, shared by Rivet FTP's window, its command line and plain `ssh`. |
 | `rivet-git` | Git with no interface, by running the `git` program. |
@@ -104,7 +104,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-mailbox` | Mail |
 | `rivet-html` | Mail (through `rivet-mailbox`), Calendar (event notes) |
 | `rivet-lockscreen` | Shell (its lock screen), Greeter |
-| `rivet-doc` | Reader (and meant for Files' Peek and PDF thumbnails) |
+| `rivet-doc` | Reader; Files (PDF and comic thumbnails and previews, through `rivet-media`'s `doc` feature, drawn in a process of their own) |
 | `rivet-install` | Manager, rivetctl |
 | `rivet-team` | Riveting, Burrow Bubble; Notes takes only its `memory` module (no `team` feature) |
 | `rivet-computer` | `rivet-team`, Riveting (its Computer section and `riveting computer-mcp`), Burrow Bubble (`src/computers.rs`: computers for Rivets on the server, through a rootless Podman socket, in the owner's Incus joined once with `BURROW_BUBBLE_INCUS_TOKEN`, or at Boat with the owner's key, sealed under `BURROW_BUBBLE_SECRET_KEY`; off unless the owner sets one up) |

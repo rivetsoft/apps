@@ -825,6 +825,7 @@ peek-picture = Picture
 peek-video = Video
 peek-audio = Audio
 peek-text = Text
+peek-document = Document
 peek-details = Details
 peek-read-write = Read and write
 peek-read-only = Read only
