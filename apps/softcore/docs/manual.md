@@ -785,8 +785,12 @@ softcore msg pick-cast                         # shows the picker, prints the ch
 softcore msg cast start output DP-5 --cursor   # prints the PipeWire node; shares until stopped (Ctrl+C)
 softcore msg cast start window 4
 softcore msg casts                             # what is being shared now
-gst-launch-1.0 pipewiresrc path=NODE ! videoconvert ! autovideosink
+gst-launch-1.0 pipewiresrc path=NODE stream-properties="props,media.type=Video" ! videoconvert ! autovideosink
 ```
+
+`pipewiresrc` has to be told it reads video (`media.type=Video`): WirePlumber links a reader
+only to a stream of the same kind, and says "target not found" otherwise. Apps that share
+through the portal say so themselves.
 
 Programs that capture the screen directly (`grim`, and screenshots from a shell) work too,
 through ext-image-copy-capture.
