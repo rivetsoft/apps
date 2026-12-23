@@ -191,7 +191,8 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
-`natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`. `softcore settings` says what each is.
+`natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -464,6 +465,42 @@ stay as they are and can be used.
 
 `softcore msg overview-state` says whether it is open, and the event stream says
 `OverviewOpenedOrClosed` when that changes, both as niri does.
+
+## Fingers and pens
+
+Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
+the workspaces do, since they're stacked that way. Four fingers up open the overview, and
+four down close it. Everything tracks the fingers as they go, and when they lift it
+keeps their speed and settles into place: a fast swipe goes a column or a workspace further
+than a slow one. The column with the focus keeps it if it's still in full view, otherwise
+the one nearest the middle takes it. Two-finger scrolling, pinches and anything with five
+fingers belong to the app under the pointer.
+
+`gesture_up_down=overview` swaps the up-and-down part: three fingers open and close the
+overview, and four move the workspaces. `gesture_speed` sets how far things move for how far
+the fingers go (1 is one to one), and `gestures=off` hands every swipe to the apps.
+
+On a touchscreen, one and two fingers belong to the apps, and three are Softcore's: the
+moment the third one lands, the apps are told the touch is canceled, and the three move
+the strip and the workspaces (or the overview) the same way as on a touchpad, pixel for
+pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't take touch
+gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
+title bars, the overview and older programs work by touch too (`touch_clicks=off` stops it).
+
+A pen moves the pointer and gives the app under it pressure, tilt and its buttons. An app
+that doesn't take pens gets clicks instead: the tip is the left button, and the pen's two
+buttons are the right and the middle.
+
+A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first
+display when there isn't one, and follows that display when it is turned or flipped. To put
+it on another display, name the device; `*` stands for anything:
+
+```
+input.ELAN Touchscreen=output=eDP-1
+input.*Wacom*=output=DP-2
+```
+
+The names are the ones `libinput list-devices` prints.
 
 ## The window switcher
 
@@ -785,8 +822,12 @@ softcore msg pick-cast                         # shows the picker, prints the ch
 softcore msg cast start output DP-5 --cursor   # prints the PipeWire node; shares until stopped (Ctrl+C)
 softcore msg cast start window 4
 softcore msg casts                             # what is being shared now
-gst-launch-1.0 pipewiresrc path=NODE ! videoconvert ! autovideosink
+gst-launch-1.0 pipewiresrc path=NODE stream-properties="props,media.type=Video" ! videoconvert ! autovideosink
 ```
+
+`pipewiresrc` has to be told it reads video (`media.type=Video`): WirePlumber links a reader
+only to a stream of the same kind, and says "target not found" otherwise. Apps that share
+through the portal say so themselves.
 
 Programs that capture the screen directly (`grim`, and screenshots from a shell) work too,
 through ext-image-copy-capture.

@@ -1,0 +1,1 @@
+- A game that asks to tear now tears on Intel graphics too, with `output.NAME=tearing=on`. Before, Intel's driver turned down every torn frame, so each one waited for the refresh. The pointer also stays on its own plane while a game tears, so the game's frames still go to the screen as they are.

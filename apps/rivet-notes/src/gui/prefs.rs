@@ -20,12 +20,13 @@ pub(crate) enum Page {
     Modules,
     Cloud,
     Tools,
+    Plugins,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 9] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Cloud, Page::Tools, Page::Keyboard, Page::About];
+    const ALL: [Page; 10] = [Page::Appearance, Page::Editor, Page::Sidebar, Page::Vaults, Page::Modules, Page::Cloud, Page::Tools, Page::Plugins, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -35,6 +36,7 @@ impl Page {
             Page::Modules => "Modules",
             Page::Cloud => "Burrow Bubble",
             Page::Tools => "AI Tools",
+            Page::Plugins => "Plugins",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -46,6 +48,7 @@ impl Page {
             Page::Sidebar => t!("page-sidebar"),
             Page::Vaults => t!("page-vaults"),
             Page::Modules => t!("page-modules"),
+            Page::Plugins => t!("page-plugins"),
             p => prefs::standard_page(p.label()),
         }
     }
@@ -59,6 +62,7 @@ impl Page {
             Page::Modules => t!("page-modules-about"),
             Page::Cloud => t!("page-cloud-about"),
             Page::Tools => t!("page-tools-about"),
+            Page::Plugins => t!("page-plugins-about"),
             Page::Keyboard => t!("page-keyboard-about"),
             Page::About => "",
         }
@@ -73,6 +77,7 @@ impl Page {
             Page::Modules => t!("page-modules-keywords"),
             Page::Cloud => t!("page-cloud-keywords"),
             Page::Tools => t!("page-tools-keywords"),
+            Page::Plugins => t!("page-plugins-keywords"),
             Page::Keyboard => t!("page-keyboard-keywords"),
             Page::About => t!("page-about-keywords"),
         }
@@ -86,6 +91,7 @@ impl Page {
             Page::Modules => &["view-grid-symbolic", "application-x-addon-symbolic"],
             Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
+            Page::Plugins => rivet_ext::ui::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic", "edit-find-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -134,7 +140,7 @@ impl NotesApp {
         let mut settings_error: Option<String> = None;
         let mut cloud_did = None;
         let vault_folders = self.folders.clone();
-        let template_names: Vec<String> = if page_now == Page::Modules { self.template_list().into_iter().map(|(n, _)| n).collect() } else { Vec::new() };
+        let template_names: Vec<String> = if page_now == Page::Modules { self.vault_templates().into_iter().map(|(n, _)| n).collect() } else { Vec::new() };
         // The installed dictionaries, for the Spelling card.
         let spell_dicts: Vec<rivet_spell::Dict> = if page_now == Page::Editor { self.spelling.installed(ctx.input(|i| i.time)).to_vec() } else { Vec::new() };
         let fonts_lists = if page_now == Page::Editor { Some(self.families.get_or_insert_with(|| (fonts::families(), fonts::mono_families())).clone()) } else { None };
@@ -546,6 +552,9 @@ impl NotesApp {
                 }
                 Page::Tools => {
                     prefs::tools(ui, "Rivet Notes", "notes", &crate::mcp::tools(), &mut self.s.ai);
+                }
+                Page::Plugins => {
+                    rivet_ext::ui::page(ui, &mut self.plugins.host, "Rivet Notes");
                 }
                 Page::Keyboard => {
                     let fixed: Vec<rivet_look::keys::Fixed> = crate::keys::FIXED.iter().chain(if self.s.journal_blocks { crate::keys::JOURNAL_KEYS } else { &[] }).copied().collect();

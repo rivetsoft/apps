@@ -19,6 +19,8 @@ rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-tools = { path = "../../crates/rivet-tools" }
+# Plugins: their formatters and commands (docs/extensions.md).
+rivet-ext = { path = "../../crates/rivet-ext", features = ["ui"] }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
 rivet-git = { path = "../../crates/rivet-git" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
