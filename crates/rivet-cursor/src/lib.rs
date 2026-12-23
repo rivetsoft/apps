@@ -437,10 +437,7 @@ mod tests {
         let (data, home) = (std::path::Path::new("/h/.local/share"), std::path::Path::new("/h"));
         let p = |v: &[&str]| v.iter().map(PathBuf::from).collect::<Vec<_>>();
         assert_eq!(search_path(None, None, data, home, &[]), p(&["/h/.local/share/icons", "/h/.icons", "/usr/local/share/icons", "/usr/share/icons", "/usr/share/pixmaps"]));
-        assert_eq!(
-            search_path(None, Some("/nix/share:/usr/share:"), data, home, &[PathBuf::from("/run/host/usr/share")]),
-            p(&["/h/.local/share/icons", "/h/.icons", "/nix/share/icons", "/usr/share/icons", "/run/host/usr/share/icons", "/usr/share/pixmaps"])
-        );
+        assert_eq!(search_path(None, Some("/nix/share:/usr/share:"), data, home, &[PathBuf::from("/run/host/usr/share")]), p(&["/h/.local/share/icons", "/h/.icons", "/nix/share/icons", "/usr/share/icons", "/run/host/usr/share/icons", "/usr/share/pixmaps"]));
         assert_eq!(search_path(Some("~/cursors:/opt/icons:/opt/icons"), Some("/x"), data, home, &[]), p(&["/h/cursors", "/opt/icons"]));
     }
 
