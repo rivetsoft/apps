@@ -4,6 +4,7 @@
 //! like), with `{file}` in its arguments replaced by the file's path, and is stopped after its
 //! limit.
 
+use rivet_i18n::t;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -22,14 +23,14 @@ pub fn run(argv: &[String], file: Option<&Path>, env: &[(String, String)], text:
         let _ = tx.send(filter(&argv, file.as_deref(), &env, &text, limit));
     });
     if spawned.is_err() {
-        return Ticket::ready(Err("Couldn't start the formatter".into()));
+        return Ticket::ready(Err(t!("formatter-cant-start").into()));
     }
     Ticket::new(rx, limit + Duration::from_secs(1))
 }
 
 fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: &str, limit: Duration) -> Answer {
-    let prog = argv.first().ok_or("The formatter has no program")?;
-    let path = crate::manifest::which(prog).ok_or_else(|| format!("{prog} isn't installed"))?;
+    let prog = argv.first().ok_or(t!("formatter-no-program"))?;
+    let path = crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str()))?;
     let fill = |a: &String| match file {
         Some(f) => a.replace("{file}", &f.to_string_lossy()),
         None => a.clone(),
@@ -39,14 +40,14 @@ fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: 
     if let Some(dir) = file.and_then(Path::parent).filter(|d| d.is_dir()) {
         c.current_dir(dir);
     }
-    let mut child = c.spawn().map_err(|e| format!("Couldn't start {prog}: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("No input")?;
+    let mut child = c.spawn().map_err(|e| t!("cant-start", program = prog.as_str(), error = e.to_string()))?;
+    let mut stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
     let input = text.to_string();
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(input.as_bytes());
     });
-    let mut out_pipe = child.stdout.take().ok_or("No output")?;
-    let mut err_pipe = child.stderr.take().ok_or("No output")?;
+    let mut out_pipe = child.stdout.take().ok_or(t!("no-pipe"))?;
+    let mut err_pipe = child.stderr.take().ok_or(t!("no-pipe"))?;
     let out_t = std::thread::spawn(move || {
         let mut b = Vec::new();
         let _ = out_pipe.read_to_end(&mut b);
@@ -65,7 +66,7 @@ fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: 
         if start.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{prog} took longer than {} seconds", limit.as_secs()));
+            return Err(t!("formatter-too-long", program = prog.as_str(), seconds = limit.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(10));
     };
@@ -74,9 +75,9 @@ fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: 
     let err = err_t.join().unwrap_or_default();
     if !status.success() {
         let why = String::from_utf8_lossy(&err).lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(200).collect::<String>();
-        return Err(if why.is_empty() { format!("{prog} couldn't format this file") } else { format!("{prog}: {why}") });
+        return Err(if why.is_empty() { t!("cant-format", program = prog.as_str()) } else { t!("formatter-said", program = prog.as_str(), why = why.as_str()) });
     }
-    String::from_utf8(out).map(Into::into).map_err(|_| format!("{prog} printed something that isn't text"))
+    String::from_utf8(out).map(Into::into).map_err(|_| t!("not-text", program = prog.as_str()))
 }
 
 #[cfg(test)]
