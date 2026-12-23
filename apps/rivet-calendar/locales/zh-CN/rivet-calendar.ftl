@@ -226,6 +226,7 @@ calendar-read-only = “{ $name }”只读：无法在这里更改其日程。
 all-read-only = 这里的所有日历都是只读的。请用“日历”旁的 + 新建一个。
 cant-save-event = 无法保存日程：{ $error }
 cant-delete-event = 无法删除日程：{ $error }
+cant-answer = 无法保存你的回复：{ $error }
 
 ## Deleting an event.
 
@@ -243,6 +244,10 @@ answer-accepted = 已接受
 answer-declined = 已拒绝
 answer-maybe = 待定
 answer-waiting = 未回复
+reply-going = 是否参加？
+reply-yes = 是
+reply-maybe = 待定
+reply-no = 否
 answers-accepted = { $count } 人接受
 answers-declined = { $count } 人拒绝
 answers-maybe = { $count } 人待定

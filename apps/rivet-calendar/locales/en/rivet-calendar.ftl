@@ -327,6 +327,7 @@ all-read-only = Every calendar here can only be read. Make one with + beside Cal
 # $error is the reason.
 cant-save-event = Couldn't save the event: { $error }
 cant-delete-event = Couldn't delete the event: { $error }
+cant-answer = Couldn't save your answer: { $error }
 
 ## Deleting an event.
 
@@ -347,6 +348,11 @@ answer-accepted = Accepted
 answer-declined = Declined
 answer-maybe = Maybe
 answer-waiting = No reply
+# Your own answer to an invitation, by its buttons: "Going?  Yes | Maybe | No".
+reply-going = Going?
+reply-yes = Yes
+reply-maybe = Maybe
+reply-no = No
 # How many said what, joined with " · ": "3 accepted · 1 declined".
 answers-accepted = { $count } accepted
 answers-declined = { $count } declined

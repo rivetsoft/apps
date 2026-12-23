@@ -286,6 +286,42 @@ impl Event {
         out
     }
 
+    /// How `email` answered, when they're invited and aren't the organizer: whether this
+    /// calendar's owner can answer the invitation here.
+    pub fn answer_of(&self, email: &str) -> Option<Answer> {
+        let email = email.trim();
+        if email.is_empty() || self.comp.prop("ORGANIZER").is_some_and(|o| same_address(o, email)) {
+            return None;
+        }
+        self.comp.all("ATTENDEE").find(|p| !is_resource(p) && same_address(p, email)).map(|p| match p.param("PARTSTAT").unwrap_or("").to_ascii_uppercase().as_str() {
+            "ACCEPTED" => Answer::Yes,
+            "DECLINED" => Answer::No,
+            "TENTATIVE" => Answer::Maybe,
+            _ => Answer::Waiting,
+        })
+    }
+
+    /// Answer the invitation as `email`: their `PARTSTAT`, with the request for an answer
+    /// (`RSVP`) taken off. A server that schedules (CalDAV's implicit scheduling, as Google,
+    /// iCloud, Fastmail and Nextcloud do) tells the organizer once the event is sent up. False when
+    /// they aren't invited.
+    pub fn set_answer(&mut self, email: &str, answer: Answer) -> bool {
+        if self.answer_of(email).is_none() {
+            return false;
+        }
+        let status = match answer {
+            Answer::Yes => "ACCEPTED",
+            Answer::No => "DECLINED",
+            Answer::Maybe => "TENTATIVE",
+            Answer::Waiting => "NEEDS-ACTION",
+        };
+        for p in self.comp.props.iter_mut().filter(|p| p.name == "ATTENDEE" && !is_resource(p) && same_address(p, email.trim())) {
+            p.params.retain(|(k, _)| !k.eq_ignore_ascii_case("RSVP"));
+            *p = p.clone().with_param("PARTSTAT", status);
+        }
+        true
+    }
+
     /// Replace the invited people. The organizer, rooms and every other field stay, and so does
     /// what's known of someone still invited (their answer, their role).
     pub fn set_invitees(&mut self, people: &[(String, String)]) {
@@ -379,6 +415,14 @@ impl Person {
 }
 
 /// An attendee that's a room or another resource, not a person.
+/// Whether a person's property (`ATTENDEE`, `ORGANIZER`) is for this address.
+/// Servers that name people by an id (`urn:uuid:…`) give the address as its `EMAIL` parameter.
+fn same_address(p: &Prop, email: &str) -> bool {
+    let v = p.value.trim();
+    let v = if v.get(..7).is_some_and(|m| m.eq_ignore_ascii_case("mailto:")) { v[7..].trim() } else { v };
+    v.eq_ignore_ascii_case(email) || p.param("EMAIL").is_some_and(|e| e.trim().eq_ignore_ascii_case(email))
+}
+
 fn is_resource(p: &Prop) -> bool {
     p.param("CUTYPE").is_some_and(|k| k.eq_ignore_ascii_case("ROOM") || k.eq_ignore_ascii_case("RESOURCE"))
 }
@@ -420,6 +464,32 @@ mod tests {
         assert_eq!(parse_duration("-PT15M"), Some(Duration::minutes(-15)));
         assert_eq!(parse_duration("P2W"), Some(Duration::days(14)));
         assert_eq!(parse_duration("P1DT2H"), Some(Duration::hours(26)));
+    }
+
+    #[test]
+    fn an_invitation_is_answered_as_the_one_invited() {
+        let text = "BEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Sync\r\nDTSTART:20261207T140000\r\nORGANIZER;CN=Jo Park:mailto:jo@example.com\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:jo@example.com\r\nATTENDEE;CN=Sam Ortiz;RSVP=TRUE;PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT:MAILTO:Sam@Example.com\r\nATTENDEE;CUTYPE=ROOM;PARTSTAT=NEEDS-ACTION:mailto:room4@example.com\r\nEND:VEVENT\r\n";
+        let mut ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        assert_eq!(ev.answer_of("sam@example.com"), Some(Answer::Waiting));
+        assert_eq!(ev.answer_of("jo@example.com"), None, "the organizer has nothing to answer");
+        assert_eq!(ev.answer_of("room4@example.com"), None, "nor has a room");
+        assert_eq!(ev.answer_of("kit@example.com"), None, "nor someone not invited");
+        assert!(!ev.set_answer("kit@example.com", Answer::Yes));
+        assert!(ev.set_answer(" sam@example.com ", Answer::Maybe));
+        assert_eq!(ev.answer_of("sam@example.com"), Some(Answer::Maybe));
+        let sam = ev.comp.all("ATTENDEE").find(|p| p.value.ends_with("Sam@Example.com")).unwrap();
+        assert_eq!(sam.param("PARTSTAT"), Some("TENTATIVE"));
+        assert_eq!(sam.param("RSVP"), None, "answered, so no longer asked");
+        assert_eq!((sam.param("CN"), sam.param("ROLE")), (Some("Sam Ortiz"), Some("REQ-PARTICIPANT")), "the rest of what's known of them stays");
+        assert_eq!(ev.people().iter().find(|p| p.email.eq_ignore_ascii_case("sam@example.com")).map(|p| p.answer), Some(Answer::Maybe));
+        let room = ev.comp.all("ATTENDEE").find(|p| p.value.contains("room4")).unwrap();
+        assert_eq!(room.param("PARTSTAT"), Some("NEEDS-ACTION"));
+        // Only the one invited as that address changes; what the server set for scheduling stays.
+        let text = "BEGIN:VEVENT\r\nUID:y\r\nDTSTART:20261207T140000\r\nORGANIZER;SCHEDULE-AGENT=SERVER:mailto:jo@example.com\r\nATTENDEE;EMAIL=sam@example.com;SCHEDULE-STATUS=2.0;PARTSTAT=NEEDS-ACTION:urn:uuid:7f3a\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:sammy@example.com\r\nEND:VEVENT\r\n";
+        let mut ev = Event::from_component(&crate::ics::parse(text).remove(0)).unwrap();
+        assert!(ev.set_answer("sam@example.com", Answer::No));
+        let people: Vec<String> = ev.to_component().write().replace("\r\n ", "").lines().filter(|l| l.starts_with("ATTENDEE") || l.starts_with("ORGANIZER")).map(str::to_string).collect();
+        assert_eq!(people, ["ORGANIZER;SCHEDULE-AGENT=SERVER:mailto:jo@example.com", "ATTENDEE;EMAIL=sam@example.com;SCHEDULE-STATUS=2.0;PARTSTAT=DECLINED:urn:uuid:7f3a", "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:sammy@example.com"]);
     }
 
     #[test]

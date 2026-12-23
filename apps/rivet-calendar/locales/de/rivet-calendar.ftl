@@ -250,6 +250,7 @@ calendar-read-only = „{ $name }“ ist schreibgeschützt: Seine Termine könne
 all-read-only = Alle Kalender hier sind schreibgeschützt. Lege einen mit + neben Kalender an.
 cant-save-event = Der Termin konnte nicht gespeichert werden: { $error }
 cant-delete-event = Der Termin konnte nicht gelöscht werden: { $error }
+cant-answer = Deine Antwort konnte nicht gespeichert werden: { $error }
 
 ## Deleting an event.
 
@@ -267,6 +268,10 @@ answer-accepted = Zugesagt
 answer-declined = Abgesagt
 answer-maybe = Vielleicht
 answer-waiting = Keine Antwort
+reply-going = Teilnehmen?
+reply-yes = Ja
+reply-maybe = Vielleicht
+reply-no = Nein
 answers-accepted = { $count } zugesagt
 answers-declined = { $count } abgesagt
 answers-maybe = { $count } vielleicht

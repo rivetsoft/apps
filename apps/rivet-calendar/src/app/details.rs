@@ -1,8 +1,10 @@
 //! An event's details, shown when it's clicked: when it is in words, how it repeats, its
 //! calendar, its place, a Join button for its online meeting with the numbers to dial in, the
 //! people on it with their answers, and its notes drawn as formatted text with links that open,
-//! the service's joining instructions folded away. Edit opens the editor; nothing here changes
-//! the event but Delete.
+//! the service's joining instructions folded away. When you're invited through the calendar's
+//! account, Yes, Maybe and No answer it (for a repeating one, this occurrence or every one), and
+//! the next sync tells the organizer. Edit opens the
+//! editor; nothing else here changes the event but Delete.
 
 use std::path::PathBuf;
 
@@ -36,11 +38,15 @@ pub struct Details {
     /// Asking before deleting, and whether for every occurrence.
     pub confirm: bool,
     pub every: bool,
+    /// The address the calendar's account goes by, which an invitation to you names.
+    pub me: Option<String>,
+    /// For a repeating invitation: an answer is for every occurrence (else only this one).
+    pub answer_every: bool,
 }
 
 impl Details {
-    pub fn new(o: &Occurrence, ev: &Event, dir: PathBuf) -> Details {
-        Details { o: o.clone(), uid: ev.uid.clone(), dir, everyone: false, joining: false, confirm: false, every: false }
+    pub fn new(o: &Occurrence, ev: &Event, dir: PathBuf, me: Option<String>) -> Details {
+        Details { o: o.clone(), uid: ev.uid.clone(), dir, everyone: false, joining: false, confirm: false, every: false, me, answer_every: true }
     }
 }
 
@@ -197,6 +203,7 @@ enum Do {
     Edit,
     Delete,
     Close,
+    Answer(Answer),
 }
 
 impl CalendarApp {
@@ -204,7 +211,12 @@ impl CalendarApp {
     pub(super) fn show_details(&mut self, o: &Occurrence) {
         let Some(ev) = self.store.event(o) else { return };
         let Some(cal) = self.store.calendars.get(o.cal) else { return };
-        self.details = Some(Details::new(o, ev, cal.dir.clone()));
+        // Checks: RIVET_CALENDAR_ME=ADDRESS answers as that address.
+        let me = match std::env::var("RIVET_CALENDAR_ME").ok().filter(|_| self.shot.is_some()) {
+            Some(me) => Some(me),
+            None => rivet_cal::caldav::address_of(&cal.dir),
+        };
+        self.details = Some(Details::new(o, ev, cal.dir.clone(), me));
         self.details_win = new_win();
     }
 
@@ -256,6 +268,8 @@ impl CalendarApp {
         let when = rivet_cal::face::span_words(o.start, o.end, o.all_day, self.s.clock_24, Local::now().year());
         let repeats = rule.as_deref().map(|r| rivet_cal::face::repeat_words(r, o.start.date(), ev.start.zone()));
         let people = ev.people();
+        let mine = if read_only { None } else { d.me.as_deref().and_then(|me| ev.answer_of(me)) };
+        let repeating = ev.rrule.is_some() || ev.recurrence_id.is_some() || o.repeats;
         let (notes, joining) = notes_and_joining(&ev.description, meeting.as_ref());
         let notes_doc = (!notes.trim().is_empty()).then(|| doc_of(&notes));
         let place = ev.location.trim().to_string();
@@ -325,6 +339,21 @@ impl CalendarApp {
                                     ui.label(egui::RichText::new(rest.join(" · ")).font(ui_font(12.5)).color(weak));
                                 }
                             });
+                        }
+                    }
+                    // Your answer, when you're invited.
+                    if let Some(was) = mine {
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(t!("reply-going")).font(ui_font(13.0)).color(weak));
+                            let mut now = was;
+                            widgets::segmented(ui, &mut now, &[(Answer::Yes, t!("reply-yes")), (Answer::Maybe, t!("reply-maybe")), (Answer::No, t!("reply-no"))]);
+                            if now != was {
+                                act = Some(Do::Answer(now));
+                            }
+                        });
+                        if repeating {
+                            widgets::segmented(ui, &mut d.answer_every, &[(false, t!("this-one")), (true, t!("every-one"))]);
                         }
                     }
                     ui.add_space(4.0);
@@ -463,6 +492,16 @@ impl CalendarApp {
                 }
                 Some(Reply::No) => d.confirm = false,
                 None => {}
+            }
+        }
+        if let (Some(Do::Answer(a)), Some(me)) = (&act, d.me.as_deref()) {
+            let answered = if repeating && !d.answer_every { self.store.answer_one(&d.dir, &ev.uid, ev.recurrence_id.as_ref().unwrap_or(&o.original), me, *a) } else { self.store.answer(&d.dir, &ev.uid, me, *a) };
+            match answered {
+                Ok(_) => {
+                    self.sync_soon = Some(ctx.input(|i| i.time) + 3.0);
+                    self.changed();
+                }
+                Err(e) => self.fail(t!("cant-answer", error = e.to_string())),
             }
         }
         self.details = Some(d);
