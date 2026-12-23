@@ -118,6 +118,8 @@ pub struct State {
     pub freezer: crate::freeze::Freezer,
     pub workspaces: crate::workspaces::Workspaces,
     pub output_management: crate::output_management::OutputManagement,
+    pub output_power: crate::output_power::OutputPower,
+    pub gamma: crate::gamma::Gamma,
     pub screencopy: crate::screencopy::Screencopy,
     pub wlr_toplevels: crate::wlr_toplevels::Toplevels,
     /// A named scratchpad that was asked for while empty: its program has been started, and
@@ -155,7 +157,6 @@ pub struct State {
     /// A panel or launcher that took the keyboard when clicked or opened.
     pub layer_focus: Option<LayerSurface>,
     pub lock: Lock,
-    pub monitors_off: bool,
 
     pub backend: Option<crate::backend::Backend>,
     pub ui: Ui,
@@ -292,6 +293,8 @@ impl State {
         smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         crate::workspaces::init(&dh);
         crate::output_management::init(&dh);
+        crate::output_power::init(&dh);
+        crate::gamma::init(&dh);
         crate::screencopy::init(&dh);
         crate::wlr_toplevels::init(&dh);
         crate::tearing::init(&dh);
@@ -339,6 +342,8 @@ impl State {
             freezer: Default::default(),
             workspaces: Default::default(),
             output_management: Default::default(),
+            output_power: Default::default(),
+            gamma: Default::default(),
             screencopy: Default::default(),
             wlr_toplevels: Default::default(),
             scratch_wanted: None,
@@ -361,7 +366,6 @@ impl State {
             borrowed_keymap: false,
             layer_focus: None,
             lock: Lock::default(),
-            monitors_off: false,
             backend: None,
             ui: Ui::new(),
             shaders: None,
@@ -526,6 +530,11 @@ impl State {
             }
             self.backend = Some(backend);
         }
+    }
+
+    /// Whether a display is on: not turned off (DPMS) by a program or `power-off-monitors`.
+    pub fn display_on(&self, output: &Output) -> bool {
+        self.output_power.is_on(&output.name())
     }
 
     pub fn remove_output(&mut self, output: &Output) {
@@ -850,6 +859,8 @@ impl State {
         crate::ipc::notify(self);
         crate::workspaces::refresh(self);
         crate::output_management::refresh(self);
+        crate::output_power::refresh(self);
+        crate::gamma::refresh(self);
         crate::wlr_toplevels::refresh(self);
         crate::freeze::refresh(self);
         crate::backend::schedule_frame(self);
@@ -1158,8 +1169,8 @@ impl State {
                 return;
             }
             Action::ShowHotkeyOverlay => self.ui.show(if self.ui.panel == Panel::Keys { Panel::None } else { Panel::Keys }),
-            Action::PowerOffMonitors => self.monitors_off = true,
-            Action::PowerOnMonitors => self.monitors_off = false,
+            Action::PowerOffMonitors => crate::output_power::set(self, None, false),
+            Action::PowerOnMonitors => crate::output_power::set(self, None, true),
             Action::ReloadConfig => self.reload_config(),
             Action::ChangeVt(n) => {
                 if self.backend.as_mut().is_some_and(|b| b.change_vt(n)) {
