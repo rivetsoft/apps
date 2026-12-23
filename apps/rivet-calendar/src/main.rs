@@ -133,6 +133,10 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("shell-plugin") => return shell::run(),
         Some("mcp") => return mcp::serve(),
+        Some("reminders") if args.get(1).is_some_and(|a| a == "--remove-service") => {
+            reminders::remove();
+            return ExitCode::SUCCESS;
+        }
         Some("reminders") => return reminders::run(),
         Some("list") => return list(args.get(1).and_then(|n| n.parse().ok()).unwrap_or(7)),
         Some("-h" | "--help" | "help") => {

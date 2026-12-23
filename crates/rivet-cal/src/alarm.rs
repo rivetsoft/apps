@@ -100,7 +100,8 @@ pub fn set_reminder(ev: &mut Event, before: Option<Duration>) {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Due {
     /// What names it however many calendars hold the event and whichever program wrote the
-    /// file: the event's UID, the occurrence's original start and the alarm's trigger.
+    /// file: the event's UID, the occurrence's original start and when it goes off, both on this
+    /// computer's clock (so a copy written in UTC and one in the organizer's zone are one).
     pub key: String,
     /// When it goes off, on this computer's clock.
     pub at: NaiveDateTime,
@@ -130,7 +131,7 @@ pub fn due(store: &Store, from: NaiveDateTime, to: NaiveDateTime, hidden: &[Stri
         if ev.cancelled() {
             continue;
         }
-        let original = o.original.prop("X").value;
+        let original = o.original.local().format("%Y%m%dT%H%M%S");
         for t in triggers(ev) {
             let at = match &t {
                 Trigger::From { by, from_end } => later(if *from_end { o.end } else { o.start }, *by),
@@ -139,7 +140,7 @@ pub fn due(store: &Store, from: NaiveDateTime, to: NaiveDateTime, hidden: &[Stri
             if at < from || at >= to {
                 continue;
             }
-            let key = format!("{}|{original}|{t:?}", ev.uid).replace(['\t', '\n', '\r'], " ");
+            let key = format!("{}|{original}|{}", ev.uid, at.format("%Y%m%dT%H%M%S")).replace(['\t', '\n', '\r'], " ");
             if out.iter().any(|d| d.key == key) {
                 continue;
             }
@@ -249,6 +250,16 @@ mod tests {
         // The 9th in Work is the moved one; Mine's copy still has the 9th as it was.
         assert_eq!(times, [at(8, 9, 20), at(9, 9, 20), at(9, 10, 55)]);
         assert_ne!(found[1].key, found[2].key);
+        // The same invitation, one copy in UTC and one in the organizer's zone, comes due once.
+        let mut zoned = Event::new("Review", When::Zoned(at(14, 9, 0), "America/New_York".into()), When::Zoned(at(14, 10, 0), "America/New_York".into()));
+        zoned.comp.subs.push(alarm_before(Duration::minutes(15)));
+        let mut utc = zoned.clone();
+        let ny = |t: NaiveDateTime| instant(&chrono_tz::America::New_York, t).with_timezone(&chrono::Utc);
+        (utc.start, utc.end) = (When::Utc(ny(at(14, 9, 0))), When::Utc(ny(at(14, 10, 0))));
+        s.save(&work, &zoned).unwrap();
+        s.save(&mine, &utc).unwrap();
+        let review: Vec<Due> = due(&s, zoned.start.local() - Duration::hours(1), zoned.start.local(), &[]).into_iter().filter(|d| d.uid == zoned.uid).collect();
+        assert_eq!(review.len(), 1, "{review:?}");
         let every: Vec<String> = s.calendars.iter().map(|c| c.id.clone()).collect();
         assert!(due(&s, at(8, 0, 0), at(10, 0, 0), &every).is_empty(), "hidden calendars remind of nothing");
         let _ = std::fs::remove_dir_all(&root);

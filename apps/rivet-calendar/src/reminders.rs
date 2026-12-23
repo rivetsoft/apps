@@ -7,13 +7,20 @@
 //! each once with Snooze and Dismiss, and keeps what it showed in
 //! `~/.local/state/rivet-calendar/reminders`, so a restart, a second copy or the same event in
 //! two calendars never shows one twice. Turning reminders off in Preferences stops it and takes
-//! the service away.
+//! the service away, and so does removing Calendar with Rivet Manager or rivetctl
+//! (`rivet-calendar reminders --remove-service`).
+//!
+//! It wakes once a minute at most when nothing is due (to see a calendar or the setting
+//! changed), and works the alarms out again every half hour by the wall clock, so after a
+//! suspend it catches up at once: what went off meanwhile and still matters is shown. When the
+//! program is updated under it, it runs the new one; when it's removed, it stops. With no
+//! notification service it keeps what's due and tries again each minute.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::{Duration as StdDuration, Instant};
+use std::time::Duration as StdDuration;
 
 use chrono::{Datelike, Duration, Local, NaiveDateTime};
 use rivet_cal::alarm::{Due, due, still_worth_it};
@@ -176,7 +183,9 @@ pub fn run() -> ExitCode {
     let mut r = Reminders::load(state_dir().join("reminders"));
     let mut settings = Settings::load();
     let mut watch = rivet_cal::Watch::new(&settings.root());
-    let mut worked_out: Option<Instant> = None;
+    // When the alarms were last worked out, by the wall clock: a suspend doesn't move a
+    // monotonic clock, and the alarms are on the wall clock.
+    let mut worked_out: Option<NaiveDateTime> = None;
     let mut conn: Option<(zbus::blocking::Connection, Receiver<Said>)> = None;
     // The notifications showing: their ids and what they're for.
     let mut showing: BTreeMap<u32, Due> = BTreeMap::new();
@@ -190,13 +199,24 @@ pub fn run() -> ExitCode {
             worked_out = None;
         }
         settings = fresh;
+        match replaced() {
+            Some(Some(exe)) => {
+                use std::os::unix::process::CommandExt;
+                // The lock is closed on exec, so the new program takes it.
+                let err = Command::new(exe).arg("reminders").exec();
+                eprintln!("rivet-calendar: {err}");
+                return ExitCode::FAILURE;
+            }
+            Some(None) => return ExitCode::SUCCESS,
+            None => {}
+        }
         let now = Local::now().naive_local();
-        if worked_out.is_none_or(|t| t.elapsed() > StdDuration::from_secs(30 * 60)) || watch.changed() {
+        if worked_out.is_none_or(|t| needs_working_out(t, now)) || watch.changed() {
             let store = rivet_cal::Store::open(&settings.root());
             r.upcoming = due(&store, now - Duration::days(1), now + Duration::days(2), &settings.hidden);
             drop(store);
             rivet_kit::mem::alloc::trim_now();
-            worked_out = Some(Instant::now());
+            worked_out = Some(now);
         }
         // The notification service, once there is one (it can start after this does).
         if conn.is_none() {
@@ -209,11 +229,9 @@ pub fn run() -> ExitCode {
                         r.mark_shown(&d.key, now);
                         showing.insert(id, d);
                     }
-                    // Nothing shows notifications: tried again in a minute.
-                    Err(_) => {
-                        conn = None;
-                        break;
-                    }
+                    // Nothing shows notifications yet: tried again in a minute, on the same
+                    // connection (a new one would leave its listening thread behind).
+                    Err(_) => break,
                 }
             }
         }
@@ -239,6 +257,21 @@ pub fn run() -> ExitCode {
             Err(RecvTimeoutError::Disconnected) => conn = None,
         }
     }
+}
+
+/// Whether the alarms worked out at `then` need working out again at `now`: after half an hour,
+/// or when the clock went back (set back, or another time zone).
+fn needs_working_out(then: NaiveDateTime, now: NaiveDateTime) -> bool {
+    now < then || now - then > Duration::minutes(30)
+}
+
+/// When this program's file was replaced or removed since it started: Some with the new one
+/// to run, or Some(None) when it's gone.
+fn replaced() -> Option<Option<PathBuf>> {
+    let exe = std::env::current_exe().ok()?;
+    let path = exe.to_str()?.strip_suffix(" (deleted)")?;
+    let new = PathBuf::from(path);
+    Some(new.is_file().then_some(new))
 }
 
 /// The notification's words: the event, then when it is and where.
@@ -271,8 +304,13 @@ pub fn unit_path() -> PathBuf {
 
 /// The unit's text, running `exe`. A window opened from a reminder is left open when the service
 /// stops (`KillMode=process`).
+/// A program that's gone keeps it from starting, and one that keeps failing stops being restarted.
 pub fn unit_text(exe: &Path) -> String {
-    format!("{MADE_BY}. Turning reminders off in its Preferences removes it.\n[Unit]\nDescription=Rivet Calendar reminders\n\n[Service]\nType=simple\nExecStart=\"{}\" reminders\nRestart=on-failure\nRestartSec=10\nKillMode=process\n\n[Install]\nWantedBy=default.target\n", exe.display())
+    format!(
+        "{MADE_BY}. Turning reminders off in its Preferences removes it.\n[Unit]\nDescription=Rivet Calendar reminders\nConditionPathExists={}\nStartLimitIntervalSec=300\nStartLimitBurst=5\n\n[Service]\nType=simple\nExecStart=\"{}\" reminders\nRestart=on-failure\nRestartSec=10\nKillMode=process\n\n[Install]\nWantedBy=default.target\n",
+        exe.display(),
+        exe.display()
+    )
 }
 
 fn systemctl(args: &[&str]) -> Result<(), String> {
@@ -327,8 +365,8 @@ fn service(exe: &Path) -> Result<(), String> {
 }
 
 /// Stop the service and take it away. A copy started on its own stops when it sees
-/// reminders are off.
-fn remove() {
+/// reminders are off. Also what Rivet Manager runs before removing Calendar.
+pub fn remove() {
     let path = unit_path();
     if std::fs::read_to_string(&path).is_ok_and(|t| t.starts_with(MADE_BY)) {
         let _ = systemctl(&["disable", "--now", UNIT]);
@@ -436,5 +474,15 @@ mod tests {
         assert!(text.starts_with(MADE_BY));
         assert!(text.contains("ExecStart=\"/home/sam/.local/bin/rivet-calendar\" reminders\n"));
         assert!(text.contains("KillMode=process\n") && text.contains("WantedBy=default.target\n"));
+        assert!(text.contains("ConditionPathExists=/home/sam/.local/bin/rivet-calendar\n"), "a removed program isn't started again and again");
+        assert!(text.contains("StartLimitBurst=5\n"));
+    }
+
+    #[test]
+    fn alarms_are_worked_out_again_after_a_suspend_or_a_clock_change() {
+        assert!(!needs_working_out(at(8, 9, 0), at(8, 9, 29)));
+        assert!(needs_working_out(at(8, 9, 0), at(8, 9, 31)));
+        assert!(needs_working_out(at(8, 9, 0), at(11, 7, 0)), "woken days later");
+        assert!(needs_working_out(at(8, 9, 0), at(8, 8, 0)), "the clock went back");
     }
 }
