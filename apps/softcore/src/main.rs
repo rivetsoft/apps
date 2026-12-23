@@ -37,6 +37,7 @@ mod titlebar;
 mod udev;
 mod watch;
 mod workspaces;
+mod wlr_toplevels;
 mod xwayland;
 mod ui;
 

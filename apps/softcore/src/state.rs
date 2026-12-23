@@ -113,6 +113,7 @@ pub struct State {
     /// The X11 display kept for xwayland-satellite, if there is one.
     pub x11: Option<crate::xwayland::X11>,
     pub workspaces: crate::workspaces::Workspaces,
+    pub wlr_toplevels: crate::wlr_toplevels::Toplevels,
     /// A named scratchpad that was asked for while empty: its program has been started, and
     /// its window is shown as soon as it opens.
     pub scratch_wanted: Option<String>,
@@ -269,6 +270,7 @@ impl State {
         smithay::wayland::presentation::PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
         smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         crate::workspaces::init(&dh);
+        crate::wlr_toplevels::init(&dh);
         crate::tearing::init(&dh);
         // Surfaces may say which part of themselves wants blur behind it.
         smithay::wayland::background_effect::BackgroundEffectState::new::<State>(&dh);
@@ -309,6 +311,7 @@ impl State {
             nested,
             x11: None,
             workspaces: Default::default(),
+            wlr_toplevels: Default::default(),
             scratch_wanted: None,
             chord: None,
             swipe: None,
@@ -811,6 +814,7 @@ impl State {
         crate::app_shortcuts::refresh(self);
         crate::ipc::notify(self);
         crate::workspaces::refresh(self);
+        crate::wlr_toplevels::refresh(self);
         crate::backend::schedule_frame(self);
         let _ = self.dh.flush_clients();
     }
