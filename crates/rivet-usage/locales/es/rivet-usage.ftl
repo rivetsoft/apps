@@ -36,12 +36,12 @@ fact-cost = Coste
 
 ## Limits
 
-limit-5-hour = 5 horas
-limit-weekly = Semanal
+limit-5-hour = 5 h
+limit-weekly = Semana
 limit-code-review = Revisión de código
 limit-billing-period = Periodo de facturación
 limit-credits = Créditos
-limit-weekly-model = Semanal · { $model }
+limit-weekly-model = Semana · { $model }
 short-5-hour = 5h
 short-weekly = sem
 short-code-review = rev
