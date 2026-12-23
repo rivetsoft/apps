@@ -3,7 +3,7 @@
 pkgname=rivet-ftp
 pkgver=0.6.0
 pkgrel=1
-pkgdesc='Copy files to and from servers over SFTP, side by side'
+pkgdesc='Copy files to and from servers over SFTP, FTP and FTPS, side by side'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

@@ -159,6 +159,8 @@ write_pkgbuild() {
     if [ -n "$was" ] && [ "$was" != "$PKG" ]; then
         PKG=$was BIN=$was
     fi
+    # Plugins that come with the program, as that release had them: the tree here may be newer.
+    has_plugins=$(tar -tzf "$tmp/src.tar.gz" | grep -c "^$top/$APP/data/plugins/") || true
     rm -rf "$tmp"
     # Libraries the release carries beside the program (Rivet Reader's PDFium): the same pinned
     # build utilities/lib/pdfium.sh fetches, checked against the same sums, in /usr/lib/$BIN.
@@ -198,7 +200,7 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   cp -a $APP/data/icons/hicolor \"\$pkgdir/usr/share/icons/\""
     # Plugins that come with the program (Rivet Shell), where the shell looks.
     plugins=
-    if [ -d "$APP/data/plugins" ]; then
+    if [ "$has_plugins" -gt 0 ]; then
         plugins="  mkdir -p \"\$pkgdir/usr/share/rivet-shell/plugins\"
   cp -a $APP/data/plugins/. \"\$pkgdir/usr/share/rivet-shell/plugins/\""
     fi

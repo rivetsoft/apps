@@ -4,7 +4,7 @@
 ## The command line: rivet-ftp --help and what the commands print. Keep the commands, options, NAME, ADDRESS, KEY, FOLDER, TEXT and COMMAND as they are.
 
 help =
-    Rivet FTP: Dateien per SFTP auf Server und von ihnen kopieren, Seite an Seite
+    Rivet FTP: Dateien per SFTP, FTP und FTPS zu Servern und zurück kopieren, nebeneinander
 
     Verwendung:
       rivet-ftp                          Öffnet das Fenster
@@ -19,6 +19,8 @@ help =
           --note TEXT                    Eine Notiz für dich
           --category NAME                Eine Gruppe für sie in der Seitenleiste
           --replace                      Ersetzt eine Verbindung mit demselben Namen
+          --implicit                     FTPS mit TLS von Anfang an (Port 990)
+          --active                       Aktiver FTP-Modus: der Server verbindet zurück
       rivet-ftp remove NAME              Vergisst eine Verbindung
       rivet-ftp show NAME                Alles, was zu einer Verbindung gespeichert ist
       rivet-ftp url NAME                 Ihre Adresse, für andere Programme
@@ -58,6 +60,8 @@ cli-needs-value = { $option } braucht einen Wert
 cli-unknown-option = unbekannte Option { $option }
 cli-add-usage = Verwendung: rivet-ftp add NAME ADDRESS (zum Beispiel: rivet-ftp add "Work site" sftp://me@example.com/var/www)
 cli-key-sftp = --key ist für SFTP-Verbindungen (SSH)
+cli-implicit-ftps = --implicit ist für FTPS-Verbindungen
+cli-active-ftp = --active ist für FTP- und FTPS-Verbindungen
 cli-no-key-file = es gibt keine Schlüsseldatei { $path } (siehe rivet-ftp keys)
 cli-saved = "{ $name }" gespeichert ({ $address }).
 cli-log-in-with = Anmelden mit:  { $command }
@@ -82,6 +86,8 @@ cli-show-remote = Server
 cli-show-local = Lokal
 cli-show-category = Kategorie
 cli-show-note = Notiz
+cli-show-tls = Verschlüsselung
+cli-show-mode = Modus
 cli-show-from-terminal = Aus einem Terminal: { $command }   (oder { $alias } mit der Include-Zeile; siehe rivet-ftp ssh-config)
 cli-not-found-none = keine Verbindung namens "{ $name }" (noch keine gespeichert)
 cli-not-found = keine Verbindung namens "{ $name }"; gespeichert: { $saved }
@@ -279,6 +285,16 @@ form-type = Typ
 form-sftp-tip = Dateien über SSH: deine Schlüssel und der ssh-agent
 form-ftps-tip = FTP über TLS (verschlüsselt)
 form-ftp-tip = Einfaches FTP (nichts ist verschlüsselt)
+form-tls = Verschlüsselung
+form-tls-explicit = Explizit
+form-tls-explicit-tip = Startet TLS nach dem Verbinden (AUTH TLS), meist auf Port 21
+form-tls-implicit = Implizit
+form-tls-implicit-tip = TLS von Anfang an, meist auf Port 990
+form-mode = Modus
+form-mode-passive = Passiv
+form-mode-passive-tip = Dieser Computer öffnet jede Datenverbindung, das klappt durch die meisten Router
+form-mode-active = Aktiv
+form-mode-active-tip = Der Server verbindet sich für Daten zurück zu diesem Computer
 form-address = Adresse
 form-port-hint = Port { $port }
 form-user = Benutzer
@@ -300,7 +316,6 @@ form-remote-hint = Dein persönlicher Ordner dort
 form-local = Auf diesem Computer
 form-local-hint = Dein persönlicher Ordner
 form-sftp-line = Meldet sich mit deinen SSH-Schlüsseln oder dem ssh-agent an, wie ssh es tut.
-form-ftp-line = Das Durchsuchen per FTP und FTPS kommt als Nächstes; speichern kannst du schon jetzt. Passwörter werden in deinem Schlüsselbund aufbewahrt.
 form-save-connect = Speichern und verbinden
 form-save = Speichern
 form-no-name = Gib der Verbindung einen Namen.
@@ -450,7 +465,6 @@ said-cant-save = Konnte nicht gespeichert werden: { $error }
 said-no-folder = Es gibt keinen Ordner { $path }
 said-cant-open-it = Konnte nicht geöffnet werden: { $error }
 said-no-connection = Keine gespeicherte Verbindung namens "{ $name }".
-said-ftp-later = "{ $name }" ist gespeichert. Das Durchsuchen per FTP und FTPS kommt als Nächstes; vorerst verbindet sich Rivet FTP über SFTP.
 said-connecting = Verbinde mit { $target }…
 said-connected = Mit { $target } verbunden.
 said-connected-no-keyring = Verbunden, aber konnte nicht im Schlüsselbund gespeichert werden: { $error }
@@ -486,6 +500,7 @@ said-no-preview = Für "{ $name }" gibt es keine Vorschau.
 said-cant-make-preview = Für die Vorschau konnte kein Ordner erstellt werden: { $error }
 said-cant-open-window = Es konnte kein Fenster geöffnet werden: { $error }
 said-cant-open-terminal = Es konnte kein Terminal geöffnet werden: { $error }
+said-cert-not-trusted = Nicht verbunden: Dem Zertifikat von { $server } wird nicht vertraut.
 
 ## Preferences.
 
@@ -647,3 +662,26 @@ shell-connections = { $count ->
     [one] { $count } Verbindung
    *[other] { $count } Verbindungen
 }
+
+ftp-refused-login = Der Server hat die Anmeldung abgelehnt: { $error }
+ftp-wants-password = Der Server möchte ein Passwort.
+ftp-no-tls = Der Server wollte die Verbindung nicht verschlüsseln: { $error }
+ftp-tls-untrusted = Dem Zertifikat des Servers konnte nicht vertraut werden: { $error }
+ftp-tls-failed = Es konnte keine sichere Verbindung aufgebaut werden: { $error }
+ftp-no-authorities = Dieser Computer hat keine Zertifizierungsstellen. Installiere ca-certificates.
+ftp-not-ftp = Der Server hat nicht wie ein FTP-Server geantwortet.
+ftp-data = Die Daten konnten nicht übertragen werden: { $error }
+ftp-short = Die Übertragung endete zu früh: { $got } von { $total } Byte sind angekommen.
+ftp-bad-name = FTP kann keinen Namen mit Zeilenumbruch senden.
+ftp-too-deep = Diese Ordner sind zu tief verschachtelt.
+
+cert-ask = Dem Zertifikat von { $server } vertrauen?
+cert-ask-line = Keine Zertifizierungsstelle bürgt dafür. Prüfe den Fingerabdruck mit dem Betreiber des Servers.
+cert-fingerprint = Fingerabdruck (SHA-256)
+cert-trust = Vertrauen und verbinden
+cert-dont-connect = Nicht verbinden
+cert-changed = Das Zertifikat von { $server } hat sich geändert
+cert-changed-line = Jemand könnte mithören. Vertraue dem neuen nur, wenn der Betreiber des Servers es geändert hat.
+cert-before = Bisher vertraut
+cert-now = Jetzt
+cert-trust-new = Dem neuen vertrauen
