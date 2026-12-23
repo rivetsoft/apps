@@ -19,7 +19,7 @@ Unpacks in six more languages, and Extract Selected has stopped writing over you
 - **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
 - Files and folders inside an archive show Rivet's own icons, as Rivet Files does, instead of the desktop's icon theme.
 - **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
-- Tar archives open, and their files can be extracted one by one, where `tar` isn't GNU tar, as on FreeBSD and macOS. Before, opening one failed.
+- Tar archives open, and their files can be extracted one by one, where `tar` isn't GNU tar, as on FreeBSD. Before, opening one failed.
 - **Sizes are written your language's way**, in the list and the status bar.
 
 ## 0.3.0

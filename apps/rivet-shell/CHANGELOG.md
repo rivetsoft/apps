@@ -2,7 +2,7 @@
 
 ## 0.8.1
 
-Your whole desktop, now in six more languages.
+Your panels, pop-ups and Settings, now in six more languages.
 
 - **Rivet Shell speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese**, picked from the system's language: the panels, pop-ups, launcher, notifications, widgets, lock screen and Settings, whose search finds settings by their names in your language as well as in English. The first translations were drafted by machine and are waiting for native speakers to review them. Rivet Greeter's login screen stays in English for now, and so do `rivet-shell` commands, your plugins' own words, and the settings Softcore lists on Settings' Softcore page.
 - In a narrow Settings window, the Simple and Advanced switch gets a row of its own, so it no longer covers the Settings heading or a page's title.

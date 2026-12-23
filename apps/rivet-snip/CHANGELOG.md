@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-Screenshots now come with six more languages, keys you can change and a Glass style.
+Scribble on your screenshots in six more languages, with keys you can change and a Glass style.
 
 - **Rivet Snip speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
 - **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
