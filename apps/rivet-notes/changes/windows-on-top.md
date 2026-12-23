@@ -1,1 +1,0 @@
-- Preferences stays on top of the notices along the bottom of the window, which used to draw over it.
