@@ -159,6 +159,9 @@ pub struct Applied {
     /// The gamma tables or matrix were set through properties, so turning the profile off
     /// sets them back.
     luts: bool,
+    /// The tables set, by name, with the blob each holds (0 for none), to set again in a
+    /// commit of their own.
+    tables: Vec<(&'static str, u64)>,
     legacy: bool,
     /// HDR's connector properties were set (now or by an earlier HDR), so turning it off sets
     /// them back to SDR.
@@ -272,6 +275,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
             }
         }
         applied.luts = false;
+        applied.tables.clear();
         if applied.legacy {
             let ramp = identity_ramp(caps.legacy_gamma);
             let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
@@ -297,15 +301,15 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
         let degamma = mk(plan.degamma.as_deref().map(kms::lut_blob))?;
         let ctm = mk(plan.ctm.as_ref().map(kms::ctm_blob))?;
         let gamma = mk(plan.gamma.as_deref().map(kms::lut_blob))?;
-        let result = (|| {
-            if kcaps.degamma_size > 0 {
-                set(surface, crtc_owner, "DEGAMMA_LUT", Some(degamma))?;
-            }
-            if kcaps.ctm {
-                set(surface, crtc_owner, "CTM", Some(ctm))?;
-            }
-            set(surface, crtc_owner, "GAMMA_LUT", Some(gamma))
-        })();
+        let mut tables = Vec::new();
+        if kcaps.degamma_size > 0 {
+            tables.push(("DEGAMMA_LUT", degamma));
+        }
+        if kcaps.ctm {
+            tables.push(("CTM", ctm));
+        }
+        tables.push(("GAMMA_LUT", gamma));
+        let result = tables.iter().try_for_each(|(name, value)| set(surface, crtc_owner, name, Some(*value)));
         if let Correction::None(why) = plan.what {
             return Err(why.to_string());
         }
@@ -314,6 +318,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
                 applied.forget_blobs(dev);
                 applied.blobs.extend(made);
                 applied.luts = true;
+                applied.tables = tables;
                 return Ok(plan.what);
             }
             Err(e) => {
@@ -359,18 +364,39 @@ pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps
     }
 }
 
-/// Take the color tables Softcore set off a CRTC now, in a commit of its own: before another
-/// TTY gets the display, and when Softcore quits, so neither sees this profile. Smithay still
-/// counts them as set; `restore_legacy` and the next full commit put them back.
-pub fn take_off<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied) {
-    if applied.luts
-        && let Err(e) = zero_tables(dev, &[crtc], true)
-    {
-        tracing::warn!("couldn't take the color tables off the display: {e}");
-    }
+/// Take the color tables Softcore set off a CRTC now, in a commit of its own: before
+/// Softcore switches to another TTY, and when it quits, so neither shows this profile. It
+/// needs DRM master, which logind has already taken when another program switches the TTY.
+/// Smithay still counts them as set; `put_back`, `restore_legacy` and the next full commit
+/// put them back.
+pub fn take_off<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied) -> Result<(), String> {
     if applied.legacy {
         let ramp = identity_ramp(caps.legacy_gamma);
-        let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
+        dev.set_gamma(crtc, &ramp, &ramp, &ramp).map_err(|e| e.to_string())?;
+    }
+    if applied.luts {
+        zero_tables(dev, &[crtc], true)?;
+    }
+    Ok(())
+}
+
+/// Set the tables `take_off` took off again, when the display stayed Softcore's: a TTY switch
+/// that didn't happen.
+pub fn put_back<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
+    use smithay::reexports::drm::control::AtomicCommitFlags;
+    use smithay::reexports::drm::control::atomic::AtomicModeReq;
+    restore_legacy(dev, crtc, caps, applied, profile);
+    if !applied.luts {
+        return;
+    }
+    let mut req = AtomicModeReq::new();
+    for (name, info, _) in props(dev, crtc) {
+        if let Some((_, value)) = applied.tables.iter().find(|(n, _)| *n == name) {
+            req.add_raw_property(crtc.into(), info.handle(), *value);
+        }
+    }
+    if let Err(e) = dev.atomic_commit(AtomicCommitFlags::empty(), req) {
+        tracing::warn!("couldn't put the color tables back on the display: {e}");
     }
 }
 

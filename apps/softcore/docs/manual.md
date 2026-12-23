@@ -603,9 +603,12 @@ included, and cost nothing to draw. A GPU without a color matrix gets the curves
 colors, and one with only the old gamma ramp gets them through that. `softcore msg outputs`
 says how much of the profile is in use (`color.icc_applied`: `full`, `curves` or
 `calibration`), or why none of it is (`color.icc_why`). A display showing HDR doesn't use its
-profile. Softcore takes the profile off the display when it quits or you switch to another TTY,
-and puts it back when you switch back. Tables an earlier session left on a
-display are cleared as Softcore starts, so a display with no `icc=` shows none.
+profile. Softcore takes the profile off the display when it quits, or when you switch to another
+TTY with Ctrl+Alt+F1 to F12 or `softcore msg action change-vt`, and puts it back when you switch
+back. A switch made from outside Softcore, such as `chvt`, leaves the other TTY showing with the
+profile still on, because Softcore no longer has the display by the time it hears of it. Tables
+an earlier session left on a display are cleared as Softcore starts, so a display with no `icc=`
+shows none.
 
 Programs say what their colors mean through the color-management protocol
 (wp-color-management-v1): HDR, wide-gamut and linear pictures are turned into what each

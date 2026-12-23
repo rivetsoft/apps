@@ -1162,8 +1162,15 @@ impl State {
             Action::PowerOnMonitors => self.monitors_off = false,
             Action::ReloadConfig => self.reload_config(),
             Action::ChangeVt(n) => {
-                if let Some(b) = self.backend.as_mut() {
-                    b.change_vt(n);
+                if self.backend.as_mut().is_some_and(|b| b.change_vt(n)) {
+                    // A switch that doesn't happen (to the TTY already shown) leaves Softcore on
+                    // screen with its color tables taken off: put them back.
+                    let _ = self.handle.insert_source(smithay::reexports::calloop::timer::Timer::from_duration(std::time::Duration::from_secs(3)), |_, _, state| {
+                        if let Some(crate::backend::Backend::Udev(u)) = state.backend.as_mut() {
+                            u.put_back_color();
+                        }
+                        smithay::reexports::calloop::timer::TimeoutAction::Drop
+                    });
                 }
             }
             Action::Screenshot => {
