@@ -947,7 +947,7 @@ position, rotation, scale and variable refresh rate. What they apply lasts until
 and is kept when the settings file is read again, but is never written to it. A mode the display
 doesn't have, or a configuration that would turn every display off, is refused.
 
-`docs/softcore-compat.md` at the top of the repository lists the standalone tools that were
+`docs/softcore-compat.md` in the repository lists the standalone tools that were
 checked (bars, launchers, lockers, idle daemons, screenshots, recording, clipboard managers,
 display tools) and how they did.
 

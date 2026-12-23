@@ -1,8 +1,8 @@
 # Softcore with standalone Wayland tools
 
-Rivet Shell is Softcore's own desktop, but Softcore doesn't need it. Bars, launchers, lockers,
-notification daemons and the rest of the usual standalone Wayland tools work on Softcore too,
-through the same Wayland protocols they use on sway, niri and Hyprland. This page says which
+Rivet Shell is Softcore's own desktop, but Softcore doesn't need it. Most of the usual standalone Wayland tools (bars,
+launchers, lockers, notification daemons and the rest) work on Softcore too,
+through the same Wayland protocols they use on Sway, niri and Hyprland. This page says which
 tools were checked, how they did, and which protocols Softcore offers next to those compositors.
 
 How it was checked: each tool ran against `softcore --headless` (a display in memory, GPU
@@ -18,7 +18,7 @@ password, clicking, a real monitor) is noted where it wasn't exercised.
 | --- | --- | --- | --- | --- | --- |
 | waybar | 0.16.0 | Bar | Works | layer-shell, ext-workspace-v1, wlr-foreign-toplevel-management | `ext/workspaces` lists each display's workspaces and which one is shown; `wlr/taskbar` lists the open windows. Clicking a workspace or a window button asks Softcore to show it. |
 | yambar | — | Bar | Not tested | layer-shell, wlr-foreign-toplevel-management | Only in the AUR, so not installed. Its `foreign-toplevel` module uses a protocol Softcore now has; its workspace modules are for river and sway only. |
-| nwg-panel | 0.12.4 | Bar | Partly | layer-shell | The panels draw, with the clock, tray, controls and the rest. Its workspace and taskbar modules talk to sway, Hyprland, niri or dwl over their own IPC, so they have nothing to show on Softcore. |
+| nwg-panel | 0.12.4 | Bar | Partly | layer-shell | The panels draw, with the clock, tray, controls and the rest. Its workspace and taskbar modules talk to Sway, Hyprland, niri or dwl over their own IPC, so they have nothing to show on Softcore. |
 | fuzzel | 1.15.1 | Launcher | Works | layer-shell | |
 | wofi | 1.5.3 | Launcher | Works | layer-shell | |
 | rofi | 2.1.2 | Launcher | Works | layer-shell | Rofi's own Wayland backend (rofi-wayland was merged into rofi 2.0). |
@@ -52,8 +52,8 @@ read again; it is never written to the file. Put it in `~/.config/softcore/setti
 
 ## Protocols
 
-What each compositor advertised (`wayland-info`), by interface and version. Softcore, sway and
-niri were each started and asked; sway headless with its software renderer (so no
+What each compositor advertised (`wayland-info`), by interface and version. Softcore, Sway and
+niri were each started and asked; Sway headless with its software renderer (so no
 linux-dmabuf), niri nested in a window (so without the globals it only offers on a display of
 its own, like DRM leasing and gamma control). Hyprland needs a GPU and a newer xdg-shell than the
 nested host had, so its column lists the global interfaces compiled into Hyprland 0.57, without
@@ -153,5 +153,5 @@ What the others offer and Softcore doesn't yet, with what it holds back:
   **wp-color-management**, **xdg-toplevel-tag**, **xdg-system-bell**, **xdg-dialog**, **wl_fixes**,
   **wp-drm-lease** (VR headsets), **wlr-export-dmabuf** (the old wlrobs OBS plugin) and
   **text-input v1**.
-- Compositor IPC: tools with modules for one compositor's own socket (sway's, Hyprland's,
+- Compositor IPC: tools with modules for one compositor's own socket (Sway's, Hyprland's,
   niri's) don't know Softcore's. `softcore msg` and `softcore msg event-stream` are its own.
