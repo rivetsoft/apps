@@ -98,10 +98,6 @@ fn cursor_icons(system: bool) -> PathBuf {
     if system { rooted("/usr/share/icons") } else { rivet_xdg::places::data_home().join("icons") }
 }
 
-/// The accent Rivet's cursor themes are written in (Retro's shadow, the busy ring): Rivet's
-/// default blue, since an installed theme can't follow the desktop's accent.
-const CURSOR_ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
-
 fn cursor_themes(system: bool, remove: bool, say: &mut dyn FnMut(&Path, Result<&str, String>)) {
     use rivet_cursor::export;
     let icons = cursor_icons(system);
@@ -117,7 +113,7 @@ fn cursor_themes(system: bool, remove: bool, say: &mut dyn FnMut(&Path, Result<&
         } else {
             let name = rivet_cursor::rivet_name(look);
             let was_there = export::written_id(&folder).is_some();
-            export::write(&rivet_cursor::Theme::rivet(look, CURSOR_ACCENT), &id, &name, &icons, &export::Options::default()).map(|_| if was_there { "brought up to date" } else { "written" }).map_err(|e| format!("couldn't write {}: {e}", folder.display()))
+            export::write(&rivet_cursor::Theme::rivet(look, rivet_cursor::DEFAULT_ACCENT), &id, &name, &icons, &export::Options::default()).map(|_| if was_there { "brought up to date" } else { "written" }).map_err(|e| format!("couldn't write {}: {e}", folder.display()))
         };
         say(&folder, done);
     }

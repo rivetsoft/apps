@@ -127,7 +127,7 @@ folder as written here: Rivet Shell's picker lists it as the theme itself rather
 system's, and `install` and `remove` never touch a folder without it.
 
 An installed theme can't follow the desktop's accent, so Retro's shadow and the busy ring are in
-Rivet's default blue, or the color `--accent` names.
+Rivet Shell's default orange, or the color `--accent` names.
 
 `softcore install` (which Rivet Manager and rivetctl run) installs Rivet's three in
 `~/.local/share/icons`, and `softcore install --system` in `/usr/share/icons` (`/usr/local/share` isn't

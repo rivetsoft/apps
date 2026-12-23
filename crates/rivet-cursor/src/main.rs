@@ -19,14 +19,12 @@ THEME is rivet-modern, rivet-retro, rivet-glass, a plugin's theme (PLUGIN/ID) or
 Options:
   --to DIR         Install in DIR instead of ~/.local/share/icons
   --system         Install for everyone, in /usr/share/icons (needs sudo)
-  --accent RRGGBB  The color of Retro's shadow and the busy ring (default 3584e4)
+  --accent RRGGBB  The color of Retro's shadow and the busy ring (default e66100)
   --sizes LIST     Xcursor sizes in pixels (default 24,32,48,64,96)
   --no-hyprcursor  Leave out the hyprcursor theme
 
 Then pick the theme in your desktop's settings, or set XCURSOR_THEME=Rivet-Modern
 (and HYPRCURSOR_THEME=Rivet-Modern on Hyprland).";
-
-const ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -49,12 +47,12 @@ struct Args {
 fn parse(args: Vec<String>) -> Result<Args, String> {
     let mut it = args.into_iter();
     let command = it.next().unwrap_or_default();
-    let mut a = Args { command, themes: Vec::new(), icons: rivet_xdg::places::data_home().join("icons"), accent: ACCENT, opts: Options::default() };
+    let mut a = Args { command, themes: Vec::new(), icons: rivet_xdg::places::data_home().join("icons"), accent: rivet_cursor::DEFAULT_ACCENT, opts: Options::default() };
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--to" => a.icons = PathBuf::from(it.next().ok_or("--to needs a folder")?),
             "--system" => a.icons = PathBuf::from("/usr/share/icons"),
-            "--accent" => a.accent = hex(&it.next().ok_or("--accent needs a color, such as 3584e4")?).ok_or("--accent needs a color, such as 3584e4")?,
+            "--accent" => a.accent = hex(&it.next().ok_or("--accent needs a color, such as e66100")?).ok_or("--accent needs a color, such as e66100")?,
             "--sizes" => {
                 let v = it.next().ok_or("--sizes needs sizes, such as 24,48")?;
                 a.opts.sizes = v.split(',').map(|s| s.trim().parse::<u32>().ok().filter(|n| (8..=256).contains(n))).collect::<Option<_>>().ok_or("--sizes takes sizes from 8 to 256, such as 24,48")?;
@@ -133,8 +131,8 @@ mod tests {
 
     #[test]
     fn reads_its_arguments() {
-        let a = parse(["install", "rivet-retro", "--to", "/tmp/i", "--accent", "#e66100", "--sizes", "24,48", "--no-hyprcursor"].map(String::from).to_vec()).unwrap();
-        assert_eq!((a.command.as_str(), a.themes, a.icons, a.accent), ("install", vec!["rivet-retro".to_string()], PathBuf::from("/tmp/i"), [0xe6, 0x61, 0x00]));
+        let a = parse(["install", "rivet-retro", "--to", "/tmp/i", "--accent", "#c01c28", "--sizes", "24,48", "--no-hyprcursor"].map(String::from).to_vec()).unwrap();
+        assert_eq!((a.command.as_str(), a.themes, a.icons, a.accent), ("install", vec!["rivet-retro".to_string()], PathBuf::from("/tmp/i"), [0xc0, 0x1c, 0x28]));
         assert_eq!((a.opts.sizes, a.opts.hyprcursor), (vec![24, 48], false));
         assert!(parse(["install", "--sizes", "0"].map(String::from).to_vec()).is_err());
         assert!(parse(["install", "--bogus"].map(String::from).to_vec()).is_err());

@@ -120,6 +120,10 @@ pub struct Cursor {
     pub delay_ms: u32,
 }
 
+/// The accent an installed theme is drawn in (Retro's shadow, the busy ring), since it can't
+/// follow the desktop's: Rivet Shell's default orange, as Softcore's is.
+pub const DEFAULT_ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
+
 /// The id of Rivet's own theme for a style: `rivet-modern`, `rivet-retro`, `rivet-glass`.
 pub fn rivet_id(look: Look) -> String {
     format!("rivet-{}", look.name())
