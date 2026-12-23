@@ -19,6 +19,7 @@ mod quick;
 #[cfg(test)]
 mod scenarios;
 mod scm;
+mod terminal;
 mod treemenu;
 mod view;
 mod vimkeys;
@@ -160,6 +161,10 @@ pub(crate) enum Prompt {
     NewFolder { folder: String, name: String },
     /// A new name for a file or folder in the workspace.
     Rename { rel: String, name: String },
+    /// Close this terminal, which has a program running?
+    CloseTerminal(u64),
+    /// Quit while a program is running in a terminal.
+    QuitRunning,
     /// Move a file or folder to the Trash?
     Trash { rel: String, dir: bool },
     /// Replace the workspace search's matches in every file.
@@ -279,6 +284,8 @@ pub struct EditApp {
     pub(crate) git: crate::vcs::Git,
     /// The box open on one change in the gutter.
     pub(crate) peek: Option<scm::Peek>,
+    /// The terminal panel under the editor.
+    pub(crate) term: terminal::Terminals,
     /// The Burrow Bubble page in Preferences, and settings sync (not in checks).
     pub(crate) cloud: burrow_bubble_client::ui::page::Page,
     pub(crate) sync: Option<burrow_bubble_client::settings::Syncer>,
@@ -405,6 +412,7 @@ impl EditApp {
             scheme_preview: None,
             git: Default::default(),
             peek: None,
+            term: Default::default(),
             // Checks: RIVET_EDIT_CLOUD=none|off|synced shows the Burrow Bubble page that way.
             cloud: if screenshot.is_some() { burrow_bubble_client::ui::page::Page::sample(&std::env::var("RIVET_EDIT_CLOUD").unwrap_or_default()) } else { burrow_bubble_client::ui::page::Page::new() },
             sync: screenshot.is_none().then(|| {
@@ -484,6 +492,15 @@ impl EditApp {
         // RIVET_EDIT_COMPLETE shows a made-up suggestion list, so its drawing can be checked.
         if std::env::var_os("RIVET_EDIT_COMPLETE").is_some() {
             app.complete = Some(complete::Complete::sample(egui::Rect::from_min_size(egui::pos2(320.0, 200.0), egui::vec2(240.0, 20.0))));
+        }
+        // RIVET_EDIT_TERMINAL=N opens the terminal panel with N terminals showing sample output
+        // (no shell is started).
+        if app.shot.is_some()
+            && let Some(n) = std::env::var("RIVET_EDIT_TERMINAL").ok().and_then(|v| v.parse::<usize>().ok())
+        {
+            for _ in 0..n.min(9) {
+                app.new_terminal(&cc.egui_ctx, None);
+            }
         }
         if let Ok(q) = std::env::var("RIVET_EDIT_QUICK") {
             let (k, query) = q.split_once(':').unwrap_or((q.as_str(), ""));
@@ -707,6 +724,8 @@ impl EditApp {
     }
 
     fn open_file_as(&mut self, p: &Path, preview: bool) {
+        // A file opened from a list or the sidebar takes over from the terminal.
+        self.term.had_keyboard = false;
         let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
         if let Some(i) = self.tabs.iter().position(|t| t.path.as_deref() == Some(p.as_path())) {
             self.active = i;
@@ -969,8 +988,13 @@ impl EditApp {
         if self.quick.is_some() || self.prompt.is_some() {
             return;
         }
-        for id in self.s.keys.take(ctx, |s| s == rivet_look::keys::Scope::Window) {
+        // A terminal with the keyboard keeps most keys for the program in it; the copy and
+        // paste keys are only ever the terminal's.
+        let in_term = self.terminal_has_keyboard(ctx);
+        let keep = |a: &rivet_look::keys::Action, chord: &rivet_look::keys::Chord| if in_term { terminal::terminal_keeps(a.id, chord) } else { !matches!(a.id, "terminal_copy" | "terminal_paste") };
+        for id in self.s.keys.take_where(ctx, |s| s == rivet_look::keys::Scope::Window, keep) {
             match id {
+                "next_tab" | "previous_tab" if in_term => self.step_terminal(id == "previous_tab"),
                 "preferences" if self.prefs_open => self.prefs_open = false,
                 "go_to_definition" | "find_references" | "rename_symbol" | "format_document" | "quick_fix" | "back" | "forward" if self.prefs_open => {}
                 "show_git" => {
@@ -1017,6 +1041,15 @@ impl EditApp {
             "quick_fix" => self.nav.pending = Some(NavCmd::Actions),
             "back" => self.nav.pending = Some(NavCmd::Back),
             "forward" => self.nav.pending = Some(NavCmd::Forward),
+            "toggle_terminal" => self.toggle_terminal(ctx),
+            "new_terminal" => self.new_terminal(ctx, None),
+            "close_terminal" => {
+                if let Some(id) = self.term.tabs.get(self.term.active).map(|t| t.id) {
+                    self.close_terminal(ctx, id, false);
+                }
+            }
+            "terminal_copy" => self.terminal_copy(ctx),
+            "terminal_paste" => self.terminal_paste(),
             "sidebar" => self.s.show_sidebar = !self.s.show_sidebar,
             "word_wrap" => self.s.word_wrap = !self.s.word_wrap,
             "line_numbers" => self.s.line_numbers = !self.s.line_numbers,
@@ -1181,10 +1214,13 @@ impl eframe::App for EditApp {
             self.allow_close = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        // Quitting with changes: ask first.
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close && self.tabs.iter().any(Tab::dirty) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.prompt = Some(Prompt::Quit);
+        // Quitting with changes, or with a program running in a terminal: ask first.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            let ask = if self.tabs.iter().any(Tab::dirty) { Some(Prompt::Quit) } else { self.terminal_running().map(|_| Prompt::QuitRunning) };
+            if let Some(ask) = ask {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.prompt = Some(ask);
+            }
         }
         if let Some(r) = self.find_pending.take()
             && !self.tabs.is_empty()
@@ -1193,7 +1229,11 @@ impl eframe::App for EditApp {
         }
         // The menus on the panel: what was chosen there runs here, and F10 opens them there.
         let appmenu = self.appmenu.clone();
-        appmenu.keys(&ctx);
+        self.terminals_tick(&ctx);
+        // F10 is a terminal program's while it has the keyboard.
+        if !self.terminal_has_keyboard(&ctx) {
+            appmenu.keys(&ctx);
+        }
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));
         self.shortcuts(&ctx);
         self.lsp_tick();

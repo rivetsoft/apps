@@ -250,3 +250,137 @@ fn the_git_sidebar_keeps_its_width() {
         assert!(widths.iter().all(|w| (w - before).abs() < 0.5), "{style:?}: the sidebar started {before} wide and went {widths:?}");
     }
 }
+
+fn press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+#[test]
+fn the_terminal_toggles_and_keeps_the_shells_keys() {
+    let mut r = Rig::new("term.txt", "one\n");
+    let ctrl = Modifiers::COMMAND;
+    let both = Modifiers::COMMAND | Modifiers::SHIFT;
+    let body = egui::Id::unique(("edit-body", r.app.tabs[0].path.clone()));
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(r.app.term.open && r.app.term.tabs.len() == 1);
+    assert!(r.app.terminal_has_keyboard(&r.ctx));
+    assert!(!r.ctx.memory(|m| m.has_focus(body)));
+    // Esc is the shell's: the terminal keeps the keyboard, and typing never reaches the file.
+    r.step(vec![press(Key::Escape, Modifiers::NONE)]);
+    r.step(vec![Event::Text("x".into())]);
+    r.step(Vec::new());
+    assert!(r.app.terminal_has_keyboard(&r.ctx), "Esc took the keyboard from the terminal");
+    assert_eq!(r.app.tabs[0].text.to_string(), "one\n");
+    // Ctrl+W is the shell's: the file stays open.
+    r.step(vec![press(Key::W, ctrl)]);
+    assert_eq!(r.app.tabs.len(), 1);
+    r.step(vec![press(Key::Backtick, both)]);
+    r.step(Vec::new());
+    assert_eq!((r.app.term.tabs.len(), r.app.term.active), (2, 1));
+    r.step(vec![press(Key::PageUp, ctrl)]);
+    r.step(Vec::new());
+    assert_eq!(r.app.term.active, 0);
+    // Hidden, the shells stay and the editor has the keyboard again.
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(!r.app.term.open && r.app.term.tabs.len() == 2);
+    assert!(r.ctx.memory(|m| m.has_focus(body)));
+    // Back in the editor, typing goes to the file and Esc leaves it there.
+    r.step(vec![press(Key::Escape, Modifiers::NONE)]);
+    r.step(vec![Event::Text("z".into())]);
+    assert!(r.app.tabs[0].text.to_string().contains('z'));
+    assert!(r.ctx.memory(|m| m.has_focus(body)));
+    // Shown again but not focused, the key moves to it rather than hiding it.
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    assert!(r.app.term.open && !r.app.terminal_has_keyboard(&r.ctx));
+    r.step(vec![press(Key::Backtick, ctrl)]);
+    r.step(Vec::new());
+    assert!(r.app.term.open && r.app.terminal_has_keyboard(&r.ctx));
+    // The View menu's check item hides it even when the editor has the keyboard.
+    r.ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    r.app.show_terminal(&r.ctx.clone(), false);
+    r.step(Vec::new());
+    assert!(!r.app.term.open && r.ctx.memory(|m| m.has_focus(body)));
+    // The last one closed takes the panel with it.
+    while let Some(id) = r.app.term.tabs.first().map(|t| t.id) {
+        r.app.close_terminal(&r.ctx.clone(), id, false);
+    }
+    assert!(!r.app.term.open);
+}
+
+#[test]
+fn a_dragged_terminal_keeps_its_height() {
+    let mut r = Rig::new("height.txt", "one\n");
+    r.step(vec![press(Key::Backtick, Modifiers::COMMAND)]);
+    for _ in 0..3 {
+        r.step(Vec::new());
+    }
+    let before = r.app.s.terminal_height;
+    let resize = r.scope.with_salt(egui::IdSalt::new("edit-terminal")).with("__resize");
+    let at = r.ctx.read_response(resize).expect("the panel's edge").rect.center();
+    let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let up = at - Vec2::new(0.0, 90.0);
+    r.step(vec![Event::PointerMoved(at)]);
+    r.step(vec![button(at, true)]);
+    r.step(vec![Event::PointerMoved(up)]);
+    r.step(vec![Event::PointerMoved(up)]);
+    r.step(vec![button(up, false)]);
+    r.step(Vec::new());
+    assert!(r.app.s.terminal_height > before + 50.0, "{before} -> {}", r.app.s.terminal_height);
+}
+
+/// Waits up to five seconds, a frame every 50 ms, for `done`.
+fn until(r: &mut Rig, done: impl Fn(&Rig) -> bool) -> bool {
+    for _ in 0..100 {
+        if done(r) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        r.step(Vec::new());
+    }
+    done(r)
+}
+
+/// Whether process `pid` is still there, a zombie included.
+fn alive(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[test]
+fn a_terminal_runs_a_real_shell_and_leaves_nothing_behind() {
+    let mut r = Rig::new("shell.txt", "one\n");
+    // A real shell, not a screenshot's sample.
+    r.app.shot = None;
+    let ctx = r.ctx.clone();
+    let dir = r.path.parent().unwrap().to_path_buf();
+    r.app.new_terminal(&ctx, Some(dir.clone()));
+    let pid = r.app.term.tabs[0].session.pid;
+    assert!(until(&mut r, |r| r.app.term.tabs[0].session.cwd() == Some(dir.clone())), "it starts in the folder asked for");
+    assert!(r.app.terminal_running().is_none(), "a shell waiting at its prompt isn't running anything");
+    r.step(vec![Event::Text("sleep 30".into()), press(Key::Enter, Modifiers::NONE)]);
+    assert!(until(&mut r, |r| r.app.terminal_running().is_some()), "the shell started sleep");
+    let id = r.app.term.tabs[0].id;
+    r.app.close_terminal(&ctx, id, false);
+    assert!(matches!(r.app.prompt, Some(super::Prompt::CloseTerminal(_))), "closing asks first");
+    assert_eq!(r.app.term.tabs.len(), 1);
+    r.app.prompt = None;
+    r.app.close_terminal(&ctx, id, true);
+    assert!(r.app.term.tabs.is_empty() && !r.app.term.open);
+    assert!(until(&mut r, |_| !alive(pid)), "the shell is gone, not left as a zombie");
+
+    // A shell that exits takes its tab and the panel with it, and is gone too.
+    r.app.new_terminal(&ctx, Some(dir));
+    let pid = r.app.term.tabs[0].session.pid;
+    assert!(until(&mut r, |r| r.app.terminal_running().is_none() && r.app.term.tabs[0].session.cwd().is_some()));
+    r.step(vec![Event::Text("exit".into()), press(Key::Enter, Modifiers::NONE)]);
+    assert!(until(&mut r, |r| r.app.term.tabs.is_empty()), "an ended shell closes its tab");
+    assert!(!r.app.term.open);
+    assert!(until(&mut r, |_| !alive(pid)));
+}

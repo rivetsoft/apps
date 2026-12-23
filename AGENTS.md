@@ -95,7 +95,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-look`, `rivet-kit`, `rivet-xdg` | every app (Fetch and rivetctl: `rivet-xdg` only; Burrow Bubble: none), and Softcore |
 | `rivet-mem` | through `rivet-kit`, `rivet-look` and `rivet-media`; Fetch directly. `alloc::setup()`: Shell, Files, Terminal, Long Shot, Reader, Cinema, Greeter |
 | `rivet-media` | Files, FTP, Shell, Long Shot, Cinema (with `mpv`) |
-| `rivet-term` | Terminal (and meant for Edit's panel), Riveting (a terminal in a server Rivet's computer, fed bytes from Burrow Bubble through `Session::remote`) |
+| `rivet-term` | Terminal, Edit (its terminal panel), Riveting (a terminal in a server Rivet's computer, fed bytes from Burrow Bubble through `Session::remote`) |
 | `rivet-connections` | FTP |
 | `rivet-git` | Edit (and meant for a Git app of its own) |
 | `rivet-cal` | Calendar, Burrow Bubble (its XML and the phone's agenda) |
