@@ -6,35 +6,59 @@ mod keys;
 mod settings;
 mod tray;
 
+rivet_i18n::catalog!("rivet-manager");
+
 // The engine, shared with rivetctl.
 use rivet_install::{catalog, doctor, install, local, releases, session, state};
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const HELP: &str = "Rivet Manager: install and update the Rivet apps, with a tray icon for what's new
-
-Usage:
-  rivet-manager                     Open the window (and the tray, when it's on)
-  rivet-manager --tray              Only the tray icon: it looks for updates when it starts
-                                    and every few hours, and opens the window when clicked
-  rivet-manager check               Look for updates and list them (exits 2 when there are some)
-  rivet-manager list                Every app, with what's installed and what's released
-  rivet-manager install APP...      Install or update apps by name (files, notes, edit, …)
-  rivet-manager update              Install every update
-  rivet-manager remove APP...       Remove apps it installed (their settings and files stay)
-  rivet-manager remove-welcome      Remove a Rivet Welcome still here from before the rename
-  rivet-manager --install-desktop-entry
-                                    Add Rivet Manager to the app launcher (for this user)
-  rivet-manager -h, --help          This help
-  rivet-manager -V, --version       The version
-
-rivet-welcome, its name before it was Rivet Manager, runs it too.
-
-Apps are installed for you alone (no password): programs in ~/.local/bin, and the apps in
-your launcher, from the archives on https://github.com/rivetsoft/apps/releases.";
+/// `rivet-manager --help`: each command with what it does, lined up after it.
+fn help() -> String {
+    let rows = [
+        ("rivet-manager", t!("help-open")),
+        ("rivet-manager --tray", t!("help-tray")),
+        ("rivet-manager check", t!("help-check")),
+        ("rivet-manager list", t!("help-list")),
+        ("rivet-manager install APP...", t!("help-install")),
+        ("rivet-manager update", t!("help-update")),
+        ("rivet-manager remove APP...", t!("help-remove")),
+        ("rivet-manager remove-welcome", t!("help-remove-welcome")),
+        ("rivet-manager --install-desktop-entry", t!("help-desktop-entry")),
+        ("rivet-manager -h, --help", t!("help-help")),
+        ("rivet-manager -V, --version", t!("help-version")),
+    ];
+    let col = 36;
+    let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        // A command too long for the column has its words on the next line.
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}"));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+            out.push_str(&" ".repeat(col));
+        }
+        let mut lines = what.lines();
+        out.push_str(lines.next().unwrap_or(""));
+        out.push('\n');
+        for l in lines {
+            out.push_str(&" ".repeat(col));
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out.push('\n');
+    out.push_str(t!("help-old-name"));
+    out.push_str("\n\n");
+    out.push_str(&t!("help-where", url = "https://github.com/rivetsoft/apps/releases"));
+    out
+}
 
 /// The window's name on the session bus: a second `rivet-manager` asks it to come forward.
 const WINDOW_NAME: &str = "io.github.ulinaaron.RivetManager";
@@ -79,7 +103,7 @@ fn take_over() {
 /// The launcher entry and icon, in the user's data folder, running this program.
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = local::this_exe().ok_or("couldn't find this program")?;
+    let exe = local::this_exe().ok_or(t!("error-no-program"))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-manager.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-manager.svg");
@@ -89,7 +113,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     // Rivet Welcome's entry and icon, from before the rename, go.
     for old in ["applications/rivet-welcome.desktop", "icons/hicolor/scalable/apps/rivet-welcome.svg"] {
@@ -105,7 +129,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&beside);
         std::os::unix::fs::symlink(name, &beside)
             .and_then(|()| std::fs::rename(&beside, &alias))
-            .map_err(|e| format!("couldn't make {}: {e}", alias.display()))?;
+            .map_err(|e| t!("error-make", path = alias.display().to_string(), error = e.to_string()))?;
     }
     // The tray starts this copy at sign-in from now on.
     if settings::Settings::load().tray {
@@ -143,9 +167,9 @@ fn cli_list() -> ExitCode {
                 if i.ours {
                     v
                 } else if i.running != local::Running::No {
-                    format!("{v} (running from {})", i.path.display())
+                    t!("cli-running-from", version = v, path = i.path.display().to_string())
                 } else {
-                    format!("{v} ({}: {})", i.origin(), i.path.display())
+                    t!("cli-from", version = v, origin = i.origin(), path = i.path.display().to_string())
                 }
             }
             None => "-".into(),
@@ -154,23 +178,20 @@ fn cli_list() -> ExitCode {
             .latest
             .as_ref()
             .map(|(_, v)| v.to_string())
-            .unwrap_or_else(|| if crate::catalog::builds_here() { "not released" } else { "no download for this system" }.into());
+            .unwrap_or_else(|| if crate::catalog::builds_here() { t!("cli-not-released") } else { t!("cli-no-download") }.into());
         let needs = r.needs_client().map(|n| format!("  {n}")).unwrap_or_default();
         let mark = if !needs.is_empty() {
-            needs.as_str()
+            needs
         } else if r.update().is_some() {
-            "  ← update"
+            format!("  {}", t!("cli-mark-update"))
         } else if r.pinned.is_some() && r.available().is_some() {
-            "  ← update, kept at this version"
+            format!("  {}", t!("cli-mark-update-kept"))
         } else if r.pinned.is_some() {
-            "  kept at this version"
+            format!("  {}", t!("cli-mark-kept"))
         } else {
-            ""
+            String::new()
         };
-        println!(
-            "{:<10} {:<16} installed {:<12} released {out}{mark}",
-            r.entry.id, r.entry.title, have
-        );
+        println!("{}", t!("cli-list-line", id = format!("{:<10}", r.entry.id), title = format!("{:<16}", r.entry.title), have = format!("{have:<12}"), out = out, mark = mark));
     }
     ExitCode::SUCCESS
 }
@@ -189,7 +210,7 @@ fn cli_check() -> ExitCode {
     }
     let ups = state::updates(&rows);
     if ups.is_empty() {
-        println!("The Rivet apps are up to date.");
+        println!("{}", t!("cli-up-to-date"));
         return ExitCode::SUCCESS;
     }
     for r in ups {
@@ -218,7 +239,7 @@ fn cli_install(names: &[String]) -> ExitCode {
             match rows.iter().find(|r| r.entry.named(&n)) {
                 Some(r) => out.push(r),
                 None => {
-                    eprintln!("rivet-manager: no app called {n} (see rivet-manager list)");
+                    eprintln!("{}", t!("cli-no-app", name = n));
                     return ExitCode::FAILURE;
                 }
             }
@@ -226,35 +247,24 @@ fn cli_install(names: &[String]) -> ExitCode {
         out
     };
     if todo.is_empty() {
-        println!("Nothing to update.");
+        println!("{}", t!("cli-nothing-to-update"));
         return ExitCode::SUCCESS;
     }
     let mut failed = false;
     for r in todo {
         if r.installed.as_ref().is_some_and(|i| !i.ours) && r.install_copy().is_none() {
-            eprintln!(
-                "{}: not updated here, {}",
-                r.entry.title,
-                r.installed
-                    .as_ref()
-                    .map(|i| i.left_alone())
-                    .unwrap_or_default()
-            );
+            eprintln!("{}", t!("cli-not-updated-here", app = r.entry.title.as_str(), why = r.installed.as_ref().map(|i| i.left_alone()).unwrap_or_default()));
             continue;
         }
         if let (Some(p), Some(_)) = (&r.pinned, r.available()) {
-            println!(
-                "{} is kept at {}, so its update waits.",
-                r.entry.title,
-                p.label()
-            );
+            println!("{}", t!("cli-kept-waits", app = r.entry.title.as_str(), version = p.label()));
             continue;
         }
         let Some((rel, v)) = r.update().or(r.latest.as_ref()) else {
             if crate::catalog::builds_here() {
-                eprintln!("{}: not released yet", r.entry.title);
+                eprintln!("{}", t!("cli-not-released-yet", app = r.entry.title.as_str()));
             } else {
-                eprintln!("{}: no download for this system (build it from source with rivetctl build)", r.entry.title);
+                eprintln!("{}", t!("cli-no-download-build", app = r.entry.title.as_str()));
             }
             failed = true;
             continue;
@@ -262,19 +272,19 @@ fn cli_install(names: &[String]) -> ExitCode {
         if r.install_copy().is_none()
             && r.installed.as_ref().and_then(|i| i.version.as_ref()) == Some(v)
         {
-            println!("{} {} is already installed.", r.entry.title, v.label());
+            println!("{}", t!("cli-already-installed", app = r.entry.title.as_str(), version = v.label()));
             if let Err(e) = install::list_on_login(&r.entry, &|_| {}) {
                 eprintln!("{e}");
                 failed = true;
             }
             continue;
         }
-        println!("Installing {} {}…", r.entry.title, v.label());
+        println!("{}", t!("cli-installing", app = r.entry.title.as_str(), version = v.label()));
         let saw = r.installed.as_ref().and_then(|i| i.version.as_ref());
         match install::update(&r.entry, rel, saw, &|_| {})
             .and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v))
         {
-            Ok(v) => println!("Installed {} {}.", r.entry.title, v.label()),
+            Ok(v) => println!("{}", t!("cli-installed", app = r.entry.title.as_str(), version = v.label())),
             Err(e) => {
                 eprintln!("{}: {e}", r.entry.title);
                 failed = true;
@@ -290,7 +300,7 @@ fn cli_install(names: &[String]) -> ExitCode {
 
 fn cli_remove(names: &[String]) -> ExitCode {
     if names.is_empty() {
-        eprintln!("rivet-manager: remove which app? (see rivet-manager list)");
+        eprintln!("{}", t!("cli-remove-which"));
         return ExitCode::FAILURE;
     }
     let mut failed = false;
@@ -301,21 +311,17 @@ fn cli_remove(names: &[String]) -> ExitCode {
                 .into_iter()
                 .find(|e| e.named(&n))
         else {
-            eprintln!("rivet-manager: no app called {n} (see rivet-manager list)");
+            eprintln!("{}", t!("cli-no-app", name = n));
             failed = true;
             continue;
         };
         if !local::bin_home().join(&e.bin).exists() {
-            eprintln!(
-                "{}: not installed here (in {})",
-                e.title,
-                local::bin_home().display()
-            );
+            eprintln!("{}", t!("cli-not-installed-here", app = e.title.as_str(), folder = local::bin_home().display().to_string()));
             failed = true;
             continue;
         }
         match local::remove(&e) {
-            Ok(()) => println!("Removed {}.", e.title),
+            Ok(()) => println!("{}", t!("cli-removed", app = e.title.as_str())),
             Err(err) => {
                 eprintln!("{}: {err}", e.title);
                 failed = true;
@@ -333,6 +339,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Ma
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
+    rivet_i18n::register(&I18N);
     rivet_install::set_host(rivet_install::Host {
         title: "Rivet Manager",
         version: env!("CARGO_PKG_VERSION"),
@@ -352,7 +359,7 @@ fn main() -> ExitCode {
     }
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
+            println!("{}", help());
             return ExitCode::SUCCESS;
         }
         Some("-V" | "--version" | "version") => {
@@ -362,7 +369,7 @@ fn main() -> ExitCode {
         Some("--install-desktop-entry") => {
             return match install_desktop_entry() {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    println!("{}", t!("cli-added", path = p.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -376,7 +383,7 @@ fn main() -> ExitCode {
         Some("list") => return cli_list(),
         Some("install") => {
             if args.len() < 2 {
-                eprintln!("rivet-manager: install which app? (see rivet-manager list)");
+                eprintln!("{}", t!("cli-install-which"));
                 return ExitCode::FAILURE;
             }
             return cli_install(&args[1..]);
@@ -388,12 +395,12 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             if local::leftover_before(&manager).is_none() {
-                println!("There's no Rivet Welcome here to remove.");
+                println!("{}", t!("cli-no-welcome"));
                 return ExitCode::SUCCESS;
             }
             return match local::remove_before(&manager) {
                 Ok(()) => {
-                    println!("Removed Rivet Welcome. Its settings are Rivet Manager's now.");
+                    println!("{}", t!("cli-welcome-removed"));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
@@ -403,7 +410,7 @@ fn main() -> ExitCode {
             };
         }
         Some(other) => {
-            eprintln!("rivet-manager: unknown option {other} (see --help)");
+            eprintln!("{}", t!("cli-unknown-option", option = other));
             return ExitCode::FAILURE;
         }
         None => {}
@@ -444,7 +451,7 @@ fn main() -> ExitCode {
             "Show",
             &(),
         );
-        println!("Rivet Manager is already open.");
+        println!("{}", t!("cli-already-open"));
         return ExitCode::SUCCESS;
     }
     let glass = rivet_kit::glass::see_through("rivet-manager");
@@ -476,8 +483,16 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-manager: couldn't open the window: {e}");
+            eprintln!("{}", t!("cli-window-failed", error = e.to_string()));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

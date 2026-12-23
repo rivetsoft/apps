@@ -9,6 +9,7 @@ use eframe::egui::{self, Align2, Id, Key, Pos2, Sense, Vec2};
 use super::{Action, RivetApp};
 use crate::model::{Entry, Location};
 use crate::picker::{self, Answer, Mode};
+use rivet_i18n::t;
 
 impl RivetApp {
     /// The asking app's name ("Firefox"), from its launcher entry.
@@ -55,7 +56,7 @@ impl RivetApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let v = ui.visuals().clone();
                 if req.mode == Mode::Save {
-                    ui.label(egui::RichText::new("Name").size(14.5).strong().color(v.strong_text_color()));
+                    ui.label(egui::RichText::new(t!("picker-name")).size(14.5).strong().color(v.strong_text_color()));
                     // The same raised surface as the location bar (a plain box in terminal mode),
                     // outlined in the accent while you type in it.
                     let field_id = Id::unique("picker-name");
@@ -90,7 +91,7 @@ impl RivetApp {
                                 .align(Align2::LEFT_CENTER)
                                 .min_size(Vec2::new(0.0, 26.0))
                                 .desired_width(width)
-                                .hint_text("File name")
+                                .hint_text(t!("new-file-hint"))
                                 .show(ui)
                         })
                         .inner;
@@ -118,14 +119,14 @@ impl RivetApp {
                     if ui.add_enabled(self.picker_ready(), btn).clicked() {
                         accept = true;
                     }
-                    if ui.add(egui::Button::new("Cancel").min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() {
+                    if ui.add(egui::Button::new(rivet_look::dialog::cancel()).min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() { // check-app: allow (a key name)
                         cancel = true;
                     }
                     // The file-type list the app offered.
                     if !req.filters.is_empty() && !req.folders_only() {
                         ui.add_space(6.0);
                         let current = picker::chosen_filter();
-                        let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| "All files".into());
+                        let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| t!("picker-all-files").into());
                         let mut pick = current;
                         egui::ComboBox::from_id_salt("picker-type").selected_text(shown).width(170.0).show_ui(ui, |ui| {
                             for (i, f) in req.filters.iter().enumerate() {
@@ -170,21 +171,21 @@ impl RivetApp {
         }
         let Some(req) = picker::request() else { return };
         if e.is_dir {
-            if ui.button("Open Folder").clicked() {
+            if ui.button(t!("picker-open-folder")).clicked() {
                 self.pending.push(Action::Navigate(Location::Dir(e.path.clone())));
             }
         } else if req.mode == Mode::Open && !req.directory {
             if ui.button(req.accept_label()).clicked() {
                 self.pending.push(Action::Open(e.path.clone()));
             }
-        } else if req.mode == Mode::Save && ui.button("Use This Name").clicked() {
+        } else if req.mode == Mode::Save && ui.button(t!("picker-use-name")).clicked() {
             self.pick_name = e.name.clone();
         }
         ui.separator();
-        if ui.button("Rename…").clicked() {
+        if ui.button(crate::keys::RENAME.words()).clicked() {
             self.pending.push(Action::Rename(e.path.clone()));
         }
-        if ui.button("Copy Location").clicked() {
+        if ui.button(crate::keys::COPY_LOCATION.words()).clicked() {
             self.pending.push(Action::CopyLocation);
         }
         ui.separator();
@@ -193,14 +194,14 @@ impl RivetApp {
 
     /// Right-click on empty space while picking.
     pub(super) fn picker_background_menu(&mut self, ui: &mut egui::Ui) {
-        if self.current_dir().is_some() && ui.button("New Folder").clicked() {
+        if self.current_dir().is_some() && ui.button(t!("new-folder-title")).clicked() {
             self.pending.push(Action::NewFolder);
         }
         self.picker_hidden_toggle(ui);
     }
 
     fn picker_hidden_toggle(&mut self, ui: &mut egui::Ui) {
-        if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", &self.s.keys.shown(&crate::keys::HIDDEN_FILES)) {
+        if Self::menu_toggle(ui, &mut self.s.show_hidden, crate::keys::HIDDEN_FILES.words(), &self.s.keys.shown(&crate::keys::HIDDEN_FILES)) {
             self.pending.push(Action::Resort);
         }
     }
@@ -215,8 +216,8 @@ impl RivetApp {
                 None => self.current_dir().and_then(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "/".into()),
             };
             return match req.mode {
-                Mode::SaveFiles => format!("Save {} file{} into “{folder}”", req.files.len(), if req.files.len() == 1 { "" } else { "s" }),
-                _ => format!("Folder: {folder}"),
+                Mode::SaveFiles => t!("picker-save-into", count = req.files.len(), folder = folder),
+                _ => t!("picker-folder", folder = folder),
             };
         }
         // Saving: the path bar already says where.
@@ -225,10 +226,10 @@ impl RivetApp {
         }
         let files = sel.iter().filter(|e| !e.is_dir).count();
         match files {
-            0 if req.multiple => "Choose one or more files".into(),
-            0 => "Choose a file".into(),
+            0 if req.multiple => t!("picker-choose-files").into(),
+            0 => t!("picker-choose-file").into(),
             1 => format!("“{}”", sel.iter().find(|e| !e.is_dir).map(|e| e.name.as_str()).unwrap_or("")),
-            n => format!("{n} files selected"),
+            n => t!("picker-files-selected", count = n),
         }
     }
 
@@ -328,9 +329,9 @@ impl RivetApp {
         };
         let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let (title, body) = if clash.len() == 1 {
-            (format!("Replace “{}”?", name(&clash[0])), "A file with this name already exists here. Replacing it overwrites what's in it.".to_string())
+            (t!("picker-replace-one", name = name(&clash[0])), t!("picker-replace-one-body").to_string())
         } else {
-            (format!("Replace {} files?", clash.len()), format!("{} and others already exist here. Replacing them overwrites what's in them.", clash.iter().take(3).map(name).collect::<Vec<_>>().join(", ")))
+            (t!("picker-replace-many", count = clash.len()), t!("picker-replace-many-body", names = clash.iter().take(3).map(name).collect::<Vec<_>>().join(", ")))
         };
         let mut go = false;
         let mut back = false;
@@ -344,10 +345,10 @@ impl RivetApp {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let danger = super::status(ui.ctx()).danger;
-                    if ui.add(egui::Button::new(egui::RichText::new("Replace").color(rivet_look::theme::on(danger))).fill(danger)).clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new(t!("picker-replace")).color(rivet_look::theme::on(danger))).fill(danger)).clicked() {
                         go = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(rivet_look::dialog::cancel()).clicked() {
                         back = true;
                     }
                 });

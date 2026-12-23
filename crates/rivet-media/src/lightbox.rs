@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use rivet_i18n::t;
 use rivet_look::highlight;
 use rivet_look::theme::{paint_tex, r_lg, r_md, status};
 use rivet_look::{fonts, palette};
@@ -82,21 +83,6 @@ pub struct LightBox {
 /// Whether the light box can show something for this kind of file.
 pub fn viewable(mime: &str) -> bool {
     preview::kind_of(mime) != Kind::Other
-}
-
-/// 1234567 → "1.2 MB"
-fn human_size(n: u64) -> String {
-    const U: [&str; 6] = ["bytes", "kB", "MB", "GB", "TB", "PB"];
-    if n < 1000 {
-        return if n == 1 { "1 byte".into() } else { format!("{n} bytes") };
-    }
-    let mut v = n as f64;
-    let mut i = 0;
-    while v >= 1000.0 && i < U.len() - 1 {
-        v /= 1000.0;
-        i += 1;
-    }
-    format!("{:.1} {}", v, U[i])
 }
 
 impl LightBox {
@@ -257,16 +243,16 @@ impl LightBox {
             let top = Rect::from_min_size(screen.min, Vec2::new(screen.width(), 64.0));
             ui.painter().text(Pos2::new(top.center().x, top.top() + 22.0), egui::Align2::CENTER_CENTER, &e.name, fonts::ui_font(15.0), white);
             let mut sub = vec![format!("{} of {}", idx + 1, n)];
-            if let Some((_, d)) = facts.iter().find(|(k, _)| k == "Dimensions" || k == "Resolution") {
+            if let Some((_, d)) = facts.iter().find(|(k, _)| k == t!("fact-dimensions") || k == t!("fact-resolution")) {
                 sub.push(d.clone());
             }
-            if let Some((_, d)) = facts.iter().find(|(k, _)| k == "Duration") {
+            if let Some((_, d)) = facts.iter().find(|(k, _)| k == t!("fact-duration")) {
                 sub.push(d.clone());
             }
-            sub.push(human_size(e.size));
+            sub.push(rivet_i18n::fmt::size(e.size));
             ui.painter().text(Pos2::new(top.center().x, top.top() + 44.0), egui::Align2::CENTER_CENTER, sub.join("  ·  "), fonts::ui_font(12.0), dim);
             let close_r = Rect::from_center_size(Pos2::new(top.right() - 32.0, top.top() + 30.0), Vec2::splat(34.0));
-            let cresp = ui.interact(close_r, egui::Id::unique("quick-close"), Sense::click()).on_hover_text("Close (Esc)");
+            let cresp = ui.interact(close_r, egui::Id::unique("quick-close"), Sense::click()).on_hover_text(t!("close-esc"));
             if cresp.hovered() {
                 ui.painter().circle_filled(close_r.center(), 17.0, status(ui.ctx()).danger);
             }
@@ -322,11 +308,11 @@ impl LightBox {
                     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                         ui.painter().rect_filled(Rect::from_center_size(c + Vec2::new(dx * 3.4, dy * 3.4), Vec2::splat(5.0)), 1.5, Color32::WHITE);
                     }
-                    if cresp.on_hover_text("Open with another application…").clicked() {
+                    if cresp.on_hover_text(t!("open-with-other")).clicked() {
                         choose_app = true;
                     }
                 }
-                if mresp.on_hover_text(format!("{open_label} (Return)")).clicked() {
+                if mresp.on_hover_text(t!("open-return", action = open_label.as_str())).clicked() {
                     open_with = true;
                 }
             }
@@ -361,7 +347,7 @@ impl LightBox {
                         let f = (video_pos / duration).clamp(0.0, 1.0) as f32;
                         ui.painter().rect_filled(Rect::from_min_size(bar.min, Vec2::new(bar.width() * f, 3.0)), 1.5, v.selection.bg_fill);
                     }
-                    if iresp.on_hover_text(if playing { "Pause" } else { "Play (muted)" }).clicked() {
+                    if iresp.on_hover_text(if playing { t!("pause") } else { t!("play-muted") }).clicked() {
                         toggle_play = true;
                     }
                 }
@@ -386,7 +372,7 @@ impl LightBox {
             } else if loading || needs_highlight {
                 ui.put(Rect::from_center_size(stage_rect.center(), Vec2::splat(32.0)), egui::Spinner::new().size(32.0).color(white));
             } else {
-                ui.painter().text(stage_rect.center(), egui::Align2::CENTER_CENTER, "No preview for this file", fonts::ui_font(14.0), dim);
+                ui.painter().text(stage_rect.center(), egui::Align2::CENTER_CENTER, t!("no-preview"), fonts::ui_font(14.0), dim);
             }
 
             // ---- side arrows
@@ -403,7 +389,7 @@ impl LightBox {
                 let st = Stroke::new(2.4, white);
                 ui.painter().line_segment([c + Vec2::new(-4.0 * d, -9.0), c + Vec2::new(5.0 * d, 0.0)], st);
                 ui.painter().line_segment([c + Vec2::new(5.0 * d, 0.0), c + Vec2::new(-4.0 * d, 9.0)], st);
-                if resp.on_hover_text(if dir < 0 { "Previous (left arrow key)" } else { "Next (right arrow key)" }).clicked() {
+                if resp.on_hover_text(if dir < 0 { t!("previous-arrow") } else { t!("next-arrow") }).clicked() {
                     go = Some(target as usize);
                 }
             }

@@ -17,6 +17,8 @@
 //! - `paths`: its folders, `~/.config/rivet-manager` and `~/.cache/rivet-manager`, moved from
 //!   Rivet Welcome's once, so a computer that already has Rivet Welcome is read as it is.
 
+rivet_i18n::catalog!("rivet-install");
+
 pub mod catalog;
 pub mod channel;
 pub mod doctor;
@@ -58,6 +60,15 @@ pub fn host() -> &'static Host {
     })
 }
 
+/// Names in a list as the language writes them: "a, b and c".
+pub(crate) fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => rivet_i18n::t!("list-and", rest = rest.join(", "), last = last.as_str()),
+    }
+}
+
 /// What it calls itself to GitHub: "rivet-manager/0.5.0".
 pub fn agent() -> String {
     format!(
@@ -85,4 +96,12 @@ pub(crate) fn in_its_own_process(test: &str, env: &[(&str, &std::ffi::OsStr)]) -
     let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success() && said.contains("1 passed"), "{test} on its own:\n{said}");
     false
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_message_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 }

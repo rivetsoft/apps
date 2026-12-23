@@ -4,6 +4,8 @@
 //! zooms, moves and turns a picture (`stage`), which Rivet Long Shot and the light box share. With the
 //! `mpv` feature, playback through libmpv (`mpv`).
 
+rivet_i18n::catalog!("rivet-media");
+
 use rivet_look::icons;
 use rivet_xdg::places;
 
@@ -14,3 +16,11 @@ pub mod mpv;
 pub mod preview;
 pub mod stage;
 pub mod thumbs;
+
+#[cfg(test)]
+mod words {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

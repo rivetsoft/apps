@@ -18,6 +18,8 @@ rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 # Installing and updating: the catalog, releases, channels, the install itself and its lock.
 rivet-install = { path = "../../crates/rivet-install" }
 # The Burrow Bubble page: pairing, and each app's sync switches through the same code the apps use.
@@ -39,6 +41,7 @@ kind = "gui"
 role = "manager"
 aliases = ["rivet-manager", "welcome", "rivet-welcome"]
 system-deps = ["xkbcommon"]
+i18n = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
