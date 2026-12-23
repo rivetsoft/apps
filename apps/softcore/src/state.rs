@@ -115,6 +115,7 @@ pub struct State {
     pub workspaces: crate::workspaces::Workspaces,
     pub output_management: crate::output_management::OutputManagement,
     pub screencopy: crate::screencopy::Screencopy,
+    pub wlr_toplevels: crate::wlr_toplevels::Toplevels,
     /// A named scratchpad that was asked for while empty: its program has been started, and
     /// its window is shown as soon as it opens.
     pub scratch_wanted: Option<String>,
@@ -276,6 +277,7 @@ impl State {
         crate::workspaces::init(&dh);
         crate::output_management::init(&dh);
         crate::screencopy::init(&dh);
+        crate::wlr_toplevels::init(&dh);
         crate::tearing::init(&dh);
         // Surfaces may say which part of themselves wants blur behind it.
         smithay::wayland::background_effect::BackgroundEffectState::new::<State>(&dh);
@@ -318,6 +320,7 @@ impl State {
             workspaces: Default::default(),
             output_management: Default::default(),
             screencopy: Default::default(),
+            wlr_toplevels: Default::default(),
             scratch_wanted: None,
             chord: None,
             swipe: None,
@@ -822,6 +825,7 @@ impl State {
         crate::ipc::notify(self);
         crate::workspaces::refresh(self);
         crate::output_management::refresh(self);
+        crate::wlr_toplevels::refresh(self);
         crate::backend::schedule_frame(self);
         let _ = self.dh.flush_clients();
     }
