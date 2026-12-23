@@ -9,6 +9,8 @@
 //! per plugin, shared by every app, kept by [state]), and the calls it makes, each a [Ticket] it
 //! checks once a frame, so a frame never waits on a plugin.
 
+rivet_i18n::catalog!("rivet-ext");
+
 pub mod filter;
 pub mod host;
 pub mod manifest;
@@ -26,3 +28,11 @@ pub use rpc::Ticket;
 /// The version of the plugin API this crate speaks: `api=` in a `plugin.conf`, and `api` in
 /// `initialize`. A plugin that asks for a newer one is listed with what it needs, and not run.
 pub const API: u32 = 1;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn catalog() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

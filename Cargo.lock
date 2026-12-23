@@ -4246,6 +4246,7 @@ name = "rivet-ext"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "rivet-i18n",
  "rivet-look",
  "rivet-xdg",
  "serde_json",
