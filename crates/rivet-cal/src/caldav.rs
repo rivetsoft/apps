@@ -132,7 +132,7 @@ fn client_secret_attrs(id: &str) -> [(&str, &str); 3] {
 /// The app an account signs in as: its own, or Rivet's.
 fn client_of(a: &Account, p: Provider) -> Result<Client, String> {
     if a.client.is_empty() {
-        return p.builtin().ok_or_else(|| format!("This build has no {} client ID: remove the account and add it again with your own.", p.name()));
+        return p.builtin().ok_or_else(|| rivet_i18n::t!("no-client-id", provider = p.name()));
     }
     Ok(rivet_accounts::clients::resolve(p, &a.client, rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id))))
 }
@@ -149,21 +149,21 @@ pub fn shared_sign_in(a: &Account, list: &[signins::SignIn]) -> Option<signins::
 /// How an account's requests sign in: its password, or a current token.
 pub fn login_for(a: &Account) -> Result<Login, String> {
     if a.cloud {
-        let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or(CLOUD_UNPAIRED)?;
+        let server = burrow_bubble_client::Server::saved().filter(|s| a.url.starts_with(&s.url) || s.rebase(&a.url).is_some()).ok_or_else(|| rivet_i18n::t!("unpaired-any-more").to_string())?;
         return Ok(Login { token: server.token().to_string(), ..Default::default() });
     }
     if !a.shared.is_empty() {
-        let pass = rivet_accounts::passwords::password(&a.shared).ok_or("Its password isn't in the keyring: add the account again.")?;
+        let pass = rivet_accounts::passwords::password(&a.shared).ok_or(rivet_i18n::t!("password-missing"))?;
         return Ok(Login { user: a.user.clone(), pass, ..Default::default() });
     }
     let Some(p) = a.provider else {
-        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?, token: String::new(), reach: None });
+        return Ok(Login { user: a.user.clone(), pass: password(&a.id).ok_or(rivet_i18n::t!("password-missing-remove"))?, token: String::new(), reach: None });
     };
     if let Some(s) = shared_sign_in(a, &signins::list()) {
         return Ok(Login { token: signins::access(&s, Service::Calendar)?, ..Default::default() });
     }
     let client = client_of(a, p)?;
-    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let refresh = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or(rivet_i18n::t!("not-signed-in"))?;
     let id = a.id.clone();
     let name = a.name.clone();
     let token = crate::oauth::access_token(&a.id, p, &client, Service::Calendar, &refresh, |new| {
@@ -171,9 +171,6 @@ pub fn login_for(a: &Account) -> Result<Login, String> {
     })?;
     Ok(Login { token, ..Default::default() })
 }
-
-const CLOUD_UNPAIRED: &str = "This computer isn't paired with that Burrow Bubble server any more. Pair it again to sync.";
-const CLOUD_REFUSED: &str = "The server didn't take this computer's pairing. Pair it again to sync.";
 
 /// `href` (a path on the server, or a whole address) made whole against `base`.
 pub fn absolute(base: &str, href: &str) -> String {
@@ -234,11 +231,11 @@ pub struct Remote {
 pub(crate) fn multistatus(r: &Resp, what: &str) -> Result<Node, String> {
     match r.status {
         207 => Ok(xml::parse(&r.body)),
-        401 => Err("The server didn't take the user name and password.".into()),
-        403 => Err(format!("The server wouldn't let this account see {what}.")),
-        404 => Err(format!("The server has no {what} at that address.")),
-        0 => Err("The server didn't answer.".into()),
-        s => Err(format!("The server answered {s} when asked for {what}.")),
+        401 => Err(rivet_i18n::t!("login-refused").into()),
+        403 => Err(rivet_i18n::t!("server-forbidden", what = what)),
+        404 => Err(rivet_i18n::t!("server-missing", what = what)),
+        0 => Err(rivet_i18n::t!("server-silent").into()),
+        s => Err(rivet_i18n::t!("server-answered", status = s.to_string(), what = what)),
     }
 }
 
@@ -259,20 +256,20 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<Remote>, String> {
             start = wk;
         }
     }
-    let first = multistatus(&request("PROPFIND", &start, login, &depth0, Some(PRINCIPAL))?, "calendars")?;
+    let first = multistatus(&request("PROPFIND", &start, login, &depth0, Some(PRINCIPAL))?, rivet_i18n::t!("what-calendars"))?;
     let home = match first.all("calendar-home-set").first().and_then(|h| h.text_of("href")) {
         Some(h) => absolute(&start, &h),
         None => match first.all("current-user-principal").first().and_then(|p| p.text_of("href")) {
             Some(p) => {
                 let principal = absolute(&start, &p);
-                let found = multistatus(&request("PROPFIND", &principal, login, &depth0, Some(HOME))?, "calendars")?;
+                let found = multistatus(&request("PROPFIND", &principal, login, &depth0, Some(HOME))?, rivet_i18n::t!("what-calendars"))?;
                 found.all("calendar-home-set").first().and_then(|h| h.text_of("href")).map(|h| absolute(&principal, &h)).unwrap_or(start.clone())
             }
             // No principal: the address may be the calendars' own place.
             None => start.clone(),
         },
     };
-    let list = multistatus(&request("PROPFIND", &home, login, &depth1, Some(LIST))?, "calendars")?;
+    let list = multistatus(&request("PROPFIND", &home, login, &depth1, Some(LIST))?, rivet_i18n::t!("what-calendars"))?;
     let mut out = Vec::new();
     for r in list.all("response") {
         let Some(href) = r.text_of("href") else { continue };
@@ -291,7 +288,7 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<Remote>, String> {
         out.push(Remote { url: if url.ends_with('/') { url } else { format!("{url}/") }, name, color: r.text_of("calendar-color").and_then(|c| crate::store::parse_color(&c)), read_only, ai });
     }
     if out.is_empty() {
-        return Err("The server has no calendars for this account.".into());
+        return Err(rivet_i18n::t!("server-no-calendars").into());
     }
     Ok(out)
 }
@@ -434,16 +431,16 @@ fn follow_move(dir: &Path, l: &mut Link) -> Result<(), String> {
 
 /// Sync one calendar folder with its calendar on the server.
 pub fn sync(dir: &Path) -> Result<Synced, String> {
-    let mut l = link(dir).ok_or("This calendar isn't on a server.")?;
-    let mut acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+    let mut l = link(dir).ok_or(rivet_i18n::t!("not-on-server"))?;
+    let mut acct = accounts().into_iter().find(|a| a.id == l.account).ok_or(rivet_i18n::t!("account-gone"))?;
     if acct.cloud {
         follow_move(dir, &mut l)?;
-        acct = accounts().into_iter().find(|a| a.id == l.account).ok_or("Its account is gone: add it again.")?;
+        acct = accounts().into_iter().find(|a| a.id == l.account).ok_or(rivet_i18n::t!("account-gone"))?;
     }
     let login = login_for(&acct)?;
     let mut result = sync_held(dir, &acct, &login, &mut l);
     if acct.cloud && result.as_ref().is_err_and(|e| needs_sign_in(e)) {
-        result = Err(CLOUD_REFUSED.into());
+        result = Err(rivet_i18n::t!("pairing-refused").into());
     }
     if result.as_ref().is_err_and(|e| needs_sign_in(e)) {
         // A token turned down is asked for again next time.
@@ -456,15 +453,28 @@ pub fn sync(dir: &Path) -> Result<Synced, String> {
     result
 }
 
-/// Whether a sync error means the account has to be signed in to again.
+/// Whether a sync error means the account has to be signed in to again: one of the sign-ins
+/// turned down here, in the person's language, or one rivet-accounts turned down (in English).
 pub fn needs_sign_in(err: &str) -> bool {
-    err.contains("didn't take") || err.contains("signed this account out") || err.contains("isn't signed in")
+    [rivet_i18n::t!("login-refused"), rivet_i18n::t!("pairing-refused"), rivet_i18n::t!("microsoft-sign-in-refused"), rivet_i18n::t!("not-signed-in")].iter().any(|w| err.contains(w)) || ["signed this account out", "isn't signed in"].iter().any(|w| err.contains(w))
+}
+
+/// Whether an error is about signing in at all: `needs_sign_in`, a password gone from the
+/// keyring, or a browser sign-in that didn't finish.
+pub fn sign_in_failed(err: &str) -> bool {
+    needs_sign_in(err) || [rivet_i18n::t!("password-missing"), rivet_i18n::t!("password-missing-remove")].iter().any(|w| err.contains(w)) || ["didn't sign in", "when signing in"].iter().any(|w| err.contains(w))
+}
+
+/// Whether an error says this build has no client ID for the account's provider, which
+/// signing in again can't fix.
+pub fn no_client(err: &str) -> bool {
+    [Provider::Google, Provider::Microsoft].iter().any(|p| err == rivet_i18n::t!("no-client-id", provider = p.name())) || err.contains("client ID")
 }
 
 /// Sync one calendar folder with an account and a login the caller holds, without reading this
 /// computer's accounts file or keyring. Burrow Bubble uses it for an account the server keeps.
 pub fn sync_login(dir: &Path, acct: &Account, login: &Login) -> Result<Synced, String> {
-    let mut l = link(dir).ok_or("This calendar isn't on a server.")?;
+    let mut l = link(dir).ok_or(rivet_i18n::t!("not-on-server"))?;
     let result = sync_held(dir, acct, login, &mut l);
     let _ = save_link(dir, &l);
     result
@@ -476,7 +486,7 @@ fn sync_held(dir: &Path, acct: &Account, login: &Login, l: &mut Link) -> Result<
         let _ = std::fs::remove_file(&busy);
     }
     if std::fs::OpenOptions::new().write(true).create_new(true).open(&busy).is_err() {
-        return Err("It's being synced already.".into());
+        return Err(rivet_i18n::t!("syncing-already").into());
     }
     let result = match acct.provider {
         Some(Provider::Microsoft) => crate::graph::sync_inner(dir, l, login),
@@ -502,14 +512,14 @@ pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
         return Err("A Burrow Bubble account already lives on the server.".into());
     }
     let Some(p) = a.provider else {
-        let pass = password(&a.id).ok_or("Its password isn't in the keyring: remove the account and add it again.")?;
+        let pass = password(&a.id).ok_or(rivet_i18n::t!("password-missing-remove"))?;
         return Ok((pass, String::new()));
     };
     if let Some(s) = shared_sign_in(a, &signins::list()) {
-        let token = signins::refresh_token(&s).ok_or("It isn't signed in: remove the account and add it again.")?;
+        let token = signins::refresh_token(&s).ok_or(rivet_i18n::t!("not-signed-in"))?;
         return Ok((token, signins::client_secret(&s).unwrap_or_default()));
     }
-    let token = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or("It isn't signed in: remove the account and add it again.")?;
+    let token = rivet_xdg::keyring::lookup(&token_attrs(&a.id)).ok_or(rivet_i18n::t!("not-signed-in"))?;
     let secret = rivet_xdg::keyring::lookup(&client_secret_attrs(&a.id)).unwrap_or_default();
     let _ = p;
     Ok((token, secret))
@@ -518,7 +528,7 @@ pub fn movable_secret(a: &Account) -> Result<(String, String), String> {
 /// Hand this account to the Burrow Bubble server this computer is paired with. The server keeps
 /// the sign-in and syncs the calendars; this computer's copy is left for the caller to remove.
 pub fn move_to_cloud(a: &Account) -> Result<serde_json::Value, String> {
-    let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server.")?;
+    let server = burrow_bubble_client::Server::saved().ok_or(rivet_i18n::t!("unpaired"))?;
     let (secret, client_secret) = movable_secret(a)?;
     let kind = a.provider.map(Provider::key).unwrap_or("caldav");
     server.call(
@@ -540,7 +550,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let mut done = Synced::default();
     let depth1 = [("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")];
     // ---- what the server has: href → ETag
-    let listing = multistatus(&request("PROPFIND", &l.url, login, &depth1, Some(ETAGS))?, "this calendar")?;
+    let listing = multistatus(&request("PROPFIND", &l.url, login, &depth1, Some(ETAGS))?, rivet_i18n::t!("what-this-calendar"))?;
     let mut remote: Vec<(String, String)> = Vec::new();
     for r in listing.all("response") {
         let Some(href) = r.text_of("href") else { continue };
@@ -676,7 +686,7 @@ fn put(dir: &Path, l: &mut Link, login: &Login, file: &str, href: &str, text: &s
         return Ok(());
     }
     if !r.ok() {
-        return Err(format!("The server wouldn't take a change ({}).", r.status));
+        return Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string()));
     }
     let etag = match r.header("ETag") {
         Some(e) => e.to_string(),
@@ -765,12 +775,12 @@ pub fn paired_cloud() -> Option<String> {
 /// Add the Burrow Bubble server this computer is paired with as an account: its calendars at
 /// `/dav`, signed in to as this computer, and a folder for each (empty until it's synced).
 pub fn add_cloud(root: &Path) -> Result<Vec<PathBuf>, String> {
-    let server = burrow_bubble_client::Server::saved().ok_or("This computer isn't paired with a Burrow Bubble server.")?;
+    let server = burrow_bubble_client::Server::saved().ok_or(rivet_i18n::t!("unpaired"))?;
     if accounts().iter().any(|a| a.cloud && (a.url.starts_with(&server.url) || server.rebase(&a.url).is_some())) {
-        return Err("That Burrow Bubble server is already one of your accounts.".into());
+        return Err(rivet_i18n::t!("already-an-account").into());
     }
     let url = format!("{}/dav/", server.url);
-    let found = discover(&url, &Login { token: server.token().to_string(), ..Default::default() }).map_err(|e| if e.contains("didn't take") { CLOUD_REFUSED.to_string() } else { e })?;
+    let found = discover(&url, &Login { token: server.token().to_string(), ..Default::default() }).map_err(|e| if e == rivet_i18n::t!("login-refused") { rivet_i18n::t!("pairing-refused").to_string() } else { e })?;
     let acct = Account { url, user: server.device_name.clone(), name: "Burrow Bubble".into(), cloud: true, ..Default::default() };
     make_account(root, acct, &found, |_, _| Ok(()))
 }
@@ -817,7 +827,7 @@ pub fn add_shared(root: &Path, shared: &rivet_accounts::passwords::PasswordAccou
     if accounts().iter().any(|a| a.shared == shared.id) {
         return Err(format!("{} is added already.", shared.user));
     }
-    let pass = rivet_accounts::passwords::password(&shared.id).ok_or("Its password isn't in the keyring: add the account again.")?;
+    let pass = rivet_accounts::passwords::password(&shared.id).ok_or(rivet_i18n::t!("password-missing"))?;
     let login = Login { user: shared.user.clone(), pass, ..Default::default() };
     let found = discover(&shared.caldav, &login)?;
     let name = if name.trim().is_empty() { shared.user.clone() } else { name.trim().to_string() };
@@ -835,7 +845,7 @@ pub fn add_existing(root: &Path, entry: &rivet_accounts::store::Entry, name: &st
             add_shared(root, &a, name).inspect_err(|_| rivet_accounts::passwords::release(&a.id, Service::Calendar))
         }
         rivet_accounts::store::Kind::SignIn(s) => {
-            let p = s.provider.ok_or("This sign-in has no provider.")?;
+            let p = s.provider.ok_or(rivet_i18n::t!("sign-in-no-provider"))?;
             if accounts().iter().any(|a| a.provider == Some(p) && a.user.eq_ignore_ascii_case(&s.user)) {
                 return Err(format!("{} is added already.", s.user));
             }
@@ -885,10 +895,10 @@ fn google_calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
         let url = format!("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250{}", if page.is_empty() { String::new() } else { format!("&pageToken={}", crate::oauth::encode(&page)) });
         let r = request("GET", &url, login, &[("Accept", "application/json")], None)?;
         if r.status == 403 {
-            return Err("Google turned the calendars down: the client's project needs the Google Calendar API and CalDAV API turned on.".into());
+            return Err(rivet_i18n::t!("google-apis-off").into());
         }
         if r.status != 200 {
-            return Err(format!("Google answered {} when asked for the calendars.", r.status));
+            return Err(rivet_i18n::t!("google-answered", status = r.status.to_string()));
         }
         let v: serde_json::Value = serde_json::from_str(&r.body).map_err(|e| e.to_string())?;
         for c in v["items"].as_array().into_iter().flatten() {
@@ -909,7 +919,7 @@ fn google_calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
         }
     }
     if out.is_empty() {
-        return Err("Google has no calendars for this account.".into());
+        return Err(rivet_i18n::t!("google-no-calendars").into());
     }
     Ok((user, out))
 }
@@ -929,7 +939,7 @@ fn make_account(root: &Path, mut acct: Account, found: &[Remote], keep: impl FnO
     keep(&id, &acct.name)?;
     acct.id = id.clone();
     list.push(acct);
-    save_accounts(&list).map_err(|e| format!("Couldn't save the account: {e}"))?;
+    save_accounts(&list).map_err(|e| rivet_i18n::t!("cant-save-account", error = e.to_string()))?;
     link_calendars(root, &id, found)
 }
 
@@ -939,7 +949,7 @@ pub fn link_calendars(root: &Path, id: &str, found: &[Remote]) -> Result<Vec<Pat
     let mut dirs = Vec::new();
     for (i, r) in found.iter().enumerate() {
         let color = r.color.unwrap_or([[0x72, 0x87, 0xfd], [0x40, 0xa0, 0x2b], [0xdf, 0x8e, 0x1d], [0x88, 0x39, 0xef]][i % 4]);
-        let dir = store.create_calendar(&r.name, color).map_err(|e| format!("Couldn't make the calendar: {e}"))?;
+        let dir = store.create_calendar(&r.name, color).map_err(|e| rivet_i18n::t!("cant-make-calendar", error = e.to_string()))?;
         save_link(&dir, &Link { account: id.to_string(), url: r.url.clone(), items: HashMap::new() }).map_err(|e| e.to_string())?;
         if r.read_only {
             let _ = std::fs::write(dir.join(".read-only"), "");
@@ -1047,8 +1057,7 @@ pub fn sync_all(root: &Path) -> (Synced, Vec<SyncFailure>) {
     if cloud_on && !cloud.is_empty() {
         let said = match cloud_error {
             Some(e) => Err(e),
-            None if cloud_synced == 1 => Ok("Synced 1 calendar.".into()),
-            None => Ok(format!("Synced {cloud_synced} calendars.")),
+            None => Ok(rivet_i18n::t!("synced-calendars", count = cloud_synced)),
         };
         burrow_bubble_client::apps::note(burrow_bubble_client::apps::CALENDAR.id, burrow_bubble_client::apps::Part::Data, &said);
     }
@@ -1134,8 +1143,8 @@ fn shares_changed(root: &Path, id: &str, found: &[Remote]) -> (Vec<Remote>, Vec<
 /// Sign in to an account again in the browser, and keep the new token in place of the old one.
 /// The calendars stay. `cancel` stops the wait for the browser.
 pub fn sign_in_again(id: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<(), String> {
-    let acct = accounts().into_iter().find(|a| a.id == id).ok_or("That account is gone: add it again.")?;
-    let p = acct.provider.ok_or("This account signs in with a password, not in the browser.")?;
+    let acct = accounts().into_iter().find(|a| a.id == id).ok_or(rivet_i18n::t!("that-account-gone"))?;
+    let p = acct.provider.ok_or(rivet_i18n::t!("password-account"))?;
     let client = client_of(&acct, p)?;
     // Drop a token the server already turned down before the new one is kept.
     crate::oauth::forget(&acct.id);
@@ -1282,7 +1291,7 @@ mod tests {
 
         // Forgotten: the local copy stays, the account says to pair again.
         server.forget().unwrap();
-        assert_eq!(sync(&cal).unwrap_err(), CLOUD_UNPAIRED);
+        assert_eq!(sync(&cal).unwrap_err(), "This computer isn't paired with that Burrow Bubble server any more. Pair it again to sync.");
         assert!(cal.is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }

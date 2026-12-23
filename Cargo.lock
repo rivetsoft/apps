@@ -4042,6 +4042,7 @@ dependencies = [
  "chrono-tz",
  "rivet-accounts",
  "rivet-card",
+ "rivet-i18n",
  "rivet-mailbox",
  "rivet-xdg",
  "rrule",
