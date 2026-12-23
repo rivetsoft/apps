@@ -91,9 +91,12 @@ fn drop_control(state: &mut State, i: usize) {
     let c = state.gamma.controls.remove(i);
     if c.ramp.is_some()
         && let Some(backend) = state.backend.as_mut()
-        && let Err(e) = backend.set_gamma(&c.output, None)
     {
-        tracing::debug!("{}: the gamma ramp didn't come off: {e}", c.output);
+        if let Err(e) = backend.set_gamma(&c.output, None) {
+            tracing::debug!("{}: the gamma ramp didn't come off: {e}", c.output);
+        }
+        // The tables reach the display with the next frame, whether or not anything moves.
+        state.queue_redraw();
     }
 }
 
@@ -119,6 +122,7 @@ impl Dispatch2<ZwlrGammaControlV1, State> for ControlData {
             Some(b) => b.set_gamma(&output, Some(ramp.clone())),
             None => Err("no display".into()),
         };
+        state.queue_redraw();
         match result {
             Ok(()) => state.gamma.controls[i].ramp = Some(ramp),
             Err(e) => {
