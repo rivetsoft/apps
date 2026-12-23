@@ -156,6 +156,13 @@ const fn same(name: &'static str) -> Packages {
 // The package names, checked against each system's own lists of which package has which file
 // (dnf repoquery --whatprovides, apt-file, pacman -F, zypper search --provides) on Fedora 45,
 // Debian 13, Ubuntu 24.04, Arch and openSUSE Tumbleweed. None: not packaged there.
+// Noto Sans CJK, with every language in one package.
+const CJK_FONTS: Packages = pkg(
+    Some("google-noto-sans-cjk-fonts"),
+    Some("fonts-noto-cjk"),
+    Some("noto-fonts-cjk"),
+    Some("google-noto-sans-cjk-fonts"),
+);
 const FFMPEG: Packages = pkg(
     Some("ffmpeg-free"),
     Some("ffmpeg"),
@@ -786,6 +793,15 @@ impl Probe {
     }
 }
 
+/// Whether a font for this language (fontconfig's name: `ja`, `zh-cn`) is installed.
+fn has_font_for(lang: &str) -> bool {
+    std::process::Command::new("fc-list")
+        .args([&format!(":lang={lang}"), "family"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+}
+
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file()))
@@ -1153,6 +1169,14 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             item(t!("doctor-tray-what"), t!("doctor-tray-here"), Level::Here, Fix::None)
         } else {
             item(t!("doctor-tray-what"), t!("doctor-tray-missing"), Level::Missing, Fix::Say(t!("doctor-tray-fix").into()))
+        });
+    }
+    if let Some(lang) = rivet_i18n::cjk() {
+        let what = t!("doctor-cjk-what");
+        computer.push(if probe.pretended("cjk-fonts").unwrap_or_else(|| has_font_for(lang)) {
+            item(what, t!("doctor-cjk-here"), Level::Here, Fix::None)
+        } else {
+            item(what, t!("doctor-cjk-missing"), Level::Missing, package_fix(manager, what, &[CJK_FONTS]))
         });
     }
 
