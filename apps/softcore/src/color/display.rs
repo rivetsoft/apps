@@ -122,7 +122,7 @@ impl Status {
                 Correction::Full => "full",
                 Correction::Curves => "curves",
                 Correction::Calibration => "calibration",
-                Correction::None => "none",
+                Correction::None(_) => "none",
             }),
             "icc_why": self.icc_why,
         })
@@ -270,7 +270,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
             let _ = dev.set_gamma(crtc, &ramp, &ramp, &ramp);
             applied.legacy = false;
         }
-        return Ok(Correction::None);
+        return Ok(Correction::None("no profile"));
     };
     let atomic = surface.has_property(crtc_owner, "GAMMA_LUT");
     if atomic && caps.gamma_size > 0 {
@@ -299,6 +299,9 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
             }
             set(surface, crtc_owner, "GAMMA_LUT", Some(gamma))
         })();
+        if let Correction::None(why) = plan.what {
+            return Err(why.to_string());
+        }
         match result {
             Ok(()) => {
                 applied.forget_blobs(dev);
@@ -318,7 +321,7 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
         }
     }
     if caps.legacy_gamma >= 2 {
-        let [r, g, b] = kms::legacy_ramp(profile, caps.legacy_gamma);
+        let [r, g, b] = kms::legacy_ramp(profile, caps.legacy_gamma).ok_or("the profile has nothing for a gamma ramp")?;
         dev.set_gamma(crtc, &r, &g, &b).map_err(|e| format!("the GPU's driver refused the gamma ramp: {e}"))?;
         applied.legacy = true;
         return Ok(if profile.trc.is_some() { Correction::Curves } else { Correction::Calibration });
@@ -329,7 +332,8 @@ pub fn set_profile<D: ControlDevice>(dev: &D, surface: &DrmSurface, crtc: crtc::
 /// Set the legacy gamma ramp again, after another program had the display.
 pub fn restore_legacy<D: ControlDevice>(dev: &D, crtc: crtc::Handle, caps: &Caps, applied: &Applied, profile: Option<&Profile>) {
     if let (true, Some(profile)) = (applied.legacy, profile) {
-        let [r, g, b] = kms::legacy_ramp(profile, caps.legacy_gamma);
-        let _ = dev.set_gamma(crtc, &r, &g, &b);
+        if let Some([r, g, b]) = kms::legacy_ramp(profile, caps.legacy_gamma) {
+            let _ = dev.set_gamma(crtc, &r, &g, &b);
+        }
     }
 }

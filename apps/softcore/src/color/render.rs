@@ -16,7 +16,7 @@ use std::sync::Arc;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, UnderlyingStorage};
-use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType};
+use smithay::backend::renderer::gles::{GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType, UniformValue};
 use smithay::backend::renderer::utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions};
 use smithay::backend::renderer::{Bind, Offscreen, Renderer};
 use smithay::output::Output;
@@ -83,7 +83,7 @@ pub struct Programs {
 
 impl Programs {
     pub fn compile(renderer: &mut GlesRenderer) -> Option<Programs> {
-        let names: Vec<UniformName<'static>> = super::math::UNIFORMS.iter().map(|(name, ty)| UniformName::new(*name, uniform_type(*ty))).collect();
+        let names: Vec<UniformName<'static>> = Conversion::new(&Description::srgb(), &Description::srgb(), ConvertOpts::default()).params().values().iter().map(|(name, v)| UniformName::new(*name, uniform_type(v.len()))).collect();
         match renderer.compile_custom_texture_shader(shader_source(), &names) {
             Ok(convert) => Some(Programs { convert }),
             Err(e) => {
@@ -105,8 +105,21 @@ fn uniform_type(n: usize) -> UniformType {
 }
 
 /// A conversion as the shader's uniforms.
-fn uniforms(c: &Conversion) -> Vec<Uniform<'static>> {
-    c.params().uniforms().into_iter().map(|(name, v)| Uniform::new(name, v)).collect()
+pub fn uniforms(c: &Conversion) -> Vec<Uniform<'static>> {
+    c.params()
+        .values()
+        .iter()
+        .map(|(name, v)| {
+            let value: UniformValue = match *v {
+                [a] => (*a).into(),
+                [a, b] => (*a, *b).into(),
+                [a, b, c] => (*a, *b, *c).into(),
+                [a, b, c, d] => (*a, *b, *c, *d).into(),
+                m => UniformValue::Matrix3x3 { matrices: vec![m.try_into().unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])], transpose: false },
+            };
+            Uniform::new(*name, value)
+        })
+        .collect()
 }
 
 /// An element drawn through the conversion shader. It never offers its buffer to the
@@ -225,12 +238,12 @@ pub struct OutputColor {
     pub hdr: bool,
     /// How bright SDR white is while it shows HDR, in cd/m².
     pub sdr_white: f64,
-    offscreen: Option<Offscreen>,
+    offscreen: Option<Frame>,
     /// Whether the last frame skipped the half-float buffer: a window in PQ with the whole display.
     pub passthrough: bool,
 }
 
-struct Offscreen {
+struct Frame {
     texture: GlesTexture,
     size: Size<i32, Physical>,
     tracker: OutputDamageTracker,
@@ -362,7 +375,7 @@ pub fn prepare(state: &State, renderer: &mut GlesRenderer, oc: &mut OutputColor,
     let size: Size<i32, Physical> = output.current_mode().map(|m| output.current_transform().transform_size(m.size)).unwrap_or_default();
     if oc.offscreen.as_ref().is_none_or(|o| o.size != size) {
         match renderer.create_buffer(Fourcc::Abgr16161616f, size.to_logical(1).to_buffer(1, Transform::Normal)) {
-            Ok(texture) => oc.offscreen = Some(Offscreen { texture, size, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), id: Id::new(), bag: DamageBag::new(4), drawn: false }),
+            Ok(texture) => oc.offscreen = Some(Frame { texture, size, tracker: OutputDamageTracker::new(size, scale, Transform::Normal), id: Id::new(), bag: DamageBag::new(4), drawn: false }),
             Err(e) => {
                 tracing::warn!("{}: couldn't make the half-float buffer HDR is put together in ({e:?})", output.name());
                 return (elements, clear);
