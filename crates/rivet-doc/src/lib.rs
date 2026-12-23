@@ -14,6 +14,9 @@ mod comic;
 mod pdf;
 mod picture;
 
+rivet_i18n::catalog!("rivet-doc");
+
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
 pub use pdf::{pdfium_status, PdfiumStatus};
@@ -227,7 +230,7 @@ fn starts_pdf(path: &Path) -> bool {
 /// Open a document. Call it on the worker thread: the document stays there.
 pub fn open(path: &Path, password: Option<&str>) -> Result<Box<dyn Document>, OpenError> {
     if !path.is_file() {
-        return Err(OpenError::Failed("There is no such file.".into()));
+        return Err(OpenError::Failed(t!("error-no-file").into()));
     }
     let e = ending(path);
     if COMIC_ENDS.contains(&e.as_str()) {
@@ -281,6 +284,14 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 y.next();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }
 

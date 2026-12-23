@@ -24,7 +24,7 @@ pub(crate) fn draw(img: &RgbaImage, width: u32, height: u32, clip: Option<[u32; 
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
-    image::load_from_memory(bytes).map(|i| i.to_rgba8()).map_err(|e| format!("The picture couldn't be read ({e})."))
+    image::load_from_memory(bytes).map(|i| i.to_rgba8()).map_err(|e| rivet_i18n::t!("error-picture", error = e.to_string()))
 }
 
 pub struct Picture {
@@ -32,7 +32,7 @@ pub struct Picture {
 }
 
 pub fn open(path: &Path) -> Result<Picture, OpenError> {
-    let bytes = std::fs::read(path).map_err(|e| OpenError::Failed(format!("It couldn't be read ({e}).")))?;
+    let bytes = std::fs::read(path).map_err(|e| OpenError::Failed(rivet_i18n::t!("error-read", error = e.to_string())))?;
     decode(&bytes).map(|img| Picture { img }).map_err(OpenError::Failed)
 }
 

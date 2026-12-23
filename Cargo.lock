@@ -4194,6 +4194,7 @@ dependencies = [
  "image",
  "pdfium-render",
  "rivet-archive",
+ "rivet-i18n",
  "zip",
 ]
 
@@ -4550,6 +4551,7 @@ version = "0.2.0"
 dependencies = [
  "eframe",
  "rivet-doc",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
