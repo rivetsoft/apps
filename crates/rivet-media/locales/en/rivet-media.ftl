@@ -121,5 +121,6 @@ mpv-player-only = The mpv player is installed, but not libmpv, its library.
 mpv-not-found = No libmpv was found on this computer.
 # $name is the library's file; $error is the system's reason, in English.
 mpv-wont-open = { $name } is installed but wouldn't open. { $error }
+mpv-wont-start = libmpv is installed but mpv wouldn't start.
 # $name is a function the library lacks.
 mpv-too-old = This libmpv is too old for Rivet Cinema: it has no { $name }.

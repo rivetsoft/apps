@@ -457,7 +457,7 @@ impl Player {
         let lib = lib().ok_or_else(|| missing_words().to_string())?;
         let ptr = unsafe { (lib.create)() };
         if ptr.is_null() {
-            return Err("mpv couldn't start".into());
+            return Err(rivet_i18n::t!("mpv-wont-start").into());
         }
         let h = Arc::new(Handle { lib, ptr });
         for (k, v) in options {

@@ -58,7 +58,7 @@ pub fn from_sync(failures: &[SyncFailure], accounts: &[Account]) -> Vec<Notice> 
                         a.id.clone()
                     }
                 })
-                .unwrap_or_else(|| calendars_named.iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "Calendar".into()));
+                .unwrap_or_else(|| calendars_named.iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| t!("field-calendar").into()));
             let count = calendars_named.len();
             // A sign-in turned down, rather than the server being out of reach (rivet-cal reads its own words).
             let sign_in = rivet_cal::caldav::sign_in_failed(&error);

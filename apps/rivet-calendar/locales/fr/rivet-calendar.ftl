@@ -167,7 +167,7 @@ untitled = Événement sans titre
 all-day = Toute la journée
 all-day-event = Toute la journée, { $title }
 times-to = { $from } à { $to }
-month-cell-help = Les flèches passent d’un jour à l’autre, et Entrée ouvre le premier événement.
+month-cell-help = Les flèches passent d’un jour à l’autre, et Enter ouvre le premier événement.
 more = { $count } de plus
 more-on = { $count ->
     [one] { $count } événement de plus le { $day }
