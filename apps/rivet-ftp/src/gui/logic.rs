@@ -125,7 +125,7 @@ impl FtpApp {
         if let Some(name) = open {
             match app.store.find(&name).cloned() {
                 Some(c) => app.connect(c, &cc.egui_ctx),
-                None => app.say(format!("No saved connection called \"{name}\"."), true),
+                None => app.say(t!("said-no-connection", name = name.as_str()), true),
             }
         }
         // Test hook for checks: open the connection editor.
@@ -170,7 +170,7 @@ impl FtpApp {
     pub(super) fn connect(&mut self, c: Connection, ctx: &egui::Context) {
         self.disconnect();
         if c.protocol != Protocol::Sftp {
-            self.say(format!("\"{}\" is saved. FTP and FTPS browsing comes next; for now Rivet FTP connects over SFTP.", c.name), true);
+            self.say(t!("said-ftp-later", name = c.name.as_str()), true);
             return;
         }
         if let Some(l) = &c.local {
@@ -197,7 +197,7 @@ impl FtpApp {
         self.secret = secret;
         self.connecting = true;
         self.remote = Pane { loading: true, sort: self.remote.sort, ..Default::default() };
-        self.say_working(format!("Connecting to {}…", c.target()));
+        self.say_working(t!("said-connecting", target = c.target()));
         self.conn = Some(c);
     }
 
@@ -212,7 +212,7 @@ impl FtpApp {
         self.remote_home = None;
         for j in &mut self.queue {
             if j.state == JobState::Waiting {
-                j.state = JobState::Failed("Disconnected".into());
+                j.state = JobState::Failed(t!("job-disconnected").into());
             }
         }
     }
@@ -231,13 +231,13 @@ impl FtpApp {
                     self.remote_home = Some(home.clone());
                     let start = self.conn.as_ref().and_then(|c| c.remote.clone()).unwrap_or(home);
                     if let Some(c) = self.conn.clone() {
-                        self.say(format!("Connected to {}.", c.target()), false);
+                        self.say(t!("said-connected", target = c.target()), false);
                         // Transfers get their own session, so browsing never waits behind them.
                         self.transfer = Some(Session::open(&c, ctx.clone(), self.secret.clone(), self.s.speed_limit_kbit));
                         // It worked: keep what was asked to be remembered.
                         for (name, kind, secret) in std::mem::take(&mut self.remember) {
                             if let Err(e) = rivet_connections::secrets::store(&name, kind, &secret) {
-                                self.say(format!("Connected, but couldn't save it in the keyring: {e}"), true);
+                                self.say(t!("said-connected-no-keyring", error = e.to_string()), true);
                             }
                         }
                     }
@@ -289,9 +289,19 @@ impl FtpApp {
                         continue;
                     }
                     match err {
-                        Some(e) => self.say(format!("{} failed: {}", what.unwrap_or_else(|| "That".into()), first_line(&e)), true),
+                        Some(e) => {
+                            let error = first_line(&e);
+                            let text = match what.map(|w| w.1) {
+                                Some(Op::Mkdir) => t!("said-cant-make-folder", error = error),
+                                Some(Op::Rename) => t!("said-cant-rename", error = error),
+                                Some(Op::Delete(name)) => t!("said-cant-delete", name = name, error = error),
+                                Some(Op::Chmod) => t!("said-cant-permissions", error = error),
+                                None => t!("said-that-failed", error = error),
+                            };
+                            self.say(text, true);
+                        }
                         None => {
-                            if let Some(w) = what {
+                            if let Some((w, _)) = what {
                                 self.say(w, false);
                             }
                         }
@@ -400,7 +410,7 @@ impl FtpApp {
         let (path, order, read) = match rx.try_recv() {
             Ok(r) => r,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => (self.local.path.clone(), self.local.sort, Err("Couldn't read this folder. Press F5 to try again.".into())),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => (self.local.path.clone(), self.local.sort, Err(t!("said-cant-read").into())),
         };
         self.local.listing_rx = None;
         self.local.loading = false;
@@ -581,7 +591,7 @@ impl FtpApp {
             return;
         }
         if self.transfer.is_none() {
-            self.say("Connect to a server first.", true);
+            self.say(t!("said-connect-first"), true);
             return;
         }
         let to_pane = self.pane_ref(from.other());
@@ -598,7 +608,7 @@ impl FtpApp {
             (true, _) | (false, OnExists::Replace) => self.enqueue(pending, true),
             (false, OnExists::Skip) => {
                 let n = pending.clashes.len();
-                self.say(format!("Skipped {n} item{} that {} already there.", if n == 1 { "" } else { "s" }, if n == 1 { "was" } else { "were" }), false);
+                self.say(t!("said-skipped", count = n), false);
                 self.enqueue(pending, false);
             }
             (false, OnExists::Ask) => self.prompt = Some(Prompt::Replace(pending)),
@@ -637,7 +647,7 @@ impl FtpApp {
     pub(super) fn new_folder(&mut self, side: Side, name: &str) {
         let name = name.trim();
         if name.is_empty() || name.contains('/') {
-            self.say("A folder name can't be empty or contain /.", true);
+            self.say(t!("said-bad-folder-name"), true);
             return;
         }
         match side {
@@ -646,13 +656,13 @@ impl FtpApp {
                     self.reload_local();
                     self.select_only(Side::Local, name);
                 }
-                Err(e) => self.say(format!("Couldn't make the folder: {e}"), true),
+                Err(e) => self.say(t!("said-cant-make-folder", error = e.to_string()), true),
             },
             Side::Remote => {
                 let p = sftp::join(&self.remote.path, name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Mkdir(p));
-                    self.pending.insert(id, format!("Made the folder \"{name}\""));
+                    self.pending.insert(id, (t!("said-made-folder", name = name), Op::Mkdir));
                 }
             }
         }
@@ -664,7 +674,7 @@ impl FtpApp {
             return;
         }
         if self.pane_ref(side).entries.iter().any(|e| e.name == new) {
-            self.say(format!("\"{new}\" already exists there."), true);
+            self.say(t!("said-exists", name = new), true);
             return;
         }
         match side {
@@ -675,14 +685,14 @@ impl FtpApp {
                         self.reload_local();
                         self.select_only(Side::Local, new);
                     }
-                    Err(e) => self.say(format!("Couldn't rename: {e}"), true),
+                    Err(e) => self.say(t!("said-cant-rename", error = e.to_string()), true),
                 }
             }
             Side::Remote => {
                 let (a, b) = (sftp::join(&self.remote.path, old), sftp::join(&self.remote.path, new));
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Rename(a, b));
-                    self.pending.insert(id, format!("Renamed to \"{new}\""));
+                    self.pending.insert(id, (t!("said-renamed", name = new), Op::Rename));
                 }
             }
         }
@@ -695,11 +705,11 @@ impl FtpApp {
         for (i, e) in items.iter().enumerate() {
             let id = s.send(Request::Remove(sftp::join(&dir, &e.name), e.is_dir && !e.is_link));
             let what = match (i + 1 == n, n) {
-                (true, 1) => format!("Deleted \"{}\"", e.name),
-                (true, _) => format!("Deleted {n} items"),
-                _ => format!("Deleting \"{}\"", e.name),
+                (true, 1) => t!("said-deleted-one", name = e.name.as_str()),
+                (true, _) => t!("said-deleted-many", count = n),
+                _ => t!("said-deleting", name = e.name.as_str()),
             };
-            self.pending.insert(id, what);
+            self.pending.insert(id, (what, Op::Delete(e.name.clone())));
         }
     }
 
@@ -821,8 +831,8 @@ impl FtpApp {
                 let p = Path::new(&self.local.path).join(&e.name);
                 let r = if recursive && e.is_dir { set_mode_tree(&p, mode) } else { std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).map_err(|x| x.to_string()) };
                 match r {
-                    Ok(()) => self.say(format!("Changed the permissions of \"{}\".", e.name), false),
-                    Err(err) => self.say(format!("Couldn't change the permissions: {err}"), true),
+                    Ok(()) => self.say(t!("said-permissions", name = e.name.as_str()), false),
+                    Err(err) => self.say(t!("said-cant-permissions", error = err.to_string()), true),
                 }
                 self.reload_local();
             }
@@ -830,7 +840,7 @@ impl FtpApp {
                 let path = sftp::join(&self.remote.path, &e.name);
                 if let Some(s) = self.browse.as_mut() {
                     let id = s.send(Request::Chmod(path, mode, recursive && e.is_dir));
-                    self.pending.insert(id, format!("Changed the permissions of \"{}\"", e.name));
+                    self.pending.insert(id, (t!("said-permissions", name = e.name.as_str()), Op::Chmod));
                 }
             }
         }
@@ -862,7 +872,7 @@ impl FtpApp {
 
     pub(super) fn save_store(&mut self) {
         if let Err(e) = self.store.save() {
-            self.say(format!("Couldn't save the connections: {e}"), true);
+            self.say(t!("said-cant-save", error = e.to_string()), true);
         }
     }
 

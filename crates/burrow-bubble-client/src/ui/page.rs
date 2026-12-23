@@ -217,12 +217,16 @@ impl Page {
                 Some(on) => Some(Status::sample_of(if on { "synced" } else { "off" }, "")),
                 None => app.status.clone(),
             };
+            // The button first, so a long sentence wraps beside it instead of running under it.
+            let state = status.as_ref().and_then(|s| s.state_at(SystemTime::now()));
             ui.horizontal(|ui| {
-                let state = status_line(ui, status.as_ref());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add_enabled(matches!(state, Some(s) if !matches!(s, State::Off | State::Syncing)), egui::Button::new(t!("button-sync-now"))).clicked() {
                         did = Some(Did::Sync);
                     }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        status_line(ui, status.as_ref());
+                    });
                 });
             });
         };

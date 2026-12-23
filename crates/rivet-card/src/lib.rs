@@ -15,6 +15,8 @@ pub mod graph;
 pub mod merge;
 pub mod store;
 pub mod sync;
+
+rivet_i18n::catalog!("rivet-card");
 #[cfg(test)]
 mod sync_tests;
 pub mod vcard;
@@ -25,3 +27,11 @@ pub use merge::{Duplicate, Reason, merge};
 pub use store::{Book, Store, Suggestion, default_root, format_list, insert, parse_list, token};
 pub use sync::{Link, Synced};
 pub use vcard::{Card, Prop};
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

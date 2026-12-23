@@ -5,6 +5,7 @@
 //! ([Session::remote]): a shell in another computer, whose output arrives as bytes from whatever
 //! carries it and is given to the session's [Feed], and whose input is handed back as [Out].
 
+use rivet_i18n::t;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -308,7 +309,7 @@ impl Session {
         env.entry("COLORTERM".into()).or_insert_with(|| "truecolor".into());
         env.entry("TERM_PROGRAM".into()).or_insert_with(|| "rivet-terminal".into());
         let options = tty::Options { shell: spawn.program.clone().map(|(p, a)| tty::Shell::new(p, a)), working_directory: spawn.cwd.clone(), drain_on_exit: true, env };
-        let pty = tty::new(&options, size.into(), 0).map_err(|e| format!("couldn't start the shell: {e}"))?;
+        let pty = tty::new(&options, size.into(), 0).map_err(|e| t!("error-shell", error = e.to_string()))?;
         let pid = pty.child().id();
         let (tx, rx) = channel();
         let ended = Arc::new(AtomicBool::new(false));
@@ -317,7 +318,7 @@ impl Session {
         let config = Config { scrolling_history: spawn.scrollback.clamp(100, MAX_SCROLLBACK), ..Default::default() };
         let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
         let graphics = Arc::new(Mutex::new(Graphics::new(true, (size.cell_w, size.cell_h))));
-        let writer = pty.file().try_clone().map_err(|e| format!("couldn't start the shell: {e}"))?;
+        let writer = pty.file().try_clone().map_err(|e| t!("error-shell", error = e.to_string()))?;
         let (to_pty, from_window) = channel();
         std::thread::Builder::new().name("terminal writer".into()).spawn(move || write_loop(writer, from_window)).map_err(|e| e.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));

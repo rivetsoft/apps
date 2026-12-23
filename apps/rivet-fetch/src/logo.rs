@@ -84,7 +84,7 @@ pub fn load(name: &str) -> Result<Logo, String> {
             };
             std::fs::read_to_string(&path)
                 .map(Logo::Text)
-                .map_err(|e| format!("Couldn't read the logo {}: {e}. Use a file or one of: {}.", path.display(), NAMES.join(", ")))
+                .map_err(|e| crate::t!("error-logo", path = path.display().to_string(), error = e.to_string(), names = NAMES.join(", ")))
         }
     }
 }

@@ -15,6 +15,8 @@ path = "src/main.rs"
 [dependencies]
 rivet-mem = { path = "../../crates/rivet-mem" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 # uname, statvfs and isatty.
 libc = "0.2.191"
 # The screens' current modes, which only the compositor knows.
@@ -30,6 +32,7 @@ desktop = "rivet-fetch.desktop"
 launcher = false
 kind = "cli"
 aliases = ["rivet-fetch", "rivetfetch"]
+i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run

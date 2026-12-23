@@ -78,9 +78,9 @@ fn calendar_json(c: &Calendar) -> Value {
 fn span(start: NaiveDateTime, end: NaiveDateTime, all_day: bool) -> (String, String) {
     if all_day {
         let last = if end.date() > start.date() { end.date() - Duration::days(1) } else { start.date() };
-        (start.date().format("%Y-%m-%d").to_string(), last.format("%Y-%m-%d").to_string())
+        (start.date().format("%Y-%m-%d").to_string(), last.format("%Y-%m-%d").to_string()) // check-app: allow (dates for AI assistants, in ISO 8601)
     } else {
-        (start.format("%Y-%m-%dT%H:%M").to_string(), end.format("%Y-%m-%dT%H:%M").to_string())
+        (start.format("%Y-%m-%dT%H:%M").to_string(), end.format("%Y-%m-%dT%H:%M").to_string()) // check-app: allow (dates for AI assistants, in ISO 8601)
     }
 }
 
@@ -185,15 +185,15 @@ fn list_events(ctx: &Ctx, args: &Value) -> Value {
         events.push(json!({ "uid": ev.uid, "summary": ev.summary, "calendar": cal, "start": start, "end": end, "all_day": o.all_day, "location": ev.location, "repeats": o.repeats }));
     }
     let calendars: Vec<Value> = seen(&store).map(|(_, c)| calendar_json(c)).collect();
-    let to = (from + Duration::days(days - 1)).format("%Y-%m-%d");
+    let to = (from + Duration::days(days - 1)).format("%Y-%m-%d"); // check-app: allow (dates for AI assistants, in ISO 8601)
     let text = if calendars.is_empty() {
         "There are no calendars yet. calendar_add_event makes one.".to_string()
     } else if lines.is_empty() {
-        format!("Nothing from {} to {to}.", from.format("%Y-%m-%d"))
+        format!("Nothing from {} to {to}.", from.format("%Y-%m-%d")) // check-app: allow (dates for AI assistants, in ISO 8601)
     } else {
         lines.join("\n")
     };
-    answer(text, json!({ "from": from.format("%Y-%m-%d").to_string(), "to": to.to_string(), "events": events, "calendars": calendars }))
+    answer(text, json!({ "from": from.format("%Y-%m-%d").to_string(), "to": to.to_string(), "events": events, "calendars": calendars })) // check-app: allow (dates for AI assistants, in ISO 8601)
 }
 
 /// An event's start and end from what a call gave: a day makes a whole-day event, whose end

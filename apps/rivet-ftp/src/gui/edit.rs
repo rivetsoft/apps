@@ -137,13 +137,13 @@ impl FtpApp {
         }
         let app = app.or_else(|| self.editor_for(&e.name));
         if app.is_none() {
-            self.say(format!("No app opens \"{}\". Choose one with Open With, or set an editor in Preferences.", e.name), true);
+            self.say(t!("said-no-editor", name = e.name.as_str()), true);
             return;
         }
         let folder = match edit_folder() {
             Ok(f) => f,
             Err(err) => {
-                self.say(format!("Couldn't make a folder for the copy: {err}"), true);
+                self.say(t!("said-cant-make-copy", error = err.to_string()), true);
                 return;
             }
         };
@@ -167,7 +167,7 @@ impl FtpApp {
             refresh_id: None,
             saved_at: None,
         });
-        self.say(format!("Opening {}…", e.name), false);
+        self.say(t!("said-opening", name = e.name.as_str()), false);
     }
 
     /// Answers from the transfer session that belong to edits. Returns the rest.
@@ -186,14 +186,14 @@ impl FtpApp {
             if ed.get_id == Some(id) {
                 ed.get_id = None;
                 match err {
-                    Some(e) => ed.state = EditState::Failed(format!("Couldn't download it: {}", first_line(&e))),
+                    Some(e) => ed.state = EditState::Failed(t!("edit-cant-download", error = first_line(&e))),
                     None => {
                         ed.seen = file_info(&ed.local);
                         ed.state = EditState::Watching;
                         if let Some(a) = &ed.app {
                             match launch::launch_app(a, std::slice::from_ref(&ed.local)) {
-                                Ok(()) => notes.push((format!("Editing {name} in {}. Saves go back to the server.", a.name), false)),
-                                Err(e) => ed.state = EditState::Failed(format!("Couldn't open {}: {e}", a.name)),
+                                Ok(()) => notes.push((t!("said-editing", name = name.as_str(), app = a.name.as_str()), false)),
+                                Err(e) => ed.state = EditState::Failed(t!("edit-cant-open", app = a.name.as_str(), error = e.to_string())),
                             }
                         }
                     }
@@ -201,11 +201,11 @@ impl FtpApp {
             } else if ed.put_id == Some(id) {
                 ed.put_id = None;
                 match err {
-                    Some(e) => ed.state = EditState::Failed(format!("Couldn't save to the server: {}", first_line(&e))),
+                    Some(e) => ed.state = EditState::Failed(t!("edit-cant-save", error = first_line(&e))),
                     None => {
                         ed.state = EditState::Watching;
-                        ed.saved_at = Some(chrono::Local::now().format("%H:%M").to_string());
-                        notes.push((format!("Saved {name} to the server."), false));
+                        ed.saved_at = Some(rivet_i18n::fmt::time(&chrono::Local::now()));
+                        notes.push((t!("said-saved-edit", name = name.as_str()), false));
                         refresh |= sftp::parent(&ed.remote) == self.remote.path;
                         // Learn the server's new date and size, for the next save's check.
                         if let Some(t) = self.transfer.as_mut() {
@@ -218,7 +218,7 @@ impl FtpApp {
                 ed.stat_id = None;
                 ed.refresh_id = None;
                 if let Some(e) = err {
-                    ed.state = EditState::Failed(format!("Couldn't check the server's copy: {}", first_line(&e)));
+                    ed.state = EditState::Failed(t!("edit-cant-check", error = first_line(&e)));
                 }
             }
         }
@@ -282,7 +282,7 @@ impl FtpApp {
                     ed.state = EditState::Paused;
                     (ed.get_id, ed.put_id, ed.stat_id, ed.refresh_id) = (None, None, None, None);
                     if ed.seen.is_none() {
-                        ed.state = EditState::Failed("Disconnected before it opened".into());
+                        ed.state = EditState::Failed(t!("edit-disconnected").into());
                     }
                 }
                 (EditState::Watching, false) => ed.state = EditState::Paused,
@@ -352,43 +352,46 @@ impl FtpApp {
         for (i, ed) in self.edits.iter().enumerate() {
             ui.horizontal(|ui| {
                 let name = file_name(&ed.remote);
-                ui.label(egui::RichText::new("Editing").color(v.selection.bg_fill).strong());
-                ui.label(&name).on_hover_text(format!("{} on {}\nCopy: {}", ed.remote, ed.conn, ed.local.display()));
-                let app = ed.app.as_ref().map(|a| format!("in {}", a.name)).unwrap_or_default();
-                ui.label(egui::RichText::new(format!("{app} · {}", ed.conn)).color(weak));
+                ui.label(egui::RichText::new(t!("edit-editing")).color(v.selection.bg_fill).strong());
+                ui.label(&name).on_hover_text(t!("edit-tip", path = ed.remote.as_str(), server = ed.conn.as_str(), copy = ed.local.display().to_string()));
+                let line = match &ed.app {
+                    Some(a) => t!("edit-in-app", app = a.name.as_str(), server = ed.conn.as_str()),
+                    None => format!(" · {}", ed.conn),
+                };
+                ui.label(egui::RichText::new(line).color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if ui.add(egui::Button::new("Stop").corner_radius(r_button())).on_hover_text("Stop sending saves to the server and delete the copy").clicked() {
+                    if ui.add(egui::Button::new(t!("edit-stop")).corner_radius(r_button())).on_hover_text(t!("edit-stop-tip")).clicked() {
                         stop = Some(i);
                     }
                     match &ed.state {
                         EditState::Opening => {
                             rivet_look::widgets::spinner(ui);
-                            ui.label(egui::RichText::new("Opening").color(weak));
+                            ui.label(egui::RichText::new(t!("edit-opening")).color(weak));
                         }
                         EditState::Checking | EditState::Uploading => {
                             rivet_look::widgets::spinner(ui);
-                            ui.label(egui::RichText::new("Saving to the server").color(weak));
+                            ui.label(egui::RichText::new(t!("edit-saving")).color(weak));
                         }
                         EditState::Watching => {
-                            if ui.add(egui::Button::new("Open").corner_radius(r_button())).on_hover_text("Bring it up in the editor again").clicked() {
+                            if ui.add(egui::Button::new(t!("item-open")).corner_radius(r_button())).on_hover_text(t!("edit-open-tip")).clicked() {
                                 reopen = Some(i);
                             }
                             let text = match &ed.saved_at {
-                                Some(t) => format!("Saved to the server at {t}"),
-                                None => "Saves go to the server".into(),
+                                Some(time) => t!("edit-saved-at", time = time.as_str()),
+                                None => t!("edit-saves-go").into(),
                             };
                             ui.label(egui::RichText::new(text).color(weak));
                         }
                         EditState::Paused => {
-                            let text = if ed.dirty { "Changes wait: reconnect to save them" } else { "Reconnect to save changes" };
+                            let text = if ed.dirty { t!("edit-paused-dirty") } else { t!("edit-paused") };
                             ui.label(egui::RichText::new(text).color(status(&ctx).warning));
                         }
                         EditState::Failed(e) => {
-                            if ed.seen.is_some() && ui.add(egui::Button::new("Try Again").corner_radius(r_button())).clicked() {
+                            if ed.seen.is_some() && ui.add(egui::Button::new(t!("edit-try-again")).corner_radius(r_button())).clicked() {
                                 retry = Some(i);
                             }
-                            ui.label(egui::RichText::new("Not saved").color(status(&ctx).danger)).on_hover_text(e);
+                            ui.label(egui::RichText::new(t!("edit-not-saved")).color(status(&ctx).danger)).on_hover_text(e);
                         }
                     }
                 });

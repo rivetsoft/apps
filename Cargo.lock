@@ -4042,6 +4042,7 @@ dependencies = [
  "chrono-tz",
  "rivet-accounts",
  "rivet-card",
+ "rivet-i18n",
  "rivet-mailbox",
  "rivet-xdg",
  "rrule",
@@ -4076,6 +4077,7 @@ dependencies = [
  "rivet-cal",
  "rivet-card",
  "rivet-html",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4099,6 +4101,7 @@ dependencies = [
  "base64",
  "chrono",
  "rivet-accounts",
+ "rivet-i18n",
  "rivet-xdg",
  "serde_json",
 ]
@@ -4171,6 +4174,7 @@ dependencies = [
 name = "rivet-connections"
 version = "0.1.0"
 dependencies = [
+ "rivet-i18n",
  "rivet-xdg",
 ]
 
@@ -4249,6 +4253,7 @@ name = "rivet-fetch"
 version = "0.1.1"
 dependencies = [
  "libc",
+ "rivet-i18n",
  "rivet-mem",
  "rivet-xdg",
  "wayland-client",
@@ -4288,6 +4293,7 @@ dependencies = [
  "chrono",
  "eframe",
  "rivet-connections",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-media",
@@ -4656,6 +4662,7 @@ dependencies = [
  "flate2",
  "libc",
  "png",
+ "rivet-i18n",
  "rivet-look",
  "rivet-mem",
  "rivet-xdg",
@@ -4668,6 +4675,7 @@ dependencies = [
  "arboard",
  "burrow-bubble-client",
  "eframe",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",

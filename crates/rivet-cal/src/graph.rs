@@ -43,10 +43,13 @@ fn call(method: &str, url: &str, login: &Login, body: Option<&Value>) -> Result<
     match r.status {
         200..=299 => Ok((r.status, v)),
         404 | 410 => Ok((404, Value::Null)),
-        401 => Err("Microsoft didn't take the sign-in.".into()),
-        403 => Err("Microsoft wouldn't let this account do that.".into()),
-        0 => Err("Microsoft didn't answer.".into()),
-        s => Err(format!("Microsoft answered {s}{}", v["error"]["message"].as_str().map(|m| format!(": {m}")).unwrap_or_else(|| ".".into()))),
+        401 => Err(rivet_i18n::t!("microsoft-sign-in-refused").into()),
+        403 => Err(rivet_i18n::t!("microsoft-forbidden").into()),
+        0 => Err(rivet_i18n::t!("microsoft-silent").into()),
+        s => Err(match v["error"]["message"].as_str() {
+            Some(m) => rivet_i18n::t!("microsoft-answered", status = s.to_string(), message = m),
+            None => rivet_i18n::t!("microsoft-answered-plain", status = s.to_string()),
+        }),
     }
 }
 
@@ -57,7 +60,7 @@ fn all(url: &str, login: &Login) -> Result<Vec<Value>, String> {
     loop {
         let (status, v) = call("GET", &next, login, None)?;
         if status == 404 {
-            return Err("Microsoft has no such calendar any more.".into());
+            return Err(rivet_i18n::t!("microsoft-no-calendar").into());
         }
         out.extend(v["value"].as_array().cloned().unwrap_or_default());
         match v["@odata.nextLink"].as_str() {
@@ -83,7 +86,7 @@ pub fn calendars(login: &Login) -> Result<(String, Vec<Remote>), String> {
         });
     }
     if out.is_empty() {
-        return Err("Microsoft has no calendars for this account.".into());
+        return Err(rivet_i18n::t!("microsoft-no-calendars").into());
     }
     Ok((user, out))
 }
@@ -288,7 +291,7 @@ fn rrule_of(r: &Value, start: &When) -> Option<String> {
 
 /// An `RRULE` as Graph's `recurrence`, or why Outlook can't repeat an event that way.
 fn recurrence_of(rule: &str, start: &When) -> Result<Value, String> {
-    let no = || "Outlook can't repeat an event that way: change how it repeats, or make it in a calendar of your own.".to_string();
+    let no = || rivet_i18n::t!("outlook-cant-repeat").to_string();
     let mut m: HashMap<String, String> = HashMap::new();
     for part in rule.trim().trim_start_matches("RRULE:").split(';') {
         if let Some((k, v)) = part.split_once('=') {
@@ -464,7 +467,7 @@ fn download(dir: &Path, l: &mut Link, login: &Login, id: &str, file: &str) -> Re
 /// occurrences go up too. Gives the event's id.
 fn push(l: &Link, login: &Login, text: &str, id: Option<&str>) -> Result<String, String> {
     let events: Vec<Event> = crate::ics::parse(text).iter().flat_map(|c| c.subs("VEVENT").filter_map(Event::from_component).collect::<Vec<_>>()).collect();
-    let master = events.iter().find(|e| e.recurrence_id.is_none()).ok_or("An event here has no start.")?;
+    let master = events.iter().find(|e| e.recurrence_id.is_none()).ok_or(rivet_i18n::t!("event-no-start"))?;
     let mut body = body_of(master);
     match &master.rrule {
         Some(r) => body["recurrence"] = recurrence_of(r, &master.start)?,
@@ -481,7 +484,7 @@ fn push(l: &Link, login: &Login, text: &str, id: Option<&str>) -> Result<String,
         }
         None => {
             let (_, v) = call("POST", &format!("{}/events", l.url), login, Some(&body))?;
-            v["id"].as_str().ok_or("Microsoft didn't take the new event.")?.to_string()
+            v["id"].as_str().ok_or(rivet_i18n::t!("microsoft-event-refused"))?.to_string()
         }
     };
     let changed: Vec<&Event> = events.iter().filter(|e| e.recurrence_id.is_some()).collect();

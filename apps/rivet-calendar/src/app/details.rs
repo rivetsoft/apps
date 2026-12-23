@@ -18,6 +18,7 @@ use rivet_look::widgets;
 use rivet_look::windows::{self, WinState};
 
 use super::CalendarApp;
+use crate::t;
 
 /// People listed before "Show All".
 const FEW: usize = 4;
@@ -85,17 +86,23 @@ fn short_link(url: &str) -> String {
 fn answer_words(a: Answer, ctx: &egui::Context, weak: Color32) -> (&'static str, Color32) {
     let s = rivet_look::theme::status(ctx);
     match a {
-        Answer::Yes => ("Accepted", s.success),
-        Answer::No => ("Declined", s.danger),
-        Answer::Maybe => ("Maybe", s.warning),
-        Answer::Waiting => ("No reply", weak),
+        Answer::Yes => (t!("answer-accepted"), s.success),
+        Answer::No => (t!("answer-declined"), s.danger),
+        Answer::Maybe => (t!("answer-maybe"), s.warning),
+        Answer::Waiting => (t!("answer-waiting"), weak),
     }
 }
 
 /// How many said what: "3 accepted · 1 declined · 2 no reply".
 pub fn answers_line(people: &[Person]) -> String {
     let count = |a: Answer| people.iter().filter(|p| p.answer == a).count();
-    let parts: Vec<String> = [(Answer::Yes, "accepted"), (Answer::No, "declined"), (Answer::Maybe, "maybe"), (Answer::Waiting, "no reply")].iter().filter(|(a, _)| count(*a) > 0).map(|(a, w)| format!("{} {w}", count(*a))).collect();
+    let said = |a: Answer, n: usize| match a {
+        Answer::Yes => t!("answers-accepted", count = n),
+        Answer::No => t!("answers-declined", count = n),
+        Answer::Maybe => t!("answers-maybe", count = n),
+        Answer::Waiting => t!("answers-waiting", count = n),
+    };
+    let parts: Vec<String> = [Answer::Yes, Answer::No, Answer::Maybe, Answer::Waiting].into_iter().filter(|a| count(*a) > 0).map(|a| said(a, count(a))).collect();
     parts.join(" · ")
 }
 
@@ -255,11 +262,11 @@ impl CalendarApp {
         // The place said again only when it isn't the meeting's link or its service's name.
         let place_shown = !place.is_empty() && !meeting.as_ref().is_some_and(|m| place.contains(&m.url) || place.eq_ignore_ascii_case(&format!("{} Meeting", m.service.name())) || place.eq_ignore_ascii_case(m.service.name()));
         let place_link = meeting::links(&place).into_iter().next().filter(|u| place.trim() == u);
-        let title = if ev.summary.trim().is_empty() { "Untitled event".to_string() } else { ev.summary.trim().to_string() };
+        let title = if ev.summary.trim().is_empty() { t!("untitled").to_string() } else { ev.summary.trim().to_string() };
         let mut act: Option<Do> = None;
         let mut copy: Option<String> = None;
         let mut d = d;
-        let chrome = windows::Chrome { title: "Event".into(), icon: None, close: None, flush: false };
+        let chrome = windows::Chrome { title: t!("editor-title").into(), icon: None, close: None, flush: false };
         let area = ctx.content_rect().shrink(16.0);
         let mut win = std::mem::replace(&mut self.details_win, WinState::new(43, Vec2::ZERO));
         let shown = windows::show(ctx, &mut win, &chrome, area, Vec2::new(360.0, 320.0), |ui| {
@@ -277,7 +284,7 @@ impl CalendarApp {
                         ui.vertical(|ui| {
                             ui.add(egui::Label::new(egui::RichText::new(&title).font(ui_font(18.0)).color(v.strong_text_color())).wrap());
                             if ev.cancelled() {
-                                widgets::tag(ui, "Canceled", rivet_look::theme::status(ui.ctx()).danger);
+                                widgets::tag(ui, t!("canceled"), rivet_look::theme::status(ui.ctx()).danger);
                             }
                             ui.label(egui::RichText::new(&when).font(ui_font(14.0)).color(v.text_color()));
                             if let Some(r) = &repeats {
@@ -288,14 +295,14 @@ impl CalendarApp {
                     // Join, with the link and the numbers to dial in.
                     if let Some(m) = &meeting {
                         ui.add_space(6.0);
-                        let label = format!("Join {}", m.service.name());
+                        let label = t!("join", service = if matches!(m.service, meeting::Service::Other) { t!("meeting") } else { m.service.name() });
                         if widgets::text_button(ui, &label, true, 34.0).on_hover_text(&m.url).clicked() {
                             open(&m.url, checking);
                         }
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new(short_link(&m.url)).font(ui_font(12.5)).color(weak));
                             widgets::quiet(ui, |ui| {
-                                if ui.button(egui::RichText::new("Copy Link").font(ui_font(12.5))).clicked() {
+                                if ui.button(egui::RichText::new(t!("copy-link")).font(ui_font(12.5))).clicked() {
                                     copy = Some(m.url.clone());
                                 }
                             });
@@ -304,7 +311,7 @@ impl CalendarApp {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
                                 let n = ui.add(egui::Label::new(egui::RichText::new(&dial.number).font(ui_font(13.0)).color(v.hyperlink_color)).sense(egui::Sense::click()));
-                                if n.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Call").clicked() {
+                                if n.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("call")).clicked() {
                                     open(&dial.uri, checking);
                                 }
                                 let mut rest: Vec<String> = Vec::new();
@@ -312,7 +319,7 @@ impl CalendarApp {
                                     rest.push(dial.region.clone());
                                 }
                                 if !dial.pin.is_empty() {
-                                    rest.push(format!("PIN {}", dial.pin));
+                                    rest.push(t!("pin", pin = dial.pin.as_str()));
                                 }
                                 if !rest.is_empty() {
                                     ui.label(egui::RichText::new(rest.join(" · ")).font(ui_font(12.5)).color(weak));
@@ -322,7 +329,7 @@ impl CalendarApp {
                     }
                     ui.add_space(4.0);
                     egui::Grid::new("details-rows").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                        ui.label(egui::RichText::new("Calendar").font(ui_font(13.0)).color(weak));
+                        ui.label(egui::RichText::new(t!("field-calendar")).font(ui_font(13.0)).color(weak));
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
                             ui.painter().circle_filled(r.center(), 5.0, color);
@@ -330,7 +337,7 @@ impl CalendarApp {
                         });
                         ui.end_row();
                         if place_shown {
-                            ui.label(egui::RichText::new("Place").font(ui_font(13.0)).color(weak));
+                            ui.label(egui::RichText::new(t!("field-place")).font(ui_font(13.0)).color(weak));
                             match &place_link {
                                 Some(u) => {
                                     if ui.add(egui::Label::new(egui::RichText::new(short_link(u)).font(ui_font(13.0)).color(v.hyperlink_color)).sense(egui::Sense::click())).on_hover_text(u).clicked() {
@@ -346,7 +353,7 @@ impl CalendarApp {
                     });
                     // The people, with their answers.
                     if !people.is_empty() {
-                        heading(ui, &if people.len() == 1 { "1 guest".to_string() } else { format!("{} guests", people.len()) });
+                        heading(ui, &t!("guests", count = people.len()));
                         ui.label(egui::RichText::new(answers_line(&people)).font(ui_font(12.5)).color(weak));
                         let shown = if d.everyone || people.len() <= FEW + 1 { people.len() } else { FEW };
                         for p in people.iter().take(shown) {
@@ -354,12 +361,13 @@ impl CalendarApp {
                                 widgets::avatar(ui, 26.0, p.shown(), widgets::avatar_color(&p.email));
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 0.0;
-                                    let mut name = p.shown().to_string();
-                                    if p.organizer {
-                                        name.push_str(" · Organizer");
+                                    let name = if p.organizer {
+                                        t!("guest-organizer", name = p.shown())
                                     } else if p.optional {
-                                        name.push_str(" · Optional");
-                                    }
+                                        t!("guest-optional", name = p.shown())
+                                    } else {
+                                        p.shown().to_string()
+                                    };
                                     ui.label(egui::RichText::new(name).font(ui_font(13.0)).color(v.text_color()));
                                     let (words, c) = answer_words(p.answer, ui.ctx(), weak);
                                     let line = if p.name.is_empty() { words.to_string() } else { format!("{words} · {}", p.email) };
@@ -375,7 +383,7 @@ impl CalendarApp {
                         }
                         if shown < people.len() {
                             widgets::quiet(ui, |ui| {
-                                if ui.button(format!("Show All {}", people.len())).clicked() {
+                                if ui.button(t!("show-all", count = people.len())).clicked() {
                                     d.everyone = true;
                                 }
                             });
@@ -383,7 +391,7 @@ impl CalendarApp {
                     }
                     // The notes, with the joining instructions folded away.
                     if notes_doc.is_some() || joining.is_some() {
-                        heading(ui, "Notes");
+                        heading(ui, t!("field-notes"));
                         if let Some(doc) = &notes_doc
                             && let Some(u) = draw_doc(ui, doc, 13.5, v.text_color())
                         {
@@ -391,7 +399,7 @@ impl CalendarApp {
                         }
                         if let Some(block) = &joining {
                             widgets::quiet(ui, |ui| {
-                                let label = if d.joining { "Hide Joining Details" } else { "Show Joining Details" };
+                                let label = if d.joining { t!("joining-hide") } else { t!("joining-show") };
                                 if ui.button(egui::RichText::new(label).font(ui_font(12.5))).clicked() {
                                     d.joining = !d.joining;
                                 }
@@ -407,11 +415,11 @@ impl CalendarApp {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                if !read_only && ui.button("Delete…").clicked() {
+                if !read_only && ui.button(t!("button-delete")).clicked() {
                     act = Some(Do::Delete);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !read_only && ui.button("Edit").on_hover_text("Edit (E)").clicked() {
+                    if !read_only && ui.button(t!("edit")).on_hover_text(t!("tip-with-keys", tip = t!("edit"), keys = "E")).clicked() {
                         act = Some(Do::Edit);
                     }
                 });
@@ -420,7 +428,7 @@ impl CalendarApp {
         self.details_win = win;
         if let Some(u) = copy {
             ctx.copy_text(u);
-            self.note = Some("Link copied".into());
+            self.note = Some(t!("link-copied").into());
         }
         if !shown.open {
             act = Some(Do::Close);
@@ -431,13 +439,12 @@ impl CalendarApp {
         }
         if d.confirm {
             let repeating = ev.rrule.is_some() || ev.recurrence_id.is_some() || o.repeats;
-            let what = format!("“{title}”");
-            let head = format!("Delete {what}?");
-            let line = if repeating && !d.every { "The others stay. This can't be undone." } else { "It's removed from the calendar for good." };
+            let head = if repeating && !d.every { t!("delete-titled-occurrence-ask", title = title.as_str()) } else { t!("delete-titled-ask", title = title.as_str()) };
+            let line = if repeating && !d.every { t!("delete-occurrence-line") } else { t!("delete-line") };
             let mut every = d.every;
-            let answer = dialog::confirm_with(ctx, "calendar-details-delete", &Question::danger(&head, "Delete Event").line(line), |ui| {
+            let answer = dialog::confirm_with(ctx, "calendar-details-delete", &Question::danger(&head, t!("delete-button")).line(line), |ui| {
                 if repeating {
-                    widgets::segmented(ui, &mut every, &[(false, "This One"), (true, "Every One")]);
+                    widgets::segmented(ui, &mut every, &[(false, t!("this-one")), (true, t!("every-one"))]);
                 }
             });
             d.every = every;

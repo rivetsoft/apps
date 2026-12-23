@@ -17,7 +17,7 @@ pub(super) struct ConnTab {
     browse: Option<Session>,
     transfer: Option<Session>,
     connecting: bool,
-    pending: HashMap<u64, String>,
+    pending: HashMap<u64, (String, Op)>,
     list_req: Option<u64>,
     local: Pane,
     remote: Pane,
@@ -171,17 +171,17 @@ impl FtpApp {
                     let t = &self.tabs[i];
                     (t.conn.clone(), t.connecting, t.queue.iter().filter(|j| j.state == JobState::Waiting).count(), t.asked.is_some())
                 };
-                let label = conn.as_ref().map(|c| c.title()).unwrap_or_else(|| "Not connected".into());
+                let label = conn.as_ref().map(|c| c.title()).unwrap_or_else(|| t!("state-not-connected").into());
                 let mut tip = match &conn {
-                    Some(c) if connecting => format!("Connecting to {}", c.url()),
+                    Some(c) if connecting => t!("tab-connecting", address = c.url()),
                     Some(c) => c.url(),
-                    None => "Not connected".into(),
+                    None => t!("state-not-connected").into(),
                 };
                 if asking {
-                    tip.push_str("\nWaiting for your answer: open the tab");
+                    tip.push_str(&format!("\n{}", t!("tab-asking")));
                 }
                 if waiting > 0 && !sel {
-                    tip.push_str(&format!("\n{waiting} transfer{} still going", if waiting == 1 { "" } else { "s" }));
+                    tip.push_str(&format!("\n{}", t!("tab-waiting", count = waiting)));
                 }
                 // Background transfers still running: their count on the tab.
                 let badge = if asking { Some("?".to_string()) } else { (waiting > 0 && !sel).then(|| waiting.to_string()) };
@@ -207,7 +207,7 @@ impl FtpApp {
             if let Some(i) = pick {
                 self.switch_tab(i);
             }
-            if ui.button("+").on_hover_text(self.tip("New tab", super::menus::Cmd::NewTab)).clicked() {
+            if ui.button("+").on_hover_text(self.tip(t!("tip-new-tab"), super::menus::Cmd::NewTab)).clicked() {
                 add = true;
             }
         });

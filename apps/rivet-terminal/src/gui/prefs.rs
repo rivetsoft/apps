@@ -2,6 +2,7 @@
 //! Terminal, Behavior, Burrow Bubble, Keyboard, About) beside the chosen page's settings in titled cards.
 
 use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
+use rivet_i18n::t;
 use rivet_look::theme::r_xs;
 use rivet_look::{fonts, prefs, windows};
 use rivet_term::{CursorStyle, MAX_SCROLLBACK};
@@ -23,22 +24,22 @@ impl Page {
     const ALL: [Page; 6] = [Page::Appearance, Page::Terminal, Page::Behavior, Page::Cloud, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
-            Page::Appearance => "Appearance",
-            Page::Terminal => "Terminal",
-            Page::Behavior => "Behavior",
+            Page::Appearance => rivet_look::I18N.text("prefs-page-appearance"),
+            Page::Terminal => t!("prefs-terminal"),
+            Page::Behavior => t!("prefs-behavior"),
             Page::Cloud => "Burrow Bubble",
-            Page::Keyboard => "Keyboard",
-            Page::About => "About",
+            Page::Keyboard => rivet_look::I18N.text("prefs-page-keyboard"),
+            Page::About => rivet_look::I18N.text("prefs-page-about"),
         }
     }
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::Appearance => "Light or dark, the accent, text size and the menu bar",
-            Page::Terminal => "The terminal's colors, font and cursor",
-            Page::Behavior => "What runs in a new tab, the scrollback, and closing",
-            Page::Cloud => "Your Burrow, and what syncs with it",
-            Page::Keyboard => "Click a row to change its keys",
+            Page::Appearance => t!("prefs-appearance-about"),
+            Page::Terminal => t!("prefs-terminal-about"),
+            Page::Behavior => t!("prefs-behavior-about"),
+            Page::Cloud => t!("prefs-cloud-about"),
+            Page::Keyboard => t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -56,7 +57,7 @@ impl Page {
         if s.eq_ignore_ascii_case("cloud") {
             return Page::Cloud;
         }
-        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(s)).unwrap_or_default()
+        Page::ALL.into_iter().find(|p| format!("{p:?}").eq_ignore_ascii_case(s)).unwrap_or_default()
     }
 }
 
@@ -90,21 +91,21 @@ impl TermApp {
             match page_now {
                 Page::Appearance => {
                     prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
-                    section(ui, "Window", &mut |ui| {
-                        ui.checkbox(&mut self.s.show_menubar, "Menu bar");
-                        hint(ui, "Hidden, its menus fold into the menu button. Ctrl+Shift+M switches.");
+                    section(ui, t!("section-window"), &mut |ui| {
+                        ui.checkbox(&mut self.s.show_menubar, t!("menu-bar"));
+                        hint(ui, t!("menu-bar-hint"));
                     });
                 }
                 Page::Terminal => {
-                    section(ui, "Colors", &mut |ui| {
+                    section(ui, t!("section-colors"), &mut |ui| {
                         grid(ui, "term-scheme", &mut |ui| {
-                            ui.label("Color theme");
-                            let shown = if self.s.scheme.is_empty() { "Follow the app's colors".to_string() } else { self.s.scheme.clone() };
+                            ui.label(t!("color-theme"));
+                            let shown = if self.s.scheme.is_empty() { t!("follow-app-colors").to_string() } else { self.s.scheme.clone() };
                             egui::ComboBox::from_id_salt("term-scheme-pick").selected_text(shown).width(240.0).height(420.0).show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.s.scheme, String::new(), "Follow the app's colors");
+                                ui.selectable_value(&mut self.s.scheme, String::new(), t!("follow-app-colors"));
                                 for dark in [true, false] {
                                     ui.separator();
-                                    ui.label(egui::RichText::new(if dark { "DARK" } else { "LIGHT" }).small().color(weak));
+                                    ui.label(egui::RichText::new(if dark { t!("themes-dark") } else { t!("themes-light") }).small().color(weak));
                                     for sc in rivet_look::schemes::SCHEMES.iter().filter(|s| s.dark == dark) {
                                         ui.horizontal(|ui| {
                                             let (r, _) = ui.allocate_exact_size(Vec2::new(46.0, 16.0), Sense::hover());
@@ -120,28 +121,28 @@ impl TermApp {
                             ui.end_row();
                         });
                         ui.add_space(10.0);
-                        ui.checkbox(&mut self.s.bold_is_bright, "Bold text in the bright colors");
+                        ui.checkbox(&mut self.s.bold_is_bright, t!("bold-bright"));
                     });
-                    section(ui, "Text", &mut |ui| {
+                    section(ui, t!("section-text"), &mut |ui| {
                         grid(ui, "term-text", &mut |ui| {
-                            ui.label("Font");
-                            let shown = if self.s.font.is_empty() { format!("System ({system_mono})") } else { self.s.font.clone() };
+                            ui.label(t!("font"));
+                            let shown = if self.s.font.is_empty() { t!("font-system", name = system_mono.as_str()) } else { self.s.font.clone() };
                             egui::ComboBox::from_id_salt("term-font").selected_text(shown).width(240.0).show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.s.font, String::new(), format!("System ({system_mono})"));
+                                ui.selectable_value(&mut self.s.font, String::new(), t!("font-system", name = system_mono.as_str()));
                                 for f in &fams {
                                     ui.selectable_value(&mut self.s.font, f.clone(), f.as_str());
                                 }
                             });
                             ui.end_row();
-                            ui.label("Size");
+                            ui.label(t!("size"));
                             ui.add(egui::Slider::new(&mut self.s.font_size, 7.0..=32.0).step_by(0.5).suffix(" pt"));
                             ui.end_row();
-                            ui.label("Room around it");
+                            ui.label(t!("padding"));
                             ui.add(egui::Slider::new(&mut self.s.padding, 0.0..=32.0).step_by(1.0).suffix(" pt"));
                             ui.end_row();
-                            ui.label("Cursor");
+                            ui.label(t!("cursor"));
                             ui.horizontal(|ui| {
-                                for (c, l) in [(CursorStyle::Block, "Block"), (CursorStyle::Beam, "Beam"), (CursorStyle::Underline, "Underline")] {
+                                for (c, l) in [(CursorStyle::Block, t!("cursor-block")), (CursorStyle::Beam, t!("cursor-beam")), (CursorStyle::Underline, t!("cursor-underline"))] {
                                     ui.selectable_value(&mut self.s.cursor, c, l);
                                 }
                             });
@@ -150,36 +151,35 @@ impl TermApp {
                     });
                 }
                 Page::Behavior => {
-                    section(ui, "Starting", &mut |ui| {
+                    section(ui, t!("section-starting"), &mut |ui| {
                         grid(ui, "term-shell", &mut |ui| {
-                            ui.label("Run");
-                            ui.add(egui::TextEdit::singleline(&mut self.s.shell).hint_text("Your login shell").desired_width(240.0));
+                            ui.label(t!("run"));
+                            ui.add(egui::TextEdit::singleline(&mut self.s.shell).hint_text(t!("login-shell-hint")).desired_width(240.0));
                             ui.end_row();
                         });
                         ui.add_space(6.0);
-                        hint(ui, "Empty runs your login shell. New tabs and panes start in the folder you're in.");
+                        hint(ui, t!("run-hint"));
                     });
-                    section(ui, "Scrollback", &mut |ui| {
+                    section(ui, t!("section-scrollback"), &mut |ui| {
                         grid(ui, "term-scroll", &mut |ui| {
-                            ui.label("Lines kept");
+                            ui.label(t!("lines-kept"));
                             ui.add(egui::Slider::new(&mut self.s.scrollback, 1_000..=MAX_SCROLLBACK).logarithmic(true));
                             ui.end_row();
                         });
-                        hint(ui, "For tabs and panes opened from now on.");
+                        hint(ui, t!("lines-hint"));
                     });
-                    section(ui, "Selecting and the bell", &mut |ui| {
-                        ui.checkbox(&mut self.s.copy_on_select, "Copy text as soon as it's selected");
-                        ui.checkbox(&mut self.s.visual_bell, "Flash the pane on the bell");
+                    section(ui, t!("section-selecting"), &mut |ui| {
+                        ui.checkbox(&mut self.s.copy_on_select, t!("copy-on-select"));
+                        ui.checkbox(&mut self.s.visual_bell, t!("flash-bell"));
                     });
-                    section(ui, "Closing", &mut |ui| {
-                        ui.checkbox(&mut self.s.confirm_close, "Ask before closing while a program is running");
-                        hint(ui, "Only when something other than the shell is running (an editor, a build, ssh…).");
+                    section(ui, t!("section-closing"), &mut |ui| {
+                        ui.checkbox(&mut self.s.confirm_close, t!("confirm-close"));
+                        hint(ui, t!("confirm-close-hint"));
                     });
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());
-                    let app =
-                        burrow_bubble_client::ui::page::App { id: "rivet-terminal", why: "Pair this computer with your Burrow to keep Terminal's settings the same on every computer.", settings: Some("Keeps Terminal's look, fonts and keys the same on every paired computer."), status, ai: None };
+                    let app = burrow_bubble_client::ui::page::App { id: "rivet-terminal", why: t!("cloud-why"), settings: Some(t!("cloud-settings")), status, ai: None };
                     if self.cloud.show(ui, &section, &app, None) == Some(burrow_bubble_client::ui::page::Did::Sync)
                         && let Some(s) = &self.sync
                     {
@@ -188,13 +188,13 @@ impl TermApp {
                 }
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "term-keys", &mut self.s.keys, crate::keys::FIXED);
-                    hint(ui, "Plain Ctrl+letters go to the programs in the terminal, so Terminal's own keys use Ctrl+Shift.");
+                    hint(ui, t!("keys-plain-ctrl"));
                 }
                 Page::About => {
-                    prefs::about(ui, app_icon.as_ref(), "Rivet Terminal", env!("CARGO_PKG_VERSION"), "A terminal with tabs and split panes, in the Rivet apps' look.");
+                    prefs::about(ui, app_icon.as_ref(), "Rivet Terminal", env!("CARGO_PKG_VERSION"), t!("about-line"));
                     ui.vertical_centered(|ui| {
                         ui.add_space(10.0);
-                        ui.label(egui::RichText::new("Terminal emulation by alacritty_terminal (Apache-2.0).").small().color(weak));
+                        ui.label(egui::RichText::new(t!("about-emulation")).small().color(weak));
                     });
                 }
             }

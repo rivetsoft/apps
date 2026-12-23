@@ -11,6 +11,8 @@
 
 pub mod colors;
 pub mod graphics;
+rivet_i18n::catalog!("rivet-term");
+
 mod pump;
 pub mod session;
 pub mod view;
@@ -18,3 +20,11 @@ pub mod view;
 pub use colors::TermColors;
 pub use session::{Feed, MAX_SCROLLBACK, Notice, Out, Session, Size, Spawn};
 pub use view::{CursorStyle, Style};
+
+#[cfg(test)]
+mod words_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

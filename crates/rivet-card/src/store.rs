@@ -125,7 +125,7 @@ impl Store {
     pub fn create_book(&mut self, name: &str, color: Option<[u8; 3]>) -> Result<String, String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("empty name".into());
+            return Err(rivet_i18n::t!("empty-name").into());
         }
         std::fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let mut id = slug(name);
@@ -151,16 +151,16 @@ impl Store {
     pub fn rename_book(&mut self, id: &str, name: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("empty name".into());
+            return Err(rivet_i18n::t!("empty-name").into());
         }
-        let dir = self.book(id).ok_or_else(|| format!("no address book {id}"))?.dir.clone();
+        let dir = self.book(id).ok_or_else(|| rivet_i18n::t!("no-book", id = id))?.dir.clone();
         std::fs::write(dir.join("displayname"), name).map_err(|e| e.to_string())?;
         self.reload();
         Ok(())
     }
 
     pub fn set_color(&mut self, id: &str, color: [u8; 3]) -> Result<(), String> {
-        let dir = self.book(id).ok_or_else(|| format!("no address book {id}"))?.dir.clone();
+        let dir = self.book(id).ok_or_else(|| rivet_i18n::t!("no-book", id = id))?.dir.clone();
         std::fs::write(dir.join("color"), color_text(color)).map_err(|e| e.to_string())?;
         self.reload();
         Ok(())
@@ -168,7 +168,7 @@ impl Store {
 
     /// Remove an address book and the contacts in it.
     pub fn delete_book(&mut self, id: &str) -> Result<(), String> {
-        let dir = self.book(id).ok_or_else(|| format!("no address book {id}"))?.dir.clone();
+        let dir = self.book(id).ok_or_else(|| rivet_i18n::t!("no-book", id = id))?.dir.clone();
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         self.reload();
         Ok(())
@@ -177,9 +177,9 @@ impl Store {
     /// Write a contact into an address book. A contact with no UID is given one. A contact
     /// already in the book (the same UID) is replaced.
     pub fn save(&mut self, book: &str, contact: &Contact) -> Result<(), String> {
-        let dir = self.book(book).ok_or_else(|| format!("no address book {book}"))?.dir.clone();
+        let dir = self.book(book).ok_or_else(|| rivet_i18n::t!("no-book", id = book))?.dir.clone();
         if self.book(book).is_some_and(|b| b.read_only) {
-            return Err("read only".into());
+            return Err(rivet_i18n::t!("read-only").into());
         }
         let mut contact = contact.clone();
         if contact.uid.is_empty() {
@@ -194,7 +194,7 @@ impl Store {
     }
 
     pub fn remove(&mut self, book: &str, uid: &str) -> Result<(), String> {
-        let item = self.book(book).ok_or_else(|| format!("no address book {book}"))?.items.iter().find(|i| i.contact.uid == uid).ok_or_else(|| format!("no contact {uid}"))?;
+        let item = self.book(book).ok_or_else(|| rivet_i18n::t!("no-book", id = book))?.items.iter().find(|i| i.contact.uid == uid).ok_or_else(|| rivet_i18n::t!("no-contact", uid = uid))?;
         let path = item.path.clone();
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         self.reload();

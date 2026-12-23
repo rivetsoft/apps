@@ -122,9 +122,26 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
 fn fmt_time(t: std::time::SystemTime, now: chrono::DateTime<chrono::Local>) -> String {
     let dt: chrono::DateTime<chrono::Local> = t.into();
     if (now - dt).num_days() < 180 && dt <= now + chrono::Duration::days(1) {
-        dt.format("%b %e %H:%M").to_string()
+        dt.format("%b %e %H:%M").to_string() // check-app: allow (the ls form English shows; other languages get shown_date's)
     } else {
-        dt.format("%b %e  %Y").to_string()
+        dt.format("%b %e  %Y").to_string() // check-app: allow (the ls form English shows; other languages get shown_date's)
+    }
+}
+
+/// The date as the list shows it: the `ls` form in English, and the language's own numbers in
+/// the others.
+pub fn shown_date(e: &Entry) -> String {
+    use chrono::{Datelike, TimeZone};
+    use rivet_i18n::t;
+    let Some(dt) = (rivet_i18n::lang() != "en" && e.mtime != 0).then(|| chrono::Local.timestamp_opt(e.mtime, 0).single()).flatten() else {
+        return e.modified.clone();
+    };
+    let now = chrono::Local::now();
+    let (day, month) = (dt.day().to_string(), dt.month().to_string());
+    if (now - dt).num_days() < 180 && dt <= now + chrono::Duration::days(1) {
+        t!("date-recent", day = day, month = month, time = rivet_i18n::fmt::time(&dt))
+    } else {
+        t!("date-old", day = day, month = month, year = dt.year().to_string())
     }
 }
 

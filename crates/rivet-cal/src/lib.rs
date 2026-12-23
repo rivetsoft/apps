@@ -13,6 +13,8 @@ pub mod ics;
 pub mod meeting;
 pub mod merge;
 pub mod store;
+
+rivet_i18n::catalog!("rivet-cal");
 #[cfg(test)]
 mod sync_tests;
 pub use rivet_accounts::xml;
@@ -21,3 +23,11 @@ pub use event::{Answer, Event, Person, When};
 /// Signing in to Google and Microsoft, shared with Rivet Mail.
 pub use rivet_accounts::oauth;
 pub use store::{Calendar, Occurrence, Store, Watch, default_root};
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

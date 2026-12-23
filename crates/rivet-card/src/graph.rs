@@ -24,7 +24,7 @@ impl Contacts<'_> {
         let body = body.map(Value::to_string);
         let r = request(method, url, self.login, &[("Accept", "application/json"), ("Content-Type", "application/json")], body.as_deref())?;
         if r.status == 401 {
-            return Err("Microsoft didn't take the sign-in.".into());
+            return Err(rivet_i18n::t!("microsoft-sign-in-refused").into());
         }
         Ok((r.status, serde_json::from_str(&r.body).unwrap_or(Value::Null)))
     }
@@ -116,7 +116,7 @@ impl Remote for Contacts<'_> {
         loop {
             let (status, v) = self.call("GET", &url, None)?;
             if status != 200 {
-                return Err(format!("Microsoft answered {status} when asked for the contacts."));
+                return Err(rivet_i18n::t!("microsoft-answered-contacts", status = status.to_string()));
             }
             for c in v["value"].as_array().into_iter().flatten() {
                 out.push((s(c, "id"), s(c, "changeKey")));
@@ -133,7 +133,7 @@ impl Remote for Contacts<'_> {
         match status {
             200 => Ok(Some((to_vcard(&v), s(&v, "changeKey")))),
             404 => Ok(None),
-            s => Err(format!("Microsoft answered {s} when asked for a contact.")),
+            s => Err(rivet_i18n::t!("microsoft-answered-contact", status = s.to_string())),
         }
     }
 
@@ -146,13 +146,13 @@ impl Remote for Contacts<'_> {
         match status {
             200 | 201 => Ok(Sent::Done(s(&v, "id"), s(&v, "changeKey"))),
             404 if id.is_some() => Ok(Sent::Gone),
-            s => Err(format!("Microsoft wouldn't take a change ({s}).")),
+            s => Err(rivet_i18n::t!("microsoft-refused-change", status = s.to_string())),
         }
     }
 
     fn delete(&mut self, id: &str, _version: &str) -> Result<bool, String> {
         let (status, _) = self.call("DELETE", &format!("{}/contacts/{}", self.base, encode(id)), None)?;
-        if (200..300).contains(&status) || status == 404 { Ok(true) } else { Err(format!("Microsoft wouldn't delete a contact ({status}).")) }
+        if (200..300).contains(&status) || status == 404 { Ok(true) } else { Err(rivet_i18n::t!("microsoft-refused-delete", status = status.to_string())) }
     }
 
     fn file_for(&self, id: &str) -> String {

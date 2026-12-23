@@ -32,11 +32,11 @@ pub fn lookup(connection: &str, kind: Kind) -> Option<String> {
 
 /// Store (or replace) a connection's secret.
 pub fn store(connection: &str, kind: Kind, secret: &str) -> Result<(), String> {
-    let what = match kind {
-        Kind::Password => "password",
-        Kind::Passphrase => "key passphrase",
+    let label = match kind {
+        Kind::Password => rivet_i18n::t!("keyring-password", connection = connection),
+        Kind::Passphrase => rivet_i18n::t!("keyring-passphrase", connection = connection),
     };
-    rivet_xdg::keyring::store(&format!("Rivet FTP {what} for {connection}"), &[("service", "rivet-ftp"), ("connection", connection), ("kind", kind.attr())], secret)
+    rivet_xdg::keyring::store(&label, &[("service", "rivet-ftp"), ("connection", connection), ("kind", kind.attr())], secret)
 }
 
 /// Forget a connection's secrets (both kinds).

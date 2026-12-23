@@ -7,6 +7,7 @@ use rivet_connections::Connection;
 use rivet_look::theme::r_md;
 use rivet_look::toolbar;
 use rivet_menu::Placement;
+use rivet_i18n::t;
 use super::draw::corner;
 
 use eframe::egui::accesskit::Role;
@@ -25,13 +26,13 @@ impl FtpApp {
         }
         let split = layout.iter().position(|t| *t == Tool::QuickConnect).unwrap_or(layout.len());
         let (left, right) = (layout[..split].to_vec(), layout[(split + 1).min(layout.len())..].to_vec());
-        let bg = ui.interact(ui.max_rect(), egui::Id::unique("ftp-toolbar-bg"), Sense::CLICK).role(Role::GenericContainer, "Toolbar");
+        let bg = ui.interact(ui.max_rect(), egui::Id::unique("ftp-toolbar-bg"), Sense::CLICK).role(Role::GenericContainer, t!("toolbar-name"));
         rivet_menu::context(&bg, |m| {
-            if m.item("Customize Toolbar…", "", true) {
+            if m.item(t!("toolbar-customize"), "", true) {
                 self.prefs_page = super::prefs::Page::Toolbar;
                 self.prefs_open = true;
             }
-            if m.item("Reset Toolbar", "", true) {
+            if m.item(t!("toolbar-reset"), "", true) {
                 self.s.toolbar = Tool::default_layout();
                 self.s.save();
             }
@@ -61,10 +62,10 @@ impl FtpApp {
         let can = !busy && !self.quick.trim().is_empty();
         let (fill, fg) = if can { (v.selection.bg_fill, v.selection.stroke.color) } else { (v.widgets.inactive.weak_bg_fill, v.weak_text_color()) };
         let retro = rivet_look::style::retro(ctx);
-        let connect = egui::Button::new(egui::RichText::new("Connect").color(fg)).fill(fill).corner_radius(corner(retro, r_md())).min_size(Vec2::new(80.0, 32.0));
+        let connect = egui::Button::new(egui::RichText::new(t!("conn-connect")).color(fg)).fill(fill).corner_radius(corner(retro, r_md())).min_size(Vec2::new(80.0, 32.0));
         let clicked = ui.add_enabled(can, connect).on_hover_text(match self.shortcut_for(Cmd::QuickConnect) {
-                k if k.is_empty() => "Connect without saving".to_string(),
-                k => format!("Connect without saving ({k} to type an address)"),
+                k if k.is_empty() => t!("quick-tip").to_string(),
+                k => t!("quick-tip-keys", keys = k),
             }).clicked();
         // A link: the field takes an address (the server icon is the Saved Connections button).
         let server = self.named_icon(ctx, &["insert-link-symbolic", "emblem-symbolic-link", "network-workgroup-symbolic"]);
@@ -78,7 +79,7 @@ impl FtpApp {
                     if let Some(t) = &server {
                         ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(v.weak_text_color()));
                     }
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.quick).id(egui::Id::unique("quick-connect")).frame(egui::Frame::NONE).hint_text("user@server  or  sftp://user@server:port/folder").desired_width(f32::INFINITY)).accessible_name("Address to connect to");
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.quick).id(egui::Id::unique("quick-connect")).frame(egui::Frame::NONE).hint_text(t!("quick-hint")).desired_width(f32::INFINITY)).accessible_name(t!("quick-name"));
                     if self.focus_quick {
                         self.focus_quick = false;
                         r.request_focus();
@@ -115,86 +116,86 @@ impl FtpApp {
             Tool::Menu => {
                 if placement == Placement::Hamburger {
                     let ctx = ctx.clone();
-                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                 }
             }
             Tool::Disconnect => {
-                if self.tool_button(ui, t, self.conn.is_some(), false, &self.tip("Disconnect", Cmd::Disconnect)).clicked() {
+                if self.tool_button(ui, t, self.conn.is_some(), false, &self.tip(t!("tip-disconnect"), Cmd::Disconnect)).clicked() {
                     self.run(Cmd::Disconnect, ctx);
                 }
             }
             Tool::Connections => {
-                if self.tool_button(ui, t, true, false, &self.tip("Saved connections", Cmd::ToggleSidebar)).toggled(self.s.show_sidebar).clicked() {
+                if self.tool_button(ui, t, true, false, &self.tip(t!("tip-connections"), Cmd::ToggleSidebar)).toggled(self.s.show_sidebar).clicked() {
                     self.run(Cmd::ToggleSidebar, ctx);
                 }
             }
             Tool::Transfers => {
-                if self.tool_button(ui, t, true, false, &self.tip("Transfers", Cmd::ToggleQueue)).toggled(self.s.show_queue).clicked() {
+                if self.tool_button(ui, t, true, false, &self.tip(t!("tip-transfers"), Cmd::ToggleQueue)).toggled(self.s.show_queue).clicked() {
                     self.run(Cmd::ToggleQueue, ctx);
                 }
             }
             Tool::ShowHidden => {
-                if self.tool_button(ui, t, true, self.s.show_hidden, &self.tip("Show hidden files", Cmd::ToggleHidden)).toggled(self.s.show_hidden).clicked() {
+                if self.tool_button(ui, t, true, self.s.show_hidden, &self.tip(t!("tip-hidden"), Cmd::ToggleHidden)).toggled(self.s.show_hidden).clicked() {
                     self.run(Cmd::ToggleHidden, ctx);
                 }
             }
             Tool::NewConnection => {
-                if self.tool_button(ui, t, true, false, &self.tip("New connection", Cmd::NewConnection)).clicked() {
+                if self.tool_button(ui, t, true, false, &self.tip(t!("tip-new-connection"), Cmd::NewConnection)).clicked() {
                     self.run(Cmd::NewConnection, ctx);
                 }
             }
             Tool::Up => {
-                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip("Up a folder in the active pane", Cmd::Up)).clicked() {
+                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip(t!("tip-up-active"), Cmd::Up)).clicked() {
                     self.run(Cmd::Up, ctx);
                 }
             }
             Tool::Refresh => {
-                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip("Reload the active pane", Cmd::Refresh)).clicked() {
+                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip(t!("tip-reload-active"), Cmd::Refresh)).clicked() {
                     self.run(Cmd::Refresh, ctx);
                 }
             }
             Tool::Home => {
-                if self.tool_button(ui, t, true, false, &self.tip("Your home folder", Cmd::LocalHome)).clicked() {
+                if self.tool_button(ui, t, true, false, &self.tip(t!("tip-home"), Cmd::LocalHome)).clicked() {
                     self.run(Cmd::LocalHome, ctx);
                 }
             }
             Tool::ServerHome => {
-                if self.tool_button(ui, t, connected, false, "The server's home folder").clicked() {
+                if self.tool_button(ui, t, connected, false, t!("tip-server-home")).clicked() {
                     self.run(Cmd::ServerHome, ctx);
                 }
             }
             Tool::NewFolder => {
-                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip("New folder in the active pane", Cmd::NewFolder)).clicked() {
+                if self.tool_button(ui, t, focus == Side::Local || connected, false, &self.tip(t!("tip-new-folder"), Cmd::NewFolder)).clicked() {
                     self.run(Cmd::NewFolder, ctx);
                 }
             }
             Tool::Upload => {
                 let can = connected && !self.local.selected.is_empty();
-                if self.tool_button(ui, t, can, false, &self.tip("Upload the selection", Cmd::Upload)).clicked() {
+                if self.tool_button(ui, t, can, false, &self.tip(t!("tip-upload"), Cmd::Upload)).clicked() {
                     self.run(Cmd::Upload, ctx);
                 }
             }
             Tool::Download => {
                 let can = connected && !self.remote.selected.is_empty();
-                if self.tool_button(ui, t, can, false, &self.tip("Download the selection", Cmd::Download)).clicked() {
+                if self.tool_button(ui, t, can, false, &self.tip(t!("tip-download"), Cmd::Download)).clicked() {
                     self.run(Cmd::Download, ctx);
                 }
             }
             Tool::EditRemote => {
                 let can = connected && self.remote.selected.len() == 1 && self.remote.selected_entries().first().is_some_and(|e| !e.is_dir);
-                if self.tool_button(ui, t, can, false, &self.tip("Open the server file in an editor", Cmd::EditRemote)).clicked() {
+                if self.tool_button(ui, t, can, false, &self.tip(t!("tip-edit"), Cmd::EditRemote)).clicked() {
                     self.focus = Side::Remote;
                     self.run(Cmd::EditRemote, ctx);
                 }
             }
             Tool::Properties => {
                 let can = !self.pane_ref(focus).selected.is_empty() && (focus == Side::Local || connected);
-                if self.tool_button(ui, t, can, false, &self.tip("Properties", Cmd::Properties)).clicked() {
+                if self.tool_button(ui, t, can, false, &self.tip(t!("item-properties"), Cmd::Properties)).clicked() {
                     self.run(Cmd::Properties, ctx);
                 }
             }
             Tool::Preferences => {
-                if self.tool_button(ui, t, true, self.prefs_open, &self.tip("Preferences", Cmd::Preferences)).toggled(self.prefs_open).clicked() {
+                if self.tool_button(ui, t, true, self.prefs_open, &self.tip(t!("toolbar-preferences"), Cmd::Preferences)).toggled(self.prefs_open).clicked() {
                     self.run(Cmd::Preferences, ctx);
                 }
             }

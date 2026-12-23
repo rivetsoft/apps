@@ -15,9 +15,9 @@ const FIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d=
 fn multistatus(r: &Resp) -> Result<Node, String> {
     match r.status {
         207 => Ok(xml::parse(&r.body)),
-        401 | 403 => Err("The server didn't take the user name and password.".into()),
-        404 => Err("There's no address book at that address.".into()),
-        s => Err(format!("The server answered {s} when asked for its address books.")),
+        401 | 403 => Err(rivet_i18n::t!("login-refused").into()),
+        404 => Err(rivet_i18n::t!("no-book-there").into()),
+        s => Err(rivet_i18n::t!("server-answered-books", status = s.to_string())),
     }
 }
 
@@ -92,7 +92,7 @@ pub fn discover(url: &str, login: &Login) -> Result<Vec<(String, String)>, Strin
         books = look(h, login)?.0;
     }
     if books.is_empty() {
-        return Err("The server has no address books for this account.".into());
+        return Err(rivet_i18n::t!("server-no-books").into());
     }
     Ok(books)
 }
@@ -132,7 +132,7 @@ impl Remote for Dav<'_> {
             return Ok(None);
         }
         if !r.ok() {
-            return Err(format!("The server answered {} when asked for a contact.", r.status));
+            return Err(rivet_i18n::t!("server-answered-contact", status = r.status.to_string()));
         }
         let etag = r.header("ETag").map(str::to_string).unwrap_or_else(|| self.etag_of(id));
         Ok(Some((r.body, etag)))
@@ -152,7 +152,7 @@ impl Remote for Dav<'_> {
             return Ok(Sent::Gone);
         }
         if !r.ok() {
-            return Err(format!("The server wouldn't take a change ({}).", r.status));
+            return Err(rivet_i18n::t!("server-refused-change", status = r.status.to_string()));
         }
         let etag = r.header("ETag").map(str::to_string).unwrap_or_else(|| self.etag_of(&href));
         Ok(Sent::Done(href, etag))
@@ -167,7 +167,7 @@ impl Remote for Dav<'_> {
         if r.status == 412 {
             return Ok(false);
         }
-        Err(format!("The server wouldn't delete a contact ({}).", r.status))
+        Err(rivet_i18n::t!("server-refused-delete", status = r.status.to_string()))
     }
 
     fn file_for(&self, id: &str) -> String {

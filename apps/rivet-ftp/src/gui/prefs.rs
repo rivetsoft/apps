@@ -7,6 +7,7 @@ use rivet_look::{palette, windows};
 
 use super::*;
 use crate::settings::OnExists;
+use rivet_i18n::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Page {
@@ -32,15 +33,25 @@ impl Page {
             Page::About => "About",
         }
     }
+    /// Its name in the person's language.
+    fn words(self) -> &'static str {
+        match self {
+            Page::Toolbar => t!("page-toolbar"),
+            Page::Transfers => t!("page-transfers"),
+            Page::Connections => t!("page-connections"),
+            Page::Keys => t!("page-keys"),
+            p => prefs::standard_page(p.label()),
+        }
+    }
     /// What the page is for, under its title.
     fn about(self) -> &'static str {
         match self {
-            Page::Appearance => "The style, colors and text size, and what the window shows",
-            Page::Toolbar => "Whether the menu bar shows, and the toolbar's buttons",
-            Page::Transfers => "What happens when you send, edit or delete files",
-            Page::Connections => "Your saved servers, and reaching them from a terminal",
-            Page::Keys => "The keys you log in to servers with",
-            Page::Keyboard => "Click a row to change its keys",
+            Page::Appearance => t!("prefs-appearance-about"),
+            Page::Toolbar => t!("prefs-toolbar-about"),
+            Page::Transfers => t!("prefs-transfers-about"),
+            Page::Connections => t!("prefs-connections-about"),
+            Page::Keys => t!("prefs-keys-about"),
+            Page::Keyboard => t!("prefs-keyboard-about"),
             Page::About => "",
         }
     }
@@ -80,7 +91,7 @@ impl FtpApp {
             self.want_keys(ctx);
         }
         let before = self.s.clone();
-        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.label(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
+        let tabs: Vec<prefs::Tab> = Page::ALL.iter().zip(&tab_icons).map(|(p, icon)| prefs::Tab::new(p.words(), icon.as_ref()).about(p.about()).apart(*p == Page::About)).collect();
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page_now).unwrap_or(0), page_now != Page::About, |ui| {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -94,20 +105,20 @@ impl FtpApp {
                 Page::Appearance => {
                     let pal = self.look.palette().cloned();
                     prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
-                    card(ui, "Window", |ui| {
-                        ui.checkbox(&mut self.s.show_sidebar, "Saved connections beside the panes");
-                        ui.checkbox(&mut self.s.show_queue, "Transfers under the panes");
-                        ui.checkbox(&mut self.s.show_hidden, "Hidden files");
+                    card(ui, t!("prefs-window"), |ui| {
+                        ui.checkbox(&mut self.s.show_sidebar, t!("prefs-show-sidebar"));
+                        ui.checkbox(&mut self.s.show_queue, t!("prefs-show-queue"));
+                        ui.checkbox(&mut self.s.show_hidden, t!("prefs-show-hidden"));
                     });
                 }
                 Page::Toolbar => {
                     use crate::settings::Tool;
-                    card(ui, "Menu bar", |ui| {
-                        ui.checkbox(&mut self.s.show_menubar, "Show the menu bar");
-                        hint(ui, "Hidden, its menus fold into the toolbar's menu button (Ctrl+M).");
+                    card(ui, t!("prefs-menubar"), |ui| {
+                        ui.checkbox(&mut self.s.show_menubar, t!("prefs-show-menubar"));
+                        hint(ui, t!("prefs-menubar-hint"));
                     });
                     let tex: Vec<(Tool, Option<egui::TextureHandle>)> = Tool::ALL.iter().map(|t| (*t, if t.icons().0.is_empty() { None } else { self.named_icon(ui.ctx(), t.icons().0) })).collect();
-                    card(ui, "Toolbar", |ui| {
+                    card(ui, t!("prefs-toolbar"), |ui| {
                         let fg = v.text_color();
                         rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| {
                             match (tex.iter().find(|(x, _)| *x == t).and_then(|(_, tx)| tx.as_ref()), t.shared_icon()) {
@@ -120,36 +131,36 @@ impl FtpApp {
                             }
                         });
                         ui.add_space(6.0);
-                        hint(ui, "Buttons before Quick Connect sit on its left, the rest on its right.");
+                        hint(ui, t!("prefs-toolbar-hint"));
                     });
                 }
                 Page::Transfers => {
-                    card(ui, "Sending files", |ui| {
+                    card(ui, t!("prefs-sending"), |ui| {
                         grid(ui, "ftp-send", |ui| {
-                            ui.label("If it's already there");
+                            ui.label(t!("prefs-on-exists"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Ask, "Ask");
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Replace, "Replace");
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Skip, "Skip");
+                                ui.selectable_value(&mut self.s.on_exists, OnExists::Ask, t!("prefs-ask"));
+                                ui.selectable_value(&mut self.s.on_exists, OnExists::Replace, t!("clash-replace"));
+                                ui.selectable_value(&mut self.s.on_exists, OnExists::Skip, t!("prefs-skip"));
                             });
                             ui.end_row();
-                            ui.label("Double-click a file");
+                            ui.label(t!("prefs-double-click"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.double_click_sends, true, "Sends it across");
-                                ui.selectable_value(&mut self.s.double_click_sends, false, "Only selects it");
+                                ui.selectable_value(&mut self.s.double_click_sends, true, t!("prefs-double-click-sends"));
+                                ui.selectable_value(&mut self.s.double_click_sends, false, t!("prefs-double-click-selects"));
                             });
                             ui.end_row();
-                            ui.label("Speed limit");
+                            ui.label(t!("prefs-speed"));
                             ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut self.s.speed_limit_kbit).range(0..=1_000_000).speed(10.0)).accessible_name("Speed limit in Kbit/s");
-                                ui.label(if self.s.speed_limit_kbit == 0 { "Off" } else { "Kbit/s" });
+                                ui.add(egui::DragValue::new(&mut self.s.speed_limit_kbit).range(0..=1_000_000).speed(10.0)).accessible_name(t!("prefs-speed-name"));
+                                ui.label(if self.s.speed_limit_kbit == 0 { t!("prefs-speed-off") } else { "Kbit/s" });
                             });
                             ui.end_row();
                         });
                         ui.add_space(8.0);
-                        hint(ui, "0 leaves transfers unlimited; a limit applies to new connections.");
+                        hint(ui, t!("prefs-speed-hint"));
                         ui.add_space(14.0);
-                        ui.checkbox(&mut self.s.clear_finished, "Remove finished transfers from the list");
+                        ui.checkbox(&mut self.s.clear_finished, t!("prefs-clear-finished"));
                     });
                     let editors: Vec<(String, String)> = {
                         let apps = self.apps();
@@ -158,13 +169,13 @@ impl FtpApp {
                         v.dedup_by(|a, b| a.0 == b.0);
                         v
                     };
-                    card(ui, "Editing server files", |ui| {
+                    card(ui, t!("prefs-editing"), |ui| {
                         grid(ui, "ftp-edit", |ui| {
-                            ui.label("Open them with");
-                            let current = editors.iter().find(|(id, _)| *id == self.s.editor).map(|(_, n)| n.clone()).unwrap_or_else(|| "The default app for each type".into());
+                            ui.label(t!("prefs-editor"));
+                            let current = editors.iter().find(|(id, _)| *id == self.s.editor).map(|(_, n)| n.clone()).unwrap_or_else(|| t!("prefs-editor-default").into());
                             egui::ComboBox::from_id_salt("ftp-editor").width(260.0).selected_text(current).show_ui(ui, |ui| {
                                 rivet_menu::menu_style(ui);
-                                if ui.selectable_label(self.s.editor.is_empty(), "The default app for each type").clicked() {
+                                if ui.selectable_label(self.s.editor.is_empty(), t!("prefs-editor-default")).clicked() {
                                     self.s.editor.clear();
                                 }
                                 ui.separator();
@@ -177,31 +188,31 @@ impl FtpApp {
                             ui.end_row();
                         });
                         ui.add_space(8.0);
-                        hint(ui, "Open a server file with F4, and each save goes back to the server.");
+                        hint(ui, t!("prefs-editor-hint"));
                     });
-                    card(ui, "Deleting", |ui| {
-                        ui.checkbox(&mut self.s.confirm_delete, "Ask before deleting files on the server");
-                        hint(ui, "Files deleted on a server can't be brought back.");
+                    card(ui, t!("prefs-deleting"), |ui| {
+                        ui.checkbox(&mut self.s.confirm_delete, t!("prefs-confirm-delete"));
+                        hint(ui, t!("prefs-delete-hint"));
                     });
-                    card(ui, "This computer", |ui| {
+                    card(ui, t!("prefs-local"), |ui| {
                         grid(ui, "ftp-local", |ui| {
-                            ui.label("Start in");
+                            ui.label(t!("prefs-start-in"));
                             ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.remember_local, true, "Where you left off");
-                                ui.selectable_value(&mut self.s.remember_local, false, "Your home folder");
+                                ui.selectable_value(&mut self.s.remember_local, true, t!("prefs-start-last"));
+                                ui.selectable_value(&mut self.s.remember_local, false, t!("tip-home"));
                             });
                             ui.end_row();
                         });
-                        hint(ui, "A saved connection with its own local folder always opens there.");
+                        hint(ui, t!("prefs-start-hint"));
                     });
                 }
                 Page::Connections => {
                     let items = self.store.items.clone();
                     let current = self.conn.as_ref().map(|c| c.name.clone());
                     let server_icon = self.named_icon(ui.ctx(), &["network-server-symbolic", "network-workgroup-symbolic"]);
-                    card(ui, "Saved connections", |ui| {
+                    card(ui, t!("prefs-saved"), |ui| {
                         if items.is_empty() {
-                            hint(ui, "None yet.");
+                            hint(ui, t!("prefs-saved-none"));
                         }
                         for (i, c) in items.iter().enumerate() {
                             if i > 0 {
@@ -220,22 +231,22 @@ impl FtpApp {
                                     ui.label(egui::RichText::new(&c.name).strong());
                                     let kind = c.protocol.scheme().to_uppercase();
                                     let key = match (&c.key, c.protocol) {
-                                        (Some(k), _) => format!(" · key {}", std::path::Path::new(k).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-                                        (None, rivet_connections::Protocol::Sftp) => " · usual keys".into(),
+                                        (Some(k), _) => format!(" · {}", t!("prefs-saved-key", key = std::path::Path::new(k).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())),
+                                        (None, rivet_connections::Protocol::Sftp) => format!(" · {}", t!("prefs-saved-usual-keys")),
                                         _ => String::new(),
                                     };
                                     ui.label(egui::RichText::new(format!("{kind} · {}{key}", c.target())).small().color(weak));
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    if ui.button("Remove").clicked() {
+                                    if ui.button(t!("conn-remove")).clicked() {
                                         remove = Some(c.name.clone());
                                     }
-                                    if ui.button("Edit…").clicked() {
+                                    if ui.button(t!("conn-edit")).clicked() {
                                         edit = Some(c.name.clone());
                                     }
                                     let here = current.as_deref() == Some(c.name.as_str());
-                                    if ui.add_enabled(!here, egui::Button::new(if here { "Connected" } else { "Connect" })).clicked() {
+                                    if ui.add_enabled(!here, egui::Button::new(if here { t!("state-connected") } else { t!("conn-connect") })).clicked() {
                                         open = Some(c.name.clone());
                                     }
                                 });
@@ -243,7 +254,7 @@ impl FtpApp {
                         }
                         ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            if ui.button("New Connection…").clicked() {
+                            if ui.button(t!("action-new_connection")).clicked() {
                                 self.form = Some(Form::blank());
                             }
                         });
@@ -251,22 +262,22 @@ impl FtpApp {
                     let store_path = rivet_xdg::text::tidy_path(&self.store.path);
                     let ssh_path = rivet_xdg::text::tidy_path(&self.store.ssh_config_path());
                     let example = items.iter().find(|c| c.ssh_config_block().is_some()).map(|c| c.alias()).unwrap_or_else(|| "NAME".into());
-                    card(ui, "From a terminal", |ui| {
+                    card(ui, t!("prefs-terminal"), |ui| {
                         grid(ui, "ftp-term", |ui| {
-                            ui.label("Log in with ssh");
+                            ui.label(t!("prefs-terminal-ssh"));
                             chip(ui, &format!("rivet-ftp ssh {example}"));
                             ui.end_row();
-                            ui.label("Use plain ssh, scp, rsync and git");
+                            ui.label(t!("prefs-terminal-include"));
                             chip(ui, &format!("Include {ssh_path}"));
                             ui.end_row();
                         });
                         ui.add_space(10.0);
-                        hint(ui, "Put the Include line near the top of ~/.ssh/config.");
+                        hint(ui, t!("prefs-terminal-hint"));
                     });
-                    card(ui, "Where they're kept", |ui| {
+                    card(ui, t!("prefs-kept"), |ui| {
                         ui.label(egui::RichText::new(&store_path).monospace().size(12.5));
                         ui.add_space(2.0);
-                        hint(ui, "Plain text that only you can read, with no passwords in it.");
+                        hint(ui, t!("prefs-kept-hint"));
                     });
                 }
                 Page::Keys => {
@@ -276,15 +287,15 @@ impl FtpApp {
                     let key_icon = self.named_icon(ui.ctx(), &["dialog-password-symbolic", "channel-secure-symbolic", "security-high-symbolic"]);
                     let users: Vec<Vec<String>> = keys.iter().map(|k| self.key_users(k)).collect();
                     let mut copy_id: Option<String> = None;
-                    card(ui, "Your keys", |ui| {
+                    card(ui, t!("prefs-keys"), |ui| {
                         if loading && keys.is_empty() {
                             ui.horizontal(|ui| {
                                 rivet_look::widgets::spinner(ui);
-                                ui.label(egui::RichText::new("Looking in ~/.ssh…").color(weak));
+                                ui.label(egui::RichText::new(t!("prefs-keys-looking")).color(weak));
                             });
                         } else if keys.is_empty() {
-                            ui.label("You don't have any SSH keys yet.");
-                            hint(ui, "A key logs you in to servers without a password.");
+                            ui.label(t!("prefs-keys-none"));
+                            hint(ui, t!("prefs-keys-none-hint"));
                         }
                         for (i, k) in keys.iter().enumerate() {
                             if i > 0 {
@@ -298,10 +309,8 @@ impl FtpApp {
                                     paint_tex(ui.painter(), t, r, v.text_color());
                                 }
                                 ui.add_space(4.0);
-                                // The buttons sit on the right; the text gets the rest.
-                                let text_w = (ui.available_width() - 270.0).max(160.0);
+                                // The buttons sit under the text, so neither crowds the other.
                                 ui.vertical(|ui| {
-                                    ui.set_width(text_w);
                                     ui.spacing_mut().item_spacing.y = 3.0;
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
@@ -309,15 +318,15 @@ impl FtpApp {
                                         rivet_look::widgets::tag(ui, &k.kind_label(), weak);
                                         match k.passphrase {
                                             Some(true) => {
-                                                rivet_look::widgets::tag(ui, "Passphrase", weak);
+                                                rivet_look::widgets::tag(ui, t!("prefs-key-passphrase"), weak);
                                             }
                                             Some(false) => {
-                                                rivet_look::widgets::tag(ui, "No passphrase", weak);
+                                                rivet_look::widgets::tag(ui, t!("prefs-key-no-passphrase"), weak);
                                             }
                                             None => {}
                                         }
                                         if k.in_agent {
-                                            rivet_look::widgets::tag(ui, "In ssh agent", v.selection.bg_fill);
+                                            rivet_look::widgets::tag(ui, t!("prefs-key-agent"), v.selection.bg_fill);
                                         }
                                     });
                                     let mut line = String::new();
@@ -332,68 +341,69 @@ impl FtpApp {
                                     }
                                     ui.add(egui::Label::new(egui::RichText::new(line).small().color(weak)).truncate());
                                     let used = &users[i];
-                                    let used_text = if used.is_empty() { "Not used by a saved connection".to_string() } else { format!("Used by {}", used.join(", ")) };
+                                    let used_text = if used.is_empty() { t!("prefs-key-unused").to_string() } else { t!("prefs-key-used", names = used.join(", ")) };
                                     ui.label(egui::RichText::new(used_text).small().color(weak));
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                if ui.add_enabled(k.public.is_some(), egui::Button::new("Copy Public Key")).on_hover_text("Safe to share: paste it into a server's list of keys").clicked()
-                                    && let Some(pk) = &k.public
-                                {
-                                    ui.ctx().copy_text(pk.clone());
-                                    self.say(format!("Copied the public key of {}", k.name), false);
-                                }
-                                ui.add_enabled_ui(k.public.is_some() && !sftp.is_empty(), |ui| {
-                                    ui.menu_button("Add to Server", |ui| {
-                                        rivet_menu::menu_style(ui);
-                                        ui.label(egui::RichText::new("Opens a terminal: log in once with your password").small().color(weak));
-                                        ui.separator();
-                                        for c in &sftp {
-                                            if ui.button(&c.name).on_hover_text(c.target()).clicked() {
-                                                copy_id = Some(rivet_connections::keys::copy_id_command(k, c));
-                                                ui.close();
-                                            }
+                                    ui.add_space(4.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        if ui.add_enabled(k.public.is_some(), egui::Button::new(t!("prefs-key-copy"))).on_hover_text(t!("prefs-key-copy-tip")).clicked()
+                                            && let Some(pk) = &k.public
+                                        {
+                                            ui.ctx().copy_text(pk.clone());
+                                            self.say(t!("said-copied-key", name = k.name.as_str()), false);
                                         }
-                                    })
-                                    .response
-                                    .on_disabled_hover_text("Save an SFTP connection first");
-                                });
+                                        ui.add_enabled_ui(k.public.is_some() && !sftp.is_empty(), |ui| {
+                                            ui.menu_button(t!("prefs-key-add"), |ui| {
+                                                rivet_menu::menu_style(ui);
+                                                ui.label(egui::RichText::new(t!("prefs-key-add-line")).small().color(weak));
+                                                ui.separator();
+                                                for c in &sftp {
+                                                    if ui.button(&c.name).on_hover_text(c.target()).clicked() {
+                                                        copy_id = Some(rivet_connections::keys::copy_id_command(k, c));
+                                                        ui.close();
+                                                    }
+                                                }
+                                            })
+                                            .response
+                                            .on_disabled_hover_text(t!("prefs-key-add-off"));
+                                        });
+                                    });
                                 });
                             });
                         }
                         ui.add_space(14.0);
                         ui.horizontal(|ui| {
-                            if ui.button("New Key…").clicked() {
+                            if ui.button(t!("form-key-new")).clicked() {
                                 self.new_key = Some(NewKey::new(false));
                             }
-                            if ui.button("Look Again").on_hover_text("Read ~/.ssh again").clicked() {
+                            if ui.button(t!("prefs-keys-again")).on_hover_text(t!("prefs-keys-again-tip")).clicked() {
                                 let ctx = ui.ctx().clone();
                                 self.reload_keys(&ctx);
                             }
                         });
                     });
-                    card(ui, "How keys are used", |ui| {
-                        hint(ui, "Choose a key in each connection's settings; without one, ssh tries its usual keys.");
+                    card(ui, t!("prefs-keys-how"), |ui| {
+                        hint(ui, t!("prefs-keys-how-1"));
                         ui.add_space(4.0);
-                        hint(ui, "Rivet FTP never sends a private key anywhere.");
+                        hint(ui, t!("prefs-keys-how-2"));
                     });
                     if let Some(cmd) = copy_id
                         && let Err(e) = rivet_xdg::launch::run_shell(&cmd, None, true)
                     {
-                        self.say(format!("Couldn't open a terminal: {e}"), true);
+                        self.say(t!("said-cant-open-terminal", error = e.to_string()), true);
                     }
                 }
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "ftp-keys", &mut self.s.keys, crate::keys::FIXED);
                 }
-                Page::About => prefs::about(ui, about_icon.as_ref(), "Rivet FTP", env!("CARGO_PKG_VERSION"), "Transfer files to and from your servers, side by side."),
+                Page::About => prefs::about(ui, about_icon.as_ref(), "Rivet FTP", env!("CARGO_PKG_VERSION"), t!("about-line")),
             }
             if let Some(name) = remove
                 && let Some(gone) = self.store.remove(&name)
             {
                 match self.store.save() {
-                    Ok(()) => self.say(format!("Removed \"{}\".", gone.name), false),
-                    Err(e) => self.say(format!("Couldn't save: {e}"), true),
+                    Ok(()) => self.say(t!("said-removed", name = gone.name.as_str()), false),
+                    Err(e) => self.say(t!("said-cant-save", error = e.to_string()), true),
                 }
             }
             if let Some(name) = edit
@@ -434,7 +444,7 @@ fn chip(ui: &mut egui::Ui, text: &str) {
             ui.set_max_width(250.0);
             ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.5)).truncate()).on_hover_text(text);
         });
-        if ui.small_button("Copy").on_hover_text("Copy to the clipboard").clicked() {
+        if ui.small_button(t!("prefs-copy")).on_hover_text(t!("prefs-copy-tip")).clicked() {
             ui.ctx().copy_text(text.to_string());
         }
     });

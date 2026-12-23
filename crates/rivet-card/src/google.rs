@@ -26,10 +26,10 @@ impl People<'_> {
         let body = body.map(Value::to_string);
         let r = request(method, url, self.login, &[("Accept", "application/json"), ("Content-Type", "application/json")], body.as_deref())?;
         if r.status == 401 {
-            return Err("Google didn't take the sign-in.".into());
+            return Err(rivet_i18n::t!("google-sign-in-refused").into());
         }
         if r.status == 403 {
-            return Err("Google turned the contacts down: the client's project needs the People API turned on.".into());
+            return Err(rivet_i18n::t!("google-api-off").into());
         }
         Ok((r.status, serde_json::from_str(&r.body).unwrap_or(Value::Null)))
     }
@@ -122,7 +122,7 @@ impl Remote for People<'_> {
             let more = if page.is_empty() { String::new() } else { format!("&pageToken={}", rivet_accounts::oauth::encode(&page)) };
             let (status, v) = self.call("GET", &format!("{}/people/me/connections?personFields=metadata&pageSize=1000{more}", self.base), None)?;
             if status != 200 {
-                return Err(format!("Google answered {status} when asked for the contacts."));
+                return Err(rivet_i18n::t!("google-answered-contacts", status = status.to_string()));
             }
             for p in v["connections"].as_array().into_iter().flatten() {
                 out.push((s(p, "resourceName"), s(p, "etag")));
@@ -139,7 +139,7 @@ impl Remote for People<'_> {
         match status {
             200 => Ok(Some((to_vcard(&v), s(&v, "etag")))),
             404 => Ok(None),
-            s => Err(format!("Google answered {s} when asked for a contact.")),
+            s => Err(rivet_i18n::t!("google-answered-contact", status = s.to_string())),
         }
     }
 
@@ -157,13 +157,13 @@ impl Remote for People<'_> {
             404 if id.is_some() => Ok(Sent::Gone),
             // Its ETag is out of date: changed at Google since.
             400 | 409 if id.is_some() && v.to_string().contains("FAILED_PRECONDITION") => Ok(Sent::Changed(id.unwrap_or_default().to_string())),
-            s => Err(format!("Google wouldn't take a change ({s}).")),
+            s => Err(rivet_i18n::t!("google-refused-change", status = s.to_string())),
         }
     }
 
     fn delete(&mut self, id: &str, _version: &str) -> Result<bool, String> {
         let (status, _) = self.call("DELETE", &format!("{}/{id}:deleteContact", self.base), None)?;
-        if status == 200 || status == 404 { Ok(true) } else { Err(format!("Google wouldn't delete a contact ({status}).")) }
+        if status == 200 || status == 404 { Ok(true) } else { Err(rivet_i18n::t!("google-refused-delete", status = status.to_string())) }
     }
 
     fn file_for(&self, id: &str) -> String {
