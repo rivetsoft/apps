@@ -93,7 +93,7 @@ impl Settings {
     pub fn save_now(&mut self) {
         self.store();
         if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
         }
     }
 
@@ -103,7 +103,7 @@ impl Settings {
         let file = self.file.clone();
         std::thread::spawn(move || {
             if let Err(e) = file.save(PROGRAM) {
-                eprintln!("{PROGRAM}: couldn't save the settings: {e}");
+                eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
             }
         });
     }

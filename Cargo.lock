@@ -4109,6 +4109,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "raw-window-handle",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-media",

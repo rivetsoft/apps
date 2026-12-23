@@ -33,6 +33,7 @@ use crate::queue::{self, Queue, Repeat};
 use crate::resume::{self, Positions};
 use crate::settings::Settings;
 use crate::video::Screen;
+use rivet_i18n::{fmt, t};
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-cinema", retro: include_str!("../data/rivet-cinema.svg"), modern: include_str!("../data/rivet-cinema-modern.svg") };
 
@@ -166,8 +167,20 @@ fn name_of(p: &Path) -> String {
     p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// Seconds with their sign, as the subtitle delay shows: "+0.3", "-1.0".
+fn signed(d: f64) -> String {
+    if d >= 0.0 { format!("+{}", fmt::decimal(d, 1)) } else { fmt::decimal(d, 1) }
+}
+
 fn speed_text(s: f64) -> String {
-    if (s - s.round()).abs() < 0.001 { format!("{}×", s.round() as i64) } else { format!("{s}×") }
+    let places = if (s - s.round()).abs() < 0.001 {
+        0
+    } else if (s * 10.0 - (s * 10.0).round()).abs() < 0.001 {
+        1
+    } else {
+        2
+    };
+    t!("speed", speed = fmt::decimal(s, places))
 }
 
 /// Seconds since 1970, for when a position was saved.
@@ -178,21 +191,21 @@ fn unix_now() -> u64 {
 /// A language code as its name, for the common ones; else the code as it is.
 fn language(code: &str) -> String {
     let name = match code.to_lowercase().as_str() {
-        "en" | "eng" => "English",
-        "fr" | "fre" | "fra" => "French",
-        "de" | "ger" | "deu" => "German",
-        "es" | "spa" => "Spanish",
-        "it" | "ita" => "Italian",
-        "pt" | "por" => "Portuguese",
-        "nl" | "dut" | "nld" => "Dutch",
-        "sv" | "swe" => "Swedish",
-        "pl" | "pol" => "Polish",
-        "ru" | "rus" => "Russian",
-        "ja" | "jpn" => "Japanese",
-        "zh" | "chi" | "zho" => "Chinese",
-        "ko" | "kor" => "Korean",
-        "ar" | "ara" => "Arabic",
-        "hi" | "hin" => "Hindi",
+        "en" | "eng" => t!("lang-en"),
+        "fr" | "fre" | "fra" => t!("lang-fr"),
+        "de" | "ger" | "deu" => t!("lang-de"),
+        "es" | "spa" => t!("lang-es"),
+        "it" | "ita" => t!("lang-it"),
+        "pt" | "por" => t!("lang-pt"),
+        "nl" | "dut" | "nld" => t!("lang-nl"),
+        "sv" | "swe" => t!("lang-sv"),
+        "pl" | "pol" => t!("lang-pl"),
+        "ru" | "rus" => t!("lang-ru"),
+        "ja" | "jpn" => t!("lang-ja"),
+        "zh" | "chi" | "zho" => t!("lang-zh"),
+        "ko" | "kor" => t!("lang-ko"),
+        "ar" | "ara" => t!("lang-ar"),
+        "hi" | "hin" => t!("lang-hi"),
         _ => return code.to_string(),
     };
     name.to_string()
@@ -201,16 +214,13 @@ fn language(code: &str) -> String {
 /// A track as a menu shows it: "Commentary (English)", "English", or "Track 2".
 fn track_label(t: &Track) -> String {
     let lang = t.lang.as_deref().map(language);
-    let mut s = match (&t.title, &lang) {
-        (Some(title), Some(l)) if !title.contains(l.as_str()) => format!("{title} ({l})"),
+    let s = match (&t.title, &lang) {
+        (Some(title), Some(l)) if !title.contains(l.as_str()) => t!("track-titled", title = title.as_str(), language = l.as_str()),
         (Some(title), _) => title.clone(),
         (None, Some(l)) => l.clone(),
-        (None, None) => format!("Track {}", t.id),
+        (None, None) => t!("track-number", id = t.id),
     };
-    if t.forced {
-        s.push_str(", forced");
-    }
-    s
+    if t.forced { t!("track-forced", track = s) } else { s }
 }
 
 /// A cover picture for a music file: one beside it, else the one inside it (written out for
@@ -340,7 +350,7 @@ impl PlayApp {
         let ctx = cc.egui_ctx.clone();
         match Mpris::start(cmd_tx, move || ctx.request_repaint()) {
             Ok(m) => app.mpris = Some(m),
-            Err(e) => eprintln!("rivet-cinema: the desktop's player controls won't reach Rivet Cinema: {e}"),
+            Err(e) => eprintln!("rivet-cinema: {}", t!("error-mpris", error = e.to_string())),
         }
         if app.settings.shuffle {
             app.queue.set_shuffle(true, unix_now());
@@ -378,7 +388,7 @@ impl PlayApp {
             rivet_kit::wldrop::set_preview(true);
         }
         if scene == "missing" {
-            self.missing = Some(mpv::missing().unwrap_or_else(|| mpv::MISSING.into()));
+            self.missing = Some(mpv::missing().unwrap_or_else(|| mpv::missing_words().into()));
             return;
         }
         if scene == "empty" {
@@ -426,7 +436,7 @@ impl PlayApp {
             "details" => self.show_info = true,
             "ended" => {
                 self.ended = true;
-                self.note(format!("Speed {}", speed_text(1.5)));
+                self.note(t!("said-speed", speed = speed_text(1.5)));
             }
             _ => {}
         }
@@ -485,9 +495,9 @@ impl PlayApp {
         }
         let start = self.queue.current_path().and_then(Path::parent).map(PathBuf::from);
         let question = match ask {
-            Ask::File => chooser::Ask::open("Open a Video or Music File").filter(Filter::media()).filter(Filter::all()),
-            Ask::Folder => chooser::Ask::folder("Open a Folder"),
-            Ask::Subtitles => chooser::Ask::open("Add a Subtitle File").filter(Filter::subtitles()).filter(Filter::all()),
+            Ask::File => chooser::Ask::open(t!("picker-file")).filter(Filter::media()).filter(Filter::all()),
+            Ask::Folder => chooser::Ask::folder(t!("picker-folder")),
+            Ask::Subtitles => chooser::Ask::open(t!("picker-subtitles")).filter(Filter::subtitles()).filter(Filter::all()),
         };
         self.chooser.ask(ask, question.in_folder(start.as_deref()));
     }
@@ -497,7 +507,7 @@ impl PlayApp {
         let Some(p) = paths.into_iter().next() else { return };
         if ask == Ask::Subtitles {
             if let Some(Err(e)) = self.player.as_ref().map(|pl| pl.command(&["sub-add", &p.to_string_lossy(), "select"])) {
-                self.problem("Couldn't load those subtitles.", e.to_string());
+                self.problem(t!("error-subtitles"), e.to_string());
             }
             return;
         }
@@ -530,7 +540,7 @@ impl PlayApp {
             r
         });
         if let Some(Err(e)) = loaded {
-            self.problem(format!("Couldn't play {}.", name_of(&path)), e.to_string());
+            self.problem(t!("error-play", name = name_of(&path)), e.to_string());
             return;
         }
         self.seeked = true;
@@ -619,7 +629,7 @@ impl PlayApp {
             p.set_double("speed", s);
         }
         self.st.speed = s;
-        self.note(format!("Speed {}", speed_text(s)));
+        self.note(t!("said-speed", speed = speed_text(s)));
     }
 
     fn step_speed(&mut self, up: bool) {
@@ -666,9 +676,9 @@ impl PlayApp {
             Some(_) if kind == "sub" => None,
             _ => Some(list[0].id),
         };
-        let label = next.and_then(|id| list.iter().find(|t| t.id == id)).map(|t| track_label(t)).unwrap_or_else(|| "Off".into());
+        let label = next.and_then(|id| list.iter().find(|t| t.id == id)).map(|t| track_label(t)).unwrap_or_else(|| t!("said-track-off").into());
         self.select_track(kind, next);
-        self.note(if kind == "sub" { format!("Subtitles: {label}") } else { format!("Audio: {label}") });
+        self.note(if kind == "sub" { t!("said-subtitles", track = label) } else { t!("said-audio", track = label) });
     }
 
     fn shift_subtitles(&mut self, by: f64) {
@@ -677,7 +687,7 @@ impl PlayApp {
             p.set_double("sub-delay", d);
         }
         self.st.sub_delay = d;
-        self.note(format!("Subtitle delay {d:+.1} s"));
+        self.note(t!("said-sub-delay", delay = signed(d)));
     }
 
     fn fullscreen(&self) -> bool {
@@ -699,7 +709,7 @@ impl PlayApp {
             match msg {
                 Msg::Expanded(list, play) => {
                     if list.is_empty() {
-                        self.note("Nothing to play there.");
+                        self.note(t!("said-nothing"));
                         continue;
                     }
                     let first = self.queue.add(list);
@@ -730,7 +740,7 @@ impl PlayApp {
     /// there. Read in `ui` only: while the window is hidden, `logic` sees the last shown frame's
     /// input again and would open them over and over.
     fn dropped(&mut self, ctx: &egui::Context, area: Rect) {
-        let dropped = rivet_kit::wldrop::show(ctx, area, "Drop to play", "Folders and playlists join the queue.");
+        let dropped = rivet_kit::wldrop::show(ctx, area, t!("drop-title"), t!("drop-line"));
         if !dropped.is_empty() {
             let play = self.queue.is_empty() || self.ended;
             self.open(dropped, play);
@@ -776,7 +786,7 @@ impl PlayApp {
                     && resume::worth_keeping(at, length)
                 {
                     self.seek_to(at, true);
-                    self.note(format!("Started from {}. Press Home to start over.", duration_text(at)));
+                    self.note(t!("said-resumed", time = duration_text(at)));
                 }
                 if let (Some(file), Some(key)) = (self.queue.current_path().map(Path::to_path_buf), self.key.clone()) {
                     let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
@@ -790,7 +800,7 @@ impl PlayApp {
             Event::EndFile { finished, error } => {
                 if let Some(e) = error {
                     let name = self.queue.current_path().map(name_of).unwrap_or_default();
-                    self.problem(format!("Couldn't play {name}."), e.to_string());
+                    self.problem(t!("error-play", name = name.as_str()), e.to_string());
                 }
                 if finished {
                     if let Some(k) = self.key.clone() {
@@ -886,7 +896,7 @@ impl PlayApp {
             if want {
                 let (tx, ctx) = (self.tx.clone(), ctx.clone());
                 std::thread::spawn(move || {
-                    let _ = tx.send(Msg::Inhibit(rivet_xdg::portal::inhibit_idle("Playing a video").ok()));
+                    let _ = tx.send(Msg::Inhibit(rivet_xdg::portal::inhibit_idle(t!("inhibit-reason")).ok()));
                     ctx.request_repaint();
                 });
             } else {
@@ -898,7 +908,7 @@ impl PlayApp {
             self.saved_at = t;
             self.remember_position();
         }
-        let title = if now.status == Status::Stopped && self.queue.current().is_none() { "Rivet Cinema".to_string() } else { format!("{} — Rivet Cinema", now.title) };
+        let title = if now.status == Status::Stopped && self.queue.current().is_none() { "Rivet Cinema".to_string() } else { t!("window-title", title = now.title.as_str()) };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;
@@ -1021,14 +1031,17 @@ impl PlayApp {
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
         match self.settings.keys.shown(a) {
             k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
+            k => t!("tip-with-keys", tip = text, keys = k),
         }
     }
 
     /// Two actions' keys, "[ and ]", for a tooltip; empty when neither has one.
     fn keys_of(&self, a: &rivet_look::keys::Action, b: &rivet_look::keys::Action) -> String {
         let keys: Vec<String> = [a, b].iter().map(|x| self.settings.keys.shown(x)).filter(|k| !k.is_empty()).collect();
-        keys.join(" and ")
+        match keys.as_slice() {
+            [a, b] => t!("keys-and", first = a.as_str(), second = b.as_str()),
+            _ => keys.join(""),
+        }
     }
 
     // ── Drawing ──────────────────────────────────────────────────────────────────
@@ -1038,7 +1051,7 @@ impl PlayApp {
         let v = ui.visuals().clone();
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::CLICK | Sense::DRAG);
         let len = self.st.length.max(0.0);
-        let resp = resp.role(Role::Slider, "Seek");
+        let resp = resp.role(Role::Slider, t!("seek-name"));
         let at_secs = self.st.pos;
         resp.ctx.accesskit_node_builder(resp.id, |n| {
             n.set_min_numeric_value(0.0);
@@ -1106,7 +1119,7 @@ impl PlayApp {
                             ui.add(egui::Image::new((t.id(), size)).corner_radius(r_sm()));
                         }
                         let text = match chapter {
-                            Some(c) => format!("{}  ·  {c}", duration_text(secs)),
+                            Some(c) => t!("seek-chapter", time = duration_text(secs), chapter = c.as_str()),
                             None => duration_text(secs),
                         };
                         ui.label(egui::RichText::new(text).size(12.5).strong());
@@ -1136,12 +1149,12 @@ impl PlayApp {
         } else {
             Glyph::Volume(2)
         };
-        if glyphs::button(ui, g, 32.0, &self.tip(if self.st.muted { "Unmute" } else { "Mute" }, &keys::MUTE), false, accent).clicked() {
+        if glyphs::button(ui, g, 32.0, &self.tip(if self.st.muted { t!("tip-unmute") } else { t!("tip-mute") }, &keys::MUTE), false, accent).clicked() {
             self.set_muted(!self.st.muted);
         }
         let mut vol = if self.st.muted { 0.0 } else { self.st.volume };
         ui.spacing_mut().slider_width = width;
-        if ui.add(egui::Slider::new(&mut vol, 0.0..=100.0).show_value(false)).accessible_name("Volume").on_hover_text(format!("Volume {}%", vol.round())).changed() {
+        if ui.add(egui::Slider::new(&mut vol, 0.0..=100.0).show_value(false)).accessible_name(t!("volume-name")).on_hover_text(t!("volume-tip", percent = vol.round() as i64)).changed() {
             self.set_volume(vol);
         }
     }
@@ -1160,7 +1173,7 @@ impl PlayApp {
     fn subtitle_items(&mut self, m: &mut Menus) {
         let subs: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "sub").cloned().collect();
         let on = subs.iter().any(|t| t.selected);
-        if m.radio("Off", "", !on) {
+        if m.radio(t!("subs-off"), "", !on) {
             self.select_track("sub", None);
         }
         for t in &subs {
@@ -1169,17 +1182,17 @@ impl PlayApp {
             }
         }
         m.separator();
-        if m.item("Add Subtitle File…", "", true) {
+        if m.item(t!("subs-add"), "", true) {
             self.pick(Ask::Subtitles);
         }
-        if m.item("Earlier", &self.settings.keys.shown(&keys::SUBTITLES_EARLIER), on) {
+        if m.item(t!("subs-earlier"), &self.settings.keys.shown(&keys::SUBTITLES_EARLIER), on) {
             self.shift_subtitles(-0.1);
         }
-        if m.item("Later", &self.settings.keys.shown(&keys::SUBTITLES_LATER), on) {
+        if m.item(t!("subs-later"), &self.settings.keys.shown(&keys::SUBTITLES_LATER), on) {
             self.shift_subtitles(0.1);
         }
         if on {
-            m.note(&format!("Delay {:+.1} s", self.st.sub_delay));
+            m.note(&t!("subs-delay", delay = signed(self.st.sub_delay)));
         }
     }
 
@@ -1187,7 +1200,7 @@ impl PlayApp {
     fn audio_items(&mut self, m: &mut Menus) {
         let audio: Vec<Track> = self.st.tracks.iter().filter(|t| t.kind == "audio").cloned().collect();
         if audio.is_empty() {
-            m.note("No audio");
+            m.note(t!("audio-none"));
         }
         for t in &audio {
             if m.radio(&track_label(t), "", t.selected) {
@@ -1198,13 +1211,13 @@ impl PlayApp {
 
     fn track_menus(&mut self, ui: &mut egui::Ui) {
         let speed = self.st.speed;
-        ui.menu_button(speed_text(speed), |ui| self.speed_items(&mut Menus::popup(ui))).response.accessible_name(format!("Speed, {}", speed_text(speed))).on_hover_text(match self.keys_of(&keys::SLOWER, &keys::FASTER) {
-            k if k.is_empty() => "Speed".to_string(),
-            k => format!("Speed ({k})"),
+        ui.menu_button(speed_text(speed), |ui| self.speed_items(&mut Menus::popup(ui))).response.accessible_name(t!("speed-name", speed = speed_text(speed))).on_hover_text(match self.keys_of(&keys::SLOWER, &keys::FASTER) {
+            k if k.is_empty() => t!("tip-speed").to_string(),
+            k => t!("tip-speed-keys", keys = k),
         });
-        ui.menu_button("Subtitles", |ui| self.subtitle_items(&mut Menus::popup(ui))).response.on_hover_text(self.tip("Subtitles", &keys::SUBTITLES));
+        ui.menu_button(t!("menu-subtitles"), |ui| self.subtitle_items(&mut Menus::popup(ui))).response.on_hover_text(self.tip(t!("tip-subtitles"), &keys::SUBTITLES));
         if self.st.tracks.iter().filter(|t| t.kind == "audio").count() > 1 {
-            ui.menu_button("Audio", |ui| self.audio_items(&mut Menus::popup(ui))).response.on_hover_text(self.tip("Audio track", &keys::AUDIO_TRACK));
+            ui.menu_button(t!("menu-audio"), |ui| self.audio_items(&mut Menus::popup(ui))).response.on_hover_text(self.tip(t!("tip-audio"), &keys::AUDIO_TRACK));
         }
     }
 
@@ -1229,47 +1242,47 @@ impl PlayApp {
                 this.act(ctx, a.id);
             }
         };
-        m.menu("File", |m| {
+        m.menu(t!("menu-file"), |m| {
             run(self, m, &keys::OPEN, true);
             run(self, m, &keys::OPEN_FOLDER, true);
             m.separator();
-            if m.item(keys::DETAILS.label, &self.settings.keys.shown(&keys::DETAILS), has) {
+            if m.item(keys::DETAILS.words(), &self.settings.keys.shown(&keys::DETAILS), has) {
                 self.show_info = true;
             }
             m.separator();
             run(self, m, &keys::CLOSE_WINDOW, true);
             run(self, m, &keys::QUIT, true);
         });
-        m.menu("Edit", |m| {
+        m.menu(t!("menu-edit"), |m| {
             run(self, m, &keys::PREFERENCES, true);
         });
-        m.menu("Playback", |m| {
-            if m.item(if self.playing() { "Pause" } else { "Play" }, &self.settings.keys.shown(&keys::PLAY_PAUSE), !self.queue.is_empty()) {
+        m.menu(t!("menu-playback"), |m| {
+            if m.item(if self.playing() { t!("menu-pause") } else { t!("menu-play") }, &self.settings.keys.shown(&keys::PLAY_PAUSE), !self.queue.is_empty()) {
                 self.toggle_pause();
             }
             run(self, m, &keys::PREVIOUS, has);
             run(self, m, &keys::NEXT, has);
             run(self, m, &keys::START_OVER, has);
             m.separator();
-            m.menu("Speed", |m| self.speed_items(m));
-            m.menu("Repeat", |m| {
-                for (label, r) in [("Off", Repeat::Off), ("The Queue", Repeat::All), ("This One", Repeat::One)] {
+            m.menu(t!("menu-speed"), |m| self.speed_items(m));
+            m.menu(t!("menu-repeat"), |m| {
+                for (label, r) in [(t!("repeat-off"), Repeat::Off), (t!("repeat-queue"), Repeat::All), (t!("repeat-one"), Repeat::One)] {
                     if m.radio(label, "", self.queue.repeat == r) {
                         self.set_repeat(r);
                     }
                 }
             });
-            if m.check("Shuffle", "", self.queue.shuffled()) {
+            if m.check(t!("menu-shuffle"), "", self.queue.shuffled()) {
                 let on = self.queue.shuffled();
                 self.set_shuffle(!on);
             }
             m.separator();
-            m.menu("Audio", |m| self.audio_items(m));
-            m.menu("Subtitles", |m| self.subtitle_items(m));
+            m.menu(t!("menu-audio"), |m| self.audio_items(m));
+            m.menu(t!("menu-subtitles"), |m| self.subtitle_items(m));
             let muted = self.st.muted;
             check(self, m, &keys::MUTE, muted);
         });
-        m.menu("View", |m| {
+        m.menu(t!("menu-view"), |m| {
             let (queue, on_top, full) = (self.show_queue, self.on_top, self.fullscreen());
             check(self, m, &keys::QUEUE, queue);
             check(self, m, &keys::ON_TOP, on_top);
@@ -1283,7 +1296,7 @@ impl PlayApp {
             m.separator();
             run(self, m, &keys::QUICK_ACTIONS, true);
         });
-        m.menu("Help", |m| {
+        m.menu(t!("menu-help"), |m| {
             run(self, m, &keys::KEYBOARD_SHORTCUTS, true);
             run(self, m, &keys::ABOUT, true);
         });
@@ -1295,30 +1308,30 @@ impl PlayApp {
         let hamburger = self.appmenu.placement(self.settings.show_menubar) == Placement::Hamburger;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if glyphs::button(ui, Glyph::Previous, 36.0, &self.tip("Previous", &keys::PREVIOUS), false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Previous, 36.0, &self.tip(t!("tip-previous"), &keys::PREVIOUS), false, accent).clicked() {
                 self.previous();
             }
             let playing = self.playing();
-            if glyphs::button(ui, if playing { Glyph::Pause } else { Glyph::Play }, 36.0, &self.tip(if playing { "Pause" } else { "Play" }, &keys::PLAY_PAUSE), false, accent).clicked() {
+            if glyphs::button(ui, if playing { Glyph::Pause } else { Glyph::Play }, 36.0, &self.tip(if playing { t!("tip-pause") } else { t!("tip-play") }, &keys::PLAY_PAUSE), false, accent).clicked() {
                 self.toggle_pause();
             }
-            if glyphs::button(ui, Glyph::Next, 36.0, &self.tip("Next", &keys::NEXT), false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Next, 36.0, &self.tip(t!("tip-next"), &keys::NEXT), false, accent).clicked() {
                 self.next(true);
             }
             ui.add_space(10.0);
             self.volume(ui, accent, 110.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if hamburger {
-                    rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, &ctx));
+                    rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, &ctx));
                 }
                 let full = self.fullscreen();
-                if glyphs::button(ui, if full { Glyph::Windowed } else { Glyph::Fullscreen }, 36.0, &self.tip(if full { "Leave Full Screen" } else { "Full Screen" }, &keys::FULL_SCREEN), false, accent).clicked() {
+                if glyphs::button(ui, if full { Glyph::Windowed } else { Glyph::Fullscreen }, 36.0, &self.tip(if full { t!("tip-leave-full-screen") } else { t!("tip-full-screen") }, &keys::FULL_SCREEN), false, accent).clicked() {
                     self.set_fullscreen(!full);
                 }
-                if glyphs::button(ui, Glyph::OnTop, 36.0, &self.tip("Keep on Top in a Small Window", &keys::ON_TOP), self.on_top, accent).clicked() {
+                if glyphs::button(ui, Glyph::OnTop, 36.0, &self.tip(t!("tip-on-top"), &keys::ON_TOP), self.on_top, accent).clicked() {
                     self.on_top = !self.on_top;
                 }
-                if glyphs::button(ui, Glyph::Queue, 36.0, &self.tip("Queue", &keys::QUEUE), false, accent).toggled(self.show_queue).clicked() {
+                if glyphs::button(ui, Glyph::Queue, 36.0, &self.tip(t!("tip-queue"), &keys::QUEUE), false, accent).toggled(self.show_queue).clicked() {
                     self.show_queue = !self.show_queue;
                 }
                 ui.add_space(6.0);
@@ -1330,7 +1343,7 @@ impl PlayApp {
     fn video(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, accent: Color32) {
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
-        let video_name = self.queue.current_path().map_or_else(|| "Video".to_string(), name_of);
+        let video_name = self.queue.current_path().map_or_else(|| t!("video-name").to_string(), name_of);
         let resp = ui.allocate_rect(rect, Sense::CLICK).role(Role::Video, video_name);
         if let Some(t) = &self.still {
             let size = t.size_vec2();
@@ -1355,7 +1368,7 @@ impl PlayApp {
         }
         if self.ended {
             over_video(&ctx, "ended", rect.center(), |ui| {
-                ui.label(egui::RichText::new("Played to the end of the queue").size(17.0));
+                ui.label(egui::RichText::new(t!("video-ended")).size(17.0));
             });
         }
         if resp.double_clicked() {
@@ -1440,24 +1453,24 @@ impl PlayApp {
             ui.spacing_mut().item_spacing.x = 14.0;
             let r = self.queue.repeat;
             let tip = match r {
-                Repeat::Off => "Repeat: off",
-                Repeat::All => "Repeat: the queue",
-                Repeat::One => "Repeat: this one",
+                Repeat::Off => t!("repeat-tip-off"),
+                Repeat::All => t!("repeat-tip-queue"),
+                Repeat::One => t!("repeat-tip-one"),
             };
             if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 36.0, tip, r != Repeat::Off, accent).clicked() {
                 self.set_repeat(r.next());
             }
-            if glyphs::button(ui, Glyph::Previous, 36.0, &self.tip("Previous", &keys::PREVIOUS), false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Previous, 36.0, &self.tip(t!("tip-previous"), &keys::PREVIOUS), false, accent).clicked() {
                 self.previous();
             }
             if glyphs::big_button(ui, self.playing(), 56.0, accent).clicked() {
                 self.toggle_pause();
             }
-            if glyphs::button(ui, Glyph::Next, 36.0, &self.tip("Next", &keys::NEXT), false, accent).clicked() {
+            if glyphs::button(ui, Glyph::Next, 36.0, &self.tip(t!("tip-next"), &keys::NEXT), false, accent).clicked() {
                 self.next(true);
             }
             let on = self.queue.shuffled();
-            if glyphs::button(ui, Glyph::Shuffle, 36.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
+            if glyphs::button(ui, Glyph::Shuffle, 36.0, if on { t!("shuffle-on") } else { t!("shuffle-off") }, on, accent).clicked() {
                 self.set_shuffle(!on);
             }
         });
@@ -1510,51 +1523,76 @@ impl PlayApp {
     /// The queue: what plays, in order. Double-click to play one, drag to reorder.
     fn queue_list(&mut self, ui: &mut egui::Ui, accent: Color32) {
         let v = ui.visuals().clone();
+        let n = self.queue.len();
+        // The buttons go on a line of their own when the heading's words leave no room for them.
+        let video = self.view() == View::Video;
+        let width = |ui: &egui::Ui, s: &str, size: f32| ui.painter().layout_no_wrap(s.to_string(), ui_font(size), v.text_color()).size().x;
+        let gap = ui.spacing().item_spacing.x;
+        let heading = width(ui, t!("queue-title"), 15.0) + gap + width(ui, &t!("queue-files", count = n), 13.5) + gap;
+        let buttons = if n > 0 { width(ui, t!("queue-clear"), 13.5) + ui.spacing().button_padding.x * 2.0 + gap } else { 0.0 } + if video { 2.0 * (30.0 + gap) } else { 0.0 };
+        let own_line = heading + buttons > ui.available_width();
         ui.horizontal(|ui| {
             if rivet_look::style::retro(ui.ctx()) {
-                rivet_look::ink::tag_heading(ui, "Queue", 14.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
+                rivet_look::ink::tag_heading(ui, t!("queue-title"), 14.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
             } else {
-                ui.label(egui::RichText::new("Queue").size(15.0).strong());
+                ui.label(egui::RichText::new(t!("queue-title")).size(15.0).strong());
             }
-            let n = self.queue.len();
-            ui.label(egui::RichText::new(if n == 1 { "1 file".to_string() } else { format!("{n} files") }).weak());
+            ui.label(egui::RichText::new(t!("queue-files", count = n)).weak());
+            if own_line {
+                return;
+            }
+            self.queue_buttons(ui, n, video, accent);
+        });
+        if own_line && buttons > 0.0 {
+            ui.horizontal(|ui| self.queue_buttons(ui, n, video, accent));
+        }
+        ui.add_space(4.0);
+        if self.queue.is_empty() {
+            sidebar::empty(ui, t!("queue-empty-title"), t!("queue-empty-line"));
+            return;
+        }
+        self.queue_rows(ui, accent);
+    }
+
+    /// The queue heading's buttons, along its right end: Clear, and in a video's queue repeat
+    /// and shuffle.
+    fn queue_buttons(&mut self, ui: &mut egui::Ui, n: usize, video: bool, accent: Color32) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if n > 0 && ui.add(egui::Button::new("Clear").frame(false)).on_hover_text("Empty the queue; what is playing stops").clicked() {
+                if n > 0 && ui.add(egui::Button::new(t!("queue-clear")).frame(false)).on_hover_text(t!("queue-clear-tip")).clicked() {
                     self.remember_position();
                     self.queue.clear();
                     if let Some(p) = &self.player {
                         let _ = p.command(&["stop"]);
                     }
                 }
-                if self.view() == View::Video {
+                if video {
                     let on = self.queue.shuffled();
-                    if glyphs::button(ui, Glyph::Shuffle, 30.0, if on { "Shuffle: on" } else { "Shuffle: off" }, on, accent).clicked() {
+                    if glyphs::button(ui, Glyph::Shuffle, 30.0, if on { t!("shuffle-on") } else { t!("shuffle-off") }, on, accent).clicked() {
                         self.set_shuffle(!on);
                     }
                     let r = self.queue.repeat;
-                    if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 30.0, "Repeat", r != Repeat::Off, accent).clicked() {
+                    if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 30.0, t!("repeat-tip"), r != Repeat::Off, accent).clicked() {
                         self.set_repeat(r.next());
                     }
                 }
             });
-        });
-        ui.add_space(4.0);
-        if self.queue.is_empty() {
-            sidebar::empty(ui, "Nothing queued", "Open files or a folder, or drop them here.");
-            return;
-        }
+    }
+
+    /// The queue's files, one row each.
+    fn queue_rows(&mut self, ui: &mut egui::Ui, accent: Color32) {
+        let v = ui.visuals().clone();
         const ROW: f32 = list::ROW;
         let names: Vec<String> = self.queue.items().iter().map(|p| name_of(p)).collect();
         let current = self.queue.current();
         let (mut play, mut remove, mut moved) = (None, None, None);
         let released = ui.input(|i| i.pointer.any_released());
-        ui.scope_builder(a11y::area(Role::ListBox, "Queue"), |ui| {
+        ui.scope_builder(a11y::area(Role::ListBox, t!("queue-title")), |ui| {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for i in range {
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click_and_drag());
                 let on = current == Some(i);
-                let resp = resp.role(Role::ListBoxOption, &names[i]).selected(on).described("Enter plays it. Delete removes it. Alt with Up or Down moves it.");
+                let resp = resp.role(Role::ListBoxOption, &names[i]).selected(on).described(t!("queue-row-described"));
                 if resp.has_focus() {
                     let (enter, delete, up, down) = ui.input_mut(|inp| (inp.key_pressed(Key::Enter), inp.key_pressed(Key::Delete), inp.consume_key(Modifiers::ALT, Key::ArrowUp), inp.consume_key(Modifiers::ALT, Key::ArrowDown)));
                     if enter {
@@ -1641,10 +1679,10 @@ impl PlayApp {
         let icon = self.icons.symbol(&ctx, &["applications-multimedia-symbolic", "video-x-generic-symbolic"], empty::ICON);
         match self.missing.clone() {
             Some(why) => {
-                empty::page(ui, icon.as_ref(), "Rivet Cinema needs libmpv to play anything", &why, "");
+                empty::page(ui, icon.as_ref(), t!("empty-no-mpv"), &why, "");
             }
             None => {
-                if empty::page(ui, icon.as_ref(), "Nothing playing", "Open a video, music or a folder, or drop one here.", "Open File…") {
+                if empty::page(ui, icon.as_ref(), t!("empty-title"), t!("empty-line"), t!("empty-open")) {
                     self.pick(Ask::File);
                 }
             }
@@ -1654,7 +1692,7 @@ impl PlayApp {
     /// The menu button, at the window's top right where there is no row of controls for it.
     fn corner_menu(&mut self, ctx: &egui::Context, rect: Rect) {
         egui::Area::new(egui::Id::unique("cinema-menu")).order(rivet_look::windows::OVER_CONTENT).fixed_pos(rect.right_top() + Vec2::new(-12.0, 9.0)).pivot(Align2::RIGHT_TOP).show(ctx, |ui| {
-            rivet_menu::hamburger(ui, "Menu", |m| self.menus(m, ctx));
+            rivet_menu::hamburger(ui, t!("menu-button"), |m| self.menus(m, ctx));
         });
     }
 
@@ -1668,42 +1706,46 @@ impl PlayApp {
             return;
         };
         let weak = ctx.global_style().visuals.weak_text_color();
-        let closed = rivet_look::dialog::info(ctx, "rivet-cinema-details", "Details", |ui| {
+        let closed = rivet_look::dialog::info(ctx, "rivet-cinema-details", t!("details-title"), |ui| {
             egui::Grid::new("details").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
                 let mut row = |k: &str, v: String| {
                     ui.label(egui::RichText::new(k).color(weak));
                     ui.add(egui::Label::new(v).wrap());
                     ui.end_row();
                 };
-                row("File", path.display().to_string());
+                row(t!("details-file"), path.display().to_string());
                 if self.st.length > 0.0 {
-                    row("Length", duration_text(self.st.length));
+                    row(t!("details-length"), duration_text(self.st.length));
                 }
                 if self.st.size.0 > 0 {
-                    row("Picture", format!("{} × {}", self.st.size.0, self.st.size.1));
+                    row(t!("details-picture"), format!("{} × {}", self.st.size.0, self.st.size.1));
                 }
                 for t in &self.st.tracks {
                     let kind = match t.kind.as_str() {
-                        "video" if t.albumart => "Cover",
-                        "video" => "Video",
-                        "audio" => "Audio",
-                        _ => "Subtitles",
+                        "video" if t.albumart => t!("details-cover"),
+                        "video" => t!("details-video"),
+                        "audio" => t!("details-audio"),
+                        _ => t!("details-subtitles"),
                     };
                     let mut v = track_label(t);
                     if let Some(c) = &t.codec {
-                        v.push_str(&format!(", {c}"));
+                        v = t!("details-track-codec", track = v, codec = c.as_str());
                     }
                     if t.external {
-                        v.push_str(", from a file of its own");
+                        v = t!("details-track-external", track = v);
                     }
                     row(kind, v);
                 }
                 for (k, v) in &self.st.meta {
-                    if ["title", "artist", "album", "date", "genre"].contains(&k.as_str()) {
-                        let mut label = k.clone();
-                        label[..1].make_ascii_uppercase();
-                        row(&label, v.clone());
-                    }
+                    let label = match k.as_str() {
+                        "title" => t!("meta-title"),
+                        "artist" => t!("meta-artist"),
+                        "album" => t!("meta-album"),
+                        "date" => t!("meta-date"),
+                        "genre" => t!("meta-genre"),
+                        _ => continue,
+                    };
+                    row(label, v.clone());
                 }
             });
         });
@@ -1726,7 +1768,7 @@ impl PlayApp {
             let rect = ui.max_rect();
             ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, Color32::BLACK);
             ui.painter().image(id, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
-            let resp = ui.allocate_rect(rect, Sense::CLICK | Sense::DRAG).role(Role::Video, "Video in a small window").described("Space pauses it. Escape goes back to the full window.");
+            let resp = ui.allocate_rect(rect, Sense::CLICK | Sense::DRAG).role(Role::Video, t!("pip-name")).described(t!("pip-described"));
             if resp.drag_started() {
                 ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
             }
