@@ -27,6 +27,9 @@ pub mod install;
 pub mod local;
 pub mod paths;
 pub mod pin;
+pub mod plugins;
+/// Plugins for the apps, which [plugins] works through.
+pub use rivet_ext;
 pub mod releases;
 pub mod session;
 pub mod state;

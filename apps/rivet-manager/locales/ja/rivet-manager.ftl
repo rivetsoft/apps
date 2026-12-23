@@ -4,6 +4,7 @@
 ## The window's views, in the toolbar and the View menu.
 
 view-apps = アプリ
+view-plugins = プラグイン
 view-doctor = ドクター
 view-cloud = Burrow Bubble
 view-settings = 設定
@@ -162,6 +163,29 @@ note-keep-failed = { $app }をこのバージョンに維持できませんで�
 note-allow-failed = { $app }のアップデートを許可できませんでした: { $error }
 note-picker-on = 他のアプリは再びRivet Filesでファイルを開き、保存します
 note-picker-failed = Rivet Filesはファイル選択ウィンドウを設定できませんでした。Rivet Filesの設定の「システム」で試してください。
+
+## The Plugins view
+
+plugins-lead = プラグインは Rivet Notes、Edit、Files に機能を追加します。一度インストールすれば、そのプラグインが追加するすべてのアプリで使えます。オンにするまではオフのままです。
+plugins-looking = プラグイン一覧を読み込んでいます…
+plugins-here = インストール済み
+plugins-none-here = プラグインはまだありません
+plugins-in-list = プラグイン一覧
+plugins-list-unread = プラグイン一覧は読み込まれるとここに表示されます
+plugins-all-here = 一覧のプラグインはすべてインストール済みです
+plugins-foot = Rivetsoft は一覧に載せる前にすべてのプラグインを確認しています。オンにしたプラグインはあなたの権限で動作します。
+plugin-revoked = プラグイン一覧によってオフにされました: { $reason }
+plugin-needs = { $what } が必要です
+plugin-came-with = Rivet { $app } に付属
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = インストール
+plugin-remove = 削除
+plugin-update = { $version } にアップデート
+plugin-updated = { $name } を { $version } にアップデートしました。
+plugin-installed = { $name } をインストールしました。使うにはオンにしてください。
+plugin-installed-on = { $name } をインストールし、以前と同じくオンにしました。
+plugin-removed = { $name } を削除しました。
 
 ## The Doctor view.
 
@@ -359,6 +383,14 @@ tool-remove_app = アプリを削除
 tool-remove_app-about = このコンピューターのユーザーがインストールしたRivetアプリ（プログラム、ランチャーのエントリー、アイコン）を削除します。
 tool-doctor = このコンピューターを確認
 tool-doctor-about = インストール済みの各Rivetアプリについて、ここにないプログラムやライブラリ（Rivet Cinemaのlibmpvなど）とそれぞれが追加する機能、さらにPATH、ログイン画面、ファイル選択ウィンドウ、トレイについて、このシステム用のインストールコマンドまたは対処方法を示します。
+tool-list_plugins = プラグインの一覧
+tool-list_plugins-about = Rivet Notes、Rivet Edit、Rivet Files のプラグイン: インストール済みのものやアプリに付属するもの、プラグイン一覧にあるもの。それぞれが追加するアプリ、バージョン、オンかどうか、アップデートがあるかどうか。
+tool-install_plugin = プラグインをインストール
+tool-install_plugin-about = プラグイン一覧からプラグインをインストールします。インストール済みならアップデートします。オンにするまではオフのままです。
+tool-turn_plugin = プラグインをオン・オフ
+tool-turn_plugin-about = インストール済みのプラグインを、それが追加するすべてのアプリでオンまたはオフにします。
+tool-remove_plugin = プラグインを削除
+tool-remove_plugin-about = その人がインストールしたプラグインを削除します。設定は残ります。
 
 ## Keyboard page groups of Rivet Manager's own.
 

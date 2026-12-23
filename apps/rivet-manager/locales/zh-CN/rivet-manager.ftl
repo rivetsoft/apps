@@ -4,6 +4,7 @@
 ## The window's views, in the toolbar and the View menu.
 
 view-apps = 应用
+view-plugins = 插件
 view-doctor = 诊断
 view-cloud = Burrow Bubble
 view-settings = 设置
@@ -162,6 +163,29 @@ note-keep-failed = 无法将 { $app } 保持在此版本：{ $error }
 note-allow-failed = 无法允许 { $app } 更新：{ $error }
 note-picker-on = 其他应用重新使用 Rivet Files 打开和保存文件
 note-picker-failed = Rivet Files 无法设置文件选择器。请在 Rivet Files 偏好设置的“系统”下重试。
+
+## The Plugins view
+
+plugins-lead = 插件为 Rivet Notes、Edit 和 Files 添加功能。安装一次，即可用于该插件支持的所有应用；每个插件在你开启前都保持关闭。
+plugins-looking = 正在读取插件列表…
+plugins-here = 已安装
+plugins-none-here = 还没有插件
+plugins-in-list = 插件列表中
+plugins-list-unread = 读取插件列表后会显示在这里
+plugins-all-here = 列表中的插件都已安装
+plugins-foot = Rivetsoft 会在收录前审核列表中的每个插件。开启的插件以你的身份运行。
+plugin-revoked = 已被插件列表关闭：{ $reason }
+plugin-needs = 需要 { $what }
+plugin-came-with = 随 Rivet { $app } 提供
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = 安装
+plugin-remove = 移除
+plugin-update = 更新到 { $version }
+plugin-updated = { $name } 已更新到 { $version }。
+plugin-installed = { $name } 已安装。开启后即可使用。
+plugin-installed-on = { $name } 已安装并开启，与之前一样。
+plugin-removed = { $name } 已移除。
 
 ## The Doctor view.
 
@@ -359,6 +383,14 @@ tool-remove_app = 卸载应用
 tool-remove_app-about = 卸载这台电脑当前用户安装的 Rivet 应用：其程序、启动器条目和图标。
 tool-doctor = 检查这台电脑
 tool-doctor-about = 对每个已安装的 Rivet 应用，列出它在此缺少的程序和库（如 Rivet Cinema 的 libmpv）及各自的作用，以及 PATH、登录界面、文件选择器和托盘的情况，并附上适用于此系统的安装命令或处理方法。
+tool-list_plugins = 列出插件
+tool-list_plugins-about = Rivet Notes、Rivet Edit 和 Rivet Files 的插件：已安装或随应用提供的插件，以及插件列表中的插件，包括各自支持的应用、版本、是否开启以及是否有更新。
+tool-install_plugin = 安装插件
+tool-install_plugin-about = 从插件列表安装插件；如已安装则更新。开启前保持关闭。
+tool-turn_plugin = 开启或关闭插件
+tool-turn_plugin-about = 在已安装插件支持的所有应用中开启或关闭它。
+tool-remove_plugin = 移除插件
+tool-remove_plugin-about = 移除此人安装的插件。其设置会保留。
 
 ## Keyboard page groups of Rivet Manager's own.
 

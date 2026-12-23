@@ -260,11 +260,14 @@ Built in phase 2, on what Rivet Shell already does:
   another. Rivet Shell's `plugin_store.rs` is now its own `Store` (its list, its folder, its check
   that a plugin has `exec=`) over the same code. An app's Host doesn't run a revoked release, and
   its Plugins page says why.
-- **Rivet Manager** gets a Plugins view: every plugin in the list with the apps it adds to (shown
-  once those apps are installed, as Get Plugins does), Install, Remove, Update and the switch.
-- **rivetctl** gets `rivetctl plugin available | list | install ID | remove ID | update`, and its MCP
-  server the matching tools, through `rivet-install`'s lock so Manager and rivetctl never install
-  at once.
+- **Rivet Manager (built)** has a Plugins view: what's installed (with the ones that come with an
+  app, and its switch, Update and Remove) and what's in the list (Install), with the apps each adds
+  to. It works through `rivet-install`'s `plugins`, which merges the plugins the apps see with the
+  list and holds the `plugins` lock, so Manager and rivetctl never install at once.
+- **rivetctl (built)** has `rivetctl plugin [list] | available | install ID... | update [ID...|--all] |
+  remove ID... | on ID... | off ID...` (an archive, a folder or an address installs that instead of
+  an id), with `--json`, and its MCP server `list_plugins`, `install_plugin`, `turn_plugin` and
+  `remove_plugin`, each changing nothing without `confirm: true`.
 - **In an app**, Preferences, Plugins gets Get Plugins, which lists the plugins for that app.
 - **`rivet plugin pack`** packs an apps plugin as it packs a Shell one (it checks `program=` or a
   declarative contribution instead of `exec=`), and `rivet check` lints a plugin folder.

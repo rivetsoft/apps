@@ -4,6 +4,7 @@
 ## The window's views, in the toolbar and the View menu.
 
 view-apps = Apps
+view-plugins = Complementos
 view-doctor = Doctor
 view-cloud = Burrow Bubble
 view-settings = Ajustes
@@ -165,6 +166,29 @@ note-keep-failed = No se pudo mantener { $app } en esta versión: { $error }
 note-allow-failed = No se pudieron permitir las actualizaciones de { $app }: { $error }
 note-picker-on = Las demás apps vuelven a abrir y guardar archivos con Rivet Files
 note-picker-failed = Rivet Files no pudo configurar el selector de archivos. Pruébalo en las Preferencias de Rivet Files, en Sistema.
+
+## The Plugins view
+
+plugins-lead = Los complementos amplían Rivet Notes, Edit y Files. Una sola instalación llega a todas las apps que amplía un complemento, y cada uno está desactivado hasta que lo actives.
+plugins-looking = Leyendo la lista de complementos…
+plugins-here = Instalados
+plugins-none-here = Aún no hay complementos
+plugins-in-list = En la lista de complementos
+plugins-list-unread = La lista de complementos aparece aquí cuando se lee
+plugins-all-here = Todos los complementos de la lista están instalados
+plugins-foot = Rivetsoft revisa cada complemento antes de incluirlo en la lista. Un complemento activado se ejecuta como tú.
+plugin-revoked = Desactivado por la lista de complementos: { $reason }
+plugin-needs = Necesita { $what }
+plugin-came-with = Viene con Rivet { $app }
+plugin-by-version = { $author } · { $version }
+plugin-by = { $author }
+plugin-install = Instalar
+plugin-remove = Quitar
+plugin-update = Actualizar a { $version }
+plugin-updated = { $name } se actualizó a { $version }.
+plugin-installed = { $name } está instalado. Actívalo para usarlo.
+plugin-installed-on = { $name } está instalado y activado, como antes.
+plugin-removed = { $name } se quitó.
 
 ## The Doctor view.
 
@@ -368,6 +392,14 @@ tool-remove_app = Quitar una app
 tool-remove_app-about = Quitar una app de Rivet que instaló el usuario de este equipo: su programa, su entrada en el lanzador y sus iconos.
 tool-doctor = Revisar este equipo
 tool-doctor-about = Para cada app de Rivet instalada, los programas y bibliotecas que le faltan aquí (como libmpv para Rivet Cinema) y lo que añade cada uno, además del PATH, la pantalla de inicio de sesión, el selector de archivos y la bandeja, cada uno con el comando de instalación para este sistema o lo que hay que hacer.
+tool-list_plugins = Listar complementos
+tool-list_plugins-about = Los complementos de Rivet Notes, Rivet Edit y Rivet Files: los instalados o que vienen con una app, y los de la lista de complementos, con las apps que amplía cada uno, su versión, si está activado y si hay una actualización.
+tool-install_plugin = Instalar un complemento
+tool-install_plugin-about = Instala un complemento de la lista de complementos, o lo actualiza si ya está instalado. Queda desactivado hasta que se active.
+tool-turn_plugin = Activar o desactivar un complemento
+tool-turn_plugin-about = Activa o desactiva un complemento instalado, en todas las apps que amplía.
+tool-remove_plugin = Quitar un complemento
+tool-remove_plugin-about = Quita un complemento que instaló la persona. Sus ajustes se conservan.
 
 ## Keyboard page groups of Rivet Manager's own.
 
