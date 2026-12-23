@@ -5,6 +5,8 @@
 Looking good in six more languages, with keys of your own and a Glass style.
 
 - **Rivet Long Shot speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Dates, numbers and sizes in the details are written your language's way.** The date a picture changed now reads "Jun 21, 2026, 9:14 AM" in US English instead of "2026-06-21 09:14".
+- The bar that offers to save a turned picture is as wide as its words.
 - **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
 - The Details button in the toolbar no longer stays highlighted while the details are open, so it looks like the other toolbar buttons.
 - On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
@@ -20,8 +22,6 @@ Looking good in six more languages, with keys of your own and a Glass style.
 - **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
 - Preferences and About stay on top of the picture. "Slideshow paused", notices and the drop highlight used to draw over them.
 - **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
-- **Dates, numbers and sizes in the details are written your language's way.** The date a picture changed now reads "Jun 21, 2026, 9:14 AM" in US English instead of "2026-06-21 09:14".
-- The bar that offers to save a turned picture is as wide as its words.
 
 ## 0.2.0
 

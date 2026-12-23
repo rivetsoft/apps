@@ -5,6 +5,8 @@
 Unpacks in six more languages, and Extract Selected has stopped writing over your files.
 
 - **Rivet Vice speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Sizes are written your language's way**, in the list and the status bar.
+- The Size column widens to fit a folder's file count in your language.
 - **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
 - Extract Selected no longer writes over files already in the folder. As with extracting the whole archive, a name that's taken gets a number after it, so both are kept.
 - On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
@@ -20,7 +22,6 @@ Unpacks in six more languages, and Extract Selected has stopped writing over you
 - Files and folders inside an archive show Rivet's own icons, as Rivet Files does, instead of the desktop's icon theme.
 - **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
 - Tar archives open, and their files can be extracted one by one, where `tar` isn't GNU tar, as on FreeBSD. Before, opening one failed.
-- **Sizes are written your language's way**, in the list and the status bar.
 
 ## 0.3.0
 

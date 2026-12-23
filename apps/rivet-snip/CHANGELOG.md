@@ -5,6 +5,7 @@
 Scribble on your screenshots in six more languages, with keys you can change and a Glass style.
 
 - **Rivet Snip speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **New screenshots are named in your language**, as your desktop names its own ("Bildschirmfoto vom 2026-12-22 14-05-09.png" in German), and so is a marked-up copy saved beside its picture.
 - **A FreeBSD download (alpha).** Releases now carry an x86_64 archive for FreeBSD 15 beside the Linux downloads, with the same `install.sh`.
 - On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
 - **Your own keys.** Preferences' Keyboard page lists every action with its keys, the tools' letters too, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus and tooltips show the keys you chose.
@@ -17,7 +18,6 @@ Scribble on your screenshots in six more languages, with keys you can change and
 - **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
 - **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
 - **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
-- **New screenshots are named in your language**, as your desktop names its own ("Bildschirmfoto vom 2026-12-22 14-05-09.png" in German), and so is a marked-up copy saved beside its picture.
 
 ## 0.3.0
 
