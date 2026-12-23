@@ -39,7 +39,7 @@ pub const SCROLL_PAGE_UP: Action = Action::new("scroll_page_up", "Scroll Up a Pa
 pub const SCROLL_PAGE_DOWN: Action = Action::new("scroll_page_down", "Scroll Down a Page", TEXT, "Shift+PgDn");
 pub const SCROLL_TOP: Action = Action::new("scroll_top", "Scroll to the Top", TEXT, "Ctrl+Shift+Home");
 pub const SCROLL_BOTTOM: Action = Action::new("scroll_bottom", "Scroll to the Bottom", TEXT, "Ctrl+Shift+End");
-pub const BIGGER: Action = standard::ZOOM_IN.keys("Ctrl+Shift+=").titled("Bigger Text").group(TEXT);
+pub const BIGGER: Action = standard::ZOOM_IN.keys("Ctrl+Shift+=, Ctrl+Shift++").titled("Bigger Text").group(TEXT);
 pub const SMALLER: Action = standard::ZOOM_OUT.keys("Ctrl+Shift+-").titled("Smaller Text").group(TEXT);
 pub const USUAL_SIZE: Action = standard::ZOOM_RESET.keys("Ctrl+Shift+Backspace").titled("Usual Text Size").group(TEXT);
 
@@ -141,6 +141,15 @@ mod tests {
         assert_eq!(press(Key::Tab, Key::Tab, Modifiers::COMMAND), vec!["next_tab"]);
         // Plain Ctrl and a letter is the program's.
         assert!(press(Key::T, Key::T, Modifiers::COMMAND).is_empty());
+    }
+
+    #[test]
+    fn a_plus_key_makes_text_bigger_wherever_it_is() {
+        // Dvorak: the = and + key sits where QWERTY has ].
+        assert_eq!(press(Key::Plus, Key::CloseBracket, CS), vec!["zoom_in"]);
+        // A Rivet's computer asked for ctrl+shift+plus: a key with no place.
+        let mut events = vec![Event::Key { key: Key::Plus, physical_key: None, pressed: true, repeat: false, modifiers: CS }];
+        assert_eq!(Keymap::new(ALL).take_from(&mut events, Modifiers::NONE, |_| true), vec!["zoom_in"]);
     }
 
     #[test]

@@ -1,0 +1,1 @@
+- **Bigger text on a plus key.** Ctrl+Shift with a plus key now makes text bigger. On Dvorak it went to the next pane instead.

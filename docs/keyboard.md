@@ -58,7 +58,7 @@ program.
 | Peek (the preview pane) | F11 | |
 | Full Screen | F11 | Files, Notes: F11 is Peek. Terminal: Ctrl+Shift+F11. Cinema, Long Shot: F too |
 | Zen Mode | F12 | Edit: F12 goes to a definition |
-| Zoom In / Zoom Out / Usual Size | Ctrl+= (Ctrl++) / Ctrl+- / Ctrl+0 | Terminal: Ctrl+Shift+= / - / Backspace |
+| Zoom In / Zoom Out / Usual Size | Ctrl+= (Ctrl++) / Ctrl+- / Ctrl+0 | Terminal: Ctrl+Shift+= (Ctrl+Shift++) / - / Backspace |
 | Reload | F5 | Long Shot: F5 is the slideshow. Mail: F5 checks for mail |
 | New (the app's main thing) | Ctrl+N | Files, FTP: Ctrl+N is New Window |
 | New Window / New Folder | Ctrl+Shift+N | Files, FTP: New Window is Ctrl+N, New Folder Ctrl+Shift+N |
