@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- **Rivet Calendar speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. Days, months and repeats are written your language's way ("Wöchentlich am Dienstag", "21–27 décembre 2026"), and so are the errors a calendar's server gives. The first translations were drafted by machine and are waiting for native speakers to review them.
+
 ## 0.4.0
 
 For the meetings you can't skip: click one to see who's coming, and join it right from there. Plus keys you can change, and Glass.
