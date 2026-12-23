@@ -1,1 +1,0 @@
-- **An anchor for the panel's center.** Pin an item there (the clock, say) in Settings, Panels, and it stays in the panel's middle while the items beside it grow out from it. The center's island or group is laid out around it, uneven when one side has more. On a side panel, it stays halfway down.

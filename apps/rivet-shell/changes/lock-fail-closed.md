@@ -1,2 +1,0 @@
-- The lock screen won't lock when the system's password check would let a wrong password through, and says so in a notification instead. It checks the PAM stack before every lock and tries a made-up password once per boot, except on systems that count failed tries or ask for a fingerprint, key or face.
-- Rivet Manager and rivetctl list Rivet Shell on Linux only. On FreeBSD its lock screen can't check passwords yet, so it refuses to lock there.
