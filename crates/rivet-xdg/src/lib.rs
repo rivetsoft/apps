@@ -5,6 +5,8 @@
 //! the marker on folders kept from AI (`ai`), an app's `key=value` settings file (`settings`), one
 //! copy of an app per session (`instance`), the computer's processor, memory, uptime and processes (`system`), whether this copy is installed or a build (`install`), and sizes and paths as they're shown (`text`).
 
+rivet_i18n::catalog!("rivet-xdg");
+
 pub mod ai;
 pub mod crash;
 pub mod defaults;
@@ -28,3 +30,11 @@ pub mod notify;
 pub mod portal;
 #[cfg(feature = "portal")]
 pub mod tray;
+
+#[cfg(test)]
+mod words {
+    #[test]
+    fn every_language_has_every_message() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
+}

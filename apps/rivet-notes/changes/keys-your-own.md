@@ -1,5 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, the formatting keys among them, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions and the tips show the keys you chose.
-- **Shift+F9 switches between folders and tags**, beside F9 for the sidebar. It was Ctrl+T, which is New Tab in the other apps.
-- F5 reloads the vault, as the View menu always said, and Ctrl+Q closes the window.
-- F1 or Ctrl+? opens the Keyboard page, and the Help menu has Quick Actions and Keyboard Shortcuts.
-- Keys with Ctrl no longer fire when Shift or Alt is held too, letters follow your keyboard layout, and the list keys (Ctrl+Shift+7, 8 and 9) work on keyboards where Shift and a digit type a symbol.

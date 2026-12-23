@@ -6,6 +6,7 @@ use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use crate::a11y::{Access, Role};
 use crate::palette::{luminance, mix};
 use crate::theme::paint_tex;
+use rivet_i18n::t;
 
 pub struct WinState {
     pub id: u64,
@@ -199,9 +200,9 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
                 }
             }
             let tip = match kind {
-                0 => if shaded { "Unroll" } else { "Roll up" },
-                1 => if maximized { "Restore" } else { "Maximize" },
-                _ => "Close",
+                0 => if shaded { t!("window-unroll") } else { t!("window-roll-up") },
+                1 => if maximized { t!("window-restore") } else { t!("window-maximize") },
+                _ => t!("window-close"),
             };
             if resp.role(Role::Button, tip).on_hover_text(tip).clicked() {
                 match kind {
@@ -274,5 +275,5 @@ fn close_button(ui: &mut egui::Ui, r: Rect, tex: Option<&egui::TextureHandle>) -
             ui.painter().line_segment([c + Vec2::new(4.5, -4.5), c + Vec2::new(-4.5, 4.5)], s);
         }
     }
-    resp.role(Role::Button, "Close").on_hover_text("Close").clicked()
+    resp.role(Role::Button, t!("window-close")).on_hover_text(t!("window-close")).clicked()
 }

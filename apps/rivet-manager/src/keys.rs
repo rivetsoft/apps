@@ -5,17 +5,17 @@
 use rivet_look::keys::{Action, Fixed};
 use rivet_menu::standard;
 
-pub const CHECK: Action = Action::new("check_for_updates", "Check for Updates", "File", "Ctrl+R");
-pub const UPDATE_ALL: Action = Action::new("update_all", "Update All", "File", "");
-pub const SETTINGS: Action = standard::PREFERENCES.titled("Settings").group("File");
+pub const CHECK: Action = Action::new("check_for_updates", "Check for Updates", "File", "Ctrl+R"); // check-app: allow (its words are action-ID in locales)
+pub const UPDATE_ALL: Action = Action::new("update_all", "Update All", "File", ""); // check-app: allow (its words are action-ID in locales)
+pub const SETTINGS: Action = standard::PREFERENCES.titled("Settings").group("File"); // check-app: allow (its words are action-ID in locales)
 pub const CLOSE_WINDOW: Action = standard::CLOSE_WINDOW.keys("Ctrl+W");
 pub const QUIT: Action = standard::QUIT;
 
 pub const QUICK_ACTIONS: Action = standard::QUICK_ACTIONS.group("Help");
 pub const KEYBOARD_SHORTCUTS: Action = standard::KEYBOARD_SHORTCUTS.group("Help");
-pub const INTRODUCTION: Action = Action::new("introduction", "Introduction", "Help", "");
-pub const RELEASES_PAGE: Action = Action::new("releases_page", "Releases Page", "Help", "");
-pub const ABOUT: Action = Action::new("about", "About Rivet Manager", "Help", "");
+pub const INTRODUCTION: Action = Action::new("introduction", "Introduction", "Help", ""); // check-app: allow (its words are action-ID in locales)
+pub const RELEASES_PAGE: Action = Action::new("releases_page", "Releases Page", "Help", ""); // check-app: allow (its words are action-ID in locales)
+pub const ABOUT: Action = Action::new("about", "About Rivet Manager", "Help", ""); // check-app: allow (its words are action-ID in locales)
 
 /// Every action, in the order the Keyboard page shows them.
 pub const ALL: &[Action] = &[CHECK, UPDATE_ALL, SETTINGS, CLOSE_WINDOW, QUIT, QUICK_ACTIONS, KEYBOARD_SHORTCUTS, INTRODUCTION, RELEASES_PAGE, ABOUT];

@@ -158,9 +158,9 @@ impl Request {
             return self.accept.trim().to_string();
         }
         match (self.mode, self.directory) {
-            (Mode::Open, true) => "Select".into(),
-            (Mode::Open, false) => "Open".into(),
-            _ => "Save".into(),
+            (Mode::Open, true) => rivet_i18n::t!("picker-select").into(),
+            (Mode::Open, false) => rivet_i18n::t!("button-open").into(),
+            _ => rivet_i18n::t!("picker-save").into(),
         }
     }
 
@@ -169,10 +169,10 @@ impl Request {
             return self.title.trim().to_string();
         }
         match (self.mode, self.directory) {
-            (Mode::Open, true) => "Select a Folder".into(),
-            (Mode::Open, false) => if self.multiple { "Open Files" } else { "Open File" }.into(),
-            (Mode::Save, _) => "Save File".into(),
-            (Mode::SaveFiles, _) => "Save Files".into(),
+            (Mode::Open, true) => rivet_i18n::t!("picker-title-folder").into(),
+            (Mode::Open, false) => if self.multiple { rivet_i18n::t!("picker-title-open-files") } else { rivet_i18n::t!("picker-title-open-file") }.into(),
+            (Mode::Save, _) => rivet_i18n::t!("picker-title-save-file").into(),
+            (Mode::SaveFiles, _) => rivet_i18n::t!("picker-title-save-files").into(),
         }
     }
 }

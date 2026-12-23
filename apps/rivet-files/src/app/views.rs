@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::{Action, DragFiles, RivetApp, accent_color, fmt_time, paint_tex, r_lg, r_sm, r_xs};
-use crate::fsops;
+use rivet_i18n::t;
 use crate::launch;
 use crate::model::{Entry, Location};
 use crate::settings::{SortKey, ViewMode};
@@ -30,7 +30,7 @@ impl RivetApp {
     /// with the arrows reads each file reached.
     pub(super) fn item_access(&self, resp: egui::Response, e: &Entry, selected: bool, vi: usize) -> egui::Response {
         let resp = resp.role(Role::ListBoxOption, e.name.as_str()).selected(selected);
-        let resp = if e.is_dir { resp.described("Folder") } else { resp };
+        let resp = if e.is_dir { resp.described(t!("a11y-folder")) } else { resp };
         if self.tab().cursor == Some(vi)
             && let Some(list) = self.file_list_focus
         {
@@ -121,7 +121,7 @@ impl RivetApp {
         // (In split view only the active pane takes the keyboard.)
         if active {
             let anchor = ui.interact(ui.max_rect(), egui::Id::unique("file-list-focus"), Sense::FOCUSABLE);
-            let anchor = anchor.role(Role::ListBox, "Files");
+            let anchor = anchor.role(Role::ListBox, t!("a11y-files"));
             rivet_look::a11y::ring_inside(ui.ctx(), anchor.id);
             ui.memory_mut(|m| m.set_focus_lock_filter(anchor.id, egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: false }));
             self.file_list_focus = Some(anchor.id);
@@ -131,13 +131,13 @@ impl RivetApp {
         if matches!(loc, Location::Trash) {
             egui::Frame::NONE.fill(ui.visuals().faint_bg_color).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Trash").strong());
+                    ui.label(egui::RichText::new(t!("place-trash")).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!self.tab().entries.is_empty(), egui::Button::new("Empty Trash")).clicked() {
+                        if ui.add_enabled(!self.tab().entries.is_empty(), egui::Button::new(t!("menu-empty-trash"))).clicked() {
                             self.pending.push(Action::EmptyTrash);
                         }
                         let any = !self.tab().selected.is_empty();
-                        if ui.add_enabled(any, egui::Button::new("Restore Selected Items")).clicked() {
+                        if ui.add_enabled(any, egui::Button::new(t!("trash-restore-selected"))).clicked() {
                             self.pending.push(Action::Restore);
                         }
                     });
@@ -149,7 +149,7 @@ impl RivetApp {
             return cols;
         }
         if let Some(err) = self.tab().error.clone() {
-            rivet_look::empty::page(ui, None, "Can't open this folder", &err, "");
+            rivet_look::empty::page(ui, None, t!("empty-cant-open"), &err, "");
             return cols;
         }
         // Column view draws its own empty folder (the parents' columns still show).
@@ -159,12 +159,12 @@ impl RivetApp {
         }
         if self.tab().visible.is_empty() {
             let msg = match &loc {
-                Location::Trash => "Trash is empty",
-                Location::Network => "No network locations are mounted",
-                Location::Search { .. } if self.tab().searching => "Searching…",
-                Location::Search { .. } => "No matching files",
-                _ if !self.tab().filter.is_empty() => "No items match the filter",
-                _ => "Folder is empty",
+                Location::Trash => t!("empty-trash"),
+                Location::Network => t!("empty-network"),
+                Location::Search { .. } if self.tab().searching => t!("empty-searching"),
+                Location::Search { .. } => t!("empty-search"),
+                _ if !self.tab().filter.is_empty() => t!("empty-filter"),
+                _ => t!("empty-folder"),
             };
             let rect = ui.available_rect_before_wrap();
             let resp = ui.allocate_rect(rect, Sense::click());
@@ -255,13 +255,14 @@ impl RivetApp {
         let mut s = format!("{}\n{}", e.name, self.mime.describe(&e.mime));
         if e.is_dir {
             if let Some(c) = e.child_count {
-                s.push_str(&format!(" — {c} item{}", if c == 1 { "" } else { "s" }));
+                s.push_str(&format!(" — {}", t!("status-items", count = c)));
             }
         } else {
-            s.push_str(&format!(" — {}", fsops::human_size(e.size)));
+            s.push_str(&format!(" — {}", rivet_i18n::fmt::size(e.size)));
         }
         if let Some((orig, date)) = &e.trash_origin {
-            s.push_str(&format!("\nFrom: {}\nDeleted: {date}", orig.parent().map(|p| p.display().to_string()).unwrap_or_default()));
+            s.push('\n');
+            s.push_str(&t!("tip-trash-origin", folder = orig.parent().map(|p| p.display().to_string()).unwrap_or_default(), date = date.as_str()));
         }
         s
     }
@@ -396,15 +397,15 @@ impl RivetApp {
         let fit = (room / widths.iter().sum::<f32>().max(1.0)).min(1.0);
         let [size_w, type_w, date_w, extra_w] = widths.map(|w| w * fit);
         let name_w = (full_w - 16.0 - size_w - type_w - date_w - extra_w).max(0.0);
-        let mut columns: Vec<(&str, Option<SortKey>, f32)> = vec![("Name", Some(SortKey::Name), name_w), ("Size", Some(SortKey::Size), size_w), ("Type", Some(SortKey::Type), type_w)];
+        let mut columns: Vec<(&str, Option<SortKey>, f32)> = vec![(t!("column-name"), Some(SortKey::Name), name_w), (t!("column-size"), Some(SortKey::Size), size_w), (t!("column-type"), Some(SortKey::Type), type_w)];
         if in_trash {
-            columns.push(("Original Location", None, extra_w));
-            columns.push(("Deleted", None, date_w));
+            columns.push((t!("column-original-location"), None, extra_w));
+            columns.push((t!("column-deleted"), None, date_w));
         } else {
             if in_search {
-                columns.push(("Location", None, extra_w));
+                columns.push((t!("column-location"), None, extra_w));
             }
-            columns.push(("Date Modified", Some(SortKey::Modified), date_w));
+            columns.push((t!("column-modified"), Some(SortKey::Modified), date_w));
         }
         columns.retain(|c| c.2 > 0.0);
 
@@ -472,7 +473,7 @@ impl RivetApp {
                 };
                 cell(icon_rect.right() + 8.0, name_w - z - 12.0, e.name.clone(), fg);
                 let mut x = row.left() + 4.0 + name_w;
-                let size_txt = if e.is_dir { e.child_count.map(|c| format!("{c} item{}", if c == 1 { "" } else { "s" })).unwrap_or_else(|| "—".into()) } else { fsops::human_size(e.size) };
+                let size_txt = if e.is_dir { e.child_count.map(|c| t!("status-items", count = c)).unwrap_or_else(|| "—".into()) } else { rivet_i18n::fmt::size(e.size) };
                 cell(x + 8.0, size_w, size_txt, weak);
                 x += size_w;
                 cell(x + 8.0, type_w, self.mime.describe(&e.mime), weak);
@@ -559,10 +560,10 @@ impl RivetApp {
         let Some(p) = egui::DragAndDrop::payload::<DragFiles>(ctx) else { return };
         let Some(pos) = ctx.input(|i| i.pointer.latest_pos()) else { return };
         let n = p.0.len();
-        let label = if n == 1 { p.0[0].file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default() } else { format!("{n} items") };
+        let name = p.0[0].file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
         let copy = ctx.input(|i| i.modifiers.ctrl);
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("dragtip")));
-        let text = format!("{} {label}", if copy { "+ Copy" } else { "Move" });
+        let text = if copy { t!("drag-copy", count = n, name = name) } else { t!("drag-move", count = n, name = name) };
         let tip_fg = ctx.global_style().visuals.selection.stroke.color;
         let g = painter.layout_no_wrap(text, crate::fonts::ui_font(13.0), tip_fg);
         let r = Rect::from_min_size(pos + Vec2::new(14.0, 10.0), g.size() + Vec2::new(14.0, 8.0));
@@ -598,30 +599,30 @@ impl RivetApp {
         let menu = menu.clone();
         let sel = &menu.paths;
         if in_trash {
-            if ui.button("Restore").clicked() {
+            if ui.button(t!("menu-restore")).clicked() {
                 self.pending.push(Action::Restore);
             }
-            if ui.button("Delete Permanently").clicked() {
+            if ui.button(t!("button-delete-permanently")).clicked() {
                 self.pending.push(Action::Delete);
             }
             ui.separator();
-            if ui.button("Properties").clicked() {
+            if ui.button(crate::keys::PROPERTIES.words()).clicked() {
                 self.pending.push(Action::Properties(Some(e.path.clone())));
             }
             return;
         }
         if e.is_dir {
-            if ui.button("Open").clicked() {
+            if ui.button(t!("menu-open")).clicked() {
                 self.pending.push(Action::Open(e.path.clone()));
             }
-            if ui.button("Open in New Tab").clicked() {
+            if ui.button(t!("menu-open-in-new-tab")).clicked() {
                 self.pending.push(Action::OpenInNewTab(e.path.clone()));
             }
-            if ui.button("Open in Terminal").clicked() {
+            if ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
                 self.pending.push(Action::Terminal(e.path.clone()));
             }
             // Folders are Rivet Files' own; Rivet Edit opens one as its workspace from here.
-            if sel.len() == 1 && Self::rivet_edit().is_some() && ui.button("Open in Rivet Edit").clicked() {
+            if sel.len() == 1 && Self::rivet_edit().is_some() && ui.button(t!("menu-open-in-edit")).clicked() {
                 let p = e.path.clone();
                 self.open_in_edit(&p);
                 ui.close();
@@ -629,27 +630,27 @@ impl RivetApp {
         } else {
             let default = launch::default_app(&self.apps, &e.mime).map(|a| a.name.clone());
             let label = match &default {
-                Some(n) => format!("Open With {n}"),
-                None => "Open".into(),
+                Some(n) => t!("menu-open-with-app", app = n.as_str()),
+                None => t!("menu-open").into(),
             };
             if ui.button(label).clicked() {
                 for p in sel {
                     self.pending.push(Action::Open(p.clone()));
                 }
             }
-            if Self::quick_viewable(e) && ui.add(egui::Button::new("Preview").shortcut_text(self.s.keys.shown(&crate::keys::PREVIEW))).clicked() {
+            if Self::quick_viewable(e) && ui.add(egui::Button::new(crate::keys::PREVIEW.words()).shortcut_text(self.s.keys.shown(&crate::keys::PREVIEW))).clicked() {
                 self.pending.push(Action::QuickView(e.path.clone()));
             }
             // A picture, with Rivet Long Shot installed and not already what Open uses.
-            if sel.len() == 1 && rivet_media::picture::is_picture(&e.path) && launch::default_app(&self.apps, &e.mime).is_none_or(|a| a.id != "rivet-longshot.desktop") && Self::rivet_longshot().is_some() && ui.button("Open in Rivet Long Shot").clicked() {
+            if sel.len() == 1 && rivet_media::picture::is_picture(&e.path) && launch::default_app(&self.apps, &e.mime).is_none_or(|a| a.id != "rivet-longshot.desktop") && Self::rivet_longshot().is_some() && ui.button(t!("menu-open-in-longshot")).clicked() {
                 let p = e.path.clone();
                 self.open_in_view(&p);
                 ui.close();
             }
-            if e.is_executable() && ui.button("Run").clicked() {
+            if e.is_executable() && ui.button(t!("menu-run")).clicked() {
                 self.pending.push(Action::Run(e.path.clone()));
             }
-            ui.menu_button("Open With", |ui| {
+            ui.menu_button(t!("menu-open-with"), |ui| {
                 rivet_menu::menu_style(ui);
                 let apps: Vec<(usize, String)> = launch::apps_for(&self.apps, &e.mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id).map(|i| (i, a.name.clone()))).take(15).collect();
                 for (i, name) in apps {
@@ -658,21 +659,21 @@ impl RivetApp {
                     }
                 }
                 ui.separator();
-                if ui.button("Other Application…").clicked() {
+                if ui.button(t!("menu-other-app")).clicked() {
                     self.pending.push(Action::OpenWithDialog(sel.clone()));
                 }
             });
         }
         ui.separator();
         let archives = &menu.archives;
-        if !archives.is_empty() && archives.len() == sel.len() && ui.button("Extract Here").clicked() {
+        if !archives.is_empty() && archives.len() == sel.len() && ui.button(t!("menu-extract-here")).clicked() {
             self.pending.push(Action::ExtractHere(archives.clone()));
         }
         // One archive, with Rivet Vice installed: look inside before taking anything out.
         if let [one] = archives.as_slice()
             && sel.len() == 1
             && crate::archive::vice().is_some()
-            && ui.button("Open in Rivet Vice").clicked()
+            && ui.button(t!("menu-open-in-vice")).clicked()
         {
             if let Err(e) = crate::archive::open_in_vice(one) {
                 eprintln!("rivet-files: {e}");
@@ -683,14 +684,14 @@ impl RivetApp {
         if self.media_tools_on()
             && let Some(kind) = menu.media
         {
-            if ui.button("Convert To…").clicked() {
+            if ui.button(t!("menu-convert")).clicked() {
                 self.pending.push(Action::Convert(sel.clone()));
             }
-            if kind == crate::preview::Kind::Image && ui.button("Resize…").clicked() {
+            if kind == crate::preview::Kind::Image && ui.button(t!("menu-resize")).clicked() {
                 self.pending.push(Action::Resize(sel.clone()));
             }
         }
-        if ui.button("Compress…").clicked() {
+        if ui.button(t!("menu-compress")).clicked() {
             self.pending.push(Action::Compress(sel.clone()));
         }
         for (id, action, title) in self.plugin_actions(sel) {
@@ -699,55 +700,55 @@ impl RivetApp {
             }
         }
         ui.separator();
-        if ui.add(egui::Button::new("Cut").shortcut_text("Ctrl+X")).clicked() {
+        if ui.add(egui::Button::new(t!("menu-cut")).shortcut_text("Ctrl+X")).clicked() {
             self.pending.push(Action::Cut);
         }
-        if ui.add(egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() {
+        if ui.add(egui::Button::new(t!("menu-copy")).shortcut_text("Ctrl+C")).clicked() {
             self.pending.push(Action::Copy);
         }
         // Split view: straight to the folder in the other pane.
         if let Some(other) = self.other_pane_dir().filter(|_| !in_trash) {
-            if ui.button("Copy to Other Pane").clicked() {
+            if ui.button(t!("menu-copy-to-pane")).clicked() {
                 self.pending.push(Action::Transfer(sel.clone(), other.clone(), true));
             }
-            if ui.button("Move to Other Pane").clicked() {
+            if ui.button(t!("menu-move-to-pane")).clicked() {
                 self.pending.push(Action::Transfer(sel.clone(), other, false));
             }
         }
-        if e.is_dir && (self.clipboard.is_some() || crate::wlclip::others_have_files()) && ui.button("Paste Into Folder").clicked() {
+        if e.is_dir && (self.clipboard.is_some() || crate::wlclip::others_have_files()) && ui.button(t!("menu-paste-into")).clicked() {
             self.pending.push(Action::Paste(Some(e.path.clone())));
         }
-        if ui.button("Copy Location").clicked() {
+        if ui.button(crate::keys::COPY_LOCATION.words()).clicked() {
             self.pending.push(Action::CopyLocation);
         }
         ui.separator();
-        if sel.len() == 1 && ui.add(egui::Button::new("Rename…").shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
+        if sel.len() == 1 && ui.add(egui::Button::new(crate::keys::RENAME.words()).shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
             self.pending.push(Action::Rename(e.path.clone()));
         }
-        if sel.len() > 1 && self.s.bulk_rename && ui.add(egui::Button::new("Bulk Rename…").shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
+        if sel.len() > 1 && self.s.bulk_rename && ui.add(egui::Button::new(t!("menu-bulk-rename")).shortcut_text(self.s.keys.shown(&crate::keys::RENAME))).clicked() {
             self.pending.push(Action::BulkRename(sel.clone()));
         }
-        if ui.add(egui::Button::new("Move to Trash").shortcut_text(self.s.keys.shown(&crate::keys::TRASH))).clicked() {
+        if ui.add(egui::Button::new(crate::keys::TRASH.words()).shortcut_text(self.s.keys.shown(&crate::keys::TRASH))).clicked() {
             self.pending.push(Action::Trash);
         }
-        if ui.add(egui::Button::new("Delete Permanently").shortcut_text(self.s.keys.shown(&crate::keys::DELETE))).clicked() {
+        if ui.add(egui::Button::new(crate::keys::DELETE.words()).shortcut_text(self.s.keys.shown(&crate::keys::DELETE))).clicked() {
             self.pending.push(Action::Delete);
         }
         if e.is_dir {
             ui.separator();
-            if ui.button("Add to Bookmarks").clicked() {
+            if ui.button(crate::keys::ADD_BOOKMARK.words()).clicked() {
                 self.pending.push(Action::AddBookmark(e.path.clone()));
             }
         }
         if matches!(self.tab().loc, Location::Search { .. } | Location::Recent)
             && let Some(parent) = e.path.parent()
-            && ui.button("Open Containing Folder").clicked()
+            && ui.button(t!("menu-open-containing")).clicked()
         {
             self.pending.push(Action::Navigate(Location::Dir(parent.to_path_buf())));
         }
         self.action_items(ui, false);
         ui.separator();
-        if ui.button("Properties").clicked() {
+        if ui.button(crate::keys::PROPERTIES.words()).clicked() {
             self.pending.push(Action::Properties(Some(e.path.clone())));
         }
     }
@@ -803,7 +804,7 @@ impl RivetApp {
         if let Some(a) = chosen
             && let Err(e) = a.run(&paths, folder.as_deref())
         {
-            self.message(&format!("Could not run “{}”", a.name), &e);
+            self.message(&t!("error-run-action-title", name = a.name.as_str()), &e);
         }
     }
 
@@ -814,18 +815,18 @@ impl RivetApp {
             return;
         }
         if matches!(self.tab().loc, Location::Trash) {
-            if ui.button("Empty Trash").clicked() {
+            if ui.button(t!("menu-empty-trash")).clicked() {
                 self.pending.push(Action::EmptyTrash);
             }
             return;
         }
         let Some(dir) = self.current_dir() else { return };
-        if ui.add(egui::Button::new("Create New Folder").shortcut_text(self.s.keys.shown(&crate::keys::NEW_FOLDER))).clicked() {
+        if ui.add(egui::Button::new(crate::keys::NEW_FOLDER.words()).shortcut_text(self.s.keys.shown(&crate::keys::NEW_FOLDER))).clicked() {
             self.pending.push(Action::NewFolder);
         }
-        ui.menu_button("Create New Document", |ui| {
+        ui.menu_button(crate::keys::NEW_DOCUMENT.words(), |ui| {
             rivet_menu::menu_style(ui);
-            if ui.button("Empty Document").clicked() {
+            if ui.button(t!("menu-empty-document")).clicked() {
                 self.pending.push(Action::NewFile(None));
             }
             if let Some(tdir) = self.user_dirs.templates.clone()
@@ -844,30 +845,30 @@ impl RivetApp {
                 }
             }
         });
-        if ui.button("Open in Terminal").clicked() {
+        if ui.button(crate::keys::OPEN_IN_TERMINAL.words()).clicked() {
             self.pending.push(Action::Terminal(dir.clone()));
         }
         ui.separator();
-        if ui.add_enabled(self.clipboard.is_some() || crate::wlclip::others_have_files(), egui::Button::new("Paste").shortcut_text("Ctrl+V")).clicked() {
+        if ui.add_enabled(self.clipboard.is_some() || crate::wlclip::others_have_files(), egui::Button::new(t!("menu-paste")).shortcut_text("Ctrl+V")).clicked() {
             self.pending.push(Action::Paste(None));
         }
-        if ui.add(egui::Button::new("Select All").shortcut_text(self.s.keys.shown(&crate::keys::SELECT_ALL))).clicked() {
+        if ui.add(egui::Button::new(crate::keys::SELECT_ALL.words()).shortcut_text(self.s.keys.shown(&crate::keys::SELECT_ALL))).clicked() {
             self.pending.push(Action::SelectAll);
         }
         ui.separator();
-        ui.menu_button("Sort Items", |ui| {
+        ui.menu_button(t!("menu-sort"), |ui| {
             rivet_menu::menu_style(ui);
             self.sort_menu(ui)
         });
-        if Self::menu_toggle(ui, &mut self.s.show_hidden, "Show Hidden Files", &self.s.keys.shown(&crate::keys::HIDDEN_FILES)) {
+        if Self::menu_toggle(ui, &mut self.s.show_hidden, crate::keys::HIDDEN_FILES.words(), &self.s.keys.shown(&crate::keys::HIDDEN_FILES)) {
             self.pending.push(Action::Resort);
         }
-        if ui.button("Add to Bookmarks").clicked() {
+        if ui.button(crate::keys::ADD_BOOKMARK.words()).clicked() {
             self.pending.push(Action::AddBookmark(dir.clone()));
         }
         self.action_items(ui, true);
         ui.separator();
-        if ui.button("Properties").clicked() {
+        if ui.button(crate::keys::PROPERTIES.words()).clicked() {
             self.pending.push(Action::Properties(Some(dir)));
         }
     }

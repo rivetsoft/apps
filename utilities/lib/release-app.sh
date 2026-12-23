@@ -87,19 +87,7 @@ if [ "$BUNDLE" = pdfium ]; then
     sh ./utilities/lib/pdfium.sh "$STAGE/lib/$BIN" "$STAGE/licenses/pdfium"
     ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/lib/$BIN/libpdfium.so"
 fi
-cp "$APP/data/$DESKTOP" "$APP/data/$DIST_NAME.svg" "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$STAGE/"
-[ -f "$APP/data/$DIST_NAME-modern.svg" ] && cp "$APP/data/$DIST_NAME-modern.svg" "$STAGE/"
-# Plugins that come with the program (Rivet Shell). install.sh puts them where the shell looks.
-if [ -d "$APP/data/plugins" ]; then
-    mkdir -p "$STAGE/plugins"
-    cp -a "$APP/data/plugins/." "$STAGE/plugins/"
-fi
-if [ -n "$SYSTEM" ]; then
-    cp "$APP/install.sh" "$STAGE/install.sh"
-else
-    sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$STAGE/install.sh"
-fi
-chmod +x "$STAGE/install.sh"
+stage_files "$STAGE"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 # The same download under the name the app had before (OLD_NAME: rivet-welcome), for a release of
 # its own under the old tag, so Rivet Welcome finds it and updates itself into Rivet Manager.

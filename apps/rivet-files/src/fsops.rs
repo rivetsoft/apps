@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::places;
+use rivet_i18n::t;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OpKind {
@@ -23,16 +24,16 @@ pub enum OpKind {
 impl OpKind {
     pub fn verb(&self) -> &'static str {
         match self {
-            OpKind::Copy => "Copying",
-            OpKind::Move => "Moving",
-            OpKind::Trash => "Moving to Trash",
-            OpKind::Delete => "Deleting",
-            OpKind::Restore => "Restoring",
-            OpKind::EmptyTrash => "Emptying Trash",
-            OpKind::Compress => "Compressing",
-            OpKind::Extract => "Extracting",
-            OpKind::Convert => "Converting",
-            OpKind::Resize => "Resizing",
+            OpKind::Copy => t!("op-copy"),
+            OpKind::Move => t!("op-move"),
+            OpKind::Trash => t!("op-trash"),
+            OpKind::Delete => t!("op-delete"),
+            OpKind::Restore => t!("op-restore"),
+            OpKind::EmptyTrash => t!("op-emptytrash"),
+            OpKind::Compress => t!("op-compress"),
+            OpKind::Extract => t!("op-extract"),
+            OpKind::Convert => t!("op-convert"),
+            OpKind::Resize => t!("op-resize"),
         }
     }
 }
@@ -118,7 +119,7 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                 OpKind::Copy => {
                     let d = dest.as_ref().unwrap();
                     if into_itself(&src, d) {
-                        Err(std::io::Error::other("Cannot copy a folder into itself"))
+                        Err(std::io::Error::other(t!("op-error-copy-into-itself")))
                     } else {
                         let target = unique_target(d, &src);
                         copy_recursive(&src, &target, &pp).map(|_| Some(target))
@@ -129,7 +130,7 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                     if src.parent() == Some(d.as_path()) {
                         Ok(None)
                     } else if into_itself(&src, d) {
-                        Err(std::io::Error::other("Cannot move a folder into itself"))
+                        Err(std::io::Error::other(t!("op-error-move-into-itself")))
                     } else {
                         let target = unique_target(d, &src);
                         move_path(&src, &target, &pp).map(|_| Some(target))
@@ -182,7 +183,7 @@ pub fn unique_target(dir: &Path, src: &Path) -> PathBuf {
     let is_dir = src.is_dir();
     let (stem, ext) = split_name(&name, is_dir);
     for i in 1.. {
-        let suffix = if i == 1 { " (copy)".to_string() } else { format!(" (copy {i})") };
+        let suffix = if i == 1 { t!("copy-suffix").to_string() } else { t!("copy-suffix-n", n = i.to_string()) };
         let c = dir.join(format!("{stem}{suffix}{ext}"));
         if !c.exists() && c.symlink_metadata().is_err() {
             return c;
@@ -211,7 +212,7 @@ pub use rivet_xdg::places::split_name;
 
 pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     if p.cancel.load(Ordering::Relaxed) {
-        return Err(std::io::Error::other("Cancelled"));
+        return Err(std::io::Error::other(t!("op-error-cancelled")));
     }
     let meta = std::fs::symlink_metadata(src)?;
     if meta.file_type().is_symlink() {
@@ -276,7 +277,7 @@ pub fn trash_info(trashed: &Path) -> Option<(PathBuf, String)> {
 }
 
 pub fn restore_from_trash(trashed: &Path) -> std::io::Result<PathBuf> {
-    let (orig, _) = trash_info(trashed).ok_or_else(|| std::io::Error::other("No restore information"))?;
+    let (orig, _) = trash_info(trashed).ok_or_else(|| std::io::Error::other(t!("op-error-no-restore-info")))?;
     let parent = orig.parent().unwrap_or(Path::new("/")).to_path_buf();
     std::fs::create_dir_all(&parent)?;
     let target = if orig.exists() { unique_target(&parent, &orig) } else { orig };

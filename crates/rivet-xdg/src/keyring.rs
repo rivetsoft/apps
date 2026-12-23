@@ -52,14 +52,14 @@ pub fn store(label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), St
         std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
         return std::fs::write(test_file(&d, attrs), secret).map_err(|e| e.to_string());
     }
-    let mut child = Command::new("secret-tool").args(["store", "--label", label]).args(flat(attrs)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|_| "Saving passwords needs secret-tool (from libsecret) and a keyring.".to_string())?;
+    let mut child = Command::new("secret-tool").args(["store", "--label", label]).args(flat(attrs)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|_| rivet_i18n::t!("keyring-needs-secret-tool").to_string())?;
     child.stdin.take().ok_or("no stdin")?.write_all(secret.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if out.status.success() {
         Ok(())
     } else {
         let err = String::from_utf8_lossy(&out.stderr);
-        Err(err.lines().next().map(str::to_string).filter(|l| !l.is_empty()).unwrap_or_else(|| "The keyring didn't accept it.".into()))
+        Err(err.lines().next().map(str::to_string).filter(|l| !l.is_empty()).unwrap_or_else(|| rivet_i18n::t!("keyring-refused").into()))
     }
 }
 

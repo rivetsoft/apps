@@ -163,7 +163,7 @@ pub fn notify(app: &str, icon: &str, summary: &str, body: &str, ms: i32, transie
 /// when it was clicked, false when it closed or the service offers no clicks. It waits as long
 /// as the notification is shown, so call it on a thread of its own.
 pub fn notify_and_wait(app: &str, icon: &str, summary: &str, body: &str) -> Result<bool, String> {
-    Note::new(app, summary).icon(icon).body(body).action("default", "Open").send_and_wait().map(|k| k.as_deref() == Some("default"))
+    Note::new(app, summary).icon(icon).body(body).action("default", rivet_i18n::t!("notify-open")).send_and_wait().map(|k| k.as_deref() == Some("default"))
 }
 
 /// Show a notification with buttons and wait for one. `actions` are `(key, label)` pairs.

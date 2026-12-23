@@ -19,6 +19,8 @@ rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-media = { path = "../../crates/rivet-media" }
 # Compress and Extract: the archive tools, shared with Rivet Vice.
 rivet-archive = { path = "../../crates/rivet-archive" }
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 chrono = "0.4.45"
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
@@ -48,6 +50,7 @@ aliases = ["rivet-files"]
 system-deps = ["xkbcommon"]
 screenshots = "screenshots"
 keys-exceptions = ["new_window"]
+i18n = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).

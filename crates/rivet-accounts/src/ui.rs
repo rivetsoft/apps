@@ -11,6 +11,8 @@ pub use setup::{Picked, Setup};
 
 pub use crate::DOCS;
 
+use rivet_i18n::t;
+
 /// A hint line: small, in the weak text color, wrapping.
 pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {
     let weak = ui.visuals().weak_text_color();
@@ -38,16 +40,16 @@ pub fn app_names(apps: &[crate::Service]) -> String {
     match names.as_slice() {
         [] => String::new(),
         [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => t!("apps-list", rest = rest.join(", "), last = *last),
     }
 }
 
 /// An app's name without "Rivet".
 pub fn short_name(s: crate::Service) -> &'static str {
     match s {
-        crate::Service::Mail => "Mail",
-        crate::Service::Calendar => "Calendar",
-        crate::Service::Contacts => "Contacts",
+        crate::Service::Mail => t!("app-mail"),
+        crate::Service::Calendar => t!("app-calendar"),
+        crate::Service::Contacts => t!("app-contacts"),
         crate::Service::Rivets => "Riveting",
     }
 }
@@ -61,5 +63,10 @@ mod tests {
         assert_eq!(super::app_names(&[]), "");
         assert_eq!(super::app_names(&[Service::Mail]), "Mail");
         assert_eq!(super::app_names(&[Service::Mail, Service::Calendar, Service::Contacts]), "Mail, Calendar and Contacts");
+    }
+
+    #[test]
+    fn every_language_has_the_words() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
     }
 }

@@ -5,6 +5,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 use super::{RivetApp, r_md, r_sm};
 use crate::filters::{DateRange, Filter, NameMode, Scope, TypeGroup};
+use rivet_i18n::t;
 
 /// A small funnel, drawn so it looks the same in every icon theme.
 pub(super) fn paint_funnel(p: &egui::Painter, c: Pos2, size: f32, color: Color32) {
@@ -89,25 +90,26 @@ impl RivetApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 // The funnel opens the Filters sidebar.
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                let resp = resp.role(Role::Button, "Show the filters");
+                let resp = resp.role(Role::Button, t!("filters-show"));
                 if resp.hovered() {
                     ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 paint_funnel(ui.painter(), r.center(), 16.0, accent);
-                open |= resp.on_hover_text("Show the filters").clicked();
-                let mut text = format!("{} — {}", scope.label(), rule.summary());
-                if !overridden.is_empty() {
+                open |= resp.on_hover_text(t!("filters-show")).clicked();
+                let text = if overridden.is_empty() {
+                    t!("filters-strip", scope = scope.label(), rule = rule.summary())
+                } else {
                     let names: Vec<String> = overridden.iter().map(|s| s.label()).collect();
-                    text.push_str(&format!(" (instead of {})", names.join(", ")));
-                }
+                    t!("filters-strip-instead", scope = scope.label(), rule = rule.summary(), others = names.join(", "))
+                };
                 ui.add(egui::Label::new(egui::RichText::new(text).color(v.text_color())).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().button_padding = Vec2::new(8.0, 2.0);
-                    off = ui.add(egui::Button::new("Turn Off").frame_when_inactive(false)).on_hover_text("Switch this filter off (its settings are kept)").clicked();
-                    open |= ui.add(egui::Button::new("Edit").frame_when_inactive(false)).clicked();
+                    off = ui.add(egui::Button::new(t!("filters-turn-off")).frame_when_inactive(false)).on_hover_text(t!("filters-turn-off-tip")).clicked();
+                    open |= ui.add(egui::Button::new(t!("filters-edit")).frame_when_inactive(false)).clicked();
                     if hidden > 0 {
-                        ui.label(egui::RichText::new(format!("{hidden} hidden")).color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(t!("filters-hidden", count = hidden)).color(v.weak_text_color()));
                     }
                 });
             });
@@ -142,10 +144,10 @@ impl RivetApp {
         ui.add_space(10.0);
         let (hr, _) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::hover());
         paint_funnel(ui.painter(), Pos2::new(hr.left() + 16.0, hr.center().y), 13.0, v.text_color());
-        ui.painter().text(Pos2::new(hr.left() + 28.0, hr.center().y), egui::Align2::LEFT_CENTER, "Filters", crate::fonts::ui_font(13.5), v.text_color());
+        ui.painter().text(Pos2::new(hr.left() + 28.0, hr.center().y), egui::Align2::LEFT_CENTER, crate::keys::FILTERS.words(), crate::fonts::ui_font(13.5), v.text_color());
         // Close (×), at the right of the header.
         let cr = Rect::from_center_size(Pos2::new(hr.right() - 12.0, hr.center().y), Vec2::splat(24.0));
-        let cresp = ui.interact(cr, ui.scope_id().with("filters-close"), Sense::click()).role(Role::Button, "Close").on_hover_text("Close (Esc)");
+        let cresp = ui.interact(cr, ui.scope_id().with("filters-close"), Sense::click()).role(Role::Button, rivet_look::dialog::close()).on_hover_text(t!("tip-close-esc"));
         if cresp.hovered() {
             ui.painter().circle_filled(cr.center(), 11.0, v.widgets.hovered.weak_bg_fill);
         }
@@ -160,7 +162,7 @@ impl RivetApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.add_space(10.0);
-                ui.add(egui::Label::new(egui::RichText::new("Open a folder to filter it.").color(weak)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(t!("filters-no-folder")).color(weak)).wrap());
             });
             return;
         };
@@ -169,14 +171,14 @@ impl RivetApp {
 
         // ---- which filter to edit
         let mut rows: Vec<(Scope, String)> = vec![
-            (Scope::Global, "Global".into()),
-            (Scope::Folder(dir.clone()), "This folder".into()),
-            (Scope::Tree(dir.clone()), "This folder & below".into()),
+            (Scope::Global, t!("filters-global").into()),
+            (Scope::Folder(dir.clone()), t!("filters-this-folder").into()),
+            (Scope::Tree(dir.clone()), t!("filters-this-folder-below").into()),
         ];
         if let Some(Scope::Tree(p)) = &active
             && *p != dir {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
-                rows.push((Scope::Tree(p.clone()), format!("“{name}” & below")));
+                rows.push((Scope::Tree(p.clone()), t!("filters-folder-below", name = name)));
             }
         let mut pick = self
             .filter_scope
@@ -216,12 +218,12 @@ impl RivetApp {
                 ui.painter().rect_filled(u, rivet_look::theme::r_xs(), accent);
             }
             let tip = match i {
-                0 => "Global: for every folder that has no filter of its own".to_string(),
-                1 => format!("This folder: only “{folder_name}”"),
-                _ => format!("This folder & below: “{folder_name}” and every folder inside it"),
+                0 => t!("filters-global-tip").to_string(),
+                1 => t!("filters-this-folder-tip", name = folder_name.as_str()),
+                _ => t!("filters-below-tip", name = folder_name.as_str()),
             };
-            let in_use = if active.as_ref() == Some(scope) { "\nIn use here" } else { "" };
-            if resp.on_hover_text(format!("{tip}{in_use}")).clicked() {
+            let tip = if active.as_ref() == Some(scope) { format!("{tip}\n{}", t!("filters-in-use-here")) } else { tip };
+            if resp.on_hover_text(tip).clicked() {
                 pick = scope.clone();
             }
         }
@@ -229,8 +231,8 @@ impl RivetApp {
         if let Some((scope, label)) = rows.get(3) {
             ui.add_space(4.0);
             let sel = *scope == pick;
-            let text = egui::RichText::new(format!("In use: {label}")).size(12.0).color(if sel { v.strong_text_color() } else { accent });
-            if ui.add(egui::Button::new(text).frame_when_inactive(sel)).on_hover_text("A filter set on a folder above this one; click to edit it").clicked() {
+            let text = egui::RichText::new(t!("filters-in-use", name = label.as_str())).size(12.0).color(if sel { v.strong_text_color() } else { accent });
+            if ui.add(egui::Button::new(text).frame_when_inactive(sel)).on_hover_text(t!("filters-parent-tip")).clicked() {
                 pick = scope.clone();
             }
         }
@@ -251,7 +253,7 @@ impl RivetApp {
                 let title = rows.iter().find(|(s, _)| *s == pick).map(|(_, l)| l.clone()).unwrap_or_default();
                 ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    rivet_look::widgets::switch(ui, &mut f.enabled, true, "Use these filters").on_hover_text(if f.enabled { "On" } else { "Off" });
+                    rivet_look::widgets::switch(ui, &mut f.enabled, true, t!("filters-use")).on_hover_text(if f.enabled { t!("filters-on") } else { t!("prefs-off") });
                 });
             });
             let heading = |ui: &mut egui::Ui, t: &str| {
@@ -259,7 +261,7 @@ impl RivetApp {
                 ui.label(egui::RichText::new(t).size(10.5).strong().color(weak));
                 ui.add_space(2.0);
             };
-            heading(ui, "TYPE");
+            heading(ui, &t!("filters-type").to_uppercase());
             // Two even columns of chips, with the app's soft "selected" look.
             let cw = (ui.available_width() - 4.0) / 2.0;
             for pair in TypeGroup::ALL.chunks(2) {
@@ -291,13 +293,13 @@ impl RivetApp {
             }
             if !f.types.is_empty() {
                 ui.add_space(2.0);
-                info_note(ui, "Only the picked types show");
+                info_note(ui, t!("filters-types-note"));
             }
-            heading(ui, "NAME");
+            heading(ui, &t!("filters-name").to_uppercase());
             // A segmented control: three equal parts.
             let (seg, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
             ui.painter().rect_filled(seg, r_sm(), v.widgets.inactive.weak_bg_fill);
-            let parts = [(NameMode::Contains, "Contains"), (NameMode::Excludes, "Excludes"), (NameMode::Includes, "Includes")];
+            let parts = [(NameMode::Contains, t!("filters-contains")), (NameMode::Excludes, t!("filters-excludes")), (NameMode::Includes, t!("filters-includes"))];
             let pw = seg.width() / parts.len() as f32;
             for (i, (mode, label)) in parts.iter().enumerate() {
                 let r = Rect::from_min_size(seg.min + Vec2::new(pw * i as f32, 0.0), Vec2::new(pw, seg.height())).shrink(2.0);
@@ -318,14 +320,14 @@ impl RivetApp {
             ui.add_space(4.0);
             let hint = match f.name_mode {
                 NameMode::Includes => "*.jpg, IMG_*",
-                NameMode::Excludes => "Hide names with…",
-                NameMode::Contains => "Show names with…",
+                NameMode::Excludes => t!("filters-excludes-hint"),
+                NameMode::Contains => t!("filters-contains-hint"),
             };
             let bg = crate::palette::mix(v.window_fill, v.text_color(), 0.06);
             egui::Frame::NONE.fill(bg).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut f.name).frame(egui::Frame::NONE).hint_text(hint).align(egui::Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 22.0)).desired_width(f32::INFINITY));
             });
-            heading(ui, "MODIFIED");
+            heading(ui, &t!("filters-modified").to_uppercase());
             egui::ComboBox::from_id_salt("filter-date").selected_text(f.date.label()).width(ui.available_width() - 2.0).show_ui(ui, |ui| {
                 for d in DateRange::ALL {
                     ui.selectable_value(&mut f.date, d, d.label());
@@ -335,7 +337,7 @@ impl RivetApp {
                 ui.add_space(6.0);
                 let row_w = ui.available_width();
                 ui.allocate_ui_with_layout(Vec2::new(row_w, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(egui::RichText::new("Reset").color(weak).size(12.0)).frame_when_inactive(false)).on_hover_text("Remove this filter").clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new(t!("filters-reset")).color(weak).size(12.0)).frame_when_inactive(false)).on_hover_text(t!("filters-reset-tip")).clicked() {
                         reset = true;
                     }
                 });
@@ -352,7 +354,7 @@ impl RivetApp {
         }
         // Plain-language note on which filter is used.
         ui.add_space(8.0);
-        info_note(ui, "Only one filter is used at a time. A folder's own filter comes first, then one set on a folder above it, then Global.");
+        info_note(ui, t!("filters-note"));
         ui.add_space(8.0);
     }
 }

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use super::{Dialog, RivetApp, r_md};
 use crate::media::{self, Keep, Size};
 use crate::preview::Kind;
+use rivet_i18n::t;
 
 pub(super) struct ConvertState {
     pub files: Vec<PathBuf>,
@@ -44,7 +45,7 @@ pub(super) fn header(ui: &mut egui::Ui, title: &str, close_icon: &Option<egui::T
         ui.label(egui::RichText::new(title).heading());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let (r, resp) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::click());
-            let resp = resp.role(Role::Button, "Close").on_hover_text("Close (Esc)");
+            let resp = resp.role(Role::Button, rivet_look::dialog::close()).on_hover_text(t!("tip-close-esc"));
             let fg = if resp.hovered() {
                 ui.painter().circle_filled(r.center(), 13.0, danger);
                 rivet_look::theme::on(danger)
@@ -80,7 +81,7 @@ fn footer(ui: &mut egui::Ui, note: &str, action: &str, enabled: bool) -> (bool, 
             let btn = egui::Button::new(egui::RichText::new(action).color(if enabled { rivet_look::theme::on(success) } else { weak }))
                 .fill(if enabled { success } else { ui.visuals().widgets.inactive.weak_bg_fill });
             ok = ui.add_enabled(enabled, btn).clicked();
-            cancel = ui.button("Cancel").clicked();
+            cancel = ui.button(rivet_look::dialog::cancel()).clicked();
         });
     });
     (ok, cancel)
@@ -106,41 +107,39 @@ impl RivetApp {
             ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
             ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
             let weak = ui.visuals().weak_text_color();
-            let what = match st.files.len() {
-                1 => format!("“{}”", st.files[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
-                n => format!("{n} files"),
-            };
-            cancel |= header(ui, &format!("Convert {what}"), &close_icon);
+            let first = st.files[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            cancel |= header(ui, &t!("convert-title", count = st.files.len(), name = first), &close_icon);
             ui.add_space(10.0);
             card(ui, |ui| {
                 egui::Grid::new("convert-opts").num_columns(2).spacing([18.0, 14.0]).min_col_width(110.0).show(ui, |ui| {
-                    ui.label(egui::RichText::new("Convert to").color(weak));
+                    ui.label(egui::RichText::new(t!("convert-to")).color(weak));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(4.0, 6.0);
                         for (ext, label) in media::formats(st.kind) {
-                            if ui.selectable_label(st.ext == *ext, *label).clicked() {
+                            let label = if *ext == "mp3" && st.kind == Kind::Video { t!("convert-mp3-sound-only") } else { *label };
+                            if ui.selectable_label(st.ext == *ext, label).clicked() {
                                 st.ext = ext.to_string();
                             }
                         }
                     });
                     ui.end_row();
                     if matches!(st.ext.as_str(), "jpg" | "webp" | "mp3" | "ogg") {
-                        ui.label(egui::RichText::new("Quality").color(weak));
+                        ui.label(egui::RichText::new(t!("convert-quality")).color(weak));
                         ui.add(egui::Slider::new(&mut st.quality, 10..=100).suffix("%"));
                         ui.end_row();
                     }
-                    ui.label(egui::RichText::new("Originals").color(weak));
-                    pills(ui, &mut st.keep, &[(Keep::Originals, "Keep them"), (Keep::Replace, "Replace them")]);
+                    ui.label(egui::RichText::new(t!("media-originals")).color(weak));
+                    pills(ui, &mut st.keep, &[(Keep::Originals, t!("media-keep")), (Keep::Replace, t!("convert-replace"))]);
                     ui.end_row();
                 });
                 if st.keep == Keep::Replace {
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new("Originals go to the Trash once each one is converted.").small().color(weak));
+                    ui.label(egui::RichText::new(t!("convert-replace-note")).small().color(weak));
                 }
             });
             ui.add_space(14.0);
-            let note = format!("Saved next to the originals as .{}", st.ext);
-            let (o, c) = footer(ui, &note, "Convert", !st.ext.is_empty());
+            let note = t!("convert-note", ext = st.ext.as_str());
+            let (o, c) = footer(ui, &note, t!("convert-button"), !st.ext.is_empty());
             ok |= o;
             cancel |= c;
         });
@@ -175,18 +174,18 @@ impl RivetApp {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
             let what = match st.files.len() {
-                1 => format!("“{}”", st.files[0].0.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
-                n => format!("{n} pictures"),
+                1 => t!("resize-one", name = st.files[0].0.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+                n => t!("resize-many", count = n),
             };
-            cancel |= header(ui, &format!("Resize {what}"), &close_icon);
+            cancel |= header(ui, &what, &close_icon);
             ui.add_space(10.0);
             card(ui, |ui| {
                 egui::Grid::new("resize-opts").num_columns(2).spacing([18.0, 14.0]).min_col_width(110.0).show(ui, |ui| {
-                    ui.label(egui::RichText::new("Resize by").color(weak));
-                    pills(ui, &mut st.by_percent, &[(true, "Percentage"), (false, "Fit within")]);
+                    ui.label(egui::RichText::new(t!("resize-by")).color(weak));
+                    pills(ui, &mut st.by_percent, &[(true, t!("resize-percentage")), (false, t!("resize-fit"))]);
                     ui.end_row();
                     if st.by_percent {
-                        ui.label(egui::RichText::new("Scale").color(weak));
+                        ui.label(egui::RichText::new(t!("resize-scale")).color(weak));
                         ui.horizontal(|ui| {
                             ui.add(egui::Slider::new(&mut st.percent, 5..=200).suffix("%"));
                             for p in [25, 50, 75] {
@@ -196,7 +195,7 @@ impl RivetApp {
                             }
                         });
                     } else {
-                        ui.label(egui::RichText::new("Box").color(weak));
+                        ui.label(egui::RichText::new(t!("resize-box")).color(weak));
                         ui.horizontal(|ui| {
                             ui.add(egui::DragValue::new(&mut st.width).range(1..=20000).suffix(" px"));
                             ui.label(egui::RichText::new("×").color(weak));
@@ -210,14 +209,14 @@ impl RivetApp {
                         });
                     }
                     ui.end_row();
-                    ui.label(egui::RichText::new("Originals").color(weak));
-                    pills(ui, &mut st.keep, &[(Keep::Originals, "Keep them"), (Keep::Replace, "Overwrite them")]);
+                    ui.label(egui::RichText::new(t!("media-originals")).color(weak));
+                    pills(ui, &mut st.keep, &[(Keep::Originals, t!("media-keep")), (Keep::Replace, t!("resize-overwrite"))]);
                     ui.end_row();
                 });
             });
             // A short preview of the new sizes.
             ui.add_space(10.0);
-            ui.label(egui::RichText::new("PREVIEW").size(10.5).strong().color(weak));
+            ui.label(egui::RichText::new(t!("bulk-preview").to_uppercase()).size(10.5).strong().color(weak));
             card(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
                     egui::Grid::new("resize-preview").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -239,8 +238,8 @@ impl RivetApp {
                 });
             });
             ui.add_space(14.0);
-            let note = if st.keep == Keep::Replace { "Pictures are overwritten in place".to_string() } else { "New copies are named with their size".to_string() };
-            let (o, c) = footer(ui, &note, "Resize", true);
+            let note = if st.keep == Keep::Replace { t!("resize-note-replace").to_string() } else { t!("resize-note-copies").to_string() };
+            let (o, c) = footer(ui, &note, t!("resize-button"), true);
             ok |= o;
             cancel |= c;
         });

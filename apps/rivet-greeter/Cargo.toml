@@ -41,5 +41,7 @@ short = "A login screen in the wallpaper and colors you chose last"
 channel = "stable"
 tag = "rivet-greeter-v"
 dist = "rivet-greeter"
+# No FreeBSD download: its setup doesn't find FreeBSD's greetd yet.
+freebsd = false
 system = true
 glibc = "2.33"

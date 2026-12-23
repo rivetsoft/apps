@@ -40,12 +40,12 @@ impl Layout {
 
     pub fn name(self) -> &'static str {
         match self {
-            Layout::Tall => "Tall",
-            Layout::Fat => "Fat",
-            Layout::Grid => "Grid",
-            Layout::SideBySide => "Side by Side",
-            Layout::Stacked => "Stacked",
-            Layout::One => "One at a Time",
+            Layout::Tall => rivet_i18n::t!("layout-tall"),
+            Layout::Fat => rivet_i18n::t!("layout-fat"),
+            Layout::Grid => rivet_i18n::t!("layout-grid"),
+            Layout::SideBySide => rivet_i18n::t!("layout-side-by-side"),
+            Layout::Stacked => rivet_i18n::t!("layout-stacked"),
+            Layout::One => rivet_i18n::t!("layout-one"),
         }
     }
 

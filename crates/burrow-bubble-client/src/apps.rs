@@ -35,12 +35,34 @@ pub struct App {
 /// An app's own sync, and its switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Data {
-    /// The switch's label.
+    /// The switch's label, in English; show [Data::label_text].
     pub label: &'static str,
-    /// What it syncs, as one sentence.
+    /// What it syncs, as one sentence, in English; show [Data::what_text].
     pub what: &'static str,
     /// Whether it's on before anyone turns it, which is how the app behaved before the switch.
     pub default: bool,
+}
+
+impl Data {
+    /// The switch's label in the person's language.
+    pub fn label_text(&self) -> &'static str {
+        match self.label {
+            "Sync bookmarks" => rivet_i18n::t!("data-bookmarks-label"),
+            "Sync calendars" => rivet_i18n::t!("data-calendars-label"),
+            "Sync vaults" => rivet_i18n::t!("data-vaults-label"),
+            other => other,
+        }
+    }
+
+    /// What it syncs in the person's language.
+    pub fn what_text(&self) -> &'static str {
+        match self.label {
+            "Sync bookmarks" => rivet_i18n::t!("data-bookmarks-what"),
+            "Sync calendars" => rivet_i18n::t!("data-calendars-what"),
+            "Sync vaults" => rivet_i18n::t!("data-vaults-what"),
+            _ => self.what,
+        }
+    }
 }
 
 pub const BOOKMARKS: App = App { id: "rivet-bookmarks", name: "Rivet Bookmarks", bin: "rivet-bookmarks", data: Some(Data { label: "Sync bookmarks", what: "Your bookmarks and groups, and the start page on the server.", default: false }), settings: false, ai: Some("bookmarks") };
