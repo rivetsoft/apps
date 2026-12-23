@@ -216,6 +216,8 @@ pub struct State {
     pub on_battery: bool,
     /// When a key, the pointer or a finger was last used.
     pub last_input: Instant,
+    /// The floating window bending as it's dragged, or settling after.
+    pub jelly: Option<crate::wobbly::Jelly>,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -408,6 +410,7 @@ impl State {
             fx_clock: 0.0,
             on_battery: false,
             last_input: Instant::now(),
+            jelly: None,
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -907,6 +910,7 @@ impl State {
         });
         moving |= self.ui.fade_on(dt);
         moving |= crate::fx::advance(self, dt);
+        moving |= crate::wobbly::advance(self, dt);
         let was = std::mem::replace(&mut self.animating, moving);
         let wanted = std::mem::take(&mut self.redraw);
         wanted || moving || was

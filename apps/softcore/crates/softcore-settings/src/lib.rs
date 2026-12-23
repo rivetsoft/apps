@@ -163,6 +163,28 @@ impl Sweep {
     }
 }
 
+/// How much a dragged floating window bends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wobbly {
+    #[default]
+    Off,
+    Subtle,
+    Bouncy,
+}
+
+impl Wobbly {
+    pub const NAMES: &'static [&'static str] = &["off", "subtle", "bouncy"];
+
+    pub fn parse(v: &str) -> Option<Wobbly> {
+        match v {
+            "off" => Some(Wobbly::Off),
+            "subtle" => Some(Wobbly::Subtle),
+            "bouncy" => Some(Wobbly::Bouncy),
+            _ => None,
+        }
+    }
+}
+
 /// Which way a strip of windows runs, and so which way it scrolls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scroll {
@@ -817,6 +839,8 @@ mod tests {
         assert_eq!(c.window_rule("other", "").border_style, None);
         assert!(!Config::from_text("border_style=wavy\n").errors.is_empty());
         assert!(!Config::from_text("rule.x=app-id=x sweep=always\n").errors.is_empty());
+        assert_eq!(Config::default().wobbly, Wobbly::Off);
+        assert_eq!(Config::from_text("wobbly=bouncy\n").wobbly, Wobbly::Bouncy);
     }
 
     #[test]

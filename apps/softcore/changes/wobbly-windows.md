@@ -1,0 +1,1 @@
+- **Wobbly floating windows.** `wobbly=subtle` makes a floating window you drag bend a little behind the pointer and settle like jelly when you stop; `wobbly=bouncy` bends it further. Its border, title bar and shadow bend with it. Off until set, and still while animations are off or the desktop asks for less motion. Not yet checked on a real display.

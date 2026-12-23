@@ -185,7 +185,7 @@ settings describe`, `set`, `unset`) and changes one line at a time.
 
 The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `border_inactive`, `border_active_to`, `border_inactive_to`, `border_angle`,
-`border_style`, `border_style_inactive`, `border_sweep`,
+`border_style`, `border_style_inactive`, `border_sweep`, `wobbly`,
 `inactive_opacity`, `shadows`, `shadow_size`, `shadow_offset`,
 `shadow_opacity`, `shadow_color`, `blur`, `blur_strength`, `blur_layers`, `animations`,
 `animation_speed`, `spring`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
@@ -720,6 +720,15 @@ it back. A floating window starts in the middle at the size it chose, and from t
   across and down the new display as it was on the old one, all of it on screen.
 
 A window shown from the scratchpad is a floating window, and all of this goes for it.
+
+### Wobbly windows
+
+`wobbly=subtle` makes a floating window you move with the pointer bend a little behind it:
+the part you hold follows the pointer and the far side lags, then it settles back like
+jelly when you stop or let go. `wobbly=bouncy` bends it further and lets it swing longer.
+It's `off` until set. Its border, title bar and shadow bend with it. Nothing bends while
+`animations` is off or the desktop asks for less motion, and drawn in software it moves
+flat. Resizing, keys and windows of the columns never bend.
 
 ### Snapping
 
