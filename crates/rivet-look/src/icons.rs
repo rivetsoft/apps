@@ -67,6 +67,10 @@ pub struct IconTheme {
     /// Terminal mode: Nerd Font glyphs answer before anything else.
     nerd: Option<(std::sync::Arc<crate::nerd::NerdFont>, crate::nerd::NerdColors)>,
     nerd_tex: HashMap<(String, u32), Option<egui::TextureHandle>>,
+    /// The date of the theme's `index.theme` when it was read, and when that was last looked at:
+    /// a theme written again in place (Rivet's dynamic icons, drawn in new colors) is read again.
+    stamp: Option<std::time::SystemTime>,
+    stamp_checked: Option<std::time::Instant>,
 }
 
 pub fn icon_base_dirs() -> Vec<PathBuf> {
@@ -380,7 +384,34 @@ impl IconTheme {
                 }
             }
         }
-        Self { name: name.to_string(), chain, found: HashMap::new(), textures: HashMap::new(), builtin: None, fallback: None, builtin_tex: HashMap::new(), masks: HashMap::new(), nerd: None, nerd_tex: HashMap::new() }
+        let mut t = Self { name: name.to_string(), chain, found: HashMap::new(), textures: HashMap::new(), builtin: None, fallback: None, builtin_tex: HashMap::new(), masks: HashMap::new(), nerd: None, nerd_tex: HashMap::new(), stamp: None, stamp_checked: None };
+        t.stamp = t.index_date();
+        t
+    }
+
+    fn index_date(&self) -> Option<std::time::SystemTime> {
+        let root = self.chain.first()?.roots.iter().find(|r| r.join("index.theme").is_file())?;
+        std::fs::metadata(root.join("index.theme")).and_then(|m| m.modified()).ok()
+    }
+
+    /// Forget what was found and drawn when the theme was written again since it was read (at
+    /// most one look at its `index.theme` a second).
+    fn notice_rewrite(&mut self) {
+        let now = std::time::Instant::now();
+        if self.stamp_checked.is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.0) {
+            return;
+        }
+        self.stamp_checked = Some(now);
+        let date = self.index_date();
+        if date != self.stamp {
+            self.stamp = date;
+            self.found.clear();
+            self.textures.clear();
+            self.masks.clear();
+            for t in &mut self.chain {
+                t.index = None;
+            }
+        }
     }
 
     /// The icon theme for a choice of icons. Call `use_set` each frame to color Rivet's.
@@ -442,6 +473,7 @@ impl IconTheme {
 
     /// Find the file for the first of `names` that exists in the theme chain.
     pub fn find(&mut self, names: &[&str], size: u32) -> Option<(String, PathBuf)> {
+        self.notice_rewrite();
         for n in names {
             let key = (n.to_string(), size);
             if let Some(hit) = self.found.get(&key) {

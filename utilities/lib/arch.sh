@@ -169,6 +169,13 @@ write_pkgbuild() {
         has_cursors=$(tar -tzf "$tmp/src.tar.gz" | grep -c "^$top/crates/rivet-cursor/src/main.rs$") || true
         [ "$has_cursors" -eq 0 ] || OPTDEPS="$OPTDEPS 'rivet-cursors: the same cursors in GTK 3 and X11 programs'"
     fi
+    # A Rivet Shell tag with the rivet-icons program makes a second package, rivet-icons: the
+    # dynamic icon theme's program for desktops without the shell (docs/dynamic-icons.md). The
+    # shell has the theme built in, so it doesn't depend on it.
+    has_icons=0
+    if [ "$APP_ID" = shell ]; then
+        has_icons=$(tar -tzf "$tmp/src.tar.gz" | grep -c "^$top/crates/rivet-icons/src/main.rs$") || true
+    fi
     rm -rf "$tmp"
     # Libraries the release carries beside the program (Rivet Reader's PDFium): the same pinned
     # build utilities/lib/pdfium.sh fetches, checked against the same sums, in /usr/lib/$BIN.
@@ -242,6 +249,9 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         if [ "$has_cursors" -gt 0 ]; then
             echo "pkgbase=$DIST_NAME"
             echo "pkgname=('$DIST_NAME' 'rivet-cursors')"
+        elif [ "$has_icons" -gt 0 ]; then
+            echo "pkgbase=$DIST_NAME"
+            echo "pkgname=('$DIST_NAME' 'rivet-icons')"
         else
             echo "pkgname=$DIST_NAME"
         fi
@@ -267,6 +277,8 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         src_name='$pkgname' also_build= package_fn=package
         if [ "$has_cursors" -gt 0 ]; then
             src_name='$pkgbase' also_build=' -p rivet-cursor' package_fn=package_$DIST_NAME
+        elif [ "$has_icons" -gt 0 ]; then
+            src_name='$pkgbase' also_build=' -p rivet-icons' package_fn=package_$DIST_NAME
         fi
         cat <<EOF
 source=("$src_name-\$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/\$_tag.tar.gz")
@@ -300,6 +312,7 @@ $plugins$bundle$system
 }
 EOF
         [ "$has_cursors" -eq 0 ] || write_cursors_package
+        [ "$has_icons" -eq 0 ] || write_icons_package
     } > "$dir/PKGBUILD"
     [ "$APP_ID" != greeter ] || write_greeter_install > "$dir/$install"
     # The package under the name it had before goes, now this one replaces it.
@@ -320,6 +333,23 @@ package_rivet-cursors() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-cursors" "$pkgdir/usr/bin/rivet-cursors"
   "${CARGO_TARGET_DIR:-target}/release/rivet-cursors" install --to "$pkgdir/usr/share/icons"
   install -Dm644 docs/cursors.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+EOF
+}
+
+# The second package a Rivet Shell tag with rivet-icons makes: the program alone. The theme is
+# drawn on each computer, from its apps and colors, so nothing goes in /usr/share/icons.
+write_icons_package() {
+    cat <<'EOF'
+
+package_rivet-icons() {
+  pkgdesc="Rivet's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop"
+  depends=('gcc-libs' 'glibc')
+  optdepends=()
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-icons" "$pkgdir/usr/bin/rivet-icons"
+  install -Dm644 docs/dynamic-icons.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }
 EOF
@@ -385,7 +415,8 @@ build_repo() {
         cp "packaging/arch/$name"/* "$out/build/$name/"
         # packaging/arch/makepkg.conf: built for every x86-64 computer, not only this one.
         conf="$ROOT/packaging/arch/makepkg.conf"
-        # Every package it makes: one, or two for Softcore's (softcore and rivet-cursors).
+        # Every package it makes: one, or two for Softcore's (softcore and rivet-cursors) and Rivet
+        # Shell's (rivet-shell and rivet-icons).
         pkgs=$(cd "$out/build/$name" && makepkg --config "$conf" --packagelist)
         built=1
         for pkg in $pkgs; do

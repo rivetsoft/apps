@@ -442,6 +442,8 @@ fn main() -> ExitCode {
             }) {
                 eprintln!("rivet-shell: {e}");
             }
+            // Rivet's dynamic icons, drawn again whenever the colors or style change while they're on.
+            rivet_icons::follow::start(rivet_icons::follow::icons_home(), rivet_icons::follow::Inputs::desktop, true, |_| {});
             let r = wl::run(config::Settings::load(), rx, tx);
             ipc::cleanup();
             match r {

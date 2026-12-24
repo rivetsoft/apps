@@ -577,8 +577,10 @@ impl Kit {
         if self.live {
             rivet_look::app_icon::follow_desktop();
         }
-        if s.icon_theme != self.icon_key {
-            self.icon_key = s.icon_theme.clone();
+        // The dynamic icons, drawn again or put in place as the desktop's theme, are read again.
+        let key = format!("{}#{}", s.icon_theme, rivet_icons::follow::generation());
+        if key != self.icon_key {
+            self.icon_key = key;
             self.icons = icon_theme(s);
             self.tray_tex.clear();
         }
@@ -620,7 +622,7 @@ impl Kit {
             self.icons.texture_from_path(ctx, std::path::Path::new(icon), size)
         } else if icon.is_empty() {
             None
-        } else if let Some(app) = rivet_look::app_icon::known(icon) {
+        } else if let Some(app) = rivet_look::app_icon::known(icon).filter(|_| self.icons.name != rivet_icons::FOLDER) {
             rivet_look::app_icon::texture_in(ctx, &app, rivet_look::style::desktop(), size)
         } else {
             self.icons.texture(ctx, &[icon], size)
