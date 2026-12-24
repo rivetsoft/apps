@@ -31,8 +31,11 @@ pub fn publish(s: &Settings, colors: [[u8; 3]; 3]) {
     let name = crate::sys::user_name();
     std::thread::spawn(move || {
         // The lowest priority, so a wallpaper fading in on screen keeps its frames while this
-        // makes the greeter's copy.
-        unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 19) };
+        // makes the greeter's copy. Only Linux sets it per thread; FreeBSD's would be the shell's.
+        #[cfg(target_os = "linux")]
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 19)
+        };
         let _ = rivet_lockscreen::handoff::publish(&look, &name, wallpaper.as_deref());
     });
 }
