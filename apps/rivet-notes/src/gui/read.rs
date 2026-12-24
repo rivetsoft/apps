@@ -26,6 +26,22 @@ pub(super) struct Reading {
     win: windows::WinState,
 }
 
+/// The code blocks in `blocks`, those in lists and quotes too: (language, code).
+fn code_blocks(blocks: &[Block], out: &mut Vec<(String, String)>) {
+    for b in blocks {
+        match b {
+            Block::Code { lang, text } if !lang.is_empty() => out.push((lang.clone(), text.clone())),
+            Block::Quote(inner) => code_blocks(inner, out),
+            Block::List(items) => {
+                for it in items {
+                    code_blocks(&it.more, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// What a click in the page asks for.
 enum Act {
     Url(String),
@@ -54,6 +70,8 @@ struct Pen<'a> {
     todo_tags: Vec<String>,
     /// The words of the folded bullets still to draw, and how many carry them.
     folded: HashMap<String, usize>,
+    /// Code blocks a plugin draws (API 3), by [crate::live::view_key].
+    views: HashMap<u64, std::sync::Arc<rivet_ext::protocol::view::Node>>,
 }
 
 impl Pen<'_> {
@@ -214,6 +232,14 @@ impl Pen<'_> {
                     self.line(ui, &g, 1.0);
                 }
                 ui.add_space(10.0);
+            }
+            Block::Code { lang, text } if self.views.contains_key(&crate::live::view_key(lang, text)) => {
+                // A plugin's view in place of the code, in the note's look.
+                if let Some(node) = self.views.get(&crate::live::view_key(lang, text)) {
+                    ui.add_space(4.0);
+                    rivet_ext::ui::view(ui, node, super::live_edit::view_size(self.size));
+                    ui.add_space(12.0);
+                }
             }
             Block::Code { lang, text } => {
                 let name = format!("code.{}", if lang.is_empty() { "txt" } else { lang.as_str() });
@@ -512,6 +538,17 @@ impl NotesApp {
         let cut = zoomed.and_then(|z| all.iter().find(|c| c.line > z.line && c.line <= z.end && c.depth == z.depth + 1)).map(|c| c.ws.clone()).unwrap_or_default();
         let body = lines.iter().enumerate().filter(|(n, _)| shown(*n)).map(|(_, l)| l.strip_prefix(cut.as_str()).unwrap_or(l)).collect::<Vec<_>>().join("\n");
         let zoom_title = zoomed.map(|z| crate::outline::words(lines[z.line], z).to_string());
+        let blocks = render::parse(&body);
+        // The code blocks a plugin draws: their views, asked for when they aren't in yet.
+        let mut codes = Vec::new();
+        code_blocks(&blocks, &mut codes);
+        let langs = self.view_langs();
+        let mut views = HashMap::new();
+        for (lang, text) in codes.into_iter().filter(|(l, _)| langs.contains(&l.trim().to_lowercase())) {
+            if let Some(v) = self.code_view(&lang, &text) {
+                views.insert(crate::live::view_key(&lang, &text), v);
+            }
+        }
         let v = ctx.global_style().visuals.clone();
         let accent = self.look.accent(&self.choice());
         let code_bg = palette::mix(v.extreme_bg_color, v.text_color(), 0.06);
@@ -531,8 +568,8 @@ impl NotesApp {
             act: None,
             todo_tags,
             folded,
+            views,
         };
-        let blocks = render::parse(&body);
         let title = zoom_title.clone().unwrap_or_else(|| fm.as_ref().and_then(|f| f.get("title")).map(|x| x.as_text()).filter(|t| !t.is_empty()).unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()));
         let tags: Vec<String> = if zoom_title.is_some() { Vec::new() } else { fm.as_ref().map(|f| f.tags()).unwrap_or_default() };
         // Skip a first heading that only repeats the title.

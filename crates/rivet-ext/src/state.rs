@@ -1,7 +1,8 @@
 //! Which plugins are on, and their settings: `~/.config/rivet-plugins/settings`, shared by every
 //! app, `key=value` lines like each app's own settings file. `plugin.ID=on` turns one on (one
 //! switch for every app it adds to); `plugin.ID.KEY=value` is one of its settings. Lines this
-//! doesn't know are kept as they are.
+//! doesn't know are kept as they are. A plugin's own small values (API 3's `storage/set`) are
+//! `store.ID.KEY=` lines, each a JSON string so any text survives.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,8 @@ pub struct State {
     pub values: Vec<(String, String, String)>,
     /// The plugins allowed to run without a sandbox where there's none: `unsandboxed.ID=allowed`.
     pub unsandboxed: Vec<String>,
+    /// Plugins' own small values: (plugin, key, value).
+    pub stored: Vec<(String, String, String)>,
     /// Lines kept as they were.
     other: Vec<String>,
 }
@@ -30,6 +33,13 @@ impl State {
                 && v.trim() == "allowed"
             {
                 s.allow_unsandboxed(id.trim(), true);
+                continue;
+            }
+            if let Some((k, v)) = line.trim().strip_prefix("store.").and_then(|r| r.split_once('='))
+                && let Some((id, key)) = k.split_once('.')
+                && let Ok(v) = serde_json::from_str::<String>(v.trim())
+            {
+                s.store(id.trim(), key.trim(), Some(&v));
                 continue;
             }
             let rest = line.trim().strip_prefix("plugin.").and_then(|r| r.split_once('='));
@@ -60,6 +70,9 @@ impl State {
         }
         for (id, k, v) in &self.values {
             out.push_str(&format!("plugin.{id}.{k}={}\n", v.replace('\n', " ")));
+        }
+        for (id, k, v) in &self.stored {
+            out.push_str(&format!("store.{id}.{k}={}\n", serde_json::Value::from(v.as_str())));
         }
         out
     }
@@ -112,6 +125,24 @@ impl State {
         }
     }
 
+    /// One of a plugin's own small values.
+    pub fn stored(&self, id: &str, key: &str) -> Option<&str> {
+        self.stored.iter().find(|(p, k, _)| p == id && k == key).map(|(_, _, v)| v.as_str())
+    }
+
+    /// Keeps a small value for a plugin, or forgets it (None).
+    pub fn store(&mut self, id: &str, key: &str, value: Option<&str>) {
+        self.stored.retain(|(p, k, _)| !(p == id && k == key));
+        if let Some(v) = value {
+            self.stored.push((id.to_string(), key.to_string(), v.to_string()));
+        }
+    }
+
+    /// How many small values a plugin keeps.
+    pub fn stored_count(&self, id: &str) -> usize {
+        self.stored.iter().filter(|(p, _, _)| p == id).count()
+    }
+
     /// One plugin's settings as its program's environment has them: `RIVET_SET_KEY`.
     pub fn env(&self, id: &str) -> Vec<(String, String)> {
         self.values.iter().filter(|(p, _, _)| p == id).map(|(_, k, v)| (format!("RIVET_SET_{}", k.to_uppercase().replace('-', "_")), v.clone())).collect()
@@ -140,6 +171,19 @@ mod tests {
         assert_eq!(State::parse(&s.text()), s);
         s.allow_unsandboxed("peek", false);
         assert!(!s.text().contains("unsandboxed.peek"));
+    }
+
+    #[test]
+    fn stored_values_keep_any_text() {
+        let mut s = State::parse("plugin.goal=on\n");
+        s.store("goal", "best", Some("1200"));
+        s.store("goal", "note", Some("two\nlines = \"quoted\""));
+        let again = State::parse(&s.text());
+        assert_eq!(again, s);
+        assert_eq!(again.stored("goal", "note"), Some("two\nlines = \"quoted\""));
+        assert_eq!(again.stored_count("goal"), 2);
+        s.store("goal", "best", None);
+        assert_eq!(s.stored("goal", "best"), None);
     }
 
     #[test]

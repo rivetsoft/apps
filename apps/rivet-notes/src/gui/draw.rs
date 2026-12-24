@@ -649,6 +649,8 @@ impl NotesApp {
         let vault_icon = self.icon(&ctx, &["vault-symbolic", "folder-symbolic"], 13.0);
         // Pictures the note shows on lines of their own (live mode), fitted to the page.
         let images = if self.s.live_mode { self.note_pictures(&ctx, ui.available_width()) } else { Default::default() };
+        // Code blocks plugins draw (API 3), laid out to the page.
+        let (views, view_langs) = if self.s.live_mode { (self.live_views(&ctx, ui.available_width() - 8.0), self.view_langs()) } else { Default::default() };
         // Files dropped on the window go into the attachments folder, linked at the cursor.
         self.take_drops(&ctx);
         // Other notes' links to the open note's bullets, counted beside them.
@@ -957,7 +959,7 @@ impl NotesApp {
             let caret = if focused { egui::TextEdit::load_state(&ctx, body_id).and_then(|s| s.cursor.char_range()).map(|r| super::journal::byte_of(&d.body, r.primary.index.0)) } else { None };
             let suggesting = caret.is_some_and(|c| {
                 crate::slash::typing(&d.body, c).is_some_and(|(at, q)| self.slash_hide != Some(at) && !crate::slash::matches_in(&q, todos_on, journal_on, crate::slash::bullet_at(&d.body, at).is_some()).is_empty())
-                    || link_suggest(&self.notes, &d.path, &d.body, c).is_some_and(|(at, s)| self.link_hide != Some(at) && !s.is_empty())
+                    || suggest(&self.notes, &d.path, &d.body, c, super::asks::plugin_sugg(&self.plugins.asks, &d.path, d.edited_at, c)).is_some_and(|(at, s)| self.link_hide != Some(at) && !s.is_empty())
             });
             if focused && !suggesting && self.task_pop.is_none() && super::journal::keys(&ctx, body_id, &mut d.body, &mut self.folds, &d.path, live_on, journal_on, zoom) {
                 changed = true;
@@ -1057,6 +1059,9 @@ impl NotesApp {
             active: d.node,
             branch,
             headings,
+            views,
+            view_langs,
+            wanted: Default::default(),
         };
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
             if live_on {
@@ -1149,7 +1154,7 @@ impl NotesApp {
                     let mut accept: Option<(usize, usize, Sugg)> = self.link_pending.take();
                     if accept.is_none()
                         && let Some(c) = caret
-                        && let Some((start, sugg)) = link_suggest(&self.notes, &d.path, &d.body, c)
+                        && let Some((start, sugg)) = suggest(&self.notes, &d.path, &d.body, c, super::asks::plugin_sugg(&self.plugins.asks, &d.path, d.edited_at, c))
                         && self.link_hide != Some(start)
                         && !sugg.is_empty()
                     {
@@ -1215,6 +1220,23 @@ impl NotesApp {
                         self.slash_sel = 0;
                         changed = true;
                     }
+                    // A plugin's suggestion: its text in place of what it names.
+                    let accept = match accept {
+                        Some((_, _, Sugg { to: SuggTo::Plugin { start, end, text }, .. })) => {
+                            if start <= end && end <= d.body.len() && d.body.is_char_boundary(start) && d.body.is_char_boundary(end) {
+                                d.body.replace_range(start..end, &text);
+                                let after = d.body[..start].chars().count() + text.chars().count();
+                                let mut st = egui::TextEdit::load_state(&ctx, body_id).unwrap_or_default();
+                                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(after))));
+                                st.store(&ctx, body_id);
+                                ctx.memory_mut(|m| m.request_focus(body_id));
+                                self.link_sel = 0;
+                                changed = true;
+                            }
+                            None
+                        }
+                        other => other,
+                    };
                     if let Some((mut start, mut end, pick)) = accept
                         && start <= end
                         && end <= d.body.len()
@@ -1225,6 +1247,7 @@ impl NotesApp {
                         // in its note first (in this note, before the link goes in).
                         let name = match pick.to {
                             SuggTo::Note(name) => name,
+                            SuggTo::Plugin { text, .. } => text,
                             SuggTo::Target { section: Some(s), .. } => s,
                             SuggTo::Target { note, line, section: None } => {
                                 let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_nanos() as u64).unwrap_or(7) ^ line as u64;
@@ -1372,6 +1395,25 @@ impl NotesApp {
                             }
                         }
                     }
+                    // The blocks plugins draw that the note shows, for their views next frame.
+                    let mut seen = live_look.wanted.take();
+                    seen.sort();
+                    seen.dedup();
+                    if live_on {
+                        self.plugins.asks.seen = seen;
+                    }
+                    // A link or tag under the pointer, for the plugins that hover (API 3).
+                    if let Some(p) = super::live_edit::pointer_on_note(ui).filter(|p| out.response.response.rect.contains(*p))
+                        && self.plugins.host.hovers()
+                    {
+                        let cc = out.galley.cursor_from_pos(p - out.galley_pos);
+                        let byte = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
+                        let range = crate::links::link_at(&d.body, byte).map(|l| l.range).or_else(|| super::asks::tag_at(&d.body, byte));
+                        if let Some(range) = range {
+                            let at = out.galley.pos_from_cursor(egui::text::CCursor::new(d.body[..range.start].chars().count())).translate(out.galley_pos.to_vec2()).left_top();
+                            self.plugins.asks.probe = Some((range, cc.index.0, at));
+                        }
+                    }
                     // Ctrl+click on a link (in either mode) follows it; Ctrl over one shows a hand.
                     let ctrl = ctx.input(|i| i.modifiers.command);
                     if ctrl
@@ -1391,7 +1433,7 @@ impl NotesApp {
                     let caret_after = out.cursor_range.filter(|_| !covered && ctx.memory(|m| m.has_focus(body_id))).map(|r| r.primary);
                     if let Some(cc) = caret_after {
                         let c = d.body.char_indices().nth(cc.index.0).map(|(b, _)| b).unwrap_or(d.body.len());
-                        match link_suggest(&self.notes, &d.path, &d.body, c) {
+                        match suggest(&self.notes, &d.path, &d.body, c, super::asks::plugin_sugg(&self.plugins.asks, &d.path, d.edited_at, c)) {
                             Some((start, sugg)) if self.link_hide != Some(start) => {
                                 if !sugg.is_empty() {
                                     let at = out.galley.pos_from_cursor(cc).translate(out.galley_pos.to_vec2());
@@ -2220,8 +2262,9 @@ fn drag_and_drop(ui: &egui::Ui, resp: &egui::Response, rect: Rect, me: &Path, na
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Sugg {
     pub label: String,
-    /// What it is (a heading, bullet, paragraph…), beside it; empty for a note.
-    pub kind: &'static str,
+    /// What it is (a heading, bullet, paragraph…), beside it; empty for a note. A plugin's
+    /// suggestion has its own few words here.
+    pub kind: String,
     pub to: SuggTo,
 }
 
@@ -2232,6 +2275,8 @@ pub(super) enum SuggTo {
     /// A heading or block of `note`, on body line `line`; `section` is what goes after `#`,
     /// None for a block with no ID yet.
     Target { note: PathBuf, line: usize, section: Option<String> },
+    /// A plugin's suggestion (API 3): `text` in place of the bytes `start..end`.
+    Plugin { start: usize, end: usize, text: String },
 }
 
 thread_local! {
@@ -2260,13 +2305,26 @@ fn note_body(path: &Path) -> Option<String> {
 /// and blocks after `[[Note#`. Where what's typed starts, and the rows.
 fn link_suggest(notes: &[Note], open: &Path, body: &str, caret: usize) -> Option<(usize, Vec<Sugg>)> {
     if let Some((start, typed)) = crate::links::typing_link(body, caret) {
-        return Some((start, link_suggestions(notes, open, &typed).into_iter().map(|n| Sugg { label: n.clone(), kind: "", to: SuggTo::Note(n) }).collect()));
+        return Some((start, link_suggestions(notes, open, &typed).into_iter().map(|n| Sugg { label: n.clone(), kind: String::new(), to: SuggTo::Note(n) }).collect()));
     }
     let (start, name, typed) = crate::targets::typing(body, caret)?;
     let note = crate::vault::resolve(notes, open, &name)?.path.clone();
     let text = if note == open { body.to_string() } else { note_body(&note)? };
-    let rows = crate::targets::find(&text, &typed).into_iter().map(|t| Sugg { label: t.label, kind: t.kind, to: SuggTo::Target { note: note.clone(), line: t.line, section: t.section } }).collect();
+    let rows = crate::targets::find(&text, &typed).into_iter().map(|t| Sugg { label: t.label, kind: t.kind.to_string(), to: SuggTo::Target { note: note.clone(), line: t.line, section: t.section } }).collect();
     Some((start, rows))
+}
+
+/// [link_suggest], with the plugins' suggestions for the caret after Notes' own (API 3). Where
+/// what's typed starts (a plugin's own start when Notes has nothing here), and the rows.
+fn suggest(notes: &[Note], open: &Path, body: &str, caret: usize, plugin: Vec<Sugg>) -> Option<(usize, Vec<Sugg>)> {
+    let starts = plugin.iter().filter_map(|s| if let SuggTo::Plugin { start, .. } = s.to { Some(start) } else { None }).min();
+    match link_suggest(notes, open, body, caret) {
+        Some((start, mut rows)) => {
+            rows.extend(plugin);
+            Some((start, rows))
+        }
+        None => starts.map(|start| (start, plugin)),
+    }
 }
 
 /// Notes to offer after `[[`, best first (the open note left out): their names as links use them.
@@ -2384,11 +2442,11 @@ fn link_popup(ctx: &egui::Context, at: Rect, bounds: Rect, sugg: &[Sugg], sel: &
                         ui.scroll_to_rect(r, None);
                     }
                     // What it is at the right, faintly; its words fill the rest.
-                    let kind_w = if s.kind.is_empty() { 0.0 } else { 76.0 };
+                    let kind_w = if s.kind.is_empty() { 0.0 } else { (ui.fonts_mut(|f| f.layout_no_wrap(s.kind.clone(), fonts::ui_font(11.5), v.weak_text_color()).size().x) + 20.0).max(76.0) };
                     let chosen = i == *sel;
                     if !s.kind.is_empty() {
                         let weak = if chosen { selected_weak(&v, v.weak_text_color()) } else { v.weak_text_color() };
-                        ui.painter().text(r.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, s.kind, fonts::ui_font(11.5), weak);
+                        ui.painter().text(r.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, &s.kind, fonts::ui_font(11.5), weak);
                     }
                     let words = Rect::from_min_max(r.min, Pos2::new(r.right() - kind_w, r.bottom())).shrink(4.0);
                     let strong = s.kind == t!("target-heading");
@@ -3806,12 +3864,12 @@ mod tests {
         // `[[Day#`: its headings.
         e.select(4, 4);
         type_text(&mut e, "[[Day#");
-        assert_eq!(rows(&e), [("Day".to_string(), "Heading"), ("Standup".into(), "Heading")]);
+        assert_eq!(rows(&e), [("Day".to_string(), "Heading".to_string()), ("Standup".into(), "Heading".into())]);
         // `^`: its blocks and bullets; words narrow them through the quick matcher.
         type_text(&mut e, "^");
         assert_eq!(rows(&e).len(), 3);
         type_text(&mut e, "clbnk");
-        assert_eq!(rows(&e)[0], ("Call the bank".to_string(), "Bullet"));
+        assert_eq!(rows(&e)[0], ("Call the bank".to_string(), "Bullet".to_string()));
         // Enter picks it: the bullet gets an ID in Day.md (only now), the link goes in here.
         key(&mut e, egui::Key::Enter, egui::Modifiers::NONE);
         let written = std::fs::read_to_string(&day).unwrap();
@@ -3821,7 +3879,7 @@ mod tests {
         assert_eq!(caret(&e), e.text().find("]]").unwrap() + 2);
         // A block with an ID already: nothing is written, the link uses its ID.
         type_text(&mut e, " [[Day#fold");
-        assert_eq!(rows(&e)[0], ("Ship the fold fix".to_string(), "Bullet"));
+        assert_eq!(rows(&e)[0], ("Ship the fold fix".to_string(), "Bullet".to_string()));
         key(&mut e, egui::Key::Enter, egui::Modifiers::NONE);
         assert!(e.text().ends_with("[[Day#^k3x9qa]]\n"), "{}", e.text());
         assert_eq!(std::fs::read_to_string(&day).unwrap(), written);

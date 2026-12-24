@@ -190,3 +190,110 @@ fn the_sandbox_shows_only_what_a_call_names() {
     assert!(out.message.as_deref().unwrap().starts_with("mine|theirs|"), "{out:?}");
     let _ = std::fs::remove_dir_all(&t);
 }
+
+/// An API 3 plugin in Python: slow to suggest, quick to hover, and with a command that tries
+/// its data folder and somewhere it mustn't write, and keeps values.
+const SLOW: &str = r#"#!/usr/bin/env python3
+import json, os, sys, time
+data = os.environ.get("RIVET_PLUGIN_DATA", "")
+def send(v):
+    sys.stdout.write(json.dumps(v) + "\n"); sys.stdout.flush()
+def ask(n, method, params):
+    send({"jsonrpc": "2.0", "id": "p%d" % n, "method": method, "params": params})
+    while True:
+        m = json.loads(sys.stdin.readline())
+        if m.get("id") == "p%d" % n:
+            return m.get("error", {}).get("message") or json.dumps(m.get("result"))
+for line in sys.stdin:
+    m = json.loads(line)
+    method, i, p = m.get("method"), m.get("id"), m.get("params") or {}
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": i, "result": {"api": 3}})
+    elif method == "$/cancel":
+        open(os.path.join(data, "cancelled"), "a").write("%s\n" % p.get("id"))
+    elif method == "complete":
+        time.sleep(1)
+        send({"jsonrpc": "2.0", "id": i, "result": {"items": [{"label": "late"}]}})
+    elif method == "hover":
+        send({"jsonrpc": "2.0", "id": i, "result": {"text": "quick"}})
+    elif method == "command":
+        out = []
+        for path in [os.path.join(data, "mine.txt"), p["command"]]:
+            try:
+                open(path, "w").write("x"); out.append("wrote")
+            except OSError:
+                out.append("refused")
+        out.append(ask(1, "storage/set", {"key": "k", "value": "v" * 5000}))
+        out.append(ask(2, "storage/set", {"key": "k", "value": "kept"}))
+        out.append(ask(3, "storage/get", {"key": "k"}))
+        out.append(ask(4, "storage/get", {"key": "bad key"}))
+        send({"jsonrpc": "2.0", "id": i, "result": {"message": "|".join(out)}})
+"#;
+
+#[test]
+fn slow_answers_are_dropped_and_called_off() {
+    if !python() {
+        eprintln!("no python3: skipped");
+        return;
+    }
+    use rivet_ext::protocol::caps;
+    let t = temp("slow");
+    plugin(&t.join("plugins"), "slow", "api=3\nprogram=./run.sh\npermissions=read\ncomplete.slow=edit\nhover.slow=edit\ncommand.go=edit|Go", SLOW);
+    let mut h = Host::with("edit", "0.6.0", vec![t.join("plugins")], None);
+    h.set_capabilities(&[caps::PANELS, caps::COMPLETE, caps::HOVER, caps::STORAGE]);
+    h.set_data_root(t.join("data"));
+    h.set_on("slow", true);
+    if h.plugins()[0].no_sandbox {
+        h.allow_unsandboxed("slow", true);
+    }
+    let ctx = Context { file: Some(t.join("a.rs")), folder: Some(t.clone()), text: Some("let x".into()), ..Default::default() };
+    // The suggestion comes after its 300 ms: nothing is taken, and the plugin is told.
+    let started = std::time::Instant::now();
+    let mut a = h.complete(&ctx, 5, None);
+    let mut got = Vec::new();
+    while a.pending() {
+        got.extend(a.completions());
+        h.poll();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(got.is_empty(), "{got:?}");
+    assert!(started.elapsed() < std::time::Duration::from_millis(900), "dropped at its budget, not waited for");
+    // A hover, asked while the program is still busy with the suggestion, comes once it's free.
+    let mut a = h.hover(&ctx, 2);
+    let mut hovers = Vec::new();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while hovers.is_empty() && std::time::Instant::now() < until {
+        hovers.extend(a.hovers());
+        if !a.pending() {
+            a = h.hover(&ctx, 2);
+        }
+        h.poll();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(hovers[0].1.text, "quick");
+    let cancelled = std::fs::read_to_string(t.join("data/slow/cancelled")).unwrap();
+    assert!(!cancelled.trim().is_empty());
+    // Its data folder is its own to write in; elsewhere isn't, under a sandbox. Values are kept
+    // within their limits.
+    let outside = t.join("outside.txt");
+    let m = h.manifest("slow").unwrap().clone();
+    let mut tk = h.command("slow", &outside.to_string_lossy(), &Context::default());
+    let out = loop {
+        h.poll();
+        if let Some(a) = tk.take() {
+            break Outcome::from(&a.unwrap(), &m);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let parts: Vec<String> = out.message.unwrap().split('|').map(String::from).collect();
+    assert_eq!(parts[0], "wrote");
+    if h.sandbox() != rivet_ext::sandbox::Kind::None {
+        assert_eq!(parts[1], "refused");
+    }
+    assert!(parts[2].contains("at most 4096"), "{parts:?}");
+    assert_eq!(parts[3], r#"{"ok": true}"#);
+    assert_eq!(parts[4], r#"{"value": "kept"}"#);
+    assert!(parts[5].contains("letters, digits"), "{parts:?}");
+    assert_eq!(h.stored("slow", "k"), Some("kept"));
+    let _ = std::fs::remove_dir_all(&t);
+}

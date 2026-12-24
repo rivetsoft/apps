@@ -2,7 +2,11 @@
 //! the app's messages on its standard input and answers on its standard output; [run] does that,
 //! and calls a [Plugin]'s methods for what arrives. Everything a plugin sends or asks for goes
 //! through [Cx]: status items, diagnostics, a line for the person, and reading or changing the
-//! open document.
+//! open document. API 3 adds the questions an app asks while the person works ([Plugin::complete],
+//! [Plugin::hover], [Plugin::codeblock], [Plugin::links], [Plugin::tags]), each answered within a
+//! short budget, settings changed while it runs ([Plugin::settings_changed]), and a place of its
+//! own: small values ([Cx::get], [Cx::set]) and a folder ([Cx::data_dir]). A question the app
+//! called off (`$/cancel`) before it was read is answered as cancelled without asking the plugin.
 //!
 //! ```no_run
 //! use rivet_plugin::{Cx, Plugin, protocol::Event};
@@ -23,12 +27,15 @@
 //!
 //! Standard error is the author's: it shows in the terminal the app was started from.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use protocol::{Applied, Diagnostic, Diagnostics, Document, EditRequest, Event, Init, Ready, Status, TextEdit, methods};
+use protocol::view::Node;
+use protocol::{Applied, CodeBlock, Complete, CompletionItem, Completions, Diagnostic, Diagnostics, Document, EditRequest, Event, Hover, Init, Link, Links, Ready, Status, Tags, TextEdit, methods};
 pub use rivet_ext_protocol as protocol;
 
 /// What a command, a click or an action asks the app to do (API 1's outcome). A change to the
@@ -110,14 +117,43 @@ pub trait Plugin {
     fn action(&mut self, _cx: &mut Cx, action: &str, _paths: &[String]) -> Result<Outcome, String> {
         Err(format!("no action {action}"))
     }
+    /// Suggestions at `q.at` (`complete.ID=`, API 3). [Complete::typed] reads what's being typed.
+    /// The app waits 300 ms, so answer fast or not at all.
+    fn complete(&mut self, _cx: &mut Cx, _q: &Complete) -> Vec<CompletionItem> {
+        Vec::new()
+    }
+    /// Words about the character at `q.at`, in Markdown (`hover.ID=`, API 3). 500 ms.
+    fn hover(&mut self, _cx: &mut Cx, _q: &Complete) -> Option<Hover> {
+        None
+    }
+    /// A Notes code block of one of its languages drawn as a view (`codeblock.ID=`, API 3); None
+    /// has it shown as code.
+    fn codeblock(&mut self, _cx: &mut Cx, _block: &CodeBlock) -> Option<Node> {
+        None
+    }
+    /// Links a note has beyond its own (`links.ID=`, API 3).
+    fn links(&mut self, _cx: &mut Cx, _doc: &Document) -> Vec<Link> {
+        Vec::new()
+    }
+    /// Tags a note has beyond its own, without `#` (`tags.ID=`, API 3).
+    fn tags(&mut self, _cx: &mut Cx, _doc: &Document) -> Vec<String> {
+        Vec::new()
+    }
+    /// The person changed its settings while it ran (API 3); [Cx::init]'s settings are the new
+    /// ones already.
+    fn settings_changed(&mut self, _cx: &mut Cx) {}
 }
 
 /// The plugin's side of the conversation: what it sends the app, and what it asks of it.
 pub struct Cx {
-    input: Box<dyn BufRead>,
+    /// What the app sent, read on a thread of its own so a call off can be seen before the
+    /// question it calls off is answered.
+    input: Receiver<Value>,
     output: Box<dyn Write>,
     /// What arrived while waiting for an answer, handled after.
     queue: VecDeque<Value>,
+    /// Questions the app no longer wants answered (`$/cancel`), by id.
+    cancelled: HashSet<String>,
     next: u64,
     /// What `initialize` said: the app, its version and what it can do. Default until it's in.
     pub init: Init,
@@ -127,8 +163,24 @@ pub struct Cx {
 
 impl Cx {
     /// Over these streams instead of standard input and output, for tests.
-    pub fn over(input: impl BufRead + 'static, output: impl Write + 'static) -> Cx {
-        Cx { input: Box::new(input), output: Box::new(output), queue: VecDeque::new(), next: 0, init: Init::default(), api: protocol::API }
+    pub fn over(mut input: impl BufRead + Send + 'static, output: impl Write + 'static) -> Cx {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match input.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {}
+                }
+                if let Ok(v) = serde_json::from_str::<Value>(&line)
+                    && tx.send(v).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Cx { input: rx, output: Box::new(output), queue: VecDeque::new(), cancelled: HashSet::new(), next: 0, init: Init::default(), api: protocol::API }
     }
 
     fn send(&mut self, v: Value) {
@@ -144,16 +196,23 @@ impl Cx {
         if let Some(v) = self.queue.pop_front() {
             return Some(v);
         }
-        let mut line = String::new();
-        loop {
-            line.clear();
-            if self.input.read_line(&mut line).ok()? == 0 {
-                return None;
-            }
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                return Some(v);
+        self.input.recv().ok()
+    }
+
+    /// Takes in what has arrived without waiting, noting what the app called off. True when
+    /// the question `id` is one of them.
+    fn called_off(&mut self, id: &Value) -> bool {
+        while let Ok(v) = self.input.try_recv() {
+            self.queue.push_back(v);
+        }
+        for v in &self.queue {
+            if v.get("method").and_then(Value::as_str) == Some(methods::CANCEL)
+                && let Some(c) = v.get("params").and_then(|p| p.get("id"))
+            {
+                self.cancelled.insert(c.to_string());
             }
         }
+        self.cancelled.remove(&id.to_string())
     }
 
     /// Asks the app and waits for its answer; what else arrives meanwhile is handled after.
@@ -172,7 +231,10 @@ impl Cx {
             }
             held.push(v);
         };
-        self.queue.extend(held);
+        // Ahead of what's still queued, in the order they came.
+        for v in held.into_iter().rev() {
+            self.queue.push_front(v);
+        }
         answer
     }
 
@@ -210,6 +272,27 @@ impl Cx {
         self.request(methods::READ, Value::Null).map(|v| Document::from_json(&v))
     }
 
+    /// One of its own small values, kept by the app beside its switch (API 3), or None.
+    pub fn get(&mut self, key: &str) -> Result<Option<String>, String> {
+        self.request(methods::STORAGE_GET, json!({"key": key})).map(|v| v.get("value").and_then(Value::as_str).map(String::from))
+    }
+
+    /// Keeps a small value (at most 4096 characters, 64 of them), or forgets it with None (API 3).
+    pub fn set(&mut self, key: &str, value: Option<&str>) -> Result<(), String> {
+        self.request(methods::STORAGE_SET, json!({"key": key, "value": value})).map(|_| ())
+    }
+
+    /// Its own folder for files, kept across updates and writable in its sandbox, up to 64 MB
+    /// (API 3). None from an older app.
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        std::env::var_os("RIVET_PLUGIN_DATA").map(PathBuf::from).filter(|p| p.is_dir())
+    }
+
+    /// One of its settings as the person left it, or "" (its own default).
+    pub fn setting(&self, key: &str) -> String {
+        self.init.settings.get(key).and_then(Value::as_str).unwrap_or("").to_string()
+    }
+
     /// Changes the open document in one step: one undo takes it all back. The edits are for
     /// `version` (from [Cx::read] or an event); when the text has moved on since, nothing is
     /// changed and [Applied::applied] is false. Needs `permissions=read,write`.
@@ -233,6 +316,14 @@ pub fn serve(mut plugin: impl Plugin, mut cx: Cx) {
         let id = v.get("id").cloned();
         let s = |k: &str| params.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let ctx = params.get("context").cloned().unwrap_or(Value::Null);
+        if let Some(id) = &id
+            && method != methods::INITIALIZE
+            && cx.called_off(id)
+        {
+            cx.send(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32800, "message": "cancelled"}}));
+            continue;
+        }
+        let doc = || params.get("document").map(Document::from_json).unwrap_or_default();
         let answer: Result<Value, String> = match method.as_str() {
             methods::INITIALIZE => {
                 cx.init = Init::from_json(&params);
@@ -247,6 +338,22 @@ pub fn serve(mut plugin: impl Plugin, mut cx: Cx) {
                 continue;
             }
             methods::EXIT => break,
+            methods::CANCEL => {
+                if let Some(c) = params.get("id") {
+                    cx.cancelled.insert(c.to_string());
+                }
+                continue;
+            }
+            methods::SETTINGS_CHANGED => {
+                cx.init.settings = params.get("settings").and_then(Value::as_object).cloned().unwrap_or_else(Map::new);
+                plugin.settings_changed(&mut cx);
+                continue;
+            }
+            methods::COMPLETE => Ok(Completions { items: plugin.complete(&mut cx, &Complete::from_json(&params)) }.to_json()),
+            methods::HOVER => Ok(plugin.hover(&mut cx, &Complete::from_json(&params)).map_or(Value::Null, |h| h.to_json())),
+            methods::CODEBLOCK => Ok(plugin.codeblock(&mut cx, &CodeBlock::from_json(&params)).map_or(Value::Null, |n| json!({"view": n.to_json()}))),
+            methods::LINKS => Ok(Links { links: plugin.links(&mut cx, &doc()) }.to_json()),
+            methods::TAGS => Ok(Tags { tags: plugin.tags(&mut cx, &doc()) }.to_json()),
             methods::COMMAND => plugin.command(&mut cx, &s("command"), &ctx).map(|o| o.to_json()),
             methods::PANEL => plugin.panel(&mut cx, &s("panel"), &ctx).map(|rows| json!({"rows": rows.iter().map(Row::to_json).collect::<Vec<_>>()})),
             methods::CLICK => plugin.click(&mut cx, &s("panel"), &s("row"), &ctx).map(|o| o.to_json()),
@@ -347,6 +454,42 @@ mod tests {
         assert_eq!(sent[2]["params"]["version"], 3);
         assert_eq!(sent[3], json!({"jsonrpc": "2.0", "id": 1, "result": {"message": "done"}}));
         assert_eq!(sent.len(), 4);
+    }
+
+    struct Picky;
+
+    impl Plugin for Picky {
+        fn command(&mut self, cx: &mut Cx, _: &str, _: &Value) -> Result<Outcome, String> {
+            cx.read().map(|_| Outcome::default())
+        }
+        fn complete(&mut self, _: &mut Cx, q: &Complete) -> Vec<CompletionItem> {
+            vec![CompletionItem { label: format!("at {}", q.at), ..Default::default() }]
+        }
+    }
+
+    #[test]
+    fn a_question_called_off_before_its_turn_isnt_asked() {
+        let input = [
+            json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"api": 3, "apiMin": 1, "app": "edit"}}),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "command", "params": {"command": "x"}}),
+            // While the command waits for the document, a question comes and is called off.
+            json!({"jsonrpc": "2.0", "id": 2, "method": "complete", "params": {"at": 4}}),
+            json!({"jsonrpc": "2.0", "method": "$/cancel", "params": {"id": 2}}),
+            json!({"jsonrpc": "2.0", "id": "p1", "result": {"version": 1, "text": "abcd"}}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "complete", "params": {"at": 5}}),
+            json!({"jsonrpc": "2.0", "method": "settings/changed", "params": {"settings": {"insert": "shortcode"}}}),
+        ]
+        .iter()
+        .map(|v| format!("{v}\n"))
+        .collect::<String>();
+        let out = Sink::default();
+        serve(Picky, Cx::over(std::io::Cursor::new(input.into_bytes()), out.clone()));
+        let sent = out.lines();
+        assert_eq!(sent[0]["result"]["api"], 3);
+        assert_eq!(sent[2]["id"], 1);
+        assert_eq!(sent[3], json!({"jsonrpc": "2.0", "id": 2, "error": {"code": -32800, "message": "cancelled"}}));
+        assert_eq!(sent[4]["result"]["items"][0]["label"], "at 5");
+        assert_eq!(sent.len(), 5);
     }
 
     #[test]
