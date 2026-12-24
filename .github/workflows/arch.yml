@@ -132,26 +132,10 @@ jobs:
 
       - name: Fetch the published repository
         if: steps.plan.outputs.publish == 'true'
-        env:
-          APPS: ${{ steps.plan.outputs.apps }}
-          FRESH: ${{ steps.plan.outputs.fresh }}
         run: |
           mkdir -p dist/arch
           if gh release view arch >/dev/null 2>&1; then
             gh release download arch -D dist/arch
-          fi
-          if [ -n "$FRESH" ]; then
-            # Run workflow: the apps named are built again even when their version is there.
-            . utilities/lib/apps.sh
-            extras="rivet-keyring rivet-wallpapers rivet-desktop"
-            [ "$APPS" = all ] && APPS="$ALL_APPS $extras"
-            for a in $APPS; do
-              case " $extras " in
-                *" $a "*) name=$a ;;
-                *) app_select "$a"; name=$DIST_NAME ;;
-              esac
-              rm -f dist/arch/"$name"-[0-9]*.pkg.tar.zst dist/arch/"$name"-[0-9]*.pkg.tar.zst.sig
-            done
           fi
           chown -R builder dist
 
@@ -159,8 +143,10 @@ jobs:
         if: steps.plan.outputs.apps != ''
         env:
           APPS: ${{ steps.plan.outputs.apps }}
+          # Run workflow: the apps named are built again even when their version is there.
+          FRESH: ${{ steps.plan.outputs.fresh }}
         run: |
-          as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg GPGKEY="$GPGKEY" "$@"; }
+          as_builder() { runuser -u builder -- env HOME=/home/builder GNUPGHOME=/home/builder/.gnupg GPGKEY="$GPGKEY" REBUILD="$FRESH" "$@"; }
           as_builder utilities/rivet-dev arch-pkgbuild $APPS
           as_builder utilities/rivet-dev arch-repo $APPS
 
@@ -180,8 +166,9 @@ jobs:
             printf '%s\n' "$out"
           }
           . utilities/lib/apps.sh
-          # The first app's package (not rivet-desktop, rivet-keyring or rivet-wallpapers).
-          first=$(ls dist/arch/*.pkg.tar.zst | grep -Ev '/rivet-(desktop|keyring|wallpapers)-[0-9]' | head -n 1)
+          # The first app's package (not rivet-desktop, rivet-keyring, rivet-wallpapers or
+          # Softcore's second package, rivet-cursors).
+          first=$(ls dist/arch/*.pkg.tar.zst | grep -Ev '/rivet-(desktop|keyring|wallpapers|cursors)-[0-9]' | head -n 1)
           app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
           as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
           # The container's keyring has Arch's keys but no local key to vouch with, as a real

@@ -14,6 +14,7 @@
 # them here and run arch-pkgbuild again rather than editing one by hand. Held apps are left out.
 # With GPGKEY set (a key in gpg's keyring), arch-repo signs every package and the database; the
 # Arch repository workflow does that, and publishes the result on the release tagged "arch".
+# With REBUILD set, arch-repo builds the named packages again even when they're in dist/arch.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
@@ -396,10 +397,12 @@ build_repo() {
             done
             [ -f "$pkg" ] || built=
         done
-        if [ -n "$built" ]; then
+        if [ -n "$built" ] && [ -z "${REBUILD:-}" ]; then
             echo "$name is already built."
             continue
         fi
+        # makepkg won't build a split package while any one of its members is there.
+        for pkg in $pkgs; do rm -f "$pkg" "$pkg.sig"; done
         echo "Building $name…"
         # --syncdeps: pacman installs what the package needs to build and run (asking for sudo),
         # so a library the build links, such as libxkbcommon, is never missing. rivet-desktop
