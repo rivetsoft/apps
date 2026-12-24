@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+The little tools get a group of their own, no window required.
+
+- **A Utilities group.** Rivet Icons, Rivet Cursors and Rivet Fetch are listed together, and Rivet Icons and Rivet Cursors can now be installed on their own.
+- On FreeBSD, building from source now compiles fewer crates at once on a computer with little memory, as it does on Linux.
+
 ## 0.6.0
 
 Plugins, source builds that leave you some processor, and a straight answer about where that packaged app came from.

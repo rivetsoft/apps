@@ -1,3 +1,0 @@
-- **A wallpaper item for your panels.** Add it on Settings' Panels page. It shows the pictures in your wallpaper folder, with previous, random and next.
-- **An overview from the clock, if you want one.** Turn it on on Settings' new Desktop page, or in the clock's options. It opens on a dashboard you can arrange, with tabs for media, the calendar, quick settings, the weather and the wallpaper.
-- **A Desktop page in Settings.** It holds the overview and the HUD, which moved there from Widgets.

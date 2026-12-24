@@ -52,6 +52,14 @@ What we're building next is on the [roadmap](https://rivetsoft.org/roadmap/), an
     <td align="center">Rivet Calendar, Retro</td>
     <td align="center">Rivet Files, Modern</td>
   </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="docs/screenshots/shell-overview.jpg" alt="Rivet Shell's overview, with the clock, the weather, what's playing and the toggles"></td>
+    <td width="50%"><img width="100%" src="docs/screenshots/shell-dynamic-icons.png" alt="Rivet Shell's Dynamic icons card, with choices of tile shape and finish"></td>
+  </tr>
+  <tr>
+    <td align="center">Rivet Shell's overview</td>
+    <td align="center">Rivet Shell's Dynamic icons</td>
+  </tr>
 </table>
 
 ## Install

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+Corners cut clean to the curve, and a choice of spring for your windows.
+
+- **Round corners all the way.** A window's corners are cut to the curve of its border at any display scale, so no square corner shows past it. That covers its title bar, its subsurfaces and menus inside it, and the corners of a shadow the app draws itself. Full-screen windows stay square, and so, for now, do windows shown in HDR or another color space.
+- **Spring, in three strengths.** `spring_strength` picks how far windows, columns, workspaces and the overview bounce past their place: `soft`, `medium` or `bouncy`. `medium` is the new default, so things are bouncier than before; set `soft` for the old feel.
+
 ## 0.6.0
 
 Windows that can wobble, melt or burn if you ask them to, cursors of its own, and a pile of protocols you'll only notice once a game needs one.

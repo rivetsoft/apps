@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+An overview behind the clock, icons that dress to match, and pop-ups with a choice of bounce.
+
+- **An overview from the clock, if you want one.** Turn it on on Settings' new Desktop page, or in the clock's options. It opens on a dashboard you can arrange, with tabs for media, the calendar, quick settings, the weather and the wallpaper.
+- **A wallpaper item for your panels.** Add it on Settings' Panels page. It shows the pictures in your wallpaper folder, with previous, random and next.
+- **A Desktop page in Settings.** It holds the overview and the HUD, which moved there from Widgets.
+- **Dynamic icons.** On the Appearance page, your apps' icons sit on matching tiles, with folders, the trash and file types drawn to match, all in your colors. They become the icon theme for GTK, Qt and Rivet apps and are drawn again when the wallpaper, accent or style changes. Pick the tile's shape, finish and color, how apps are drawn, and how folders look; each follows the style until you choose.
+- **Pick your bounce.** Pop-ups set to Spring now come in Soft, Medium or Bouncy, on Settings' Appearance page under Light and motion. Medium is the new default, so Spring is bouncier than before; pick Soft for the old feel.
+- The Cursor picker shows each theme's cursors at the same size, a little larger and sharp on scaled displays, and Rivet's own no longer look faded. A long theme name wraps, then shortens to fit its card, and pointing at the card shows it whole.
+
 ## 0.10.0
 
 Pop-ups that spring, buttons that glow, and a Night Light so your eyes can clock out on schedule.
