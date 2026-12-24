@@ -2,6 +2,8 @@
 
 ## 0.8.0
 
+Softcore on FreeBSD, one command away.
+
 - **Softcore on FreeBSD.** On FreeBSD, Softcore is in the list too and installs for you alone. To put it on the login screen, run its own `install.sh` or `sudo softcore install --system`.
 
 ## 0.7.0

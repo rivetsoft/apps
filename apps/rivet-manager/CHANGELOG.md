@@ -2,7 +2,7 @@
 
 ## 0.10.0
 
-Aged Beige finally admits which thing you've selected.
+Softcore turns up in the list on FreeBSD, and Aged Beige finally admits which thing you've selected.
 
 - **Softcore on FreeBSD.** On FreeBSD, Softcore is in the list too and installs for you alone. To put it on the login screen, run its own `install.sh` or `sudo softcore install --system`.
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
