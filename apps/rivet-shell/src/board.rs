@@ -424,7 +424,11 @@ pub(crate) fn hint(ui: &mut egui::Ui, r: Rect, text: &str, id: &str) -> bool {
     if resp.hovered() {
         hover_fill(ui.painter(), r, &v);
     }
-    let g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), v.text_color(), r.width() - 28.0, 2);
+    let mut g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), v.text_color(), r.width() - 28.0, 2);
+    // Three smaller rows in the same height, for a language that needs them.
+    if g.elided {
+        g = crate::ui::wrapped(ui.painter(), text, ui_font(11.0), v.text_color(), r.width() - 28.0, 3);
+    }
     ui.painter().galley(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, v.text_color());
     crate::glyph::chevron(ui.painter(), Pos2::new(r.right() - 12.0, r.center().y), v.weak_text_color(), true);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()

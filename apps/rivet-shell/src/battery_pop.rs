@@ -28,14 +28,22 @@ fn reading(m: &Model) -> Option<Battery> {
     m.status.power.clone().or_else(|| m.status.battery.map(|(pct, on)| Battery { pct, charge: if on { Charge::Charging } else { Charge::Discharging }, ..Default::default() }))
 }
 
-pub fn height(m: &Model) -> f32 {
+/// A tile's second row, when a mode's name needs one.
+fn mode_extra(ctx: &egui::Context, modes: &[String]) -> f32 {
+    let n = modes.len().max(1) as f32;
+    let room = (WIDTH - 28.0 - (n - 1.0) * GAP) / n - 8.0;
+    let wraps = modes.iter().any(|m| ctx.fonts_mut(|f| f.layout_no_wrap(mode_name(m).to_string(), ui_font(12.0), egui::Color32::WHITE).size().x) > room);
+    if wraps { 14.0 } else { 0.0 }
+}
+
+pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
     let Some(b) = reading(m) else { return 28.0 + HEAD };
     let mut h = 28.0 + HEAD + HERO + METER + GAP + FOOT;
     if b.health.is_some() {
         h += LINE;
     }
     if !m.status.profiles.is_empty() {
-        h += SECTION + MODE + GAP;
+        h += SECTION + MODE + mode_extra(ctx, &m.status.profiles) + GAP;
     }
     if !b.devices.is_empty() {
         h += SECTION + b.devices.len() as f32 * ROW + GAP;
@@ -131,12 +139,13 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let modes = m.status.profiles.clone();
     if !modes.is_empty() {
         section(ui, t!("battery-pop-power-mode"));
-        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), MODE), Sense::hover());
+        let tall = MODE + mode_extra(ui.ctx(), &modes);
+        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), tall), Sense::hover());
         let n = modes.len() as f32;
         let w = (r.width() - (n - 1.0) * GAP) / n;
         let now = m.status.profile.clone().unwrap_or_default();
         for (i, mode) in modes.iter().enumerate() {
-            let t = Rect::from_min_size(Pos2::new(r.left() + i as f32 * (w + GAP), r.top()), Vec2::new(w, MODE - 4.0));
+            let t = Rect::from_min_size(Pos2::new(r.left() + i as f32 * (w + GAP), r.top()), Vec2::new(w, tall - 4.0));
             let on = *mode == now;
             let name = mode_name(mode);
             let resp = ui.interact(t, egui::Id::unique(("battery-mode", i)), Sense::click()).role(Role::RadioButton, name).selected(on);
@@ -147,8 +156,13 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                 v.text_color()
             };
             glyph::profile(&p, Pos2::new(t.center().x, t.top() + 18.0), fg, mode);
-            let g = one_line(&p, name, ui_font(12.0), fg, t.width() - 8.0);
-            p.galley(Pos2::new(t.center().x - g.size().x / 2.0, t.bottom() - 10.0 - g.size().y / 2.0), g, fg);
+            let g = crate::ui::wrapped(&p, name, ui_font(12.0), fg, t.width() - 8.0, 2);
+            // Each row centered; the last sits where a single one does.
+            let top = t.bottom() - 3.0 - g.size().y;
+            for row in &g.rows {
+                let words: String = row.glyphs.iter().map(|c| c.chr).collect();
+                p.text(Pos2::new(t.center().x, top + row.rect().center().y), Align2::CENTER_CENTER, words.trim(), ui_font(12.0), fg);
+            }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
                 acts.push(Act::Profile(mode.clone()));
             }

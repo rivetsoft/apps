@@ -1,0 +1,1 @@
+- In other languages, words that were cut off or ran over each other now fit: the AI and battery pop-ups, overview tabs, weather, the Softcore pop-up and several places in Settings.

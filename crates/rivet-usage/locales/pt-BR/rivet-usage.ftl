@@ -58,3 +58,14 @@ in-minutes = em { $minutes } min
 ago-now = agora mesmo
 minutes-ago = há { $minutes } min
 hours-ago = há { $hours } h
+
+## The 'rivet-shell ai' report
+report-claude-missing = não encontrado
+report-sessions = { $count ->
+        [one] 1 sessão ativa
+       *[other] { $count } sessões ativas
+    }
+report-working = trabalhando agora
+report-read = lido { $when }
+report-used = { $percent }% usado
+report-resets = redefine { $when }

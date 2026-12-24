@@ -594,7 +594,15 @@ impl SettingsApp {
                                     p.circle_filled(Pos2::new(r.left() + 10.0 + dx, r.center().y + dy), 1.2, v.weak_text_color());
                                 }
                                 glyph::item(p, id, Pos2::new(r.left() + 34.0, r.center().y), v.text_color(), accent, settings.quick_icon);
-                                let g = crate::ui::one_line(p, &label(id), ui_font(13.0), v.text_color(), r.width() - if z == 1 { 158.0 } else { 132.0 });
+                                // Room is kept for the buttons on the right only while they show.
+                                let buttons = if pointer.is_some_and(|x| r.contains(x)) || panel.group_of(id).is_some() || crate::panels::spacer(id).is_some() {
+                                    if z == 1 { 106.0 } else { 80.0 }
+                                } else if super::item_opts::has_options(id) {
+                                    56.0
+                                } else {
+                                    8.0
+                                };
+                                let g = crate::ui::wrapped(p, &label(id), ui_font(13.0), v.text_color(), r.width() - 52.0 - buttons, 2);
                                 p.galley(Pos2::new(r.left() + 52.0, r.center().y - g.size().y / 2.0), g, v.text_color());
                             };
                             if me {

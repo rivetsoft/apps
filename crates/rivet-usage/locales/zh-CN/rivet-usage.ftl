@@ -58,3 +58,11 @@ in-minutes = { $minutes } 分钟后
 ago-now = 刚刚
 minutes-ago = { $minutes } 分钟前
 hours-ago = { $hours } 小时前
+
+## The 'rivet-shell ai' report
+report-claude-missing = 未找到
+report-sessions = { $count } 个会话正在运行
+report-working = 正在工作
+report-read = 读取于{ $when }
+report-used = 已用 { $percent }%
+report-resets = { $when }重置

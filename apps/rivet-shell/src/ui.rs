@@ -1656,8 +1656,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::TrashMenu { confirm } => Vec2::new(if *confirm { 280.0 } else { 220.0 }, crate::places_pop::trash_height(*confirm)),
         PopupKind::DockMenu { app, pinned } => Vec2::new(220.0, if *pinned { 190.0 } else { 116.0 } + if closable(m, app).is_empty() { 0.0 } else { 34.0 }),
         PopupKind::Network { .. } | PopupKind::Bluetooth => Vec2::new(340.0, crate::conn::height(&pop.kind, m).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Ai => Vec2::new(340.0, crate::ai_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Softcore { .. } => Vec2::new(crate::softcore_pop::WIDTH, crate::softcore_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Ai => Vec2::new(340.0, crate::ai_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Softcore { .. } => Vec2::new(crate::softcore_pop::width(ui.ctx()), crate::softcore_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Weather => Vec2::new(340.0, crate::weather_ui::popup_height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Notifications => Vec2::new(crate::notes_pop::WIDTH, crate::notes_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
@@ -1673,7 +1673,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
         PopupKind::Wallpaper => Vec2::new(crate::wall_pop::WIDTH, (28.0 + crate::wall_pop::height(kit, crate::wall_pop::WIDTH - 28.0)).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Overview { tab, month, day, edit, .. } => Vec2::new(crate::overview::WIDTH, crate::overview::height(m, kit, ui.ctx(), *tab, *month, *day, *edit).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Battery => Vec2::new(crate::battery_pop::WIDTH, crate::battery_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Battery => Vec2::new(crate::battery_pop::WIDTH, crate::battery_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => Vec2::ZERO,
     };
     let mut anchored = false;

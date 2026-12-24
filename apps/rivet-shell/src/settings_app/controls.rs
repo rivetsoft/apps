@@ -271,8 +271,9 @@ pub(super) fn subhead(ui: &mut egui::Ui, text: &str) {
 pub(super) fn command(ui: &mut egui::Ui, what: &str, cmd: &str) {
     let v = ui.visuals().clone();
     ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(Vec2::new(184.0, 28.0), Sense::hover());
-        ui.painter().text(r.left_center(), Align2::LEFT_CENTER, what, egui::TextStyle::Body.resolve(ui.style()), v.text_color());
+        let g = crate::ui::wrapped(ui.painter(), what, egui::TextStyle::Body.resolve(ui.style()), v.text_color(), 180.0, 2);
+        let (r, _) = ui.allocate_exact_size(Vec2::new(184.0, g.size().y.max(28.0)), Sense::hover());
+        ui.painter().galley(Pos2::new(r.left(), r.center().y - g.size().y / 2.0), g, v.text_color());
         egui::Frame::NONE.fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.add(egui::Label::new(egui::RichText::new(cmd).monospace().size(12.0)).selectable(true));
         });

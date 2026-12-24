@@ -187,7 +187,9 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
     let top_right = side.corner.take();
     let mut picked = None;
     let widest = tabs.iter().map(|t| ui.painter().layout_no_wrap(t.label.to_string(), ui_font(13.5), Color32::WHITE).size().x + 54.0).fold(SIDEBAR_W - 24.0, f32::max);
-    let side_w = widest.min(SIDEBAR_W_MAX - 24.0);
+    // The search box's hint is longer than any page's name in some languages.
+    let hint = side.hint.map_or(0.0, |h| ui.painter().layout_no_wrap(h.to_string(), ui_font(13.5), Color32::WHITE).size().x + 48.0);
+    let side_w = widest.max(hint).min(SIDEBAR_W_MAX - 24.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         egui::Frame::NONE.fill(fill).corner_radius(corner).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 }).show(ui, |ui| {
@@ -374,7 +376,12 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
 /// marked along the line in the accent. True when it's clicked.
 fn section_row(ui: &mut egui::Ui, name: &str, on: bool, side: Color32, id: egui::Id) -> bool {
     let v = ui.visuals().clone();
-    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
+    // A long name takes a second row. The text's left edge is 39 in, and 4 are kept on the right.
+    let room = ui.available_width() - 43.0;
+    let mut job = egui::text::LayoutJob::simple(name.to_string(), ui_font(12.5), Color32::PLACEHOLDER, room);
+    job.wrap.max_rows = 2;
+    let g = ui.painter().layout_job(job);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), (g.size().y + 10.0).max(26.0)), Sense::hover());
     let resp = ui.interact(r, id, Sense::click()).role(Role::Link, name).selected(on);
     if resp.gained_focus() {
         resp.scroll_to_me(None);
@@ -395,7 +402,6 @@ fn section_row(ui: &mut egui::Ui, name: &str, on: bool, side: Color32, id: egui:
     } else {
         v.text_color().gamma_multiply(0.8)
     };
-    let g = crate::widgets::one_line(p, name, ui_font(12.5), fg, body.width() - 12.0);
     p.galley(Pos2::new(body.left() + 8.0, r.center().y - g.size().y / 2.0), g, fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
@@ -475,7 +481,7 @@ fn title(ui: &mut egui::Ui, tab: &Tab, index: usize) {
         ui.spacing_mut().item_spacing.y = 3.0;
         ui.add(egui::Label::new(egui::RichText::new(tab.label).size(21.0).strong()).selectable(false));
         if !tab.about.is_empty() {
-            ui.add(egui::Label::new(egui::RichText::new(tab.about).size(12.5).color(v.weak_text_color())).selectable(false).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(tab.about).size(12.5).color(v.weak_text_color())).selectable(false).wrap());
         }
     });
     ui.add_space(18.0);

@@ -208,9 +208,30 @@ fn pill(ui: &mut egui::Ui, r: Rect, text: &str, on: bool, id: egui::Id) -> egui:
         ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, v.text_color(), 0.09));
     }
     let col = if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
-    let g = one_line(ui.painter(), text, ui_font(12.5), col, r.width() - 8.0);
-    ui.painter().galley(r.center() - g.size() / 2.0, g, col);
+    let g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), col, r.width() - 6.0, 2);
+    // Each row centered in the pill.
+    let top = r.center().y - g.size().y / 2.0;
+    for row in &g.rows {
+        let words: String = row.glyphs.iter().map(|c| c.chr).collect();
+        ui.painter().text(Pos2::new(r.center().x, top + row.rect().center().y), egui::Align2::CENTER_CENTER, words.trim(), ui_font(12.5), col);
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The most a tab may be wide for all of them to fit in `room`: the narrow ones keep their
+/// width and the wide ones share what's left.
+fn widest_that_fits(wants: &[f32], room: f32) -> f32 {
+    let mut sorted = wants.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let mut left = room;
+    for (i, w) in sorted.iter().enumerate() {
+        let share = left / (sorted.len() - i) as f32;
+        if *w > share {
+            return share;
+        }
+        left -= w;
+    }
+    f32::INFINITY
 }
 
 fn tab_bar(ui: &mut egui::Ui, tab: &mut Tab, edit: &mut bool, m: &Model) {
@@ -218,14 +239,15 @@ fn tab_bar(ui: &mut egui::Ui, tab: &mut Tab, edit: &mut bool, m: &Model) {
     let list = tabs(m.s);
     let arrange = if tab.is_none() { if *edit { t!("overview-done") } else { t!("overview-customize") } } else { "" };
     let end = if arrange.is_empty() { 0.0 } else { chip_width(ui.ctx(), arrange) - 8.0 };
-    // Each as wide as its name, all of them narrowed alike when they don't fit.
+    // Each as wide as its name; when they don't all fit, the widest give way first.
     let names: Vec<&str> = list.iter().map(|t| t.map_or(t!("overview-home"), OverviewTab::label)).collect();
-    let wants: Vec<f32> = names.iter().map(|n| chip_width(ui.ctx(), n) - 10.0).collect();
+    let wants: Vec<f32> = names.iter().map(|n| chip_width(ui.ctx(), n) - 18.0).collect();
     let gaps = 4.0 * list.len().saturating_sub(1) as f32;
-    let fit = ((r.width() - end - 8.0 - gaps) / wants.iter().sum::<f32>()).min(1.0);
+    let room = r.width() - end - 8.0 - gaps;
+    let cap = widest_that_fits(&wants, room);
     let mut x = r.left();
     for (k, t) in list.iter().enumerate() {
-        let br = Rect::from_min_size(Pos2::new(x, r.top() + 2.0), Vec2::new(wants[k] * fit, TABS - 6.0));
+        let br = Rect::from_min_size(Pos2::new(x, r.top()), Vec2::new(wants[k].min(cap), TABS - 2.0));
         x = br.right() + 4.0;
         if pill(ui, br, names[k], *tab == *t, egui::Id::unique(("overview-tab", k))).clicked() {
             *tab = *t;

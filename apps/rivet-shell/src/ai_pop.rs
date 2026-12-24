@@ -51,6 +51,49 @@ const WROW: f32 = 36.0;
 const WROW_RESET: f32 = 50.0;
 const LINE: f32 = 24.0;
 const GAP: f32 = 8.0;
+/// The popup's width inside its padding.
+const INNER: f32 = 312.0;
+/// The title line's second row, when the words about Claude Code need one.
+const SUB_ROW: f32 = 15.0;
+
+fn text_width(ctx: &egui::Context, text: &str) -> f32 {
+    ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), ui_font(12.0), egui::Color32::WHITE).size().x)
+}
+
+/// The figures in rows: two side by side, or one alone when its label and value need the whole
+/// width (or its neighbor's do).
+fn fact_rows<'a>(ctx: &egui::Context, facts: &'a [(String, String)], w: f32) -> Vec<&'a [(String, String)]> {
+    let fits = |(k, v): &(String, String)| text_width(ctx, k) + 6.0 + text_width(ctx, v) <= w / 2.0 - 6.0;
+    let mut rows = Vec::new();
+    let mut i = 0;
+    while i < facts.len() {
+        let n = if i + 1 < facts.len() && fits(&facts[i]) && fits(&facts[i + 1]) { 2 } else { 1 };
+        rows.push(&facts[i..i + n]);
+        i += n;
+    }
+    rows
+}
+
+/// A sentence in place of a provider's figures, on as many as three rows.
+fn sentence(p: &egui::Painter, text: &str, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    crate::ui::wrapped(p, text, ui_font(12.0), color, INNER - 4.0, 3)
+}
+
+fn sentence_height(rows: usize) -> f32 {
+    LINE + rows.saturating_sub(1) as f32 * SUB_ROW
+}
+
+fn subtitle(q: &crate::ai::Quotas) -> String {
+    match (q.claude_code, q.claude_sessions, q.claude_busy) {
+        (_, 0, _) if q.claude_code => t!("ai-pop-claude-code-no-sessions-running").to_string(),
+        (_, 0, _) => t!("ai-pop-claude-code-isnt-installed").to_string(),
+        (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
+    }
+}
+
+fn subtitle_galley(p: &egui::Painter, q: &crate::ai::Quotas, color: egui::Color32, w: f32) -> std::sync::Arc<egui::Galley> {
+    crate::ui::wrapped(p, &subtitle(q), ui_font(12.0), color, w - if q.claude_busy { 16.0 } else { 4.0 }, 2)
+}
 
 /// The providers with something to show first, then the ones not set up.
 fn order(q: &crate::ai::Quotas) -> (Vec<&Provider>, Vec<&Provider>) {
@@ -61,18 +104,21 @@ fn row(reset: i64) -> f32 {
     if reset > 0 { WROW_RESET } else { WROW }
 }
 
-fn block(p: &Provider) -> f32 {
+fn block(ctx: &egui::Context, p: &Provider) -> f32 {
     PHEAD
         + match &p.state {
-            State::Ok => p.windows.iter().map(|w| row(w.reset)).sum::<f32>() + if p.balance.is_some() { LINE } else { 0.0 } + p.facts.len().div_ceil(2) as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
+            State::Ok => p.windows.iter().map(|w| row(w.reset)).sum::<f32>() + if p.balance.is_some() { LINE } else { 0.0 } + fact_rows(ctx, &p.facts, INNER).len() as f32 * LINE + if p.windows.is_empty() && p.balance.is_none() && p.facts.is_empty() { LINE } else { 0.0 },
+            State::Error(e) => sentence_height(sentence(&ctx.layer_painter(egui::LayerId::background()), e, egui::Color32::WHITE).rows.len()),
             _ => LINE,
         }
         + GAP
 }
 
-pub fn height(m: &Model) -> f32 {
+pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
     let (shown, missing) = order(&m.extra.ai);
-    let mut h = 28.0 + HEAD + 6.0 + shown.iter().map(|p| block(p)).sum::<f32>();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let sub_rows = subtitle_galley(&painter, &m.extra.ai, egui::Color32::WHITE, INNER).rows.len().saturating_sub(1);
+    let mut h = 28.0 + HEAD + sub_rows as f32 * SUB_ROW + 6.0 + shown.iter().map(|p| block(ctx, p)).sum::<f32>();
     // Providers that aren't set up aren't listed: only a line when none is.
     if shown.is_empty() {
         h += LINE * 2.0;
@@ -91,20 +137,16 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     ui.spacing_mut().item_spacing.y = 0.0;
 
     // Title, Claude Code's state, refresh.
-    let (r, _) = ui.allocate_exact_size(Vec2::new(w, HEAD), Sense::hover());
+    let sub = subtitle_galley(ui.painter(), &q, v.weak_text_color(), w);
+    let head = HEAD + sub.rows.len().saturating_sub(1) as f32 * SUB_ROW;
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, head), Sense::hover());
     let p = ui.painter().clone();
     p.text(Pos2::new(r.left() + 2.0, r.top() + 13.0), Align2::LEFT_CENTER, t!("ai-pop-ai-usage"), ui_font(14.5), v.strong_text_color());
-    let sub = match (q.claude_code, q.claude_sessions, q.claude_busy) {
-        (_, 0, _) if q.claude_code => t!("ai-pop-claude-code-no-sessions-running").to_string(),
-        (_, 0, _) => t!("ai-pop-claude-code-isnt-installed").to_string(),
-        (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
-    };
     if q.claude_busy {
         p.circle_filled(Pos2::new(r.left() + 5.0, r.top() + 40.0), 3.5, accent);
     }
     let sx = if q.claude_busy { 14.0 } else { 2.0 };
-    let g = one_line(&p, &sub, ui_font(12.0), v.weak_text_color(), w - sx - 2.0);
-    p.galley(Pos2::new(r.left() + sx, r.top() + 33.0), g, v.weak_text_color());
+    p.galley(Pos2::new(r.left() + sx, r.top() + 33.0), sub, v.weak_text_color());
     let tool = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 18.0), Vec2::splat(30.0));
     if tool_button(ui, tool, "ai-refresh", t!("ai-pop-refresh-now"), &|p, c, col| glyph::refresh(p, c, col)) {
         m.acts.push(Act::AiRefresh);
@@ -116,7 +158,8 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     if shown.is_empty() {
         let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE * 2.0), Sense::hover());
         let text = if missing.is_empty() { t!("ai-pop-no-providers-turned-on-choose-them-in-settings-p") } else { t!("ai-pop-none-of-the-providers-turned-on-is-set-up-on-thi") };
-        p.text(Pos2::new(r.left() + 2.0, r.center().y), Align2::LEFT_CENTER, text, ui_font(12.5), v.weak_text_color());
+        let g = crate::ui::wrapped(&p, text, ui_font(12.5), v.weak_text_color(), w - 4.0, 3);
+        p.galley(Pos2::new(r.left() + 2.0, r.center().y - g.size().y / 2.0), g, v.weak_text_color());
         return;
     }
     let sc = rivet_look::theme::status(ui.ctx());
@@ -205,15 +248,15 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                     if let Some(b) = &pv.balance {
                         line(ui, b.as_str(), v.text_color());
                     }
-                    // Figures that aren't limits, two to a row: the label faint, the value after it.
-                    for pair in pv.facts.chunks(2) {
+                    // Figures that aren't limits, two to a row where they fit: the label faint, the value after it.
+                    for pair in fact_rows(ui.ctx(), &pv.facts, INNER) {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(w, LINE), Sense::hover());
                         for (i, (k, val)) in pair.iter().enumerate() {
                             let x = r.left() + 2.0 + i as f32 * (w / 2.0);
                             let kg = p.layout_no_wrap(k.clone(), ui_font(12.0), v.weak_text_color());
                             let kw = kg.size().x;
                             p.galley(Pos2::new(x, r.center().y - kg.size().y / 2.0), kg, v.weak_text_color());
-                            let vg = one_line(&p, val, ui_font(12.0), v.text_color(), w / 2.0 - kw - 14.0);
+                            let vg = one_line(&p, val, ui_font(12.0), v.text_color(), if pair.len() == 1 { w - kw - 10.0 } else { w / 2.0 - kw - 14.0 });
                             p.galley(Pos2::new(x + kw + 6.0, r.center().y - vg.size().y / 2.0), vg, v.text_color());
                         }
                     }
@@ -221,7 +264,11 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
                         line(ui, if pv.id == crate::ai::HERMES.0 { t!("ai-pop-no-sessions-in-the-last-7-days") } else { t!("ai-pop-no-limits-to-show") }, v.weak_text_color());
                     }
                 }
-                State::Error(e) => line(ui, e.as_str(), sc.danger),
+                State::Error(e) => {
+                    let g = sentence(ui.painter(), e, sc.danger);
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(w, sentence_height(g.rows.len())), Sense::hover());
+                    ui.painter().galley(Pos2::new(r.left() + 2.0, r.center().y - g.size().y / 2.0), g, sc.danger);
+                }
                 State::Unknown => line(ui, t!("ai-pop-reading"), v.weak_text_color()),
                 State::Missing(_) => {}
             }
