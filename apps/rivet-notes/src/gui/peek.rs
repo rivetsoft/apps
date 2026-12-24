@@ -318,7 +318,7 @@ fn rows(ui: &mut egui::Ui, items: &[(&str, String)]) {
 fn icon_segment(ui: &mut egui::Ui, value: &mut bool, this: bool, icon: &Option<egui::TextureHandle>, name: &str) {
     let on = *value == this;
     let v = ui.visuals().clone();
-    let fg = if on { v.strong_text_color() } else { v.text_color() };
+    let fg = if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
     let b = match icon {
         Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg)),
         None => egui::Button::new(name),

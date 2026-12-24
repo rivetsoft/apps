@@ -203,7 +203,7 @@ impl RivetApp {
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, r_sm(), v.widgets.hovered.weak_bg_fill);
             }
-            let fg = if sel { v.strong_text_color() } else { v.text_color() };
+            let fg = if sel { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
             match i {
                 0 => paint_globe(ui.painter(), r.center(), 17.0, fg),
                 1 => paint_folder(ui.painter(), r.center(), 18.0, fg, false),
@@ -279,7 +279,7 @@ impl RivetApp {
                             let fill = if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.widgets.inactive.weak_bg_fill };
                             ui.painter().rect_filled(r, r_sm(), fill);
                         }
-                        let fg = if on { v.strong_text_color() } else { v.text_color() };
+                        let fg = if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
                         ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, t.label(), crate::fonts::ui_font(12.5), fg);
                         if resp.clicked() {
                             if on {
@@ -311,7 +311,7 @@ impl RivetApp {
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r, r_sm() - 1, v.widgets.hovered.weak_bg_fill);
                 }
-                let fg = if f.name_mode == *mode { v.strong_text_color() } else { v.text_color() };
+                let fg = if f.name_mode == *mode { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
                 ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *label, crate::fonts::ui_font(11.5), fg);
                 if resp.clicked() {
                     f.name_mode = *mode;

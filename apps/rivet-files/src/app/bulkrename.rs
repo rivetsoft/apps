@@ -118,7 +118,7 @@ impl RivetApp {
                     } else if resp.hovered() {
                         ui.painter().rect_filled(r, super::r_sm(), v.widgets.hovered.weak_bg_fill);
                     }
-                    let fg = if sel { v.strong_text_color() } else { v.text_color() };
+                    let fg = if sel { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
                     if let Some(t) = &mode_icons[i] {
                         super::paint_tex(ui.painter(), t, egui::Rect::from_center_size(egui::Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), fg);
                     }

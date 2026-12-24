@@ -366,6 +366,8 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             }
             let icol = if t.on && retro {
                 v.strong_text_color()
+            } else if t.on && toggle == accent {
+                rivet_look::theme::selected_text(&v, toggle)
             } else if t.on {
                 toggle
             } else {
@@ -373,7 +375,7 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             };
             let at = Pos2::new(r.left() + 22.0, r.center().y);
             (t.glyph)(ui.painter(), at, icol, t.on);
-            let tcol = if t.on { v.strong_text_color() } else { fg };
+            let tcol = if t.on && toggle == accent { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else if t.on { v.strong_text_color() } else { fg };
             ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
             // Wi-Fi and Bluetooth: a › at the right opens their list.
             let more = match t.act {
@@ -385,18 +387,20 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             let page = matches!(t.act, Act::Vpn(..)).then_some(("VPN", t!("quick-vpn-settings")));
             let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
             // On Retro's solid tile, the line under the title in the title's color, softened.
-            let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else { weak };
+            let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else if t.on && toggle == accent { rivet_look::theme::selected_weak(&v, weak) } else { weak };
             let g = one_line(ui.painter(), &t.sub, ui_font(11.5), sub_col, r.width() - 52.0 - room);
             ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, sub_col);
             if more.is_some() || page.is_some() {
                 let tip = more.as_ref().map(|m| m.1).or(page.map(|p| p.1)).unwrap_or_default();
                 let mr = Rect::from_min_max(Pos2::new(r.right() - room - 2.0, r.top() + 6.0), Pos2::new(r.right() - 6.0, r.bottom() - 6.0));
                 let mresp = ui.interact(mr, egui::Id::unique(("quick-more", t.title)), Sense::click()).role(Role::Button, tip);
+                let beige_tile = t.on && toggle == accent && rivet_look::theme::beige_drawn();
                 if mresp.hovered() {
-                    ui.painter().rect_filled(mr, r_sm(), mix(v.panel_fill, fg, 0.10));
+                    let under = if beige_tile { selected_tile(&v, v.panel_fill).0 } else { v.panel_fill };
+                    ui.painter().rect_filled(mr, r_sm(), mix(under, if beige_tile { tcol } else { fg }, 0.10));
                 }
                 let c = mr.center();
-                let col = if mresp.hovered() { v.strong_text_color() } else { weak };
+                let col = if beige_tile { if mresp.hovered() { tcol } else { sub_col } } else if mresp.hovered() { v.strong_text_color() } else { weak };
                 ui.painter().add(egui::Shape::line(vec![c + Vec2::new(-2.0, -4.5), c + Vec2::new(2.5, 0.0), c + Vec2::new(-2.0, 4.5)], Stroke::new(1.6, col)));
                 if mresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
                     match (more, page) {

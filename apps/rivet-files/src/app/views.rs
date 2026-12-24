@@ -323,7 +323,7 @@ impl RivetApp {
                 let text_pos = Pos2::new(item.center().x, icon_rect.bottom() + 6.0);
                 let tile = item.shrink(1.0);
                 let (sel_fill, sel_stroke) = super::selected_tile(&v, v.extreme_bg_color);
-                let fg = v.strong_text_color();
+                let fg = rivet_look::theme::selected_text(&v, v.strong_text_color());
                 let tint = self.tint_for(&e);
                 let tex = self.entry_texture(ctx, &e, z);
                 if selected && single {

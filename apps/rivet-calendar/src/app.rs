@@ -2339,6 +2339,8 @@ impl CalendarApp {
                 }
                 let ink = if d == today {
                     on(accent)
+                } else if d == self.day && rivet_look::theme::beige_drawn() {
+                    rivet_look::theme::selected_text(&v, v.text_color())
                 } else if d.month() != first_of.month() {
                     v.weak_text_color().gamma_multiply(0.6)
                 } else {

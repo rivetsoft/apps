@@ -796,8 +796,9 @@ impl BookmarksApp {
         let room = r.right() - 10.0 - x;
         let title = link.title();
         let under = if link.note.is_empty() { link.host() } else { link.note.clone() };
-        let g1 = p.layout(title, ui_font(14.0), v.strong_text_color(), f32::INFINITY);
-        let g2 = p.layout(under, ui_font(12.0), v.weak_text_color(), f32::INFINITY);
+        let on_tile = selected && !lifted;
+        let g1 = p.layout(title, ui_font(14.0), if on_tile { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.strong_text_color() }, f32::INFINITY);
+        let g2 = p.layout(under, ui_font(12.0), if on_tile { rivet_look::theme::selected_weak(&v, v.weak_text_color()) } else { v.weak_text_color() }, f32::INFINITY);
         let clip = p.with_clip_rect(Rect::from_min_max(Pos2::new(x, r.top()), Pos2::new(x + room, r.bottom())));
         clip.galley(Pos2::new(x, r.center().y - g1.size().y + 1.0), g1, v.strong_text_color());
         clip.galley(Pos2::new(x, r.center().y + 2.0), g2, v.weak_text_color());

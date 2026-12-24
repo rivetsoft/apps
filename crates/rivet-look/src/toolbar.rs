@@ -104,7 +104,7 @@ pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &
     let fg = if selected && !flat {
         ui.visuals().selection.stroke.color
     } else if selected {
-        ui.visuals().strong_text_color()
+        crate::theme::selected_text(ui.visuals(), ui.visuals().strong_text_color())
     } else {
         ui.visuals().text_color()
     };

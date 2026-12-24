@@ -459,6 +459,9 @@ impl EditApp {
             self.find_bar(ui);
         }
         let Some(id) = self.tabs.get(self.active).map(|t| egui::Id::unique(("edit-body", t.path.clone()))) else { return };
+        if !quick_open && std::mem::take(&mut self.focus_editor) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         // The suggestion list's keys come first (Enter, Tab, arrows), then the editor's.
         if quick_open {
             self.complete = None;

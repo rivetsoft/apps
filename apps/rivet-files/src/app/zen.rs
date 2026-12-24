@@ -564,14 +564,15 @@ impl RivetApp {
                     }
                     let x = rect.left() + 44.0;
                     let maxw = rect.right() - x - 10.0;
-                    let mut job = egui::text::LayoutJob::simple_singleline(s.name.clone(), crate::fonts::ui_font(14.0), v.strong_text_color());
+                    let (fg, weak) = if active { (rivet_look::theme::selected_text(&v, v.strong_text_color()), rivet_look::theme::selected_weak(&v, v.weak_text_color())) } else { (v.strong_text_color(), v.weak_text_color()) };
+                    let mut job = egui::text::LayoutJob::simple_singleline(s.name.clone(), crate::fonts::ui_font(14.0), fg);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                     let g = ui.painter().layout_job(job);
-                    ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, v.strong_text_color());
-                    let mut job = egui::text::LayoutJob::simple_singleline(s.sub.clone(), crate::fonts::ui_font(12.0), v.weak_text_color());
+                    ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, fg);
+                    let mut job = egui::text::LayoutJob::simple_singleline(s.sub.clone(), crate::fonts::ui_font(12.0), weak);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                     let g = ui.painter().layout_job(job);
-                    ui.painter().galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, v.weak_text_color());
+                    ui.painter().galley(Pos2::new(x, rect.bottom() - 6.0 - g.size().y), g, weak);
                     if resp.clicked() {
                         go = Some(s.loc.clone());
                     }

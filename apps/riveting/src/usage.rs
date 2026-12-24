@@ -59,9 +59,15 @@ impl App {
         let tip = format!("Usage: {} {} {:.0}% used", name(p.id), w.name, w.used);
         // One button, the icon and the number side by side and centred together, so they line
         // up and the pointer lights both.
-        let pct = RichText::new(format!("{:.0}%", w.used)).size(12.0).color(if w.used >= 75.0 { level(ui, w.used) } else { ui.visuals().text_color() });
+        let pct = RichText::new(format!("{:.0}%", w.used)).size(12.0).color(if w.used >= 75.0 && !(self.usage_open && theme::beige_drawn()) {
+            level(ui, w.used)
+        } else if self.usage_open {
+            theme::selected_text(ui.visuals(), ui.visuals().text_color())
+        } else {
+            ui.visuals().text_color()
+        });
         let tex = self.icon(ui.ctx(), "rivet-usage-symbolic");
-        let fg = if self.usage_open { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+        let fg = if self.usage_open { theme::selected_text(ui.visuals(), ui.visuals().strong_text_color()) } else { ui.visuals().text_color() };
         let btn = match tex.as_ref() {
             Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(16.0)).tint(fg), pct),
             None => egui::Button::new(pct),

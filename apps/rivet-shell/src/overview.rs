@@ -207,7 +207,7 @@ fn pill(ui: &mut egui::Ui, r: Rect, text: &str, on: bool, id: egui::Id) -> egui:
     } else if resp.hovered() {
         ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, v.text_color(), 0.09));
     }
-    let col = if on { v.strong_text_color() } else { v.text_color() };
+    let col = if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
     let g = one_line(ui.painter(), text, ui_font(12.5), col, r.width() - 8.0);
     ui.painter().galley(r.center() - g.size() / 2.0, g, col);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)

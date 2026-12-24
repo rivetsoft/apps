@@ -1,0 +1,1 @@
+- In Aged Beige, text on a selected row or button uses the selection's own color, so it stays readable on the accent.

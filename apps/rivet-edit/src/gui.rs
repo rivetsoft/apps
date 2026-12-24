@@ -227,6 +227,9 @@ pub struct EditApp {
     mdi_icons: HashMap<(usize, [u8; 4], u32), Option<egui::TextureHandle>>,
     /// A line to put the cursor on and show (from Go to Line or Quick Open).
     pub(crate) goto: Option<usize>,
+    /// Give the editor the keyboard the next time it's drawn: a file was opened from outside
+    /// (the command line, a later launch).
+    pub(crate) focus_editor: bool,
     /// Characters to select and show (a found match, a search result).
     pub(crate) select_after: Option<(usize, usize)>,
     /// Bring the cursor into view after the editor's keys moved it.
@@ -379,6 +382,7 @@ impl EditApp {
             ext_icons: HashMap::new(),
             mdi_icons: HashMap::new(),
             goto: None,
+            focus_editor: false,
             select_after: None,
             reveal: false,
             find: None,
@@ -433,6 +437,7 @@ impl EditApp {
         if let Some(f) = start.folder {
             app.open_folder(f);
         }
+        app.focus_editor = !start.files.is_empty();
         for f in start.files {
             app.open_file(&f);
         }
@@ -1191,6 +1196,7 @@ impl eframe::App for EditApp {
             let dir = m.dir().unwrap_or_else(rivet_xdg::places::home);
             for a in m.args() {
                 let p = dir.join(rivet_xdg::text::expand_home(&a));
+                self.focus_editor |= p.is_file();
                 self.open_dropped(p);
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);

@@ -540,13 +540,32 @@ pub fn retro_outline(fg: Color32, accent: Color32, dark: bool) -> Color32 {
     Color32::from(HsvaGamma { h: a.h, s: s.max(f.s), v, a: 1.0 })
 }
 
+/// The color for text and symbols on a selected tile, for text that is `fg` anywhere else.
+/// Aged Beige's tile is the accent itself, so what sits on it takes the selection's own text
+/// color, which reads on it at WCAG AA; the other styles' tiles are a light tint under `fg`.
+pub fn selected_text(v: &egui::Visuals, fg: Color32) -> Color32 {
+    if beige_drawn() { on(v.selection.bg_fill) } else { fg }
+}
+
+/// Secondary text on a selected tile (a size, a hint), for text that is `weak` anywhere else.
+pub fn selected_weak(v: &egui::Visuals, weak: Color32) -> Color32 {
+    if beige_drawn() { beige_weak_on(v.selection.bg_fill) } else { weak }
+}
+
+/// Aged Beige's secondary text on its accent: the text color a step toward the accent, as far
+/// as it still reads at 4.5 to 1.
+fn beige_weak_on(fill: Color32) -> Color32 {
+    let text = on(fill);
+    [0.3, 0.2, 0.1].into_iter().map(|t| mix(text, fill, t)).find(|c| contrast(*c, fill) >= 4.5).unwrap_or(text)
+}
+
 /// A selected item's tile, painted: `selected_tile`, and in Retro a hard shadow under it. With
 /// `full`, Retro fills it with the accent itself, as a sticker. Gives the color for the text and
 /// symbols on it.
 pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, v: &egui::Visuals, bg: Color32, full: bool) -> Color32 {
     let radius = radius.into();
     let (mut fill, stroke) = selected_tile(v, bg);
-    let mut text = if beige_drawn() { on(fill) } else { v.strong_text_color() };
+    let mut text = selected_text(v, v.strong_text_color());
     if RETRO.load(Ordering::Relaxed) {
         p.rect_filled(r.translate(Vec2::splat(3.0)), radius, retro_ink(v));
         if full {

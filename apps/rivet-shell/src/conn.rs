@@ -130,16 +130,19 @@ pub(crate) fn row(ui: &mut egui::Ui, selected: bool, title: &str, sub: &str, sub
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click());
     let resp = resp.role(Role::ListBoxOption, title).selected(selected).described(sub).on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
-    if selected {
-        rivet_look::theme::paint_selected(p, r.shrink2(Vec2::new(0.0, 1.0)), r_md(), &v, v.panel_fill, false);
-    } else if resp.hovered() || ui.rect_contains_pointer(r) {
-        p.rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_md(), mix(v.panel_fill, v.text_color(), 0.06));
-    }
+    let col = if selected {
+        rivet_look::theme::paint_selected(p, r.shrink2(Vec2::new(0.0, 1.0)), r_md(), &v, v.panel_fill, false)
+    } else {
+        if resp.hovered() || ui.rect_contains_pointer(r) {
+            p.rect_filled(r.shrink2(Vec2::new(0.0, 1.0)), r_md(), mix(v.panel_fill, v.text_color(), 0.06));
+        }
+        v.text_color()
+    };
     let tw = r.width() - 40.0 - room_right;
-    let col = if selected { v.strong_text_color() } else { v.text_color() };
     let g = one_line(p, title, ui_font(13.0), col, tw);
     p.galley(Pos2::new(r.left() + 36.0, r.top() + 6.0), g, col);
-    let weak = v.weak_text_color();
+    let weak = if selected { rivet_look::theme::selected_weak(&v, v.weak_text_color()) } else { v.weak_text_color() };
+    let sub_col = if selected && rivet_look::theme::beige_drawn() { None } else { sub_col };
     let g = one_line(p, sub, ui_font(11.5), sub_col.unwrap_or(weak), tw);
     p.galley(Pos2::new(r.left() + 36.0, r.top() + 23.0), g, sub_col.unwrap_or(weak));
     (r, resp)

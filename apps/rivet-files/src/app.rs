@@ -33,6 +33,8 @@ mod zen;
 mod commands;
 mod pickview;
 mod split;
+#[cfg(test)]
+mod key_tests;
 
 #[derive(Clone)]
 struct DragFiles(Vec<PathBuf>);
@@ -2055,14 +2057,21 @@ impl RivetApp {
         (!parts.is_empty()).then(|| parts.join("  "))
     }
 
-    fn keyboard(&mut self, ctx: &egui::Context, cols: usize) {
+    /// True while a text field has the keyboard (the file list's own stop is no field).
+    fn typing(&self, ctx: &egui::Context) -> bool {
+        ctx.egui_wants_keyboard_input() && ctx.memory(|m| m.focused()) != self.file_list_focus
+    }
+
+    /// `typed`: a text field had the keyboard when this frame's keys came in. Return lets go of
+    /// a field while it's drawn, so a key it took must not reach the file view after it.
+    fn keyboard(&mut self, ctx: &egui::Context, cols: usize, typed: bool) {
         // A check must not be steered by whatever the person is typing elsewhere
         // (unless it tests the keyboard itself: RIVET_KEYBOARD=1 with typed RIVET_CLICKS).
-        if self.screenshot.is_some() && std::env::var_os("RIVET_KEYBOARD").is_none() {
+        if self.screenshot.is_some() && !cfg!(test) && std::env::var_os("RIVET_KEYBOARD").is_none() {
             return;
         }
         // A focused widget takes the keyboard — except the file list's own stop.
-        let typing = ctx.egui_wants_keyboard_input() && ctx.memory(|m| m.focused()) != self.file_list_focus;
+        let typing = typed || self.typing(ctx);
         // Dialogs block shortcuts; in-app windows only while you're working in one.
         let modal = !matches!(self.dialog, Dialog::None) || self.window_focus || self.connect_ask.is_some() || self.quick.is_some();
         let quick = self.spotlight.is_some() || self.actions.is_some();
@@ -2559,6 +2568,8 @@ impl eframe::App for RivetApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let frame_start = Instant::now();
         let ctx = ui.ctx().clone();
+        // Who had the keyboard when this frame's keys came in, before any field lets go of it.
+        let typed = self.typing(&ctx);
         // Test hook: RIVET_CRASH_TEST=1 panics on the third frame (to check crash reports).
         if self.frames == 3 && std::env::var_os("RIVET_CRASH_TEST").is_some() {
             panic!("Crash test (RIVET_CRASH_TEST)");
@@ -2659,7 +2670,7 @@ impl eframe::App for RivetApp {
         if asking {
             rivet_look::widgets::spend_return(&ctx);
         }
-        self.keyboard(&ctx, cols);
+        self.keyboard(&ctx, cols, typed);
         self.drag_overlay(&ctx);
         self.process_actions(&ctx);
 
