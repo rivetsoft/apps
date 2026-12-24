@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 cargo build -q -p rivet-notes
+cargo build -q -p rivet-plugin --example chart
 OUT="docs/screenshots"
 mkdir -p "$OUT"
 
@@ -153,4 +154,29 @@ shot journal RIVET_NOTES_JOURNAL=1 RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIV
 shot journal-folded RIVET_NOTES_JOURNAL=1 RIVET_NOTES_THEME=light RIVET_NOTES_LIVE=1 RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md" "RIVET_NOTES_FOLD=Call the printer about the posters|Idea: the tour starts on the slash menu"
 shot journal-link RIVET_NOTES_JOURNAL=1 RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md" RIVET_NOTES_REVEAL=^standup
 shot journal-source RIVET_NOTES_JOURNAL=1 RIVET_NOTES_THEME=light RIVET_NOTES_NO_PROPS=1 "RIVET_NOTES_OPEN=Journal/$TODAY.md"
+# The Bar Charts example plugin drawing a chart block, in its own vault so the other pictures' tree
+# stays as it is.
+case chart in "${NOTES_SHOTS:-}"*)
+    mkdir -p "$T/plugins/chart" "$T/Coffee"
+    cp crates/rivet-plugin/examples/chart/plugin.conf target/debug/examples/chart "$T/plugins/chart/"
+    cat > "$T/Coffee/Coffee log.md" <<'EOF'
+# Coffee log
+
+The team asked for data. Here is the data
+
+```chart
+title: Cups this week
+Monday: 5
+Tuesday: 3
+Wednesday: 4
+Thursday: 2
+Friday: 7
+```
+
+Friday was a release day
+EOF
+    V="$T/Coffee"
+    shot chart RIVET_NOTES_THEME=dark RIVET_NOTES_LIVE=1 RIVET_PLUGINS="$T/plugins" RIVET_NOTES_PLUGINS=on "RIVET_NOTES_OPEN=Coffee log.md"
+    ;;
+esac
 echo "Saved notes-*-wide.png in $OUT"
