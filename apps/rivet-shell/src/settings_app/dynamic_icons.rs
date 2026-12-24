@@ -168,7 +168,7 @@ fn draw_all(o: &Options, style: Style, colors: Colors, px: u32) -> Vec<(Slot, eg
 impl State {
     fn refresh(&mut self, ctx: &egui::Context, style: Style, colors: Colors) {
         if self.options.is_none() {
-            // Checks show it on, with the choices RIVET_SHELL_DYNAMIC_ICONS names (`shape=circle;apps=themed`).
+            // Checks show it on, with the choices RIVET_SHELL_DYNAMIC_ICONS names (`shape=circle;apps=tinted`).
             self.options = Some(if checking() {
                 let given = std::env::var("RIVET_SHELL_DYNAMIC_ICONS").unwrap_or_default().replace(';', "\n");
                 Options { on: true, ..Options::from_settings(&rivet_xdg::settings::Settings::parse(&given)) }
