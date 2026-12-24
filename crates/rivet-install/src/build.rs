@@ -270,7 +270,7 @@ fn lines(r: impl std::io::Read, mut each: impl FnMut(String)) {
 /// started it ends, however it ends: a window closed by force or a killed rivetctl doesn't
 /// leave cargo compiling, or an installer copying, on its own.
 fn end_with_parent(cmd: &mut Command) {
-    // SAFETY: prctl, procctl and getppid are system calls, so fine between fork and exec.
+    // SAFETY: prctl, procctl, getppid and raise are async-signal-safe, so fine between fork and exec.
     let parent = unsafe { libc::getpid() };
     unsafe {
         std::os::unix::process::CommandExt::pre_exec(cmd, move || {
