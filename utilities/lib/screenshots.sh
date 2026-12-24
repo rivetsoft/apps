@@ -77,7 +77,10 @@ RIVET_PEEK=1 RIVET_SELECT=4 "$BIN" "$H/Projects" --screenshot "$OUT/peek-code-wi
 RIVET_PEEK=1 RIVET_SELECT=2 "$BIN" "$H/Pictures" --screenshot "$OUT/peek-picture-wide.png"
 # A PDF's first page as its thumbnail and in Peek: plain made-up reports, drawn with PDFium.
 [ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
-mkdir -p "$H/Reports"
+mkdir -p "$H/Reports" "$XDG_DATA_HOME/applications"
+# Rivet Reader as the PDF app Peek offers, whatever this computer has.
+cp apps/rivet-reader/data/rivet-reader.desktop "$XDG_DATA_HOME/applications/"
+printf 'application/pdf=rivet-reader.desktop\n' >> "$XDG_CONFIG_HOME/mimeapps.list"
 python3 -I - "$H/Reports" <<'PY'
 import sys
 from PIL import Image, ImageDraw, ImageFont

@@ -25,6 +25,17 @@ export RIVET_SHOT_SIZE=1280x800
 RIVET_CALENDAR_VIEW=month "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calendar-wide.png"
 RIVET_CALENDAR_VIEW=month RIVET_CALENDAR_DETAILS=meet RIVET_CALENDAR_ME=riley@example.org "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calendar-invite-wide.png"
 "$BIN/rivet-color" --screenshot "$OUT/rivet-color-wide.png"
+# Rivet Color's loupe in each style, two by two: Modern, Retro, then Glass, Aged Beige.
+for s in modern retro glass beige; do RIVET_STYLE=$s RIVET_COLOR_SCENE=loupe RIVET_COLOR_SCALE=2 "$BIN/rivet-color" --screenshot "$T/loupe-$s.png"; done
+python3 -I -c 'import sys
+from PIL import Image
+t = sys.argv[1]
+ims = [Image.open(f"{t}/loupe-{s}.png").convert("RGB") for s in ("modern", "retro", "glass", "beige")]
+w, h = ims[0].size
+out = Image.new("RGB", (w * 2, h * 2))
+for i, im in enumerate(ims):
+    out.paste(im, ((i % 2) * w, (i // 2) * h))
+out.resize((1280, 800), Image.LANCZOS).save(sys.argv[2], optimize=True)' "$T" "$OUT/rivet-color-loupes-wide.png"
 "$BIN/rivet-mail" --screenshot "$OUT/rivet-mail-wide.png"
 "$BIN/rivet-bookmarks" --screenshot "$OUT/rivet-bookmarks-wide.png"
 "$BIN/rivet-calc" --screenshot "$OUT/rivet-calc-wide.png"

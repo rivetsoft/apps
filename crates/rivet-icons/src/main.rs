@@ -20,13 +20,13 @@ Usage:
   rivet-icons --version           Print the version
 
 Options (each one follows the desktop's style unless it's given):
-  --shape NAME     squircle, circle, rounded or square
-  --finish NAME    flat, shaded, rim, raised or ink
+  --shape NAME     squircle, circle, rounded, square or block
+  --finish NAME    flat, shaded, rim, raised, ink or bevel
   --strength N     How strong the finish is, from 0 to 100
   --tiles NAME     theme (the accent), logo (each app's own color) or ring
   --apps NAME      color or tinted
   --folders NAME   standard (on the tile) or color
-  --style NAME     modern, retro or glass (default: the desktop's)
+  --style NAME     modern, retro, glass or beige (default: the desktop's)
   --accent RRGGBB  Paint it in this color instead of the desktop's accent
   --dark, --light  Draw for a dark or a light desktop
   --inherits LIST  Themes for the icons it doesn't draw, such as Papirus,Adwaita

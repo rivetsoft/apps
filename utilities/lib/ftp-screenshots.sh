@@ -74,12 +74,18 @@ if "$PY" -I -c 'import pyftpdlib, OpenSSL' 2>/dev/null; then
     printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$T/ext"
     openssl x509 -req -in "$T/ftps.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreateserial -days 2 -extfile "$T/ext" -out "$T/ftps.pem" 2>/dev/null
     mkfifo "$T/stop"
-    "$PY" -I apps/rivet-ftp/testdata/ftp-server.py "$M" --tls explicit --cert "$T/ftps.pem" --key "$T/ftps.key" --port 2121 < "$T/stop" > "$T/port" &
+    # The server picks a free port, prints it, and leaves when the pipe it reads closes.
+    "$PY" -I apps/rivet-ftp/testdata/ftp-server.py "$M" --tls explicit --cert "$T/ftps.pem" --key "$T/ftps.key" < "$T/stop" > "$T/port" &
     exec 9> "$T/stop"
     for _ in $(seq 50); do [ -s "$T/port" ] && break; sleep 0.1; done
-    "$BIN" add "Mirror (FTPS)" ftps://localhost:2121/pub --local "$H/Downloads" --category Clients >/dev/null
-    shot_palette "$XDG_CONFIG_HOME"
-    env RIVET_FTP_THEME=dark RIVET_FTP_CA="$T/ca.pem" "$BIN" open "Mirror (FTPS)" --screenshot "$OUT/ftp-ftps-wide.png"
+    PORT=$(sed -n 's/^PORT //p' "$T/port")
+    if [ -n "$PORT" ]; then
+        "$BIN" add "Mirror (FTPS)" "ftps://localhost:$PORT/pub" --local "$H/Downloads" --category Clients >/dev/null
+        shot_palette "$XDG_CONFIG_HOME"
+        env RIVET_FTP_THEME=dark RIVET_FTP_CA="$T/ca.pem" "$BIN" open "Mirror (FTPS)" --screenshot "$OUT/ftp-ftps-wide.png"
+    else
+        echo "The FTPS server didn't start: ftp-ftps-wide.png was left as it is."
+    fi
     exec 9>&-
 else
     echo "No pyftpdlib and pyOpenSSL: ftp-ftps-wide.png was left as it is."
