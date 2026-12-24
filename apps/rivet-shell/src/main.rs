@@ -15,6 +15,7 @@ mod barlight;
 mod battery_pop;
 mod board;
 mod browser;
+mod chrome;
 mod themed;
 mod user;
 mod vpn;

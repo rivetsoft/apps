@@ -670,6 +670,7 @@ impl ShotApp {
                 n
             },
             join: None,
+            opened: None,
             auth: Some(crate::polkit::demo()),
             viz: Some(crate::viz::demo()),
             drop: None,
@@ -805,6 +806,7 @@ impl eframe::App for ShotApp {
             }
         }
         self.extra.join = self.popup.as_ref().and_then(|p| Some((p.attach?, p.join?.0, p.join?.1)));
+        self.extra.opened = self.popup.as_ref().map(|p| (p.panel.unwrap_or(0), p.anchor_x));
         // RIVET_SHELL_DROP=image/png: files of that type dragged over the dock, on its third slot.
         if let Ok(mime) = std::env::var("RIVET_SHELL_DROP") {
             let bottom = full.bottom() - crate::panels::room(&self.s.panels, "", Edge::Bottom);

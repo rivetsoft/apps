@@ -37,7 +37,7 @@ pub fn width(items: &Icons) -> Option<f32> {
 
 /// Draw it in `r`. `popup` makes an app's menu, opening under the panel at `x`.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut egui::Ui, r: Rect, idx: usize, m: &Model, items: &Icons, accent: Color32, hover_r: f32, popup: &dyn Fn(PopupKind, f32) -> Act, acts: &mut Vec<Act>) {
+pub fn draw(ui: &mut egui::Ui, r: Rect, idx: usize, m: &Model, items: &Icons, accent: Color32, popup: &dyn Fn(PopupKind, f32) -> Act, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let p = ui.painter().clone();
     let mut x = r.left() + 2.0;
@@ -55,9 +55,7 @@ pub fn draw(ui: &mut egui::Ui, r: Rect, idx: usize, m: &Model, items: &Icons, ac
         x += SLOT;
         let app = a.id.trim_end_matches(".desktop").to_string();
         let resp = ui.interact(slot, egui::Id::unique(("panel-dock", idx, &a.id)), Sense::click()).role(Role::Button, a.name.as_str());
-        if resp.hovered() {
-            p.rect_filled(slot.shrink2(Vec2::new(1.0, 2.0)), hover_r, mix(v.panel_fill, v.text_color(), 0.09));
-        }
+        crate::chrome::item(&p, slot.shrink2(Vec2::new(1.0, 2.0)), &v, accent, crate::chrome::of(ui.ctx()), crate::chrome::State::of(resp.hovered(), false));
         let ir = Rect::from_center_size(slot.center() - Vec2::new(0.0, 1.0), Vec2::splat(ICON));
         match tex {
             Some(t) => {

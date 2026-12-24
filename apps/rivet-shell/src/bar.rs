@@ -22,6 +22,7 @@ use crate::config::{Edge, MediaText, Show, WsStyle};
 use crate::glyph;
 use crate::panels::{ISLAND_GAP, ISLAND_IN, PanelCfg};
 use crate::sys::Net;
+use crate::chrome::{self, Kind, State};
 use crate::style;
 use crate::ui::{Act, Kit, Model, Popup, PopupKind, on, one_line, ui_font};
 
@@ -58,8 +59,10 @@ struct Bar<'a, 'b> {
     p: egui::Painter,
     v: egui::Visuals,
     accent: Color32,
-    /// Hover fills' corner radius, with the panel's corners.
+    /// Hover fills' corner radius.
     hover_r: f32,
+    /// The style, which shapes the items.
+    kind: Kind,
     cy: f32,
     /// Down a side panel: items stack, around `cx`.
     vert: bool,
@@ -123,14 +126,24 @@ impl Bar<'_, '_> {
     fn control(&self, x: f32) -> Act {
         self.popup(PopupKind::Control { drag: None }, x)
     }
-    /// A clickable slot with a hover fill.
+    /// A clickable slot, with its fill for its state: under the pointer, or with its popup open.
     fn button(&self, ui: &mut egui::Ui, r: Rect, id: &str) -> egui::Response {
+        let resp = self.sense(ui, r, id);
+        chrome::item(ui.painter(), r, &self.v, self.accent, self.kind, State::of(resp.hovered(), self.is_open(r)));
+        resp
+    }
+    /// A clickable slot that draws its own fill.
+    fn sense(&self, ui: &mut egui::Ui, r: Rect, id: &str) -> egui::Response {
         let name = if id.starts_with(GROUP_MORE) { t!("bar-more-items").to_string() } else { crate::panels::label(id) };
-        let resp = ui.interact(r, egui::Id::unique(("panel", self.idx, id)), Sense::click()).role(Role::Button, name);
-        if resp.hovered() {
-            ui.painter().rect_filled(r, self.hover_r, mix(self.v.panel_fill, self.v.text_color(), 0.09));
-        }
-        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        ui.interact(r, egui::Id::unique(("panel", self.idx, id)), Sense::click()).role(Role::Button, name).on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
+    /// Whether the popup open now came from the item in `r` on this panel.
+    fn is_open(&self, r: Rect) -> bool {
+        let Some((panel, x)) = self.m.extra.opened else { return false };
+        let at = self.at(r);
+        let at = if self.vert { (self.xf * Pos2::new(0.0, at)).y } else { (self.xf * Pos2::new(at, 0.0)).x };
+        let half = if self.vert { r.height() } else { r.width() } * self.xf.scaling / 2.0;
+        panel == self.idx && (x - at).abs() <= half
     }
     fn text_w(&self, text: String) -> f32 {
         self.p.layout_no_wrap(text, ui_font(12.5), self.fg()).size().x
@@ -760,7 +773,8 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
     let reach = crate::panels::reach(&m.s.panels, idx, m.output);
     let mut acts = Vec::new();
     {
-        let hover_r = if cfg.floating { style::inner_radius(&look, 4.0) } else { rivet_look::theme::r_md() as f32 };
+        let kind = chrome::of(ui.ctx());
+        let hover_r = chrome::item_radius(kind, (cfg.bar() - 8.0).max(12.0));
         let mask = m.s.tray_color != crate::config::TrayColor::Own;
         let tray = if cfg.has("tray") { crate::tray_ui::shown(m).into_iter().map(|it| (it.key.clone(), crate::tray_ui::texture(kit, ui.ctx(), it, mask))).collect() } else { Vec::new() };
         let launcher = if cfg.has("launcher") { kit.launcher_icon(ui.ctx(), m.s, LAUNCHER_ICON) } else { None };
@@ -773,7 +787,7 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let roles = style::Roles::new(&kit.look, m.s);
         let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
         let halo = 1.0 - look.opacity / style::OPACITY_MIN;
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, player_icon, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
+        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, kind, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, player_icon, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
         let need = layout(ui, &mut b, &cfg, bar).ceil();
         if let Some(l) = light {
             let p = ui.painter().with_clip_rect(clip);
@@ -858,6 +872,17 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
     let mut isles = Vec::new();
     for (zone, from) in zones.iter().zip(froms) {
         let cells = place(cfg, zone, from, gap, th, vert, &cell);
+        // Retro: etched lines either side of the launcher, the app menu and the workspaces.
+        if b.kind == Kind::Retro && !cfg.islands {
+            for w in cells.windows(2) {
+                let ((a, ra, ga), (z, rz, gz)) = (&w[0], &w[1]);
+                if ga.is_none() && gz.is_none() && [*a, *z].iter().any(|id| matches!(*id, "launcher" | "app-menu" | "workspaces")) {
+                    let at = if vert { (ra.bottom() + rz.top()) / 2.0 } else { (ra.right() + rz.left()) / 2.0 };
+                    let across = if vert { cx } else { cy };
+                    chrome::etch(&b.p, at.round(), across - th * 0.32, across + th * 0.32, vert, &b.v);
+                }
+            }
+        }
         // As islands: each run's pill, under everything else.
         if cfg.islands {
             for r in islands(cfg, &cells, line, vert, gap + ISLAND_IN) {
@@ -1555,13 +1580,17 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
     match id {
         "app-menu" => app_menu(ui, b, r),
         "launcher" => {
-            let resp = b.button(ui, r, id);
+            let resp = b.sense(ui, r, id);
+            // Always a button: a raised one in Retro, a frosted chip in Glass, a soft tile in the
+            // accent in Modern; down a side panel, a square.
+            let plate = if b.vert { Rect::from_center_size(r.center(), Vec2::splat(r.width().min(r.height()))) } else { r };
+            let col = chrome::plate(&p, plate, &b.v, accent, b.kind, State::of(resp.hovered(), b.is_open(r)));
             match &b.launcher {
                 Some(t) => {
                     p.image(t.id(), Rect::from_center_size(r.center(), Vec2::splat(LAUNCHER_ICON)), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                 }
                 // The grid; also when the system's or the custom icon can't be found.
-                None => glyph::grid(&p, r.center(), fg),
+                None => glyph::grid(&p, r.center(), col),
             }
             if resp.on_hover_text(t!("bar-apps")).clicked() {
                 let a = b.popup(PopupKind::Launcher { query: String::new(), sel: 0 }, b.at(r));
@@ -1572,6 +1601,11 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let style = b.m.s.ws_style;
             let ws = workspaces_here(b);
             let mut x = if b.vert { r.top() } else { r.left() } + WS_PAD;
+            // Glass: the workspaces sit on one frosted track.
+            if b.kind == Kind::Glass && !ws.is_empty() {
+                let track = if b.vert { Rect::from_center_size(r.center(), Vec2::new(b.cell.min(24.0) + 6.0, r.height())) } else { Rect::from_center_size(r.center(), Vec2::new(r.width(), b.cell.min(22.0) + 6.0)) };
+                chrome::chip(&p, track, &b.v);
+            }
             for w in &ws {
                 let label = ws_label(b, w);
                 let len = ws_w(b, &label, w.active);
@@ -1585,17 +1619,13 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 let hot = resp.hovered();
                 match style {
                     WsStyle::Pills | WsStyle::Squares => {
-                        let (fill, col) = if w.active {
-                            (accent, on(accent))
-                        } else if hot {
-                            (mix(b.v.panel_fill, fg, 0.16), fg)
-                        } else {
-                            (mix(b.v.panel_fill, fg, if w.busy { 0.1 } else { 0.05 }), if w.busy { fg } else { weak })
-                        };
-                        p.rect_filled(if style == WsStyle::Squares && b.vert { Rect::from_center_size(pr.center(), Vec2::splat(22.0)) } else { pr }, if style == WsStyle::Squares { 6.0 } else { 11.0 }, fill);
+                        let square = style == WsStyle::Squares;
+                        let fr = if square && b.vert { Rect::from_center_size(pr.center(), Vec2::splat(22.0)) } else { pr };
+                        // Filled as the style has it; the one in view pressed in, in Retro.
+                        let (col, pressed) = chrome::workspace(&p, fr, &b.v, accent, b.kind, w.active, w.busy, hot, square);
                         // Laid out in its colour (a galley keeps the colour it was made with).
                         let g = p.layout_no_wrap(label, ui_font(12.5), col);
-                        p.galley(pr.center() - g.size() / 2.0, g, col);
+                        p.galley(pr.center() - g.size() / 2.0 + pressed, g, col);
                     }
                     WsStyle::Dots => {
                         let c = pr.center();
@@ -1658,7 +1688,22 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         }
         "clock" => {
             let now = now();
-            let resp = b.button(ui, r, id);
+            // In a sunken well in Retro, as on a classic panel; on a frosted chip in Glass.
+            let resp = if b.kind == Kind::Retro {
+                let resp = b.sense(ui, r, id);
+                chrome::well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
+                if resp.hovered() || b.is_open(r) {
+                    p.rect_filled(r.shrink(2.0), rivet_look::theme::r_xs(), fg.gamma_multiply(0.06));
+                }
+                resp
+            } else if b.kind == Kind::Glass && !b.vert {
+                let resp = b.sense(ui, r, id);
+                chrome::chip(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
+                chrome::item(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v, accent, b.kind, State::of(resp.hovered(), b.is_open(r)));
+                resp
+            } else {
+                b.button(ui, r, id)
+            };
             let g = clock_galley(&p, &crate::ui::clock_text(&now, &b.m.s.clock_format), fg, r.width() - 22.0);
             p.galley(r.center() - g.size() / 2.0, g, fg);
             if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
@@ -1858,7 +1903,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         "dock" => {
             let popup = |kind: PopupKind, x: f32| b.popup(kind, x);
             let mut acts = Vec::new();
-            crate::dock_ui::draw(ui, r, b.idx, b.m, &b.dock, accent, b.hover_r, &popup, &mut acts);
+            crate::dock_ui::draw(ui, r, b.idx, b.m, &b.dock, accent, &popup, &mut acts);
             b.acts.append(&mut acts);
         }
         "tray" => {
@@ -1875,7 +1920,15 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 Act::Open(p)
             };
             let mut acts = Vec::new();
-            crate::tray_ui::draw(ui, r, b.vert, b.idx, b.m, &b.tray, tint, accent, b.hover_r, &popup, &mut acts);
+            // In a sunken well in Retro, on a frosted chip in Glass.
+            if !b.vert {
+                match b.kind {
+                    Kind::Retro => chrome::well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v),
+                    Kind::Glass => chrome::chip(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v),
+                    Kind::Modern => {}
+                }
+            }
+            crate::tray_ui::draw(ui, r, b.vert, b.idx, b.m, &b.tray, tint, accent, &popup, &mut acts);
             b.acts.append(&mut acts);
         }
         "notifications" => {
