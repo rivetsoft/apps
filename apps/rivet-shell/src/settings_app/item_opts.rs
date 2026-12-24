@@ -235,9 +235,9 @@ fn tiles<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &
             let strip = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 22.0), Vec2::new(w - 14.0, 26.0));
             p.rect_filled(strip, r_sm(), mix(v.panel_fill, v.text_color(), 0.04));
             draw(p, strip, *val, v.text_color());
-            p.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, *name, ui_font(11.5), if on { v.strong_text_color() } else { v.weak_text_color() });
+            p.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, *name, ui_font(11.5), if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.weak_text_color() });
             if on {
-                p.circle_filled(r.right_top() + Vec2::new(-9.0, 9.0), 3.0, accent);
+                p.circle_filled(r.right_top() + Vec2::new(-9.0, 9.0), 3.0, rivet_look::theme::selected_text(&v, accent));
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 *value = *val;

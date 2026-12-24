@@ -51,7 +51,8 @@ pub fn paint(p: &egui::Painter, r: Rect, v: &egui::Visuals, bg: Color32, selecte
     if selected {
         let text = paint_selected(p, r, r_sm(), v, bg, false);
         let (tile, _) = crate::theme::selected_tile(v, bg);
-        return Ink { text, weak: mix(text, tile, 0.3) };
+        let weak = if crate::theme::beige_drawn() { crate::theme::selected_weak(v, text) } else { mix(text, tile, 0.3) };
+        return Ink { text, weak };
     }
     if hovered {
         p.rect_filled(r, r_sm(), hover_fill(v, bg));

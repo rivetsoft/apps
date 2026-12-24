@@ -195,7 +195,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         if let Some(t) = kit.named_icon(ui.ctx(), icon, 16.0) {
                             ui.image((t.id(), Vec2::splat(16.0)));
                         }
-                        ui.label(egui::RichText::new(name).font(ui_font(14.0)).color(v.strong_text_color()));
+                        ui.label(egui::RichText::new(name).font(ui_font(14.0)).color(rivet_look::theme::selected_text(&v, v.strong_text_color())));
                     });
                 });
                 let mut words = query.trim_start().strip_prefix(&format!("@{word}")).unwrap_or("").trim_start().to_string();
@@ -214,6 +214,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     ui.add_space(12.0);
     let accent = kit.accent(m.s);
     // The chosen row: a tint of the accent, or in Retro a solid sticker with a hard shadow.
+    // The text on a row or tile: the selection's own on the chosen one.
+    let ink = |chosen: bool| if chosen { rivet_look::theme::selected_text(&v, v.text_color()) } else { v.text_color() };
     let mark = |p: &egui::Painter, r: Rect, chosen: bool, hovered: bool| {
         if chosen {
             rivet_look::theme::paint_selected(p, r, r_md(), &v, v.panel_fill, false);
@@ -233,8 +235,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 52.0), Sense::click());
         let resp = resp.role(Role::Button, format!("= {text}"));
         mark(ui.painter(), r, true, false);
-        ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, format!("= {text}"), ui_font(20.0), v.strong_text_color());
-        ui.painter().text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter-to-copy"), ui_font(12.0), v.weak_text_color());
+        ui.painter().text(Pos2::new(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, format!("= {text}"), ui_font(20.0), rivet_look::theme::selected_text(&v, v.strong_text_color()));
+        ui.painter().text(Pos2::new(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter-to-copy"), ui_font(12.0), rivet_look::theme::selected_weak(&v, v.weak_text_color()));
         if enter || resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             m.acts.push(Act::Copy(text));
         }
@@ -438,7 +440,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         }
                         mark(ui.painter(), r, j == *sel, resp.hovered());
                         let tex = kit.app_icon(ui.ctx(), a, icon);
-                        if let (Some(at), Some(label)) = (draw_tile(ui.painter(), r, &a.name, tex, icon, &v, source_of(m.s, a)), source_of(m.s, a)) {
+                        if let (Some(at), Some(label)) = (draw_tile(ui.painter(), r, &a.name, tex, icon, &v, ink(j == *sel), source_of(m.s, a)), source_of(m.s, a)) {
                             package_tip(ui, at, &format!("fav-{}", a.id), label);
                         }
                         if ui.rect_contains_pointer(r) && star_button(ui, Pos2::new(r.right() - 13.0, r.top() + 13.0), true, accent, &v, egui::Id::unique(("launcher-fav-star", &a.id))) {
@@ -497,14 +499,15 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     }
                     let end = r.right() - if star.is_some() { 30.0 } else { 0.0 };
                     let room = end - ir.right() - 24.0 - if chosen { 44.0 } else { 0.0 };
-                    let g = crate::ui::one_line(ui.painter(), a.name(), ui_font(14.0), v.text_color(), room);
+                    let (fg, weak) = (ink(chosen), if chosen { rivet_look::theme::selected_weak(&v, v.weak_text_color()) } else { v.weak_text_color() });
+                    let g = crate::ui::one_line(ui.painter(), a.name(), ui_font(14.0), fg, room);
                     let after = ir.right() + 12.0 + g.size().x + 12.0;
-                    ui.painter().galley(Pos2::new(ir.right() + 12.0, r.center().y - g.size().y / 2.0), g, v.text_color());
+                    ui.painter().galley(Pos2::new(ir.right() + 12.0, r.center().y - g.size().y / 2.0), g, fg);
                     // What a plugin's entry says of itself, after its name.
                     let sub_room = ir.right() + 12.0 + room - after;
                     if !a.sub().is_empty() && sub_room > 40.0 {
-                        let g = crate::ui::one_line(ui.painter(), a.sub(), ui_font(12.0), v.weak_text_color(), sub_room);
-                        ui.painter().galley(Pos2::new(after, r.center().y - g.size().y / 2.0 + 0.5), g, v.weak_text_color());
+                        let g = crate::ui::one_line(ui.painter(), a.sub(), ui_font(12.0), weak, sub_room);
+                        ui.painter().galley(Pos2::new(after, r.center().y - g.size().y / 2.0 + 0.5), g, weak);
                     }
                     // An app from a Flatpak, Snap or AppImage: a package after its name.
                     if let Entry::App(app) = a
@@ -512,11 +515,11 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         && sub_room > 20.0
                     {
                         let at = Rect::from_center_size(Pos2::new(after + 4.0, r.center().y), Vec2::splat(16.0));
-                        crate::glyph::package(ui.painter(), at.center(), 6.0, v.weak_text_color());
+                        crate::glyph::package(ui.painter(), at.center(), 6.0, weak);
                         package_tip(ui, at, &app.id, label);
                     }
                     if chosen {
-                        ui.painter().text(Pos2::new(end - 12.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter"), ui_font(11.5), v.weak_text_color());
+                        ui.painter().text(Pos2::new(end - 12.0, r.center().y), Align2::RIGHT_CENTER, t!("launcher-enter"), ui_font(11.5), weak);
                     }
                 }
                 if let Some((app, on)) = star
@@ -547,7 +550,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         mark(ui.painter(), r, nf + k == *sel, resp.hovered());
                         let tex = a.icon(ui.ctx(), kit, icon);
                         let source = if let Entry::App(app) = a { source_of(m.s, app) } else { None };
-                        if let (Some(at), Some(label), Entry::App(app)) = (draw_tile(ui.painter(), r, a.name(), tex, icon, &v, source), source, a) {
+                        if let (Some(at), Some(label), Entry::App(app)) = (draw_tile(ui.painter(), r, a.name(), tex, icon, &v, ink(nf + k == *sel), source), source, a) {
                             package_tip(ui, at, &app.id, label);
                         }
                         // An app's star, in its corner: always on a favourite, else under the pointer.
@@ -638,7 +641,9 @@ fn source_of(s: &Settings, app: &DesktopApp) -> Option<&'static str> {
 
 /// A grid tile's icon over two lines of its name, and, for an app from a Flatpak, Snap or
 /// AppImage, a package on the icon's corner. Gives where that package is, to say which on hover.
-pub(crate) fn draw_tile(p: &egui::Painter, r: Rect, name: &str, tex: Option<egui::TextureHandle>, icon: f32, v: &egui::Visuals, source: Option<&str>) -> Option<Rect> {
+/// `fg`: the name's color (on the chosen tile, `selected_text`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_tile(p: &egui::Painter, r: Rect, name: &str, tex: Option<egui::TextureHandle>, icon: f32, v: &egui::Visuals, fg: Color32, source: Option<&str>) -> Option<Rect> {
     let ir = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 9.0 + icon / 2.0), Vec2::splat(icon));
     if let Some(t) = tex {
         p.image(t.id(), ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
@@ -652,11 +657,11 @@ pub(crate) fn draw_tile(p: &egui::Painter, r: Rect, name: &str, tex: Option<egui
         crate::glyph::package(p, c, d * 0.3, v.text_color());
         Rect::from_center_size(c, Vec2::splat(d))
     });
-    let mut job = egui::text::LayoutJob::single_section(name.to_string(), egui::TextFormat { font_id: ui_font(12.0), color: v.text_color(), ..Default::default() });
+    let mut job = egui::text::LayoutJob::single_section(name.to_string(), egui::TextFormat { font_id: ui_font(12.0), color: fg, ..Default::default() });
     job.wrap = egui::text::TextWrapping { max_width: r.width() - 8.0, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     job.halign = egui::Align::Center;
     let g = p.layout_job(job);
-    p.galley(Pos2::new(r.center().x, r.top() + icon + 16.0), g, v.text_color());
+    p.galley(Pos2::new(r.center().x, r.top() + icon + 16.0), g, fg);
     badge
 }
 

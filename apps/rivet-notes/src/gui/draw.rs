@@ -11,7 +11,7 @@ use rivet_look::dialog::{self, Answer, Question};
 use rivet_look::glyphs::{self, Glyph};
 use rivet_look::icon::Icon;
 use rivet_look::search::{self, SearchBox};
-use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_tile, status};
+use rivet_look::theme::{paint_tex, r_lg, r_md, r_sm, selected_text, selected_tile, selected_weak, status};
 use rivet_look::{builtin_icons, fonts, highlight, list, palette, sidebar, toolbar};
 
 use crate::keys;
@@ -2339,8 +2339,9 @@ fn slash_popup(ctx: &egui::Context, at: Rect, bounds: Rect, items: &[&crate::sla
                     let tile = Rect::from_center_size(Pos2::new(r.left() + 22.0, r.center().y), Vec2::splat(28.0));
                     ui.painter().rect_filled(tile, r_sm(), palette::mix(v.window_fill, v.text_color(), 0.08));
                     ui.painter().text(tile.center(), Align2::CENTER_CENTER, it.mark, egui::FontId::monospace(12.0), v.text_color());
-                    ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 13.0), Align2::LEFT_CENTER, it.shown().0, fonts::ui_font(13.0), v.strong_text_color());
-                    ui.painter().text(Pos2::new(r.left() + 46.0, r.bottom() - 11.0), Align2::LEFT_CENTER, it.shown().1, fonts::ui_font(11.0), v.weak_text_color());
+                    let (fg, weak) = if i == *sel { (selected_text(&v, v.strong_text_color()), selected_weak(&v, v.weak_text_color())) } else { (v.strong_text_color(), v.weak_text_color()) };
+                    ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 13.0), Align2::LEFT_CENTER, it.shown().0, fonts::ui_font(13.0), fg);
+                    ui.painter().text(Pos2::new(r.left() + 46.0, r.bottom() - 11.0), Align2::LEFT_CENTER, it.shown().1, fonts::ui_font(11.0), weak);
                     if resp.clicked() {
                         picked = Some(it.kind);
                     }
@@ -2384,12 +2385,26 @@ fn link_popup(ctx: &egui::Context, at: Rect, bounds: Rect, sugg: &[Sugg], sel: &
                     }
                     // What it is at the right, faintly; its words fill the rest.
                     let kind_w = if s.kind.is_empty() { 0.0 } else { 76.0 };
+                    let chosen = i == *sel;
                     if !s.kind.is_empty() {
-                        ui.painter().text(r.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, s.kind, fonts::ui_font(11.5), v.weak_text_color());
+                        let weak = if chosen { selected_weak(&v, v.weak_text_color()) } else { v.weak_text_color() };
+                        ui.painter().text(r.right_center() - Vec2::new(10.0, 0.0), Align2::RIGHT_CENTER, s.kind, fonts::ui_font(11.5), weak);
                     }
                     let words = Rect::from_min_max(r.min, Pos2::new(r.right() - kind_w, r.bottom())).shrink(4.0);
                     let strong = s.kind == t!("target-heading");
-                    ui.painter().with_clip_rect(words).text(r.left_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, &s.label, fonts::ui_font(13.0), if strong { v.strong_text_color() } else { v.text_color() });
+                    ui.painter().with_clip_rect(words).text(
+                        r.left_center() + Vec2::new(10.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        &s.label,
+                        fonts::ui_font(13.0),
+                        if chosen {
+                            selected_text(&v, v.strong_text_color())
+                        } else if strong {
+                            v.strong_text_color()
+                        } else {
+                            v.text_color()
+                        },
+                    );
                     if resp.clicked() {
                         picked = Some(s.clone());
                     }

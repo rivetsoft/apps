@@ -400,7 +400,7 @@ fn apps(ui: &mut egui::Ui, r: Rect, m: &mut Model, kit: &mut Kit, typed: &str, s
                 ui.painter().rect_filled(tr, r_md(), mix(v.panel_fill, v.text_color(), 0.08));
             }
             let tex = kit.app_icon(ui.ctx(), a, icon);
-            crate::launcher::draw_tile(ui.painter(), tr, &a.name, tex, icon, &v, None);
+            crate::launcher::draw_tile(ui.painter(), tr, &a.name, tex, icon, &v, v.text_color(), None);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 launch = Some(a.id.clone());
             }

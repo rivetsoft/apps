@@ -696,9 +696,16 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 key_cap(ui, &key.replace("Mod", modname));
-                ui.label(label);
-                if *more {
-                    ui.weak("›");
+                if chosen {
+                    ui.label(RichText::new(label.as_str()).color(theme::selected_text(&v, v.text_color())));
+                    if *more {
+                        ui.label(RichText::new("›").color(theme::selected_weak(&v, v.weak_text_color())));
+                    }
+                } else {
+                    ui.label(label);
+                    if *more {
+                        ui.weak("›");
+                    }
                 }
             });
         });

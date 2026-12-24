@@ -28,6 +28,11 @@ fn select_stem(ctx: &egui::Context, id: Id, text: &str, is_dir: bool) {
 }
 
 /// A label with a drawn tick (the symbol isn't in every system font).
+/// The name field of the Properties window with this id.
+pub(super) fn props_name_id(win: u64) -> Id {
+    Id::unique(("props-name", win))
+}
+
 fn check_label(ui: &mut egui::Ui, text: &str) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(16.0, 16.0), Sense::hover());
     let c = r.center();
@@ -85,8 +90,8 @@ impl RivetApp {
                     ui.painter().rect_filled(rect, super::r_sm(), v.widgets.hovered.weak_bg_fill);
                 }
                 let fg = if avail { v.text_color() } else { v.weak_text_color().gamma_multiply(0.6) };
-                let sub = v.weak_text_color();
-                let dot = if chosen { v.selection.bg_fill } else { fg };
+                let (fg, sub) = if chosen { (rivet_look::theme::selected_text(&v, fg), rivet_look::theme::selected_weak(&v, v.weak_text_color())) } else { (fg, v.weak_text_color()) };
+                let dot = if chosen { rivet_look::theme::selected_text(&v, v.selection.bg_fill) } else { fg };
                 // radio dot
                 let c = Pos2::new(rect.left() + 18.0, rect.center().y);
                 ui.painter().circle_stroke(c, 6.5, Stroke::new(1.5, dot));
@@ -658,8 +663,9 @@ impl RivetApp {
                     if let Some(Some(t)) = icons.get(i) {
                         super::paint_tex(ui.painter(), t, ir, Color32::WHITE);
                     }
-                    let galley = ui.painter().layout_no_wrap(name.clone(), crate::fonts::ui_font(13.5), v.text_color());
-                    ui.painter().galley(Pos2::new(ir.right() + 12.0, rect.center().y - galley.size().y / 2.0), galley, v.text_color());
+                    let fg = if selected { rivet_look::theme::selected_text(&v, v.text_color()) } else { v.text_color() };
+                    let galley = ui.painter().layout_no_wrap(name.clone(), crate::fonts::ui_font(13.5), fg);
+                    ui.painter().galley(Pos2::new(ir.right() + 12.0, rect.center().y - galley.size().y / 2.0), galley, fg);
                     if *is_default {
                         let tag = ui.painter().layout_no_wrap(t!("open-with-default").into(), crate::fonts::ui_font(11.0), v.weak_text_color());
                         let tr = Rect::from_min_size(Pos2::new(rect.right() - tag.size().x - 22.0, rect.center().y - 9.0), Vec2::new(tag.size().x + 14.0, 18.0));
@@ -759,6 +765,7 @@ impl RivetApp {
         let area = self.window_area(ctx);
         let created = std::fs::metadata(&st.path).ok().and_then(|m| m.created().ok());
         let accessed = std::fs::metadata(&st.path).ok().and_then(|m| m.accessed().ok());
+        let name_id = props_name_id(win.id);
         let shown = super::windows::show(ctx, win, &chrome, area, Vec2::new(420.0, 300.0), |ui| {
             let v = ui.visuals().clone();
             let weak = v.weak_text_color();
@@ -779,7 +786,7 @@ impl RivetApp {
                         .corner_radius(super::r_md())
                         .inner_margin(egui::Margin::symmetric(10, 6))
                         .show(ui, |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut st.name).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).desired_width(f32::INFINITY))
+                            ui.add(egui::TextEdit::singleline(&mut st.name).id(name_id).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).desired_width(f32::INFINITY))
                         })
                         .inner;
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -811,7 +818,7 @@ impl RivetApp {
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r, super::r_sm(), v.widgets.hovered.weak_bg_fill);
                 }
-                let fg = if st.tab == i as u8 { v.strong_text_color() } else { v.text_color() };
+                let fg = if st.tab == i as u8 { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
                 ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, crate::fonts::ui_font(13.5), fg);
                 if resp.clicked() {
                     st.tab = i as u8;

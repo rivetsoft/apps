@@ -429,3 +429,15 @@ fn esc_closes_preferences_over_the_editor_and_the_terminal() {
     let id = r.app.term.tabs[0].id;
     r.app.close_terminal(&ctx, id, true);
 }
+
+/// A file given on the command line opens with the caret in it: typing goes straight in.
+#[test]
+fn a_file_opened_at_start_has_the_keyboard() {
+    let mut r = Rig::new("start.txt", "one\n");
+    r.step(Vec::new());
+    let body = egui::Id::unique(("edit-body", r.app.tabs[0].path.clone()));
+    assert_eq!(r.ctx.memory(|m| m.focused()), Some(body), "the editor has the keyboard");
+    r.step(vec![Event::Text("x".into())]);
+    r.step(Vec::new());
+    assert_eq!(r.app.tabs[0].text.to_string(), "xone\n");
+}

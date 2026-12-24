@@ -391,30 +391,34 @@ impl RivetApp {
                         }
                     }
                     let cy = rect.center().y;
+                    let chosen = i == qa.sel;
+                    let (fg, weak) = if chosen { (rivet_look::theme::selected_text(&v, v.strong_text_color()), rivet_look::theme::selected_weak(&v, v.weak_text_color())) } else { (v.strong_text_color(), v.weak_text_color()) };
                     // On / off options show a check box like the menus do.
                     if let Some(on) = row.state {
                         let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
                         if on {
-                            ui.painter().rect_filled(b, rivet_look::theme::r_xs(), v.selection.bg_fill);
+                            // On Aged Beige's chosen row (the accent itself) the box turns over.
+                            let (fill, tick) = if chosen && rivet_look::theme::beige_drawn() { (fg, v.selection.bg_fill) } else { (v.selection.bg_fill, v.selection.stroke.color) };
+                            ui.painter().rect_filled(b, rivet_look::theme::r_xs(), fill);
                             let c = b.center();
-                            let s = Stroke::new(1.6, v.selection.stroke.color);
+                            let s = Stroke::new(1.6, tick);
                             ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
                             ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
                         } else {
-                            ui.painter().rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.2, v.weak_text_color()), StrokeKind::Inside);
+                            ui.painter().rect_stroke(b, rivet_look::theme::r_xs(), Stroke::new(1.2, weak), StrokeKind::Inside);
                         }
                     }
                     let x = rect.left() + 36.0;
-                    let g = ui.painter().layout_no_wrap(format!("{}  ", row.group), crate::fonts::ui_font(12.5), v.weak_text_color());
+                    let g = ui.painter().layout_no_wrap(format!("{}  ", row.group), crate::fonts::ui_font(12.5), weak);
                     let gw = g.size().x;
-                    ui.painter().galley(Pos2::new(x, cy - g.size().y / 2.0), g, v.weak_text_color());
-                    let g = ui.painter().layout_no_wrap(row.label.clone(), crate::fonts::ui_font(14.0), v.strong_text_color());
-                    ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, v.strong_text_color());
+                    ui.painter().galley(Pos2::new(x, cy - g.size().y / 2.0), g, weak);
+                    let g = ui.painter().layout_no_wrap(row.label.clone(), crate::fonts::ui_font(14.0), fg);
+                    ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, fg);
                     if !row.keys.is_empty() {
-                        let g = ui.painter().layout_no_wrap(row.keys.to_string(), crate::fonts::ui_font(12.0), v.weak_text_color());
+                        let g = ui.painter().layout_no_wrap(row.keys.to_string(), crate::fonts::ui_font(12.0), weak);
                         let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
                         ui.painter().rect_stroke(kr, rivet_look::theme::r_sm(), Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
-                        ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, v.weak_text_color());
+                        ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, weak);
                     }
                     if resp.clicked() {
                         run = Some(row.cmd);

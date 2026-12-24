@@ -171,8 +171,9 @@ impl SettingsApp {
                 if let Some(r) = mine {
                     ui.painter().rect_filled(r, 1.0, accent); // check-app: allow (a panel in a tiny picture of the screen)
                 }
-                ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 15.0), Align2::LEFT_CENTER, title(&self.s.panels, i), ui_font(13.5), v.strong_text_color());
-                ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 33.0), Align2::LEFT_CENTER, place(p), ui_font(11.5), v.weak_text_color());
+                let (fg, weak) = if i == sel { (rivet_look::theme::selected_text(&v, v.strong_text_color()), rivet_look::theme::selected_weak(&v, v.weak_text_color())) } else { (v.strong_text_color(), v.weak_text_color()) };
+                ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 15.0), Align2::LEFT_CENTER, title(&self.s.panels, i), ui_font(13.5), fg);
+                ui.painter().text(Pos2::new(r.left() + 46.0, r.top() + 33.0), Align2::LEFT_CENTER, place(p), ui_font(11.5), weak);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     ops.push(Op::Select(i));
                 }

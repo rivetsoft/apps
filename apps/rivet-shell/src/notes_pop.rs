@@ -111,7 +111,7 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         p.rect_stroke(dr, r_sm(), stroke, egui::StrokeKind::Inside);
     }
     let tip = if dnd { t!("notes-pop-turn-off-do-not-disturb") } else { t!("notes-pop-do-not-disturb-is-on-notifications-skip-the-card") };
-    if tool_button(ui, dr, "notes-dnd", tip, &|p, c, col| glyph::bell(p, c, if dnd { accent } else { col }, dnd)) {
+    if tool_button(ui, dr, "notes-dnd", tip, &|p, c, col| glyph::bell(p, c, if dnd { rivet_look::theme::selected_text(&v, accent) } else { col }, dnd)) {
         acts.push(Act::Dnd(!dnd));
     }
     p.line_segment([Pos2::new(r.left(), r.bottom() - 1.0), Pos2::new(r.right(), r.bottom() - 1.0)], Stroke::new(1.0, mix(v.panel_fill, fg, 0.08)));

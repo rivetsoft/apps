@@ -561,14 +561,14 @@ impl RivetApp {
                 // active toolbar buttons; app icons stay readable on it.
                 let under = ui.visuals().panel_fill;
                 let (base, border) = super::selected_tile(&v, under);
-                let hover = crate::palette::mix(under, v.selection.bg_fill, 0.42);
+                let fg = rivet_look::theme::selected_text(&v, v.text_color());
+                let hover = if rivet_look::theme::beige_drawn() { crate::palette::mix(base, fg, 0.12) } else { crate::palette::mix(under, v.selection.bg_fill, 0.42) };
                 ui.painter().rect_filled(r, r_md(), base);
                 let rad = r_md();
                 if resp.hovered() {
                     let cr = if split { egui::CornerRadius { nw: rad, sw: rad, ne: 0, se: 0 } } else { egui::CornerRadius::same(rad) };
                     ui.painter().rect_filled(main_r, cr, hover);
                 }
-                let fg = v.text_color();
                 if split {
                     let cresp = ui.interact(chev_r, ui.scope_id().with("peek-open-with"), Sense::click()).role(Role::Button, t!("peek-other-app"));
                     if cresp.hovered() {

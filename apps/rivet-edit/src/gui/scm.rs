@@ -14,7 +14,7 @@ use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_git::{Change, HunkKind};
 use rivet_look::a11y::{Access, Role};
 use rivet_look::glyphs::{self, Glyph};
-use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_line, selected_tile, status};
+use rivet_look::theme::{paint_tex, r_button, r_lg, r_md, r_xs, retro_line, selected_text, selected_tile, selected_weak, status};
 use rivet_look::toolbar;
 use rivet_look::{fonts, palette};
 
@@ -415,13 +415,20 @@ impl EditApp {
                         paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 8.0, rect.center().y), Vec2::splat(16.0)), Color32::WHITE);
                     }
                     let col = change_color(&ctx, change);
+                    let (col, weak) = if on { (selected_text(&v, col), selected_weak(&v, weak)) } else { (col, weak) };
                     // The letter at the right; buttons before it on hover.
                     let letter_x = rect.right() - 12.0;
                     ui.painter().text(Pos2::new(letter_x, rect.center().y), Align2::CENTER_CENTER, change.letter(), fonts::ui_font(12.0), col);
                     let buttons_w = if hover { 70.0 } else { 0.0 };
                     let text_clip = Rect::from_min_max(rect.min, Pos2::new(letter_x - 10.0 - buttons_w, rect.max.y));
                     let mut job = egui::text::LayoutJob::default();
-                    let name_col = if change == Change::Deleted { weak } else { palette::mix(v.text_color(), col, 0.35) };
+                    let name_col = if change == Change::Deleted {
+                        weak
+                    } else if on {
+                        selected_text(&v, palette::mix(v.text_color(), col, 0.35))
+                    } else {
+                        palette::mix(v.text_color(), col, 0.35)
+                    };
                     job.append(name, 0.0, egui::TextFormat { font_id: fonts::ui_font(13.0), color: name_col, strikethrough: if change == Change::Deleted { Stroke::new(1.0, weak) } else { Stroke::NONE }, ..Default::default() });
                     if !dir.is_empty() {
                         job.append(dir, 8.0, egui::TextFormat { font_id: fonts::ui_font(11.5), color: weak, ..Default::default() });

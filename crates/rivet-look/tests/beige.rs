@@ -62,3 +62,28 @@ fn a_field_sits_in_a_sunken_well() {
     let dark = count(&shapes, |s| matches!(s, Shape::Rect(r) if r.fill == c.dark));
     assert!(well >= 1 && dark >= 2, "well {well}, dark edges {dark}");
 }
+
+/// What sits on a selected row reads on it: Aged Beige's tile is the accent itself, so its text
+/// and secondary text are the selection's own, at WCAG AA (4.5 to 1), light and dark, with the
+/// style's own accent and with ones a person picked.
+#[test]
+fn text_on_a_selection_reads_at_aa() {
+    use rivet_look::theme::{Look, Mode, apply, contrast, selected_text, selected_tile, selected_weak};
+    let picked = [STOCK, egui::Color32::from_rgb(0xe6, 0x61, 0x00), egui::Color32::from_rgb(0x26, 0xa2, 0x69), egui::Color32::from_rgb(0xf6, 0xd3, 0x2d), egui::Color32::from_rgb(0x91, 0x41, 0xac)];
+    for mode in [Mode::Light, Mode::Dark] {
+        for accent in picked {
+            let ctx = egui::Context::default();
+            apply(&ctx, &Look { mode, accent, palette: None, terminal: false, style: rivet_look::style::Style::Beige });
+            let v = ctx.global_style().visuals.clone();
+            for bg in [v.panel_fill, v.window_fill, v.extreme_bg_color] {
+                let (tile, _) = selected_tile(&v, bg);
+                let text = selected_text(&v, v.strong_text_color());
+                let weak = selected_weak(&v, v.weak_text_color());
+                assert!(contrast(text, tile) >= 4.5, "{mode:?} {accent:?}: text {text:?} on {tile:?} is {:.2}", contrast(text, tile));
+                assert!(contrast(weak, tile) >= 4.5, "{mode:?} {accent:?}: weak {weak:?} on {tile:?} is {:.2}", contrast(weak, tile));
+                let ink = rivet_look::list::paint(&ctx.layer_painter(egui::LayerId::background()), egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0)), &v, bg, true, false, None);
+                assert_eq!((ink.text, ink.weak), (text, weak), "a list row's text is the selection's");
+            }
+        }
+    }
+}

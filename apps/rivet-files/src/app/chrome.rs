@@ -1209,7 +1209,7 @@ impl RivetApp {
         if droppable && resp.dnd_hover_payload::<DragFiles>().is_some() {
             ui.painter().rect_stroke(rect, r_md(), Stroke::new(2.0, accent), StrokeKind::Inside);
         }
-        let fg = if active { v.strong_text_color() } else { v.text_color() };
+        let fg = if active { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
         let row_mid = if usage.is_some() { rect.top() + 15.0 * sc + grow / 2.0 } else { rect.center().y };
         // With icons off the text starts where an icon would have been.
         let icon_rect = if isz > 0.0 {
@@ -1442,7 +1442,7 @@ impl RivetApp {
             } else if resp.hovered() {
                 ui.painter().rect_filled(rect, r_md(), v.widgets.hovered.weak_bg_fill);
             }
-            let fg = if active { v.strong_text_color() } else { v.text_color() };
+            let fg = if active { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
             let x = rect.left() + 4.0 + depth as f32 * 14.0;
             let expanded = self.tree_expanded.contains(&p);
             let chev = Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(14.0, rect.height()));

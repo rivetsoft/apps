@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, St
 
 use crate::a11y::{self, Access, Role};
 use crate::fonts::ui_font;
-use crate::theme::{paint_tex, r_button, r_lg, selected_tile};
+use crate::theme::{paint_tex, r_button, r_lg, selected_text, selected_tile, selected_weak};
 
 /// One row of the panel.
 pub enum QuickRow {
@@ -157,6 +157,8 @@ impl QuickPanel {
                             }
                         }
                         let cy = rect.center().y;
+                        let chosen = i == self.sel;
+                        let (strong, weak) = if chosen { (selected_text(&v, v.strong_text_color()), selected_weak(&v, weak)) } else { (v.strong_text_color(), weak) };
                         match row {
                             QuickRow::Item { icon, name, sub } => {
                                 if let Some(t) = icon {
@@ -164,10 +166,10 @@ impl QuickPanel {
                                 }
                                 let x = rect.left() + 44.0;
                                 let maxw = rect.right() - x - 10.0;
-                                let mut job = egui::text::LayoutJob::simple_singleline(name.clone(), ui_font(14.0), v.strong_text_color());
+                                let mut job = egui::text::LayoutJob::simple_singleline(name.clone(), ui_font(14.0), strong);
                                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                                 let g = ui.painter().layout_job(job);
-                                ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, v.strong_text_color());
+                                ui.painter().galley(Pos2::new(x, rect.top() + 5.0), g, strong);
                                 let mut job = egui::text::LayoutJob::simple_singleline(sub.clone(), ui_font(12.0), weak);
                                 job.wrap = egui::text::TextWrapping::truncate_at_width(maxw);
                                 let g = ui.painter().layout_job(job);
@@ -178,9 +180,11 @@ impl QuickPanel {
                                 if let Some(on) = state {
                                     let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
                                     if *on {
-                                        ui.painter().rect_filled(b, 3.0, v.selection.bg_fill);
+                                        // On Aged Beige's chosen row (the accent itself) the box turns over.
+                                        let (fill, tick) = if chosen && crate::theme::beige_drawn() { (strong, v.selection.bg_fill) } else { (v.selection.bg_fill, v.selection.stroke.color) };
+                                        ui.painter().rect_filled(b, 3.0, fill);
                                         let c = b.center();
-                                        let s = Stroke::new(1.6, v.selection.stroke.color);
+                                        let s = Stroke::new(1.6, tick);
                                         ui.painter().line_segment([c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 2.8)], s);
                                         ui.painter().line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(3.8, -2.8)], s);
                                     } else {
@@ -191,8 +195,8 @@ impl QuickPanel {
                                 let g = ui.painter().layout_no_wrap(format!("{group}  "), ui_font(12.5), weak);
                                 let gw = g.size().x;
                                 ui.painter().galley(Pos2::new(x, cy - g.size().y / 2.0), g, weak);
-                                let g = ui.painter().layout_no_wrap(label.clone(), ui_font(14.0), v.strong_text_color());
-                                ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, v.strong_text_color());
+                                let g = ui.painter().layout_no_wrap(label.clone(), ui_font(14.0), strong);
+                                ui.painter().galley(Pos2::new(x + gw.max(52.0), cy - g.size().y / 2.0), g, strong);
                                 if !keys.is_empty() {
                                     let g = ui.painter().layout_no_wrap(keys.clone(), ui_font(12.0), weak);
                                     let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));

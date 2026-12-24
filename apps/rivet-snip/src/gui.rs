@@ -1016,10 +1016,8 @@ impl SnipApp {
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(28.0, 22.0), Sense::click());
                     let on = self.s.width == i;
                     let resp = resp.role(Role::RadioButton, words(name)).selected(on);
-                    if on {
-                        rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false);
-                    }
-                    ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, if on { v.strong_text_color() } else { v.text_color() }));
+                    let fg = if on { rivet_look::theme::paint_selected(ui.painter(), r, r_button(), &v, v.panel_fill, false) } else { v.text_color() };
+                    ui.painter().line_segment([r.left_center() + Vec2::new(6.0, 0.0), r.right_center() - Vec2::new(6.0, 0.0)], Stroke::new(w * 0.6, fg));
                     if resp.tip(words(name)).clicked() {
                         self.s.width = i;
                         self.s.save();
