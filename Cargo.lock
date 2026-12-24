@@ -4120,7 +4120,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-cinema"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "raw-window-handle",
