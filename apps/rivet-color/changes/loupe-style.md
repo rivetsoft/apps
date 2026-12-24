@@ -1,0 +1,1 @@
+- **The loupe dresses like the rest of your desktop.** It was stuck in Retro. In Modern it's a rounded square with a soft shadow, and in Glass it's a round lens with a frosted rim; both write the code in your desktop's font. Retro keeps its hard shadow and pixel letters.
