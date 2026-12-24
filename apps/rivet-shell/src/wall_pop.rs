@@ -16,8 +16,21 @@ const HEAD: f32 = 34.0;
 /// The most room the thumbnails take before they scroll.
 const GRID: f32 = 320.0;
 
-pub fn height() -> f32 {
-    28.0 + HEAD + 64.0 + GRID
+/// The room the chooser takes at a width: its header, the folders, and the rows of thumbnails the
+/// folder has, up to [GRID].
+pub fn height(kit: &mut Kit, width: f32) -> f32 {
+    let picker = kit.wallpapers();
+    let n = picker.count();
+    let grid = if n > 0 {
+        let (cols, _, th) = crate::wall_pick::cells(width - 8.0);
+        let rows = n.div_ceil(cols) as f32;
+        (rows * th + (rows - 1.0) * 10.0 + 6.0).min(GRID)
+    } else if picker.loading() {
+        GRID
+    } else {
+        40.0
+    };
+    HEAD + 64.0 + grid
 }
 
 pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {

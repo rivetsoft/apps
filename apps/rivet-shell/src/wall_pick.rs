@@ -167,10 +167,7 @@ impl Picker {
         if shown.is_empty() {
             return None;
         }
-        let w = ui.available_width() - 8.0;
-        let cols = ((w + 10.0) / if w < 460.0 { 130.0 } else { 170.0 }).floor().max(1.0) as usize;
-        let tw = (w - (cols as f32 - 1.0) * 10.0) / cols as f32;
-        let th = tw * 0.62;
+        let (cols, tw, th) = cells(ui.available_width() - 8.0);
         let mut pick = None;
         let faint = ui.visuals().faint_bg_color;
         let hover = ui.visuals().text_color().gamma_multiply(0.5);
@@ -202,4 +199,11 @@ impl Picker {
         });
         pick
     }
+}
+
+/// The thumbnails' columns at a width, and each one's width and height.
+pub fn cells(w: f32) -> (usize, f32, f32) {
+    let cols = ((w + 10.0) / if w < 460.0 { 130.0 } else { 170.0 }).floor().max(1.0) as usize;
+    let tw = (w - (cols as f32 - 1.0) * 10.0) / cols as f32;
+    (cols, tw, tw * 0.62)
 }

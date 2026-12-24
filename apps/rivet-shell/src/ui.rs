@@ -1661,8 +1661,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::About => Vec2::new(crate::appmenu_ui::ABOUT_W, crate::appmenu_ui::about_height(m)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
-        PopupKind::Wallpaper => Vec2::new(crate::wall_pop::WIDTH, crate::wall_pop::height().min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::Overview { tab, month, day, edit, .. } => Vec2::new(crate::overview::WIDTH, crate::overview::height(m, ui.ctx(), *tab, *month, *day, *edit).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Wallpaper => Vec2::new(crate::wall_pop::WIDTH, (28.0 + crate::wall_pop::height(kit, crate::wall_pop::WIDTH - 28.0)).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Overview { tab, month, day, edit, .. } => Vec2::new(crate::overview::WIDTH, crate::overview::height(m, kit, ui.ctx(), *tab, *month, *day, *edit).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Battery => Vec2::new(crate::battery_pop::WIDTH, crate::battery_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => Vec2::ZERO,
     };

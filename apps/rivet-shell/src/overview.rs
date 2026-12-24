@@ -30,9 +30,6 @@ const PLUGIN_ROW: f32 = 28.0;
 /// The tallest the calendar's list and the events card grow.
 const EVENTS_MOST: f32 = 26.0 + 2.0 * 24.0 + 4.0 * 30.0;
 const MEDIA_CARD: f32 = 74.0;
-/// The room the wallpaper tab's pictures take.
-const WALLS: f32 = 420.0;
-
 /// What the overview shows: the dashboard (None) or a tab.
 pub type Tab = Option<OverviewTab>;
 
@@ -140,6 +137,9 @@ fn addable(m: &Model) -> Vec<DashKind> {
 
 fn footer_height(m: &Model, ctx: &egui::Context, width: f32) -> f32 {
     let widths: Vec<f32> = addable(m).iter().map(|k| chip_width(ctx, &title(k))).collect();
+    if widths.is_empty() {
+        return SHADOW;
+    }
     let mut lines = 1.0;
     let mut x = 0.0;
     for w in widths {
@@ -155,7 +155,7 @@ fn chip_width(ctx: &egui::Context, text: &str) -> f32 {
     ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), ui_font(12.5), Color32::WHITE).size().x) + 34.0
 }
 
-fn content_height(m: &Model, ctx: &egui::Context, tab: Tab, month: i32, day: Option<NaiveDate>, edit: bool) -> f32 {
+fn content_height(m: &Model, kit: &mut Kit, ctx: &egui::Context, tab: Tab, month: i32, day: Option<NaiveDate>, edit: bool) -> f32 {
     let width = WIDTH - 2.0 * PAD;
     match tab {
         None => {
@@ -179,13 +179,13 @@ fn content_height(m: &Model, ctx: &egui::Context, tab: Tab, month: i32, day: Opt
         }
         Some(OverviewTab::Quick) => crate::quick::height(m, ctx) - 2.0 * crate::quick::PAD,
         Some(OverviewTab::Weather) => crate::weather_ui::popup_height(m) - 28.0,
-        Some(OverviewTab::Wallpaper) => WALLS,
+        Some(OverviewTab::Wallpaper) => crate::wall_pop::height(kit, WIDTH - 2.0 * PAD),
     }
 }
 
 /// The popup's height, before the screen's room cuts it.
-pub fn height(m: &Model, ctx: &egui::Context, tab: Tab, month: i32, day: Option<NaiveDate>, edit: bool) -> f32 {
-    2.0 * PAD + TABS + HEAD_GAP + content_height(m, ctx, tab, month, day, edit)
+pub fn height(m: &Model, kit: &mut Kit, ctx: &egui::Context, tab: Tab, month: i32, day: Option<NaiveDate>, edit: bool) -> f32 {
+    2.0 * PAD + TABS + HEAD_GAP + content_height(m, kit, ctx, tab, month, day, edit)
 }
 
 /// The tabs shown: the dashboard, then the ones turned on.
@@ -508,7 +508,7 @@ fn dashboard(ui: &mut egui::Ui, tab: &mut Tab, edit: bool, m: &mut Model, kit: &
     if held.is_some() && ui.input(|i| !i.pointer.primary_down()) {
         ui.ctx().data_mut(|d| d.remove::<usize>(egui::Id::unique("overview-held")));
     }
-    if edit {
+    if edit && !addable(m).is_empty() {
         let top = all.top() + h + 10.0;
         ui.painter().text(Pos2::new(all.left() + 2.0, top + 8.0), Align2::LEFT_CENTER, t!("overview-add"), ui_font(12.5), v.weak_text_color());
         let (mut x, mut y) = (all.left(), top + 20.0);
