@@ -21,6 +21,12 @@
 //! cursor.bubbly=softcore|Bubbly|cursors
 //! ```
 //!
+//! API 3 (docs/extensions-api.md) adds what a program answers while the person works:
+//! `complete.ID=APPS|TRIGGERS` (suggestions, opened too by the trigger characters),
+//! `hover.ID=APPS`, `codeblock.ID=notes|LANGUAGES` (a code block drawn from a view),
+//! `links.ID=notes|Name` and `tags.ID=notes|Name`, and the `choice:A,B` and `number:MIN..MAX`
+//! kinds of setting.
+//!
 //! What a listing in a plugin list or a marketplace shows is here too, every key optional so
 //! the files written before it stay valid: `id`, `publisher`, `homepage`, `repository`, `icon`,
 //! `screenshot.ID=FILE|Caption`, `categories`, `tags`, and the versions of each app it runs on,
@@ -70,16 +76,80 @@ pub enum SettingKind {
     Text,
     Folder,
     Toggle,
+    /// One of [Setting::choices] (`choice:compact,roomy`); the first when none is chosen. API 3.
+    Choice,
+    /// A number, within [Setting::range] when it has one (`number:1..50`). API 3.
+    Number,
 }
 
 /// A setting the plugin asks for: `setting.KEY=kind|Label|Hint`, as in Rivet Shell. Its program
-/// finds it in its environment as `RIVET_SET_KEY`.
+/// finds it in its environment as `RIVET_SET_KEY`, and in `initialize`. An app older than a kind
+/// shows it as text.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Setting {
     pub key: String,
     pub kind: SettingKind,
     pub label: String,
     pub hint: String,
+    /// A choice's values, as they're kept and shown.
+    pub choices: Vec<String>,
+    /// A number's lowest and highest.
+    pub range: Option<(f64, f64)>,
+}
+
+impl Setting {
+    /// What's kept for `value` as typed or picked: a choice it has, a number within its range;
+    /// None when it can't be kept (empty means the plugin's own default).
+    pub fn accepts(&self, value: &str) -> Option<String> {
+        let v = value.trim();
+        match self.kind {
+            _ if v.is_empty() => Some(String::new()),
+            SettingKind::Choice => self.choices.iter().find(|c| c.as_str() == v).cloned(),
+            SettingKind::Number => {
+                let n: f64 = v.parse().ok().filter(|n: &f64| n.is_finite())?;
+                let n = match self.range {
+                    Some((lo, hi)) => n.clamp(lo, hi),
+                    None => n,
+                };
+                Some(if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { format!("{n}") })
+            }
+            _ => Some(value.to_string()),
+        }
+    }
+}
+
+/// Suggestions while typing: `complete.ID=APPS|TRIGGERS` (API 3, needs `read`). The app asks
+/// `complete` as a word is typed, and when one of TRIGGERS (characters, such as `:`) is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Completer {
+    pub id: String,
+    pub apps: Vec<String>,
+    pub triggers: Vec<char>,
+}
+
+/// Words about what's under the pointer: `hover.ID=APPS` (API 3, needs `read`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hoverer {
+    pub id: String,
+    pub apps: Vec<String>,
+}
+
+/// Notes code blocks of these languages drawn from a view: `codeblock.ID=notes|LANGUAGES` (API 3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeRenderer {
+    pub id: String,
+    pub apps: Vec<String>,
+    /// Fence languages, in small letters (`chart`).
+    pub languages: Vec<String>,
+}
+
+/// More links (`links.ID=notes|Name`) or tags (`tags.ID=notes|Name`) for each note (API 3, needs
+/// `read`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Provider {
+    pub id: String,
+    pub apps: Vec<String>,
+    pub name: String,
 }
 
 /// A command in the app's Quick Actions: `command.ID=APPS|Title`, or `command.ID=APPS|Title|Keys`
@@ -289,6 +359,11 @@ pub struct Manifest {
     pub actions: Vec<Action>,
     pub cursors: Vec<Cursor>,
     pub statuses: Vec<StatusItem>,
+    pub completers: Vec<Completer>,
+    pub hovers: Vec<Hoverer>,
+    pub codeblocks: Vec<CodeRenderer>,
+    pub link_providers: Vec<Provider>,
+    pub tag_providers: Vec<Provider>,
     /// What it listens for (`listen=open,change`, API 2): its program is started as soon as the
     /// app has one of these to send, and gets them as `event`s.
     pub listen: Vec<rivet_ext_protocol::EventKind>,
@@ -435,17 +510,44 @@ impl Manifest {
         if kind == "setting" {
             if ok_id {
                 let mut parts = v.splitn(3, '|').map(str::trim);
-                let kind = match parts.next().unwrap_or("") {
+                let spec = parts.next().unwrap_or("");
+                let (name, args) = spec.split_once(':').map_or((spec, ""), |(n, a)| (n.trim(), a.trim()));
+                let (mut choices, mut range) = (Vec::new(), None);
+                let kind = match name {
                     "folder" => SettingKind::Folder,
                     "toggle" => SettingKind::Toggle,
+                    "choice" | "number" if self.api < 3 => {
+                        self.dropped.push(format!("{k}: a {name} setting needs api=3, so it's shown as text"));
+                        SettingKind::Text
+                    }
+                    "choice" => {
+                        choices = args.split(',').map(str::trim).filter(|c| !c.is_empty()).map(String::from).collect();
+                        choices.dedup();
+                        if choices.len() < 2 {
+                            self.dropped.push(format!("{k}: a choice needs two values or more, like choice:compact,roomy"));
+                            return;
+                        }
+                        SettingKind::Choice
+                    }
+                    "number" => {
+                        if !args.is_empty() {
+                            let r = args.split_once("..").and_then(|(a, b)| Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?))).filter(|(a, b)| a.is_finite() && b.is_finite() && a <= b);
+                            if r.is_none() {
+                                self.dropped.push(format!("{k}: its range isn't one like number:1..50"));
+                                return;
+                            }
+                            range = r;
+                        }
+                        SettingKind::Number
+                    }
                     _ => SettingKind::Text,
                 };
                 let label = parts.next().filter(|l| !l.is_empty()).unwrap_or(id).to_string();
-                self.settings.push(Setting { key: id.to_string(), kind, label, hint: parts.next().unwrap_or("").to_string() });
+                self.settings.push(Setting { key: id.to_string(), kind, label, hint: parts.next().unwrap_or("").to_string(), choices, range });
             }
             return;
         }
-        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action" | "cursor" | "status") {
+        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action" | "cursor" | "status" | "complete" | "hover" | "codeblock" | "links" | "tags") {
             return;
         }
         let drop = |m: &mut Manifest, why: &str| m.dropped.push(format!("{k}: {why}"));
@@ -460,7 +562,20 @@ impl Manifest {
         }
         let id = id.to_string();
         let program = !self.program.is_empty();
+        let read = self.can(Permission::Read);
         match kind {
+            "complete" | "hover" | "codeblock" | "links" | "tags" if self.api < 3 => drop(self, "it needs api=3"),
+            "complete" | "hover" | "codeblock" | "links" | "tags" if !program => drop(self, "there's no program= to answer it"),
+            "complete" | "hover" | "links" | "tags" if !read => drop(self, "it needs permissions=read"),
+            "complete" => {
+                let triggers: Vec<char> = a.chars().filter(|c| !c.is_whitespace() && *c != ',' && !c.is_alphanumeric()).collect();
+                self.completers.push(Completer { id, apps, triggers })
+            }
+            "hover" => self.hovers.push(Hoverer { id, apps }),
+            "codeblock" if list(&a).is_empty() => drop(self, "it names no language"),
+            "codeblock" => self.codeblocks.push(CodeRenderer { id, apps, languages: list(&a) }),
+            "links" => self.link_providers.push(Provider { name: if a.is_empty() { id.clone() } else { a }, id, apps }),
+            "tags" => self.tag_providers.push(Provider { name: if a.is_empty() { id.clone() } else { a }, id, apps }),
             "command" | "panel" | "status" if !program => drop(self, "there's no program= to answer it"),
             "command" | "panel" | "status" if a.is_empty() => drop(self, "it has no title"),
             "status" if self.api < 2 => drop(self, "a status item needs api=2"),
@@ -514,6 +629,14 @@ impl Manifest {
             || self.actions.iter().any(|c| has(&c.apps))
             || self.cursors.iter().any(|c| has(&c.apps))
             || self.statuses.iter().any(|c| has(&c.apps))
+            || self.answers(app)
+    }
+
+    /// True when its program answers questions the app asks while the person works (API 3):
+    /// suggestions, hovers, code blocks, links or tags.
+    pub fn answers(&self, app: &str) -> bool {
+        let has = |apps: &Vec<String>| apps.iter().any(|a| a == app);
+        self.completers.iter().any(|c| has(&c.apps)) || self.hovers.iter().any(|c| has(&c.apps)) || self.codeblocks.iter().any(|c| has(&c.apps)) || self.link_providers.iter().any(|c| has(&c.apps)) || self.tag_providers.iter().any(|c| has(&c.apps))
     }
 
     /// True when its program listens for this event in this app.
@@ -524,7 +647,7 @@ impl Manifest {
     /// True when it runs a program of its own, or a filter, in this app.
     pub fn runs(&self, app: &str) -> bool {
         let has = |apps: &Vec<String>| apps.iter().any(|a| a == app);
-        (!self.program.is_empty() && (self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)) || self.statuses.iter().any(|c| has(&c.apps)))) || self.formatters.iter().any(|f| has(&f.apps))
+        (!self.program.is_empty() && (self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)) || self.statuses.iter().any(|c| has(&c.apps)) || self.answers(app))) || self.formatters.iter().any(|f| has(&f.apps))
     }
 
     /// What it needs that isn't here, for a person: a newer app, or a program.
@@ -644,6 +767,35 @@ mode=stream
         assert!(m.shell);
         assert!(!m.for_app("notes"));
         assert!(m.dropped.is_empty());
+    }
+
+    #[test]
+    fn what_api_three_adds() {
+        let conf = "api=3\nprogram=./p\npermissions=read\ncomplete.emoji=edit,notes|:\nhover.emoji=edit\ncodeblock.chart=notes|Chart, bars\nlinks.mentions=notes|Mentions\ntags.people=notes\nsetting.style=choice:emoji, code|Insert|What goes in\nsetting.most=number:1..50|Most bars\nsetting.any=number|Any\nsetting.bad=choice:one|Bad\nsetting.far=number:9..1|Far";
+        let m = Manifest::parse("x", Path::new("/p/x"), conf);
+        assert_eq!(m.completers, [Completer { id: "emoji".into(), apps: vec!["edit".into(), "notes".into()], triggers: vec![':'] }]);
+        assert_eq!(m.hovers.len(), 1);
+        assert_eq!(m.codeblocks[0].languages, ["chart", "bars"]);
+        assert_eq!((m.link_providers[0].name.as_str(), m.tag_providers[0].name.as_str()), ("Mentions", "people"));
+        assert!(m.for_app("notes") && m.runs("notes") && m.answers("edit") && !m.answers("files"));
+        assert_eq!(m.settings.iter().map(|s| s.kind).collect::<Vec<_>>(), [SettingKind::Choice, SettingKind::Number, SettingKind::Number]);
+        assert_eq!(m.settings[0].choices, ["emoji", "code"]);
+        assert_eq!(m.settings[1].range, Some((1.0, 50.0)));
+        assert_eq!(m.dropped.len(), 2, "{:?}", m.dropped);
+        let s = &m.settings[1];
+        assert_eq!((s.accepts("12").as_deref(), s.accepts("99").as_deref(), s.accepts("3.5").as_deref(), s.accepts("x"), s.accepts("").as_deref()), (Some("12"), Some("50"), Some("3.5"), None, Some("")));
+        assert_eq!((m.settings[0].accepts("code").as_deref(), m.settings[0].accepts("both")), (Some("code"), None));
+    }
+
+    #[test]
+    fn api_three_needs_its_version_and_read() {
+        let m = Manifest::parse("x", Path::new("/p/x"), "api=2\nprogram=./p\npermissions=read\ncomplete.a=edit|:\nsetting.n=number:1..2|N");
+        assert!(m.completers.is_empty());
+        assert_eq!(m.settings[0].kind, SettingKind::Text);
+        let m = Manifest::parse("x", Path::new("/p/x"), "api=3\nprogram=./p\ncomplete.a=edit\nhover.b=edit\nlinks.c=notes\ncodeblock.d=notes|chart\ncodeblock.e=notes|");
+        assert!(m.completers.is_empty() && m.hovers.is_empty() && m.link_providers.is_empty());
+        assert_eq!(m.codeblocks.len(), 1, "a renderer is sent only its blocks, so it needs no read");
+        assert_eq!(m.dropped.len(), 4, "{:?}", m.dropped);
     }
 
     #[test]

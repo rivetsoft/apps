@@ -2,6 +2,7 @@
 //! (its properties from the frontmatter, then its text) on the right. Built on the Rivet
 //! apps' shared look: theme and desktop colors, icons, fonts, in-app windows.
 
+mod asks;
 mod draw;
 mod graph_view;
 mod headings;
