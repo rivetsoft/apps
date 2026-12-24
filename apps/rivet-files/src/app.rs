@@ -1781,6 +1781,8 @@ impl RivetApp {
         // Already open? Just bring it back up.
         if let Some((w, _)) = self.props.iter_mut().find(|(_, s)| s.path == p) {
             w.shaded = false;
+            self.prefs_focus = false;
+            self.window_focus = true;
             return;
         }
         use std::os::unix::fs::MetadataExt;

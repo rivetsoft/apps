@@ -146,15 +146,20 @@ pub fn current() -> String {
 /// Have GTK windows that are already open take up a theme drawn again. GTK looks at a theme's
 /// folder only when something asks it for an icon, but it loads every icon afresh when the
 /// desktop's theme changes name. So the desktop names it by its second name, which looks the
-/// same, and then by its own again.
+/// same, and then by its own again. Only when GNOME's setting names it: another theme chosen
+/// there is left alone.
 pub fn reload(icons: &Path) {
     if which("gsettings") {
         // GTK takes two changes made together for none.
-        reload_with(icons, set_gsettings, Duration::from_millis(500));
+        reload_with(icons, get_gsettings, set_gsettings, Duration::from_millis(500));
     }
 }
 
-fn reload_with(icons: &Path, set: impl Fn(&str), pause: Duration) {
+fn reload_with(icons: &Path, get: impl Fn() -> Option<String>, set: impl Fn(&str), pause: Duration) {
+    // The second name left by a reload that was cut short counts as the theme's own.
+    if !get().is_some_and(|now| now == FOLDER || now == RELOAD) {
+        return;
+    }
     let alias = icons.join(RELOAD);
     if alias.is_symlink() {
         let _ = std::fs::remove_file(&alias);
@@ -167,6 +172,11 @@ fn reload_with(icons: &Path, set: impl Fn(&str), pause: Duration) {
     std::thread::sleep(pause);
     set(FOLDER);
     let _ = std::fs::remove_file(&alias);
+}
+
+fn get_gsettings() -> Option<String> {
+    let out = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "icon-theme"]).stderr(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().trim_matches('\'').to_string())
 }
 
 fn set_gsettings(name: &str) {
@@ -267,9 +277,19 @@ mod tests {
         std::fs::create_dir_all(icons.join(FOLDER)).unwrap();
         std::fs::write(icons.join(FOLDER).join("index.theme"), "new").unwrap();
         let named = std::cell::RefCell::new(Vec::new());
-        reload_with(&icons, |name| named.borrow_mut().push((name.to_string(), std::fs::read_to_string(icons.join(name).join("index.theme")).unwrap())), Duration::ZERO);
+        let set = |name: &str| named.borrow_mut().push((name.to_string(), std::fs::read_to_string(icons.join(name).join("index.theme")).unwrap()));
+        reload_with(&icons, || Some(FOLDER.into()), set, Duration::ZERO);
         assert_eq!(*named.borrow(), [(RELOAD.to_string(), "new".to_string()), (FOLDER.to_string(), "new".to_string())]);
         assert!(!icons.join(RELOAD).is_symlink(), "the second name doesn't stay");
+        // A cut-short reload is finished; another theme, or no GNOME setting, is left alone.
+        named.borrow_mut().clear();
+        reload_with(&icons, || Some(RELOAD.into()), set, Duration::ZERO);
+        assert_eq!(named.borrow().last().map(|(n, _)| n.as_str()), Some(FOLDER));
+        for other in [Some("Papirus".to_string()), None] {
+            named.borrow_mut().clear();
+            reload_with(&icons, || other.clone(), set, Duration::ZERO);
+            assert!(named.borrow().is_empty(), "{other:?} was changed");
+        }
         let _ = std::fs::remove_dir_all(&icons);
     }
 

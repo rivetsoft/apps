@@ -850,12 +850,12 @@ impl Shell {
 
     /// Watch for idle as the settings say: one notification per step with a time.
     fn set_idle(&mut self) {
-        // A notification that goes takes its "resumed" with it, so what idle did is undone first.
-        if self.dim_at.is_some() {
-            self.idle(Stage::Dim, false);
-        }
-        if self.screens_off.is_some() {
-            self.idle(Stage::ScreenOff, false);
+        // A notification that goes takes its "resumed" with it, so the dim and dark screens it
+        // brought are undone here. The person isn't back, so no "active" event is sent.
+        self.dim_at = None;
+        self.surfs.retain(|s| s.kind != Kind::Dim);
+        if let Some(names) = self.screens_off.take() {
+            idle::screens(self.comp, true, &names);
         }
         for n in self.idle_notes.drain(..) {
             n.destroy();

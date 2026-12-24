@@ -410,10 +410,10 @@ impl Udev {
 
     /// Set the tables `take_off_color` took off again, while the displays are still Softcore's.
     pub fn put_back_color(&mut self) {
-        self.took_off = false;
         if !self.active {
             return;
         }
+        self.took_off = false;
         for (crtc, s) in &self.screens {
             crate::color::display::put_back(self.manager.device(), *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
         }

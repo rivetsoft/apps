@@ -149,9 +149,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 follow::set_desktop(FOLDER);
                 println!("It's now the desktop's icon theme.");
             }
-            if before == FOLDER {
-                follow::reload(&icons);
-            }
+            // Windows already open take up what was drawn, if GNOME's setting names the theme.
+            follow::reload(&icons);
             Ok(())
         }
         "follow" => {
