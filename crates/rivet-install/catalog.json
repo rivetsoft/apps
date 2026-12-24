@@ -553,7 +553,7 @@
     {
       "id": "cursors",
       "title": "Rivet Cursors",
-      "blurb": "Modern, Retro and Glass cursor themes for any desktop",
+      "blurb": "Modern, Retro, Glass and Beige cursor themes for any desktop",
       "kind": "command",
       "category": "utility",
       "bin": "rivet-cursors",

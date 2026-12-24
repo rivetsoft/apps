@@ -65,7 +65,7 @@ group-utilities = 实用工具
 # What each utility is, under its name on its card.
 utility-fetch = 在终端中一眼看清这台电脑，吉祥物 Rivet 陪在旁边
 utility-icons = 让应用图标换上统一的底板，颜色跟随你的桌面
-utility-cursors = 适用于任何桌面的 Modern、Retro 和 Glass 光标主题
+utility-cursors = 适用于任何桌面的 Modern、Retro、Glass 和 Beige 光标主题
 apps-no-match = 没有与“{ $query }”匹配的应用
 apps-none-installed = 尚未安装任何应用。请在“全部”中选择一个。
 

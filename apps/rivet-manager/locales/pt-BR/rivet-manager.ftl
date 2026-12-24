@@ -68,7 +68,7 @@ group-utilities = Utilitários
 # What each utility is, under its name on its card.
 utility-fetch = Este computador num relance no terminal, ao lado do mascote Rivet
 utility-icons = Seus apps em blocos de ícones combinando, nas cores da sua área de trabalho
-utility-cursors = Temas de cursor Modern, Retro e Glass para qualquer área de trabalho
+utility-cursors = Temas de cursor Modern, Retro, Glass e Beige para qualquer área de trabalho
 apps-no-match = Nenhum app corresponde a “{ $query }”
 apps-none-installed = Nada instalado ainda. Escolha um app em Todos.
 

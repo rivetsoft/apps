@@ -9,7 +9,7 @@
 //! Manager and rivetctl keep up to date in ~/.local/bin) and only else this one, so the session
 //! never stays on an old copy. Rivet Manager writes the same two files.
 //!
-//! Both also install Rivet's three cursor themes as ordinary ones (rivet-cursor's export), so
+//! Both also install Rivet's four cursor themes as ordinary ones (rivet-cursor's export), so
 //! apps that load their cursor themselves (GTK 3, Xwayland) and other desktops have them too.
 
 use std::os::unix::fs::PermissionsExt;
