@@ -33,6 +33,9 @@ impl Inputs {
     }
 }
 
+/// A second name for the theme, a link to its folder, worn for a moment by [`reload`].
+const RELOAD: &str = "Rivet-Dynamic-reload";
+
 static DRAWN: AtomicU64 = AtomicU64::new(0);
 
 /// How many times the theme has been drawn in this program: a change tells a window holding its
@@ -72,7 +75,7 @@ pub fn run(icons: &Path, read: impl Fn() -> Inputs, desktop: bool, drawn: impl F
             settled = None;
             if desktop && applied {
                 applied = false;
-                if current() == FOLDER {
+                if [FOLDER, RELOAD].contains(&current().as_str()) {
                     set_desktop(if options.before.is_empty() { "Adwaita" } else { &options.before });
                 }
             }
@@ -90,7 +93,7 @@ pub fn run(icons: &Path, read: impl Fn() -> Inputs, desktop: bool, drawn: impl F
         };
         if desktop && !applied {
             let now = current();
-            if now != FOLDER && now != options.before && !now.is_empty() {
+            if now != FOLDER && now != RELOAD && now != options.before && !now.is_empty() {
                 options.before = now;
                 if let Err(e) = (Options { before: options.before.clone(), ..Options::load() }).save() {
                     eprintln!("rivet-icons: couldn't keep the icon theme in use before: {e}");
@@ -109,6 +112,9 @@ pub fn run(icons: &Path, read: impl Fn() -> Inputs, desktop: bool, drawn: impl F
                 Ok(rep) => {
                     DRAWN.fetch_add(1, Ordering::Relaxed);
                     drawn(&rep);
+                    if desktop && current() == FOLDER {
+                        reload(icons);
+                    }
                 }
                 Err(e) => {
                     eprintln!("rivet-icons: couldn't draw the icon theme: {e}");
@@ -137,12 +143,52 @@ pub fn current() -> String {
     rivet_look::icons::detect_system_theme()
 }
 
+/// Have GTK windows that are already open take up a theme drawn again. GTK looks at a theme's
+/// folder only when something asks it for an icon, but it loads every icon afresh when the
+/// desktop's theme changes name. So the desktop names it by its second name, which looks the
+/// same, and then by its own again. Only when GNOME's setting names it: another theme chosen
+/// there is left alone.
+pub fn reload(icons: &Path) {
+    if which("gsettings") {
+        // GTK takes two changes made together for none.
+        reload_with(icons, get_gsettings, set_gsettings, Duration::from_millis(500));
+    }
+}
+
+fn reload_with(icons: &Path, get: impl Fn() -> Option<String>, set: impl Fn(&str), pause: Duration) {
+    // The second name left by a reload that was cut short counts as the theme's own.
+    if !get().is_some_and(|now| now == FOLDER || now == RELOAD) {
+        return;
+    }
+    let alias = icons.join(RELOAD);
+    if alias.is_symlink() {
+        let _ = std::fs::remove_file(&alias);
+    }
+    if let Err(e) = std::os::unix::fs::symlink(FOLDER, &alias) {
+        eprintln!("rivet-icons: couldn't have open windows load the new icons: {e}");
+        return;
+    }
+    set(RELOAD);
+    std::thread::sleep(pause);
+    set(FOLDER);
+    let _ = std::fs::remove_file(&alias);
+}
+
+fn get_gsettings() -> Option<String> {
+    let out = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "icon-theme"]).stderr(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().trim_matches('\'').to_string())
+}
+
+fn set_gsettings(name: &str) {
+    let _ = std::process::Command::new("gsettings").args(["set", "org.gnome.desktop.interface", "icon-theme", name]).stderr(std::process::Stdio::null()).status();
+}
+
 /// Make `name` the desktop's icon theme everywhere it's kept: GNOME's setting (which running
 /// GTK apps follow), GTK's settings files, and KDE's and qt6ct's and qt5ct's where they're used.
 pub fn set_desktop(name: &str) {
     let c = places::config_home();
     if which("gsettings") {
-        let _ = std::process::Command::new("gsettings").args(["set", "org.gnome.desktop.interface", "icon-theme", name]).stderr(std::process::Stdio::null()).status();
+        set_gsettings(name);
     }
     set_line(&c.join("gtk-3.0/settings.ini"), "Settings", "gtk-icon-theme-name", name, true);
     set_line(&c.join("gtk-4.0/settings.ini"), "Settings", "gtk-icon-theme-name", name, false);
@@ -222,6 +268,29 @@ mod tests {
         assert_eq!(with_line("[Settings]\ngtk-theme-name=Adwaita\n\n[Other]\n", "Settings", "gtk-icon-theme-name", "X"), "[Settings]\ngtk-theme-name=Adwaita\ngtk-icon-theme-name=X\n\n[Other]\n");
         assert_eq!(with_line("", "Icons", "Theme", "X"), "[Icons]\nTheme=X\n");
         assert_eq!(with_line("[General]\nx=1\n", "Icons", "Theme", "X"), "[General]\nx=1\n\n[Icons]\nTheme=X\n");
+    }
+
+    #[test]
+    fn reloading_names_the_same_theme_twice() {
+        let icons = std::env::temp_dir().join(format!("rivet-icons-reload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&icons);
+        std::fs::create_dir_all(icons.join(FOLDER)).unwrap();
+        std::fs::write(icons.join(FOLDER).join("index.theme"), "new").unwrap();
+        let named = std::cell::RefCell::new(Vec::new());
+        let set = |name: &str| named.borrow_mut().push((name.to_string(), std::fs::read_to_string(icons.join(name).join("index.theme")).unwrap()));
+        reload_with(&icons, || Some(FOLDER.into()), set, Duration::ZERO);
+        assert_eq!(*named.borrow(), [(RELOAD.to_string(), "new".to_string()), (FOLDER.to_string(), "new".to_string())]);
+        assert!(!icons.join(RELOAD).is_symlink(), "the second name doesn't stay");
+        // A cut-short reload is finished; another theme, or no GNOME setting, is left alone.
+        named.borrow_mut().clear();
+        reload_with(&icons, || Some(RELOAD.into()), set, Duration::ZERO);
+        assert_eq!(named.borrow().last().map(|(n, _)| n.as_str()), Some(FOLDER));
+        for other in [Some("Papirus".to_string()), None] {
+            named.borrow_mut().clear();
+            reload_with(&icons, || other.clone(), set, Duration::ZERO);
+            assert!(named.borrow().is_empty(), "{other:?} was changed");
+        }
+        let _ = std::fs::remove_dir_all(&icons);
     }
 
     #[test]

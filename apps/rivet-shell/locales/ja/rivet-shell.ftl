@@ -169,6 +169,7 @@ bar-right-click-to-keep-it-open = 右クリックで開いたままにします�
 bar-more-menus = その他のメニュー
 bar-apps = アプリ
 bar-processor-use-memory-in-use = プロセッサー使用率 · 使用中のメモリ
+bar-click-to-open = クリックして { $app } を開く
 bar-weather = 天気
 bar-wi-fi = Wi-Fi
 bar-wi-fi-network = Wi-Fi: { $name }
@@ -243,6 +244,7 @@ battery-pop-idle-lock-settings = アイドルとロックの設定
 ## Widgets on the desktop and the HUD
 
 board-system = システム
+board-open-app = { $app } を開く
 board-processor = プロセッサー
 board-memory = メモリ
 board-battery = バッテリー

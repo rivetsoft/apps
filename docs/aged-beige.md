@@ -61,12 +61,17 @@ on dark, then the rings), with the colors from `beige::of(ui.visuals())`.
 - Fields: sunk into the face on the well color.
 - Check boxes and radio buttons: wells with a tick or a dot. `widgets::paint_check` draws the same.
 - Switches (`widgets::switch`): a sunken slot with a raised square knob.
-- Choices (`widgets::segmented`): a row of buttons, the chosen one held in.
+- Choices (`widgets::segmented`): a row of buttons, the chosen one held in and filled in the accent.
 - Progress bars: a well filled with blocks of the accent.
 - Scroll bars: 16 across, a stippled track, a raised thumb and a button with an arrow at each end.
   egui still scrolls by the track; the buttons are drawn over its ends.
 - The keyboard's focus is a dotted rectangle just inside the control.
 - Selection (list rows, menus, text) is the accent filled solid, with its text in `theme::on`.
+  Drawing written for the other styles' light tint keeps the normal text, so as a window's shapes
+  go out `beige::onto_accent` turns gray text, lines and symbolic icons that land on the accent to
+  the selection's own colors (4.5 to 1 for text, 3 to 1 for symbols). Colored marks and full-color
+  pictures stay as they are. Code that knows better uses `theme::selected_text`, `selected_weak`
+  and `weak_on` itself.
 - Corners are square everywhere (`theme::r_*` give 0), and words are set half a point smaller.
 
 ## Title bars

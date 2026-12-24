@@ -142,18 +142,22 @@ impl Server for Sftp {
 
     // A file carries on (`-a`) only when part of it is there and smaller than the whole;
     // anything else, and folders, are sent whole.
-    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         let p = self.to_server(remote);
-        let resume = resume && !dir && Self::can_resume(std::fs::metadata(local).ok().map(|m| m.len()), self.remote_size(&p));
+        let have = std::fs::metadata(local).ok().map(|m| m.len());
+        let resume = resume && !dir && Self::can_resume(have, self.remote_size(&p));
         let flag = if dir { " -r" } else if resume { " -a" } else { "" };
-        self.proc.copy(&format!("-get{flag} -p {} {}", q(&p), q(&local.to_string_lossy())), started)
+        let there = have.filter(|_| resume).unwrap_or(0);
+        self.proc.copy(&format!("-get{flag} -p {} {}", q(&p), q(&local.to_string_lossy())), &mut || started(there))
     }
 
-    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         let p = self.to_server(remote);
-        let resume = resume && !dir && Self::can_resume(self.remote_size(&p), std::fs::metadata(local).ok().map(|m| m.len()));
+        let have = if resume && !dir { self.remote_size(&p) } else { None };
+        let resume = Self::can_resume(have, std::fs::metadata(local).ok().map(|m| m.len()));
         let flag = if dir { " -r" } else if resume { " -a" } else { "" };
-        self.proc.copy(&format!("-put{flag} -p {} {}", q(&local.to_string_lossy()), q(&p)), started)
+        let there = have.filter(|_| resume).unwrap_or(0);
+        self.proc.copy(&format!("-put{flag} -p {} {}", q(&local.to_string_lossy()), q(&p)), &mut || started(there))
     }
 
     fn stat(&mut self, path: &str) -> Result<Option<Entry>, String> {
@@ -481,7 +485,7 @@ mod tests {
         });
         let began = std::time::Instant::now();
         let mut started = false;
-        assert!(sftp.put(&local.join("big"), "/big", false, false, &mut || started = true).is_err());
+        assert!(sftp.put(&local.join("big"), "/big", false, false, &mut |_| started = true).is_err());
         assert!(began.elapsed() < Duration::from_secs(4), "took {:?}", began.elapsed());
         assert!(started, "sftp said it was sending");
         assert!(sftp.dead());
@@ -496,15 +500,18 @@ mod tests {
         let carried_on = |b: Vec<u8>| b.len() == data.len() && b[0] == data[0] ^ 0xff && b[1..] == data[1..];
         marked(&srv.join("big"));
         let mut again = login(0, Arc::new(AtomicBool::new(false)));
-        again.put(&local.join("big"), "/big", false, true, &mut || {}).unwrap();
+        let mut there = 0;
+        again.put(&local.join("big"), "/big", false, true, &mut |n| there = n).unwrap();
+        assert_eq!(there, part, "a resumed upload says what was already there");
         assert!(carried_on(std::fs::read(srv.join("big")).unwrap()), "the upload carried on");
         std::fs::write(local.join("big"), &data[..1_000_000]).unwrap();
         marked(&local.join("big"));
-        again.get("/big", &local.join("big"), false, true, &mut || {}).unwrap();
+        again.get("/big", &local.join("big"), false, true, &mut |n| there = n).unwrap();
+        assert_eq!(there, 1_000_000, "and so does a resumed download");
         assert!(carried_on(std::fs::read(local.join("big")).unwrap()), "the download carried on");
         // Without resume, a file is sent whole.
         marked(&local.join("big"));
-        again.get("/big", &local.join("big"), false, false, &mut || {}).unwrap();
+        again.get("/big", &local.join("big"), false, false, &mut |_| {}).unwrap();
         assert_eq!(std::fs::read(local.join("big")).unwrap(), std::fs::read(srv.join("big")).unwrap());
         again.quit();
         let _ = std::fs::remove_dir_all(&dir);

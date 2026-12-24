@@ -1,0 +1,13 @@
+[package]
+name = "rivet-meter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "How busy the computer is, with no user interface: the processor and each core, memory, disk and network activity, the disks' space and the processes, read again and again, and ending a process"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# The computer's processor time and memory, read the one way every Rivet app reads them.
+rivet-xdg = { path = "../rivet-xdg" }
+libc = "0.2.191"

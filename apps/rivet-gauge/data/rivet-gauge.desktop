@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Gauge
+Comment=Watch the processor, memory, disks and network, and end processes that hog them
+Exec=rivet-gauge
+Icon=rivet-gauge
+Terminal=false
+Categories=System;Monitor;
+Keywords=process;task;manager;monitor;cpu;memory;kill;
+StartupWMClass=rivet-gauge

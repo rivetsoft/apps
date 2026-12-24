@@ -1,0 +1,1 @@
+- Emoji in file names show in color, drawn from the system's emoji font.

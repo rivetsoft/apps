@@ -1,0 +1,1 @@
+- Emoji show in color, in note names and in notes, drawn from the system's emoji font.

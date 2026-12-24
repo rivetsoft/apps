@@ -3,7 +3,7 @@ name = "rivet-cursor"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Modern, Retro and Glass cursor themes for any desktop"
+description = "Modern, Retro, Glass and Beige cursor themes for any desktop"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -34,9 +34,9 @@ aliases = ["rivet-cursors"]
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
-headline = "Get the point. In three styles."
-line = "Installs Rivet's Modern, Retro and Glass pointers, and any a plugin adds, as cursor themes your desktop and its apps can use."
-short = "Modern, Retro and Glass cursor themes for any desktop"
+headline = "Get the point. In four styles."
+line = "Installs Rivet's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use."
+short = "Modern, Retro, Glass and Beige cursor themes for any desktop"
 
 [[package.metadata.rivet.scene]]
 out = "docs/screenshots/rivet-cursors-wide.png"

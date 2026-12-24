@@ -36,6 +36,8 @@ pub struct Chrome {
 pub struct Shown {
     pub open: bool,
     pub rect: Option<Rect>,
+    /// Whether it's in front of the other in-app windows.
+    pub front: bool,
 }
 
 const HEADER_H: f32 = 36.0;
@@ -273,7 +275,8 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
         st.shaded = !st.shaded;
         st.maximized = false;
     }
-    Shown { open, rect }
+    let front = r.as_ref().is_some_and(|r| ctx.memory(|m| m.areas().top_layer_id(r.response.layer_id.order)) == Some(r.response.layer_id));
+    Shown { open, rect, front }
 }
 
 /// The close button of a window with no title bar.

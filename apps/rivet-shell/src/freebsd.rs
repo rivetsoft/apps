@@ -1,24 +1,15 @@
-//! FreeBSD's halves of what Linux reads from /sys and asks systemd for: the battery (ACPI's
-//! sysctls), the network (the interfaces, and `ifconfig` for the Wi-Fi network's name), the
-//! volume (the base system's OSS mixer, where PipeWire's wpctl isn't installed), the screen's
-//! brightness (backlight(4)) and leaving: suspend with zzz, restart and shut down with shutdown,
-//! offered only where this person may run them (the operator group). What isn't here stays
-//! hidden.
+//! FreeBSD's halves of what Linux reads from /sys and asks systemd for: the network (the
+//! interfaces, and `ifconfig` for the Wi-Fi network's name), the volume (the base system's OSS
+//! mixer, where PipeWire's wpctl isn't installed), the screen's brightness (backlight(4)) and
+//! leaving: suspend with zzz, restart and shut down with shutdown, offered only where this person
+//! may run them (the operator group). The battery, processor and memory are rivet-meter's. What
+//! isn't here stays hidden.
 
 use std::ffi::{CStr, CString};
 use std::time::{Duration, Instant};
 
 use crate::config::Settings;
 use crate::sys::{Net, Power};
-
-/// A sysctl that holds an int.
-fn int(name: &str) -> Option<i32> {
-    let c = CString::new(name).ok()?;
-    let mut v: libc::c_int = 0;
-    let mut len = std::mem::size_of::<libc::c_int>();
-    // SAFETY: v holds len bytes.
-    (unsafe { libc::sysctlbyname(c.as_ptr(), (&mut v as *mut libc::c_int).cast(), &mut len, std::ptr::null(), 0) } == 0 && len == std::mem::size_of::<libc::c_int>()).then_some(v)
-}
 
 /// A sysctl that holds a string.
 fn text(name: &str) -> Option<String> {
@@ -30,19 +21,6 @@ fn text(name: &str) -> Option<String> {
         return None;
     }
     Some(String::from_utf8_lossy(buf[..len.min(buf.len())].split(|b| *b == 0).next()?).into_owned())
-}
-
-/// The battery's charge and whether it's charging (or full on the charger), as Linux's
-/// /sys/class/power_supply says.
-pub fn battery() -> Option<(u32, bool)> {
-    if int("hw.acpi.battery.units")? < 1 {
-        return None;
-    }
-    let life = int("hw.acpi.battery.life")?;
-    // ACPI's battery state: bit 0 discharging, bit 1 charging.
-    let state = int("hw.acpi.battery.state").unwrap_or(0);
-    let ac = int("hw.acpi.acline") == Some(1);
-    (0..=100).contains(&life).then_some((life as u32, state & 2 != 0 || (ac && state & 1 == 0)))
 }
 
 /// Interfaces that aren't a network the person joined: the loopback, tunnels, bridges and the
@@ -268,14 +246,11 @@ mod tests {
     #[test]
     fn reads_this_computer() {
         let up = connected();
-        eprintln!("up: {up:?}, network: {:?}, battery: {:?}, volume: {:?}, brightness: {:?}", network(), battery(), volume(false), brightness());
+        eprintln!("up: {up:?}, network: {:?}, volume: {:?}, brightness: {:?}", network(), volume(false), brightness());
         assert!(!up.iter().any(|n| n.starts_with("lo")));
         assert_eq!(network() == Net::None, up.is_empty());
         if crate::sys::output("mixer", &["vol.volume"]).is_some() {
             assert!(volume(false).is_some(), "the mixer answers, so the volume reads");
-        }
-        if let Some((pct, _)) = battery() {
-            assert!(pct <= 100);
         }
     }
 

@@ -49,7 +49,7 @@ is the size in logical pixels.
 
 The Cursor card on Rivet Shell's Appearance page, shown when Softcore is the compositor
 (`apps/rivet-shell/src/settings_app/cursor_pick.rs`), has one card per theme, each showing four of its
-cursors. Match style comes first, then Rivet's three, the plugins' themes and the system's. A size
+cursors. Match style comes first, then Rivet's four, the plugins' themes and the system's. A size
 slider runs from 16 to 96. It writes `cursor_theme` (Match style takes the line out) and `cursor_size`
 with `softcore settings set`. The size is written when the slider is let go.
 
@@ -103,7 +103,7 @@ own cursor (GTK 3, X11 programs) and for other desktops (GNOME, KDE Plasma, niri
 `crates/rivet-cursor/src/export.rs` writes them and the `rivet-cursors` program runs it:
 
 ```sh
-rivet-cursors install                   # Rivet's three, in ~/.local/share/icons
+rivet-cursors install                   # Rivet's four, in ~/.local/share/icons
 rivet-cursors install rivet-retro --accent e66100
 rivet-cursors install all --system      # with the plugins' themes, in /usr/share/icons (sudo)
 rivet-cursors remove                    # takes away what it installed
@@ -130,7 +130,7 @@ system's, and `install` and `remove` never touch a folder without it.
 An installed theme can't follow the desktop's accent, so Retro's shadow and the busy ring are in
 Rivet Shell's default orange, or the color `--accent` names.
 
-`softcore install` (which Rivet Manager and rivetctl run) installs Rivet's three in
+`softcore install` (which Rivet Manager and rivetctl run) installs Rivet's four in
 `~/.local/share/icons`, and `softcore install --system` in `/usr/share/icons` (`/usr/local/share` isn't
 where Xcursor looks). `softcore uninstall` takes them away. On Arch, a Softcore release with
 `rivet-cursors` makes a second package from the same build, `rivet-cursors`, with the program and the
@@ -150,7 +150,7 @@ To use one elsewhere, pick it in the desktop's settings, or set `XCURSOR_THEME=R
 `rivet-cursors` has releases of its own (`rivet-cursors-vX.Y.Z`, alpha), so Rivet Manager and
 rivetctl install, update and remove the program in `~/.local/bin`, with no root.
 
-- **With Softcore.** `softcore install` installs Rivet's three themes in the same folders, and
+- **With Softcore.** `softcore install` installs Rivet's four themes in the same folders, and
   writes them the same way, so whichever ran last wins. `softcore uninstall` and `rivet-cursors
   remove` each take them away.
 - **With the Arch package.** A `rivet-cursors` in `/usr/bin` is listed as installed by the system's

@@ -765,6 +765,11 @@ pub fn find_app<'a>(apps: &'a [DesktopApp], id: &str) -> Option<&'a DesktopApp> 
     apps.iter().find(|a| key(a) == want).or_else(|| apps.iter().find(|a| key(a).rsplit('.').next() == Some(want.as_str())))
 }
 
+/// Rivet Gauge's desktop id, when it's installed: the system item and widget open it.
+pub fn gauge(apps: &[DesktopApp]) -> Option<String> {
+    find_app(apps, "rivet-gauge").map(|a| a.id.clone())
+}
+
 pub fn ui_font(size: f32) -> FontId {
     fonts::ui_font(size)
 }

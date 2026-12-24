@@ -190,6 +190,7 @@ bar-right-click-to-keep-it-open = Clique com o botão direito para mantê-lo abe
 bar-more-menus = Mais menus
 bar-apps = Apps
 bar-processor-use-memory-in-use = Uso do processador · memória em uso
+bar-click-to-open = Clique para abrir { $app }
 bar-weather = Clima
 bar-wi-fi = Wi-Fi
 bar-wi-fi-network = Wi-Fi: { $name }
@@ -273,6 +274,7 @@ battery-pop-idle-lock-settings = Configurações de inatividade e bloqueio
 ## Widgets on the desktop and the HUD
 
 board-system = Sistema
+board-open-app = Abrir { $app }
 board-processor = Processador
 board-memory = Memória
 board-battery = Bateria

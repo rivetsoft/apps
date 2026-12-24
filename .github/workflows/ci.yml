@@ -189,7 +189,7 @@ jobs:
           app_select shell
           shell=$(app_paths)
           # shellcheck disable=SC2086
-          say freebsd "$(changed manager $ctl $shell)"
+          say freebsd "$(changed manager $ctl $shell crates/rivet-meter)"
           app_select cli
           tools="$(app_paths) utilities rivet.toml"
           list=
@@ -250,6 +250,8 @@ jobs:
   # first fail a release's FreeBSD download: freebsd.yml's VM runs only nightly. Type checking for
   # the target needs no VM; Shell's build scripts ask pkg-config for Wayland and xkbcommon, which
   # this system's copies answer (nothing is linked). The other apps are left to the nightly run.
+  # rivet-meter (Rivet Gauge's and the Shell's readings) has Linux and FreeBSD halves, so its
+  # tests' FreeBSD half is linted here too.
   freebsd-check:
     name: FreeBSD cross-check
     needs: changes
@@ -270,6 +272,9 @@ jobs:
 
       - name: Check Rivet Manager and rivetctl for FreeBSD
         run: cargo check --locked -p rivet-install -p rivet-manager -p rivetctl --target x86_64-unknown-freebsd
+
+      - name: Lint rivet-meter for FreeBSD
+        run: cargo clippy --locked -p rivet-meter --all-targets --target x86_64-unknown-freebsd -- -D warnings
 
       - name: Install Wayland's and xkbcommon's pkg-config files
         timeout-minutes: 10

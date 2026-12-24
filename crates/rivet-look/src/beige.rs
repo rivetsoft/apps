@@ -345,6 +345,7 @@ impl egui::Plugin for Bevels {
             turn(&mut cs.shape, &c);
             out.push(cs);
         }
+        onto_accent(&mut out, &c);
         output.shapes = out;
     }
 }
@@ -385,6 +386,116 @@ fn scroll_bar(track: &epaint::RectShape, handle: &epaint::RectShape, v: &egui::V
     }
     out.extend(shapes(thumb, Bevel::Raised, &c, fade));
     Some(out)
+}
+
+/// What a window draws on the accent (a chosen row or tab, a lit menu item, a toggle that is on)
+/// in a gray that doesn't read there, turned to the selection's own: the normal text and
+/// secondary text to colors that read at 4.5 to 1, symbols and symbolic icons at 3 to 1. Aged
+/// Beige fills what is chosen with the accent itself, where the other styles use a light tint
+/// under the normal text, so drawing written for those reads in this one too. Colored marks and
+/// full-color pictures are left as they are.
+pub fn onto_accent(shapes: &mut [epaint::ClippedShape], c: &Colors) {
+    let mut under = Vec::new();
+    for cs in shapes {
+        lift(&mut cs.shape, cs.clip_rect, c, &mut under);
+    }
+}
+
+/// An opaque surface painted so far: where, in what, and whether it is the accent.
+struct Under {
+    rect: Rect,
+    fill: Color32,
+    accent: bool,
+}
+
+fn lift(shape: &mut Shape, clip: Rect, c: &Colors, under: &mut Vec<Under>) {
+    let on = |at: Rect, under: &[Under]| -> Option<Color32> {
+        let p = at.center();
+        under.iter().rev().find(|u| u.rect.contains(p)).filter(|u| u.accent).map(|u| u.fill)
+    };
+    let lit = under.iter().any(|u| u.accent);
+    match shape {
+        Shape::Vec(v) => v.iter_mut().for_each(|s| lift(s, clip, c, under)),
+        Shape::Rect(r) => {
+            let rect = r.rect.intersect(clip);
+            // Bevels' one-pixel rings are edges, not something drawn on.
+            if r.fill.a() == 255 && rect.width() > 1.5 && rect.height() > 1.5 {
+                under.push(Under { rect, fill: r.fill, accent: near(r.fill, c.accent) });
+            }
+        }
+        Shape::Text(t) if lit => {
+            let Some(fill) = on(t.visual_bounding_rect(), under) else { return };
+            let colors = t.override_text_color.map(|o| vec![o]).unwrap_or_else(|| t.galley.job.sections.iter().map(|s| if s.format.color == Color32::PLACEHOLDER { t.fallback_color } else { s.format.color }).collect());
+            if let Some(col) = colors.into_iter().find(|col| gray(*col) && crate::theme::contrast(*col, fill) < 4.5) {
+                let weak = crate::theme::contrast(col, c.weak) < crate::theme::contrast(col, c.text);
+                let to = if weak { crate::theme::weak_on(fill) } else { crate::theme::on(fill) };
+                t.override_text_color = Some(keep_alpha(to, col));
+            }
+        }
+        Shape::Mesh(m) if lit && m.texture_id != egui::TextureId::default() => {
+            let Some(tint) = m.vertices.first().map(|v| v.color) else { return };
+            // A full-color picture is drawn untinted (white); a symbolic icon takes a gray.
+            let white = tint.r() == tint.a() && tint.g() == tint.a() && tint.b() == tint.a();
+            if white || !m.vertices.iter().all(|v| v.color == tint) {
+                return;
+            }
+            if let Some(fill) = on(m.calc_bounds(), under)
+                && let Some(to) = symbol(tint, fill)
+            {
+                std::sync::Arc::make_mut(m).vertices.iter_mut().for_each(|v| v.color = to);
+            }
+        }
+        Shape::LineSegment { points, stroke } if lit => {
+            if let Some(fill) = on(Rect::from_two_pos(points[0], points[1]), under)
+                && let Some(to) = symbol(stroke.color, fill)
+            {
+                stroke.color = to;
+            }
+        }
+        Shape::Path(p) if lit => {
+            let Some(fill) = on(p.visual_bounding_rect(), under) else { return };
+            if let Some(to) = symbol(p.fill, fill) {
+                p.fill = to;
+            }
+            if let epaint::ColorMode::Solid(col) = p.stroke.color
+                && let Some(to) = symbol(col, fill)
+            {
+                p.stroke.color = epaint::ColorMode::Solid(to);
+            }
+        }
+        Shape::Circle(ci) if lit => {
+            let Some(fill) = on(ci.visual_bounding_rect(), under) else { return };
+            if let Some(to) = symbol(ci.fill, fill) {
+                ci.fill = to;
+            }
+            if let Some(to) = symbol(ci.stroke.color, fill) {
+                ci.stroke.color = to;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A symbol's color on `fill` when `col` is a gray that stands under 3 to 1 off it.
+fn symbol(col: Color32, fill: Color32) -> Option<Color32> {
+    (col.a() > 0 && gray(col) && crate::theme::contrast(col, fill) < 3.0).then(|| keep_alpha(crate::theme::on(fill), col))
+}
+
+/// `to` as see-through as `like`.
+fn keep_alpha(to: Color32, like: Color32) -> Color32 {
+    if like.a() == 255 { to } else { to.gamma_multiply(like.a() as f32 / 255.0) }
+}
+
+/// Whether a color is a near-neutral, as text and symbols are; a colored mark has its own reason.
+fn gray(col: Color32) -> bool {
+    let [r, g, b, _] = col.to_srgba_unmultiplied();
+    r.max(g).max(b) - r.min(g).min(b) < 48
+}
+
+/// Whether a fill is the accent, or the accent a shade lighter or darker under the pointer.
+fn near(fill: Color32, accent: Color32) -> bool {
+    let (a, b) = (fill.to_srgba_unmultiplied(), accent.to_srgba_unmultiplied());
+    (0..3).all(|i| a[i].abs_diff(b[i]) <= 24)
 }
 
 /// One shape with its edges turned into bevels.

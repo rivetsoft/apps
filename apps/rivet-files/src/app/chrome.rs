@@ -629,8 +629,10 @@ impl RivetApp {
         // The location bar sits on its own raised surface; terminal mode makes it a plain box.
         let v = ui.visuals();
         let surface = rivet_look::toolbar::location_frame(v, self.s.terminal.then(|| super::tui_line(v)));
+        // Glass draws the bar as a well, so it wears the well's focus ring while the path is typed.
+        let ring = self.path_editing && !self.search_open && !self.s.terminal && rivet_look::theme::glass_drawn();
         ui.allocate_ui_with_layout(Vec2::new(path_w, 32.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            surface.show(ui, |ui| {
+            let bar = surface.show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.set_min_height(24.0);
                 if self.search_open {
@@ -641,6 +643,10 @@ impl RivetApp {
                     self.breadcrumbs(ui, ctx);
                 }
             });
+            if ring {
+                let v = ui.visuals();
+                ui.painter().extend(rivet_look::glass::well_shapes(v, bar.response.rect, super::r_md(), Some(Color32::TRANSPARENT), false, true));
+            }
         });
     }
 
@@ -739,11 +745,18 @@ impl RivetApp {
         let in_dir = self.current_dir().is_some() || matches!(self.tab().loc, Location::Search { .. });
         let changed;
         let mut run_deep = false;
+        let compact;
         let icon = self.icon(ctx, &["edit-find-symbolic", "system-search-symbolic"], 16.0);
+        let deeper = self.icon(ctx, &["folder-saved-search-symbolic", "folder-symbolic", "folder"], 16.0);
         {
             let focus = self.search_focus;
             let t = &mut self.tabs[self.active];
-            let width = (ui.available_width() - 150.0).max(80.0);
+            // Too narrow for the button's words beside a field worth typing in: it becomes an icon.
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let words = ui.painter().layout_no_wrap(t!("search-subfolders").to_string(), font, Color32::WHITE).size().x + 2.0 * ui.spacing().button_padding.x;
+            compact = ui.available_width() - words - ui.spacing().item_spacing.x < 120.0;
+            let button = if compact { 30.0 } else { words.max(142.0) };
+            let width = (ui.available_width() - button - ui.spacing().item_spacing.x).max(60.0);
             let out = rivet_look::search::SearchBox::new(&mut t.filter, ("files-filter", self.active), t!("search-hint")).icon(icon.as_ref()).focus(focus).fill(Color32::TRANSPARENT).size(26.0, 13.5).width(width).show(ui);
             let resp = out.response.on_hover_text(t!("search-tip"));
             if focus {
@@ -764,7 +777,16 @@ impl RivetApp {
         }
         self.search_focus = false;
         // Flat like the rest of the raised location bar; a background only on hover.
-        if ui.add_enabled(in_dir, egui::Button::new(t!("search-subfolders")).frame_when_inactive(false)).clicked() {
+        let button = match deeper.as_ref().filter(|_| compact) {
+            Some(tex) => {
+                let button = egui::Button::image(egui::Image::from_texture(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ui.visuals().text_color()));
+                let resp = ui.add_enabled(in_dir, button.frame_when_inactive(false)).on_hover_text(t!("search-subfolders"));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, in_dir, t!("search-subfolders")));
+                resp
+            }
+            None => ui.add_enabled(in_dir, egui::Button::new(t!("search-subfolders")).frame_when_inactive(false)),
+        };
+        if button.clicked() {
             run_deep = true;
         }
         if changed && !matches!(self.tab().loc, Location::Search { .. }) {

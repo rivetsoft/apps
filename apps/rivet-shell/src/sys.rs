@@ -858,18 +858,9 @@ fn read(p: &str) -> Option<String> {
     std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
-#[cfg(not(target_os = "freebsd"))]
+/// The battery from the kernel's files (ACPI's on FreeBSD), as Rivet Gauge reads it.
 fn battery() -> Option<(u32, bool)> {
-    for e in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
-        let p = e.path();
-        let p = p.to_string_lossy();
-        if read(&format!("{p}/type")).as_deref() == Some("Battery") && read(&format!("{p}/scope")).as_deref() != Some("Device") {
-            let cap: u32 = read(&format!("{p}/capacity"))?.parse().ok()?;
-            let charging = matches!(read(&format!("{p}/status")).as_deref(), Some("Charging" | "Full"));
-            return Some((cap.min(100), charging));
-        }
-    }
-    None
+    rivet_meter::battery().map(|b| (b.percent, b.charging))
 }
 
 #[cfg(not(target_os = "freebsd"))]
@@ -897,22 +888,18 @@ fn network() -> Net {
     if wired { Net::Wired } else { Net::None }
 }
 
+/// The processor's share busy, read the way Rivet Gauge reads it (rivet-meter), to a tenth.
 #[derive(Default)]
-struct CpuMeter {
-    last: Option<(u64, u64)>,
-}
+struct CpuMeter(rivet_meter::Cpu);
 
 impl CpuMeter {
     fn read(&mut self) -> f32 {
-        let Some(now) = rivet_xdg::system::cpu_ticks() else { return 0.0 };
-        let pct = self.last.and_then(|before| rivet_xdg::system::busy(before, now)).unwrap_or(0.0);
-        self.last = Some(now);
-        (pct * 10.0).round() / 10.0
+        (self.0.read() * 10.0).round() / 10.0
     }
 }
 
 fn memory() -> (u64, u64) {
-    let Some(m) = rivet_xdg::system::memory() else { return (0, 0) };
+    let Some(m) = rivet_meter::memory() else { return (0, 0) };
     // Rounded to 64 MB, so the status (and the screen) doesn't change every second.
     (m.used() / (64 << 20) * (64 << 20), m.total)
 }
@@ -1218,7 +1205,7 @@ pub fn uptime() -> u64 {
 #[cfg(target_os = "freebsd")]
 pub use crate::freebsd::{change_brightness, set_brightness};
 #[cfg(target_os = "freebsd")]
-use crate::freebsd::{battery, brightness, network};
+use crate::freebsd::{brightness, network};
 
 /// Whether the power menu offers this here. Everything on Linux; on FreeBSD what this person
 /// may do (crate::freebsd::offers).

@@ -1,0 +1,1 @@
+- `--help` no longer says Rivet has three cursor themes.
