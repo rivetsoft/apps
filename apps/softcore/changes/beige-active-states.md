@@ -1,0 +1,1 @@
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so nothing dark sits on the navy and nothing pale on the orange.

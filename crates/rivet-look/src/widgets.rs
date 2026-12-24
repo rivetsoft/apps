@@ -308,16 +308,18 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
         let on = *value == *val;
         let resp = ui.interact(cell, whole.id.with(("choice", *text)), egui::Sense::click()).role(Role::RadioButton, *text).selected(on).toggled(on);
         let col = if beige {
-            // Aged Beige: a row of buttons, the chosen one held in.
+            // Aged Beige: a row of buttons, the chosen one held in and filled in the accent, as a
+            // chosen toggle button is.
             let c = crate::beige::of(&v);
             let down = on || resp.is_pointer_button_down_on();
-            let fill = if on { crate::palette::mix(c.face, c.highlight, 0.5) } else { c.face };
+            let fill = if on { c.accent } else { c.face };
             crate::beige::paint_filled(ui.painter(), cell, fill, if down { crate::beige::Bevel::Pressed } else { crate::beige::Bevel::Raised }, &c);
+            let ink = if on { crate::theme::on(fill) } else { c.text };
             if down {
-                ui.painter().text(cell.center() + Vec2::splat(1.0), egui::Align2::CENTER_CENTER, *text, ui_font(13.0), c.text);
+                ui.painter().text(cell.center() + Vec2::splat(1.0), egui::Align2::CENTER_CENTER, *text, ui_font(13.0), ink);
                 Color32::TRANSPARENT
             } else {
-                c.text
+                ink
             }
         } else if on {
             crate::theme::paint_selected(ui.painter(), cell, crate::theme::r_sm(), &v, v.widgets.inactive.weak_bg_fill, true)
