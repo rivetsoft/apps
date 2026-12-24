@@ -167,6 +167,8 @@ pub struct Udev {
     /// Every display plugged in, in use or not, to set again when the settings change.
     known: Vec<(connector::Info, crtc::Handle)>,
     active: bool,
+    /// Softcore's own TTY switch took the color tables off, so they're no longer on the display.
+    took_off: bool,
     /// The GPU programs draw on, which their buffers come from.
     main: Option<libc::dev_t>,
 }
@@ -220,7 +222,7 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
     let main = render_node.map(|n| n.dev_id()).or(Some(node.dev_id()));
     // VR headsets, leased to the programs that drive them.
     state.lease = crate::lease::Lease::new(&state.dh, &node);
-    state.backend = Some(Backend::Udev(Box::new(Udev { session: session.clone(), renderer, manager, scanner: DrmScanner::new(), screens: HashMap::new(), known: Vec::new(), active: true, main })));
+    state.backend = Some(Backend::Udev(Box::new(Udev { session: session.clone(), renderer, manager, scanner: DrmScanner::new(), screens: HashMap::new(), known: Vec::new(), active: true, took_off: false, main })));
 
     let handle = event_loop.handle();
     handle
@@ -261,7 +263,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                 with_udev(state, |u, _| {
                     // Switched by another program (chvt, a key logind handles): DRM master is
                     // usually gone by now. Softcore's own switch took them off already.
-                    if let Err(e) = u.take_off_color() {
+                    if let Err(e) = u.take_off_color()
+                        && !u.took_off
+                    {
                         tracing::debug!("the color tables stay on the display for the next TTY: {e}");
                     }
                     u.active = false;
@@ -275,6 +279,7 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                 let _ = libinput.resume();
                 with_udev(state, |u, _| {
                     u.active = true;
+                    u.took_off = false;
                     if let Err(e) = u.manager.lock().activate(false) {
                         tracing::warn!("couldn't take the display back: {e}");
                     }
@@ -405,6 +410,7 @@ impl Udev {
 
     /// Set the tables `take_off_color` took off again, while the displays are still Softcore's.
     pub fn put_back_color(&mut self) {
+        self.took_off = false;
         if !self.active {
             return;
         }
@@ -416,8 +422,9 @@ impl Udev {
     /// Switch to another TTY, with the color tables taken off first: once logind starts the
     /// switch Softcore no longer holds DRM master and can't. Says whether it asked for the switch.
     pub fn change_vt(&mut self, vt: i32) -> bool {
-        if let Err(e) = self.take_off_color() {
-            tracing::warn!("couldn't take the color tables off the display: {e}");
+        match self.take_off_color() {
+            Ok(()) => self.took_off = true,
+            Err(e) => tracing::warn!("couldn't take the color tables off the display: {e}"),
         }
         match self.session.change_vt(vt) {
             Ok(()) => true,

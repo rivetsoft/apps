@@ -210,6 +210,8 @@ struct PropsState {
     owner: String,
     group: String,
     tab: u8,
+    /// Whether it was in front of the other in-app windows when last drawn.
+    front: bool,
 }
 
 pub struct RivetApp {
@@ -1804,7 +1806,11 @@ impl RivetApp {
             mode,
             size,
             tab: 0,
+            front: true,
         }));
+        // The keyboard goes to it straight away, so Esc closes it.
+        self.prefs_focus = false;
+        self.window_focus = true;
     }
 
     // ---------------------------------------------------------------- per-frame housekeeping
@@ -2064,7 +2070,7 @@ impl RivetApp {
 
     /// `typed`: a text field had the keyboard when this frame's keys came in. Return lets go of
     /// a field while it's drawn, so a key it took must not reach the file view after it.
-    fn keyboard(&mut self, ctx: &egui::Context, cols: usize, typed: bool) {
+    fn keyboard(&mut self, ctx: &egui::Context, cols: usize, typed: bool, esc_taken: bool) {
         // A check must not be steered by whatever the person is typing elsewhere
         // (unless it tests the keyboard itself: RIVET_KEYBOARD=1 with typed RIVET_CLICKS).
         if self.screenshot.is_some() && !cfg!(test) && std::env::var_os("RIVET_KEYBOARD").is_none() {
@@ -2106,7 +2112,10 @@ impl RivetApp {
         let cmd = m.command;
 
         if pressed(Key::Escape) {
-            if self.path_editing {
+            let front = self.props.iter().position(|(_, p)| p.front);
+            if let Some(i) = front.filter(|_| self.window_focus && !typing && !esc_taken) {
+                self.props.remove(i);
+            } else if self.path_editing {
                 self.path_editing = false;
             } else if self.search_open {
                 self.search_open = false;
@@ -2570,6 +2579,7 @@ impl eframe::App for RivetApp {
         let ctx = ui.ctx().clone();
         // Who had the keyboard when this frame's keys came in, before any field lets go of it.
         let typed = self.typing(&ctx);
+        let menu_open = egui::Popup::is_any_open(&ctx);
         // Test hook: RIVET_CRASH_TEST=1 panics on the third frame (to check crash reports).
         if self.frames == 3 && std::env::var_os("RIVET_CRASH_TEST").is_some() {
             panic!("Crash test (RIVET_CRASH_TEST)");
@@ -2670,7 +2680,7 @@ impl eframe::App for RivetApp {
         if asking {
             rivet_look::widgets::spend_return(&ctx);
         }
-        self.keyboard(&ctx, cols, typed);
+        self.keyboard(&ctx, cols, typed, asking || menu_open);
         self.drag_overlay(&ctx);
         self.process_actions(&ctx);
 
