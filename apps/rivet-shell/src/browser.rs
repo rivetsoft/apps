@@ -120,8 +120,7 @@ impl Browser {
     }
 
     fn running(&self) -> bool {
-        let Ok(dir) = std::fs::read_dir("/proc") else { return false };
-        dir.flatten().filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).any(|e| std::fs::read_link(e.path().join("exe")).is_ok_and(|exe| exe.starts_with(&self.home)))
+        rivet_xdg::system::processes().iter().any(|p| rivet_xdg::system::process(p.pid).and_then(|p| p.exe).is_some_and(|exe| exe.starts_with(&self.home)))
     }
 }
 

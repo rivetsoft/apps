@@ -186,8 +186,10 @@ jobs:
           say files "$(changed files)"
           app_select rivetctl
           ctl=$(app_paths)
+          app_select shell
+          shell=$(app_paths)
           # shellcheck disable=SC2086
-          say freebsd "$(changed manager $ctl)"
+          say freebsd "$(changed manager $ctl $shell)"
           app_select cli
           tools="$(app_paths) utilities rivet.toml"
           list=
@@ -244,21 +246,23 @@ jobs:
       - name: Lint (clippy)
         run: cargo clippy --locked -p softcore -p softcore-settings --all-targets -- -D warnings
 
-  # A Linux-only call in Rivet Manager, rivetctl or a crate they use would otherwise first fail a
-  # release's FreeBSD download: freebsd.yml's VM runs only nightly. Type checking for the target
-  # needs no VM. The other apps need FreeBSD's libraries, so they're left to the nightly run.
+  # A Linux-only call in Rivet Manager, rivetctl, Rivet Shell or a crate they use would otherwise
+  # first fail a release's FreeBSD download: freebsd.yml's VM runs only nightly. Type checking for
+  # the target needs no VM; Shell's build scripts ask pkg-config for Wayland and xkbcommon, which
+  # this system's copies answer (nothing is linked). The other apps are left to the nightly run.
   freebsd-check:
     name: FreeBSD cross-check
     needs: changes
     if: needs.changes.outputs.freebsd == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-freebsd
+          components: clippy
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -266,6 +270,15 @@ jobs:
 
       - name: Check Rivet Manager and rivetctl for FreeBSD
         run: cargo check --locked -p rivet-install -p rivet-manager -p rivetctl --target x86_64-unknown-freebsd
+
+      - name: Install Wayland's and xkbcommon's pkg-config files
+        timeout-minutes: 10
+        run: sh utilities/lib/ci-apt.sh libwayland-dev libxkbcommon-dev pkg-config
+
+      - name: Check Rivet Shell for FreeBSD
+        env:
+          PKG_CONFIG_ALLOW_CROSS: "1"
+        run: cargo clippy --locked -p rivet-shell --all-targets --target x86_64-unknown-freebsd -- -D warnings
 
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer

@@ -212,7 +212,7 @@ fn pid_of(conn: &Connection, name: &str) -> Option<u32> {
 }
 
 fn program_of(pid: u32) -> String {
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default()
+    rivet_xdg::system::process(pid).and_then(|p| p.exe).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase())).unwrap_or_default()
 }
 
 /// Which registration is the focused window's: its process's newest, else (no process from

@@ -641,7 +641,8 @@
       "edge_while_held": false,
       "system": false,
       "os": [
-        "linux"
+        "linux",
+        "freebsd"
       ],
       "icons": {
         "retro": {

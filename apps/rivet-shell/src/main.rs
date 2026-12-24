@@ -60,6 +60,8 @@ mod sound_pop;
 mod style;
 mod sys;
 mod toplevel;
+#[cfg(target_os = "freebsd")]
+mod freebsd;
 mod tray;
 mod tray_ui;
 mod ui;

@@ -500,14 +500,16 @@ fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
     section(ui, t!("set-item-opts-behavior"));
     toggle(ui, t!("set-item-opts-ask-before-leaving"), Some(t!("set-item-opts-log-out-restart-and-shut-down-need-a-second-clic")), &mut s.power_confirm);
     section(ui, t!("set-item-opts-shows"));
-    for (_, name, label, _) in crate::power_ui::actions() {
+    let offered = crate::power_ui::offered(s);
+    for (_, name, label, _) in &offered {
         let mut on = !s.power_hide.iter().any(|h| h == name);
         let was = on;
         toggle(ui, label, None, &mut on);
         // The last one showing stays.
+        let showing = offered.iter().filter(|a| !s.power_hide.iter().any(|h| h == a.1)).count();
         if on && !was {
             s.power_hide.retain(|h| h != name);
-        } else if !on && was && s.power_hide.len() + 1 < crate::power_ui::actions().len() {
+        } else if !on && was && showing > 1 {
             s.power_hide.push(name.to_string());
         }
     }

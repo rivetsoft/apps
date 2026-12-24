@@ -98,8 +98,11 @@ impl SettingsApp {
         });
         section(ui, "Lock screen", &mut |ui| {
             let s = &mut self.s;
-            super::controls::switch(ui, &mut s.lock_on_sleep, t!("set-idle-lock-lock-before-the-computer-sleeps"));
-            super::controls::rule(ui);
+            // logind tells the shell the computer is about to sleep; FreeBSD has none to.
+            if cfg!(target_os = "linux") {
+                super::controls::switch(ui, &mut s.lock_on_sleep, t!("set-idle-lock-lock-before-the-computer-sleeps"));
+                super::controls::rule(ui);
+            }
             let mut own = s.lock_cmd.trim().is_empty();
             rivet_look::prefs::grid(ui, "lock-with", |ui| {
                 ui.label(t!("set-idle-lock-lock-with"));

@@ -3,11 +3,14 @@
 //! choosing: it can take seconds (a wrong password waits on purpose).
 //!
 //! The PAM service is `rivet-shell` when its file exists (for anyone who wants their own
-//! rules), else `login`, which every distribution has. A lock screen that lets a wrong password
-//! through is worse than none, so the lock screen only locks when `trusted` says so:
-//! - the system is Linux. FreeBSD's `login` starts with `auth sufficient pam_self.so`, which
-//!   lets in anyone who already is that user, and its pam_unix can't read the password hashes
-//!   for an ordinary user, so no service there checks the password for us;
+//! rules), else `login` on Linux, which every distribution has. FreeBSD's `login` starts with
+//! `auth sufficient pam_self.so`, which lets in anyone who already is that user, and its
+//! pam_unix can't read the password hashes for an ordinary user; there the service is
+//! `unix-selfauth`, from the unix-selfauth-helper package, whose small setuid helper checks the
+//! person's own password, as Linux-PAM's unix_chkpwd does (swaylock uses it too). A lock screen
+//! that lets a wrong password through is worse than none, so the lock screen only locks when
+//! `trusted` says so:
+//! - the system is Linux or FreeBSD (OpenPAM: the same calls, other numbers for the errors);
 //! - the service's auth lines, with every file they include, name no module that lets a
 //!   password through unchecked (`walk`);
 //! - a made-up password is refused (`probe`), once per boot and stack (the mark in the runtime
@@ -27,8 +30,15 @@ use std::path::{Path, PathBuf};
 
 const PAM_SUCCESS: c_int = 0;
 const PAM_BUF_ERR: c_int = 5;
+#[cfg(not(target_os = "freebsd"))]
 const PAM_AUTH_ERR: c_int = 7;
+#[cfg(not(target_os = "freebsd"))]
 const PAM_CONV_ERR: c_int = 19;
+// OpenPAM numbers its errors as XSSO does.
+#[cfg(target_os = "freebsd")]
+const PAM_AUTH_ERR: c_int = 9;
+#[cfg(target_os = "freebsd")]
+const PAM_CONV_ERR: c_int = 6;
 const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
 const PAM_ERROR_MSG: c_int = 3;
@@ -74,7 +84,7 @@ extern "C" fn converse(n: c_int, msgs: *mut *const PamMessage, out: *mut *mut Pa
         return PAM_CONV_ERR;
     }
     // SAFETY: `data` is the Talk that check() handed to pam_start, alive for the whole call;
-    // `msgs` holds `n` messages (Linux-PAM's layout: an array of pointers).
+    // `msgs` holds `n` messages (an array of pointers, in Linux-PAM and OpenPAM alike).
     let talk = unsafe { &mut *(data as *mut Talk) };
     let replies = unsafe { libc::calloc(n as usize, std::mem::size_of::<PamResponse>()) } as *mut PamResponse;
     if replies.is_null() {
@@ -130,7 +140,14 @@ type StartConfdir = unsafe extern "C" fn(*const c_char, *const c_char, *const Pa
 
 /// Where Linux-PAM looks for a service's file: /etc, the vendor folders distributions build it
 /// with (openSUSE, Solus, Clear Linux), and its own.
-const PAM_DIRS: [&str; 5] = ["/etc/pam.d", "/usr/etc/pam.d", "/usr/share/defaults/etc/pam.d", "/usr/lib/pam.d", "/usr/share/pam.d"];
+#[cfg(not(target_os = "freebsd"))]
+const PAM_DIRS: &[&str] = &["/etc/pam.d", "/usr/etc/pam.d", "/usr/share/defaults/etc/pam.d", "/usr/lib/pam.d", "/usr/share/pam.d"];
+/// Where OpenPAM looks: the base system's, then the packages'.
+#[cfg(target_os = "freebsd")]
+const PAM_DIRS: &[&str] = &["/etc/pam.d", "/usr/local/etc/pam.d"];
+
+/// FreeBSD's service for checking one's own password (security/unix-selfauth-helper).
+const SELFAUTH: &str = "unix-selfauth";
 
 /// Modules that ask for something other than the password: a finger, a face, a key.
 const OTHER_FACTORS: [&str; 6] = ["pam_fprintd", "pam_howdy", "pam_u2f", "pam_yubico", "pam_p11", "pam_pkcs11"];
@@ -141,7 +158,7 @@ const COUNTERS: [&str; 3] = ["pam_faillock", "pam_tally", "pam_tally2"];
 /// Why the lock screen won't lock with this system's password check.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Untrusted {
-    /// Not Linux: nothing here checks the password for an ordinary user.
+    /// Neither Linux nor FreeBSD: nothing here checks the password for an ordinary user.
     System,
     /// The service's file, or one it includes, isn't there (or includes go round too deep).
     Missing(String),
@@ -274,17 +291,34 @@ fn is_root() -> bool {
 
 /// The PAM service to use.
 pub fn service() -> &'static str {
-    if find(&pam_dirs(), "rivet-shell").is_some() { "rivet-shell" } else { "login" }
+    pick_service(&pam_dirs(), cfg!(target_os = "freebsd"))
+}
+
+fn pick_service(dirs: &[PathBuf], freebsd: bool) -> &'static str {
+    if find(dirs, "rivet-shell").is_some() {
+        "rivet-shell"
+    } else if freebsd {
+        SELFAUTH
+    } else {
+        "login"
+    }
 }
 
 pub use rivet_lockscreen::login_name;
 
 /// The checks that cost nothing: the system, and the stack's lines.
 fn stack_ok() -> Result<Stack, Untrusted> {
-    if !cfg!(target_os = "linux") {
+    if !cfg!(any(target_os = "linux", target_os = "freebsd")) {
         return Err(Untrusted::System);
     }
     read_stack(&pam_dirs(), service(), is_root())
+}
+
+/// Whether the lock screen could lock here, from the stack's lines alone (no probe, so it's
+/// quick): where it can't, the shell offers no Lock (FreeBSD without unix-selfauth-helper).
+#[cfg(target_os = "freebsd")]
+pub fn usable() -> bool {
+    stack_ok().is_ok()
 }
 
 /// Whether the lock screen may lock with this system's password check. Blocks for a couple of
@@ -480,6 +514,23 @@ mod tests {
         assert_eq!(hole(r).as_deref(), Some("pam_permit"));
     }
 
+    /// security/unix-selfauth-helper's service, and swaylock's on FreeBSD, which includes it.
+    const SELFAUTH_FILE: &str = "auth\t\trequired\tpam_exec.so\t\treturn_prog_exit_status expose_authtok /usr/local/libexec/unix-selfauth-helper\n";
+
+    #[test]
+    fn freebsds_selfauth_is_trusted() {
+        let d = pam_dir(&[("login", FREEBSD_LOGIN), ("system", FREEBSD_SYSTEM), (SELFAUTH, SELFAUTH_FILE)]);
+        let dirs = [d];
+        assert_eq!(pick_service(&dirs, true), SELFAUTH);
+        assert_eq!(pick_service(&dirs, false), "login");
+        let s = read_stack(&dirs, SELFAUTH, false).expect("trusted");
+        assert!(s.probe_safe());
+        let own = pam_dir(&[("rivet-shell", "auth include unix-selfauth\n"), (SELFAUTH, SELFAUTH_FILE)]);
+        assert_eq!(pick_service(std::slice::from_ref(&own), true), "rivet-shell");
+        assert!(read_stack(&[own], "rivet-shell", false).is_ok());
+        assert!(matches!(read_stack(&[pam_dir(&[("login", FREEBSD_LOGIN)])], SELFAUTH, false), Err(Untrusted::Missing(_))), "no helper installed");
+    }
+
     #[test]
     fn rootok_only_counts_for_root() {
         let files = [("login", "auth sufficient pam_rootok.so\nauth required pam_unix.so\n")];
@@ -611,7 +662,7 @@ mod tests {
         assert_eq!(probe("rivet-shell-test", Some(&shut), &login_name()), Ok(true));
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     #[test]
     fn other_systems_never_lock() {
         assert_eq!(trusted(), Err(Untrusted::System));
@@ -629,6 +680,19 @@ mod tests {
         }
         assert_eq!(hole(read_stack(&[PathBuf::from("/etc/pam.d")], "login", is_root())).as_deref(), Some("pam_self"));
         assert_eq!(probe("login", None, &login_name()), Ok(false), "pam_self lets a made-up password through");
+    }
+
+    /// With unix-selfauth-helper installed, its service refuses a made-up password, and a lock
+    /// screen may lock with it.
+    #[cfg(target_os = "freebsd")]
+    #[test]
+    fn freebsds_selfauth_refuses_a_wrong_password() {
+        if find(&pam_dirs(), SELFAUTH).is_none() || is_root() {
+            eprintln!("skipped: no unix-selfauth service, or running as root");
+            return;
+        }
+        assert!(read_stack(&pam_dirs(), SELFAUTH, false).is_ok());
+        assert_eq!(probe(SELFAUTH, None, &login_name()), Ok(true));
     }
 
     /// Runs PAM for real with the system's own stack (and leaves a failed try in the journal):

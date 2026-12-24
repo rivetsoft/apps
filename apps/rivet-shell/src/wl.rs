@@ -908,7 +908,7 @@ impl Shell {
                     idle::screens(self.comp, true, &names);
                 }
             }
-            (Stage::Suspend, true) => sys::spawn("systemctl", &["suspend"]),
+            (Stage::Suspend, true) => sys::suspend(),
             _ => {}
         }
     }
