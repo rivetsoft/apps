@@ -2,6 +2,8 @@
 
 ## 0.9.0
 
+Title bars can wear the app's icon now, and Retro's remembered the window's name.
+
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
 - Retro's title bars show the window's name again instead of a row of empty boxes.
 - Softcore's title bars show the app's icon where the title bar style or Rivet Shell's App icon setting asks for it.

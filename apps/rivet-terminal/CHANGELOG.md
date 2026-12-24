@@ -2,6 +2,8 @@
 
 ## 0.6.1
 
+Emoji in color, right in the terminal. Your build log has never looked so festive.
+
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
 - In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
 - Emoji show in color, from the system's emoji font, and keep to their two cells. Flags, skin tones and family emoji that take more cells are drawn as one emoji across them.

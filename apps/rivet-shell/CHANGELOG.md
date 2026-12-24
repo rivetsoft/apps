@@ -2,10 +2,11 @@
 
 ## 0.13.0
 
+Rivet Shell picks up FreeBSD (alpha), and a beige where you can tell what's switched on.
+
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
 - In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
 - In Aged Beige, Quick Settings toggles look like buttons: raised when off, held in and filled when on, instead of two shades of beige.
-- The processor, memory and battery readings on the panel and in the System widget come from shared code, so they match other Rivet tools.
 - What `rivet-shell plugin`, `ai`, `colors`, `palette`, `greeter` and the service commands print is now in your language. Under an English or C locale it reads as before.
 - In other languages, words that were cut off or ran over each other now fit: the AI and battery pop-ups, overview tabs, weather, the Softcore pop-up, tray menus, panel item names in Settings, and several other places in Settings.
 - In the Retro style, a long page description in Settings wraps onto a second line instead of running off the page's title.

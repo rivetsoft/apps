@@ -2,6 +2,8 @@
 
 ## 0.7.1
 
+A resumed transfer has stopped bragging about its speed.
+
 - The speed shown for a resumed transfer counts only what was sent after it resumed, not the whole file.
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
 - In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.

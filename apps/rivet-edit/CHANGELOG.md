@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+Plugins can finish your words now, and the emoji in your code comments came out in color.
+
 - Plugins can add completions, listed after the language server's, and words to the hover card under the server's.
 - A plugin's settings can be a drop-down or a number in a range, and plugins written for this version take a changed setting without restarting. Each plugin gets a folder of its own for its files.
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
