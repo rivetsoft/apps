@@ -1,1 +1,0 @@
-- **Aged Beige.** In the desktop's new fourth style, windows have square corners, the focused one edged in its title bar's blue (orange in the dark version) and the rest in beige, and title bars fade from deep blue to teal with square buttons. The pointer is Rivet Beige.
