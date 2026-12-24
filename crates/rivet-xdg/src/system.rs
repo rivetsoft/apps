@@ -39,7 +39,7 @@ pub fn cpu_ticks() -> Option<(u64, u64)> {
 /// How busy the processor was between two readings of [cpu_ticks], from 0 to 100.
 pub fn busy(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
     let (total, idle) = (after.0.checked_sub(before.0)?, after.1.checked_sub(before.1)?);
-    (total > 0).then(|| 100.0 * (1.0 - idle as f32 / total as f32))
+    (total > 0).then_some(100.0 * (1.0 - idle as f32 / total as f32))
 }
 
 pub fn memory() -> Option<Memory> {
