@@ -64,6 +64,11 @@ group-installed = Instaladas
 group-get-more = Más apps
 group-coming-soon = Próximamente
 group-build = Compilar desde el código fuente
+group-utilities = Utilidades
+# What each utility is, under its name on its card.
+utility-fetch = Este equipo de un vistazo en la terminal, junto a la mascota Rivet
+utility-icons = Tus apps en baldosas de iconos a juego, con los colores de tu escritorio
+utility-cursors = Temas de cursor Modern, Retro y Glass para cualquier escritorio
 apps-no-match = Ninguna app coincide con «{ $query }»
 apps-none-installed = Aún no hay nada instalado. Elige una app en Todas.
 

@@ -144,6 +144,20 @@ wins. A program keeps the theme it started with: changing the style reaches the 
 To use one elsewhere, pick it in the desktop's settings, or set `XCURSOR_THEME=Rivet-Modern`, plus
 `HYPRCURSOR_THEME=Rivet-Modern` on Hyprland.
 
+## Its own download, beside Softcore or Arch's package
+
+`rivet-cursors` has releases of its own (`rivet-cursors-vX.Y.Z`, alpha), so Rivet Manager and
+rivetctl install, update and remove the program in `~/.local/bin`, with no root.
+
+- **With Softcore.** `softcore install` installs Rivet's three themes in the same folders, and
+  writes them the same way, so whichever ran last wins. `softcore uninstall` and `rivet-cursors
+  remove` each take them away.
+- **With the Arch package.** A `rivet-cursors` in `/usr/bin` is listed as installed by the system's
+  packages, and Rivet Manager leaves it alone instead of installing a second copy. Themes that
+  `rivet-cursors install` writes in `~/.local/share/icons` take priority over the package's in
+  `/usr/share/icons`. Don't run `--system` beside the package: it writes over the package's files.
+- **Removing it** leaves installed themes where they are. Run `rivet-cursors remove` first.
+
 ## Follow-ups
 
 - **The plugins list and Manager.** `rivetsoft/plugins`' check (`scripts/lib/apps.mjs`) and

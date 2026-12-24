@@ -501,6 +501,7 @@
       "title": "Rivet Fetch",
       "blurb": "This computer at a glance in the terminal, beside Rivet the mascot",
       "kind": "command",
+      "category": "utility",
       "bin": "rivetfetch",
       "dist": "rivet-fetch",
       "tag_prefix": "rivet-fetch-v",
@@ -519,6 +520,60 @@
         "modern": {
           "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-fetch-modern.svg",
           "sha256": "4413cccb916a4681dc0fc2c44e3320dbb7e4e3d127dc0c449bfc980184b94b3d"
+        }
+      }
+    },
+    {
+      "id": "icons",
+      "title": "Rivet Icons",
+      "blurb": "Your apps on matching icon tiles, in your desktop's colors",
+      "kind": "command",
+      "category": "utility",
+      "bin": "rivet-icons",
+      "dist": "rivet-icons",
+      "tag_prefix": "rivet-icons-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-icons.svg",
+          "sha256": "56eb081479599da434ae062f7902b74d25e5352a6a6353306330a0181b69f0c3"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-icons-modern.svg",
+          "sha256": "19f6ec0935504855bdf262b32c4e232023726a902d98bc87c50c61c4596dee19"
+        }
+      }
+    },
+    {
+      "id": "cursors",
+      "title": "Rivet Cursors",
+      "blurb": "Modern, Retro and Glass cursor themes for any desktop",
+      "kind": "command",
+      "category": "utility",
+      "bin": "rivet-cursors",
+      "dist": "rivet-cursors",
+      "tag_prefix": "rivet-cursors-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cursors.svg",
+          "sha256": "308cf51cec546fe4db183d3b894a1b9d7487fa541db662780dbbb1971a763ecf"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cursors-modern.svg",
+          "sha256": "678eb4655671ddf46e9cd9f1f28c219deb921cc63a997f7af573f3ecde6c4f91"
         }
       }
     },

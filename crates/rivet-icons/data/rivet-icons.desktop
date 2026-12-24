@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Icons
+GenericName=Icon Theme
+Comment=Your apps on matching icon tiles, in your desktop's colors
+Exec=rivet-icons
+Icon=rivet-icons
+Terminal=true
+NoDisplay=true
+Categories=Utility;ConsoleOnly;
+Keywords=rivet;icons;theme;

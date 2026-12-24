@@ -61,6 +61,11 @@ group-installed = インストール済み
 group-get-more = ほかのアプリ
 group-coming-soon = 近日公開
 group-build = ソースからビルド
+group-utilities = ユーティリティ
+# What each utility is, under its name on its card.
+utility-fetch = このコンピューターの情報を、マスコットの Rivet と並べてターミナルに表示
+utility-icons = アプリをそろいのアイコンタイルに。色はデスクトップに合わせます
+utility-cursors = どのデスクトップでも使える Modern、Retro、Glass のカーソルテーマ
 apps-no-match = 「{ $query }」に一致するアプリはありません
 apps-none-installed = まだ何もインストールされていません。「すべて」からアプリを選んでください。
 

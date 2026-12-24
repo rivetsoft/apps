@@ -599,7 +599,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
         return Err(cancelled_message());
     }
     let short = commit.get(..7).unwrap_or(&commit).to_string();
-    let manifest = dir.join("apps").join(&e.dist).join("Cargo.toml");
+    let manifest = dir.join(crate::catalog::source_folder(e)).join("Cargo.toml");
     // As the nightly build does, so the program says which edge build it is.
     if let Some(v) = edge {
         stamp_version(&manifest, v).map_err(|err| t!("error-write", path = manifest.display().to_string(), error = err))?;

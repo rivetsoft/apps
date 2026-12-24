@@ -3,7 +3,7 @@ name = "rivet-icons"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Rivet's dynamic icon theme, with no interface: installed apps' icons framed on matching tiles, folders and file types drawn here, all painted in the desktop's live colors and written out as an ordinary freedesktop icon theme"
+description = "Your apps on matching icon tiles, in your desktop's colors"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -16,8 +16,6 @@ path = "src/main.rs"
 # The desktop's colors and style, the icon themes the artwork comes from, and Rivet's own app icons.
 rivet-look = { path = "../rivet-look", features = ["app-icons"] }
 rivet-xdg = { path = "../rivet-xdg" }
-# Only for the palette's color type.
-eframe = { version = "0.37.0", default-features = false }
 # PNG pictures inside SVGs (an app with no vector icon, a glyph drawn from pixels) and gzipped SVGs.
 resvg = { version = "0.50.0", default-features = false, features = ["raster-images", "svgz"] }
 # Writing another theme's picture back out, its ids made unique, to place inside ours.
@@ -28,3 +26,32 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The comparison sheets (examples/sheet.rs), drawn in memory.
 rivet-kit = { path = "../rivet-kit" }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
+
+# What the rivet command knows about this program (docs/cli.md). It has its own releases; the
+# crate beside it is also linked into the desktop.
+[package.metadata.rivet]
+id = "icons"
+name = "Rivet Icons"
+program = "rivet-icons"
+icon = "rivet-icons"
+desktop = "rivet-icons.desktop"
+launcher = false
+kind = "cli"
+category = "utility"
+aliases = ["rivet-icons"]
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Your icons, but they match."
+line = "Draws an icon theme from your installed apps on matching tiles, with folders and file types, in your desktop's colors. Works on any freedesktop desktop."
+short = "Your apps on matching icon tiles, in your desktop's colors"
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-icons-terminal-wide.png"
+args = ["--help"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-icons-v"
+dist = "rivet-icons"

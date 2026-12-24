@@ -91,7 +91,9 @@ class Source:
         # so copy.json still has every app: [copy.elsewhere.ID] in rivet.toml, with name and repo.
         self.elsewhere = rules.get("elsewhere", {})
         self.apps = []
-        for p in sorted(glob.glob(os.path.join(ROOT, "apps", "*", "Cargo.toml"))):
+        # rivet.toml's projects: apps/*, and the crates with a program of their own.
+        patterns = tomllib.loads(read(toml)).get("workspace", {}).get("projects", []) if os.path.isfile(toml) else []
+        for p in sorted(m for pattern in patterns or ["apps/*"] for m in glob.glob(os.path.join(ROOT, pattern, "Cargo.toml"))):
             cargo = tomllib.loads(read(p))
             if "rivet" in cargo.get("package", {}).get("metadata", {}):
                 self.apps.append(App(os.path.dirname(p), cargo))

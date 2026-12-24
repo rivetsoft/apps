@@ -75,6 +75,7 @@ i18n = true                       # its words are translated through rivet-i18n;
 aliases = ["rivet-notes"]         # other names commands accept
 platforms = ["linux"]             # linux (the default), macos, windows
 runs-on = ["linux", "freebsd"]    # where it builds and runs from source, so Manager lists it (the default)
+category = "utility"              # listed under Utilities in Manager and rivetctl, apart from the apps
 role = "shell"                    # shell (Open is its settings) or manager (Rivet Manager itself), for the catalog
 system-deps = ["xkbcommon"]       # what rivet doctor checks for it
 keys-exceptions = ["new_window"]  # standard actions on keys of its own (docs/keyboard.md)

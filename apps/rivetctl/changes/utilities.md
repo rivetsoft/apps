@@ -1,0 +1,1 @@
+- **A Utilities group.** Rivet Icons, Rivet Cursors and Rivet Fetch are listed together, and Rivet Icons and Rivet Cursors can now be installed on their own.

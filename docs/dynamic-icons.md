@@ -89,6 +89,22 @@ links the crate, so the Shell needs nothing installed to use it. On Arch, a Rive
 page (`utilities/lib/arch.sh`). It installs nothing in `/usr/share/icons`: the theme is drawn on
 each computer, from its apps and colors.
 
+## Its own download, beside the Shell or Arch's package
+
+`rivet-icons` has releases of its own (`rivet-icons-vX.Y.Z`, alpha), so Rivet Manager and rivetctl
+install, update and remove it in `~/.local/bin`, with no root.
+
+- **With Rivet Shell.** The Shell draws the theme itself and installs no `rivet-icons` program, so
+  there is no file to clash over. Both write the same `Rivet-Dynamic` folder from the same choices.
+  Turn Dynamic icons on in the Shell or run `rivet-icons follow`, not both: with different options
+  or versions they draw over each other.
+- **With the Arch package.** A `rivet-icons` in `/usr/bin` is listed as installed by the system's
+  packages, and Rivet Manager leaves it alone instead of installing a second copy. If both exist
+  (the package came later), the one in `~/.local/bin` usually comes first on `PATH`; remove it with
+  `rivetctl remove rivet-icons` to use the package's. The package carries the version the crate had
+  in that Shell release.
+- **Removing it** leaves a drawn theme where it is. `rivet-icons remove` takes the theme away.
+
 ## Follow-ups
 
 - Rivet's apps don't have symbolic pictures of their own yet, so their glyphs are their picture in

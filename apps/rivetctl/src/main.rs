@@ -152,7 +152,7 @@ fn cli_list(o: &Opts) -> ExitCode {
         "app", "", "installed", "kept", "stable", "alpha", "edge"
     );
     for r in apps::ordered(&w.rows) {
-        let cat = apps::category(&r.entry.id);
+        let cat = apps::category(&r.entry);
         if cat != group {
             println!("\n{cat}");
             group = cat;

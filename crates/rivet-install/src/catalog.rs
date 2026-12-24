@@ -66,6 +66,8 @@ pub struct Entry {
     pub tag_prefix: String,
     pub blurb: String,
     pub kind: Kind,
+    /// Listed under Utilities, apart from the apps (`category` in the catalog).
+    pub utility: bool,
     /// What "Open" runs the program with.
     pub open_args: Vec<String>,
     /// Its icon, Retro (`data/PROGRAM.svg`), for an app the catalog names.
@@ -130,6 +132,7 @@ impl Entry {
             tag_prefix: tag_prefix.into(),
             blurb: t!("catalog-new-blurb").into(),
             kind: Kind::App,
+            utility: false,
             open_args: Vec::new(),
             icon: None,
             icon_modern: None,
@@ -267,6 +270,7 @@ pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<A
         e.dist = dist;
         e.blurb = text(a, "blurb").unwrap_or_default();
         e.kind = kind;
+        e.utility = text(a, "category").as_deref() == Some("utility");
         e.open_args = if kind == Kind::Shell { vec!["settings".into()] } else { Vec::new() };
         e.icon = refs.as_ref().and_then(|r| icon(&r[0]));
         e.icon_modern = refs.as_ref().and_then(|r| icon(&r[1]));
@@ -332,6 +336,8 @@ pub fn vet(fetched: Catalog, builtin: &Catalog) -> Catalog {
             e.was = b.was.clone();
             e.bin_was = b.bin_was.clone();
             e.system |= b.system;
+            // A catalog from before categories doesn't take a utility out of its group.
+            e.utility |= b.utility;
             if e.kind == Kind::Manager || b.kind == Kind::Manager {
                 e.kind = b.kind;
                 e.open_args = b.open_args.clone();
@@ -400,6 +406,15 @@ pub fn tag_version(prefix: &str, tag: &str) -> Option<Version> {
     rest.starts_with(|c: char| c.is_ascii_digit())
         .then(|| Version::parse(rest))
         .flatten()
+}
+
+/// Where this app's package is in a checkout of rivetsoft/apps.
+pub fn source_folder(e: &Entry) -> String {
+    match e.dist.as_str() {
+        "rivet-icons" => "crates/rivet-icons".into(),
+        "rivet-cursors" => "crates/rivet-cursor".into(),
+        dist => format!("apps/{dist}"),
+    }
 }
 
 /// The computer's architecture as release archives name it (`uname -m`).

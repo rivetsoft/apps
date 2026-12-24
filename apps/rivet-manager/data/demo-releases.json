@@ -439,5 +439,47 @@
     "size": 104
    }
   ]
+ },
+ {
+  "tag_name": "rivet-icons-v0.1.0",
+  "name": "Rivet Icons 0.1.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-23T12:00:00Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-icons-v0.1.0",
+  "body": "- First release.",
+  "assets": [
+   {
+    "name": "rivet-icons-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-icons-v0.1.0/rivet-icons-0.1.0-x86_64-linux.tar.gz",
+    "size": 7600000
+   },
+   {
+    "name": "rivet-icons-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-icons-v0.1.0/rivet-icons-0.1.0-x86_64-linux.tar.gz.sha256",
+    "size": 104
+   }
+  ]
+ },
+ {
+  "tag_name": "rivet-cursors-v0.1.0",
+  "name": "Rivet Cursors 0.1.0",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-23T12:00:00Z",
+  "html_url": "https://github.com/rivetsoft/apps/releases/tag/rivet-cursors-v0.1.0",
+  "body": "- First release.",
+  "assets": [
+   {
+    "name": "rivet-cursors-0.1.0-x86_64-linux.tar.gz",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cursors-v0.1.0/rivet-cursors-0.1.0-x86_64-linux.tar.gz",
+    "size": 2100000
+   },
+   {
+    "name": "rivet-cursors-0.1.0-x86_64-linux.tar.gz.sha256",
+    "browser_download_url": "https://github.com/rivetsoft/apps/releases/download/rivet-cursors-v0.1.0/rivet-cursors-0.1.0-x86_64-linux.tar.gz.sha256",
+    "size": 104
+   }
+  ]
  }
 ]

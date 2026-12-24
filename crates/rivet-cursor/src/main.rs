@@ -13,6 +13,7 @@ Usage:
   rivet-cursors install [THEME...]   Install cursor themes (Rivet's three if none are named)
   rivet-cursors remove [THEME...]    Remove cursor themes installed here
   rivet-cursors list                 List the themes and where they're installed
+  rivet-cursors --version            Print the version
 
 THEME is rivet-modern, rivet-retro, rivet-glass, a plugin's theme (PLUGIN/ID) or all.
 
@@ -47,6 +48,7 @@ struct Args {
 fn parse(args: Vec<String>) -> Result<Args, String> {
     let mut it = args.into_iter();
     let command = it.next().unwrap_or_default();
+    let command = if matches!(command.as_str(), "--version" | "-V") { "version".into() } else { command };
     let mut a = Args { command, themes: Vec::new(), icons: rivet_xdg::places::data_home().join("icons"), accent: rivet_cursor::DEFAULT_ACCENT, opts: Options::default() };
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -116,7 +118,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
             }
             Ok(())
         }
-        "help" | "" => {
+        "version" => {
+            println!("rivet-cursors {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        "help" | "" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(())
         }

@@ -2,6 +2,7 @@
 //! a scheme or accent chosen in Rivet Shell, or the colors matugen and other generators make
 //! from the wallpaper), and the small color arithmetic the drawing needs.
 
+use rivet_look::Color32;
 use rivet_look::palette;
 
 /// Red, green and blue.
@@ -20,7 +21,7 @@ pub struct Colors {
     pub dark: bool,
 }
 
-fn rgb(c: eframe::egui::Color32) -> Rgb {
+fn rgb(c: Color32) -> Rgb {
     [c.r(), c.g(), c.b()]
 }
 
@@ -33,7 +34,6 @@ impl Colors {
     }
 
     pub fn from_palette(pal: Option<&palette::Palette>) -> Colors {
-        use eframe::egui::Color32;
         let dark = pal.map_or_else(palette::prefers_dark, |p| p.is_dark());
         let [r, g, b] = rivet_look::theme::ACCENTS[0].0;
         let accent = pal.and_then(|p| p.accent).unwrap_or(Color32::from_rgb(r, g, b));
