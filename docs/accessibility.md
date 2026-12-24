@@ -35,6 +35,14 @@ tool asks for the tree: egui only builds it while one is listening.
   its own animation checks `reduced_motion()` too.
   `RIVET_HIGH_CONTRAST=1` and `RIVET_REDUCED_MOTION=1` set them for a screenshot.
 
+- **Names from the row.** The same plugin fills in what a control left out, after each frame's
+  tree is built: a list, slider or field with a label to its left on its line (the "label,
+  control" rows of `prefs::grid`) is labelled by that label, and something that takes a click,
+  has a name and no role is a button. Naming it yourself is still better.
+- **Pictures, not controls.** `a11y::picture_only(ui)` hides what a `Ui` holds from a screen
+  reader, as a picture is: Rivet Shell's Settings draws its previews with the real widgets, and
+  without it they read as a second panel of buttons.
+
 ## The rule for a new control
 
 egui's own widgets (`Button`, `Checkbox`, `TextEdit`, `Slider`, menus) name themselves from
@@ -68,6 +76,9 @@ keyboard.
   `access::unlabeled` lists every node a person can click or Tab to that has no name or reads
   as "unknown", with where it is on the window. `crates/rivet-kit/tests/access.rs` draws the
   shared controls and fails on any such node: add a new shared control to it.
+- `RIVET_SHOT_ACCESS=out.txt` with any app's `--screenshot` writes the tree of that screen and
+  the nameless controls in it beside the picture, so a page that only a check can open (a
+  Settings page, a Manager view) can be read too.
 - In a live session, make the apps build the tree (`gdbus call --session --dest org.a11y.Bus
   --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status
   IsEnabled '<true>'`, or start Orca), then read it with a pyatspi script or Accerciser.

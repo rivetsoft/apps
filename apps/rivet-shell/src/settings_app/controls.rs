@@ -186,6 +186,8 @@ pub(super) fn reset(ui: &mut egui::Ui) -> Response {
 pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon) -> Response {
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+    // Named by the caller's `.tip`.
+    let resp = resp.role(Role::Button, "");
     if resp.hovered() {
         ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }

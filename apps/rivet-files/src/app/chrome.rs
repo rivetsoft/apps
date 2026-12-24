@@ -943,7 +943,7 @@ impl RivetApp {
                         self.pending.push(Action::Transfer(p.0.clone(), d.to_path_buf(), ctx.input(|i| i.modifiers.ctrl)));
                     }
                 }
-                if ui.button("+").on_hover_text(self.tip(t!("tip-new-tab"), &keys::NEW_TAB)).clicked() {
+                if ui.button("+").on_hover_text(self.tip(t!("tip-new-tab"), &keys::NEW_TAB)).accessible_name(t!("tip-new-tab")).clicked() {
                     self.pending.push(Action::NewTab);
                 }
             });
@@ -1065,12 +1065,12 @@ impl RivetApp {
     /// "− slider +", reading left to right whichever side it is on.
     fn status_zoom(&mut self, ui: &mut egui::Ui, right_to_left: bool) {
         let zoom_out = |app: &mut Self, ui: &mut egui::Ui| {
-            if ui.add(egui::Button::new("−").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-out")).clicked() {
+            if ui.add(egui::Button::new("−").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-out")).accessible_name(t!("tip-zoom-out")).clicked() {
                 app.zoom(-1);
             }
         };
         let zoom_in = |app: &mut Self, ui: &mut egui::Ui| {
-            if ui.add(egui::Button::new("+").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-in")).clicked() {
+            if ui.add(egui::Button::new("+").small().frame_when_inactive(false)).on_hover_text(t!("tip-zoom-in")).accessible_name(t!("tip-zoom-in")).clicked() {
                 app.zoom(1);
             }
         };
