@@ -164,8 +164,8 @@ wlr-gamma-control (Softcore, niri, Hyprland, Sway). Stop another shell or bar
 
 ### On FreeBSD
 
-Rivet Shell runs on FreeBSD 15 too (alpha), on a compositor with layer-shell such as Sway or
-niri. It needs a few packages:
+Rivet Shell runs on FreeBSD 15 too (alpha). It needs a Wayland compositor with layer-shell (Sway
+and niri both have FreeBSD packages) and a few packages of its own:
 
 ```sh
 sudo pkg install wayland libxkbcommon unix-selfauth-helper

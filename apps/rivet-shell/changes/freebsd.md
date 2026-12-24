@@ -1,1 +1,1 @@
-- **Runs on FreeBSD (alpha).** The lock screen checks your password through unix-selfauth-helper, and the battery, network, volume, brightness and power menu read FreeBSD's own. What FreeBSD has no part for, such as Wi-Fi and Bluetooth controls, doesn't show.
+- **Runs on FreeBSD (alpha).** The lock screen checks your password through unix-selfauth-helper, and the battery, network, volume, brightness and power menu use FreeBSD's own tools. Controls that need Linux-only services, such as Wi-Fi and Bluetooth through NetworkManager and BlueZ, don't show.
