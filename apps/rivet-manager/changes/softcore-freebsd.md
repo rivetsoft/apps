@@ -1,0 +1,1 @@
+- **Softcore on FreeBSD.** On FreeBSD, Softcore is in the list too and installs for you alone. To put it on the login screen, run its own `install.sh` or `sudo softcore install --system`.

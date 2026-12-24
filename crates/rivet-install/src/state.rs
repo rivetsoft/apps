@@ -129,7 +129,7 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
             let latest = catalog::latest(&entry, releases, channel).filter(|_| entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
             let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
             Row {
-                session: (entry.kind == Kind::Compositor).then(crate::session::status),
+                session: (entry.kind == Kind::Compositor && crate::session::supported()).then(crate::session::status),
                 entry,
                 installed,
                 latest,
@@ -336,7 +336,9 @@ mod tests {
     fn apps_are_listed_on_the_systems_they_run_on() {
         let softcore = catalog::known().into_iter().find(|e| e.id == "softcore").unwrap();
         assert!(listed_on(&softcore, Channel::Stable, false, "linux"));
-        assert!(!listed_on(&softcore, Channel::Stable, true, "freebsd"));
+        assert!(listed_on(&softcore, Channel::Stable, false, "freebsd"));
+        let linux_only = catalog::Entry { os: vec!["linux".into()], ..softcore };
+        assert!(!listed_on(&linux_only, Channel::Stable, true, "freebsd"));
         let notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
         assert!(listed_on(&notes, Channel::Stable, false, "freebsd"));
     }

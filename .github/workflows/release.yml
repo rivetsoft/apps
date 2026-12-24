@@ -172,14 +172,15 @@ jobs:
             dist/notes-*.md
 
   # Which FreeBSD downloads to build: the tagged app's, the app's asked for (a rehearsal), Notes'
-  # on a pull request, or each published release's a backfill names (freebsd-backfill.sh).
+  # and each changed app's on a pull request, or each published release's a backfill names
+  # (freebsd-backfill.sh). Softcore's draft is made by its own job.
   freebsd-plan:
     name: Which FreeBSD downloads
-    needs: release
+    needs: [release, softcore]
     if: >-
       !cancelled() && (
-      (github.event_name == 'push' && needs.release.result == 'success') ||
-      (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && needs.release.result == 'success') ||
+      (github.event_name == 'push' && (needs.release.result == 'success' || needs.softcore.result == 'success')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && (needs.release.result == 'success' || needs.softcore.result == 'success')) ||
       (github.event_name == 'workflow_dispatch' && inputs.backfill != '') ||
       github.event_name == 'pull_request')
     runs-on: ubuntu-latest
@@ -280,8 +281,9 @@ jobs:
           mem: 14336
           cpu: 4
           envs: "RIVET_GOOGLE_CLIENT_ID RIVET_GOOGLE_CLIENT_SECRET"
+          # Softcore links the compositor's libraries too.
           prepare: |
-            pkg install -y curl pkgconf wayland libxkbcommon
+            pkg install -y curl pkgconf wayland libxkbcommon ${{ matrix.app == 'softcore' && 'libinput libudev-devd seatd mesa-libs libdrm libdisplay-info' || '' }}
             curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           run: |
             . "$HOME/.cargo/env"

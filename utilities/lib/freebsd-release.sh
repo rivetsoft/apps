@@ -31,7 +31,14 @@ STAGE="dist/$NAME"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 strip -o "$STAGE/$BIN" "${CARGO_TARGET_DIR:-target}/dist/$BIN"
-stage_files "$STAGE"
+if [ -n "$COMPOSITOR" ]; then
+    # As its Linux download (release-softcore.sh): its own install.sh, for everyone.
+    mkdir -p "$STAGE/docs"
+    cp "$APP/install.sh" "$APP/README.md" "$APP/CHANGELOG.md" "$APP/LICENSE-MIT" "$APP/LICENSE-APACHE" "$STAGE/"
+    cp "$APP/docs/manual.md" "$STAGE/docs/"
+else
+    stage_files "$STAGE"
+fi
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 rm -rf "$STAGE"
 (cd dist && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
@@ -41,9 +48,19 @@ try=$(mktemp -d)
 trap 'rm -rf "$try"' EXIT
 (cd dist && sha256sum -c "$NAME.tar.gz.sha256")
 tar -C "$try" -xzf "dist/$NAME.tar.gz"
-(cd "$try/$NAME" && HOME=$try XDG_BIN_HOME=$try/bin XDG_DATA_HOME=$try/share sh ./install.sh)
-HOME=$try "$try/bin/$BIN" --version | tee /dev/stderr | grep -qF "$VERSION"
-if ldd "$try/bin/$BIN" | tee /dev/stderr | grep -q 'not found'; then
+if [ -n "$COMPOSITOR" ]; then
+    # Installed for everyone into a folder of its own (DESTDIR), as a package would be: the VM
+    # runs this as root, and its /usr/local stays as it was.
+    (cd "$try/$NAME" && DESTDIR=$try/root ./softcore install --system)
+    installed=$try/root/usr/local/bin/$BIN
+    grep -qx 'Exec=/usr/local/bin/softcore-session' "$try/root/usr/local/share/wayland-sessions/softcore.desktop"
+    test -x "$try/root/usr/local/bin/softcore-session"
+else
+    (cd "$try/$NAME" && HOME=$try XDG_BIN_HOME=$try/bin XDG_DATA_HOME=$try/share sh ./install.sh)
+    installed=$try/bin/$BIN
+fi
+HOME=$try "$installed" --version | tee /dev/stderr | grep -qF "$VERSION"
+if ldd "$installed" | tee /dev/stderr | grep -q 'not found'; then
     echo "$BIN links a library this system doesn't have." >&2
     exit 1
 fi
