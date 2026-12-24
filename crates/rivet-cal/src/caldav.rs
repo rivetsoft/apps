@@ -620,16 +620,16 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     }
     // Gone from the server: gone here, unless changed here since (then it goes back up).
     let gone: Vec<String> = l.items.iter().filter(|(_, (h, _, _))| !on_server.contains(&href_key(h))).map(|(f, _)| f.clone()).collect();
-    for file in gone {
-        let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
-        drop_base(dir, &file);
-        match local.get(&file) {
-            Some(text) if hash(text) != old_hash => match put(dir, l, login, &file, &href_for(l, &file), text, None)? {
+    for file in &gone {
+        let (_, _, old_hash) = l.items.remove(file).unwrap_or_default();
+        drop_base(dir, file);
+        match local.get(file) {
+            Some(text) if hash(text) != old_hash => match put(dir, l, login, file, &href_for(l, file), text, None)? {
                 Ok(()) => done.up += 1,
                 Err(e) => refused = Some(e),
             },
             Some(_) => {
-                let _ = std::fs::remove_file(dir.join(&file));
+                let _ = std::fs::remove_file(dir.join(file));
                 done.removed += 1;
             }
             None => {}
@@ -638,7 +638,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     // New here: sent up.
     let fetching: std::collections::HashSet<String> = fetch.iter().chain(&clash).map(|(_, f)| f.clone()).collect();
     for (file, text) in &local {
-        if !l.items.contains_key(file) && !fetching.contains(file) {
+        if !l.items.contains_key(file) && !fetching.contains(file) && !gone.contains(file) {
             match put(dir, l, login, file, &href_for(l, file), text, None)? {
                 Ok(()) => done.up += 1,
                 Err(e) => refused = Some(e),

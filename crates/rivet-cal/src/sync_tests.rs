@@ -124,7 +124,8 @@ fn two_computers_lose_nothing(url: &str, login: &Login) {
         }
     }
     assert_eq!(b.sync().removed, 4);
-    assert_eq!(a.sync().removed, 4);
+    assert_eq!(a.sync(), Synced { removed: 4, ..Synced::default() }, "what was deleted elsewhere is not sent back");
+    assert_eq!((a.sync(), b.sync()), (Synced::default(), Synced::default()), "and stays deleted");
     assert_eq!((a.files().len(), b.files().len()), (others, others));
     let _ = std::fs::remove_dir_all(&tmp);
 }

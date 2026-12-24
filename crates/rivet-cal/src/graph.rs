@@ -710,17 +710,17 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
     // Gone from Microsoft: gone here, unless changed here since (then it goes back up).
     let there: HashSet<&String> = remote.iter().map(|(r, _)| r).collect();
     let gone: Vec<String> = l.items.iter().filter(|(_, (h, _, _))| !there.contains(h)).map(|(f, _)| f.clone()).collect();
-    for file in gone {
-        let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
-        drop_base(dir, &file);
-        match local.get(&file) {
+    for file in &gone {
+        let (_, _, old_hash) = l.items.remove(file).unwrap_or_default();
+        drop_base(dir, file);
+        match local.get(file) {
             Some(text) if hash(text) != old_hash => {
                 let id = push(l, login, me, text, None, None)?;
-                fetch.push((id, file));
+                fetch.push((id, file.clone()));
                 done.up += 1;
             }
             Some(_) => {
-                let _ = std::fs::remove_file(dir.join(&file));
+                let _ = std::fs::remove_file(dir.join(file));
                 done.removed += 1;
             }
             None => {}
@@ -728,7 +728,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
     }
     // New here: sent up, then brought back down as Microsoft keeps it.
     let fetching: HashSet<String> = fetch.iter().map(|(_, f)| f.clone()).collect();
-    let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f)).collect();
+    let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f) && !gone.contains(*f)).collect();
     new.sort();
     for (file, text) in new {
         let id = push(l, login, me, text, None, None)?;
