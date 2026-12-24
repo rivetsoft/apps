@@ -1048,6 +1048,9 @@ settings-online-accounts = Online Accounts
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
 settings-appearance = Appearance
+# The row along the top of the Appearance page: its parts. The others are its cards' titles.
+settings-appearance-style-and-colors = Style and colors
+settings-appearance-windows = Windows
 settings-applications = Applications
 settings-network = Network
 settings-sound = Sound
