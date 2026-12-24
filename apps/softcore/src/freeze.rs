@@ -26,7 +26,9 @@
 //! starts after one that crashed thaws them.
 
 use std::collections::{HashMap, HashSet};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
+#[cfg(target_os = "linux")]
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -253,8 +255,9 @@ pub fn thaw_all(state: &mut State) {
     }
 }
 
+/// Linux only: elsewhere there are no pidfds or cgroups to pause an app safely with.
 fn wanted(state: &State) -> bool {
-    state.config.freeze_background || state.config.rules.iter().any(|r| r.freeze == Some(true))
+    cfg!(target_os = "linux") && (state.config.freeze_background || state.config.rules.iter().any(|r| r.freeze == Some(true)))
 }
 
 /// After every batch of events: wake any frozen app that is in sight again, note what is in
@@ -632,17 +635,28 @@ fn usage(procs: &[i32]) -> (u64, u64) {
     (cpu, io)
 }
 
+#[cfg(target_os = "linux")]
 fn pidfd(pid: i32) -> Option<OwnedFd> {
     let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
     // Safety: a new descriptor, owned by nothing else.
     (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as i32) })
 }
 
+#[cfg(target_os = "linux")]
 fn signal(fd: &OwnedFd, sig: i32) {
     unsafe {
         libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), sig, std::ptr::null::<libc::siginfo_t>(), 0);
     }
 }
+
+/// No pidfds: nothing is ever paused (see `wanted`), so there is nothing to wake either.
+#[cfg(not(target_os = "linux"))]
+fn pidfd(_: i32) -> Option<OwnedFd> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn signal(_: &OwnedFd, _: i32) {}
 
 /// Ask PipeWire, on a thread of its own, which processes have streams running.
 fn ask_for_sound(sound: &Arc<Mutex<Sound>>) {

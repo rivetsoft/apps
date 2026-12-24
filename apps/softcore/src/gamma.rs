@@ -55,7 +55,7 @@ impl GlobalDispatch2<ZwlrGammaControlManagerV1, State> for Global {
 }
 
 fn program(state: &State, client: &Client) -> String {
-    client.get_credentials(&state.dh).ok().and_then(|c| std::fs::read_to_string(format!("/proc/{}/comm", c.pid)).ok()).map(|c| c.trim_end().to_string()).unwrap_or_default()
+    client.get_credentials(&state.dh).ok().and_then(|c| rivet_xdg::system::process(c.pid as u32)).map(|p| p.name).unwrap_or_default()
 }
 
 impl Dispatch2<ZwlrGammaControlManagerV1, State> for ManagerData {

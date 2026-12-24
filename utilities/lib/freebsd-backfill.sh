@@ -35,6 +35,8 @@ for r in out:
 archive() { echo "$DIST_NAME-${1#"$TAG_PREFIX"}-x86_64-freebsd.tar.gz"; }
 has() { grep "^$1 " "$releases" | tr ' ' '\n' | grep -qxF "$2"; }
 wanted() { [ -z "$HOLD" ] && [ -z "$NO_FREEBSD" ]; }
+# Softcore builds on FreeBSD from after 0.8.0: its tags up to there have no FreeBSD download to make.
+too_old() { [ "$APP_ID" = softcore ] && printf '%s\n%s\n' "${1#"$TAG_PREFIX"}" 0.8.0 | sort -C -V; }
 
 if [ "$1" = latest ]; then
     for a in $ALL_APPS; do
@@ -50,6 +52,7 @@ if [ "$1" = latest ]; then
             echo "$v $t"
         done | sort -V | tail -n 1 | cut -d' ' -f2)
         [ -n "$tag" ] || continue
+        too_old "$tag" && continue
         has "$tag" "$(archive "$tag")" || echo "$APP_ID $tag"
     done
     exit 0
@@ -60,5 +63,6 @@ for tag in "$@"; do
     grep -q "^$tag\( \|$\)" "$releases" || { echo "$tag isn't a published release" >&2; exit 1; }
     app_select "$app"
     wanted || { echo "$TITLE gets no FreeBSD download" >&2; exit 1; }
+    ! too_old "$tag" || { echo "$tag is from before $TITLE built on FreeBSD" >&2; exit 1; }
     echo "$APP_ID $tag"
 done

@@ -325,7 +325,7 @@ fn install_from(
 /// missing or has changed (an update that changes nothing there asks nothing). Nothing to do for
 /// anything else. When it can't be done, the whole sentence to show.
 pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
-    if e.kind != Kind::Compositor || !session::status().needs_writing() {
+    if e.kind != Kind::Compositor || !session::supported() || !session::status().needs_writing() {
         return Ok(());
     }
     set(Stage::Listing);

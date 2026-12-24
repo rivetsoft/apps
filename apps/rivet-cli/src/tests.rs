@@ -265,7 +265,7 @@ fn the_built_in_catalog_matches_the_workspace() {
         assert_eq!((get(id)["category"].as_str(), get(id)["kind"].as_str()), (Some("utility"), Some("command")), "{id}");
     }
     assert!(get("notes").get("category").is_none());
-    assert_eq!(get("softcore")["os"], serde_json::json!(["linux"]));
+    assert_eq!(get("softcore")["os"], serde_json::json!(["linux", "freebsd"]));
     assert_eq!(get("notes")["os"], serde_json::json!(["linux", "freebsd"]));
     assert_eq!(get("files")["bin_was"], "rivet");
     assert_eq!(get("manager")["was"], "rivet-welcome");

@@ -24,6 +24,10 @@ const LAUNCHER: &str = include_str!("../data/softcore-session");
 /// Where the program goes for everyone.
 const PROGRAM: &str = "/usr/local/bin/softcore";
 
+/// Where shared files go for everyone: FreeBSD keeps /usr/share for the base system, and what is
+/// added (login managers, the portal, Xcursor) looks in /usr/local/share.
+const SHARE: &str = if cfg!(target_os = "freebsd") { "/usr/local/share" } else { "/usr/share" };
+
 /// A place on this machine, or under `DESTDIR` for someone making a package.
 fn rooted(path: &str) -> PathBuf {
     match std::env::var_os("DESTDIR").filter(|d| !d.is_empty()) {
@@ -35,20 +39,24 @@ fn rooted(path: &str) -> PathBuf {
 /// Where each file goes, and what is in it.
 fn files(system: bool) -> Vec<(PathBuf, String)> {
     if system {
-        vec![
-            (rooted("/usr/lib/systemd/user/softcore-session.target"), TARGET.into()),
-            (rooted("/usr/share/xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()),
-            (rooted("/usr/share/xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into()),
+        let mut files = vec![
+            (rooted(&format!("{SHARE}/xdg-desktop-portal/portals/softcore.portal")), PORTAL.into()),
+            (rooted(&format!("{SHARE}/xdg-desktop-portal/softcore-portals.conf")), PORTALS_CONF.into()),
             (rooted("/usr/local/bin/softcore-session"), LAUNCHER.into()),
-            (rooted("/usr/share/wayland-sessions/softcore.desktop"), ENTRY.into()),
-        ]
+            (rooted(&format!("{SHARE}/wayland-sessions/softcore.desktop")), ENTRY.into()),
+        ];
+        // No systemd off Linux, so no session target.
+        if cfg!(target_os = "linux") {
+            files.insert(0, (rooted("/usr/lib/systemd/user/softcore-session.target"), TARGET.into()));
+        }
+        files
     } else {
         let (config, data) = (rivet_xdg::places::config_home(), rivet_xdg::places::data_home());
-        vec![
-            (config.join("systemd/user/softcore-session.target"), TARGET.into()),
-            (data.join("xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()),
-            (config.join("xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into()),
-        ]
+        let mut files = vec![(data.join("xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()), (config.join("xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into())];
+        if cfg!(target_os = "linux") {
+            files.insert(0, (config.join("systemd/user/softcore-session.target"), TARGET.into()));
+        }
+        files
     }
 }
 
@@ -93,9 +101,10 @@ fn program(to: &Path) -> Result<&'static str, String> {
 }
 
 /// Where Rivet's cursor themes go: where Xcursor and hyprcursor look, for one person or for
-/// everyone (not /usr/local/share, which Xcursor doesn't look in).
+/// everyone (on Linux not /usr/local/share, which Xcursor doesn't look in; FreeBSD's looks only
+/// there).
 fn cursor_icons(system: bool) -> PathBuf {
-    if system { rooted("/usr/share/icons") } else { rivet_xdg::places::data_home().join("icons") }
+    if system { rooted(&format!("{SHARE}/icons")) } else { rivet_xdg::places::data_home().join("icons") }
 }
 
 fn cursor_themes(system: bool, remove: bool, say: &mut dyn FnMut(&Path, Result<&str, String>)) {
@@ -169,7 +178,7 @@ pub fn run(args: &[String], remove: bool) -> i32 {
         }
         cursor_themes(system, false, &mut say);
     }
-    if !system {
+    if !system && cfg!(target_os = "linux") {
         // systemd reads unit files when told to.
         let _ = std::process::Command::new("systemctl").args(["--user", "daemon-reload"]).status();
     }
