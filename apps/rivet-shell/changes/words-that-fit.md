@@ -1,0 +1,2 @@
+- In other languages, words that were cut off or ran over each other now fit: the AI and battery pop-ups, overview tabs, weather, the Softcore pop-up, tray menus, panel item names in Settings, and several other places in Settings.
+- In the Retro style, a long page description in Settings wraps onto a second line instead of running off the page's title.

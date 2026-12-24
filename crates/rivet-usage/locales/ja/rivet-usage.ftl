@@ -58,3 +58,11 @@ in-minutes = { $minutes }分後
 ago-now = たった今
 minutes-ago = { $minutes }分前
 hours-ago = { $hours }時間前
+
+## The 'rivet-shell ai' report
+report-claude-missing = 見つかりません
+report-sessions = { $count }件のセッションを実行中
+report-working = 処理中
+report-read = { $when }に取得
+report-used = { $percent }%使用
+report-resets = { $when }にリセット

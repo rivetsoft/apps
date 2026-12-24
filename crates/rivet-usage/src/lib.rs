@@ -734,7 +734,11 @@ impl Quotas {
 pub fn report() -> String {
     let mut out = String::new();
     let (code, sessions, busy) = claude_code();
-    out.push_str(&format!("Claude Code: {}\n", if !code { "not found".to_string() } else { format!("{sessions} session{} running{}", if sessions == 1 { "" } else { "s" }, if busy { ", working now" } else { "" }) }));
+    let mut running = if code { t!("report-sessions", count = sessions) } else { t!("report-claude-missing").to_string() };
+    if code && busy {
+        running = format!("{running}, {}", t!("report-working"));
+    }
+    out.push_str(&format!("Claude Code: {running}\n"));
     for &(id, _) in PROVIDERS.iter().chain([&HERMES]) {
         let p = if id == "claude" { ClaudePoll::default().read(false) } else { fetch(id) };
         if id == HERMES.0 && matches!(p.state, State::Missing(_)) {
@@ -743,9 +747,10 @@ pub fn report() -> String {
         out.push_str(&format!("{}{}: ", name(id), if p.plan.is_empty() { String::new() } else { format!(" ({})", p.plan) }));
         match &p.state {
             State::Ok => {
-                out.push_str(&format!("read {}\n", ago(p.at)));
+                out.push_str(&format!("{}\n", t!("report-read", when = ago(p.at))));
                 for w in &p.windows {
-                    out.push_str(&format!("  {:<18} {:>5.1}% used{}\n", w.name, w.used, if w.reset > 0 { format!(", resets {}", until(w.reset)) } else { String::new() }));
+                    let resets = if w.reset > 0 { format!(", {}", t!("report-resets", when = until(w.reset))) } else { String::new() };
+                    out.push_str(&format!("  {:<18} {}{resets}\n", label(&w.name), t!("report-used", percent = format!("{:>5}", rivet_i18n::fmt::decimal(w.used.into(), 1)))));
                 }
                 if let Some(b) = &p.balance {
                     out.push_str(&format!("  {b}\n"));

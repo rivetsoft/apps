@@ -31,6 +31,14 @@ fn title_bars() -> [(&'static str, &'static str); 3] {
     [("off", t!("softcore-pop-off")), ("floating", t!("softcore-pop-floating-windows")), ("on", t!("softcore-pop-all-windows"))]
 }
 
+/// Wider than usual when a row of choices needs it in the person's language.
+pub fn width(ctx: &egui::Context) -> f32 {
+    let row = |words: &[&str]| words.iter().map(|w| ctx.fonts_mut(|f| f.layout_no_wrap(w.to_string(), rivet_look::fonts::ui_font(13.0), egui::Color32::WHITE).size().x) + 24.0).sum::<f32>() + 4.0;
+    let layouts: Vec<&str> = Layout::ALL.iter().map(|l| l.label()).collect();
+    let bars: Vec<&str> = title_bars().iter().map(|(_, l)| *l).collect();
+    WIDTH.max(row(&layouts).max(row(&bars)).ceil() + 32.0)
+}
+
 pub fn height(m: &Model) -> f32 {
     let n = &m.extra.softcore;
     let mut h = 28.0 + HEAD + 6.0;

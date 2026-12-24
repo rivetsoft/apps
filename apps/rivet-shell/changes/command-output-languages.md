@@ -1,0 +1,1 @@
+- What `rivet-shell plugin`, `ai`, `colors`, `palette`, `greeter` and the service commands print is now in your language. Under an English or C locale it reads as before.

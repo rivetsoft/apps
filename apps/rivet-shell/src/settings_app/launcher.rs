@@ -186,7 +186,7 @@ impl SettingsApp {
                 ui.add_space(10.0);
             }
             ui.horizontal(|ui| {
-                rivet_look::search::SearchBox::new(&mut self.hide_filter, "shell-launcher-hide-filter", t!("set-launcher-find-an-app-to-hide")).width(200.0).show(ui);
+                rivet_look::search::SearchBox::new(&mut self.hide_filter, "shell-launcher-hide-filter", t!("set-launcher-find-an-app-to-hide")).width(super::hint_width(ui, t!("set-launcher-find-an-app-to-hide"))).show(ui);
                 egui::ComboBox::from_id_salt("shell-launcher-hide")
                     .selected_text(t!("set-launcher-hide"))
                     .width(220.0)

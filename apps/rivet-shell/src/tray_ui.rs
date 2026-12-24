@@ -161,6 +161,13 @@ fn rows_at<'a>(rows: &'a [MenuItem], path: &[i32]) -> &'a [MenuItem] {
 }
 
 /// The menu popup's height.
+/// As wide as its longest row needs (an app's words, in its language), between 260 and 440.
+pub fn menu_width(ctx: &egui::Context, m: &Model, path: &[i32]) -> f32 {
+    let Some((_, Some(rows))) = &m.extra.tray.menu else { return 260.0 };
+    let widest = ctx.fonts_mut(|f| rows_at(rows, path).iter().filter(|r| !r.separator).map(|r| f.layout_no_wrap(r.label.clone(), ui_font(13.5), egui::Color32::WHITE).size().x).fold(0.0, f32::max));
+    (widest + 50.0 + 12.0).ceil().clamp(260.0, 440.0)
+}
+
 pub fn menu_height(m: &Model, path: &[i32]) -> f32 {
     let rows = match &m.extra.tray.menu {
         Some((_, Some(rows))) => rows_at(rows, path),

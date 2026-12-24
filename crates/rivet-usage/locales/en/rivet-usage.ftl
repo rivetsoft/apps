@@ -70,3 +70,20 @@ in-minutes = in { $minutes } min
 ago-now = a moment ago
 minutes-ago = { $minutes } min ago
 hours-ago = { $hours } h ago
+
+## The 'rivet-shell ai' report
+# A line of the 'rivet-shell ai' report, after 'Claude Code: '.
+report-claude-missing = not found
+# After 'Claude Code: ' in the same report.
+report-sessions = { $count ->
+        [one] 1 session
+       *[other] { $count } sessions
+    } running
+# Added after report-sessions while Claude Code is working.
+report-working = working now
+# $when is a-moment-ago, 5 min ago, and so on.
+report-read = read { $when }
+# A limit's figure. $percent is a number with one decimal.
+report-used = { $percent }% used
+# After report-used. $when is 'in 3 days' or 'now'.
+report-resets = resets { $when }

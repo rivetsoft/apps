@@ -101,11 +101,14 @@ pub fn view(p: &egui::Painter, r: Rect, w: &Weather, units: Units, parts: &[Part
                 // Beside the temperature: what it is, and what it feels like.
                 let left = tx + g.size().x + 14.0;
                 let room = row.right() - left;
-                let a = one_line(p, words(now.code), ui_font(13.5), t.text, room);
-                p.galley(Pos2::new(left, row.center().y - a.size().y - 1.0), a, t.text);
+                let a = crate::ui::wrapped(p, words(now.code), ui_font(13.5), t.text, room, 2);
                 let feels = if now.feels.is_finite() { t!("weather-ui-feels-like", temp = units.temp(now.feels)) } else { String::new() };
                 let b = one_line(p, &feels, ui_font(12.0), t.weak, room);
-                p.galley(Pos2::new(left, row.center().y + 2.0), b, t.weak);
+                // Around the middle: the description over it, what it feels like under it, both
+                // moved down half a row when the description takes two.
+                let under = row.center().y + 2.0 + if a.rows.len() > 1 { a.size().y / 4.0 } else { 0.0 };
+                p.galley(Pos2::new(left, under - 3.0 - a.size().y), a, t.text);
+                p.galley(Pos2::new(left, under), b, t.weak);
             }
             Part::Details => {
                 let mut bits = vec![t!("weather-ui-wind", speed = units.wind(now.wind)), t!("weather-ui-humidity", percent = now.humidity.to_string())];

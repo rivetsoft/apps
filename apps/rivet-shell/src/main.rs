@@ -123,7 +123,7 @@ fn help() -> String {
 
 fn install_desktop_entry() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("cli-no-own-path", error = e.to_string()))?;
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-shell-settings.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-shell.svg");
@@ -132,7 +132,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| t!("cli-couldnt-write", path = p.display().to_string(), error = e.to_string()))?;
     }
     let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
@@ -141,15 +141,15 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 const SERVICE: &str = "rivet-shell.service";
 
 fn systemctl(args: &[&str]) -> Result<(), String> {
-    let out = std::process::Command::new("systemctl").arg("--user").args(args).output().map_err(|_| "systemctl isn't installed, so there's no service to set up here".to_string())?;
-    if out.status.success() { Ok(()) } else { Err(format!("systemctl --user {} failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim())) }
+    let out = std::process::Command::new("systemctl").arg("--user").args(args).output().map_err(|_| t!("cli-no-systemctl").to_string())?;
+    if out.status.success() { Ok(()) } else { Err(t!("cli-systemctl-failed", args = args.join(" "), error = String::from_utf8_lossy(&out.stderr).trim().to_string())) }
 }
 
 /// Write the service for this user (with this program's own path) and turn it on, so the
 /// shell starts with the graphical session.
 fn install_service() -> Result<PathBuf, String> {
     rivet_xdg::install::refuse_dev("a service")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("cli-no-own-path", error = e.to_string()))?;
     let unit = rivet_xdg::places::config_home().join("systemd/user").join(SERVICE);
     // Quoted as systemd reads it, for a path with spaces.
     let quoted = format!("\"{}\"", exe.display().to_string().replace('\\', "\\\\").replace('"', "\\\""));
@@ -157,7 +157,7 @@ fn install_service() -> Result<PathBuf, String> {
     if let Some(d) = unit.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&unit, text).map_err(|e| format!("couldn't write {}: {e}", unit.display()))?;
+    std::fs::write(&unit, text).map_err(|e| t!("cli-couldnt-write", path = unit.display().to_string(), error = e.to_string()))?;
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", SERVICE])?;
     Ok(unit)
@@ -166,11 +166,11 @@ fn install_service() -> Result<PathBuf, String> {
 fn remove_service() -> Result<PathBuf, String> {
     let unit = rivet_xdg::places::config_home().join("systemd/user").join(SERVICE);
     if !unit.exists() {
-        return Err("the service isn't installed for this user".into());
+        return Err(t!("cli-service-not-installed").into());
     }
     // Turned off, not stopped: a shell on screen stays until the session ends.
     let _ = systemctl(&["disable", SERVICE]);
-    std::fs::remove_file(&unit).map_err(|e| format!("couldn't remove {}: {e}", unit.display()))?;
+    std::fs::remove_file(&unit).map_err(|e| t!("cli-couldnt-remove", path = unit.display().to_string(), error = e.to_string()))?;
     systemctl(&["daemon-reload"])?;
     Ok(unit)
 }
@@ -204,7 +204,7 @@ fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rivet-shell: couldn't open the settings window: {e}");
+            eprintln!("rivet-shell: {}", t!("cli-settings-window-failed", error = e.to_string()));
             ExitCode::FAILURE
         }
     }
@@ -220,15 +220,18 @@ fn plugin_command(args: &[String]) -> ExitCode {
     match (args.first().map(String::as_str), args.get(1)) {
         (Some("list"), _) => {
             let revoked = plugin_store::revoked();
+            let (official, third_party) = (t!("cli-plugin-official"), t!("cli-plugin-third-party"));
+            // 12 in English; wider where a language's words are longer.
+            let width = 12.max(official.chars().count()).max(third_party.chars().count());
             for m in plugins::found() {
-                let from = if m.official || (plugin_store::removable(&m) && plugins::MOVED.contains(&m.id.as_str())) { "official" } else { "third-party" };
+                let from = if m.official || (plugin_store::removable(&m) && plugins::MOVED.contains(&m.id.as_str())) { official } else { third_party };
                 let from = match m.needs() {
-                    Some(app) => format!("{from}, needs {app}"),
+                    Some(app) => t!("cli-plugin-needs", from = from, app = app.to_string()),
                     None => from.to_string(),
                 };
                 match plugin_store::revoked_why(&m, &revoked) {
-                    Some(why) => println!("{:<14} {:<20} {:<12} revoked: {why}", m.id, m.name, from),
-                    None => println!("{:<14} {:<20} {:<12} {}", m.id, m.name, from, if on.contains(&m.id) { "on" } else { "off" }),
+                    Some(why) => println!("{:<14} {:<20} {from:<width$} {}", m.id, m.name, t!("cli-plugin-revoked", why = why.to_string())),
+                    None => println!("{:<14} {:<20} {from:<width$} {}", m.id, m.name, if on.contains(&m.id) { t!("cli-plugin-on") } else { t!("cli-plugin-off") }),
                 }
             }
             ExitCode::SUCCESS
@@ -237,12 +240,12 @@ fn plugin_command(args: &[String]) -> ExitCode {
             Ok(list) => {
                 let have = plugins::found();
                 for l in &list {
-                    let needs = l.requires.as_ref().filter(|r| !r.here()).map(|r| format!("  (needs {})", r.name));
-                    let mark = if have.iter().any(|m| m.id == l.id) { "  (installed)".to_string() } else { needs.unwrap_or_default() };
+                    let needs = l.requires.as_ref().filter(|r| !r.here()).map(|r| format!("  {}", t!("cli-plugin-needs-mark", app = r.name.as_str())));
+                    let mark = if have.iter().any(|m| m.id == l.id) { format!("  {}", t!("cli-plugin-installed-mark")) } else { needs.unwrap_or_default() };
                     println!("{:<14} {:<20} {:<8} {}{mark}", l.id, l.name, l.version, l.description);
                 }
                 if list.is_empty() {
-                    println!("No plugins are shared yet.");
+                    println!("{}", t!("cli-plugin-none-shared"));
                 }
                 ExitCode::SUCCESS
             }
@@ -256,14 +259,14 @@ fn plugin_command(args: &[String]) -> ExitCode {
             } else {
                 plugin_store::fetch().and_then(|list| match list.iter().find(|l| &l.id == what) {
                     Some(l) => plugin_store::install(l),
-                    None => Err(format!("no plugin called {what} is shared (see rivet-shell plugin available)")),
+                    None => Err(t!("cli-plugin-unknown", name = what.as_str())),
                 })
             };
             match done {
                 Ok(m) => {
                     let _ = ipc::send("changed");
-                    let next = if on.contains(&m.id) { "" } else { " Turn it on in Settings, Plugins." };
-                    println!("Installed {} in {}.{next}", m.name, m.dir.display());
+                    let next = if on.contains(&m.id) { String::new() } else { format!(" {}", t!("cli-plugin-turn-on")) };
+                    println!("{}{next}", t!("cli-plugin-installed", name = m.name.as_str(), folder = m.dir.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Err(e) => fail(e),
@@ -272,12 +275,12 @@ fn plugin_command(args: &[String]) -> ExitCode {
         (Some("remove"), Some(id)) => match plugin_store::remove(id) {
             Ok(()) => {
                 let _ = ipc::send("changed");
-                println!("Removed {id}.");
+                println!("{}.", t!("cli-removed", path = id.as_str()));
                 ExitCode::SUCCESS
             }
             Err(e) => fail(e),
         },
-        _ => fail("plugin what? (list, available, install NAME, remove NAME)".into()),
+        _ => fail(t!("cli-plugin-what").into()),
     }
 }
 
@@ -303,7 +306,7 @@ fn main() -> ExitCode {
         }
         Some("--install-desktop-entry") => match install_desktop_entry() {
             Ok(p) => {
-                println!("Added {}", p.display());
+                println!("{}", t!("cli-added", path = p.display().to_string()));
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -313,7 +316,7 @@ fn main() -> ExitCode {
         },
         Some("--install-service") => match install_service() {
             Ok(p) => {
-                println!("Added {}\nRivet Shell now starts with your session. Take its line out of your compositor's settings, then log in again or run: systemctl --user start {SERVICE}", p.display());
+                println!("{}\n{}", t!("cli-added", path = p.display().to_string()), t!("cli-service-added", command = format!("systemctl --user start {SERVICE}")));
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -323,7 +326,7 @@ fn main() -> ExitCode {
         },
         Some("--remove-service") => match remove_service() {
             Ok(p) => {
-                println!("Removed {}\nStart Rivet Shell from your compositor's settings from now on.", p.display());
+                println!("{}\n{}", t!("cli-removed", path = p.display().to_string()), t!("cli-service-removed"));
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -354,7 +357,7 @@ fn main() -> ExitCode {
             });
             match rx.recv() {
                 Ok(Ok(())) => {
-                    println!("Colors made from {}", pic.display());
+                    println!("{}", t!("cli-colors-made", path = pic.display().to_string()));
                     ExitCode::SUCCESS
                 }
                 Ok(Err(e)) => {
@@ -385,7 +388,7 @@ fn main() -> ExitCode {
             } else if Scheme::by_name(&name).is_some() {
                 s.choose_palette(&name);
             } else {
-                eprintln!("rivet-shell: no palette named \"{name}\" (rivet-shell palette lists them)");
+                eprintln!("rivet-shell: {}", t!("cli-no-palette", name = name.as_str()));
                 return ExitCode::FAILURE;
             }
             s.save();
@@ -423,7 +426,7 @@ fn main() -> ExitCode {
         }
         None => {
             if ipc::running() {
-                eprintln!("rivet-shell: already running in this session (rivet-shell msg quit stops it)");
+                eprintln!("rivet-shell: {}", t!("cli-already-running"));
                 // Its own number, so the service doesn't keep trying.
                 return ExitCode::from(3);
             }
