@@ -194,7 +194,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `chord_vim`, `xwayland`, `xkb_layout`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
-`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`. `softcore settings` says what each is.
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -945,6 +945,22 @@ it: `rivet-snip --replace` unless you say otherwise (`swappy -f`, say), and empt
 What is saved there replaces the screenshot.
 Where that program isn't installed, E does nothing.
 
+## Zoom
+
+The magnifier draws the whole screen larger: windows, the shell and the cursor. Mod+Alt+8
+turns it on and off (back to the last level), and Mod+Alt+= and Mod+Alt+- zoom in and out by
+`zoom_step` (0.5), up to `zoom_max` (8 times). Only what is drawn changes: the pointer moves
+and clicks where it would unzoomed, so it crosses the screen as fast as ever.
+
+`zoom_follows` says what the view follows. `pointer`: the view is pushed along as the pointer
+nears its edge. `focus`: it jumps to a window as it takes the focus (one clicked doesn't move
+it). `both`, the default: whichever moved last. With animations off, or the desktop asking for
+less motion, a change of level jumps instead of easing.
+
+`softcore msg zoom in|out|off|toggle|set N` does the same from a script, and Rivet Shell's
+`rivet-shell msg zoom` forwards to it. The level applies to every display, each with its own
+view. A touchscreen or a pen still lands where it would unzoomed.
+
 ## Talking to it
 
 ```sh
@@ -955,6 +971,7 @@ softcore msg lid                # whether the lid is closed, and the laptop's sc
 softcore msg action focus-workspace 2
 softcore msg action close-window --id 4
 softcore msg screenshot shot.png
+softcore msg zoom set 2        # also: zoom in, out, off, toggle; plain zoom says where it is
 softcore msg event-stream       # a line whenever workspaces, windows or the focus change
 ```
 
@@ -963,7 +980,7 @@ JSON array of words; the answer is `{"ok": …}` or `{"error": "…"}`.
 
 With `--headless`, `softcore msg debug plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL]`, `debug
 unplug NAME` and `debug lid closed|open` plug displays in memory in and out, and close the lid,
-to try what they do.
+to try what they do; `debug pointer X Y` puts the pointer there.
 
 `windows` says which window a dialog is over (`parent_id`), the window's `tag`, and
 whether it rang the bell without the focus (`is_urgent`).
