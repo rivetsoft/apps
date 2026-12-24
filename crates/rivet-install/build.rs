@@ -1,7 +1,7 @@
 //! The built-in catalog's icons: each icon file `catalog.json` names, from its app's `data/`
 //! folder, compiled in as text by its file name (catalog::builtin_icon).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn main() {
     let here = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -19,13 +19,11 @@ fn main() {
         let found = apps.iter().flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten().flatten()).map(|d| d.path().join("data").join(&name)).find(|p| p.is_file());
         let Some(path) = found else { panic!("the built-in catalog names {name}, and no app has it in data/") };
         println!("cargo:rerun-if-changed={}", path.display());
-        out += &format!("    ({name:?}, include_str!({:?})),\n", canonical(&path));
+        // From this crate's folder, so it names the checkout compiling, not the one this ran in.
+        let path = format!("/{}", path.strip_prefix(&here).unwrap().display());
+        out += &format!("    ({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {path:?}))),\n");
     }
     out += "];\n";
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("builtin_icons.rs");
     std::fs::write(dest, out).unwrap();
-}
-
-fn canonical(p: &Path) -> String {
-    p.canonicalize().unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().into_owned()
 }
