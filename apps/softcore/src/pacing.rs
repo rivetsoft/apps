@@ -2,9 +2,10 @@
 //! callbacks, as Mesa's Vulkan does in FIFO mode. A commit may wait for the frame before it
 //! to have reached a refresh (fifo), or for a time (commit-timing). Smithay holds such a commit
 //! back; Softcore lets it go after each frame it draws on the surface's display: every fifo
-//! barrier of what was shown, and every commit due by the next refresh. A window out of
-//! sight, or on a display that is off, is let go about once a second, as its frame callbacks
-//! are, so it keeps going without drawing at full speed.
+//! barrier of what was shown, and every commit due by the time the next frame reaches the
+//! screen. A window out of sight (covered by a window with the whole display, or behind the
+//! lock screen), or on a display that is off, is let go about once a second, as its frame
+//! callbacks are, so it keeps going without drawing at full speed.
 
 use std::cell::Cell;
 use std::time::{Duration, Instant};
@@ -19,7 +20,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
 use smithay::utils::{Monotonic, Time};
 use smithay::wayland::commit_timing::{CommitTimerBarrierStateUserData, CommitTimerStateUserData, CommitTimingManagerState};
-use smithay::wayland::compositor::{SurfaceData, with_states};
+use smithay::wayland::compositor::{SurfaceAttributes, SurfaceData, with_states};
 use smithay::wayland::fifo::{FifoBarrierCachedState, FifoCachedState, FifoManagerState};
 
 use crate::layout::WinId;
@@ -45,24 +46,32 @@ struct LastLetGo(Cell<Option<Instant>>);
 /// Before a commit is held back: one that waits for a time or a frame needs a frame drawn
 /// to be let go, even when nothing else changed.
 pub fn before_commit(state: &mut State, surface: &WlSurface) {
-    let waits = with_states(surface, |s| {
+    let (waits, frame) = with_states(surface, |s| {
         let timed = s.data_map.get::<CommitTimerStateUserData>().is_some_and(|t| t.borrow().timestamp.is_some());
-        timed || s.cached_state.get::<FifoCachedState>().pending().wait_barrier
+        let frame = !s.cached_state.get::<SurfaceAttributes>().pending().frame_callbacks.is_empty();
+        (timed || s.cached_state.get::<FifoCachedState>().pending().wait_barrier, frame)
     });
     if waits {
         state.queue_redraw();
     }
+    // A display that is off draws nothing, so nothing else lets it go or answers its frame
+    // callbacks.
+    if (waits || frame) && state.outputs.iter().any(|o| !state.display_on(o)) {
+        arm(state, Instant::now() + HIDDEN);
+    }
 }
 
 /// A frame was drawn for `output`: let go what waited for it. `visible` are the windows
-/// shown on it; the rest of its windows are out of sight.
-pub fn frame_done(state: &State, output: &Output, visible: &[WinId]) {
+/// shown on it; the rest of its windows are out of sight. `lands`: when the next frame
+/// reaches the screen at the soonest, where the display knows; else a refresh from now.
+pub fn frame_done(state: &State, output: &Output, visible: &[WinId], lands: Option<Duration>) {
     let refresh = output.current_mode().map(|m| m.refresh).filter(|r| *r > 0).unwrap_or(60_000);
     let frame = Duration::from_secs_f64(1000.0 / refresh as f64);
     let now = crate::capture::monotonic_now();
-    // What is let go now goes into the next frame, which reaches the screen a refresh from
-    // now at the soonest.
-    let due = Time::<Monotonic>::from(now + frame);
+    // What is let go now goes into the next frame: a commit for the refresh that frame
+    // reaches goes now, or it would be a refresh late.
+    let lands = lands.unwrap_or(now + frame);
+    let due = Time::<Monotonic>::from(lands);
     let mut out = LetGo::default();
     let name = output.name();
     let instant = Instant::now();
@@ -91,7 +100,7 @@ pub fn frame_done(state: &State, output: &Output, visible: &[WinId]) {
     if let CursorImageStatus::Surface(s) = &state.cursor_status {
         with_surfaces_surface_tree(s, |s, d| out.surface(s, d, due));
     }
-    out.finish(state, now, frame);
+    out.finish(state, now, frame, lands);
 }
 
 /// The wake-up: displays that draw nothing (turned off) let their windows go as if out of
@@ -101,7 +110,7 @@ fn wake(state: &mut State) {
     state.queue_redraw();
     for output in state.outputs.clone() {
         if !state.display_on(&output) {
-            frame_done(state, &output, &[]);
+            crate::render::frame_done(state, &output, None);
         }
     }
 }
@@ -161,7 +170,7 @@ impl LetGo {
         }
     }
 
-    fn finish(self, state: &State, now: Duration, frame: Duration) {
+    fn finish(self, state: &State, now: Duration, frame: Duration, lands: Duration) {
         if !self.clients.is_empty() {
             let clients = self.clients;
             // Let go once drawing is over: a commit let go can open a window, which wants the
@@ -174,23 +183,28 @@ impl LetGo {
         }
         let mut wait: Option<Duration> = self.held.then_some(HIDDEN);
         if let Some(next) = self.next {
-            // A frame before it's due, so it's drawn in time for it.
-            let until = next.saturating_sub(now).saturating_sub(frame);
+            // Inside the refresh before it's due, so the frame drawn then reaches the screen
+            // at that time; and not before the next frame lands, which is too soon for it.
+            let until = next.saturating_sub(frame / 2).max(lands).saturating_sub(now);
             wait = Some(wait.map_or(until, |w| w.min(until)));
         }
         let Some(wait) = wait else { return };
-        let at = Instant::now() + wait;
-        if state.pacing.wake.get().is_some_and(|w| w <= at) {
-            return;
-        }
-        state.pacing.wake.set(Some(at));
-        let _ = state.handle.insert_source(Timer::from_deadline(at), move |_, _, state| {
-            if state.pacing.wake.get() == Some(at) {
-                wake(state);
-            }
-            TimeoutAction::Drop
-        });
+        arm(state, Instant::now() + wait);
     }
+}
+
+/// Wake up at `at`, unless a wake-up is set for sooner.
+fn arm(state: &State, at: Instant) {
+    if state.pacing.wake.get().is_some_and(|w| w <= at) {
+        return;
+    }
+    state.pacing.wake.set(Some(at));
+    let _ = state.handle.insert_source(Timer::from_deadline(at), move |_, _, state| {
+        if state.pacing.wake.get() == Some(at) {
+            wake(state);
+        }
+        TimeoutAction::Drop
+    });
 }
 
 fn duration(t: Timespec) -> Duration {

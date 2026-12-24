@@ -368,7 +368,7 @@ impl Winit {
         if let Some(damage) = damage {
             let _ = self.backend.submit(Some(&damage));
         }
-        render::frame_done(state, &self.output);
+        render::frame_done(state, &self.output, None);
         crate::capture::after_draw(state, self.backend.renderer());
     }
 }
@@ -549,7 +549,7 @@ impl Headless {
                 }
             }
             *frames += 1;
-            render::frame_done(state, output);
+            render::frame_done(state, output, None);
         }
         crate::capture::after_draw(state, &mut self.renderer);
     }

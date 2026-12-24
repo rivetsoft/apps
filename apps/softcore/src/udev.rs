@@ -140,6 +140,17 @@ impl Pace {
         (at > now).then_some(at)
     }
 
+    /// When a frame drawn after `now` reaches the screen at the soonest: the next refresh, or
+    /// the one after it while a frame waits for that one (`queued`).
+    fn lands(&self, now: Instant, queued: bool) -> Option<Instant> {
+        let since = now.checked_duration_since(self.vblank?)?;
+        if since > Duration::from_secs(1) || self.refresh.is_zero() {
+            return None;
+        }
+        let next = self.next_refresh(now)?;
+        Some(if queued { next + self.refresh } else { next })
+    }
+
     fn next_refresh(&self, now: Instant) -> Option<Instant> {
         let last = self.vblank?;
         let since = now.checked_duration_since(last)?;
@@ -850,7 +861,7 @@ impl Udev {
                 }
                 Err(e) => {
                     tracing::warn!("couldn't draw a frame for {}: {e}", screen.output.name());
-                    render::frame_done(state, &screen.output);
+                    render::frame_done(state, &screen.output, screen.lands());
                     continue;
                 }
             };
@@ -871,7 +882,7 @@ impl Udev {
                     Err(e) => tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name()),
                 }
             }
-            render::frame_done(state, &screen.output);
+            render::frame_done(state, &screen.output, screen.lands());
         }
         crate::capture::after_draw(state, &mut self.renderer);
     }
@@ -889,6 +900,17 @@ impl Screen {
     fn tearing_allowed(&self, state: &State) -> bool {
         let name = self.output.name();
         state.config.outputs.iter().find(|r| r.name == name).is_some_and(|r| r.tearing)
+    }
+
+    /// When what programs commit now reaches the screen at the soonest, on CLOCK_MONOTONIC.
+    /// None where frames don't wait for a fixed refresh (variable refresh rate, tearing).
+    fn lands(&self) -> Option<Duration> {
+        if self.tearing || self.surface.with_compositor(|c| c.vrr_enabled()) {
+            return None;
+        }
+        let now = Instant::now();
+        let at = self.pace.lands(now, self.pending)?;
+        Some(monotonic_now() + at.saturating_duration_since(now))
     }
 
     /// When its next frame should be drawn, if that's later than `now`.
@@ -954,6 +976,107 @@ mod tests {
         assert!(pace.deadline(next - Duration::from_millis(1), Pace::MARGIN).is_none());
         // Long after the last refresh, its timing is no guide.
         assert!(pace.deadline(start + Duration::from_secs(2), Pace::MARGIN).is_none());
+    }
+
+    /// The refresh a time is next to, counted from `base`.
+    fn refresh_at(t: Duration, base: Duration, period: Duration) -> u128 {
+        (t.saturating_sub(base).as_nanos() + period.as_nanos() / 2) / period.as_nanos()
+    }
+
+    /// Mesa's Vulkan in FIFO mode, as its swapchain times commits (wp_commit_timing): each
+    /// for the refresh after the one it timed the frame before for, counted from the last
+    /// presentation feedback with a quarter refresh to spare for jitter, half a millisecond
+    /// early; moved on by whole refreshes when frames reach the screen later than timed. With
+    /// the fifo barrier, one commit goes for each frame drawn. The display refreshes on time,
+    /// Softcore draws a little after each refresh, and what it lets go after drawing goes in
+    /// the next frame. Returns how many refreshes `frames` took, and how many were shown
+    /// later than timed.
+    fn mesa_fifo(frames: u32, lands: impl Fn(&Pace, Instant, Instant) -> Instant) -> (u128, u32) {
+        let mut pace = Pace::new(60_000);
+        let p = pace.refresh;
+        let start = Instant::now();
+        let base = Duration::from_secs(1);
+        let mut seed = 0x2545_f491_u64;
+        let mut rand = move |max: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % max
+        };
+        let phase_locked = |base: Duration, from: Duration| {
+            if base >= from {
+                return base + p;
+            }
+            let cycles = ((from - base + p / 4).as_nanos() / p.as_nanos()) as u32;
+            base + p * (cycles + 1)
+        };
+        let (mut displayed, mut last_target) = (base, base);
+        let (mut error, mut correcting) = (Duration::ZERO, Duration::ZERO);
+        let submit = |displayed: Duration, error: Duration, correcting: &mut Duration, last: &mut Duration| {
+            let late = error.saturating_sub(*correcting);
+            let fix = p * (late.as_nanos() / p.as_nanos()) as u32;
+            *correcting += fix;
+            let target = phase_locked(displayed, *last + fix);
+            *last = target;
+            (target, fix)
+        };
+        let mut head = Some(submit(displayed, error, &mut correcting, &mut last_target));
+        // Commits as (the time each was for, the refreshes it was moved on by).
+        let mut latched: Vec<(Duration, Duration)> = Vec::new();
+        let mut applied: Vec<(Duration, Duration)> = Vec::new();
+        let (mut shown, mut late, mut first, mut last) = (0, 0, None, 0);
+        for k in 1.. {
+            let refresh = base + p * k;
+            pace.shown(start + refresh + Duration::from_micros(rand(40)) - Duration::from_micros(20));
+            // The frame drawn after the last refresh is on screen: its feedback goes out,
+            // a little off as feedback times are.
+            let at = refresh + Duration::from_micros(rand(200)) - Duration::from_micros(100);
+            for (target, fix) in latched.drain(..) {
+                displayed = displayed.max(at);
+                error = at.saturating_sub(target);
+                correcting = correcting.saturating_sub(fix);
+                let n = refresh_at(refresh, base, p);
+                // The first few were timed before any feedback: Mesa catches up on them.
+                late += u32::from(shown >= 10 && n > refresh_at(target, base, p));
+                first.get_or_insert(n);
+                last = n;
+                shown += 1;
+            }
+            if shown >= frames {
+                break;
+            }
+            let now = start + refresh + Duration::from_micros(200 + rand(3800));
+            latched = std::mem::take(&mut applied);
+            let lands = lands(&pace, now, start).saturating_duration_since(start);
+            if let Some((target, fix)) = head.filter(|(t, _)| *t - Duration::from_micros(500) <= lands) {
+                applied.push((target, fix));
+                head = Some(submit(displayed, error, &mut correcting, &mut last_target));
+            }
+        }
+        (last - first.unwrap() + 1, late)
+    }
+
+    #[test]
+    fn games_timing_their_commits_get_every_refresh() {
+        // Let go by when the frame after the one just drawn reaches the screen: one frame a
+        // refresh, each on the refresh it was timed for.
+        let (took, late) = mesa_fifo(600, |pace, now, _| pace.lands(now, true).unwrap());
+        assert_eq!((took, late), (600, 0));
+        // Let go by a refresh from now, as before: Mesa's frames miss the cutoff, reach the
+        // screen late and are moved on, and fall behind.
+        let (took, late) = mesa_fifo(600, |pace, now, _| now + pace.refresh);
+        // (736 refreshes for 600 frames, 49 a second, as on the Intel laptop in APPS-428.)
+        assert!(took > 700 && late > 500, "{took} refreshes, {late} late");
+    }
+
+    #[test]
+    fn the_next_frame_lands_a_refresh_later_while_one_waits() {
+        let mut pace = Pace::new(60_000);
+        let start = Instant::now();
+        assert_eq!(pace.lands(start, true), None);
+        pace.shown(start);
+        let now = start + Duration::from_millis(2);
+        assert_eq!(pace.lands(now, false), Some(start + pace.refresh));
+        assert_eq!(pace.lands(now, true), Some(start + pace.refresh * 2));
+        assert_eq!(pace.lands(start + Duration::from_secs(2), false), None);
     }
 
     #[test]
