@@ -137,6 +137,21 @@ pub enum Deco {
         at: usize,
         id: String,
     },
+    /// A code block a plugin draws (API 3), in place of its lines from this character: its
+    /// view's key ([view_key]).
+    View {
+        at: usize,
+        key: u64,
+    },
+}
+
+/// The key a code block's view is kept by: its language, in small letters, and its code.
+pub fn view_key(lang: &str, code: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    lang.trim().to_lowercase().hash(&mut h);
+    code.hash(&mut h);
+    h.finish()
 }
 
 /// A fenced code block's text and language, for coloring.
@@ -218,6 +233,14 @@ pub fn analyze_outline(text: &str, raw: Option<(usize, usize)>, held: Option<(us
 /// away, the bullet's words are the page's title, and what's under it moves out to the left
 /// edge. The bullet and the ones it sits in show what's under them whatever their folds say.
 pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>, folded: &dyn Fn(&str, bool) -> bool, zoom: Option<usize>) -> Live {
+    analyze_views(text, raw, held, triggers, image_h, folded, zoom, &|_, _| None)
+}
+
+/// [`analyze_zoomed`], with code blocks a plugin draws (API 3): `view_h` gives the room a block's
+/// view takes, by its language and code, when there is one; the block then folds away off the
+/// line being edited, and a [Deco::View] takes its place.
+#[allow(clippy::too_many_arguments)]
+pub fn analyze_views(text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>, triggers: &[String], image_h: &dyn Fn(&str) -> Option<f32>, folded: &dyn Fn(&str, bool) -> bool, zoom: Option<usize>, view_h: &dyn Fn(&str, &str) -> Option<f32>) -> Live {
     let bullets = crate::outline::bullets(text);
     let keys = crate::outline::keys(text, &bullets);
     let zb = zoom.and_then(|z| bullets.iter().find(|b| b.line == z)).cloned();
@@ -356,7 +379,24 @@ pub fn analyze_zoomed(text: &str, raw: Option<(usize, usize)>, held: Option<(usi
             }
             let inner_start = lines.get(i + 1).map(|l| l.start).unwrap_or(r.end).min(lines[end].end);
             let inner_end = if j < lines.len() { lines[end].start } else { lines[end].end };
-            blocks.push(Block { whole: whole.clone(), inner: inner_start..inner_end.max(inner_start), lang, at: r.start + indent, strip });
+            let block = Block { whole: whole.clone(), inner: inner_start..inner_end.max(inner_start), lang, at: r.start + indent, strip };
+            // A plugin's view of a closed block, off the line being edited: the view's room on
+            // its first line, and the rest folded away.
+            if !editing
+                && j < lines.len()
+                && !block.lang.is_empty()
+                && let Some(h) = view_h(&block.lang, &block.code(text))
+            {
+                for (k, lr) in lines.iter().enumerate().take(end + 1).skip(i) {
+                    for s in &mut st[lr.clone()] {
+                        *s = St { hide: Hide::Tiny, fold: k != i, image_h: if k == i { h.clamp(1.0, 4000.0) as u16 } else { 0 }, pad: s.pad, ..St::default() };
+                    }
+                }
+                decos.push(Deco::View { at: char_at(r.start + indent), key: view_key(&block.lang, &block.code(text)) });
+                i = end + 1;
+                continue;
+            }
+            blocks.push(block);
             i = end + 1;
             continue;
         }

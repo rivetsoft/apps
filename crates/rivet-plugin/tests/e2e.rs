@@ -1,29 +1,38 @@
 //! The examples run under the apps' own host (rivet-ext), the way Rivet Notes and Rivet Edit
 //! run them: events in, status items, diagnostics and requests out, and edits answered as the
-//! app would answer them.
+//! app would answer them; and API 3's questions (suggestions, hovers, code blocks, links and
+//! tags), each taken on a later frame within its budget, with settings changed and values kept
+//! while the program runs.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rivet_ext::host::{Ask, Incoming, Request};
+use rivet_ext::host::{Answers, Ask, Incoming, Request};
+use rivet_ext::protocol::view::{Node, Tone};
 use rivet_ext::protocol::{self, Applied, EventKind, Severity, caps};
 use rivet_ext::{Context, Host, Outcome, Ticket};
 
-/// The example's program, built by `cargo test` beside the tests (or built now when it isn't).
+/// The example's program, built now (`cargo test` builds the examples as tests, so the program
+/// beside them may be missing or left from an older build), once per example and one at a time.
 fn example(name: &str) -> PathBuf {
+    static BUILT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| manifest.join("../../target"));
     let bin = target.join("debug/examples").join(name);
-    if !bin.is_file() {
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    if !built.iter().any(|b| b == name) {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         assert!(std::process::Command::new(cargo).args(["build", "-p", "rivet-plugin", "--example", name]).status().unwrap().success());
+        built.push(name.to_string());
     }
     bin
 }
 
 /// A plugins folder holding the example, as it would be installed, with `conf` for its plugin.conf.
 fn install(name: &str, conf: Option<&str>) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("rivet-plugin-e2e-{name}-{}-{}", std::process::id(), conf.map_or(0, str::len)));
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!("rivet-plugin-e2e-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dir = root.join(name);
     std::fs::create_dir_all(&dir).unwrap();
@@ -37,6 +46,7 @@ fn install(name: &str, conf: Option<&str>) -> PathBuf {
 fn host(app: &str, root: &Path, id: &str, caps: &[&str]) -> Host {
     let mut h = Host::with(app, "0.9.0", vec![root.to_path_buf()], None);
     h.set_capabilities(caps);
+    h.set_data_root(root.join("data"));
     h.set_on(id, true);
     if h.plugins()[0].no_sandbox {
         h.allow_unsandboxed(id, true);
@@ -62,7 +72,18 @@ fn status(h: &Host) -> Option<String> {
     h.statuses().first().map(|(_, _, s)| s.text.clone())
 }
 
-const NOTES: &[&str] = &[caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::PANELS];
+const NOTES: &[&str] = &[caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::PANELS, caps::COMPLETE, caps::HOVER, caps::CODEBLOCKS, caps::LINKS, caps::TAGS, caps::STORAGE, caps::SETTINGS_CHANGED];
+const EDIT: &[&str] = &[caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::DIAGNOSTICS, caps::PANELS, caps::COMPLETE, caps::HOVER, caps::STORAGE, caps::SETTINGS_CHANGED];
+
+/// Polls like a window's frames until every answer to `a` is in (or dropped), and returns them.
+fn answers(h: &mut Host, a: &mut Answers) -> Vec<(String, serde_json::Value)> {
+    let mut got = Vec::new();
+    frames(h, |_, _| {
+        got.extend(a.take());
+        (!a.pending()).then_some(())
+    });
+    got
+}
 
 fn note(dir: &Path, text: &str, version: u64, cursor: usize) -> Context {
     Context { file: Some(dir.join("Today.md")), folder: Some(dir.to_path_buf()), text: Some(text.into()), selection: Some((cursor, cursor)), language: Some("markdown".into()), version }
@@ -102,7 +123,9 @@ fn word_goal_in_notes() {
     // Opening a note starts the program, and its count comes back as a status item.
     h.event(EventKind::Open, &note(&root, "One two three.", 1, 0));
     frames(&mut h, |h, _| (status(h).as_deref() == Some("3 of 500 words")).then_some(()));
-    assert_eq!(h.api_of("word-goal"), 2);
+    assert_eq!(h.api_of("word-goal"), 3);
+    // The most words a note has reached is one of its own values, kept by the app.
+    assert_eq!(h.stored("word-goal", "best"), Some("3"));
 
     // Typing: only the last change is sent, once it pauses.
     for (i, t) in ["One two three. Four", "One two three. Four five", "One two three. Four five six"].iter().enumerate() {
@@ -140,6 +163,18 @@ fn word_goal_in_notes() {
     assert!(out.message.unwrap().contains("changed"));
     assert_eq!(moved, text);
 
+    // A new goal applies at once, without starting the program again; meeting it is written in
+    // the plugin's own data folder.
+    h.set_value("word-goal", "goal", "4");
+    h.event(EventKind::Open, &note(&root, "One two three four five.", version, 0));
+    frames(&mut h, |h, _| (status(h).as_deref() == Some("Goal met: 5 words")).then_some(()));
+    assert_eq!(h.api_of("word-goal"), 3, "still the same program");
+    let met = std::fs::read_to_string(root.join("data/word-goal/met.txt")).unwrap();
+    assert!(met.ends_with(&format!("\t5\t{}\n", root.join("Today.md").display())), "{met}");
+    assert_eq!(h.stored("word-goal", "best"), Some("6"));
+    let (_, _, st) = h.statuses()[0];
+    assert!(st.tooltip.ends_with("your best is 6"), "{}", st.tooltip);
+
     // Closing the note takes the count away.
     h.event(EventKind::Close, &note(&root, "", version, 0));
     frames(&mut h, |h, got| (h.statuses().is_empty() && got.contains(&Incoming::Shown)).then_some(()));
@@ -176,6 +211,9 @@ fn todo_highlighter_in_edit() {
     assert_eq!(found[1].1.severity, Severity::Warning);
     let out = h.command("todo-highlighter", "list", &ctx).wait().unwrap();
     assert_eq!(out["message"], "TODOs on lines 2, 3");
+    // An API 2 plugin under an API 3 app speaks API 2, and is asked nothing of API 3.
+    assert_eq!(h.api_of("todo-highlighter"), 2);
+    assert!(!h.complete(&ctx, 3, None).pending() && !h.hovers());
     // Another file's problems are its own, and closing the file clears them.
     assert!(h.diagnostics(&root.join("other.rs")).is_empty());
     h.event(EventKind::Close, &ctx);
@@ -195,4 +233,103 @@ fn an_api_one_plugin_gets_no_events() {
     std::thread::sleep(Duration::from_millis(200));
     assert!(h.poll().is_empty() && h.statuses().is_empty());
     let _ = std::fs::remove_dir_all(&root);
+}
+
+fn code(text: &str) -> Context {
+    let at = text.chars().count();
+    Context { file: Some(PathBuf::from("/work/party.rs")), folder: Some(PathBuf::from("/work")), text: Some(text.into()), selection: Some((at, at)), language: Some("rust".into()), version: 4 }
+}
+
+#[test]
+fn emoji_shortcodes_in_edit() {
+    let root = install("emoji", None);
+    let mut h = host("edit", &root, "emoji", EDIT);
+    assert_eq!(h.triggers(), [':']);
+    // `:ta` typed: the emoji in place of the colon and its letters.
+    let ctx = code("// Party :ta");
+    let mut a = h.complete(&ctx, 12, None);
+    let got = answers(&mut h, &mut a);
+    let items = protocol::Completions::from_json(&got[0].1).items;
+    assert_eq!(got[0].0, "emoji");
+    assert_eq!((items[0].label.as_str(), items[0].text.as_str(), items[0].range, items[0].kind.as_str()), ("tada  🎉", "🎉", Some((9, 12)), "emoji"));
+    assert_eq!(protocol::apply("// Party :ta", &[protocol::TextEdit { start: 9, end: 12, text: items[0].text.clone() }]).unwrap(), "// Party 🎉");
+    // The colon alone is a trigger: asked, with nothing to say yet.
+    let mut a = h.complete(&code("x :"), 3, Some(':'));
+    assert!(answers(&mut h, &mut a).iter().all(|(_, v)| v["items"].as_array().unwrap().is_empty()));
+    // A character that isn't one of its triggers asks nobody.
+    assert!(!h.complete(&code("x ;"), 3, Some(';')).pending());
+    // Its Insert setting, changed while it runs: the shortcode goes in instead.
+    h.set_value("emoji", "insert", "shortcode");
+    let mut a = h.complete(&ctx, 12, None);
+    let items: Vec<_> = (a.pending(), answers(&mut h, &mut a)).1.into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
+    assert_eq!(items[0].text, ":tada:");
+    // Pointing at an emoji, and at a shortcode written out.
+    let mut a = h.hover(&code("ship it 🚀 now"), 8);
+    let hov = frames(&mut h, |_, _| a.hovers().pop());
+    assert_eq!((hov.0.as_str(), hov.1.text.as_str(), hov.1.range), ("emoji", "🚀 `:rocket:`", Some((8, 9))));
+    let mut a = h.hover(&code("so :coffee: please"), 6);
+    assert_eq!(frames(&mut h, |_, _| a.hovers().pop()).1.text, "☕ `:coffee:`");
+    let mut a = h.hover(&code("plain words"), 3);
+    assert!(answers(&mut h, &mut a).iter().all(|(_, v)| v.is_null()));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn emoji_shortcodes_in_notes() {
+    let root = install("emoji", None);
+    let mut h = host("notes", &root, "emoji", NOTES);
+    let mut a = h.complete(&note(&root, "Done :spark", 1, 11), 11, None);
+    let items: Vec<_> = answers(&mut h, &mut a).into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
+    assert_eq!((items[0].text.as_str(), items[0].range), ("✨", Some((5, 11))));
+    // An address isn't a shortcode.
+    let mut a = h.complete(&note(&root, "mailto:ab", 1, 9), 9, None);
+    assert!(answers(&mut h, &mut a).iter().all(|(_, v)| v["items"].as_array().unwrap().is_empty()));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bar_charts_from_a_code_block() {
+    let root = install("chart", None);
+    let mut h = host("notes", &root, "chart", NOTES);
+    assert!(h.renderer("Chart").is_some() && h.renderer("rust").is_none());
+    assert!(h.codeblock("rust", "fn x() {}", None).is_none(), "nobody draws rust");
+    let text = "title: Coffee this week\nMon: 3\nTue: 6\nWed: 1.5";
+    let file = root.join("Week.md");
+    let mut t = h.codeblock("chart", text, Some(&file)).unwrap();
+    let view = frames(&mut h, |_, _| t.take()).map(|v| rivet_ext::host::code_view(&v)).unwrap().unwrap();
+    let Node::List(items) = &view else { panic!("{view:?}") };
+    assert_eq!(items[0], Node::section("Coffee this week"));
+    assert_eq!(items[2], Node::Progress { label: "Tue".into(), sub: "6".into(), value: 1.0, tone: Tone::Accent });
+    assert_eq!(items[3], Node::Progress { label: "Wed".into(), sub: "1.5".into(), value: 0.25, tone: Tone::Accent });
+    assert_eq!(items[4], Node::row("Total", "10.5").tone(Tone::Quiet));
+    // Its settings, changed while it runs: largest first, at most two bars.
+    h.set_value("chart", "order", "largest first");
+    h.set_value("chart", "most", "2");
+    let mut t = h.codeblock("chart", text, Some(&file)).unwrap();
+    let Some(Node::List(items)) = frames(&mut h, |_, _| t.take()).map(|v| rivet_ext::host::code_view(&v)).unwrap() else { panic!() };
+    assert_eq!(items[1], Node::Progress { label: "Tue".into(), sub: "6".into(), value: 1.0, tone: Tone::Accent });
+    assert_eq!(items[2], Node::Progress { label: "2 more".into(), sub: "4.5".into(), value: 0.75, tone: Tone::Accent });
+    // A block with nothing to draw is shown as code.
+    let mut t = h.codeblock("chart", "just words", None).unwrap();
+    assert_eq!(frames(&mut h, |_, _| t.take()).map(|v| rivet_ext::host::code_view(&v)).unwrap(), None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mentions_add_links_and_tags() {
+    let root = install("mentions", None);
+    let mut h = host("notes", &root, "mentions", NOTES);
+    let ctx = note(&root, "Coffee with @Ada and @Ada_Lovelace, then mail bob@example.org.", 1, 0);
+    let mut a = h.provide(&ctx, false);
+    let links = protocol::Links::from_json(&answers(&mut h, &mut a)[0].1).links;
+    assert_eq!(links.iter().map(|l| (l.target.as_str(), l.start, l.end, l.kind.as_str())).collect::<Vec<_>>(), [("Ada", 12, 16, "mention"), ("Ada Lovelace", 21, 34, "mention")]);
+    let mut a = h.provide(&ctx, true);
+    assert_eq!(protocol::Tags::from_json(&answers(&mut h, &mut a)[0].1).tags, ["people/ada", "people/ada-lovelace"]);
+    // Without read, a provider is left out of the manifest, so it's never asked.
+    let conf = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/mentions/plugin.conf")).unwrap().replace("permissions=read\n", "");
+    let bare = install("mentions", Some(&conf));
+    let h = Host::with("notes", "0.9.0", vec![bare.clone()], None);
+    assert!(h.plugins().is_empty() || h.plugins()[0].manifest.link_providers.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&bare);
 }

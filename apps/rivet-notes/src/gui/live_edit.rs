@@ -71,6 +71,19 @@ pub(super) struct LiveLook {
     pub branch: Option<usize>,
     /// Colored headings: H1 to H6 (else headings are in the strong text color).
     pub headings: Option<[Color32; 6]>,
+    /// Code blocks plugins draw (API 3): each view by its key ([live::view_key]), with the
+    /// width it's laid out at and its height.
+    pub views: std::collections::HashMap<u64, (std::sync::Arc<rivet_ext::protocol::view::Node>, f32, f32)>,
+    /// The languages a plugin on draws, in small letters.
+    pub view_langs: Vec<String>,
+    /// Blocks of those languages laid out: (language, code), for the app to ask for their views
+    /// and lay them out next frame.
+    pub wanted: std::cell::RefCell<Vec<(String, String)>>,
+}
+
+/// The text size a code block's view is drawn at, for the note's text size.
+pub(super) fn view_size(note: f32) -> f32 {
+    (note * 0.9).max(10.0)
 }
 
 /// What [decorate] drew for the nodes, for checks.
@@ -98,7 +111,16 @@ fn node_ring(p: &egui::Painter, centre: Pos2, size: f32, look: &LiveLook, active
 
 impl LiveLook {
     fn analyze(&self, text: &str, raw: Option<(usize, usize)>, held: Option<(usize, u8)>) -> live::Live {
-        live::analyze_zoomed(text, raw, held, &self.todo_tags, &|s| self.images.get(s).map(|i| i.1.y + 12.0), &|k, c| self.journal && self.folds.get(k).copied().unwrap_or(c), self.zoom)
+        let view_h = |lang: &str, code: &str| {
+            let lang = lang.trim().to_lowercase();
+            if !self.view_langs.contains(&lang) {
+                return None;
+            }
+            let h = self.views.get(&live::view_key(&lang, code)).map(|v| v.2 + 12.0);
+            self.wanted.borrow_mut().push((lang, code.to_string()));
+            h
+        };
+        live::analyze_views(text, raw, held, &self.todo_tags, &|s| self.images.get(s).map(|i| i.1.y + 12.0), &|k, c| self.journal && self.folds.get(k).copied().unwrap_or(c), self.zoom, &view_h)
     }
 }
 
@@ -665,6 +687,13 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                     p.galley(r.min + Vec2::new(6.0, 2.0), g, look.weak);
                     let resp = ui.interact(r.intersect(out.text_clip_rect), egui::Id::unique(("bullet-links", id)), egui::Sense::hover());
                     resp.on_hover_text(from.join("\n"));
+                }
+            }
+            Deco::View { at: c, key } => {
+                if let Some((node, w, h)) = look.views.get(&key) {
+                    let a = at(c);
+                    let r = Rect::from_min_size(Pos2::new(a.left(), a.top() + 6.0), Vec2::new(*w, *h));
+                    rivet_ext::ui::paint_view(&p, r, node, view_size(look.size));
                 }
             }
             Deco::Image { at: c, ref src } => {

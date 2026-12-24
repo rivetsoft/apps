@@ -1,8 +1,10 @@
 //! Plugins (docs/extensions.md, through rivet-ext): their formatters for Format Document and
 //! Format on Save, their commands in Quick Actions and on their own keys, and (API 2,
 //! docs/extensions-api.md) the events they listen for, their status bar items, their diagnostics
-//! beside the language server's, and reading and changing the open file. Every call goes to the
-//! plugin's own program or filter and comes back on a later frame.
+//! beside the language server's, and reading and changing the open file; and (API 3) their
+//! suggestions beside the server's, their words about what's under the pointer, values they keep
+//! and settings changed while they run. Every call goes to the plugin's own program or filter and
+//! comes back on a later frame; a suggestion or a hover that comes after its budget is dropped.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,7 +21,7 @@ use super::*;
 const INCLUDED: &[rivet_ext::Included] = &[rivet_ext::Included { id: "formatters", files: &[("plugin.conf", include_str!("../../data/plugins/formatters/plugin.conf"))] }];
 
 /// What Edit can do for plugins (API 2).
-const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::DIAGNOSTICS];
+const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::DIAGNOSTICS, caps::COMPLETE, caps::HOVER, caps::STORAGE, caps::SETTINGS_CHANGED];
 
 /// What the plugins were last told about: the file shown and its edit number, when it was last
 /// saved, the folder, and whether the window had the keyboard.
@@ -87,7 +89,27 @@ pub(crate) fn language_id(t: &Tab) -> String {
     }
 }
 
+/// A plugin's suggestion as the list shows the server's: its kind as the nearest of LSP's.
+pub(crate) fn plugin_item(i: protocol::CompletionItem) -> crate::lsp::Item {
+    let kind = match i.kind.as_str() {
+        "function" => 3,
+        "variable" => 6,
+        "value" => 12,
+        "keyword" => 14,
+        "file" => 17,
+        "link" => 18,
+        _ => 1,
+    };
+    crate::lsp::Item { sort: i.label.clone(), label: i.label, detail: i.detail, kind, insert: i.text, filter: i.filter, range: None, snippet: false, extra: Vec::new(), chars: i.range, doc: String::new(), raw: serde_json::Value::Null }
+}
+
 impl EditApp {
+    /// The open file for a plugin's question, with the cursor at `cur`.
+    pub(crate) fn plugin_context_at(&self, cur: usize) -> Context {
+        let Some(t) = self.tabs.get(self.active) else { return Context { folder: self.root.clone(), ..Default::default() } };
+        Context { file: t.path.clone(), folder: self.root.clone(), text: Some(t.text.to_string()), selection: Some((cur, cur)), language: Some(language_id(t)), version: t.text.generation() }
+    }
+
     fn plugin_context(&self, ctx: &egui::Context) -> Context {
         let Some(t) = self.tabs.get(self.active) else { return Context { folder: self.root.clone(), ..Default::default() } };
         let selection = egui::TextEdit::load_state(ctx, egui::Id::unique(("edit-body", t.path.clone()))).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0)));
@@ -226,6 +248,23 @@ impl EditApp {
         if let Some(d) = self.plugins.host.next_look() {
             ctx.request_repaint_after(d);
         }
+        // Suggestions from plugins, into the list while it's open.
+        if let Some(c) = self.complete.as_mut()
+            && let Some(a) = c.plugin_answers()
+        {
+            let got = a.take();
+            let pending = a.pending();
+            let items: Vec<crate::lsp::Item> = got.iter().flat_map(|(_, v)| protocol::Completions::from_json(v).items).map(plugin_item).collect();
+            if !got.is_empty() || !pending {
+                c.add_plugin(items);
+            }
+            if pending {
+                ctx.request_repaint_after(Duration::from_millis(30));
+            } else {
+                c.plugin_done();
+            }
+        }
+        self.hover_plugins_tick(ctx);
         let mut waiting = false;
         if let Some(f) = self.plugins.format.as_mut() {
             match f.ticket.take() {

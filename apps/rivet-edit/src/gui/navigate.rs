@@ -41,7 +41,7 @@ pub(crate) struct Spot {
     pub preview: String,
 }
 
-/// What the server says about something, shown in a box over it.
+/// What the server and the plugins that hover say about something, shown in a box over it.
 pub(crate) struct HoverBox {
     seq: u64,
     /// The word it's about (character range in the open file).
@@ -51,6 +51,18 @@ pub(crate) struct HoverBox {
     text: Option<String>,
     /// From Vim's K: stays until the cursor moves.
     pinned: bool,
+    /// The server was asked, and hasn't answered yet.
+    asked: bool,
+    /// The plugins' answers still to come (API 3), and the ones in: (plugin's name, Markdown).
+    plugins: Option<rivet_ext::host::Answers>,
+    more: Vec<(String, String)>,
+}
+
+impl HoverBox {
+    /// Nothing more can come, and nothing came.
+    fn empty(&self) -> bool {
+        !self.asked && self.plugins.is_none() && self.text.as_ref().is_none_or(|t| t.trim().is_empty()) && self.more.is_empty()
+    }
 }
 
 #[derive(Default)]
@@ -325,24 +337,30 @@ impl EditApp {
 
     // ---------------------------------------------------------------- hover
 
-    /// After the text box: the pointer resting on a word asks the server about it; Vim's K asks
-    /// about the word at the cursor. `probe` is the character under the pointer and where its
-    /// word starts on screen.
+    /// After the text box: the pointer resting on a word asks the server and the plugins that
+    /// hover about it; Vim's K asks about the word at the cursor. `probe` is the character under
+    /// the pointer and where its word starts on screen.
     pub(crate) fn hover_tick(&mut self, ctx: &egui::Context, probe: Option<(usize, Pos2)>, caret: Option<(usize, Pos2)>, typed: bool) {
         let now = ctx.input(|i| i.time);
         let Some(t) = self.tabs.get(self.active) else { return };
-        let (Some(path), Some(lang)) = (t.path.clone(), if self.s.lsp { t.lang_now() } else { None }) else {
+        let server = match (t.path.clone(), if self.s.lsp { t.lang_now() } else { None }) {
+            (Some(path), Some(lang)) => Some((self.lsp_root(&path), path, lang)),
+            _ => None,
+        };
+        let plugins = self.plugins.host.hovers();
+        if server.is_none() && !plugins {
             self.nav.hover = None;
             return;
-        };
-        let root = self.lsp_root(&path);
+        }
+        // What's asked about: a word, or (for a plugin) the one character that isn't space.
+        let chars: Vec<char> = t.text.chars().collect();
+        let word_at = |ch: usize| crate::ops::word_at(&chars, ch).or_else(|| (plugins && chars.get(ch).is_some_and(|c| !c.is_whitespace())).then_some((ch, ch + 1)));
         // K (Vim) or the Show Hover command: about the word at the cursor, until it moves.
         if self.nav.pending == Some(NavCmd::Hover) {
             self.nav.pending = None;
             if let Some((cur, at)) = caret {
-                let chars: Vec<char> = t.text.chars().collect();
-                if let Some(word) = crate::ops::word_at(&chars, cur) {
-                    self.ask_hover(word, at, true, &path, &root, lang);
+                if let Some(word) = word_at(cur) {
+                    self.ask_hover(word, cur, at, true);
                 } else {
                     self.note = Some((t!("lsp-cursor-on-name").into(), false));
                 }
@@ -361,21 +379,20 @@ impl EditApp {
             self.nav.rest = None;
             return;
         };
-        if !self.lsp.ready(lang, &root) {
+        if !plugins && server.as_ref().is_some_and(|(root, _, lang)| !self.lsp.ready(*lang, root)) {
             return;
         }
         match self.nav.rest {
             Some((w, since)) if ch >= w.0 && ch < w.1 => {
                 if now - since >= 0.55 {
                     self.nav.rest = None;
-                    self.ask_hover(w, pos, false, &path, &root, lang);
+                    self.ask_hover(w, ch, pos, false);
                 } else {
                     ctx.request_repaint_after(std::time::Duration::from_millis(120));
                 }
             }
             _ => {
-                let chars: Vec<char> = t.text.chars().collect();
-                self.nav.rest = crate::ops::word_at(&chars, ch).filter(|(a, b)| ch >= *a && ch < *b).map(|w| (w, now));
+                self.nav.rest = word_at(ch).filter(|(a, b)| ch >= *a && ch < *b).map(|w| (w, now));
                 if self.nav.rest.is_some() {
                     ctx.request_repaint_after(std::time::Duration::from_millis(600));
                 }
@@ -383,13 +400,26 @@ impl EditApp {
         }
     }
 
-    fn ask_hover(&mut self, word: (usize, usize), at: Pos2, pinned: bool, path: &Path, root: &Path, lang: crate::syntax::Lang) {
+    /// Asks the server (when it's ready) about `word`, and the plugins that hover about the
+    /// character `ch`.
+    fn ask_hover(&mut self, word: (usize, usize), ch: usize, at: Pos2, pinned: bool) {
         let Some(t) = self.tabs.get(self.active) else { return };
         let (text, generation) = (t.text.clone(), t.text.generation());
         self.nav.seq += 1;
         let seq = self.nav.seq;
-        if self.lsp.ask(lsp::Doc { path, root, lang, text: &text, generation }, word.0, Ask::Hover, seq) {
-            self.nav.hover = Some(HoverBox { seq, word, at, text: None, pinned });
+        let mut asked = false;
+        if let (Some(path), Some(lang)) = (t.path.clone(), if self.s.lsp { t.lang_now() } else { None }) {
+            let root = self.lsp_root(&path);
+            asked = self.lsp.ready(lang, &root) && self.lsp.ask(lsp::Doc { path: &path, root: &root, lang, text: &text, generation }, word.0, Ask::Hover, seq);
+        }
+        let plugins = if self.plugins.host.hovers() {
+            let c = self.plugin_context_at(ch);
+            Some(self.plugins.host.hover(&c, ch)).filter(|a| a.pending())
+        } else {
+            None
+        };
+        if asked || plugins.is_some() {
+            self.nav.hover = Some(HoverBox { seq, word, at, text: None, pinned, asked, plugins, more: Vec::new() });
         } else if pinned {
             self.note = Some((t!("nav-no-server").into(), false));
         }
@@ -399,26 +429,62 @@ impl EditApp {
         if let Some(h) = self.nav.hover.as_mut()
             && h.seq == seq
         {
-            if text.trim().is_empty() {
-                if h.pinned {
-                    self.note = Some((t!("nav-nothing-here").into(), false));
-                }
-                self.nav.hover = None;
-            } else {
-                h.text = Some(text);
+            h.asked = false;
+            h.text = Some(text).filter(|t| !t.trim().is_empty());
+            self.hover_settle();
+        }
+    }
+
+    /// Once a frame: what the plugins said about the word under the pointer.
+    pub(crate) fn hover_plugins_tick(&mut self, ctx: &egui::Context) {
+        let Some(h) = self.nav.hover.as_mut() else { return };
+        let Some(a) = h.plugins.as_mut() else { return };
+        for (id, hv) in a.hovers() {
+            let name = self.plugins.host.manifest(&id).map(|m| m.name.clone()).unwrap_or(id);
+            h.more.push((name, hv.text));
+        }
+        if a.pending() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        } else {
+            h.plugins = None;
+            self.hover_settle();
+        }
+    }
+
+    /// Lets the box go once nothing more can come and nothing came.
+    fn hover_settle(&mut self) {
+        if self.nav.hover.as_ref().is_some_and(HoverBox::empty) {
+            if self.nav.hover.as_ref().is_some_and(|h| h.pinned) {
+                self.note = Some((t!("nav-nothing-here").into(), false));
             }
+            self.nav.hover = None;
         }
     }
 
     /// The box over the word.
     pub(crate) fn hover_box(&self, ctx: &egui::Context, code_font: &egui::FontId, colors: &rivet_look::highlight::Colors) {
         let Some(h) = &self.nav.hover else { return };
-        let Some(text) = &h.text else { return };
+        if h.text.is_none() && h.more.is_empty() {
+            return;
+        }
         let font = egui::FontId::monospace((code_font.size - 1.0).max(10.0));
         egui::Area::new(egui::Id::unique("edit-hover")).order(egui::Order::Tooltip).fixed_pos(h.at + Vec2::new(-6.0, -6.0)).pivot(egui::Align2::LEFT_BOTTOM).constrain(true).interactable(false).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(corner(rivet_look::style::retro(ctx), r_md())).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
                 ui.set_max_width(560.0);
-                super::markdown::show(ui, text, &font, colors, 14);
+                let mut first = true;
+                if let Some(text) = &h.text {
+                    super::markdown::show(ui, text, &font, colors, 14);
+                    first = false;
+                }
+                // Each plugin's words after the server's, with its name.
+                for (name, text) in &h.more {
+                    if !first {
+                        ui.separator();
+                    }
+                    first = false;
+                    super::markdown::show(ui, text, &font, colors, 14);
+                    ui.label(egui::RichText::new(name).font(rivet_look::fonts::ui_font(11.0)).color(ui.visuals().weak_text_color()));
+                }
             });
         });
     }
