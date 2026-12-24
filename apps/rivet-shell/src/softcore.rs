@@ -255,6 +255,8 @@ const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
 # Motion
  animations=true                          # Animations
 *animation_speed=1.25                     # Animation speed
+ spring=true                              # Spring
+*spring_strength=bouncy                   # Spring strength
 
 # Keyboard
  mod=auto                                 # The Mod key

@@ -140,6 +140,27 @@ mod tests {
     }
 
     #[test]
+    fn every_strength_settles_at_any_frame_rate_without_running_away() {
+        for bounce in [None, Some(SpringStrength::Soft), Some(SpringStrength::Medium), Some(SpringStrength::Bouncy)] {
+            let s = Spring::new(1.0, bounce);
+            // From a slide of 1000 points, and from a flick at its place, stepped at 1000 Hz,
+            // 144 Hz, 60 Hz and the longest frame a slide is given (0.1 s).
+            for (from, flick) in [(0.0, 0.0), (1000.0, 8000.0)] {
+                for dt in [0.001, 1.0 / 144.0, 1.0 / 60.0, 0.1] {
+                    let (mut now, mut v, mut t, mut far) = (from, flick, 0.0, 0.0f64);
+                    while towards(&s, &mut now, &mut v, 1000.0, dt, 0.5) {
+                        t += dt;
+                        far = far.max((now - 1000.0).abs());
+                        assert!(t < 1.0, "{bounce:?} at {dt}s frames: still going after {t}s");
+                    }
+                    assert_eq!(now, 1000.0);
+                    assert!(far < 1000.0, "{bounce:?} at {dt}s frames: {far} from its place");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn speed_zero_is_there_at_once() {
         let (mut now, mut v) = (0.0, 5.0);
         assert!(!towards(&Spring::new(0.0, Some(SpringStrength::Soft)), &mut now, &mut v, 300.0, 0.001, 0.5));

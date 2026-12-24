@@ -950,10 +950,10 @@ impl State {
         let speed = self.config.animation_speed;
         let close = if self.config.animations { dt * speed / crate::render::CLOSE } else { 1.0 };
         // A stronger spring takes a window longer to appear.
-        let appear = speed * crate::render::OPEN / crate::render::Appear::of(&self.config.layout).seconds;
+        let appear = speed * crate::render::OPEN / crate::render::Appear::of(&self.config.layout, self.moves()).seconds;
         for w in self.wins.values_mut().filter(|w| w.shown < 1.0) {
             let effect = w.appear.as_ref().map(|fx| fx.effect);
-            let pace = if effect.is_none_or(|e| e == crate::config::WindowEffect::Default) && !self.still { appear } else { speed };
+            let pace = if effect.is_none_or(|e| e == crate::config::WindowEffect::Default) { appear } else { speed };
             w.shown = (w.shown + crate::effects::open_step(effect, self.config.animations, dt, pace)).min(1.0);
             if w.shown >= 1.0 {
                 w.appear = None;

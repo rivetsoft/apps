@@ -679,9 +679,10 @@ pub struct Appear {
 }
 
 impl Appear {
-    pub fn of(options: &crate::config::Options) -> Appear {
+    /// As the settings say; the usual quick fade while nothing `moves`.
+    pub fn of(options: &crate::config::Options, moves: bool) -> Appear {
         use softcore_settings::SpringStrength;
-        let (from, omega, zeta, seconds) = match options.spring.then_some(options.spring_strength) {
+        let (from, omega, zeta, seconds) = match options.spring.then_some(options.spring_strength).filter(|_| moves) {
             None => (SMALL, 30.0, 1.0, OPEN),
             Some(SpringStrength::Soft) => (SMALL, 30.0, 0.6, OPEN),
             Some(SpringStrength::Medium) => (0.88, 28.0, 0.45, 0.32),
@@ -703,7 +704,7 @@ fn appearing(state: &State, shown: f64) -> (f64, f64) {
     if shown >= 1.0 {
         return (1.0, 1.0);
     }
-    let grow = Appear::of(&state.config.layout);
+    let grow = Appear::of(&state.config.layout, state.moves());
     let t = shown * grow.seconds;
     let alpha = ease(t / FADE_IN);
     if !state.moves() {

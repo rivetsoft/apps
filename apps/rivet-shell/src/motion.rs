@@ -230,8 +230,9 @@ impl Shell {
                 self.spare = Some((ctx, kit, tex, start));
             }
             layer.commit();
-            // Going is the same at every strength: a wobble run backwards this fast only shakes.
-            let how = if matches!(how, Move::Spring(_)) { Move::Spring(Bounce::Soft) } else { how };
+            // Going is the same at every strength, as a wobble run backwards this fast only
+            // shakes; one closed on its way in goes back the way it came, so its size doesn't jump.
+            let how = if matches!(how, Move::Spring(_)) && from >= 1.0 { Move::Spring(Bounce::Soft) } else { how };
             self.leaving.push(Leaving { layer, pool, picture: last, size: (w, h), card, how, at: Instant::now(), from, waiting: false });
         } else if popup {
             self.spare = Some((s.ctx, s.kit, s.tex, s.start));
