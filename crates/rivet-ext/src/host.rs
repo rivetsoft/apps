@@ -530,7 +530,7 @@ impl Host {
                     }
                     None => {
                         r.process = None;
-                        out.push(Incoming::Message { plugin: id.clone(), text: t!("plugin-api-mismatch", name = m.name.clone()), error: true });
+                        out.push(Incoming::Message { plugin: id.clone(), text: if ready.api > crate::API { t!("plugin-api-newer", name = m.name.clone()) } else { t!("plugin-api-mismatch", name = m.name.clone()) }, error: true });
                         continue;
                     }
                 }

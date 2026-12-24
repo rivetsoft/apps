@@ -19,6 +19,7 @@ newer-app = una versión más reciente de esta aplicación
 
 plugin-off = Ese complemento está desactivado
 keeps-stopping = { $name } se detiene una y otra vez, así que está en pausa un minuto
+plugin-api-newer = { $name } necesita una versión más nueva de esta app
 plugin-api-mismatch = { $name } no funciona con esta versión de la app
 plugin-stopped = El complemento se detuvo
 plugin-too-long = { $seconds ->
