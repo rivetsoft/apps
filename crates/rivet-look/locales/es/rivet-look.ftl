@@ -5,6 +5,7 @@
 
 prefs-title = Preferencias
 prefs-search = Buscar en preferencias
+prefs-search-short = Buscar
 prefs-no-pages = Ninguna página coincide
 prefs-page-keyboard = Teclado
 prefs-page-about = Acerca de

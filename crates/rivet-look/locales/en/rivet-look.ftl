@@ -7,6 +7,8 @@
 prefs-title = Preferences
 # Placeholder in the search field over the list of pages.
 prefs-search = Search preferences
+# The search box's hint where "Search preferences" doesn't fit.
+prefs-search-short = Search
 # Shown in the sidebar when the search finds no page.
 prefs-no-pages = No pages match
 # A page in Preferences' sidebar: the keyboard shortcuts.

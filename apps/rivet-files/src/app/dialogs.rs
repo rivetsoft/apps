@@ -1389,30 +1389,72 @@ impl RivetApp {
                     });
                 }
                 PrefsTab::System => {
-                    // One row per item: name · status · actions on the right.
+                    // One row per item: name · status · actions on the right. Where they don't fit
+                    // on one line, the status goes under the name, and in a narrower window still
+                    // the actions go under both.
                     let row = |ui: &mut egui::Ui, name: &str, sub: Option<String>, ok: Option<bool>, status: &str, actions: &mut dyn FnMut(&mut egui::Ui)| {
+                        // The actions' width, as drawn last.
+                        let id = ui.scope_id().with(("system-row", name));
+                        let acts: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+                        let gap = ui.spacing().item_spacing.x;
+                        let avail = ui.available_width();
+                        let font = egui::TextStyle::Body.resolve(ui.style());
+                        let word = name.split_whitespace().map(|w| ui.painter().layout_no_wrap(w.to_string(), font.clone(), weak).size().x).fold(0.0, f32::max);
+                        let status_w = ui.painter().layout_no_wrap(status.to_string(), font, weak).size().x + if ok == Some(true) { 16.0 + gap } else { 0.0 };
+                        let one_line = 190.0 + gap + status_w + if acts > 0.0 { gap + acts } else { 0.0 } <= avail;
+                        let stacked = !one_line && avail - acts - gap < word.max(130.0);
+                        let title = |ui: &mut egui::Ui| {
+                            ui.add(egui::Label::new(name).wrap());
+                            if let Some(sub) = &sub {
+                                ui.label(egui::RichText::new(sub).small().monospace().color(weak));
+                            }
+                        };
+                        let state = |ui: &mut egui::Ui| match ok {
+                            Some(true) => check_label(ui, status),
+                            _ => {
+                                ui.add(egui::Label::new(egui::RichText::new(status).color(weak)).wrap());
+                            }
+                        };
+                        let mut buttons = |ui: &mut egui::Ui| {
+                            // Their own width, however much room they were offered.
+                            let before = ui.min_rect().width();
+                            actions(ui);
+                            let used = ui.min_rect().width() - before;
+                            if (used - acts).abs() > 0.5 {
+                                ui.data_mut(|d| d.insert_temp(id, used));
+                                ui.ctx().request_repaint();
+                            }
+                        };
                         ui.horizontal(|ui| {
                             ui.set_min_height(34.0);
-                            let col = if sub.is_some() { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Center) };
-                            ui.allocate_ui_with_layout(Vec2::new(190.0, 34.0), col, |ui| {
-                                ui.set_width(190.0);
-                                ui.spacing_mut().item_spacing.y = 1.0;
-                                ui.add(egui::Label::new(name).wrap());
-                                if let Some(sub) = &sub {
-                                    ui.label(egui::RichText::new(sub).small().monospace().color(weak));
-                                }
-                            });
-                            // The buttons first, from the right, so a long status gives way to them.
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                actions(ui);
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match ok {
-                                    Some(true) => check_label(ui, status),
-                                    _ => {
-                                        ui.add(egui::Label::new(egui::RichText::new(status).color(weak)).truncate());
-                                    }
+                            if one_line {
+                                let col = if sub.is_some() { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Center) };
+                                ui.allocate_ui_with_layout(Vec2::new(190.0, 34.0), col, |ui| {
+                                    ui.set_width(190.0);
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    title(ui);
                                 });
-                            });
+                                // The buttons first, from the right.
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    buttons(ui);
+                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), state);
+                                });
+                            } else {
+                                let width = if stacked { avail } else { avail - acts - gap };
+                                ui.allocate_ui_with_layout(Vec2::new(width, 34.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                    ui.set_width(width);
+                                    ui.spacing_mut().item_spacing.y = 2.0;
+                                    title(ui);
+                                    ui.horizontal(state);
+                                });
+                                if !stacked {
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), &mut buttons);
+                                }
+                            }
                         });
+                        if stacked {
+                            ui.allocate_ui_with_layout(Vec2::new(avail, 24.0), egui::Layout::right_to_left(egui::Align::Center), &mut buttons);
+                        }
                     };
                     if !places::in_flatpak() {
                         prefs::card(ui, t!("system-desktop"), |ui| {

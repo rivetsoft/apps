@@ -180,6 +180,24 @@ pub(super) fn set_icon(p: &egui::Painter, icons: &mut IconTheme, page: Page, c: 
     }
 }
 
+/// A tile's name, centered on `c`: on two lines when it's wider than `room`, and a little
+/// smaller when one word alone is.
+fn tile_name(p: &egui::Painter, c: Pos2, name: &str, mut font: egui::FontId, col: Color32, room: f32) {
+    let wide = |s: &str, font: &egui::FontId| p.layout_no_wrap(s.to_string(), font.clone(), col).size().x;
+    let longest = name.split_whitespace().map(|w| wide(w, &font)).fold(0.0, f32::max);
+    if longest > room {
+        font.size *= room / longest;
+    }
+    if wide(name, &font) <= room {
+        p.text(c, egui::Align2::CENTER_CENTER, name, font, col);
+        return;
+    }
+    let mut job = egui::text::LayoutJob::simple(name.to_string(), font, col, room);
+    job.halign = egui::Align::Center;
+    let g = p.layout_job(job);
+    p.galley(Pos2::new(c.x, c.y - g.size().y / 2.0), g, col);
+}
+
 /// The overview: a search field over every page as a symbol and its name, group by group.
 /// In Retro, the website's look: the field on a halftone sticker, the groups' names on tags and
 /// each page a sticker in one of the wallpaper's colors. Gives the page pressed.
@@ -260,7 +278,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                         ink::halftone_sticker(ui.painter(), t, &Sticker { fill: color, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: if hot { 6.0 } else { 4.0 }, line: 2.0 }, &dots);
                         let on = rivet_look::theme::on(color);
                         set_icon(ui.painter(), icons, *page, Pos2::new(t.center().x, t.top() + 32.0), 30.0, on);
-                        ui.painter().text(Pos2::new(t.center().x, t.bottom() - 17.0), egui::Align2::CENTER_CENTER, page.label(), ink::heavy(12.5), on);
+                        tile_name(ui.painter(), Pos2::new(t.center().x, t.bottom() - 17.0), page.label(), ink::heavy(12.5), on, t.width());
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             picked = Some(*page);
                         }
@@ -271,7 +289,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                     }
                     // The page's line symbol in the accent, as in the sidebar.
                     set_icon(ui.painter(), icons, *page, Pos2::new(r.center().x, r.top() + 36.0), 32.0, accent);
-                    ui.painter().text(Pos2::new(r.center().x, r.bottom() - 16.0), egui::Align2::CENTER_CENTER, page.label(), fonts::ui_font(12.5), v.text_color());
+                    tile_name(ui.painter(), Pos2::new(r.center().x, r.bottom() - 16.0), page.label(), fonts::ui_font(12.5), v.text_color(), r.width());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         picked = Some(*page);
                     }

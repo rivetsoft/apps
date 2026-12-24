@@ -1495,14 +1495,14 @@ fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
     let open = b.m.extra.appmenu_open;
     let want = b.m.extra.appmenu_want;
     let mut parts = if b.vert { vec![(Some(RIVET_ALL), SLOT, String::new())] } else { app_menu_parts(b) };
-    // What doesn't fit goes into », the app's name cut short first.
+    // What doesn't fit goes into », menus first: the app's name is cut short only where it can't
+    // sit whole beside the Rivet menu and ».
     let more_w = b.text_w("»".into()) + MENU_PAD * 2.0;
     let room = if b.vert { r.height() } else { r.width() };
     if parts.iter().map(|x| x.1).sum::<f32>() > room + 0.5 {
         let name_cut = parts.iter().position(|x| x.0.is_none());
-        let menus_w: f32 = parts.iter().filter(|x| x.0.is_some()).map(|x| x.1).sum();
         if let Some(i) = name_cut {
-            parts[i].1 = (room - menus_w).max(PAD * 2.0 + 40.0);
+            parts[i].1 = parts[i].1.min((room - SLOT - more_w).max(PAD * 2.0 + 40.0));
         }
         let mut used = 0.0;
         let mut keep = 0;
