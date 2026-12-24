@@ -17,7 +17,13 @@ use rivet_look::theme::r_md;
 use super::section;
 
 /// The cursors a card shows.
-const SHOWN: [&str; 4] = ["default", "pointer", "text", "wait"];
+const SHOWN: [(&str, &[&str]); 4] = [("default", &["left_ptr"]), ("pointer", &["hand2", "hand1"]), ("text", &["xterm"]), ("wait", &["watch"])];
+/// In points: how high every theme's arrow is shown, the most another of its cursors may be,
+/// and a card with the well its cursors stand in.
+const ARROW: f32 = 24.0;
+const MOST: f32 = 34.0;
+const CARD: Vec2 = Vec2::new(168.0, 116.0);
+const WELL: f32 = 46.0;
 const SIZES: std::ops::RangeInclusive<u32> = 16..=96;
 
 #[derive(Default)]
@@ -28,9 +34,9 @@ struct Pick {
     read: Option<Receiver<Option<(String, u32)>>>,
     /// When the settings and the themes were last read.
     read_at: f64,
-    /// Pictures by theme, cursor, accent and the window's scale in hundredths.
+    /// Each theme's [SHOWN] pictures, by theme, accent and the window's scale in hundredths.
     #[allow(clippy::type_complexity)]
-    textures: HashMap<(String, &'static str, [u8; 3], u32), Option<egui::TextureHandle>>,
+    textures: HashMap<(String, [u8; 3], u32), Vec<Option<egui::TextureHandle>>>,
 }
 
 static PICK: LazyLock<Mutex<Pick>> = LazyLock::new(Mutex::default);
@@ -62,8 +68,10 @@ impl Pick {
         }
         if checking() {
             // Checks show Rivet's three and Match style chosen, whatever this computer has.
+            // RIVET_SHELL_CURSORS=all shows the themes XCURSOR_PATH and the plugins have too.
             if self.entries.is_empty() {
-                self.entries = rivet_cursor::installed().into_iter().filter(|e| matches!(e.kind, Kind::Rivet(_))).collect();
+                let all = std::env::var("RIVET_SHELL_CURSORS").as_deref() == Ok("all");
+                self.entries = rivet_cursor::installed().into_iter().filter(|e| all || matches!(e.kind, Kind::Rivet(_))).collect();
                 self.now = Some((String::new(), 24));
             }
             return;
@@ -86,24 +94,29 @@ impl Pick {
         });
     }
 
-    fn texture(&mut self, ctx: &egui::Context, id: &str, name: &'static str, accent: [u8; 3]) -> Option<egui::TextureHandle> {
-        let ppp = ctx.pixels_per_point().max(1.0);
+    fn pictures(&mut self, ctx: &egui::Context, id: &str, accent: [u8; 3]) -> Vec<Option<egui::TextureHandle>> {
+        let ppp = ctx.pixels_per_point();
         let scale = (ppp * 100.0).round() as u32;
         // Match style is the style's own theme, so its pictures are kept under that theme's id
         // and a new style shows its cursors.
         let id = if id.is_empty() { rivet_cursor::rivet_id(current_look()) } else { id.to_string() };
-        let key = (id.clone(), name, accent, scale);
-        if let Some(t) = self.textures.get(&key) {
-            return t.clone();
-        }
-        let theme = Theme::open(&id, accent);
-        let tex = theme.and_then(|t| t.image(name, &[], 24, ppp as f64)).map(|img| {
-            let rgba: Vec<u8> = img.pixels.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
-            let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &rgba);
-            ctx.load_texture(format!("cursor-{id}-{name}-{scale}"), image, egui::TextureOptions::NEAREST)
-        });
-        self.textures.insert(key, tex.clone());
-        tex
+        self.textures
+            .entry((id.clone(), accent, scale))
+            .or_insert_with(|| {
+                let Some(theme) = Theme::open(&id, accent) else { return Vec::new() };
+                let images = theme.previews(&SHOWN, (ARROW * ppp).round() as u32, (MOST * ppp).round() as u32);
+                images
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, img)| {
+                        let img = img?;
+                        let rgba: Vec<u8> = img.pixels.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+                        let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &rgba);
+                        Some(ctx.load_texture(format!("cursor-{id}-{n}-{scale}"), image, egui::TextureOptions::LINEAR))
+                    })
+                    .collect()
+            })
+            .clone()
     }
 
     /// Writes a setting on a thread; None takes its line out, back to the default.
@@ -130,28 +143,46 @@ impl Pick {
 /// One theme's card. True when clicked.
 fn card(ui: &mut egui::Ui, pick: &mut Pick, id: &str, name: &str, under: &str, chosen: bool, accent: [u8; 3]) -> bool {
     let v = ui.visuals().clone();
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(168.0, 92.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(CARD, Sense::click());
     let resp = resp.role(Role::RadioButton, name).selected(chosen).on_hover_cursor(egui::CursorIcon::PointingHand);
     let p = ui.painter();
     let card = ui.visuals().faint_bg_color;
     let fill = if resp.hovered() { mix(card, v.text_color(), 0.06) } else { mix(card, v.text_color(), 0.03) };
     p.rect(r, r_md(), fill, if chosen { Stroke::new(2.0, v.selection.bg_fill) } else { Stroke::new(1.0, mix(card, v.text_color(), 0.16)) }, StrokeKind::Inside);
-    // The cursors on a well of middle gray, where light and dark ones both show.
-    let well = egui::Rect::from_min_size(r.min + Vec2::new(8.0, 8.0), Vec2::new(r.width() - 16.0, 40.0));
-    p.rect_filled(well, r_md().min(6), Color32::from_gray(if v.dark_mode { 92 } else { 168 }));
+    // The cursors on a well of gray, where light and dark ones both show: on the deep side, so
+    // pale and see-through ones (Glass) don't fade into it.
+    let well = egui::Rect::from_min_size(r.min + Vec2::new(8.0, 8.0), Vec2::new(r.width() - 16.0, WELL));
+    p.rect_filled(well, r_md().min(6), Color32::from_gray(if v.dark_mode { 62 } else { 132 }));
     let step = well.width() / SHOWN.len() as f32;
-    for (i, n) in SHOWN.into_iter().enumerate() {
-        if let Some(tex) = pick.texture(ui.ctx(), id, n, accent) {
-            let at = egui::pos2(well.left() + step * (i as f32 + 0.5) - 12.0, well.center().y - 12.0);
-            ui.painter().image(tex.id(), egui::Rect::from_min_size(at, Vec2::splat(24.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    let ppp = ui.ctx().pixels_per_point();
+    for (i, tex) in pick.pictures(ui.ctx(), id, accent).into_iter().enumerate() {
+        if let Some(tex) = tex {
+            // A picture's pixel on each of the display's.
+            let size = tex.size_vec2() / ppp;
+            let min = egui::pos2(well.left() + step * (i as f32 + 0.5), well.center().y) - size / 2.0;
+            let min = egui::pos2((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
+            ui.painter().image(tex.id(), egui::Rect::from_min_size(min, size), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         }
     }
     let p = ui.painter();
-    let font = rivet_look::fonts::ui_font(13.0);
-    p.text(egui::pos2(r.left() + 10.0, well.bottom() + 8.0), egui::Align2::LEFT_TOP, name, font, v.text_color());
-    if !under.is_empty() {
-        p.text(egui::pos2(r.left() + 10.0, well.bottom() + 26.0), egui::Align2::LEFT_TOP, under, rivet_look::fonts::ui_font(11.5), v.weak_text_color());
-    }
+    // A long name goes on to a second line, and past that ends in an ellipsis; either way,
+    // pointing at the card says it in one piece.
+    let line = |text: &str, size: f32, rows: usize, color: Color32, y: f32| {
+        let mut job = egui::text::LayoutJob::simple(text.to_string(), rivet_look::fonts::ui_font(size), color, r.width() - 20.0);
+        job.wrap.max_rows = rows;
+        let galley = p.layout_job(job);
+        let (height, whole) = (galley.size().y, galley.rows.len() == 1 && !galley.elided);
+        p.galley(egui::pos2(r.left() + 10.0, y), galley, color);
+        (height, whole)
+    };
+    let top = well.bottom() + 8.0;
+    let (height, whole_name) = line(name, 13.0, 2, v.text_color(), top);
+    let whole_under = under.is_empty() || line(under, 11.5, 1, v.weak_text_color(), top + height + 2.0).1;
+    let resp = match (whole_name, whole_under) {
+        (false, _) => resp.on_hover_text(name),
+        (true, false) => resp.on_hover_text(under),
+        _ => resp,
+    };
     resp.clicked()
 }
 

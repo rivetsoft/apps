@@ -1,0 +1,1 @@
+- The Cursor picker shows every theme's cursors at the same size, larger and sharp on scaled displays, and shortens a long theme name to fit its card.
