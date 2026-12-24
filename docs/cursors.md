@@ -153,7 +153,8 @@ rivetctl install, update and remove the program in `~/.local/bin`, with no root.
   writes them the same way, so whichever ran last wins. `softcore uninstall` and `rivet-cursors
   remove` each take them away.
 - **With the Arch package.** A `rivet-cursors` in `/usr/bin` is listed as installed by the system's
-  packages, and Rivet Manager leaves it alone instead of installing a second copy. Themes that
+  packages, and Rivet Manager leaves it alone instead of installing a second copy. The package
+  from Softcore 0.6.0 and older has no `--version`, so it's listed with no version. Themes that
   `rivet-cursors install` writes in `~/.local/share/icons` take priority over the package's in
   `/usr/share/icons`. Don't run `--system` beside the package: it writes over the package's files.
 - **Removing it** leaves installed themes where they are. Run `rivet-cursors remove` first.
