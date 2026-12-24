@@ -1,5 +1,5 @@
 //! Title bars, the same wherever Rivet draws one: Softcore's over any window, and the bars Rivet's
-//! own apps draw when they draw their own. Each style carries its own (Retro's bevelled boxes and
+//! own apps draw when they draw their own. Each style carries its own (Retro's beveled boxes and
 //! pinstripes, Modern's flat circles, Glass's see-through pill), and the desktop's look file
 //! changes any part of it: the side the buttons sit on, which buttons, how they look, where the
 //! title goes, how tall the bar is, the app's icon, and how a bar looks on a window that isn't
@@ -23,7 +23,7 @@ pub enum Side {
 /// How the buttons look.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Look {
-    /// Square bevelled boxes outlined in ink (Retro's).
+    /// Square beveled boxes outlined in ink (Retro's).
     Boxes,
     /// Flat circles that light up under the pointer (Modern's).
     Circles,

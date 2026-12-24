@@ -830,7 +830,7 @@ screen. A rule's `title-bar=on` or `off` decides for the windows it fits.
 
 The bars are drawn in the Rivet look, with the border around bar and window together, so
 they follow the desktop's colors and the wallpaper as the borders do. Each style carries its
-own bars (Retro's bevelled boxes, Modern's circles, Glass's see-through pill), and Rivet Shell's
+own bars (Retro's beveled boxes, Modern's circles, Glass's see-through pill), and Rivet Shell's
 Appearance, under Title bars, changes the button look, side and buttons, the title's place, the
 height and how other windows' bars look, for Softcore and Rivet's apps alike. Each part can be
 given a color of its own:
