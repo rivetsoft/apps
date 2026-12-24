@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -99,10 +99,13 @@ pub trait Server {
 /// How often an idle session is told it's idle.
 const IDLE: Duration = Duration::from_secs(30);
 
+/// Request numbers are never reused by a later session, whose answers would otherwise land on
+/// what an earlier one asked for: finished rows stay in the transfer list.
+static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
+
 pub struct Session {
     tx: Sender<(u64, Request)>,
     pub rx: Receiver<Reply>,
-    next: u64,
     /// Set when the window lets go of the session, to stop a transfer under way.
     stop: Arc<AtomicBool>,
 }
@@ -140,13 +143,12 @@ impl Session {
                 Err(OpenError::Failed(why)) => send(Reply::Closed(why)),
             }
         });
-        Session { tx, rx, next: 1, stop }
+        Session { tx, rx, stop }
     }
 
     /// Queue a request; returns its number (matched by `Reply::Done`).
     pub fn send(&mut self, r: Request) -> u64 {
-        let id = self.next;
-        self.next += 1;
+        let id = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
         let _ = self.tx.send((id, r));
         id
     }

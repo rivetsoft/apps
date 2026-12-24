@@ -747,6 +747,8 @@ impl FtpApp {
                 }
             });
         });
+        // Clear Finished may just have shortened the list.
+        let n = self.queue.len();
         // A line under the heading, which fills as the batch goes.
         if waiting > 0 {
             ui.add_space(2.0);

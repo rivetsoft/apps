@@ -1,0 +1,2 @@
+- Clear Finished clears the finished transfers instead of crashing Rivet FTP.
+- After you disconnect and reconnect, each transfer's progress and result show on its own row, not on a row from the last connection.
