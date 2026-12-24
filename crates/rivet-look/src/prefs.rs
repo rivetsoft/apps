@@ -90,13 +90,40 @@ pub fn show(ctx: &egui::Context, win: &mut WinState, tabs: &[Tab], current: usiz
     let chrome = windows::Chrome { title: t!("prefs-title").into(), icon: None, close: None, flush: true };
     let typing = ctx.memory(|m| m.focused().is_some());
     let id = window_id(win);
+    // Opening takes the keyboard from what's under the window (an editor or a terminal keeps
+    // Esc for itself), and closing hands it back.
+    let under = id.with(("under", ctx.viewport_id()));
+    if crate::dialog::opening(ctx, under) {
+        let had = ctx.memory(|m| m.focused());
+        if let Some(had) = had {
+            ctx.memory_mut(|m| m.surrender_focus(had));
+        }
+        ctx.data_mut(|d| d.insert_temp(under, had));
+    }
     let mut picked = None;
     let shown = windows::show_bare(ctx, win, &chrome, ctx.content_rect().shrink(6.0), Vec2::new(600.0, 400.0), |ui| {
         let r = ui.visuals().window_corner_radius;
         picked = layout(ui, id, tabs, current, heading, CornerRadius { nw: r.nw, sw: r.sw, ..Default::default() }, page);
     });
     let esc = !typing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none());
-    Shown { open: shown.open && !esc, picked, rect: shown.rect }
+    let open = shown.open && !esc;
+    if !open {
+        give_back(ctx, win);
+    }
+    Shown { open, picked, rect: shown.rect }
+}
+
+/// Give the keyboard back to what had it before the window opened, for an app that closes
+/// Preferences itself (its Preferences key pressed again).
+pub fn give_back(ctx: &egui::Context, win: &WinState) {
+    let under = window_id(win).with(("under", ctx.viewport_id()));
+    if let Some(had) = ctx.data_mut(|d| d.remove_temp::<Option<egui::Id>>(under)).flatten() {
+        ctx.memory_mut(|m| {
+            if m.focused().is_none() {
+                m.request_focus(had);
+            }
+        });
+    }
 }
 
 fn window_id(win: &WinState) -> egui::Id {
@@ -645,4 +672,54 @@ pub fn keys(ui: &mut egui::Ui, id: &str, keys: &[(&str, &str)]) {
             ui.end_row();
         }
     });
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+    use eframe::egui::{Event, EventFilter, Key, Modifiers, RawInput};
+
+    /// One frame of an app whose editor holds the keyboard and keeps Esc for itself, with
+    /// Preferences over it when `prefs`. Gives whether Preferences is still open.
+    fn frame(ctx: &egui::Context, win: &mut WinState, prefs: bool, key: Option<Key>) -> bool {
+        let events = key.map(|key| Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }).into_iter().collect();
+        let mut open = prefs;
+        let mut full = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+            let editor = editor();
+            ui.interact(ui.max_rect(), editor, egui::Sense::click());
+            ui.memory_mut(|m| {
+                if !prefs && m.focused().is_none() {
+                    m.request_focus(editor);
+                }
+                m.set_focus_lock_filter(editor, EventFilter { escape: true, ..Default::default() });
+            });
+            if prefs {
+                open = show(ui.ctx(), win, &[Tab::new("General", None)], 0, true, |ui| {
+                    ui.label("Page");
+                })
+                .open;
+            }
+        });
+        full.textures_delta.clear();
+        open
+    }
+
+    fn editor() -> egui::Id {
+        egui::Id::unique("editor")
+    }
+
+    #[test]
+    fn esc_closes_preferences_opened_over_an_editor_and_gives_it_the_keyboard_back() {
+        let ctx = egui::Context::default();
+        let mut win = WinState::new(1, Vec2::new(720.0, 540.0));
+        frame(&ctx, &mut win, false, None);
+        frame(&ctx, &mut win, false, None);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(editor()));
+        assert!(frame(&ctx, &mut win, true, None));
+        assert!(frame(&ctx, &mut win, true, None));
+        assert_eq!(ctx.memory(|m| m.focused()), None);
+        assert!(!frame(&ctx, &mut win, true, Some(Key::Escape)));
+        frame(&ctx, &mut win, false, None);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(editor()));
+    }
 }

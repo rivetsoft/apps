@@ -288,6 +288,14 @@ fn main() -> ExitCode {
     }
 }
 
+/// Taken by every test that sets the XDG folders in the environment or reads a folder from it,
+/// so one test moving them can't move another's folders while it runs.
+#[cfg(test)]
+pub(crate) fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ENV.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

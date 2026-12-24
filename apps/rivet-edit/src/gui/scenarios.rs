@@ -391,3 +391,41 @@ fn a_terminal_runs_a_real_shell_and_leaves_nothing_behind() {
     assert!(!r.app.term.open);
     assert!(until(&mut r, |_| !alive(pid)));
 }
+
+/// Preferences over the editor, and over the terminal panel: each keeps Esc for itself while it
+/// has the keyboard, so Preferences takes the keyboard while it's open, and Esc closes it and
+/// gives the keyboard back to whichever had it.
+#[test]
+fn esc_closes_preferences_over_the_editor_and_the_terminal() {
+    let mut r = Rig::new("prefs.txt", "one\n");
+    let ctx = r.ctx.clone();
+    let esc = || press(Key::Escape, Modifiers::NONE);
+    let body = egui::Id::unique(("edit-body", r.app.tabs[0].path.clone()));
+    ctx.memory_mut(|m| m.request_focus(body));
+    r.step(Vec::new());
+    r.step(Vec::new());
+    assert_eq!(ctx.memory(|m| m.focused()), Some(body), "the editor has the keyboard");
+    r.app.prefs_open = true;
+    r.step(Vec::new());
+    r.step(Vec::new());
+    r.step(vec![esc()]);
+    assert!(!r.app.prefs_open, "Esc closed Preferences over the editor");
+    r.step(Vec::new());
+    assert_eq!(ctx.memory(|m| m.focused()), Some(body), "the editor has the keyboard again");
+
+    r.app.shot = None;
+    let dir = r.path.parent().unwrap().to_path_buf();
+    r.app.new_terminal(&ctx, Some(dir));
+    let term = r.app.term.tabs[0].widget();
+    assert!(until(&mut r, |r| r.ctx.memory(|m| m.focused()) == Some(term)), "the terminal has the keyboard");
+    // A frame for the panel to see it has the keyboard.
+    r.step(Vec::new());
+    r.app.prefs_open = true;
+    r.step(Vec::new());
+    r.step(Vec::new());
+    r.step(vec![esc()]);
+    assert!(!r.app.prefs_open, "Esc closed Preferences over the terminal");
+    assert!(until(&mut r, |r| r.ctx.memory(|m| m.focused()) == Some(term)), "the terminal has the keyboard again");
+    let id = r.app.term.tabs[0].id;
+    r.app.close_terminal(&ctx, id, true);
+}
