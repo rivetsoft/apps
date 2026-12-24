@@ -106,6 +106,5 @@ and `paint_title_button` for title bars, `paint_focus`, `paint_check` and `paint
 
 - A bitmap-style font: the style uses the system's UI font, half a point smaller. A free font
   could be bundled later, with its license in every package.
-- Rivet Shell's launcher pop-up and its settings pages keep Modern's drawing until they take
-  these hooks.
+- Rivet Shell's settings pages keep Modern's drawing until they take these hooks.
 - Softcore's window borders are one color, not bevels.
