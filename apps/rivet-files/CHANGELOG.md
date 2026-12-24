@@ -11,6 +11,9 @@ Emoji in your file names now show up in color. Name your folders accordingly.
 - In a narrow window, search no longer runs under the toolbar buttons: Search Subfolders becomes an icon.
 - Emoji in file names show in color when a color emoji font, such as Noto Color Emoji, is installed.
 - In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.
+- In Preferences, the System page's longer statuses, as in German, are shown whole, going under the setting's name when the row is too narrow.
+- A long search hint in Preferences, such as the French one in Aged Beige, is no longer cut off.
+- In Aged Beige dark, a selected file's icon sits in a small sunken well, so it stands out from the selection.
 
 ## 0.15.0
 

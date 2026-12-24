@@ -14,6 +14,10 @@ Rivet Shell picks up FreeBSD (alpha), and an Aged Beige where you can tell what'
 - Softcore's choices in Settings start with a capital, like the rest.
 - With Dynamic icons on, GTK windows that are already open pick up the new colors.
 - **Runs on FreeBSD (alpha).** The lock screen checks your password through unix-selfauth-helper, and the battery, network, volume, brightness and power menu use FreeBSD's own tools. Controls that need Linux-only services, such as Wi-Fi and Bluetooth through NetworkManager and BlueZ, don't show.
+- In a narrow window, the Panels page in Settings now fits: the panel's choices wrap, and the three item columns go one under another when their names don't fit side by side.
+- Long page names on the Settings home tiles wrap onto a second line instead of running into the next tile.
+- The Settings window's title is in your language.
+- The panel's app menu shows the app's whole name, moving menus under » before shortening it.
 
 ## 0.12.0
 
