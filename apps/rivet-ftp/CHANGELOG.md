@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+FTP and FTPS join SFTP, for the servers still living in 1999.
+
 - The Saved connections and Transfers buttons in the toolbar no longer stay highlighted while their panels are open, so they look like the other toolbar buttons.
 - On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
 - **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus show the keys you chose.

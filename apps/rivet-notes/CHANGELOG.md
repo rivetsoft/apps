@@ -2,6 +2,8 @@
 
 ## 0.9.0
 
+Plugins move into your notes, and the first one judges your long sentences. Plus six more languages.
+
 - **Plugins.** Turn them on in Preferences, Plugins. A plugin can add a card to Peek, commands to Quick Actions, and templates to New from Template and Insert Template.
 - The Readability plugin comes with Notes and stays off until you turn it on: a card in Peek with how easy the open note is to read, its long sentences and the words it leans on. It needs Python 3.
 - **Rivet Notes speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese**, picked from the system's language: the window, menus, Preferences, the Todos page, the shell plugin and the command line. The first translations were drafted by machine and are waiting for native speakers to review them. Your notes, and the names of the folders Notes makes for them, stay as they are.

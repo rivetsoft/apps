@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+A fourth pointer, Rivet Beige, hourglass included. Please wait.
+
 - **Rivet Beige**, a fourth cursor theme for Aged Beige: a warm white pointer with a plain black line, drawn in whole pixels, and an hourglass while it waits.
 
 ## 0.1.0

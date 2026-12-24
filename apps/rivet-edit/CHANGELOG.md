@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+A terminal under your code, plugins that can follow along, and six more languages to leave TODOs in.
+
 - The side panel's Files, Search and Git tabs are icons now: a folder, a magnifier and a branch, with their names and shortcuts in the tooltip. The Git tab shows how many files changed in a small badge.
 - Discard Changes, Stage and Unstage in the Git panel act on the file named and nothing else. Before, a name with `[`, `*` or `?` in it, like `pages/[id].tsx`, also discarded or staged files it matched as a pattern, such as `pages/d.tsx` and `pages/i.tsx`.
 - Discard All leaves a Git repository inside the folder alone instead of deleting it with its history.

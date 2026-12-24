@@ -2,6 +2,8 @@
 
 ## 0.6.0
 
+Y or N, in six more languages. Other apps can open it now, and it finally knows where you were.
+
 - Rivet Terminal opens in the folder it was started from, even when it's already running, so Rivet Files' Open Terminal Here and custom actions that run in a terminal land in the right folder instead of your home folder.
 - The cloud icon is gone from the tab bar. Settings sync works as before, and how it's going is on the Burrow Bubble page of Preferences. When a sync fails, a note says so, with a button that opens that page.
 - Ctrl+Shift shortcuts in Rivet Terminal now follow the letter you typed, so on AZERTY and QWERTZ keyboards they run the command on the key instead of the one that sits in that place on a US keyboard. Layouts without Latin letters keep working by key position.

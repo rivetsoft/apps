@@ -2,6 +2,8 @@
 
 ## 0.15.0
 
+Plugins, PDF previews and six more languages. Also two new styles, one of them very beige.
+
 - The Keyboard page says what Backspace does: it goes back, like Alt+Left. Alt+Up goes to the parent folder.
 - **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions and the toolbar's tips show the keys you chose.
 - **Ctrl+N opens a new window and Ctrl+Shift+N makes a new folder**, as in other file managers. They were the other way around: Ctrl+N made a folder and Ctrl+Shift+N opened a window. The Keyboard page can swap them back.

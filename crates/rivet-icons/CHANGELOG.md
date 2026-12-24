@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+Bigger app icons you can tell apart, plus square beveled tiles for the beige crowd.
+
 - App icons fill their tiles: each is sized by what shows on it rather than its canvas, about three quarters of the tile, and a logo on its own plate nearly fills it. Ring tiles keep the smaller size so the ring has room.
 - Glass puts your apps' own colors on see-through tiles, instead of white shapes you couldn't tell apart.
 - Apps are drawn in full color or tinted. One color, Gray and Glass glyphs are gone, and a setting that named one now means full color.

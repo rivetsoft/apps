@@ -39,3 +39,12 @@ else
     python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/shell-wide.png" "$OUT/shell-wide.jpg"
 fi
 echo "Wrote $OUT/shell-wide.jpg"
+# The same desktop in Aged Beige, light.
+XDG_CONFIG_HOME="$T" RIVET_STYLE=beige RIVET_SHELL_THEME=light RIVET_SHELL_WALL="$WALL" RIVET_SHOT_SIZE=1440x810 RIVET_SHOT_SCALE=2 \
+    target/debug/rivet-shell --screenshot "$T/shell-beige.png"
+if command -v magick >/dev/null; then
+    magick "$T/shell-beige.png" -quality 90 "$OUT/shell-beige.jpg"
+else
+    python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/shell-beige.png" "$OUT/shell-beige.jpg"
+fi
+echo "Wrote $OUT/shell-beige.jpg"

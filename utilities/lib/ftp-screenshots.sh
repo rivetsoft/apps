@@ -58,4 +58,30 @@ shot_palette "$XDG_CONFIG_HOME"
 env RIVET_FTP_THEME=dark RIVET_FTP_FORM=1 "$BIN" --screenshot "$OUT/ftp-new-connection-wide.png"
 # Sending files the server already has: Rivet FTP compares them first.
 shot replace RIVET_FTP_THEME=dark "RIVET_FTP_SEND=up:about.html,blog"
+# An FTPS connection, to pyftpdlib on this computer with a certificate made here. Skipped when
+# the Python named by RIVET_FTP_TEST_PYTHON (python3 otherwise) has no pyftpdlib and pyOpenSSL.
+PY=${RIVET_FTP_TEST_PYTHON:-python3}
+if "$PY" -I -c 'import pyftpdlib, OpenSSL' 2>/dev/null; then
+    M="$T/mirror"
+    mkdir -p "$M/pub/releases" "$M/pub/docs" "$H/Downloads"
+    printf 'Example mirror\n' > "$M/pub/README.txt"
+    head -c 2400000 /dev/zero > "$M/pub/releases/example-1.4.tar.gz"
+    head -c 82000 /dev/zero > "$M/pub/docs/manual.pdf"
+    head -c 640 /dev/zero > "$M/pub/SHA256SUMS"
+    head -c 1800000 /dev/zero > "$M/pub/example-latest.tar.gz"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=Demo -keyout "$T/ca.key" -out "$T/ca.pem" 2>/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj /CN=localhost -keyout "$T/ftps.key" -out "$T/ftps.csr" 2>/dev/null
+    printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$T/ext"
+    openssl x509 -req -in "$T/ftps.csr" -CA "$T/ca.pem" -CAkey "$T/ca.key" -CAcreateserial -days 2 -extfile "$T/ext" -out "$T/ftps.pem" 2>/dev/null
+    mkfifo "$T/stop"
+    "$PY" -I apps/rivet-ftp/testdata/ftp-server.py "$M" --tls explicit --cert "$T/ftps.pem" --key "$T/ftps.key" --port 2121 < "$T/stop" > "$T/port" &
+    exec 9> "$T/stop"
+    for _ in $(seq 50); do [ -s "$T/port" ] && break; sleep 0.1; done
+    "$BIN" add "Mirror (FTPS)" ftps://localhost:2121/pub --local "$H/Downloads" --category Clients >/dev/null
+    shot_palette "$XDG_CONFIG_HOME"
+    env RIVET_FTP_THEME=dark RIVET_FTP_CA="$T/ca.pem" "$BIN" open "Mirror (FTPS)" --screenshot "$OUT/ftp-ftps-wide.png"
+    exec 9>&-
+else
+    echo "No pyftpdlib and pyOpenSSL: ftp-ftps-wide.png was left as it is."
+fi
 echo "Saved ftp-*-wide.png in $OUT"

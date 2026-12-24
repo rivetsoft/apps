@@ -2,6 +2,8 @@
 
 ## 0.4.0
 
+A login screen in beige or in proper glass. First impressions matter, apparently.
+
 - **Rivet's wallpaper for newcomers.** With Rivet's wallpapers installed (the rivet-wallpapers package), anyone who hasn't left a wallpaper yet signs in over Dusk instead of plain gray.
 - **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
 - **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.

@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+Packs your plugins, lists the apps and polices our own wording. Still early.
+
 - `rivet copy sync` writes each app's summaries, README lead, listings and the website's export from its copy block in Cargo.toml, and `rivet check-copy` fails when one drifts or breaks a words rule (docs/copy.md).
 - **`rivet plugin pack` gets a Rivet Shell plugin ready to share.** It packs the plugin's folder as `ID-VERSION.tar.gz`, checks it the way the shell will (`version=` and `exec=` in its plugin.conf, no links out of the folder), and prints its SHA-256 and the release to add to its listing in rivetsoft/plugins.
 - On FreeBSD, `rivet doctor` finds PAM, PDFium and the file-type database where FreeBSD keeps them and gives `sudo pkg install …` for what's missing, and `rivet pdfium` says to install the system's PDFium instead of downloading Linux's.

@@ -18,6 +18,7 @@ def main():
     args.add_argument("--tls", choices=["none", "explicit", "implicit"], default="none")
     args.add_argument("--cert")
     args.add_argument("--key")
+    args.add_argument("--port", type=int, default=0)
     args.add_argument("--no-mlsd", action="store_true")
     # Offers MLST in FEAT but answers MLSD as if it didn't know it, as some servers do.
     args.add_argument("--refuse-mlsd", action="store_true")
@@ -64,7 +65,7 @@ def main():
     Handler.use_sendfile = False
 
     logging.basicConfig(level=logging.DEBUG if os.environ.get("FTP_SERVER_LOG") else logging.CRITICAL)
-    server = FTPServer(("127.0.0.1", 0), Handler)
+    server = FTPServer(("127.0.0.1", args.port), Handler)
 
     def leave():
         sys.stdin.read()

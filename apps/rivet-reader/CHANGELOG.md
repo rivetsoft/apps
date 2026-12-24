@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+Opens your .cbr and .cb7 comics, in six more languages. Long PDFs stop eating your RAM for dessert.
+
 - .cbr and .cb7 comics open now. They're read with 7-Zip, or unrar for a .cbr, and if neither is installed the message says which one to get. Before, only a .cbr that was secretly a zip opened.
 - A PDF with no pages says so instead of closing Reader, and one whose page sizes can't be read opens with every page at Letter size.
 - Reading a long PDF zoomed in, or at Fit Width on a sharp screen, no longer eats more and more memory: the sharp copies of pages are let go once you've scrolled past them.

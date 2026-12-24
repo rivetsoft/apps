@@ -75,6 +75,29 @@ RIVET_OPEN_PREFS=1 "$BIN" "$H" --screenshot "$OUT/preferences-wide.png"
 # The Peek panel: highlighted code, and a picture (items are sorted by name).
 RIVET_PEEK=1 RIVET_SELECT=4 "$BIN" "$H/Projects" --screenshot "$OUT/peek-code-wide.png"
 RIVET_PEEK=1 RIVET_SELECT=2 "$BIN" "$H/Pictures" --screenshot "$OUT/peek-picture-wide.png"
+# A PDF's first page as its thumbnail and in Peek: plain made-up reports, drawn with PDFium.
+[ -f target/lib/rivet-reader/libpdfium.so ] || sh utilities/lib/pdfium.sh target/lib/rivet-reader
+mkdir -p "$H/Reports"
+python3 -I - "$H/Reports" <<'PY'
+import sys
+from PIL import Image, ImageDraw, ImageFont
+def page(title, colour, bars):
+    im = Image.new("RGB", (850, 1100), (250, 246, 248))
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 850, 230), fill=colour)
+    d.text((70, 90), title, font=ImageFont.load_default(64), fill=(255, 255, 255))
+    for i, w in enumerate((700, 660, 690, 420)):
+        d.rectangle((70, 300 + i * 44, 70 + w, 318 + i * 44), fill=(205, 196, 201))
+    for i, h in enumerate(bars):
+        d.rectangle((110 + i * 130, 940 - h, 200 + i * 130, 940), fill=colour)
+    return im
+out = sys.argv[1]
+page("Annual Report", (213, 63, 140), (180, 240, 210, 330, 390)).save(f"{out}/annual-report.pdf", save_all=True, append_images=[page("Outlook", (213, 63, 140), (200, 100, 240, 150, 90))])
+page("Garden Plan", (40, 150, 100), (120, 210, 170, 300, 260)).save(f"{out}/garden-plan.pdf")
+page("Trip Notes", (0, 132, 184), (300, 140, 220, 180, 260)).save(f"{out}/trip-notes.pdf")
+PY
+RIVET_PEEK=1 RIVET_SELECT=0 "$BIN" "$H/Reports" --screenshot "$OUT/peek-pdf-wide.png"
+rm -rf "$H/Reports"
 # As minimal or as bloated as you like.
 # Minimal: no menu bar, no status bar, no Peek; Places in the sidebar; a short toolbar.
 RIVET_NO_STATUSBAR=1 RIVET_TOOLBAR="menu,back,forward,path,view-icons,view-list" \

@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+Scribble on your screenshots in Aged Beige, with buttons that glow back.
+
 - **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
 - In Retro, an outlined Delete button no longer shows its shadow through it.
 - In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
