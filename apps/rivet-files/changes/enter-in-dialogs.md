@@ -1,0 +1,1 @@
+- Return in a dialog answers the dialog and nothing else. Before, it could also open the selected file: the one you had just moved to the Trash, say.

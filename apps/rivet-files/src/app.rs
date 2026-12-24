@@ -481,12 +481,12 @@ pub(crate) fn arrow_label(ui: &mut egui::Ui, color: Color32) {
 }
 
 /// A monospace font found on the system: (family, file, its face).
-type MonoFont = Option<(String, PathBuf, Arc<egui::FontData>)>;
+type MonoFont = Option<(String, crate::fonts::FontFile, Arc<egui::FontData>)>;
 
 fn load_mono(choice: &str) -> MonoFont {
-    let (name, path) = crate::fonts::resolve_mono(choice)?;
-    let face = crate::fonts::data(&path)?;
-    Some((name, path, face))
+    let (name, font) = crate::fonts::resolve_mono(choice)?;
+    let face = crate::fonts::data(&font)?;
+    Some((name, font, face))
 }
 
 /// The pixel size icons are rendered at: the next of a few fixed steps, so dragging the zoom
@@ -881,8 +881,8 @@ impl RivetApp {
         }
         self.applied_font = Some(key);
         let mut ui_face = None;
-        if let Some((name, path)) = crate::fonts::resolve(&self.s.ui_font)
-            && let Some(data) = crate::fonts::data(&path) {
+        if let Some((name, font)) = crate::fonts::resolve(&self.s.ui_font)
+            && let Some(data) = crate::fonts::data(&font) {
                 ui_face = Some(data);
                 self.font_name = name;
             }
@@ -911,7 +911,7 @@ impl RivetApp {
                 None
             }
         };
-        let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, p, _)| (n.clone(), p.clone()));
+        let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, f, _)| (n.clone(), f.path.clone()));
         let mut mono_face = None;
         if let Some((name, _, face)) = &mono {
             mono_face = Some(face.clone());
@@ -2626,6 +2626,8 @@ impl eframe::App for RivetApp {
         if zen {
             self.zen_overlays(&ctx, zen_area);
         }
+        // A dialog answered by Return keeps it: the file view behind would open the selection.
+        let asking = !matches!(self.dialog, Dialog::None) || self.connect_ask.is_some() || self.pick_confirm.is_some();
         self.dialogs(&ctx);
         self.window_rects.clear();
         if self.prefs_open {
@@ -2653,6 +2655,9 @@ impl eframe::App for RivetApp {
         }
         if self.window_rects.is_empty() {
             self.window_focus = false;
+        }
+        if asking {
+            rivet_look::widgets::spend_return(&ctx);
         }
         self.keyboard(&ctx, cols);
         self.drag_overlay(&ctx);

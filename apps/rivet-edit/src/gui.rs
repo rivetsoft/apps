@@ -995,7 +995,10 @@ impl EditApp {
         for id in self.s.keys.take_where(ctx, |s| s == rivet_look::keys::Scope::Window, keep) {
             match id {
                 "next_tab" | "previous_tab" if in_term => self.step_terminal(id == "previous_tab"),
-                "preferences" if self.prefs_open => self.prefs_open = false,
+                "preferences" if self.prefs_open => {
+                    self.prefs_open = false;
+                    rivet_look::prefs::give_back(ctx, &self.prefs_win);
+                }
                 "go_to_definition" | "find_references" | "rename_symbol" | "format_document" | "quick_fix" | "back" | "forward" if self.prefs_open => {}
                 "show_git" => {
                     self.act(ctx, id);

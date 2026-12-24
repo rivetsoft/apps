@@ -12,14 +12,20 @@ use crate::fonts::ui_font;
 /// Return was pressed for a dialog's highlighted button. True only when no control in the
 /// dialog has the keyboard: a focused button, checkbox or text field takes Return itself, so
 /// Tab to Cancel and Return cancels. Ask before drawing the dialog. It is false in the frame
-/// a dialog opens, so the Return that opened it can't also answer it.
+/// a dialog opens, so the Return that opened it can't also answer it. A Return it answers to
+/// is taken out of the input, so nothing under the dialog acts on it once the dialog closes.
 pub fn return_default(ctx: &egui::Context) -> bool {
     if !ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::Enter)) {
         return false;
     }
     let (modal, focused) = ctx.memory(|m| (m.top_modal_layer(), m.focused()));
     let Some(modal) = modal else { return false };
-    focused.is_none_or(|id| ctx.read_response(id).is_none_or(|r| r.layer_id != modal))
+    focused.is_none_or(|id| ctx.read_response(id).is_none_or(|r| r.layer_id != modal)) && spend_return(ctx)
+}
+
+/// Take Return out of the input, once a dialog has had it; true when it was there.
+pub fn spend_return(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
 }
 
 /// A small flat button with a drawn up / down chevron (looks the same in every icon theme).
@@ -629,6 +635,20 @@ mod return_tests {
         });
         full.textures_delta.clear();
         out
+    }
+
+    #[test]
+    fn the_return_a_dialog_answers_to_is_spent() {
+        let ctx = egui::Context::default();
+        frame(&ctx, None, None);
+        frame(&ctx, None, None);
+        let events = vec![Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }];
+        let mut full = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+            assert!(return_default(ui.ctx()));
+            assert!(!ui.input(|i| i.key_pressed(Key::Enter)), "Return was left for what's under the dialog");
+            egui::Modal::new(egui::Id::unique("test-dialog")).show(ui.ctx(), |ui| ui.label("?"));
+        });
+        full.textures_delta.clear();
     }
 
     #[test]

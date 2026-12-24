@@ -1039,9 +1039,10 @@ impl TermApp {
         let mut open_url = None;
         let mut menu: Option<(egui::Response, usize)> = None;
         let mut copied_on_select = None;
-        // The focused pane has the keyboard whenever nothing else wants it (a field, a dialog).
+        // The focused pane has the keyboard whenever nothing else wants it (a field, a dialog,
+        // Preferences).
         let idle = self.w.quick.is_none() && self.w.prompt.is_none() && ctx.memory(|m| m.focused().is_none());
-        let refocus = std::mem::take(&mut self.w.refocus) || idle;
+        let refocus = (std::mem::take(&mut self.w.refocus) || idle) && !self.w.prefs_open;
         // Retro: each pane is a card with an ink outline and a hard shadow, the focused one's
         // outline in the accent, and none dimmed.
         let retro = rivet_look::style::retro(&ctx);
